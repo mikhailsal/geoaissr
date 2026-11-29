@@ -58,7 +58,7 @@ test('statistics endpoints use profile authorization for replay and participant 
       createAuthRateLimiter('local'),
       {},
     );
-    function call(query: string, token?: string, method = 'GET'): Response | undefined {
+    function call(query: string, token?: string, method = 'GET') {
       const url = new URL(`http://localhost/api/statistics${query}`);
       const headers = token ? { authorization: `Bearer ${token}` } : undefined;
       return handler(new Request(url, { method, headers }), url, '127.0.0.1');
@@ -68,15 +68,15 @@ test('statistics endpoints use profile authorization for replay and participant 
     const bot = own?.players.find((player) => player.isAi);
     if (!match || !bot) throw new Error('Invalid authorization fixture');
 
-    expect(call('')?.status).toBe(401);
-    expect(call('', '0'.repeat(32))?.status).toBe(401);
-    expect(call('', owner.profileToken, 'POST')?.status).toBe(405);
-    expect(call('?offset=-1', owner.profileToken)?.status).toBe(400);
-    expect(call('?player=invalid', owner.profileToken)?.status).toBe(400);
-    expect(call(`/matches/${match.id}`, stranger.profileToken)?.status).toBe(404);
-    expect(call(`?player=${bot.id}`, stranger.profileToken)?.status).toBe(404);
-    expect(call(`?player=${bot.id}`, owner.profileToken)?.status).toBe(200);
-    const detail = call(`/matches/${match.id}`, owner.profileToken);
+    expect((await call(''))?.status).toBe(401);
+    expect((await call('', '0'.repeat(32)))?.status).toBe(401);
+    expect((await call('', owner.profileToken, 'POST'))?.status).toBe(405);
+    expect((await call('?offset=-1', owner.profileToken))?.status).toBe(400);
+    expect((await call('?player=invalid', owner.profileToken))?.status).toBe(400);
+    expect((await call(`/matches/${match.id}`, stranger.profileToken))?.status).toBe(404);
+    expect((await call(`?player=${bot.id}`, stranger.profileToken))?.status).toBe(404);
+    expect((await call(`?player=${bot.id}`, owner.profileToken))?.status).toBe(200);
+    const detail = await call(`/matches/${match.id}`, owner.profileToken);
     expect(detail?.status).toBe(200);
     expect(detail?.headers.get('cache-control')).toBe('no-store');
     expect(await detail?.json()).toMatchObject({ id: match.id, playedRounds: 1 });

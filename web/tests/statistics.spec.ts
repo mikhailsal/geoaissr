@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { clickArchivedPin } from './statistics-map';
 
@@ -31,6 +31,32 @@ async function finishMatch(host: Page, guest: Page): Promise<void> {
   await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
   await host.getByRole('button', { name: 'К итогам', exact: true }).click();
   await expect(host.getByRole('button', { name: 'Ещё раз', exact: true })).toBeVisible();
+}
+
+async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void> {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/frames/')) requests.push(request.url());
+  });
+  const journal = replay.getByRole('article', { name: 'Мысли Клод' });
+  await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
+  await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
+  await expect(journal.getByText('Вывод:', { exact: true }).first()).toBeVisible();
+  expect(requests).toHaveLength(0);
+
+  const frame = journal.getByRole('button', { name: /^Кадр шага 0:/ }).first();
+  await frame.click();
+  const preview = page.getByRole('dialog', { name: 'Снимок бота' });
+  const image = preview.getByRole('img');
+  await expect(image).toBeVisible();
+  await expect(image).toHaveJSProperty('naturalWidth', 400);
+  expect(requests).toHaveLength(1);
+  const imageRequest = requests[0];
+  if (!imageRequest) throw new Error('The archived frame was not requested');
+  expect((await page.request.get(imageRequest)).status()).toBe(401);
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await expect(frame).toBeFocused();
 }
 
 // Protects the path from a real completed round through disk reload to the shared replay.
@@ -72,6 +98,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await botAnswer.click();
     await expect(botAnswer).toHaveAttribute('aria-pressed', 'true');
     await expect(replay.getByText(/^Я увидел/)).toBeVisible();
+    await inspectArchiveJournal(host, replay);
     await assertAxeClean(host, 'Statistics replay');
     await host.setViewportSize({ width: 320, height: 700 });
     await assertNoHorizontalOverflow(host);

@@ -14,6 +14,7 @@ export function makeThumb(
     label: rendered.label,
     thumbUrl: rendered.thumbUrl,
     fullUrl: rendered.fullUrl,
+    ...(rendered.replay ? { replay: rendered.replay } : {}),
     ...details,
   };
 }

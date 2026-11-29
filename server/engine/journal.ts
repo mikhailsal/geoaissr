@@ -15,6 +15,7 @@ export function addThumbToJournal(
     label: thumb.label,
     thumbUrl: thumb.thumbUrl,
     ...(thumb.fullUrl ? { fullUrl: thumb.fullUrl } : {}),
+    ...(thumb.replay ? { replay: thumb.replay } : {}),
     // Detective frames carry their number and action: one step holds looks and moves together.
     ...(thumb.n !== undefined ? { n: thumb.n, action: thumb.action } : {}),
     ...(thumb.params ? { params: thumb.params } : {}),

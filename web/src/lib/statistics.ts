@@ -38,3 +38,22 @@ export function fetchStatisticsMatch(id: string, token: string, signal: AbortSig
     signal,
   );
 }
+
+export type LoadArchivedFrame = (url: string, signal: AbortSignal) => Promise<Blob>;
+
+export async function fetchArchivedFrame(
+  matchId: string,
+  round: number,
+  thumbUrl: string,
+  token: string,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const id = thumbUrl.slice('/thumb/'.length);
+  const response = await fetch(
+    `/api/statistics/matches/${encodeURIComponent(matchId)}/frames/${round}/${encodeURIComponent(id)}`,
+    { headers: { authorization: `Bearer ${token}` }, signal },
+  );
+  if (response.status === 429) throw new Error('Лимит загрузок Street View исчерпан');
+  if (!response.ok) throw new Error('Кадр недоступен');
+  return response.blob();
+}

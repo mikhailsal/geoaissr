@@ -8,6 +8,7 @@ import type {
 } from '../../shared/statistics.ts';
 import type { ArchivedAnswer, MatchRecord } from '../../shared/storage-schemas.ts';
 import { legacyAnswerKey, type LegacyAnswers } from './legacy-answers.ts';
+import type { LegacyJournals } from './legacy-journals.ts';
 
 type Participant = MatchRecord['participants'][number];
 type Round = MatchRecord['rounds'][number];
@@ -235,6 +236,7 @@ export function getStatisticsMatch(
   profileId: string,
   matchId: string,
   recoveredAnswers: LegacyAnswers = {},
+  recoveredJournals?: LegacyJournals,
 ): StatisticsMatchDetail | null {
   const match = sharedMatches(records, profileId).find(
     ({ record }) => matchKey(record) === matchId,
@@ -248,7 +250,13 @@ export function getStatisticsMatch(
       targetLat: round.targetLat,
       targetLng: round.targetLng,
       countryNameRu: round.countryNameRu,
-      answers: round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers),
+      answers: (round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers)).map(
+        (answer) => {
+          if (answer.bot?.journal) return answer;
+          const bot = recoveredJournals?.get(legacyAnswerKey(record, round.roundNumber, answer.id));
+          return bot ? { ...answer, bot: { ...answer.bot, ...bot } } : answer;
+        },
+      ),
       hasArchivedAnswers: round.answers !== undefined,
     })),
   };

@@ -1,20 +1,24 @@
 <script lang="ts">
   import { ExternalLink } from '@lucide/svelte';
+  import { tick } from 'svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
   import { formatDistanceRu, formatPointsRu } from '../i18n/format';
   import { buildStreetViewUrl } from '../lib/maps-loader';
-  import { formatMatchDate, formatStatsMode } from '../lib/statistics';
+  import { fetchArchivedFrame, formatMatchDate, formatStatsMode } from '../lib/statistics';
   import Avatar from './Avatar.svelte';
+  import BotCard from './BotCard.svelte';
   import ResultsMap from './ResultsMap.svelte';
 
   let {
     match,
+    profileToken,
     browserMapsKey,
     fakeMode,
     onMapLoaded,
     onClientError,
   }: {
     match: StatisticsMatchDetail;
+    profileToken: string;
     browserMapsKey: string | null;
     fakeMode: boolean;
     onMapLoaded: () => void;
@@ -46,6 +50,14 @@
   function selectRound(next: number): void {
     roundNumber = next;
     selectedId = null;
+  }
+
+  function closeBotCard(): void {
+    const id = selectedId;
+    selectedId = null;
+    void tick().then(() => {
+      if (!selectedId) document.getElementById(`${titleId}-answer-${id ?? ''}`)?.focus();
+    });
   }
 </script>
 
@@ -102,6 +114,7 @@
       {#each entries as entry (entry.id)}
         <button
           class="answer"
+          id={`${titleId}-answer-${entry.id}`}
           disabled={!entry.answer}
           aria-pressed={entry.id === selectedId}
           onclick={() => {
@@ -124,29 +137,44 @@
           </span>
         </button>
       {/each}
-      <div aria-live="polite">
-        {#if selected}
-          <div class="explanation">
-            <h3>{selected.isAi ? `Объяснение · ${selected.name}` : selected.name}</h3>
-            {#if selected.correctCountry !== undefined && selected.distanceKm !== null}
-              <p class="muted">
-                {selected.correctCountry ? 'В нужной стране' : 'Вне нужной страны'}
-              </p>
-            {/if}
-            {#if selected.isAi}
-              {#if selected.lat === null && selected.distanceKm !== null}
-                <p class="muted">Отметка не сохранилась</p>
-              {/if}
-              {#if selected.usedDraft}<p class="muted">Черновик</p>{/if}
-              <p>{selected.explanation || 'Объяснение не сохранилось.'}</p>
-            {:else if selected.lat !== null && selected.lng !== null}
-              <p class="muted">{selected.lat.toFixed(4)}, {selected.lng.toFixed(4)}</p>
-            {:else}
-              <p class="muted">Без ответа</p>
-            {/if}
-          </div>
+      {#if selected?.isAi && selected.bot}
+        {@const entry = { ...selected, ...selected.bot }}
+        {@const activeRound = round.roundNumber}
+        {#if selected.bot.recovered}
+          <p class="muted">Журнал восстановлен из записей этой партии. Снимки не сохранились.</p>
         {/if}
-      </div>
+        <BotCard
+          {entry}
+          roundNumber={activeRound}
+          loadArchivedFrame={(url: string, signal: AbortSignal) =>
+            fetchArchivedFrame(match.id, activeRound, url, profileToken, signal)}
+          onClose={closeBotCard}
+        />
+      {:else}
+        <div aria-live="polite">
+          {#if selected}
+            <div class="explanation">
+              <h3>{selected.isAi ? `Объяснение · ${selected.name}` : selected.name}</h3>
+              {#if selected.correctCountry !== undefined && selected.distanceKm !== null}
+                <p class="muted">
+                  {selected.correctCountry ? 'В нужной стране' : 'Вне нужной страны'}
+                </p>
+              {/if}
+              {#if selected.isAi}
+                {#if selected.lat === null && selected.distanceKm !== null}
+                  <p class="muted">Отметка не сохранилась</p>
+                {/if}
+                {#if selected.usedDraft}<p class="muted">Черновик</p>{/if}
+                <p>{selected.explanation || 'Объяснение не сохранилось.'}</p>
+              {:else if selected.lat !== null && selected.lng !== null}
+                <p class="muted">{selected.lat.toFixed(4)}, {selected.lng.toFixed(4)}</p>
+              {:else}
+                <p class="muted">Без ответа</p>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/if}
     </div>
   {:else}
     <p class="empty">Раунды этой партии не сохранились.</p>

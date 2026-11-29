@@ -6,11 +6,21 @@
   import { BRAIN_BLIND_NOTE, confidenceLine } from '../lib/detective-format';
   import { disclosureLabel, NO_SUMMARY_TEXT } from '../lib/journal-format';
   import { RU } from '../i18n/ru';
+  import type { LoadArchivedFrame } from '../lib/statistics';
+  import ArchivedFramePreview from './ArchivedFramePreview.svelte';
   import BotTimeline from './BotTimeline.svelte';
   import ImagePreview from './ImagePreview.svelte';
   import JournalStep from './JournalStep.svelte';
 
-  let { entry }: { entry: RoundResultEntryView } = $props();
+  let {
+    entry,
+    loadArchivedFrame,
+  }: {
+    entry: Pick<RoundResultEntryView, 'journal' | 'explanation' | 'conclusion' | 'usedDraft'> & {
+      thumbs?: RoundResultEntryView['thumbs'];
+    };
+    loadArchivedFrame?: LoadArchivedFrame;
+  } = $props();
 
   const listId = `journal-steps-${Math.random().toString(36).slice(2, 9)}`;
   let open = $state(false);
@@ -28,7 +38,8 @@
 
   let journal = $derived(entry.journal);
   let summary = $derived(
-    journal ? journal.summary : (entry.conclusion ?? entry.explanation ?? undefined),
+    journal?.summary ??
+      (journal && !loadArchivedFrame ? undefined : (entry.conclusion ?? entry.explanation)),
   );
   let confidence = $derived(confidenceLine(journal?.confidence));
   let previewSrc = $derived.by(() => {
@@ -45,7 +56,7 @@
     preview = { frame, fullReady: false, fullFailed: false, thumbFailed: false };
     const seq = ++previewSeq;
     const full = frame.fullUrl;
-    if (!full || full === frame.thumbUrl) return;
+    if (loadArchivedFrame || !full || full === frame.thumbUrl) return;
     // Show the thumbnail the step already loaded; switch once the full image is decoded.
     const image = new Image();
     image.src = full;
@@ -105,19 +116,24 @@
     </button>
     <div id={listId} class="steps-wrap">
       {#if open}
+        {#if loadArchivedFrame && journal.steps.some( (step) => step.frames.some((frame) => frame.replay && frame.replay.fakeSceneIndex === undefined) )}
+          <p class="verdict">Открытие снимка расходует один запрос Street View.</p>
+        {/if}
         <ol class="steps">
           {#each journal.steps as step (step.index)}
-            <JournalStep {step} onPreview={openPreview} />
+            <JournalStep {step} {loadArchivedFrame} onPreview={openPreview} />
           {/each}
         </ol>
       {/if}
     </div>
-  {:else if !journal}
+  {:else if !journal && entry.thumbs?.length}
     <BotTimeline thumbs={entry.thumbs} />
   {/if}
 </section>
 
-{#if preview}
+{#if preview && loadArchivedFrame}
+  <ArchivedFramePreview frame={preview.frame} load={loadArchivedFrame} onClose={closePreview} />
+{:else if preview}
   <ImagePreview src={previewSrc} onClose={closePreview} onError={previewFailed} />
 {/if}
 

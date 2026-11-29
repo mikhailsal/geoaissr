@@ -226,6 +226,7 @@
                     {#key matchDetail.id}
                       <StatisticsReplay
                         match={matchDetail}
+                        {profileToken}
                         {browserMapsKey}
                         {fakeMode}
                         {onMapLoaded}

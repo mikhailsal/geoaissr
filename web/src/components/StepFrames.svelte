@@ -5,9 +5,10 @@
   interface Props {
     step: JournalStep;
     onPreview: (frame: JournalFrame, trigger: HTMLElement) => void;
+    archived?: boolean;
   }
 
-  let { step, onPreview }: Props = $props();
+  let { step, onPreview, archived }: Props = $props();
   let loaded = $state<Record<number, boolean>>({});
   let failed = $state<Record<number, boolean>>({});
 </script>
@@ -17,15 +18,17 @@
     <button
       type="button"
       class="frame-btn"
-      class:loading={!loaded[index] && !failed[index]}
+      class:loading={!archived && !loaded[index] && !failed[index]}
       aria-label={frameName(step, frame.label, frame.n, frame.params?.fromStartM)}
       aria-haspopup="dialog"
-      disabled={failed[index]}
+      disabled={failed[index] || (archived && !frame.replay)}
       onclick={(event) => {
         onPreview(frame, event.currentTarget);
       }}
     >
-      {#if failed[index]}
+      {#if archived}
+        <span class="fallback">{frame.replay ? 'Открыть снимок' : 'Кадр недоступен'}</span>
+      {:else if failed[index]}
         <span class="fallback">Кадр недоступен</span>
       {:else}
         <img

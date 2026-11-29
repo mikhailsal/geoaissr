@@ -106,7 +106,8 @@ function seedBotLog(dataDir: string, match: MatchRecord): string {
         slotId: bot.id,
         tool: 'final_guess',
         ok: true,
-        args: { ...point, summary: explanation },
+        durationMs: 1,
+        args: { ...point, summary: explanation, finding: 'На втором кадре видны дорожные знаки.' },
       },
     }) + '\n',
   );
@@ -188,6 +189,9 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
       'true',
     );
     await expect(replay.getByText(explanation, { exact: true })).toBeVisible();
+    await expect(replay.getByText(/Журнал восстановлен/)).toBeVisible();
+    await replay.getByRole('button', { name: /^Ход за ходом/ }).click();
+    await expect(replay.getByText(/На втором кадре видны дорожные знаки/)).toBeVisible();
     const evidenceDir = process.env.GEOAISSR_QA_EVIDENCE_DIR;
     if (evidenceDir) await page.screenshot({ path: path.join(evidenceDir, 'issue-001-after.jpg') });
     await assertAxeClean(page, 'Legacy replay');

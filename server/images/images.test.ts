@@ -68,6 +68,45 @@ test('bot image service uses in-round cache and reserves static quota before fet
     }
 
     svc.clearRound();
+    thumbs.clear();
+    if (!first?.replay) throw new Error('Camera parameters were not recorded');
+    const archived = await svc.renderReplayFrame(first.replay);
+    expect((await sharp(archived).metadata()).width).toBe(256);
+    expect(requestedUrls).toHaveLength(5);
+    expect(requestedUrls.at(-1)).toBe(requestedUrls[0]);
+    expect(quota.getState().staticRequests).toBe(5);
+    expect(thumbs.size()).toBe(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unsuccessful archive frame consumes at most one Static request', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-img-archive-'));
+  try {
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const svc = createBotImageService({
+      serverKey: 'srv-key',
+      fakeMode: false,
+      quotaManager: quota,
+      thumbStore: createThumbStore(),
+      fetchImpl: () => Promise.resolve(new Response('err', { status: 500 })),
+    });
+    const failure = await svc
+      .renderReplayFrame({
+        panoId: 'saved',
+        heading: 0,
+        pitch: 0,
+        fov: 90,
+        size: 256,
+        action: 'observe',
+      })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(failure).toMatchObject({ message: 'HTTP 500' });
+    expect(quota.getState().staticRequests).toBe(1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

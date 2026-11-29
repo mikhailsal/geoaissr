@@ -160,10 +160,10 @@ function readArchive(file: string): { answers: Record<string, Guess>; writable: 
   }
 }
 
-function saveArchive(file: string, answers: Record<string, Guess>): void {
+export function writeLegacyReplayArchive(file: string, document: object): void {
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(temp, JSON.stringify({ version: 1, answers }) + '\n', {
+    writeFileSync(temp, JSON.stringify(document) + '\n', {
       mode: 0o600,
       flag: 'wx',
     });
@@ -190,7 +190,7 @@ export function recoverLegacyAnswers(
   }
   if (changed) {
     try {
-      if (writable) saveArchive(file, answers);
+      if (writable) writeLegacyReplayArchive(file, { version: 1, answers });
       else onWriteError();
     } catch {
       onWriteError();

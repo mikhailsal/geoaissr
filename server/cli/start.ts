@@ -13,6 +13,7 @@ import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createStatisticsHandler } from '../net/statistics.ts';
 import { recoverLegacyAnswers } from '../storage/legacy-answers.ts';
+import { recoverLegacyJournals } from '../storage/legacy-journals.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
@@ -20,6 +21,7 @@ import { startAppHttpServer } from '../net/http.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { createWsRoomCoordinator } from '../net/ws.ts';
+import { syncQuotaToShell } from '../net/ws-actions.ts';
 import { resolveAppPaths, type AppPaths } from '../paths.ts';
 import { acquireDataDirLock } from '../proc/lock.ts';
 import { cleanupOrphanedChildren } from '../proc/registry.ts';
@@ -93,6 +95,7 @@ function createNetTransport(opts: {
   cli: StartCliOptions;
   shell: ReturnType<typeof buildConfiguredShell>;
   thumbStore: ReturnType<typeof createThumbStore>;
+  renderReplayFrame: ReturnType<typeof createBotImageService>['renderReplayFrame'];
   botRunner: BotRunner;
   quotaManager: ReturnType<typeof createQuotaManager>;
   optsInput: PipelineBuildOpts;
@@ -136,7 +139,24 @@ function createNetTransport(opts: {
     thumbStore: opts.thumbStore,
     wsCoordinator,
     rateLimiter,
-    statistics: createStatisticsHandler(opts.shell, profiles, rateLimiter, recoveredAnswers),
+    statistics: createStatisticsHandler(
+      opts.shell,
+      profiles,
+      rateLimiter,
+      recoveredAnswers,
+      (frame) =>
+        opts.renderReplayFrame(frame).finally(() => {
+          if (frame.fakeSceneIndex === undefined) syncQuotaToShell(opts.shell, opts.quotaManager);
+        }),
+      recoverLegacyJournals(
+        paths.legacyJournalsFile,
+        paths.logsDir,
+        opts.shell.getMatchRecords(),
+        () => {
+          logger.log('shell_async_error', { context: 'save_legacy_journal' });
+        },
+      ),
+    ),
   });
   return { wsCoordinator, httpServer, profiles };
 }
@@ -213,23 +233,17 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     buildCustomLaunchSpec: deps.buildCustomLaunchSpec,
     estimateCost: resolveEstimateBotCost(deps, paths),
   });
-  const net = createNetTransport({
+  const { wsCoordinator, httpServer, profiles } = createNetTransport({
     cli,
     shell,
     thumbStore,
+    renderReplayFrame: imageService.renderReplayFrame,
     botRunner: botRunnerRef,
     quotaManager,
     optsInput: opts,
   });
-  wsCoordRef = net.wsCoordinator;
-  return {
-    availableHarnesses,
-    quotaManager,
-    shell,
-    botRunner: botRunnerRef,
-    httpServer: net.httpServer,
-    profiles: net.profiles,
-  };
+  wsCoordRef = wsCoordinator;
+  return { availableHarnesses, quotaManager, shell, botRunner: botRunnerRef, httpServer, profiles };
 }
 
 async function runStartupAwaiters(opts: {

@@ -384,6 +384,15 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
         : false,
     explanation: entry.isAi ? entry.journal?.summary || entry.explanation : undefined,
     usedDraft: entry.isAi ? entry.usedDraft : undefined,
+    bot: entry.isAi
+      ? {
+          journal: entry.journal,
+          quip: entry.quip,
+          turnsUsed: entry.turnsUsed,
+          elapsedMs: entry.elapsedMs,
+          ...accountingFields(entry),
+        }
+      : undefined,
   }));
 }
 

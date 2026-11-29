@@ -84,6 +84,7 @@ function addFrame(
     label: view.label,
     thumbUrl: view.thumbUrl,
     fullUrl: view.fullUrl,
+    ...(view.replay ? { replay: view.replay } : {}),
     params: { ...params, ...(away ? { fromStartM: Math.round(metres) } : {}) },
   });
   return n;
