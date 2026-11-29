@@ -22,6 +22,7 @@ export default defineConfig({
         ws: true,
       },
       '/thumb': `http://127.0.0.1:${process.env.GEOAISSR_BACKEND_PORT ?? '5174'}`,
+      '/api/statistics': `http://127.0.0.1:${process.env.GEOAISSR_BACKEND_PORT ?? '5174'}`,
       '/healthz': `http://127.0.0.1:${process.env.GEOAISSR_BACKEND_PORT ?? '5174'}`,
       '/fake-pano': `http://127.0.0.1:${process.env.GEOAISSR_BACKEND_PORT ?? '5174'}`,
     },

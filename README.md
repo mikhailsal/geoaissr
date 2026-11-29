@@ -137,6 +137,12 @@ After each round, open **Рейтинг за игру** to see the cumulative st
 
 The trophy beside each avatar counts wins from the last six hours. Only complete matches with exactly one first-place finisher count; ties and early finishes do not. Human wins follow the profile UUID, and AI wins follow the bot slot even after a rename. The host can reset an individual bot's count in the lobby or final results. Matches and reset timestamps persist on the server; a storage error is reported in the room.
 
+Open **«Статистика»** in the lobby to see your results or select a person or AI opponent you played with. The comparison uses only your shared matches. **«Обзор»** shows strong and weak countries, country accuracy, average points and distance by map, region and movement setting. A country needs at least three rounds to appear among the strongest or weakest.
+
+In **«Прошлые игры»**, select a match and round, then select a pin or a player to inspect the result and any saved AI journal. The replay map draws local country outlines without loading Google Maps. Older matches still contribute saved scores and distances. The server can recover some older AI pins and journal text from its logs, while human pins missing from older records stay unavailable.
+
+Select **«Открыть снимок»** on an available AI journal frame to request the Street View image. The server makes those requests only in the lobby and caps them at 10% of the configured monthly Static Street View ceiling. It also holds enough of the remaining quota for the next match under the current lobby settings.
+
 Browser storage remains origin-specific. On a new hostname, browser, or cleared site storage, enter your permanent profile code on the homepage to restore the same identity, music and effects volumes, and mute choices from the server profile. See [Permanent profile codes](#permanent-profile-codes) for login, logout, and recovery details.
 
 ## Keyboard controls and accessibility

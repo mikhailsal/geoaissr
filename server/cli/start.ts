@@ -11,6 +11,7 @@ import { createInitialRoomState } from '../engine/types.ts';
 import { type RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
+import { createStatisticsHandler } from '../net/statistics.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
@@ -18,6 +19,7 @@ import { startAppHttpServer } from '../net/http.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { createWsRoomCoordinator } from '../net/ws.ts';
+import { syncQuotaToShell } from '../net/ws-actions.ts';
 import { resolveAppPaths, type AppPaths } from '../paths.ts';
 import { acquireDataDirLock } from '../proc/lock.ts';
 import { cleanupOrphanedChildren } from '../proc/registry.ts';
@@ -46,6 +48,7 @@ import {
   startTunnelPhase,
 } from './start-runtime.ts';
 import { printStartupBanner } from './start-banner.ts';
+import { recoverMatchReplay } from './wins-history.ts';
 
 export interface StartGeoServerDeps {
   /** Test seam: shorter round intro and countdown (default: shared constants). */
@@ -91,10 +94,13 @@ function createNetTransport(opts: {
   cli: StartCliOptions;
   shell: ReturnType<typeof buildConfiguredShell>;
   thumbStore: ReturnType<typeof createThumbStore>;
+  renderReplayFrame: ReturnType<typeof createBotImageService>['renderReplayFrame'];
   botRunner: BotRunner;
   quotaManager: ReturnType<typeof createQuotaManager>;
   optsInput: PipelineBuildOpts;
 }) {
+  const { paths, logger } = opts.optsInput;
+  const replay = recoverMatchReplay(paths, opts.shell, logger);
   const rateLimiter = createAuthRateLimiter(
     opts.cli.noTunnel ? 'local' : opts.cli.publicUrl ? 'public_url' : 'tunnel',
   );
@@ -125,6 +131,23 @@ function createNetTransport(opts: {
     thumbStore: opts.thumbStore,
     wsCoordinator,
     rateLimiter,
+    statistics: createStatisticsHandler(
+      opts.shell,
+      profiles,
+      rateLimiter,
+      replay.answers,
+      (frame) => {
+        const state = opts.shell.getState();
+        if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY') {
+          throw new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'A match is in progress' });
+        }
+        const keepForMatch = buildQuotaSummaryForState(opts.quotaManager, state).staticWorstCase;
+        return opts.renderReplayFrame(frame, keepForMatch).finally(() => {
+          if (frame.fakeSceneIndex === undefined) syncQuotaToShell(opts.shell, opts.quotaManager);
+        });
+      },
+      replay.journals,
+    ),
   });
   return { wsCoordinator, httpServer, profiles };
 }
@@ -201,23 +224,17 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     buildCustomLaunchSpec: deps.buildCustomLaunchSpec,
     estimateCost: resolveEstimateBotCost(deps, paths),
   });
-  const net = createNetTransport({
+  const { wsCoordinator, httpServer, profiles } = createNetTransport({
     cli,
     shell,
     thumbStore,
+    renderReplayFrame: imageService.renderReplayFrame,
     botRunner: botRunnerRef,
     quotaManager,
     optsInput: opts,
   });
-  wsCoordRef = net.wsCoordinator;
-  return {
-    availableHarnesses,
-    quotaManager,
-    shell,
-    botRunner: botRunnerRef,
-    httpServer: net.httpServer,
-    profiles: net.profiles,
-  };
+  wsCoordRef = wsCoordinator;
+  return { availableHarnesses, quotaManager, shell, botRunner: botRunnerRef, httpServer, profiles };
 }
 
 async function runStartupAwaiters(opts: {
@@ -322,7 +339,6 @@ async function initializeAndLaunchServer(opts: {
   const hostToken = randomBytes(16).toString('hex');
   const guestToken = randomBytes(16).toString('hex');
   const logger = createServerLogger(opts.paths.logsDir);
-  logger.pruneOld();
   logger.registerSecrets([opts.browserKey ?? '', opts.serverKey ?? ''], [hostToken, guestToken]);
   logger.log('server_start', {
     fake: opts.cli.fake,

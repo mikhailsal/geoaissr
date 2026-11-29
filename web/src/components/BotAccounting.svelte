@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Coins } from '@lucide/svelte';
-  import type { RoundResultEntryView } from '$shared/protocol';
+  import type { BotAccounting } from '$shared/bot-results';
   import { formatNumberRu } from '../i18n/format';
   import { roleTokensLine } from '../lib/detective-format';
   import { formatApiPrice } from '../lib/price';
-  let { entry }: { entry: RoundResultEntryView } = $props();
+  let { entry }: { entry: BotAccounting } = $props();
   const roleLine = $derived(roleTokensLine(entry));
   let root: HTMLDivElement;
   let hovering = $state(false);

@@ -1,0 +1,237 @@
+import { expect, test } from 'bun:test';
+import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
+import { getStatisticsMatch, getStatisticsOverview } from './statistics.ts';
+
+type Participant = MatchRecord['participants'][number];
+const viewer = { profileId: 'viewer-profile', nick: 'Оля', color: 'p-1' } as const;
+
+function player(id: string, profileId: string, name = 'Саша'): Participant {
+  return {
+    id,
+    profileId,
+    name,
+    color: 'p-1',
+    isAi: false,
+    totalScore: 4000,
+    rank: 1,
+    answeredRounds: 1,
+    totalDistanceKm: 12,
+  };
+}
+
+function record(hour: string, participants: Participant[]): MatchRecord {
+  return {
+    version: MATCH_RECORD_VERSION,
+    matchId: 'shared-process-id',
+    startedAt: `2026-11-29T${hour}:00:00.000Z`,
+    endedAt: `2026-11-29T${hour}:01:00.000Z`,
+    map: 'cities',
+    region: 'world',
+    plannedRounds: 1,
+    playedRounds: 1,
+    moveEnabled: false,
+    participants,
+    humanVsAi: { visible: false, humansTotal: 4000, aiTotal: 0 },
+    rounds: [
+      {
+        roundNumber: 1,
+        targetLat: 48.86,
+        targetLng: 2.35,
+        countryNameRu: 'Франция',
+        humanWaitMs: null,
+        bots: [],
+        answers: participants.map(({ id }) => ({
+          id,
+          lat: 48.81,
+          lng: 2.24,
+          distanceKm: 12,
+          roundScore: 4000,
+          correctCountry: true,
+        })),
+      },
+    ],
+  };
+}
+
+test('peer statistics combine stable profiles across seats and include only shared matches', () => {
+  const old = record('10', [player('own-old', viewer.profileId), player('peer-old', 'peer')]);
+  const latest = record('11', [
+    player('own-new', viewer.profileId),
+    player('peer-new', 'peer', 'Паша'),
+    player('other-seat', 'other'),
+  ]);
+  const privateMatch = record('12', [
+    player('peer-private', 'peer'),
+    player('stranger-seat', 'stranger'),
+  ]);
+  const records = [old, latest, privateMatch];
+  const peers = getStatisticsOverview(records, viewer, 'self', 0)?.players ?? [];
+  expect(peers.map(({ name, games }) => [name, games])).toEqual([
+    ['Оля', 2],
+    ['Паша', 2],
+    ['Саша', 1],
+  ]);
+  const peer = peers.find(({ name }) => name === 'Паша');
+  if (!peer) throw new Error('Shared peer was omitted');
+  const result = getStatisticsOverview(records, viewer, peer.id, 0);
+  expect(result?.metrics).toEqual({
+    rounds: 2,
+    averageScore: 4000,
+    averageDistanceKm: 12,
+    countryHits: 2,
+    countryAttempts: 2,
+  });
+  expect(result?.countries).toMatchObject([{ country: 'Франция', rounds: 2 }]);
+  expect(result?.modes).toMatchObject([{ map: 'cities', moveEnabled: false, games: 2 }]);
+  expect(new Set(result?.matches.map(({ id }) => id)).size).toBe(2);
+  const match = result?.matches[0];
+  if (!match) throw new Error('Shared match was omitted');
+  expect(getStatisticsMatch(records, 'stranger', match.id)).toBeNull();
+  expect(getStatisticsMatch(records, viewer.profileId, match.id)?.rounds[0]?.answers).toHaveLength(
+    3,
+  );
+});
+
+test('legacy history contributes match metrics without inventing per-round human answers', () => {
+  const legacy = record('10', [player('own-seat', viewer.profileId)]);
+  legacy.rounds.forEach((round) => {
+    delete round.answers;
+  });
+  const result = getStatisticsOverview([legacy], viewer, 'self', 0);
+  expect(result?.metrics).toEqual({
+    rounds: 1,
+    averageScore: 4000,
+    averageDistanceKm: 12,
+    countryHits: 0,
+    countryAttempts: 0,
+  });
+  expect(result?.countries).toEqual([]);
+  const match = result?.matches[0];
+  if (!match) throw new Error('Legacy match was omitted');
+  expect(getStatisticsMatch([legacy], viewer.profileId, match.id)?.rounds[0]).toMatchObject({
+    targetLat: 48.86,
+    targetLng: 2.35,
+    hasArchivedAnswers: false,
+    answers: [],
+  });
+});
+
+test('paginates exactly twelve newest matches and keeps opaque ids unique', () => {
+  const records = Array.from({ length: 13 }, (_, index) =>
+    record(String(index + 1).padStart(2, '0'), [player(`seat-${index}`, viewer.profileId)]),
+  );
+  const first = getStatisticsOverview(records, viewer, 'self', 0);
+  const second = getStatisticsOverview(records, viewer, 'self', 12);
+  expect(first?.matches).toHaveLength(12);
+  expect(first?.nextOffset).toBe(12);
+  expect(second?.matches).toHaveLength(1);
+  expect(second?.nextOffset).toBeNull();
+  expect(
+    new Set([...(first?.matches ?? []), ...(second?.matches ?? [])].map(({ id }) => id)).size,
+  ).toBe(13);
+  expect(first?.matches[0]?.endedAt).toContain('13:01:00');
+  expect(second?.matches[0]?.endedAt).toContain('01:01:00');
+});
+
+test('splits mode aggregates by map, region, and movement setting', () => {
+  const standard = record('10', [player('a', viewer.profileId)]);
+  const otherRegion = record('11', [player('b', viewer.profileId)]);
+  otherRegion.region = 'europe';
+  const airports = record('12', [player('c', viewer.profileId)]);
+  airports.map = 'airports';
+  const moving = record('13', [player('d', viewer.profileId)]);
+  moving.moveEnabled = true;
+  const modes =
+    getStatisticsOverview([standard, otherRegion, airports, moving], viewer, 'self', 0)?.modes ??
+    [];
+  expect(modes).toHaveLength(4);
+  expect(modes.map(({ map, region, moveEnabled }) => [map, region, moveEnabled]).sort()).toEqual([
+    ['airports', 'world', false],
+    ['cities', 'europe', false],
+    ['cities', 'world', false],
+    ['cities', 'world', true],
+  ]);
+});
+
+test('uses archived answers for weighted score and distance metrics', () => {
+  const one = record('10', [player('a', viewer.profileId)]);
+  const two = record('11', [
+    { ...player('b', viewer.profileId), totalScore: 1000, totalDistanceKm: 30 },
+  ]);
+  const round = two.rounds[0];
+  if (!round) throw new Error('Missing fixture round');
+  round.answers = [
+    { id: 'b', lat: 1, lng: 2, distanceKm: 30, roundScore: 1000, correctCountry: false },
+  ];
+  const result = getStatisticsOverview([one, two], viewer, 'self', 0);
+  expect(result?.metrics).toEqual({
+    rounds: 2,
+    averageScore: 2500,
+    averageDistanceKm: 21,
+    countryHits: 1,
+    countryAttempts: 2,
+  });
+});
+
+test('legacy bot telemetry contributes a country row without inventing country hits', () => {
+  const bot: Participant = {
+    id: 'bot-1',
+    name: 'Haiku',
+    color: 'p-2',
+    isAi: true,
+    totalScore: 3000,
+    rank: 1,
+    answeredRounds: 1,
+    totalDistanceKm: 15,
+  };
+  const legacy = record('10', [player('human', viewer.profileId), bot]);
+  const round = legacy.rounds[0];
+  if (!round) throw new Error('Missing fixture round');
+  delete round.answers;
+  round.bots = [
+    {
+      botId: 'bot-1',
+      name: 'Haiku',
+      harness: 'claude',
+      model: 'haiku',
+      hadGuessBeforeStop: true,
+      timeToFirstGuessMs: 1,
+      timeToLastGuessMs: 1,
+      turnsUsed: 1,
+      score: 3000,
+      distanceKm: 15,
+      terminationReason: 'finished',
+    },
+  ];
+  const result = getStatisticsOverview([legacy], viewer, 'self', 0);
+  const ai = result?.players.find((player) => player.isAi);
+  const aiStats = ai ? getStatisticsOverview([legacy], viewer, ai.id, 0) : null;
+  expect(aiStats?.metrics).toMatchObject({ rounds: 1, averageScore: 3000, averageDistanceKm: 15 });
+  expect(aiStats?.countries).toMatchObject([{ country: 'Франция', rounds: 1, averageScore: 3000 }]);
+  expect(aiStats?.countries[0]?.countryAttempts).toBe(0);
+});
+
+test('partial archives preserve the recorded participant totals', () => {
+  const incomplete = record('14', [player('missing-seat', viewer.profileId)]);
+  const round = incomplete.rounds[0];
+  if (!round) throw new Error('Missing fixture round');
+  round.answers = [];
+  const result = getStatisticsOverview([incomplete], viewer, 'self', 0);
+  expect(result?.metrics).toMatchObject({ rounds: 1, averageScore: 4000, averageDistanceKm: 12 });
+});
+
+test('same seat and name remain private when profile ids differ', () => {
+  const first = record('10', [
+    player('seat-1', viewer.profileId, 'Саша'),
+    player('peer-seat', 'peer-a', 'Ира'),
+  ]);
+  const second = record('11', [
+    player('seat-2', viewer.profileId, 'Саша'),
+    player('peer-seat', 'peer-b', 'Ира'),
+  ]);
+  const overview = getStatisticsOverview([first, second], viewer, 'self', 0);
+  expect(overview?.players.filter(({ name }) => name === 'Ира')).toHaveLength(2);
+  expect(overview?.players.filter(({ name }) => name === 'Ира').map(({ games }) => games)).toEqual([
+    1, 1,
+  ]);
+});

@@ -16,7 +16,7 @@ import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts
 import type { RateLimiter } from './rate-limit.ts';
 import type { WsClientData } from './ws.ts';
 
-function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): void {
+export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): void {
   const st = shell.getState();
   const botMoveLimits = st.settings.bots.filter((b) => b.enabled).map((b) => b.moveLimit);
   const quotaSummary = buildQuotaSummaryForRoom(quotaManager, {

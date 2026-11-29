@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import type { BotImageSize } from '../../shared/bot-tools.ts';
+import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
 import type { ThumbStore } from '../http/thumbs.ts';
@@ -19,6 +20,7 @@ export interface RenderedBotImage {
   fullId: string;
   fullUrl: string;
   label: string;
+  replay?: ReplayFrame;
 }
 
 export interface BotImageService {
@@ -87,10 +89,12 @@ async function fetchStaticWithRetry(
   url: string,
   fetchImpl: FetchLike,
   quotaManager: QuotaManager,
+  replay?: { keepForMatch: number },
 ): Promise<Buffer> {
+  const attempts = replay ? 1 : 2;
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (!quotaManager.tryReserveStatic(1)) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (!quotaManager.tryReserveStatic(1, replay)) {
       throw new GeoError({
         code: 'GEO_QUOTA_CEILING',
         causeDetail: 'Static Street View monthly quota ceiling reached',
@@ -133,13 +137,10 @@ async function fetchStaticWithRetry(
 async function renderLabeled(
   raw: Buffer,
   thumbStore: ThumbStore,
-  action: 'observe' | 'look' | 'move',
-  heading: number,
-  size: BotImageSize,
-  step?: number,
+  replay: ReplayFrame,
 ): Promise<RenderedBotImage> {
-  const label = formatImageLabel(action, heading, step);
-  const jpeg = await annotateStreetViewImage(raw, size, label);
+  const label = formatImageLabel(replay.action, replay.heading, replay.step);
+  const jpeg = await annotateStreetViewImage(raw, replay.size, label);
   const thumbBuf = await createThumb(jpeg);
   const fullId = thumbStore.put(jpeg, 'full');
   const thumbId = thumbStore.put(thumbBuf, 'thumb');
@@ -150,61 +151,71 @@ async function renderLabeled(
     fullId,
     fullUrl: `/thumb/${fullId}`,
     label: label.fullText,
+    replay,
   };
 }
 
 interface RawFrameDeps {
   serverKey: string | null;
-  fakeMode: boolean;
   quotaManager: QuotaManager;
   fetchImpl: FetchLike;
   rawCache: Map<string, Promise<Buffer>>;
 }
 
-async function fetchRawCached(
+interface CameraFrame {
+  panoId: string;
+  heading: number;
+  pitch: number;
+  fov: number;
+  fakeSceneIndex?: number;
+}
+
+async function fetchRawFrame(
   deps: RawFrameDeps,
-  params: {
-    panoId: string;
-    heading: number;
-    pitch: number;
-    fov: number;
-    fakeSceneIndex: number;
-  },
+  params: CameraFrame,
+  replay?: { keepForMatch: number },
 ): Promise<Buffer> {
-  const h = normalizeHeadingDeg(params.heading);
-  const p = Math.round(params.pitch);
-  const f = Math.round(params.fov);
-  const key = `${params.panoId}:${h}:${p}:${f}`;
+  const heading = normalizeHeadingDeg(params.heading);
+  const pitch = Math.round(params.pitch);
+  const fov = Math.round(params.fov);
+  if (params.fakeSceneIndex !== undefined) {
+    return createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov);
+  }
+  if (!deps.serverKey) {
+    throw new GeoError({
+      code: 'GEO_ENV_KEY_MISSING',
+      causeDetail: 'GOOGLE_MAPS_SERVER_KEY is missing',
+    });
+  }
+  const qs = new URLSearchParams({
+    size: '640x640',
+    pano: params.panoId,
+    heading: String(heading),
+    pitch: String(pitch),
+    fov: String(fov),
+    source: 'outdoor',
+    return_error_code: 'true',
+    key: deps.serverKey,
+  });
+  return fetchStaticWithRetry(
+    `https://maps.googleapis.com/maps/api/streetview?${qs.toString()}`,
+    deps.fetchImpl,
+    deps.quotaManager,
+    replay,
+  );
+}
+
+async function fetchRawCached(deps: RawFrameDeps, params: CameraFrame): Promise<Buffer> {
+  const key = JSON.stringify([
+    params.panoId,
+    normalizeHeadingDeg(params.heading),
+    Math.round(params.pitch),
+    Math.round(params.fov),
+  ]);
   const existing = deps.rawCache.get(key);
   if (existing) return existing;
 
-  const promise = (async () => {
-    if (deps.fakeMode) {
-      return createFakeRawFrame(params.fakeSceneIndex, h, p, f);
-    }
-    if (!deps.serverKey) {
-      throw new GeoError({
-        code: 'GEO_ENV_KEY_MISSING',
-        causeDetail: 'GOOGLE_MAPS_SERVER_KEY is missing',
-      });
-    }
-    const qs = new URLSearchParams({
-      size: '640x640',
-      pano: params.panoId,
-      heading: String(h),
-      pitch: String(p),
-      fov: String(f),
-      source: 'outdoor',
-      return_error_code: 'true',
-      key: deps.serverKey,
-    });
-    return fetchStaticWithRetry(
-      `https://maps.googleapis.com/maps/api/streetview?${qs.toString()}`,
-      deps.fetchImpl,
-      deps.quotaManager,
-    );
-  })();
-
+  const promise = fetchRawFrame(deps, params);
   deps.rawCache.set(key, promise);
   try {
     return await promise;
@@ -215,16 +226,29 @@ async function fetchRawCached(
   }
 }
 
+function observeFrames(target: RoundTarget, size: BotImageSize, fakeMode: boolean): ReplayFrame[] {
+  return CARDINAL_HEADINGS.map((heading) => ({
+    panoId: target.panoId,
+    heading,
+    pitch: 0,
+    fov: 90,
+    size,
+    action: 'observe',
+    fakeSceneIndex: fakeMode ? target.fakeSceneIndex : undefined,
+  }));
+}
+
 export function createBotImageService(opts: {
   serverKey: string | null;
   fakeMode: boolean;
   quotaManager: QuotaManager;
   thumbStore: ThumbStore;
   fetchImpl?: FetchLike;
-}): BotImageService {
+}): BotImageService & {
+  renderReplayFrame: (frame: ReplayFrame, keepForMatch?: number) => Promise<Buffer>;
+} {
   const deps: RawFrameDeps = {
     serverKey: opts.serverKey,
-    fakeMode: opts.fakeMode,
     quotaManager: opts.quotaManager,
     fetchImpl: opts.fetchImpl ?? ((u, init) => fetch(u, init)),
     rawCache: new Map(),
@@ -233,50 +257,48 @@ export function createBotImageService(opts: {
   return {
     async prepareStartViews(target) {
       await Promise.all(
-        CARDINAL_HEADINGS.map((heading) =>
-          fetchRawCached(deps, {
-            panoId: target.panoId,
-            heading,
-            pitch: 0,
-            fov: 90,
-            fakeSceneIndex: target.fakeSceneIndex,
-          }),
-        ),
+        observeFrames(target, 640, opts.fakeMode).map((frame) => fetchRawCached(deps, frame)),
       );
     },
-    async getObserveViews({ target, size }) {
-      const raws = await Promise.all(
-        CARDINAL_HEADINGS.map((heading) =>
-          fetchRawCached(deps, {
-            panoId: target.panoId,
-            heading,
-            pitch: 0,
-            fov: 90,
-            fakeSceneIndex: target.fakeSceneIndex,
-          }),
-        ),
-      );
+    getObserveViews({ target, size }) {
       return Promise.all(
-        CARDINAL_HEADINGS.map((heading, idx) => {
-          const raw = raws[idx];
-          if (!raw) throw new Error('Missing cardinal frame buffer');
-          return renderLabeled(raw, opts.thumbStore, 'observe', heading, size);
-        }),
+        observeFrames(target, size, opts.fakeMode).map(async (frame) =>
+          renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame),
+        ),
       );
     },
     async getLookView({ panoId, heading, pitch, fov, size, fakeSceneIndex }) {
-      const raw = await fetchRawCached(deps, { panoId, heading, pitch, fov, fakeSceneIndex });
-      return renderLabeled(raw, opts.thumbStore, 'look', heading, size);
+      const frame: ReplayFrame = {
+        panoId,
+        heading,
+        pitch,
+        fov,
+        size,
+        action: 'look',
+        fakeSceneIndex: opts.fakeMode ? fakeSceneIndex : undefined,
+      };
+      return renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame);
     },
     async getMoveView({ panoId, heading, step, size, fakeSceneIndex }) {
-      const raw = await fetchRawCached(deps, {
+      const frame: ReplayFrame = {
         panoId,
         heading,
         pitch: 0,
         fov: 90,
-        fakeSceneIndex,
-      });
-      return renderLabeled(raw, opts.thumbStore, 'move', heading, size, step);
+        size,
+        action: 'move',
+        step,
+        fakeSceneIndex: opts.fakeMode ? fakeSceneIndex : undefined,
+      };
+      return renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame);
+    },
+    async renderReplayFrame(frame, keepForMatch = 0) {
+      const raw = await fetchRawFrame(deps, frame, { keepForMatch });
+      return annotateStreetViewImage(
+        raw,
+        frame.size,
+        formatImageLabel(frame.action, frame.heading, frame.step),
+      );
     },
     clearRound() {
       deps.rawCache.clear();

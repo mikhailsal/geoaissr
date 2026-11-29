@@ -247,6 +247,7 @@
         store.resetBotWins(id);
       }}
       starting={store.startMatchPending}
+      profileToken={store.profile.saved?.profileToken}
       checkingVisionBotId={store.checkingVisionBotId}
       visionToastByBot={store.visionToastByBot}
       onUpdateLobby={handleUpdateLobby}

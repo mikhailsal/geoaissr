@@ -67,6 +67,7 @@ export interface ShellDeps {
 
 export interface RoomShell {
   getState: () => RoomState;
+  getMatchRecords: () => readonly MatchRecord[];
   getVersion: () => number;
   getView: (viewerId: string) => ClientViewState;
   dispatch: (event: EngineEvent) => AckResult | undefined;
@@ -391,28 +392,26 @@ function settingsQueue(
   });
 }
 
-function applyShellEvent(
-  state: RoomState,
-  event: EngineEvent,
-  deps: ShellDeps,
-  now: number,
-  records: MatchRecord[],
-) {
+function applyShellEvent(state: RoomState, event: EngineEvent, deps: ShellDeps, now: number) {
   if (event.type === 'start_match' && deps.recalculateQuotaSummary && state.phase === 'LOBBY') {
     state = { ...state, quotaSummary: deps.recalculateQuotaSummary(state) };
   }
   const prevState = state;
   const out = reduce(state, event, now);
   const nextState = updateLobbyQuota(out.state, event, deps);
-  if (event.type === 'match_write_result' && event.ok && event.record) records.push(event.record);
-  return {
-    prevState,
-    nextState,
-    out,
-    refreshWins:
-      (event.type === 'bot_wins_reset_result' && event.ok) ||
-      (event.type === 'match_write_result' && event.ok && !!event.record),
-  };
+  return { prevState, nextState, out };
+}
+
+function updateMatchHistory(
+  event: EngineEvent,
+  records: MatchRecord[],
+  winRecords: MatchRecord[],
+): boolean {
+  if (event.type === 'bot_wins_reset_result') return event.ok;
+  if (event.type !== 'match_write_result' || !event.ok || !event.record) return false;
+  records.push(event.record);
+  winRecords.push(event.record);
+  return true;
 }
 
 export function createRoomShell(
@@ -424,8 +423,10 @@ export function createRoomShell(
   let version = 1;
   let disposed = false;
   const records = [...(matchRecords ?? [])];
+  // The wins clock prunes its input. Statistics keep the full match archive.
+  const winRecords = [...records];
   const winsClock = createWinsClock(
-    records,
+    winRecords,
     nowFn,
     () => Object.fromEntries(state.settings.bots.map((b) => [b.id, b.winResetAt])),
     (wins6h, broadcast) => {
@@ -453,18 +454,12 @@ export function createRoomShell(
 
   function dispatch(event: EngineEvent, durable = false): AckResult | undefined {
     if (disposed) return undefined;
-    const { prevState, nextState, out, refreshWins } = applyShellEvent(
-      state,
-      event,
-      deps,
-      nowFn(),
-      records,
-    );
+    const { prevState, nextState, out } = applyShellEvent(state, event, deps, nowFn());
     // Persist and publish in the same JS turn, after all older settings writes finish.
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
     const changed = nextState !== prevState;
     state = nextState;
-    if (refreshWins) winsClock.refresh();
+    if (updateMatchHistory(event, records, winRecords)) winsClock.refresh();
 
     if (changed && prevState.gen !== nextState.gen) {
       clearAllTimers(timers);
@@ -481,6 +476,7 @@ export function createRoomShell(
 
   return {
     getState,
+    getMatchRecords: () => records,
     getVersion: () => version,
     getView: (viewerId) => projectView(state, viewerId),
     dispatch,

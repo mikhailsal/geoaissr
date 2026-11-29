@@ -1,6 +1,7 @@
 import { avatarAppearanceSchema } from './avatar.ts';
 import { z } from 'zod';
 import { audioPreferencesSchema } from './audio-preferences.ts';
+import { botJournalSchema } from './bot-journal.ts';
 import {
   BOT_NAME_MAX_LEN,
   DIFFICULTY_PRESETS,
@@ -149,6 +150,7 @@ export const quotaFileSchema = z.object({
   version: z.literal(1),
   month: z.string().regex(/^\d{4}-\d{2}$/),
   staticRequests: z.number().int().nonnegative(),
+  replayStaticRequests: z.number().int().nonnegative().optional(),
   panoLoads: z.number().int().nonnegative(),
   mapLoads: z.number().int().nonnegative(),
   daily: z
@@ -181,6 +183,46 @@ export const botRoundTelemetrySchema = z.object({
 
 export type BotRoundTelemetry = z.infer<typeof botRoundTelemetrySchema>;
 
+const archivedTokenUsageSchema = z.object({
+  inputTokens: z.number().nonnegative(),
+  outputTokens: z.number().nonnegative(),
+  cachedInputTokens: z.number().nonnegative(),
+  totalTokens: z.number().nonnegative(),
+});
+
+const archivedBotDetailsSchema = z.object({
+  journal: botJournalSchema.optional(),
+  recovered: z.literal(true).optional(),
+  quip: z.string().optional(),
+  turnsUsed: z.number().int().nonnegative().optional(),
+  elapsedMs: z.number().nonnegative().optional(),
+  tokenUsage: archivedTokenUsageSchema.optional(),
+  roleUsage: z
+    .object({
+      brain: archivedTokenUsageSchema.optional(),
+      eyes: archivedTokenUsageSchema.optional(),
+    })
+    .optional(),
+  roleModels: z.object({ brain: z.string(), eyes: z.string() }).optional(),
+  costUsd: z.number().nonnegative().nullable().optional(),
+  matchedModelId: z.string().optional(),
+  isApproximateMatch: z.boolean().optional(),
+});
+
+const archivedAnswerSchema = z.object({
+  id: z.string(),
+  lat: z.number().finite().nullable(),
+  lng: z.number().finite().nullable(),
+  distanceKm: z.number().nonnegative().nullable(),
+  roundScore: z.number().int().nonnegative(),
+  correctCountry: z.boolean().optional(),
+  explanation: z.string().optional(),
+  usedDraft: z.boolean().optional(),
+  bot: archivedBotDetailsSchema.optional(),
+});
+
+export type ArchivedAnswer = z.infer<typeof archivedAnswerSchema>;
+
 export const matchRoundRecordSchema = z.object({
   roundNumber: z.number().int().positive(),
   targetLat: z.number(),
@@ -188,6 +230,7 @@ export const matchRoundRecordSchema = z.object({
   countryNameRu: z.string(),
   humanWaitMs: z.number().int().nonnegative().nullable(),
   bots: z.array(botRoundTelemetrySchema),
+  answers: z.array(archivedAnswerSchema).optional(),
 });
 
 export const matchParticipantSummarySchema = z.object({

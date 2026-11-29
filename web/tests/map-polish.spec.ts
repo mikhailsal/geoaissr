@@ -199,7 +199,7 @@ test('results target opens Street View', async ({ page }) => {
       .click({ position: { x: 100, y: 100 } });
     await page.getByRole('button', { name: 'Угадать' }).click();
     await expect(page.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 15_000 });
-    const canvas = page.getByTestId('fake-results-map').locator('canvas');
+    const canvas = page.getByTestId('offline-results-map').locator('canvas');
     await expect(page.getByTestId('results-map')).toHaveCSS('opacity', '1');
     await canvas.click();
     expect(

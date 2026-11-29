@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Settings2, Play, Shirt, UsersRound } from '@lucide/svelte';
+  import { ChartNoAxesCombined, Settings2, Play, Shirt, UsersRound } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
   import type { ClientViewState } from '$shared/protocol';
@@ -18,6 +18,7 @@
     onEdit,
     onOpenSettings,
     onOpenParticipants,
+    onOpenStatistics,
     starting,
     onStart,
     profileNotice,
@@ -29,6 +30,7 @@
     onEdit: (event: MouseEvent, id: string, bot: boolean) => void;
     onOpenSettings: () => void;
     onOpenParticipants: () => void;
+    onOpenStatistics: (() => void) | undefined;
     starting: boolean;
     onStart: () => void;
     profileNotice: Snippet;
@@ -118,8 +120,20 @@
           title="Настройки партии"
           onclick={onOpenSettings}
         >
-          <Settings2 size={17} aria-hidden="true" />Настройки
+          <Settings2 size={17} aria-hidden="true" /><span>Настройки</span>
         </button>
+        {#if onOpenStatistics}
+          <button
+            type="button"
+            class="btn"
+            aria-haspopup="dialog"
+            aria-label="Статистика"
+            title="Статистика"
+            onclick={onOpenStatistics}
+          >
+            <ChartNoAxesCombined size={17} aria-hidden="true" /><span>Статистика</span>
+          </button>
+        {/if}
       </div>
     </div>
     <div class="menu">{@render menu()}</div>
@@ -253,7 +267,6 @@
   .menu :global(.host-menu-bar) {
     display: flex;
     gap: 6px;
-    flex-wrap: wrap;
   }
   .room-actions .btn {
     padding-inline: var(--sp-2);
@@ -355,9 +368,6 @@
     .room h1 {
       font-size: clamp(1.27rem, 6vw, 1.75rem);
     }
-    .room-actions {
-      flex-wrap: nowrap;
-    }
     .deck:not(.paged) {
       grid-template-columns: minmax(0, 1fr) auto auto;
       grid-template-areas: 'wardrobe actor launch' 'gestures gestures gestures';
@@ -441,6 +451,7 @@
     }
     .room-actions .btn {
       gap: var(--sp-1);
+      min-width: var(--control-h);
       padding-inline: var(--sp-1);
     }
     .menu :global(.btn) {

@@ -53,6 +53,11 @@ export interface HttpServerOptions {
   shell: RoomShell;
   thumbStore: ThumbStore;
   wsCoordinator: WsRoomCoordinator;
+  statistics?: (
+    req: Request,
+    url: URL,
+    socketIp?: string,
+  ) => Response | Promise<Response> | undefined;
   rateLimiter: { extractClientIp: (req: Request, socketIp?: string) => string };
 }
 
@@ -63,8 +68,10 @@ function handleHttpFetch(
     upgrade: (r: Request, opts: { data: WsClientData }) => boolean;
   },
   opts: HttpServerOptions,
-): Response | undefined {
+): Response | Promise<Response> | undefined {
   const url = new URL(req.url);
+  const statistics = opts.statistics?.(req, url, srv.requestIP(req)?.address);
+  if (statistics) return statistics;
 
   if (url.pathname === '/healthz') {
     return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });

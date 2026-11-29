@@ -11,14 +11,17 @@
     formatTurnsRu,
   } from '../i18n/format';
   import { RU } from '../i18n/ru';
+  import type { LoadArchivedFrame } from '../lib/statistics';
 
   interface Props {
-    entry: RoundResultEntryView;
+    entry: Omit<RoundResultEntryView, 'totalScore' | 'rank' | 'wins6h' | 'thumbs'> &
+      Partial<Pick<RoundResultEntryView, 'wins6h' | 'thumbs'>>;
     roundNumber: number;
     onClose: () => void;
+    loadArchivedFrame?: LoadArchivedFrame;
   }
 
-  let { entry, roundNumber, onClose }: Props = $props();
+  let { entry, roundNumber, onClose, loadArchivedFrame }: Props = $props();
 
   let closeBtn = $state<HTMLButtonElement | null>(null);
   let lastSelection = '';
@@ -32,7 +35,11 @@
   });
 </script>
 
-<article class="bot-card panel" aria-label={`Мысли ${entry.name}`}>
+<article
+  class="bot-card panel"
+  class:archived={!!loadArchivedFrame}
+  aria-label={`Мысли ${entry.name}`}
+>
   <header class="card-head">
     <div class="identity">
       <Avatar
@@ -75,11 +82,15 @@
   </header>
 
   {#key selection}
-    <BotJournal {entry} />
+    <BotJournal {entry} {loadArchivedFrame} />
     {#if entry.lat !== null && entry.lng !== null}
       <p class="coordinates">{entry.lat.toFixed(5)}, {entry.lng.toFixed(5)}</p>
     {:else}
-      <p class="muted">{RU.results.noBotGuess}</p>
+      <p class="muted">
+        {loadArchivedFrame && entry.distanceKm !== null
+          ? 'Отметка не сохранилась'
+          : RU.results.noBotGuess}
+      </p>
     {/if}
     {#if entry.quip}<blockquote>«{entry.quip}»</blockquote>{/if}
     {#if entry.turnsUsed === 0 && entry.lat !== null && entry.lng !== null}
@@ -108,7 +119,7 @@
 
   /* The results table can be wider than a narrow pane: keep the card inside the visible pane. */
   @media (max-width: 899px) {
-    .bot-card {
+    .bot-card:not(.archived) {
       position: sticky;
       left: 0;
       width: 100cqw;

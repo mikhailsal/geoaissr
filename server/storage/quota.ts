@@ -22,6 +22,8 @@ export const QUOTA_CEILINGS = {
 } as const;
 
 export type QuotaCeilings = { staticRequests: number; panoLoads: number; mapLoads: number };
+const USAGE_FIELD = { static: 'staticRequests', pano: 'panoLoads', map: 'mapLoads' } as const;
+type QuotaApi = keyof typeof USAGE_FIELD;
 
 export const QUOTA_MIGRATIONS: Record<number, MigrationFn> = {};
 
@@ -77,7 +79,7 @@ export interface QuotaManager {
     humanCount: number;
     botMoveLimits: readonly number[];
   }) => QuotaCheckResult;
-  tryReserveStatic: (count: number) => boolean;
+  tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
   recordPanoLoad: (count?: number) => void;
   recordMapLoad: (count?: number) => void;
 }
@@ -242,6 +244,7 @@ function applyDebit(
   field: keyof QuotaCeilings,
   count: number,
   nowMs: number,
+  replay: boolean,
 ): QuotaFile {
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const daily = state.daily ?? {};
@@ -249,16 +252,27 @@ function applyDebit(
   return {
     ...state,
     [field]: state[field] + count,
+    ...(replay ? { replayStaticRequests: (state.replayStaticRequests ?? 0) + count } : {}),
     daily: { ...daily, [day]: { ...today, [field]: today[field] + count } },
   };
 }
 
-function appendUsageBestEffort(
-  file: string,
-  api: 'static' | 'pano' | 'map',
+function canReserveStatic(
+  state: QuotaFile,
+  ceiling: number,
   count: number,
-  nowMs: number,
-): void {
+  resetConfirmNeeded: boolean,
+  replay?: { keepForMatch: number },
+): boolean {
+  if (!replay) return state.staticRequests + count <= ceiling;
+  return (
+    !resetConfirmNeeded &&
+    state.staticRequests + count + replay.keepForMatch <= ceiling &&
+    (state.replayStaticRequests ?? 0) + count <= Math.floor(ceiling / 10)
+  );
+}
+
+function appendUsageBestEffort(file: string, api: QuotaApi, count: number, nowMs: number): void {
   try {
     appendFileSync(file, `${JSON.stringify({ ts: new Date(nowMs).toISOString(), api, count })}\n`);
   } catch {
@@ -285,9 +299,9 @@ export function createQuotaManager(
     if (state.month !== curMonth) state = createEmptyQuota(nowFn());
   };
 
-  const persist = (): boolean => {
+  const persist = (next = state): boolean => {
     try {
-      atomicWriteFile(quotaFile, `${JSON.stringify(state, null, 2)}\n`);
+      atomicWriteFile(quotaFile, `${JSON.stringify(next, null, 2)}\n`);
       writeErrorMsg = null;
       return true;
     } catch (err) {
@@ -297,19 +311,23 @@ export function createQuotaManager(
     }
   };
 
-  const debit = (
-    field: keyof QuotaCeilings,
-    api: 'static' | 'pano' | 'map',
-    count: number,
-  ): boolean => {
+  const debit = (api: QuotaApi, count: number, replay = false): boolean => {
     const nowMs = nowFn();
-    state = applyDebit(state, field, count, nowMs);
-    const saved = persist();
+    const next = applyDebit(state, USAGE_FIELD[api], count, nowMs, replay);
+    const saved = persist(next);
+    if (saved || !replay) state = next;
     if ((saved || api !== 'static') && options.apiUsageFile) {
       appendUsageBestEffort(options.apiUsageFile, api, count, nowMs);
     }
     return saved;
   };
+
+  const recordLoad =
+    (api: 'pano' | 'map') =>
+    (count = 1) => {
+      rolloverIfNeeded();
+      debit(api, count);
+    };
 
   return {
     getCeilings: () => ({ ...ceilings }),
@@ -330,19 +348,14 @@ export function createQuotaManager(
       rolloverIfNeeded();
       return checkWorstCaseReasons(state, resetConfirmNeeded, ceilings, opts);
     },
-    tryReserveStatic: (count) => {
+    tryReserveStatic: (count, replay) => {
       rolloverIfNeeded();
-      if (state.staticRequests + count > ceilings.staticRequests) return false;
-      // Fail closed: a request that cannot be recorded on disk is not allowed.
-      return debit('staticRequests', 'static', count);
+      return (
+        canReserveStatic(state, ceilings.staticRequests, count, resetConfirmNeeded, replay) &&
+        debit('static', count, Boolean(replay))
+      );
     },
-    recordPanoLoad: (count = 1) => {
-      rolloverIfNeeded();
-      debit('panoLoads', 'pano', count);
-    },
-    recordMapLoad: (count = 1) => {
-      rolloverIfNeeded();
-      debit('mapLoads', 'map', count);
-    },
+    recordPanoLoad: recordLoad('pano'),
+    recordMapLoad: recordLoad('map'),
   };
 }

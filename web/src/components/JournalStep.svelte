@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JournalFrame, JournalStep } from '$shared/bot-journal';
   import { findingLine, pinLine, shiftLabel, stepTitle } from '../lib/journal-format';
+  import type { LoadArchivedFrame } from '../lib/statistics';
   import StepExchange from './StepExchange.svelte';
   import StepFrames from './StepFrames.svelte';
   import StepReport from './StepReport.svelte';
@@ -8,9 +9,10 @@
   interface Props {
     step: JournalStep;
     onPreview: (frame: JournalFrame, trigger: HTMLElement) => void;
+    loadArchivedFrame?: LoadArchivedFrame;
   }
 
-  let { step, onPreview }: Props = $props();
+  let { step, onPreview, loadArchivedFrame }: Props = $props();
   let finding = $derived(findingLine(step));
   let pin = $derived(pinLine(step));
 </script>
@@ -23,7 +25,7 @@
 >
   <h4 class="title">{stepTitle(step)}</h4>
   {#if step.frames.length}
-    <div class="media"><StepFrames {step} {onPreview} /></div>
+    <div class="media"><StepFrames {step} {onPreview} archived={Boolean(loadArchivedFrame)} /></div>
   {/if}
   <div class="text">
     {#if step.report}<StepReport lines={step.report} />{/if}

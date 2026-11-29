@@ -1,0 +1,224 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import path from 'node:path';
+import { haversineDistanceKm } from '../../shared/score';
+import {
+  MATCH_RECORD_VERSION,
+  profilesFileSchema,
+  type MatchRecord,
+} from '../../shared/storage-schemas';
+import { assertAxeClean, startIsolatedFakeServer, type StartedFakeApp } from './helpers';
+import { clickArchivedPin } from './statistics-map';
+
+const bot = { id: 'history-bot', name: 'Архивный ИИ', color: 'p-4', isAi: true } as const;
+const point = { lat: 32, lng: 24 };
+const target = { lat: 21, lng: 7 };
+const explanation = 'Я выбрал эту точку по форме дорожных знаков.';
+
+async function joinHost(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await page.getByLabel('Ваше имя').fill('Наблюдатель');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Статистика', exact: true })).toBeVisible();
+}
+
+function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: MatchRecord } {
+  const raw: unknown = JSON.parse(readFileSync(path.join(server.dataDir, 'profiles.json'), 'utf8'));
+  const host = profilesFileSchema.parse(raw).profiles[0];
+  if (!host) throw new Error('The synthetic host did not register');
+  const now = Date.now() - 24 * 60 * 60 * 1000;
+  const startedAt = new Date(now - 60_000).toISOString();
+  const endedAt = new Date(now).toISOString();
+  const participant = { totalScore: 3200, answeredRounds: 1, totalDistanceKm: 40, rank: 1 };
+  const distanceKm = haversineDistanceKm(point, target);
+  const match: MatchRecord = {
+    version: MATCH_RECORD_VERSION,
+    matchId: 'legacy-test',
+    startedAt,
+    endedAt,
+    map: 'standard',
+    region: 'world',
+    plannedRounds: 2,
+    playedRounds: 2,
+    moveEnabled: true,
+    participants: [
+      {
+        ...participant,
+        id: 'old-host-seat',
+        profileId: host.profileId,
+        name: host.nick,
+        color: host.color,
+        isAi: false,
+      },
+      { ...participant, ...bot, totalDistanceKm: distanceKm, rank: 2 },
+    ],
+    humanVsAi: { visible: true, humansTotal: 3200, aiTotal: 3200 },
+    rounds: [
+      {
+        roundNumber: 1,
+        countryNameRu: 'Чад',
+        targetLat: target.lat,
+        targetLng: target.lng,
+        humanWaitMs: null,
+        bots: [
+          {
+            botId: bot.id,
+            name: bot.name,
+            harness: 'claude',
+            model: 'test',
+            hadGuessBeforeStop: true,
+            timeToFirstGuessMs: 1000,
+            timeToLastGuessMs: 1000,
+            turnsUsed: 1,
+            score: 3200,
+            distanceKm,
+            terminationReason: 'завершил ход',
+          },
+        ],
+      },
+      {
+        roundNumber: 2,
+        countryNameRu: 'Германия',
+        targetLat: 52.52,
+        targetLng: 13.405,
+        humanWaitMs: null,
+        bots: [],
+      },
+    ],
+  };
+  appendFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
+  return { logFile: seedBotLog(server.dataDir, match), match };
+}
+
+function seedBotLog(dataDir: string, match: MatchRecord): string {
+  const logTime = new Date(Date.parse(match.endedAt) - 1000).toISOString();
+  const logDir = path.join(dataDir, 'logs');
+  mkdirSync(logDir, { recursive: true });
+  const logFile = path.join(logDir, `${logTime.slice(0, 10)}.jsonl`);
+  writeFileSync(
+    logFile,
+    JSON.stringify({
+      event: 'bot_tool_call',
+      ts: logTime,
+      data: {
+        matchId: match.matchId,
+        roundNumber: 1,
+        slotId: bot.id,
+        tool: 'final_guess',
+        ok: true,
+        durationMs: 1,
+        args: { ...point, summary: explanation, finding: 'На втором кадре видны дорожные знаки.' },
+      },
+    }) + '\n',
+  );
+  return logFile;
+}
+
+function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
+  const first = base.rounds[0];
+  if (!first) throw new Error('Missing replay fixture round');
+  const matches = Array.from({ length: 12 }, (_, index): MatchRecord => {
+    const endedAt = Date.parse(base.endedAt) + (index + 1) * 120_000;
+    const country = index < 6 ? 'Франция' : index < 11 ? 'Япония' : 'Норвегия';
+    const score = index < 6 ? 4130 : index < 11 ? 1120 : 4500;
+    const participants = base.participants.map((p) => ({ ...p, totalScore: score }));
+    return {
+      ...base,
+      map: 'cities',
+      plannedRounds: 1,
+      playedRounds: 1,
+      startedAt: new Date(endedAt - 60_000).toISOString(),
+      endedAt: new Date(endedAt).toISOString(),
+      participants,
+      rounds: [
+        {
+          ...first,
+          countryNameRu: country,
+          answers: participants.map((p) => ({
+            id: p.id,
+            lat: point.lat,
+            lng: point.lng,
+            distanceKm: p.totalDistanceKm,
+            roundScore: score,
+            correctCountry: index < 6,
+          })),
+        },
+      ],
+    };
+  });
+  appendFileSync(
+    path.join(server.dataDir, 'matches.jsonl'),
+    matches.map((game) => JSON.stringify(game)).join('\n') + '\n',
+  );
+}
+
+// Regression: ISSUE-001 — a legacy replay hid players and dropped a recoverable bot pin.
+// Found by /qa on 2026-11-29.
+// Value: protects=legacy replay data survive the first upgrade's log cleanup; fails_when=startup deletes logs before saving recovered pins and journals; why_new=recent logs do not exercise cleanup order; seam=none.
+test('legacy replay shows the entire roster and restores a verified bot answer', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { logFile, match } = seedLegacyMatch(server);
+    seedOverviewMatches(server, match);
+    const expired = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+    utimesSync(logFile, expired, expired);
+    const history = path.join(server.dataDir, 'matches.jsonl');
+    const savedHistory = `${history}.saved`;
+    renameSync(history, savedHistory);
+    mkdirSync(history);
+    await server.restart();
+    expect(existsSync(logFile)).toBe(true);
+    rmdirSync(history);
+    renameSync(savedHistory, history);
+    await server.restart();
+    expect(existsSync(logFile)).toBe(false);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    const strong = dialog.getByRole('heading', { name: 'Сильные страны' }).locator('..');
+    const weak = dialog.getByRole('heading', { name: 'Над чем поработать' }).locator('..');
+    await expect(strong).toContainText('Франция');
+    await expect(weak).toContainText('Япония');
+    await expect(strong).not.toContainText('Норвегия');
+    await expect(dialog.getByRole('row', { name: /Города.*Весь мир/ })).toContainText('50%');
+    await dialog.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
+    const legacy = dialog.getByRole('button', { name: /Стандартная.*с перемещением/ });
+    await expect(legacy).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Показать ещё' }).click();
+    await legacy.click();
+    const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(
+      replay.getByRole('button', { name: /Наблюдатель.*Данные раунда не сохранились/ }),
+    ).toBeDisabled();
+    await clickArchivedPin(dialog.getByTestId('offline-results-map').locator('canvas'), bot.color);
+    await expect(replay.getByRole('button', { name: /Архивный ИИ.*ИИ/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(replay.getByText(explanation, { exact: true })).toBeVisible();
+    await expect(replay.getByText(/Журнал восстановлен/)).toBeVisible();
+    await replay.getByRole('button', { name: /^Ход за ходом/ }).click();
+    await expect(replay.getByText(/На втором кадре видны дорожные знаки/)).toBeVisible();
+    const evidenceDir = process.env.GEOAISSR_QA_EVIDENCE_DIR;
+    if (evidenceDir) await page.screenshot({ path: path.join(evidenceDir, 'issue-001-after.jpg') });
+    await assertAxeClean(page, 'Legacy replay');
+    await replay.getByRole('button', { name: /^Раунд 2/ }).click();
+    await expect(replay.getByText('Германия', { exact: true })).toBeVisible();
+    await expect(replay.getByText(explanation, { exact: true })).toHaveCount(0);
+  } finally {
+    await server.stop();
+  }
+});

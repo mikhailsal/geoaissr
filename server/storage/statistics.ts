@@ -1,0 +1,263 @@
+import { createHash } from 'node:crypto';
+import type {
+  StatisticsMatch,
+  StatisticsMatchDetail,
+  StatisticsMetrics,
+  StatisticsOverview,
+  StatisticsPlayer,
+} from '../../shared/statistics.ts';
+import type { ArchivedAnswer, MatchRecord } from '../../shared/storage-schemas.ts';
+import { legacyAnswerKey, type LegacyAnswers } from './legacy-answers.ts';
+import type { LegacyJournals } from './legacy-journals.ts';
+
+type Participant = MatchRecord['participants'][number];
+type Round = MatchRecord['rounds'][number];
+
+const PAGE_SIZE = 12;
+const emptyTotals = () => ({
+  rounds: 0,
+  score: 0,
+  answered: 0,
+  distanceKm: 0,
+  countryHits: 0,
+  countryAttempts: 0,
+});
+type Totals = ReturnType<typeof emptyTotals>;
+
+function opaqueId(...parts: string[]): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('base64url').slice(0, 24);
+}
+
+function matchKey(record: MatchRecord): string {
+  return opaqueId(record.matchId, record.startedAt, record.endedAt);
+}
+
+function subjectKey(participant: Participant): string {
+  if (participant.isAi) return opaqueId('ai', participant.id);
+  return participant.profileId
+    ? opaqueId('profile', participant.profileId)
+    : opaqueId('seat', participant.id);
+}
+
+function publicParticipant(participant: Participant): StatisticsMatch['participants'][number] {
+  return {
+    id: participant.id,
+    name: participant.name,
+    color: participant.color,
+    isAi: participant.isAi,
+  };
+}
+
+function sharedMatches(records: readonly MatchRecord[], profileId: string) {
+  return records.flatMap((record) => {
+    const self = record.participants.find((p) => !p.isAi && p.profileId === profileId);
+    return self && record.playedRounds > 0 ? [{ record, self }] : [];
+  });
+}
+
+function matchSummary(record: MatchRecord, participant: Participant): StatisticsMatch {
+  return {
+    id: matchKey(record),
+    endedAt: record.endedAt,
+    map: record.map,
+    region: record.region,
+    moveEnabled: record.moveEnabled,
+    plannedRounds: record.plannedRounds,
+    playedRounds: record.playedRounds,
+    score: participant.totalScore,
+    rank: participant.rank,
+    participants: record.participants.map(publicParticipant),
+  };
+}
+
+function legacyAnswers(round: Round): ArchivedAnswer[] {
+  return round.bots.map((bot) => ({
+    id: bot.botId,
+    lat: null,
+    lng: null,
+    distanceKm: bot.distanceKm,
+    roundScore: bot.score,
+  }));
+}
+
+function legacyReplayAnswers(
+  record: MatchRecord,
+  round: Round,
+  recoveredAnswers: LegacyAnswers,
+): ArchivedAnswer[] {
+  return legacyAnswers(round).map((answer) => ({
+    ...answer,
+    ...(answer.distanceKm === null
+      ? {}
+      : recoveredAnswers[legacyAnswerKey(record, round.roundNumber, answer.id)]),
+  }));
+}
+
+function addAnswer(totals: Totals, answer: ArchivedAnswer): void {
+  totals.rounds++;
+  totals.score += answer.roundScore;
+  if (answer.distanceKm !== null) {
+    totals.answered++;
+    totals.distanceKm += answer.distanceKm;
+  }
+  if (answer.correctCountry !== undefined) {
+    totals.countryAttempts++;
+    totals.countryHits += Number(answer.correctCountry);
+  }
+}
+
+function metrics(totals: Totals): StatisticsMetrics {
+  return {
+    rounds: totals.rounds,
+    averageScore: totals.rounds ? totals.score / totals.rounds : null,
+    averageDistanceKm: totals.answered ? totals.distanceKm / totals.answered : null,
+    countryHits: totals.countryHits,
+    countryAttempts: totals.countryAttempts,
+  };
+}
+
+function matchTotals(
+  record: MatchRecord,
+  participant: Participant,
+  countries: Map<string, Totals>,
+): Totals {
+  const totals = emptyTotals();
+  for (const round of record.rounds) {
+    const answers = round.answers ?? (participant.isAi ? legacyAnswers(round) : []);
+    const answer = answers.find((entry) => entry.id === participant.id);
+    if (!answer) continue;
+    const country = countries.get(round.countryNameRu) ?? emptyTotals();
+    addAnswer(country, answer);
+    countries.set(round.countryNameRu, country);
+    addAnswer(totals, answer);
+  }
+  const complete =
+    record.rounds.length === record.playedRounds &&
+    record.rounds.every((round) => round.answers !== undefined) &&
+    totals.answered === participant.answeredRounds &&
+    totals.score === participant.totalScore;
+  if (complete) return totals;
+  return {
+    ...totals,
+    rounds: record.playedRounds,
+    score: participant.totalScore,
+    answered: participant.answeredRounds,
+    distanceKm: participant.totalDistanceKm,
+  };
+}
+
+function addTotals(target: Totals, source: Totals): void {
+  target.rounds += source.rounds;
+  target.score += source.score;
+  target.answered += source.answered;
+  target.distanceKm += source.distanceKm;
+  target.countryHits += source.countryHits;
+  target.countryAttempts += source.countryAttempts;
+}
+
+function selectPlayers(
+  games: ReturnType<typeof sharedMatches>,
+  self: Pick<StatisticsPlayer, 'name' | 'color'>,
+): StatisticsPlayer[] {
+  const own: StatisticsPlayer = { ...self, id: 'self', games: games.length, isAi: false };
+  const peers = new Map<string, StatisticsPlayer>();
+  for (const game of games) {
+    for (const participant of game.record.participants) {
+      if (participant === game.self) continue;
+      const id = subjectKey(participant);
+      const peer = peers.get(id);
+      if (peer) peer.games++;
+      else peers.set(id, { ...publicParticipant(participant), id, games: 1 });
+    }
+  }
+  return [
+    own,
+    ...[...peers.values()].sort((a, b) => b.games - a.games || a.name.localeCompare(b.name, 'ru')),
+  ];
+}
+
+export function getStatisticsOverview(
+  records: readonly MatchRecord[],
+  profile: { profileId: string; nick: string; color: StatisticsPlayer['color'] },
+  playerId: string,
+  offset: number,
+): StatisticsOverview | null {
+  const games = sharedMatches(records, profile.profileId).sort((a, b) =>
+    b.record.endedAt.localeCompare(a.record.endedAt),
+  );
+  const players = selectPlayers(games, { name: profile.nick, color: profile.color });
+  const selectedPlayer = players.find((player) => player.id === playerId);
+  if (!selectedPlayer) return null;
+  const totals = emptyTotals();
+  const countries = new Map<string, Totals>();
+  const modes = new Map<
+    string,
+    Pick<MatchRecord, 'map' | 'region' | 'moveEnabled'> & { games: number; totals: Totals }
+  >();
+  const matches: StatisticsMatch[] = [];
+  let count = 0;
+  for (const { record, self } of games) {
+    const participant =
+      playerId === 'self' ? self : record.participants.find((p) => subjectKey(p) === playerId);
+    if (!participant) continue;
+    if (count >= offset && matches.length < PAGE_SIZE)
+      matches.push(matchSummary(record, participant));
+    count++;
+    const result = matchTotals(record, participant, countries);
+    addTotals(totals, result);
+    const key = `${record.map}:${record.region}:${record.moveEnabled}`;
+    const mode = modes.get(key) ?? {
+      map: record.map,
+      region: record.region,
+      moveEnabled: record.moveEnabled,
+      games: 0,
+      totals: emptyTotals(),
+    };
+    mode.games++;
+    addTotals(mode.totals, result);
+    modes.set(key, mode);
+  }
+  return {
+    players,
+    selectedPlayer,
+    metrics: metrics(totals),
+    countries: [...countries].map(([country, result]) => ({ country, ...metrics(result) })),
+    modes: [...modes.values()].map(({ totals: result, ...mode }) => ({
+      ...mode,
+      ...metrics(result),
+    })),
+    matches,
+    nextOffset: offset + matches.length < count ? offset + matches.length : null,
+  };
+}
+
+export function getStatisticsMatch(
+  records: readonly MatchRecord[],
+  profileId: string,
+  matchId: string,
+  recoveredAnswers: LegacyAnswers = {},
+  recoveredJournals?: LegacyJournals,
+): StatisticsMatchDetail | null {
+  const match = sharedMatches(records, profileId).find(
+    ({ record }) => matchKey(record) === matchId,
+  );
+  if (!match) return null;
+  const { record, self } = match;
+  return {
+    ...matchSummary(record, self),
+    rounds: record.rounds.map((round) => ({
+      roundNumber: round.roundNumber,
+      targetLat: round.targetLat,
+      targetLng: round.targetLng,
+      countryNameRu: round.countryNameRu,
+      answers: (round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers)).map(
+        (answer) => {
+          if (answer.bot?.journal) return answer;
+          const bot = recoveredJournals?.get(legacyAnswerKey(record, round.roundNumber, answer.id));
+          return bot ? { ...answer, bot: { ...answer.bot, ...bot } } : answer;
+        },
+      ),
+      hasArchivedAnswers: round.answers !== undefined,
+    })),
+  };
+}

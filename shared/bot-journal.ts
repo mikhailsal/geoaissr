@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PLAY_STYLES } from './play-style.ts';
+import { replayFrameSchema } from './replay-frame.ts';
 
 /** Limits shared by the tool schemas and the journal that the result card renders. */
 export const FINDING_MAX_LEN = 600;
@@ -69,6 +70,7 @@ export const journalFrameSchema = z.object({
   label: z.string(),
   thumbUrl: z.string(),
   fullUrl: z.string().optional(),
+  replay: replayFrameSchema.optional(),
   /** Detective: the number the eyes know this frame by; report lines and answers cite it. */
   n: z.number().int().positive().optional(),
   /** Detective: how the frame was taken; a camera bot's step kind says it for its one frame. */

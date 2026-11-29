@@ -1,3 +1,5 @@
+import type { ReplayFrame } from './replay-frame.ts';
+
 /** Legacy post-hoc reasoning. Old results carry it; new rounds use `BotJournal` instead. */
 export interface BotReasoning {
   facts?: string;
@@ -37,6 +39,7 @@ export interface BotTurnThumbView {
   label: string;
   thumbUrl: string;
   fullUrl?: string;
+  replay?: ReplayFrame;
   /** Detective: the number the eyes know this frame by («кадр 5»). */
   n?: number;
   /**

@@ -14,6 +14,7 @@
   import HostMenu from '../components/HostMenu.svelte';
   import LobbySettingsPanel from '../components/LobbySettingsPanel.svelte';
   import type { VisionToast } from '../lib/game-store.svelte';
+  import Statistics from './Statistics.svelte';
 
   interface Props {
     profileNotice: Snippet;
@@ -35,6 +36,7 @@
     onConfirmQuotaReset: () => void;
     onStartMatch: () => void;
     onEndMatch: () => void;
+    profileToken: string | undefined;
   }
 
   let {
@@ -57,10 +59,11 @@
     onConfirmQuotaReset,
     onStartMatch,
     onEndMatch,
+    profileToken,
   }: Props = $props();
 
   type CharacterTab = 'appearance' | 'profile' | 'bot';
-  let roomDialog = $state<'participants' | 'settings' | null>(null);
+  let roomDialog = $state<'participants' | 'settings' | 'statistics' | null>(null);
   interface OpenCharacter {
     id: string;
     bot: boolean;
@@ -153,6 +156,11 @@
     onOpenSettings={() => {
       roomDialog = 'settings';
     }}
+    onOpenStatistics={profileToken
+      ? () => {
+          roomDialog = 'statistics';
+        }
+      : undefined}
     {profileNotice}
   >
     {#snippet menu()}
@@ -195,6 +203,13 @@
   >
     <LobbySettingsPanel {view} {minDurationSec} {hostName} {onUpdateLobby} {onConfirmQuotaReset} />
   </LobbyDialog>
+{:else if roomDialog === 'statistics' && profileToken}
+  <Statistics
+    {profileToken}
+    onClose={() => {
+      roomDialog = null;
+    }}
+  />
 {/if}
 
 {#snippet participantProfile()}

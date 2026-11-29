@@ -1,0 +1,98 @@
+import type { RoomShell } from '../engine/shell.ts';
+import type { ReplayFrame } from '../../shared/replay-frame.ts';
+import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
+import { GeoError } from '../errors.ts';
+import type { LegacyAnswers } from '../storage/legacy-answers.ts';
+import type { LegacyJournals } from '../storage/legacy-journals.ts';
+import type { ProfileStore } from '../storage/profiles.ts';
+import { getStatisticsMatch, getStatisticsOverview } from '../storage/statistics.ts';
+import type { RateLimiter } from './rate-limit.ts';
+
+const statisticsPath = '/api/statistics';
+const opaqueIdPattern = /^[A-Za-z0-9_-]{24}$/;
+const headers = { 'cache-control': 'no-store' };
+const error = (status: number) => new Response(null, { status, headers });
+
+type RenderFrame = (frame: ReplayFrame) => Promise<Buffer>;
+
+async function serveReplayFrame(renderFrame: RenderFrame, frame: ReplayFrame): Promise<Response> {
+  try {
+    const image = await renderFrame(frame);
+    return new Response(new Uint8Array(image), {
+      headers: { ...headers, 'content-type': 'image/jpeg' },
+    });
+  } catch (err) {
+    return error(err instanceof GeoError && err.code === 'GEO_QUOTA_CEILING' ? 429 : 502);
+  }
+}
+
+function replayFrame(
+  detail: StatisticsMatchDetail,
+  round: string,
+  id: string,
+): ReplayFrame | undefined {
+  const archivedRound = detail.rounds.find((entry) => String(entry.roundNumber) === round);
+  const frames = archivedRound?.answers.flatMap(
+    (entry) => entry.bot?.journal?.steps.flatMap((step) => step.frames) ?? [],
+  );
+  return frames?.find((frame) => frame.thumbUrl === `/thumb/${id}`)?.replay;
+}
+
+export function createStatisticsHandler(
+  shell: Pick<RoomShell, 'getMatchRecords'>,
+  profiles: ProfileStore,
+  rateLimiter: RateLimiter,
+  recoveredAnswers: LegacyAnswers,
+  renderFrame?: RenderFrame,
+  recoveredJournals?: LegacyJournals,
+) {
+  return (req: Request, url: URL, socketIp?: string): Response | Promise<Response> | undefined => {
+    const detailPrefix = `${statisticsPath}/matches/`;
+    if (url.pathname !== statisticsPath && !url.pathname.startsWith(detailPrefix)) return;
+    if (req.method !== 'GET') return error(405);
+    const token = req.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{32})$/i)?.[1];
+    if (!token) return error(401);
+    const ip = rateLimiter.extractClientIp(req, socketIp);
+    if (rateLimiter.isBlocked(ip)) return error(429);
+    const profile = profiles.getByToken(token);
+    if (!profile) {
+      rateLimiter.recordAuthFailure(ip);
+      return error(401);
+    }
+    if (url.pathname.startsWith(detailPrefix)) {
+      const parts = url.pathname.slice(detailPrefix.length).split('/');
+      const [matchId, subresource, round, id] = parts;
+      if (!matchId || !opaqueIdPattern.test(matchId)) return error(404);
+      const detail = getStatisticsMatch(
+        shell.getMatchRecords(),
+        profile.profileId,
+        matchId,
+        recoveredAnswers,
+        recoveredJournals,
+      );
+      if (!detail) return error(404);
+      if (parts.length === 1) return Response.json(detail, { headers });
+      if (
+        parts.length !== 4 ||
+        subresource !== 'frames' ||
+        !round ||
+        !id ||
+        !/^[a-f0-9]{32}$/.test(id) ||
+        !renderFrame
+      )
+        return error(404);
+      const frame = replayFrame(detail, round, id);
+      return frame ? serveReplayFrame(renderFrame, frame) : error(404);
+    }
+    const player = url.searchParams.get('player') ?? 'self';
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    if (
+      (player !== 'self' && !opaqueIdPattern.test(player)) ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      return error(400);
+    const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset);
+    return overview ? Response.json(overview, { headers }) : error(404);
+  };
+}

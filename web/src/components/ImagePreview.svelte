@@ -4,11 +4,13 @@
   interface Props {
     /** null when neither the full image nor the thumbnail loaded. */
     src: string | null;
+    loading?: boolean;
+    error?: string;
     onClose: () => void;
     onError: () => void;
   }
 
-  let { src, onClose, onError }: Props = $props();
+  let { src, loading, error, onClose, onError }: Props = $props();
   let dialog = $state<HTMLDialogElement | null>(null);
 
   $effect(() => {
@@ -47,8 +49,10 @@
   </header>
   {#if src}
     <img {src} alt="Увеличенный снимок бота" onerror={onError} />
+  {:else if loading}
+    <p class="unavailable" role="status">Загружаем кадр…</p>
   {:else}
-    <p class="unavailable">Кадр недоступен</p>
+    <p class="unavailable">{error || 'Кадр недоступен'}</p>
   {/if}
 </dialog>
 
