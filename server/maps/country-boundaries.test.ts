@@ -19,3 +19,9 @@ test('country bonus preserves the country and territory ids used by different ma
   expect(isPinInCountry(cayenne, 'iso:GF')).toBe(true);
   expect(isPinInCountry({ lat: 48.8566, lng: 2.3522 }, 'iso:GF')).toBe(false);
 });
+
+test('the airports map can award the bonus for the U.S. Minor Outlying Islands', () => {
+  const wakeIslandAirport = { lat: 19.2824, lng: 166.6366 };
+  expect(isPinInCountry(wakeIslandAirport, 'iso:UM')).toBe(true);
+  expect(isPinInCountry(wakeIslandAirport, 'USA')).toBe(false);
+});

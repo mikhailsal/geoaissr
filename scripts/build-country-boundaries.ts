@@ -41,7 +41,9 @@ const regionIds = new Set(idsByIso.values());
 const boundaries: CountryBoundaries = {};
 
 for (const { properties, geometry } of data.features) {
-  const { ISO_A2_EH: iso, ADM0_A3: adminId } = properties;
+  const { ISO_A2_EH, ADM0_A3: adminId } = properties;
+  // Natural Earth labels the U.S. Minor Outlying Islands as US in the map-unit ISO column.
+  const iso = adminId === 'UMI' ? 'UM' : ISO_A2_EH;
   const ids = new Set<string>();
   if (/^[A-Z]{2}$/.test(iso)) ids.add(idsByIso.get(iso) ?? `iso:${iso}`);
   // Place-based maps use ISO territories; polygon-based maps can use the parent country's id.
