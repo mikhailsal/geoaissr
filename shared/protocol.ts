@@ -30,6 +30,8 @@ import {
   type StoredProfile,
   HARNESS_IDS,
   pushSecondsSchema,
+  countryBonusSettingsSchema,
+  type CountryBonusSettings,
   botSlotConfigSchema,
   type BotSlotConfig,
   type HarnessId,
@@ -94,6 +96,7 @@ export const lobbySettingsPatchSchema = z.object({
   pushEnabled: z.boolean().optional(),
   pushSeconds: pushSecondsSchema.optional(),
   allowBotPush: z.boolean().optional(),
+  ...countryBonusSettingsSchema.partial().shape,
 });
 
 export type LobbySettingsPatch = z.infer<typeof lobbySettingsPatchSchema>;
@@ -319,7 +322,7 @@ export interface FinalEntryView {
   }[];
 }
 
-export interface ClientViewState {
+export interface ClientViewState extends CountryBonusSettings {
   matchId: string;
   gen: number;
   phase: GamePhase;

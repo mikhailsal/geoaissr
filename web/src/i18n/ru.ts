@@ -78,6 +78,11 @@ export const RU = {
     durationLabel: 'Время раунда (с)',
     moveLabel: 'Движение по панораме',
     showMatchStandings: 'Показывать рейтинг между раундами',
+    countryBonusEnabled: 'Множитель за угаданную страну',
+    countryMultiplier: 'Множитель',
+    countryScoreCap: 'Потолок умножения (очки)',
+    countryBonusHint:
+      'Бонус действует для людей. За метку в правильной стране очки умножаются до указанного потолка. Если базовый результат выше потолка, он сохраняется.',
     pushEnabled: 'Пуш: сократить время после ответа',
     pushSecondsLabel: 'Оставить после пуша (с)',
     pushSecondsHint: 'От 1 до 60 с',

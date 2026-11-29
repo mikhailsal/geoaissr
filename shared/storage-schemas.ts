@@ -13,6 +13,7 @@ import { PARTICIPANT_COLOR_IDS } from './colors.ts';
 import { MAP_IDS } from './maps.ts';
 import { PLAY_STYLES } from './play-style.ts';
 import { regionIdSchema } from './region-ids.ts';
+import { MAX_ROUND_SCORE } from './score.ts';
 
 export { AREA_REGION_IDS, type AreaRegionId, type RegionId } from './region-ids.ts';
 
@@ -20,6 +21,14 @@ export const PUSH_SECONDS_MIN = 1;
 export const PUSH_SECONDS_MAX = 60;
 const DEFAULT_PUSH_SECONDS = 15;
 export const pushSecondsSchema = z.number().int().min(PUSH_SECONDS_MIN).max(PUSH_SECONDS_MAX);
+
+export const COUNTRY_MULTIPLIER_MIN = 1;
+export const countryBonusSettingsSchema = z.object({
+  countryBonusEnabled: z.boolean().default(false),
+  countryMultiplier: z.number().finite().min(COUNTRY_MULTIPLIER_MIN).default(1.3),
+  countryScoreCap: z.number().int().min(0).max(MAX_ROUND_SCORE).default(4000),
+});
+export type CountryBonusSettings = z.infer<typeof countryBonusSettingsSchema>;
 
 export const HARNESS_IDS = ['codex', 'claude', 'agy'] as const;
 export type HarnessId = (typeof HARNESS_IDS)[number];
@@ -96,6 +105,7 @@ export const settingsFileSchema = z.object({
   pushSeconds: pushSecondsSchema.default(DEFAULT_PUSH_SECONDS),
   /** Absent in older settings files: bots may use pushes when the host enables them. */
   allowBotPush: z.boolean().default(true),
+  ...countryBonusSettingsSchema.shape,
   bots: z.array(botSlotConfigSchema).max(3),
   quotaCeilings: z
     .object({
@@ -121,6 +131,7 @@ export function createDefaultSettings(): SettingsFile {
     pushEnabled: false,
     pushSeconds: DEFAULT_PUSH_SECONDS,
     allowBotPush: true,
+    ...countryBonusSettingsSchema.parse({}),
     bots: [],
   };
 }

@@ -5,14 +5,14 @@ import {
   DISCONNECTED_GUEST_GRACE_MS,
   type HarnessCatalogEntry,
 } from '../../shared/protocol.ts';
-import type { SettingsFile } from '../../shared/storage-schemas.ts';
+import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { reduce } from './reduce.ts';
 import { projectView } from './view.ts';
 import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
 
 function makeSettings(overrides: Partial<SettingsFile> = {}): SettingsFile {
   return {
-    version: 2,
+    ...createDefaultSettings(),
     map: 'standard',
     region: 'world',
     rounds: 2,
@@ -76,7 +76,7 @@ function makeTarget(round = 1): RoundTarget {
     panoId: `pano-${round}`,
     lat: 55.75,
     lng: 37.61,
-    countryId: round === 1 ? '643-eu' : '250',
+    countryId: round === 1 ? 'RUS' : '250',
     countryNameRu: round === 1 ? 'Россия' : 'Франция',
     map: 'standard',
     region: 'world',
@@ -333,6 +333,56 @@ test('all humans confirmed with thinking bot waits at least 60s from start or ai
   );
   expect(botDone.state.phase).toBe('ROUND_RESULTS');
   expect(botDone.state.results?.humanVsAi.visible).toBe(true);
+});
+
+test.each([
+  { case: 'correct country', lng: 59.545, base: 2000, expected: 2600, enabled: true },
+  { case: 'base above the cap', lng: 38.045, base: 4910, expected: 4910, enabled: true },
+  { case: 'multiplied score above the cap', lng: 49, base: 3102, expected: 4000, enabled: true },
+  { case: 'wrong country', lng: 30, base: 3634, expected: 3634, enabled: true },
+  { case: 'mode off', lng: 59.545, base: 2000, expected: 2000, enabled: false },
+  {
+    case: 'custom multiplier and cap',
+    lng: 59.545,
+    base: 2000,
+    expected: 3000,
+    enabled: true,
+    multiplier: 2,
+    cap: 3000,
+  },
+])('country bonus scores human guesses ($case)', (row) => {
+  const { lng, base, expected, enabled, multiplier = 1.3, cap = 4000 } = row;
+  const state = startActiveBotRound(
+    makeSettings({
+      countryBonusEnabled: enabled,
+      countryMultiplier: multiplier,
+      countryScoreCap: cap,
+    }),
+  );
+  const botId = state.settings.bots[0]?.id ?? '';
+  const round = { matchId: state.matchId, gen: state.gen, roundNumber: 1, botId };
+  const lat = 55.75;
+  const guessed = reduce(
+    state,
+    { type: 'bot_guess_recorded', ...round, guess: { lat, lng, explanation: 'Берёзы' } },
+    15_000,
+  ).state;
+  const done = reduce(
+    guessed,
+    { type: 'bot_finished', ...round, aborted: false, reason: 'done' },
+    16_000,
+  ).state;
+  const scored = reduce(
+    done,
+    { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat, lng },
+    17_000,
+  ).state;
+  expect(scored.results?.entries.find((e) => e.id === 'h')).toMatchObject({
+    roundScore: expected,
+    totalScore: expected,
+  });
+  expect(scored.results?.entries.find((e) => e.id === botId)?.roundScore).toBe(base);
+  expect(scored.results?.humanVsAi).toMatchObject({ humansRound: expected, aiRound: base });
 });
 
 test('a human confirmation uses the configured push window and never extends the deadline', () => {

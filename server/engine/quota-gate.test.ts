@@ -1,4 +1,5 @@
 import { buildQuotaMetric } from '../storage/quota.ts';
+import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { expect, test } from 'bun:test';
 import type { QuotaSummaryView } from '../../shared/protocol.ts';
 import { reduce } from './reduce.ts';
@@ -32,7 +33,7 @@ function makeLobby(quotaSummary: QuotaSummaryView): RoomState {
     matchId: 'm-quota',
     fakeMode: true,
     settings: {
-      version: 2,
+      ...createDefaultSettings(),
       map: 'standard',
       region: 'world',
       rounds: 2,

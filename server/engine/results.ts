@@ -8,6 +8,7 @@ import {
   rankStandings,
 } from '../../shared/score.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
+import { isPinInCountry } from '../maps/country-boundaries.ts';
 import {
   MATCH_RECORD_VERSION,
   type BotRoundTelemetry,
@@ -90,6 +91,7 @@ function scoreHumansForRound(
   const nextPlayers = { ...state.players };
   const rawEntries: UnrankedEntry[] = [];
   const answeredNames: string[] = [];
+  const { countryBonusEnabled, countryMultiplier, countryScoreCap } = state.settings;
 
   for (const pid of state.playerOrder) {
     const p = nextPlayers[pid];
@@ -97,7 +99,17 @@ function scoreHumansForRound(
     if (!p || p.isSpectator || !hg) continue;
     const coords = hg.pin;
     const dist = coords ? haversineDistanceKm(coords, target) : null;
-    const roundScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
+    let roundScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
+    if (
+      countryBonusEnabled &&
+      roundScore > 0 &&
+      roundScore < countryScoreCap &&
+      countryMultiplier > 1 &&
+      coords &&
+      isPinInCountry(coords, target.countryId)
+    ) {
+      roundScore = Math.min(countryScoreCap, Math.round(roundScore * countryMultiplier));
+    }
     const totalScore = p.totalScore + roundScore;
     nextPlayers[pid] = {
       ...p,

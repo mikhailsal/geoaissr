@@ -1,14 +1,14 @@
 import { buildQuotaMetric } from '../storage/quota.ts';
 import { expect, test } from 'bun:test';
 import { COUNTDOWN_MS, ROUND_INTRO_MS, type HarnessCatalogEntry } from '../../shared/protocol.ts';
-import type { SettingsFile } from '../../shared/storage-schemas.ts';
+import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { reduce } from './reduce.ts';
 import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
 import { projectView } from './view.ts';
 
 function makeBaseRoom(): RoomState {
   const settings: SettingsFile = {
-    version: 2,
+    ...createDefaultSettings(),
     map: 'standard',
     region: 'world',
     rounds: 1,

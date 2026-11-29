@@ -49,6 +49,45 @@ test('host numeric settings show the accepted value after invalid or empty edits
   }
 });
 
+test('the host can enable and tune the country bonus for the lobby', async ({ page, browser }) => {
+  const server = await startIsolatedFakeServer();
+  const guest = await browser.newPage();
+  try {
+    await join(page, server.hostUrl, 'Оля');
+    await join(guest, server.guestUrl, 'Дима');
+    for (const viewer of [page, guest]) {
+      await viewer.getByRole('button', { name: 'Настройки партии', exact: true }).click();
+    }
+    const bonus = page.getByRole('checkbox', { name: 'Множитель за угаданную страну' });
+    const guestBonus = guest.getByRole('checkbox', { name: 'Множитель за угаданную страну' });
+    await expect(bonus).not.toBeChecked();
+    await expect(guestBonus).toBeDisabled();
+    await bonus.check();
+
+    const multiplier = page.getByRole('spinbutton', { name: 'Множитель', exact: true });
+    const cap = page.getByRole('spinbutton', { name: 'Потолок умножения (очки)' });
+    const guestMultiplier = guest.getByRole('spinbutton', { name: 'Множитель', exact: true });
+    const guestCap = guest.getByRole('spinbutton', { name: 'Потолок умножения (очки)' });
+    await expect(multiplier).toHaveValue('1.3');
+    await expect(cap).toHaveValue('4000');
+    await expect(guestMultiplier).toBeDisabled();
+    await expect(guestCap).toBeDisabled();
+    await commit(multiplier, '1.45');
+    await commit(cap, '3200');
+    await expect(guestMultiplier).toHaveValue('1.45');
+    await expect(guestCap).toHaveValue('3200');
+
+    await bonus.uncheck();
+    await expect(guestMultiplier).toBeHidden();
+    await bonus.check();
+    await expect(multiplier).toHaveValue('1.45');
+    await expect(cap).toHaveValue('3200');
+  } finally {
+    await guest.close();
+    await server.stop();
+  }
+});
+
 for (const mode of ['denied', 'unavailable'] as const) {
   test(`clipboard ${mode}: shows the selected guest invitation for manual copying`, async ({
     page,

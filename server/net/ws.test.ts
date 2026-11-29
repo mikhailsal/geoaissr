@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -50,7 +51,7 @@ function setupTestServer(dir: string, staticDir = path.join(dir, 'missing-dist')
     matchId: 'ws-m1',
     fakeMode: true,
     settings: {
-      version: 2,
+      ...createDefaultSettings(),
       map: 'standard',
       region: 'world',
       rounds: 2,

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { buildQuotaMetric } from '../storage/quota.ts';
 import type { HarnessCatalogEntry } from '../../shared/protocol.ts';
-import type { SettingsFile } from '../../shared/storage-schemas.ts';
+import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { patchJournalStep } from './journal.ts';
 import { reduce } from './reduce.ts';
 import { computeStartBlockedReasons, projectView } from './view.ts';
@@ -36,7 +36,7 @@ function makeRoom(
   availableHarnesses: HarnessCatalogEntry[] = [CLAUDE],
 ): RoomState {
   const settings: SettingsFile = {
-    version: 2,
+    ...createDefaultSettings(),
     map: 'standard',
     region: 'world',
     rounds: 1,
