@@ -12,6 +12,8 @@
   import FakeMap from './FakeMap.svelte';
   import { RU } from '../i18n/ru';
 
+  type MapEntry = Pick<RoundResultEntryView, 'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng'>;
+
   interface Props {
     fakeMode: boolean;
     browserMapsKey: string | null;
@@ -19,10 +21,10 @@
     targetLat: number;
     targetLng: number;
     countryNameRu: string;
-    entries: readonly RoundResultEntryView[];
+    entries: readonly MapEntry[];
     selectedEntryId: string | null;
     revealNowCount: number;
-    onSelectEntry: (entry: RoundResultEntryView) => void;
+    onSelectEntry: (id: string) => void;
     onMapLoaded: () => void;
     onClientError: (source: 'maps_js' | 'map', code: string, message: string) => void;
   }
@@ -49,10 +51,7 @@
 
   const withCoordsWorstFirst = $derived(
     [...entries]
-      .filter(
-        (e): e is RoundResultEntryView & { lat: number; lng: number } =>
-          e.lat !== null && e.lng !== null,
-      )
+      .filter((e): e is MapEntry & { lat: number; lng: number } => e.lat !== null && e.lng !== null)
       .reverse(),
   );
 
@@ -160,8 +159,7 @@
         isAi: entry.isAi,
         selected: selectedEntryId === entry.id,
         onClick: () => {
-          // The pin may outlive the view it was drawn from: open the entry as it is now.
-          onSelectEntry(entries.find((e) => e.id === entry.id) ?? entry);
+          onSelectEntry(entry.id);
         },
       };
     });
@@ -187,8 +185,7 @@
           window.open(buildStreetViewUrl(targetLat, targetLng), '_blank', 'noopener,noreferrer');
           return;
         }
-        const hit = entries.find((e) => e.id === id);
-        if (hit) onSelectEntry(hit);
+        onSelectEntry(id);
       }}
       onMapReady={onMapLoaded}
     />

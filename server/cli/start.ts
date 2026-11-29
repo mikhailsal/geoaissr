@@ -11,6 +11,7 @@ import { createInitialRoomState } from '../engine/types.ts';
 import { type RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
+import { createStatisticsHandler } from '../net/statistics.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
@@ -125,6 +126,7 @@ function createNetTransport(opts: {
     thumbStore: opts.thumbStore,
     wsCoordinator,
     rateLimiter,
+    statistics: createStatisticsHandler(opts.shell, profiles, rateLimiter),
   });
   return { wsCoordinator, httpServer, profiles };
 }

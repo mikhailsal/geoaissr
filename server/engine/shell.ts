@@ -67,6 +67,7 @@ export interface ShellDeps {
 
 export interface RoomShell {
   getState: () => RoomState;
+  getMatchRecords: () => readonly MatchRecord[];
   getVersion: () => number;
   getView: (viewerId: string) => ClientViewState;
   dispatch: (event: EngineEvent) => AckResult | undefined;
@@ -481,6 +482,7 @@ export function createRoomShell(
 
   return {
     getState,
+    getMatchRecords: () => records,
     getVersion: () => version,
     getView: (viewerId) => projectView(state, viewerId),
     dispatch,

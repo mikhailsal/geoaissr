@@ -181,6 +181,19 @@ export const botRoundTelemetrySchema = z.object({
 
 export type BotRoundTelemetry = z.infer<typeof botRoundTelemetrySchema>;
 
+const archivedAnswerSchema = z.object({
+  id: z.string(),
+  lat: z.number().finite().nullable(),
+  lng: z.number().finite().nullable(),
+  distanceKm: z.number().nonnegative().nullable(),
+  roundScore: z.number().int().nonnegative(),
+  correctCountry: z.boolean().optional(),
+  explanation: z.string().optional(),
+  usedDraft: z.boolean().optional(),
+});
+
+export type ArchivedAnswer = z.infer<typeof archivedAnswerSchema>;
+
 export const matchRoundRecordSchema = z.object({
   roundNumber: z.number().int().positive(),
   targetLat: z.number(),
@@ -188,6 +201,7 @@ export const matchRoundRecordSchema = z.object({
   countryNameRu: z.string(),
   humanWaitMs: z.number().int().nonnegative().nullable(),
   bots: z.array(botRoundTelemetrySchema),
+  answers: z.array(archivedAnswerSchema).optional(),
 });
 
 export const matchParticipantSummarySchema = z.object({

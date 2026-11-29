@@ -126,8 +126,10 @@
         entries={res.entries}
         selectedEntryId={selectedId}
         revealNowCount={revealCount}
-        onSelectEntry={(entry: RoundResultEntryView) => {
-          selectedId = entry.id;
+        onSelectEntry={(id: string) => {
+          const entry = res.entries.find((e) => e.id === id);
+          if (!entry) return;
+          selectedId = id;
           activeTab = 'round';
           if (entry.isAi) onSelectBotCard(view.roundNumber, entry);
         }}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Settings2, Play, Shirt, UsersRound } from '@lucide/svelte';
+  import { ChartNoAxesCombined, Settings2, Play, Shirt, UsersRound } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
   import type { ClientViewState } from '$shared/protocol';
@@ -18,6 +18,7 @@
     onEdit,
     onOpenSettings,
     onOpenParticipants,
+    onOpenStatistics,
     starting,
     onStart,
     profileNotice,
@@ -29,6 +30,7 @@
     onEdit: (event: MouseEvent, id: string, bot: boolean) => void;
     onOpenSettings: () => void;
     onOpenParticipants: () => void;
+    onOpenStatistics: (() => void) | undefined;
     starting: boolean;
     onStart: () => void;
     profileNotice: Snippet;
@@ -120,6 +122,18 @@
         >
           <Settings2 size={17} aria-hidden="true" />Настройки
         </button>
+        {#if onOpenStatistics}
+          <button
+            type="button"
+            class="btn"
+            aria-haspopup="dialog"
+            aria-label="Статистика"
+            title="Статистика"
+            onclick={onOpenStatistics}
+          >
+            <ChartNoAxesCombined size={17} aria-hidden="true" /><span>Статистика</span>
+          </button>
+        {/if}
       </div>
     </div>
     <div class="menu">{@render menu()}</div>

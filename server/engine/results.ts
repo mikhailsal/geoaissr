@@ -11,6 +11,7 @@ import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import { isPinInCountry } from '../maps/country-boundaries.ts';
 import {
   MATCH_RECORD_VERSION,
+  type ArchivedAnswer,
   type BotRoundTelemetry,
   type MatchRecord,
 } from '../../shared/storage-schemas.ts';
@@ -370,6 +371,22 @@ export function computeFinalRankings(state: RoomState) {
   return rankStandings([...agg.values()]);
 }
 
+function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
+  return Object.values(round.entriesByParticipant).map((entry) => ({
+    id: entry.id,
+    lat: entry.lat,
+    lng: entry.lng,
+    distanceKm: entry.distanceKm,
+    roundScore: entry.roundScore,
+    correctCountry:
+      entry.lat !== null && entry.lng !== null
+        ? isPinInCountry({ lat: entry.lat, lng: entry.lng }, round.target.countryId)
+        : false,
+    explanation: entry.isAi ? entry.journal?.summary || entry.explanation : undefined,
+    usedDraft: entry.isAi ? entry.usedDraft : undefined,
+  }));
+}
+
 export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
   const rankMap = computeFinalRankings(state);
   const participants = rankMap.map((r) => ({
@@ -409,6 +426,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
       countryNameRu: r.target.countryNameRu,
       humanWaitMs: r.humanWaitMs,
       bots: r.botTelemetry,
+      answers: archiveAnswers(r),
     })),
   };
 }
