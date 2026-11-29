@@ -26,13 +26,21 @@
   const round = $derived(
     match.rounds.find((row) => row.roundNumber === roundNumber) ?? match.rounds[0],
   );
-  const entries = $derived.by(() =>
-    (round?.answers ?? []).flatMap((answer) => {
+  const answers = $derived(round?.answers ?? []);
+  const pins = $derived(
+    answers.flatMap((answer) => {
       const player = match.participants.find((row) => row.id === answer.id);
       return player ? [{ ...player, ...answer }] : [];
     }),
   );
-  const selected = $derived(entries.find((entry) => entry.id === selectedId));
+  const entries = $derived.by(() => {
+    if (round?.hasArchivedAnswers) return pins.map((pin) => ({ ...pin, answer: pin }));
+    return match.participants.map((player) => ({
+      ...player,
+      answer: answers.find((answer) => answer.id === player.id),
+    }));
+  });
+  const selected = $derived(pins.find((entry) => entry.id === selectedId));
   const titleId = $props.id();
 
   function selectRound(next: number): void {
@@ -77,9 +85,9 @@
         targetLat={round.targetLat}
         targetLng={round.targetLng}
         countryNameRu={round.countryNameRu}
-        {entries}
+        entries={pins}
         selectedEntryId={selectedId}
-        revealNowCount={entries.length}
+        revealNowCount={pins.length}
         onSelectEntry={(id: string) => {
           selectedId = id;
         }}
@@ -89,11 +97,12 @@
     </div>
     <div class="answers">
       {#if !round.hasArchivedAnswers}
-        <p class="muted">В этой партии сохранились место раунда и доступные результаты ИИ.</p>
+        <p class="muted">В этой старой партии отметки игроков не сохранились.</p>
       {/if}
       {#each entries as entry (entry.id)}
         <button
           class="answer"
+          disabled={!entry.answer}
           aria-pressed={entry.id === selectedId}
           onclick={() => {
             selectedId = entry.id;
@@ -102,12 +111,16 @@
           <Avatar name={entry.name} colorId={entry.color} isAi={entry.isAi} size="sm" />
           <span class="name">{entry.name}<small>{entry.isAi ? 'ИИ' : 'Игрок'}</small></span>
           <span class="result">
-            {formatPointsRu(entry.roundScore)}
-            <small
-              >{entry.distanceKm !== null
-                ? formatDistanceRu(entry.distanceKm)
-                : 'Без ответа'}</small
-            >
+            {#if entry.answer}
+              {formatPointsRu(entry.answer.roundScore)}
+              <small>
+                {entry.answer.distanceKm !== null
+                  ? formatDistanceRu(entry.answer.distanceKm)
+                  : 'Без ответа'}
+              </small>
+            {:else}
+              <small>Данные раунда не сохранились</small>
+            {/if}
           </span>
         </button>
       {/each}
@@ -121,6 +134,9 @@
               </p>
             {/if}
             {#if selected.isAi}
+              {#if selected.lat === null && selected.distanceKm !== null}
+                <p class="muted">Отметка не сохранилась</p>
+              {/if}
               {#if selected.usedDraft}<p class="muted">Черновик</p>{/if}
               <p>{selected.explanation || 'Объяснение не сохранилось.'}</p>
             {:else if selected.lat !== null && selected.lng !== null}
@@ -209,9 +225,12 @@
     padding: var(--sp-2);
     cursor: pointer;
   }
-  .answer:hover,
+  .answer:hover:enabled,
   .answer[aria-pressed='true'] {
     background: var(--asphalt-700);
+  }
+  .answer:disabled {
+    cursor: default;
   }
   .answer[aria-pressed='true'] {
     border-color: var(--paper-dim);

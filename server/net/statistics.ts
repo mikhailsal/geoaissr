@@ -1,4 +1,5 @@
 import type { RoomShell } from '../engine/shell.ts';
+import type { LegacyAnswers } from '../storage/legacy-answers.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
 import { getStatisticsMatch, getStatisticsOverview } from '../storage/statistics.ts';
 import type { RateLimiter } from './rate-limit.ts';
@@ -9,9 +10,10 @@ const headers = { 'cache-control': 'no-store' };
 const error = (status: number) => new Response(null, { status, headers });
 
 export function createStatisticsHandler(
-  shell: RoomShell,
+  shell: Pick<RoomShell, 'getMatchRecords'>,
   profiles: ProfileStore,
   rateLimiter: RateLimiter,
+  recoveredAnswers: LegacyAnswers,
 ) {
   return (req: Request, url: URL, socketIp?: string): Response | undefined => {
     const detailPrefix = `${statisticsPath}/matches/`;
@@ -29,7 +31,12 @@ export function createStatisticsHandler(
     if (url.pathname.startsWith(detailPrefix)) {
       const matchId = url.pathname.slice(detailPrefix.length);
       if (!opaqueIdPattern.test(matchId)) return error(404);
-      const detail = getStatisticsMatch(shell.getMatchRecords(), profile.profileId, matchId);
+      const detail = getStatisticsMatch(
+        shell.getMatchRecords(),
+        profile.profileId,
+        matchId,
+        recoveredAnswers,
+      );
       return detail ? Response.json(detail, { headers }) : error(404);
     }
     const player = url.searchParams.get('player') ?? 'self';

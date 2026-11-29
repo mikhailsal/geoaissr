@@ -7,6 +7,7 @@ import type {
   StatisticsPlayer,
 } from '../../shared/statistics.ts';
 import type { ArchivedAnswer, MatchRecord } from '../../shared/storage-schemas.ts';
+import { legacyAnswerKey, type LegacyAnswers } from './legacy-answers.ts';
 
 type Participant = MatchRecord['participants'][number];
 type Round = MatchRecord['rounds'][number];
@@ -78,6 +79,19 @@ function legacyAnswers(round: Round): ArchivedAnswer[] {
   }));
 }
 
+function legacyReplayAnswers(
+  record: MatchRecord,
+  round: Round,
+  recoveredAnswers: LegacyAnswers,
+): ArchivedAnswer[] {
+  return legacyAnswers(round).map((answer) => ({
+    ...answer,
+    ...(answer.distanceKm === null
+      ? {}
+      : recoveredAnswers[legacyAnswerKey(record, round.roundNumber, answer.id)]),
+  }));
+}
+
 function addAnswer(totals: Totals, answer: ArchivedAnswer): void {
   totals.rounds++;
   totals.score += answer.roundScore;
@@ -118,7 +132,9 @@ function matchTotals(
   }
   const complete =
     record.rounds.length === record.playedRounds &&
-    record.rounds.every((round) => round.answers !== undefined);
+    record.rounds.every((round) => round.answers !== undefined) &&
+    totals.answered === participant.answeredRounds &&
+    totals.score === participant.totalScore;
   if (complete) return totals;
   return {
     ...totals,
@@ -218,6 +234,7 @@ export function getStatisticsMatch(
   records: readonly MatchRecord[],
   profileId: string,
   matchId: string,
+  recoveredAnswers: LegacyAnswers = {},
 ): StatisticsMatchDetail | null {
   const match = sharedMatches(records, profileId).find(
     ({ record }) => matchKey(record) === matchId,
@@ -231,7 +248,7 @@ export function getStatisticsMatch(
       targetLat: round.targetLat,
       targetLng: round.targetLng,
       countryNameRu: round.countryNameRu,
-      answers: round.answers ?? legacyAnswers(round),
+      answers: round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers),
       hasArchivedAnswers: round.answers !== undefined,
     })),
   };

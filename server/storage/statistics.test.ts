@@ -115,3 +115,123 @@ test('legacy history contributes match metrics without inventing per-round human
     answers: [],
   });
 });
+
+test('paginates exactly twelve newest matches and keeps opaque ids unique', () => {
+  const records = Array.from({ length: 13 }, (_, index) =>
+    record(String(index + 1).padStart(2, '0'), [player(`seat-${index}`, viewer.profileId)]),
+  );
+  const first = getStatisticsOverview(records, viewer, 'self', 0);
+  const second = getStatisticsOverview(records, viewer, 'self', 12);
+  expect(first?.matches).toHaveLength(12);
+  expect(first?.nextOffset).toBe(12);
+  expect(second?.matches).toHaveLength(1);
+  expect(second?.nextOffset).toBeNull();
+  expect(
+    new Set([...(first?.matches ?? []), ...(second?.matches ?? [])].map(({ id }) => id)).size,
+  ).toBe(13);
+  expect(first?.matches[0]?.endedAt).toContain('13:01:00');
+  expect(second?.matches[0]?.endedAt).toContain('01:01:00');
+});
+
+test('splits mode aggregates by map, region, and movement setting', () => {
+  const standard = record('10', [player('a', viewer.profileId)]);
+  const otherRegion = record('11', [player('b', viewer.profileId)]);
+  otherRegion.region = 'europe';
+  const airports = record('12', [player('c', viewer.profileId)]);
+  airports.map = 'airports';
+  const moving = record('13', [player('d', viewer.profileId)]);
+  moving.moveEnabled = true;
+  const modes =
+    getStatisticsOverview([standard, otherRegion, airports, moving], viewer, 'self', 0)?.modes ??
+    [];
+  expect(modes).toHaveLength(4);
+  expect(modes.map(({ map, region, moveEnabled }) => [map, region, moveEnabled]).sort()).toEqual([
+    ['airports', 'world', false],
+    ['cities', 'europe', false],
+    ['cities', 'world', false],
+    ['cities', 'world', true],
+  ]);
+});
+
+test('uses archived answers for weighted score and distance metrics', () => {
+  const one = record('10', [player('a', viewer.profileId)]);
+  const two = record('11', [
+    { ...player('b', viewer.profileId), totalScore: 1000, totalDistanceKm: 30 },
+  ]);
+  const round = two.rounds[0];
+  if (!round) throw new Error('Missing fixture round');
+  round.answers = [
+    { id: 'b', lat: 1, lng: 2, distanceKm: 30, roundScore: 1000, correctCountry: false },
+  ];
+  const result = getStatisticsOverview([one, two], viewer, 'self', 0);
+  expect(result?.metrics).toEqual({
+    rounds: 2,
+    averageScore: 2500,
+    averageDistanceKm: 21,
+    countryHits: 1,
+    countryAttempts: 2,
+  });
+});
+
+test('legacy bot telemetry contributes a country row without inventing country hits', () => {
+  const bot: Participant = {
+    id: 'bot-1',
+    name: 'Haiku',
+    color: 'p-2',
+    isAi: true,
+    totalScore: 3000,
+    rank: 1,
+    answeredRounds: 1,
+    totalDistanceKm: 15,
+  };
+  const legacy = record('10', [player('human', viewer.profileId), bot]);
+  const round = legacy.rounds[0];
+  if (!round) throw new Error('Missing fixture round');
+  delete round.answers;
+  round.bots = [
+    {
+      botId: 'bot-1',
+      name: 'Haiku',
+      harness: 'claude',
+      model: 'haiku',
+      hadGuessBeforeStop: true,
+      timeToFirstGuessMs: 1,
+      timeToLastGuessMs: 1,
+      turnsUsed: 1,
+      score: 3000,
+      distanceKm: 15,
+      terminationReason: 'finished',
+    },
+  ];
+  const result = getStatisticsOverview([legacy], viewer, 'self', 0);
+  const ai = result?.players.find((player) => player.isAi);
+  const aiStats = ai ? getStatisticsOverview([legacy], viewer, ai.id, 0) : null;
+  expect(aiStats?.metrics).toMatchObject({ rounds: 1, averageScore: 3000, averageDistanceKm: 15 });
+  expect(aiStats?.countries).toMatchObject([{ country: 'Франция', rounds: 1, averageScore: 3000 }]);
+  expect(aiStats?.countries[0]?.countryAttempts).toBe(0);
+});
+
+test('partial archives preserve the recorded participant totals', () => {
+  const incomplete = record('14', [player('missing-seat', viewer.profileId)]);
+  const round = incomplete.rounds[0];
+  if (!round) throw new Error('Missing fixture round');
+  round.answers = [];
+  const result = getStatisticsOverview([incomplete], viewer, 'self', 0);
+  expect(result?.metrics).toMatchObject({ rounds: 1, averageScore: 4000, averageDistanceKm: 12 });
+});
+
+test('same seat and name remain private when profile ids differ', () => {
+  const first = record('10', [
+    player('seat-1', viewer.profileId, 'Саша'),
+    player('peer-seat', 'peer-a', 'Ира'),
+  ]);
+  const second = record('11', [
+    player('seat-2', viewer.profileId, 'Саша'),
+    player('peer-seat', 'peer-b', 'Ира'),
+  ]);
+  const overview = getStatisticsOverview([first, second], viewer, 'self', 0);
+  expect(overview?.players.filter(({ name }) => name === 'Ира')).toHaveLength(2);
+  expect(overview?.players.filter(({ name }) => name === 'Ира').map(({ games }) => games)).toEqual([
+    1, 1,
+  ]);
+});

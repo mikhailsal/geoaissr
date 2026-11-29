@@ -12,6 +12,7 @@ import { type RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createStatisticsHandler } from '../net/statistics.ts';
+import { recoverLegacyAnswers } from '../storage/legacy-answers.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
@@ -119,6 +120,15 @@ function createNetTransport(opts: {
     rateLimiter,
     botRunner: opts.botRunner,
   });
+  const { paths, logger } = opts.optsInput;
+  const recoveredAnswers = recoverLegacyAnswers(
+    paths.legacyAnswersFile,
+    paths.logsDir,
+    opts.shell.getMatchRecords(),
+    () => {
+      logger.log('shell_async_error', { context: 'save_legacy_replay' });
+    },
+  );
   const httpServer = startAppHttpServer({
     port: opts.cli.port,
     staticDir: path.resolve(import.meta.dir, '../../web/dist'),
@@ -126,7 +136,7 @@ function createNetTransport(opts: {
     thumbStore: opts.thumbStore,
     wsCoordinator,
     rateLimiter,
-    statistics: createStatisticsHandler(opts.shell, profiles, rateLimiter),
+    statistics: createStatisticsHandler(opts.shell, profiles, rateLimiter, recoveredAnswers),
   });
   return { wsCoordinator, httpServer, profiles };
 }
@@ -324,7 +334,6 @@ async function initializeAndLaunchServer(opts: {
   const hostToken = randomBytes(16).toString('hex');
   const guestToken = randomBytes(16).toString('hex');
   const logger = createServerLogger(opts.paths.logsDir);
-  logger.pruneOld();
   logger.registerSecrets([opts.browserKey ?? '', opts.serverKey ?? ''], [hostToken, guestToken]);
   logger.log('server_start', {
     fake: opts.cli.fake,
@@ -345,6 +354,7 @@ async function initializeAndLaunchServer(opts: {
     logger,
   });
   opts.setPipeline(pipeline);
+  logger.pruneOld();
   const hostUrl = `http://localhost:${pipeline.httpServer.port}/#t=${hostToken}`;
   const resolvedTunnel = await runStartupAwaiters({
     cli: opts.cli,
