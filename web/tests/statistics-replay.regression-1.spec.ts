@@ -87,8 +87,12 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
     ],
   };
   appendFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
-  const logTime = new Date(now - 1000).toISOString();
-  const logDir = path.join(server.dataDir, 'logs');
+  return { logFile: seedBotLog(server.dataDir, match), match };
+}
+
+function seedBotLog(dataDir: string, match: MatchRecord): string {
+  const logTime = new Date(Date.parse(match.endedAt) - 1000).toISOString();
+  const logDir = path.join(dataDir, 'logs');
   mkdirSync(logDir, { recursive: true });
   const logFile = path.join(logDir, `${logTime.slice(0, 10)}.jsonl`);
   writeFileSync(
@@ -106,7 +110,7 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
       },
     }) + '\n',
   );
-  return { logFile, match };
+  return logFile;
 }
 
 function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
