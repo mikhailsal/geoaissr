@@ -89,12 +89,12 @@ async function fetchStaticWithRetry(
   url: string,
   fetchImpl: FetchLike,
   quotaManager: QuotaManager,
-  purpose?: 'replay',
+  replay?: { keepForMatch: number },
 ): Promise<Buffer> {
-  const attempts = purpose === 'replay' ? 1 : 2;
+  const attempts = replay ? 1 : 2;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (!quotaManager.tryReserveStatic(1, purpose)) {
+    if (!quotaManager.tryReserveStatic(1, replay)) {
       throw new GeoError({
         code: 'GEO_QUOTA_CEILING',
         causeDetail: 'Static Street View monthly quota ceiling reached',
@@ -173,7 +173,7 @@ interface CameraFrame {
 async function fetchRawFrame(
   deps: RawFrameDeps,
   params: CameraFrame,
-  purpose?: 'replay',
+  replay?: { keepForMatch: number },
 ): Promise<Buffer> {
   const heading = normalizeHeadingDeg(params.heading);
   const pitch = Math.round(params.pitch);
@@ -201,7 +201,7 @@ async function fetchRawFrame(
     `https://maps.googleapis.com/maps/api/streetview?${qs.toString()}`,
     deps.fetchImpl,
     deps.quotaManager,
-    purpose,
+    replay,
   );
 }
 
@@ -244,7 +244,9 @@ export function createBotImageService(opts: {
   quotaManager: QuotaManager;
   thumbStore: ThumbStore;
   fetchImpl?: FetchLike;
-}): BotImageService & { renderReplayFrame: (frame: ReplayFrame) => Promise<Buffer> } {
+}): BotImageService & {
+  renderReplayFrame: (frame: ReplayFrame, keepForMatch?: number) => Promise<Buffer>;
+} {
   const deps: RawFrameDeps = {
     serverKey: opts.serverKey,
     quotaManager: opts.quotaManager,
@@ -290,8 +292,8 @@ export function createBotImageService(opts: {
       };
       return renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame);
     },
-    async renderReplayFrame(frame) {
-      const raw = await fetchRawFrame(deps, frame, 'replay');
+    async renderReplayFrame(frame, keepForMatch = 0) {
+      const raw = await fetchRawFrame(deps, frame, { keepForMatch });
       return annotateStreetViewImage(
         raw,
         frame.size,

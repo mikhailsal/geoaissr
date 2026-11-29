@@ -47,14 +47,15 @@ function callKey(matchId: string, round: number, botId: string): string {
   return JSON.stringify([matchId, round, botId]);
 }
 
-function readCallIndex(logsDir: string): Map<string, Call[]> {
+function readCallIndex(logsDir: string, onError: () => void): Map<string, Call[]> {
   const calls = new Map<string, Call[]>();
   let files: string[];
   try {
     files = readdirSync(logsDir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(entry.name))
       .map((entry) => entry.name);
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') onError();
     return calls;
   }
   for (const file of files) {
@@ -62,6 +63,7 @@ function readCallIndex(logsDir: string): Map<string, Call[]> {
     try {
       lines = readFileSync(path.join(logsDir, file), 'utf8').split('\n');
     } catch {
+      onError();
       continue;
     }
     for (const line of lines) {
@@ -226,7 +228,7 @@ export function recoverLegacyJournals(
   file: string,
   logsDir: string,
   records: readonly MatchRecord[],
-  onWriteError: () => void,
+  onError: () => void,
 ): LegacyJournals {
   const { out, writable } = readJournalArchive(file);
   const previousSize = out.size;
@@ -240,7 +242,7 @@ export function recoverLegacyJournals(
     ),
   );
   if (!candidates.length) return out;
-  const index = readCallIndex(logsDir);
+  const index = readCallIndex(logsDir, onError);
   for (const record of candidates) {
     const started = Date.parse(record.startedAt);
     const ended = Date.parse(record.endedAt);
@@ -263,9 +265,9 @@ export function recoverLegacyJournals(
     try {
       if (writable)
         writeLegacyReplayArchive(file, { version: 1, journals: Object.fromEntries(out) });
-      else onWriteError();
+      else onError();
     } catch {
-      onWriteError();
+      onError();
     }
   }
   return out;

@@ -68,7 +68,11 @@ function timeRange(record: MatchRecord): { start: number; end: number } | undefi
     : undefined;
 }
 
-function filesForLegacyMatches(logsDir: string, records: MatchRecord[]): string[] {
+function filesForLegacyMatches(
+  logsDir: string,
+  records: MatchRecord[],
+  onError: () => void,
+): string[] {
   const ranges = records.flatMap((record) => timeRange(record) ?? []);
   try {
     return readdirSync(logsDir, { withFileTypes: true }).flatMap((entry) => {
@@ -77,18 +81,24 @@ function filesForLegacyMatches(logsDir: string, records: MatchRecord[]): string[
       const includesDate = ranges.some(({ start, end }) => day <= end && day + 86_400_000 > start);
       return includesDate ? [path.join(logsDir, entry.name)] : [];
     });
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') onError();
     return [];
   }
 }
 
-function loadCandidates(logsDir: string, records: MatchRecord[]): Map<string, LogEntry[]> {
+function loadCandidates(
+  logsDir: string,
+  records: MatchRecord[],
+  onError: () => void,
+): Map<string, LogEntry[]> {
   const candidates = new Map<string, LogEntry[]>();
-  for (const file of filesForLegacyMatches(logsDir, records)) {
+  for (const file of filesForLegacyMatches(logsDir, records, onError)) {
     let lines: string[];
     try {
       lines = readFileSync(file, 'utf8').split('\n');
     } catch {
+      onError();
       continue;
     }
     for (const line of lines) {
@@ -177,13 +187,14 @@ export function recoverLegacyAnswers(
   file: string,
   logsDir: string,
   records: readonly MatchRecord[],
-  onWriteError: () => void,
+  onError: () => void,
 ): LegacyAnswers {
   const { answers, writable } = readArchive(file);
   const legacy = records.filter((record) =>
     record.rounds.some((round) => round.answers === undefined && round.bots.length),
   );
-  const candidates = loadCandidates(logsDir, legacy);
+  if (!legacy.length) return answers;
+  const candidates = loadCandidates(logsDir, legacy, onError);
   let changed = false;
   for (const record of legacy) {
     if (recoverRecord(record, candidates, answers)) changed = true;
@@ -191,9 +202,9 @@ export function recoverLegacyAnswers(
   if (changed) {
     try {
       if (writable) writeLegacyReplayArchive(file, { version: 1, answers });
-      else onWriteError();
+      else onError();
     } catch {
-      onWriteError();
+      onError();
     }
   }
   return answers;

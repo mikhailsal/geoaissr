@@ -12,8 +12,6 @@ import { type RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createStatisticsHandler } from '../net/statistics.ts';
-import { recoverLegacyAnswers } from '../storage/legacy-answers.ts';
-import { recoverLegacyJournals } from '../storage/legacy-journals.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
@@ -50,6 +48,7 @@ import {
   startTunnelPhase,
 } from './start-runtime.ts';
 import { printStartupBanner } from './start-banner.ts';
+import { recoverMatchReplay } from './wins-history.ts';
 
 export interface StartGeoServerDeps {
   /** Test seam: shorter round intro and countdown (default: shared constants). */
@@ -100,6 +99,8 @@ function createNetTransport(opts: {
   quotaManager: ReturnType<typeof createQuotaManager>;
   optsInput: PipelineBuildOpts;
 }) {
+  const { paths, logger } = opts.optsInput;
+  const replay = recoverMatchReplay(paths, opts.shell, logger);
   const rateLimiter = createAuthRateLimiter(
     opts.cli.noTunnel ? 'local' : opts.cli.publicUrl ? 'public_url' : 'tunnel',
   );
@@ -123,26 +124,6 @@ function createNetTransport(opts: {
     rateLimiter,
     botRunner: opts.botRunner,
   });
-  const { paths, logger } = opts.optsInput;
-  let replayRecoveryFailed = false;
-  const recoveredAnswers = recoverLegacyAnswers(
-    paths.legacyAnswersFile,
-    paths.logsDir,
-    opts.shell.getMatchRecords(),
-    () => {
-      replayRecoveryFailed = true;
-      logger.log('shell_async_error', { context: 'save_legacy_replay' });
-    },
-  );
-  const recoveredJournals = recoverLegacyJournals(
-    paths.legacyJournalsFile,
-    paths.logsDir,
-    opts.shell.getMatchRecords(),
-    () => {
-      replayRecoveryFailed = true;
-      logger.log('shell_async_error', { context: 'save_legacy_journal' });
-    },
-  );
   const httpServer = startAppHttpServer({
     port: opts.cli.port,
     staticDir: path.resolve(import.meta.dir, '../../web/dist'),
@@ -154,19 +135,20 @@ function createNetTransport(opts: {
       opts.shell,
       profiles,
       rateLimiter,
-      recoveredAnswers,
+      replay.answers,
       (frame) => {
-        if (frame.fakeSceneIndex === undefined && opts.shell.getState().phase !== 'LOBBY') {
+        const state = opts.shell.getState();
+        if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY') {
           throw new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'A match is in progress' });
         }
-        return opts.renderReplayFrame(frame).finally(() => {
+        const keepForMatch = buildQuotaSummaryForState(opts.quotaManager, state).staticWorstCase;
+        return opts.renderReplayFrame(frame, keepForMatch).finally(() => {
           if (frame.fakeSceneIndex === undefined) syncQuotaToShell(opts.shell, opts.quotaManager);
         });
       },
-      recoveredJournals,
+      replay.journals,
     ),
   });
-  if (!replayRecoveryFailed) logger.pruneOld();
   return { wsCoordinator, httpServer, profiles };
 }
 

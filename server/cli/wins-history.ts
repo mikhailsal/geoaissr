@@ -1,5 +1,9 @@
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
+import type { RoomShell } from '../engine/shell.ts';
 import type { ServerLogger } from '../log.ts';
+import type { AppPaths } from '../paths.ts';
+import { recoverLegacyAnswers } from '../storage/legacy-answers.ts';
+import { recoverLegacyJournals } from '../storage/legacy-journals.ts';
 import { readMatchRecords } from '../storage/matches.ts';
 
 export function loadWinsHistory(
@@ -18,4 +22,19 @@ export function loadWinsHistory(
       warning: 'Не удалось загрузить историю побед. Статистика может быть неполной.',
     };
   }
+}
+
+export function recoverMatchReplay(paths: AppPaths, shell: RoomShell, logger: ServerLogger) {
+  const records = shell.getMatchRecords();
+  const errors: string[] = [];
+  const answers = recoverLegacyAnswers(paths.legacyAnswersFile, paths.logsDir, records, () => {
+    errors.push('recover_legacy_answers');
+  });
+  const journals = recoverLegacyJournals(paths.legacyJournalsFile, paths.logsDir, records, () => {
+    errors.push('recover_legacy_journals');
+  });
+  for (const context of new Set(errors)) logger.log('shell_async_error', { context });
+  // Retain the source logs when reading history or writing a replay archive needs a retry.
+  if (!errors.length && !shell.getState().winsWarning) logger.pruneOld();
+  return { answers, journals };
 }

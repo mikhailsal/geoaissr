@@ -4,6 +4,8 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -172,6 +174,14 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     seedOverviewMatches(server, match);
     const expired = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
     utimesSync(logFile, expired, expired);
+    const history = path.join(server.dataDir, 'matches.jsonl');
+    const savedHistory = `${history}.saved`;
+    renameSync(history, savedHistory);
+    mkdirSync(history);
+    await server.restart();
+    expect(existsSync(logFile)).toBe(true);
+    rmdirSync(history);
+    renameSync(savedHistory, history);
     await server.restart();
     expect(existsSync(logFile)).toBe(false);
     await server.restart();

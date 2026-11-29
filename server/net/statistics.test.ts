@@ -9,6 +9,92 @@ import { getStatisticsOverview } from '../storage/statistics.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { createStatisticsHandler } from './statistics.ts';
 
+const archivedCamera = {
+  panoId: 'saved',
+  heading: 0,
+  pitch: 0,
+  fov: 90,
+  size: 256,
+  action: 'observe',
+} as const;
+
+function matchRecord(profileId: string, frameId: string): MatchRecord {
+  return {
+    version: MATCH_RECORD_VERSION,
+    matchId: 'room',
+    startedAt: '2026-11-29T00:00:00.000Z',
+    endedAt: '2026-11-29T00:10:00.000Z',
+    plannedRounds: 1,
+    playedRounds: 1,
+    map: 'standard',
+    region: 'world',
+    moveEnabled: true,
+    humanVsAi: { visible: true, humansTotal: 1, aiTotal: 0 },
+    participants: [
+      {
+        id: 'a',
+        profileId,
+        name: 'Owner',
+        color: 'p-1',
+        isAi: false,
+        rank: 1,
+        totalScore: 1,
+        totalDistanceKm: 1,
+        answeredRounds: 1,
+      },
+      {
+        id: 'b',
+        name: 'Bot',
+        color: 'p-2',
+        isAi: true,
+        rank: 2,
+        totalScore: 0,
+        totalDistanceKm: 0,
+        answeredRounds: 0,
+      },
+    ],
+    rounds: [
+      {
+        roundNumber: 1,
+        targetLat: 0,
+        targetLng: 0,
+        countryNameRu: 'Франция',
+        humanWaitMs: null,
+        bots: [],
+        answers: [
+          {
+            id: 'b',
+            lat: null,
+            lng: null,
+            distanceKm: null,
+            roundScore: 0,
+            bot: {
+              journal: {
+                steps: [
+                  {
+                    index: 0,
+                    kind: 'observe',
+                    atMs: 0,
+                    findingState: 'missing',
+                    frames: [
+                      {
+                        label: 'North',
+                        thumbUrl: `/thumb/${frameId}`,
+                        fullUrl: `/thumb/${'b'.repeat(32)}`,
+                        replay: archivedCamera,
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
 // Value: protects=the archived frame route checks membership and binds frames to their saved round and returns no-store errors; fails_when=a foreign profile or wrong round reaches the renderer or provider errors hide quota exhaustion; why_new=the existing profile checks did not call the image route; seam=none.
 test('statistics endpoints use profile authorization for replay and participant selection', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-api-'));
@@ -19,87 +105,7 @@ test('statistics endpoints use profile authorization for replay and participant 
       profiles.create({ nick: 'Stranger', color: 'p-2', role: 'guest' }),
     ]);
     const frameId = 'a'.repeat(32);
-    const record: MatchRecord = {
-      version: MATCH_RECORD_VERSION,
-      matchId: 'room',
-      startedAt: '2026-11-29T00:00:00.000Z',
-      endedAt: '2026-11-29T00:10:00.000Z',
-      plannedRounds: 1,
-      playedRounds: 1,
-      map: 'standard',
-      region: 'world',
-      moveEnabled: true,
-      humanVsAi: { visible: true, humansTotal: 1, aiTotal: 0 },
-      participants: [
-        {
-          id: 'a',
-          profileId: owner.profileId,
-          name: 'Owner',
-          color: 'p-1',
-          isAi: false,
-          rank: 1,
-          totalScore: 1,
-          totalDistanceKm: 1,
-          answeredRounds: 1,
-        },
-        {
-          id: 'b',
-          name: 'Bot',
-          color: 'p-2',
-          isAi: true,
-          rank: 2,
-          totalScore: 0,
-          totalDistanceKm: 0,
-          answeredRounds: 0,
-        },
-      ],
-      rounds: [
-        {
-          roundNumber: 1,
-          targetLat: 0,
-          targetLng: 0,
-          countryNameRu: 'Франция',
-          humanWaitMs: null,
-          bots: [],
-          answers: [
-            {
-              id: 'b',
-              lat: null,
-              lng: null,
-              distanceKm: null,
-              roundScore: 0,
-              bot: {
-                journal: {
-                  steps: [
-                    {
-                      index: 0,
-                      kind: 'observe',
-                      atMs: 0,
-                      findingState: 'missing',
-                      frames: [
-                        {
-                          label: 'North',
-                          thumbUrl: `/thumb/${frameId}`,
-                          fullUrl: `/thumb/${'b'.repeat(32)}`,
-                          replay: {
-                            panoId: 'saved',
-                            heading: 0,
-                            pitch: 0,
-                            fov: 90,
-                            size: 256,
-                            action: 'observe',
-                          },
-                        },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-          ],
-        },
-      ],
-    };
+    const record = matchRecord(owner.profileId, frameId);
     let rendered = 0;
     let failure: Error | undefined;
     const handler = createStatisticsHandler(

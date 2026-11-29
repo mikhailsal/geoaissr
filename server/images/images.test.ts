@@ -143,14 +143,19 @@ test('archive frame loads stop at their monthly allowance after restart', async 
       action: 'look',
     } as const;
     const first = create();
-    await expect(first.service.renderReplayFrame(frame)).rejects.toThrow('HTTP 500');
-    await expect(first.service.renderReplayFrame(frame)).rejects.toThrow('HTTP 500');
+    expect(first.quotaManager.tryReserveStatic(16)).toBe(true);
+    function tryFrame(service: typeof first.service, keepForMatch = 0) {
+      return service.renderReplayFrame(frame, keepForMatch).catch((error: unknown) => error);
+    }
+    expect(await tryFrame(first.service, 3)).toMatchObject({ message: 'HTTP 500' });
     const restarted = create();
-    await expect(restarted.service.renderReplayFrame(frame)).rejects.toMatchObject({
+    expect(await tryFrame(restarted.service, 3)).toMatchObject({ code: 'GEO_QUOTA_CEILING' });
+    expect(await tryFrame(restarted.service, 2)).toMatchObject({ message: 'HTTP 500' });
+    expect(await tryFrame(restarted.service)).toMatchObject({
       code: 'GEO_QUOTA_CEILING',
     });
     expect(calls).toBe(2);
-    expect(restarted.quotaManager.tryReserveStatic(18)).toBe(true);
+    expect(restarted.quotaManager.tryReserveStatic(2)).toBe(true);
     expect(restarted.quotaManager.getState().staticRequests).toBe(20);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -184,7 +189,7 @@ test('replay does not fetch paid frames while quota reset needs confirmation', a
       size: 256,
       action: 'look',
     } as const;
-    await expect(service.renderReplayFrame(frame)).rejects.toMatchObject({
+    expect(await service.renderReplayFrame(frame).catch((error: unknown) => error)).toMatchObject({
       code: 'GEO_QUOTA_CEILING',
     });
     expect(
