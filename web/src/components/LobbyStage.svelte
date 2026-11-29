@@ -120,7 +120,7 @@
           title="Настройки партии"
           onclick={onOpenSettings}
         >
-          <Settings2 size={17} aria-hidden="true" />Настройки
+          <Settings2 size={17} aria-hidden="true" /><span>Настройки</span>
         </button>
         {#if onOpenStatistics}
           <button
@@ -267,7 +267,6 @@
   .menu :global(.host-menu-bar) {
     display: flex;
     gap: 6px;
-    flex-wrap: wrap;
   }
   .room-actions .btn {
     padding-inline: var(--sp-2);
@@ -369,9 +368,6 @@
     .room h1 {
       font-size: clamp(1.27rem, 6vw, 1.75rem);
     }
-    .room-actions {
-      flex-wrap: nowrap;
-    }
     .deck:not(.paged) {
       grid-template-columns: minmax(0, 1fr) auto auto;
       grid-template-areas: 'wardrobe actor launch' 'gestures gestures gestures';
@@ -455,6 +451,7 @@
     }
     .room-actions .btn {
       gap: var(--sp-1);
+      min-width: var(--control-h);
       padding-inline: var(--sp-1);
     }
     .menu :global(.btn) {

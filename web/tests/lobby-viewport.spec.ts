@@ -61,13 +61,14 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
     'Поворот на 360°',
     'Участники',
     'Настройки партии',
+    'Статистика',
     'Начать',
   ]) {
     await expect(stage.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
   }
   await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toHaveCount(0);
   await checkSixAvatars(page);
-  for (const name of ['Участники', 'Настройки партии']) {
+  for (const name of ['Участники', 'Настройки партии', 'Статистика']) {
     const open = stage.getByRole('button', { name, exact: true });
     await open.click();
     const dialog = page.getByRole('dialog', { name, exact: true });
