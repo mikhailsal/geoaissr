@@ -168,13 +168,17 @@ test('bot reset is host-only and persists a timestamp', () => {
   expect(out.effects[0]?.type).toBe('persist_bot_wins_reset');
 });
 
-test('shell restores historical wins, broadcasts expiry and disposes its timer', async () => {
+test('shell restores and expires win badges while retaining the full match archive', async () => {
   // protects: startup history and idle expiration; fails_when: stale counts persist without user events; no_claim: filesystem parsing or timer accuracy under load.
   const { createRoomShell } = await import('./shell.ts');
   const initial = room();
   initial.wins6h = { byProfileId: {}, byBotId: {} };
   let clock = now;
-  const history = [record(clock - WIN_WINDOW_MS, [person('public')])];
+  const history = [
+    record(clock - WIN_WINDOW_MS - 1, [person('old'), person('bot', true, 2)]),
+    record(clock - WIN_WINDOW_MS, [person('public')]),
+    record(clock, [person('public')], 1),
+  ];
   let broadcasts = 0;
   let expired!: () => void;
   const expiration = new Promise<void>((resolve) => {
@@ -200,11 +204,17 @@ test('shell restores historical wins, broadcasts expiry and disposes its timer',
     logRoundEnd: () => {},
   });
   try {
+    expect(shell.getMatchRecords()).toEqual(history);
     expect(shell.getState().wins6h.byProfileId.public).toBe(1);
     clock += 1;
     await expiration;
     expect(shell.getState().wins6h.byProfileId.public).toBeUndefined();
     expect(broadcasts).toBe(1);
+    expect(shell.getMatchRecords()).toEqual(history);
+    const saved = record(clock, [person('public')]);
+    shell.dispatch({ type: 'match_write_result', ok: true, record: saved });
+    expect(shell.getMatchRecords()).toEqual([...history, saved]);
+    expect(shell.getState().wins6h.byProfileId.public).toBe(1);
   } finally {
     shell.dispose();
   }
