@@ -29,6 +29,7 @@ export type { BotTurnThumbView } from './bot-results.ts';
 import {
   type StoredProfile,
   HARNESS_IDS,
+  MAX_MATCH_ROUNDS,
   pushSecondsSchema,
   countryBonusSettingsSchema,
   type CountryBonusSettings,
@@ -86,7 +87,7 @@ export const pingMessageSchema = z.object({
 });
 
 export const lobbySettingsPatchSchema = z.object({
-  rounds: z.number().int().min(1).max(20).optional(),
+  rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS).optional(),
   roundDurationSec: z.number().int().min(30).max(600).optional(),
   moveEnabled: z.boolean().optional(),
   map: z.enum(MAP_IDS).optional(),

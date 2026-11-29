@@ -342,6 +342,14 @@ test.each([
   { case: 'wrong country', lng: 30, base: 3634, expected: 3634, enabled: true },
   { case: 'mode off', lng: 59.545, base: 2000, expected: 2000, enabled: false },
   {
+    case: 'cap above the base maximum',
+    lng: 38.045,
+    base: 4910,
+    expected: 6000,
+    enabled: true,
+    cap: 6000,
+  },
+  {
     case: 'custom multiplier and cap',
     lng: 59.545,
     base: 2000,

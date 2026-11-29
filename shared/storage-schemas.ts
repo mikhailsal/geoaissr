@@ -13,7 +13,6 @@ import { PARTICIPANT_COLOR_IDS } from './colors.ts';
 import { MAP_IDS } from './maps.ts';
 import { PLAY_STYLES } from './play-style.ts';
 import { regionIdSchema } from './region-ids.ts';
-import { MAX_ROUND_SCORE } from './score.ts';
 
 export { AREA_REGION_IDS, type AreaRegionId, type RegionId } from './region-ids.ts';
 
@@ -22,11 +21,13 @@ export const PUSH_SECONDS_MAX = 60;
 const DEFAULT_PUSH_SECONDS = 15;
 export const pushSecondsSchema = z.number().int().min(PUSH_SECONDS_MIN).max(PUSH_SECONDS_MAX);
 
+export const MAX_MATCH_ROUNDS = 20;
 export const COUNTRY_MULTIPLIER_MIN = 1;
+export const COUNTRY_SCORE_CAP_MAX = Math.floor(Number.MAX_SAFE_INTEGER / MAX_MATCH_ROUNDS);
 export const countryBonusSettingsSchema = z.object({
   countryBonusEnabled: z.boolean().default(false),
   countryMultiplier: z.number().finite().min(COUNTRY_MULTIPLIER_MIN).default(1.3),
-  countryScoreCap: z.number().int().min(0).max(MAX_ROUND_SCORE).default(4000),
+  countryScoreCap: z.number().int().min(0).max(COUNTRY_SCORE_CAP_MAX).default(4000),
 });
 export type CountryBonusSettings = z.infer<typeof countryBonusSettingsSchema>;
 
@@ -89,7 +90,7 @@ export const SETTINGS_FILE_VERSION = 2;
 
 export const settingsFileSchema = z.object({
   version: z.literal(SETTINGS_FILE_VERSION),
-  rounds: z.number().int().min(1).max(20),
+  rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS),
   roundDurationSec: z.number().int().min(30).max(600),
   moveEnabled: z.boolean(),
   /** The pool of places a round can start in. */

@@ -12,10 +12,11 @@
   import { getRegionLabelRu } from '$shared/regions';
   import {
     COUNTRY_MULTIPLIER_MIN,
+    COUNTRY_SCORE_CAP_MAX,
+    MAX_MATCH_ROUNDS,
     PUSH_SECONDS_MAX,
     PUSH_SECONDS_MIN,
   } from '$shared/storage-schemas';
-  import { MAX_ROUND_SCORE } from '$shared/score';
   import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
   import { RU } from '../i18n/ru';
   import QuotaMetric from './QuotaMetric.svelte';
@@ -65,7 +66,7 @@
         type="number"
         class="field-input"
         min={1}
-        max={20}
+        max={MAX_MATCH_ROUNDS}
         disabled={!view.viewerIsHost}
         value={view.totalRounds}
         onchange={(e) => {
@@ -172,7 +173,7 @@
           type="number"
           class="field-input"
           min={0}
-          max={MAX_ROUND_SCORE}
+          max={COUNTRY_SCORE_CAP_MAX}
           disabled={!view.viewerIsHost}
           value={view.countryScoreCap}
           onchange={(e) => {
