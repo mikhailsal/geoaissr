@@ -127,6 +127,11 @@ test('migration function transforms v0 schema to v1', () => {
     expect(resOk.value.pushEnabled).toBe(false);
     expect(resOk.value.pushSeconds).toBe(15);
     expect(resOk.value.allowBotPush).toBe(true);
+    expect(resOk.value).toMatchObject({
+      countryBonusEnabled: false,
+      countryMultiplier: 1.3,
+      countryScoreCap: 4000,
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

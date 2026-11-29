@@ -129,6 +129,8 @@ Use **Участники** to manage the roster and **Настройки пар�
 
 In **Настройки партии**, the host can enable **Пуш: сократить время после ответа** and enter 1–60 seconds in **Оставить после пуша (с)**. The default is 15 seconds. A confirmed guess caps the remaining time for everyone. Placing a pin or confirming when less time remains keeps the existing deadline. Players still guessing hear the usual warning in the final 15 seconds. Clear **Разрешить ИИ пушить** to let only humans trigger the shorter clock. Push is off by default.
 
+The host can turn on **Множитель за угаданную страну** and adjust the multiplier and score cap. The mode applies to human guesses inside the target country. It starts off by default with a multiplier of 1.3 and a cap of 4000 points. A higher base score is preserved.
+
 On the round results screen every player except the host has a **«Готов»** button where the host has **«Дальше»**, and a line shows how many are ready. The host who presses **«Дальше»** while a connected player has not pressed **«Готов»** is asked to confirm and can start anyway; the server refuses an unconfirmed start in that case. A player who has dropped off is not waited for. Each ready player gets a green «✓ готов» mark in the results and standings lists, and everyone hears a short sound when a player presses **«Готов»**. The final screen works the same way: players press **«Готов»** while the host has **«Ещё раз»**, and the host is asked before going back to the lobby without them.
 
 After each round, open **Рейтинг за игру** to see the cumulative standings. The host can turn off **Показывать рейтинг между раундами** under **Настройки партии** to reveal the standings only at the end.

@@ -1,6 +1,6 @@
 {
   "name": "geoaissr",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,6 +20,7 @@
     "setup:dev": "bun run scripts/setup-dev.ts",
     "eval:bots": "bun run scripts/eval-bots.ts",
     "build:regions": "bun run scripts/build-regions.ts",
+    "build:country-boundaries": "bun run scripts/build-country-boundaries.ts",
     "build:airports": "bun run scripts/build-airports.ts",
     "build:places": "bun run scripts/build-places.ts",
     "build:cities": "bun run scripts/build-cities.ts",

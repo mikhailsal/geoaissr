@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ProfileStore } from '../storage/profiles.ts';
@@ -128,7 +129,7 @@ function makePortTestShell() {
       matchId: 'm-port',
       fakeMode: true,
       settings: {
-        version: 2,
+        ...createDefaultSettings(),
         map: 'standard',
         region: 'world',
         rounds: 3,

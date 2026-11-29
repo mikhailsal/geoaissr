@@ -10,7 +10,13 @@
   } from '$shared/maps';
   import type { RegionId } from '$shared/region-ids';
   import { getRegionLabelRu } from '$shared/regions';
-  import { PUSH_SECONDS_MAX, PUSH_SECONDS_MIN } from '$shared/storage-schemas';
+  import {
+    COUNTRY_MULTIPLIER_MIN,
+    COUNTRY_SCORE_CAP_MAX,
+    MAX_MATCH_ROUNDS,
+    PUSH_SECONDS_MAX,
+    PUSH_SECONDS_MIN,
+  } from '$shared/storage-schemas';
   import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
   import { RU } from '../i18n/ru';
   import QuotaMetric from './QuotaMetric.svelte';
@@ -30,7 +36,13 @@
 
   function commitNumber(
     input: HTMLInputElement,
-    setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds',
+    setting:
+      | 'rounds'
+      | 'roundDurationSec'
+      | 'aiWaitWindowSec'
+      | 'pushSeconds'
+      | 'countryMultiplier'
+      | 'countryScoreCap',
     current: number,
   ): void {
     const value = input.valueAsNumber;
@@ -38,7 +50,9 @@
       input.value = String(current);
       return;
     }
-    const accepted = Math.max(Number(input.min), Math.min(Number(input.max), Math.trunc(value)));
+    const max = input.max === '' ? Infinity : Number(input.max);
+    const numeric = setting === 'countryMultiplier' ? value : Math.trunc(value);
+    const accepted = Math.max(Number(input.min), Math.min(max, numeric));
     input.value = String(accepted);
     onUpdateLobby({ [setting]: accepted });
   }
@@ -52,7 +66,7 @@
         type="number"
         class="field-input"
         min={1}
-        max={20}
+        max={MAX_MATCH_ROUNDS}
         disabled={!view.viewerIsHost}
         value={view.totalRounds}
         onchange={(e) => {
@@ -125,6 +139,50 @@
         {view.moveEnabled ? RU.lobby.moveOn : RU.lobby.moveOff}
       </button>
     </div>
+
+    <label class="standings-option full-span">
+      <input
+        type="checkbox"
+        checked={view.countryBonusEnabled}
+        disabled={!view.viewerIsHost}
+        onchange={(e) => {
+          onUpdateLobby({ countryBonusEnabled: e.currentTarget.checked });
+        }}
+      />
+      <span>{RU.lobby.countryBonusEnabled}</span>
+    </label>
+
+    {#if view.countryBonusEnabled}
+      <label class="field">
+        <span class="lbl">{RU.lobby.countryMultiplier}</span>
+        <input
+          type="number"
+          class="field-input"
+          min={COUNTRY_MULTIPLIER_MIN}
+          step="any"
+          disabled={!view.viewerIsHost}
+          value={view.countryMultiplier}
+          onchange={(e) => {
+            commitNumber(e.currentTarget, 'countryMultiplier', view.countryMultiplier);
+          }}
+        />
+      </label>
+      <label class="field">
+        <span class="lbl">{RU.lobby.countryScoreCap}</span>
+        <input
+          type="number"
+          class="field-input"
+          min={0}
+          max={COUNTRY_SCORE_CAP_MAX}
+          disabled={!view.viewerIsHost}
+          value={view.countryScoreCap}
+          onchange={(e) => {
+            commitNumber(e.currentTarget, 'countryScoreCap', view.countryScoreCap);
+          }}
+        />
+      </label>
+      <p class="hint full-span">{RU.lobby.countryBonusHint}</p>
+    {/if}
 
     <label class="standings-option full-span">
       <input

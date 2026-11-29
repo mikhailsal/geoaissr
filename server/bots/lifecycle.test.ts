@@ -1,4 +1,5 @@
 import { buildQuotaMetric } from '../storage/quota.ts';
+import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { expect, test } from 'bun:test';
 import { botNameFromModel } from '../../shared/bot-tools.ts';
 import { handleAddBot, handleUpdateBot } from '../engine/lobby.ts';
@@ -65,7 +66,7 @@ test('lobby bot IDs avoid collisions and unavailable harness keeps enabled false
     matchId: 'm-bot',
     fakeMode: true,
     settings: {
-      version: 2,
+      ...createDefaultSettings(),
       map: 'standard',
       region: 'world',
       rounds: 2,
@@ -144,7 +145,7 @@ function makeEarlyFailState(matchId = 'm-early') {
     matchId,
     fakeMode: true,
     settings: {
-      version: 2,
+      ...createDefaultSettings(),
       map: 'standard',
       region: 'world',
       rounds: 1,
@@ -348,7 +349,7 @@ function makeLobbyWithModels(): RoomState {
     matchId: 'm-names',
     fakeMode: true,
     settings: {
-      version: 2,
+      ...createDefaultSettings(),
       map: 'standard',
       region: 'world',
       rounds: 2,

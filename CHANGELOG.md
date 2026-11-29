@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.4.5] - 2026-11-29
+
+### Added
+
+- **Give players a bonus for guessing the country.** The host can turn on «Множитель за угаданную страну» in the lobby and adjust the multiplier and score cap. With the defaults of 1.3 and 4000, a correct-country guess worth 2000 points earns 2600. A guess already worth 4910 keeps all 4910 points. The bonus applies to human players.
+
 ## [0.4.4] - 2026-11-28
 
 No change in the game. This release speeds up how changes are checked and merged.

@@ -85,7 +85,7 @@ function buildSecInitialState(fakeMode: boolean) {
     matchId: 'sec-m1',
     fakeMode,
     settings: {
-      version: 2,
+      ...createDefaultSettings(),
       map: 'standard',
       region: 'world',
       rounds: 2,

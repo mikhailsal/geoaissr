@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test';
 import { clientMessageSchema, lobbySettingsPatchSchema } from './protocol.ts';
-import { PUSH_SECONDS_MAX, PUSH_SECONDS_MIN } from './storage-schemas.ts';
+import { COUNTRY_SCORE_CAP_MAX, PUSH_SECONDS_MAX, PUSH_SECONDS_MIN } from './storage-schemas.ts';
+
+test('lobby country bonus keeps fractional multipliers and accepts a cap above the base maximum', () => {
+  const patch = { countryBonusEnabled: true, countryMultiplier: 1.35, countryScoreCap: 6000 };
+  expect(lobbySettingsPatchSchema.parse(patch)).toEqual(patch);
+  for (const countryMultiplier of [0.9, Infinity, NaN]) {
+    expect(lobbySettingsPatchSchema.safeParse({ countryMultiplier }).success).toBe(false);
+  }
+  for (const countryScoreCap of [-1, 3000.5, COUNTRY_SCORE_CAP_MAX + 1]) {
+    expect(lobbySettingsPatchSchema.safeParse({ countryScoreCap }).success).toBe(false);
+  }
+});
 
 test('lobby push seconds accepts integer bounds and rejects invalid values', () => {
   expect(lobbySettingsPatchSchema.parse({ pushSeconds: PUSH_SECONDS_MIN })).toEqual({

@@ -29,7 +29,10 @@ export type { BotTurnThumbView } from './bot-results.ts';
 import {
   type StoredProfile,
   HARNESS_IDS,
+  MAX_MATCH_ROUNDS,
   pushSecondsSchema,
+  countryBonusSettingsSchema,
+  type CountryBonusSettings,
   botSlotConfigSchema,
   type BotSlotConfig,
   type HarnessId,
@@ -84,7 +87,7 @@ export const pingMessageSchema = z.object({
 });
 
 export const lobbySettingsPatchSchema = z.object({
-  rounds: z.number().int().min(1).max(20).optional(),
+  rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS).optional(),
   roundDurationSec: z.number().int().min(30).max(600).optional(),
   moveEnabled: z.boolean().optional(),
   map: z.enum(MAP_IDS).optional(),
@@ -94,6 +97,7 @@ export const lobbySettingsPatchSchema = z.object({
   pushEnabled: z.boolean().optional(),
   pushSeconds: pushSecondsSchema.optional(),
   allowBotPush: z.boolean().optional(),
+  ...countryBonusSettingsSchema.partial().shape,
 });
 
 export type LobbySettingsPatch = z.infer<typeof lobbySettingsPatchSchema>;
@@ -319,7 +323,7 @@ export interface FinalEntryView {
   }[];
 }
 
-export interface ClientViewState {
+export interface ClientViewState extends CountryBonusSettings {
   matchId: string;
   gen: number;
   phase: GamePhase;
