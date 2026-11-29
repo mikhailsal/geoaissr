@@ -2,6 +2,14 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.4.6] - 2026-11-30
+
+### Added
+
+- **Compare results from the lobby.** Open «Статистика» to see strong and weak countries, average scores and distances by mode, and country accuracy. Switch between your own results and those of people or AI opponents from your shared matches.
+- **Replay past rounds.** Select a match, switch rounds, and use the map or player list to compare guesses. Read the saved AI journal and open available Street View frames on demand. The replay map works with local country outlines.
+- **Review the history already on the server.** Older matches contribute their saved results. When local logs contain enough evidence, the app also recovers AI pins and journal text.
+
 ## [0.4.5] - 2026-11-29
 
 ### Added
