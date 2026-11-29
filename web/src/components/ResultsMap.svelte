@@ -15,8 +15,8 @@
   type MapEntry = Pick<RoundResultEntryView, 'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng'>;
 
   interface Props {
-    fakeMode: boolean;
-    browserMapsKey: string | null;
+    offline: boolean;
+    browserMapsKey?: string | null;
     roundNumber: number;
     targetLat: number;
     targetLng: number;
@@ -25,12 +25,12 @@
     selectedEntryId: string | null;
     revealNowCount: number;
     onSelectEntry: (id: string) => void;
-    onMapLoaded: () => void;
-    onClientError: (source: 'maps_js' | 'map', code: string, message: string) => void;
+    onMapLoaded?: () => void;
+    onClientError?: (source: 'maps_js' | 'map', code: string, message: string) => void;
   }
 
   let {
-    fakeMode,
+    offline,
     browserMapsKey,
     roundNumber,
     targetLat,
@@ -103,7 +103,7 @@
   );
 
   $effect(() => {
-    if (fakeMode || !googleHost) return;
+    if (offline || !googleHost) return;
     if (!browserMapsKey) {
       mapErr = RU.round.mapsBlocked;
       return;
@@ -116,16 +116,16 @@
         mapErr = null;
         if (hadMapError) {
           hadMapError = false;
-          onClientError('map', 'OK', '');
+          onClientError?.('map', 'OK', '');
         }
-        onMapLoaded();
+        onMapLoaded?.();
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         const msg = err instanceof Error ? err.message : RU.round.mapLoadError;
         mapErr = RU.round.mapLoadError;
         hadMapError = true;
-        onClientError('maps_js', 'results_map_load', msg);
+        onClientError?.('maps_js', 'results_map_load', msg);
       });
     return () => {
       cancelled = true;
@@ -135,7 +135,7 @@
   let drawn: { on: GoogleResultsMapController; key: string } | null = null;
 
   $effect(() => {
-    if (fakeMode || !controller) return;
+    if (offline || !controller) return;
     // A redraw fits the map to the pins again. A new view of the same results (a player pressed
     // «Готов») must not move the map under someone who is looking at a guess.
     const key = JSON.stringify([
@@ -172,13 +172,13 @@
 </script>
 
 <div class="results-map-box" data-testid="results-map">
-  {#if fakeMode}
+  {#if offline}
     <FakeMap
       interactive={true}
       markers={fakeMarkers}
       arcs={fakeArcs}
       fitKey={`res-${roundNumber}-${targetLat}-${targetLng}`}
-      testId="fake-results-map"
+      testId="offline-results-map"
       ariaLabel="Карта результатов раунда"
       onMarkerClick={(id: string) => {
         if (id === '__target__') {

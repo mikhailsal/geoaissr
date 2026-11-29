@@ -152,7 +152,7 @@ function buildJournal(calls: readonly Call[]): RecoveredBot | undefined {
     const atMs = call.at - firstAt;
     if (call.tool === 'report' && call.role === 'eyes') {
       const report = sceneReportSchema.safeParse(call.args);
-      if (report.success) {
+      if (report.success && !steps[0]?.report) {
         const step = steps[0] ?? appendStep(steps, 'observe', atMs);
         step.report = flattenReport(report.data);
       }

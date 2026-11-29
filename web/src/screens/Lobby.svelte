@@ -37,9 +37,6 @@
     onStartMatch: () => void;
     onEndMatch: () => void;
     profileToken: string | undefined;
-    browserMapsKey: string | null;
-    onMapLoaded: () => void;
-    onClientError: (source: 'maps_js' | 'map', code: string, message: string) => void;
   }
 
   let {
@@ -63,9 +60,6 @@
     onStartMatch,
     onEndMatch,
     profileToken,
-    browserMapsKey,
-    onMapLoaded,
-    onClientError,
   }: Props = $props();
 
   type CharacterTab = 'appearance' | 'profile' | 'bot';
@@ -212,10 +206,6 @@
 {:else if roomDialog === 'statistics' && profileToken}
   <Statistics
     {profileToken}
-    {browserMapsKey}
-    fakeMode={view.fakeMode}
-    {onMapLoaded}
-    {onClientError}
     onClose={() => {
       roomDialog = null;
     }}

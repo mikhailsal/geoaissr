@@ -77,7 +77,7 @@ export interface QuotaManager {
     humanCount: number;
     botMoveLimits: readonly number[];
   }) => QuotaCheckResult;
-  tryReserveStatic: (count: number) => boolean;
+  tryReserveStatic: (count: number, purpose?: 'replay') => boolean;
   recordPanoLoad: (count?: number) => void;
   recordMapLoad: (count?: number) => void;
 }
@@ -301,9 +301,12 @@ export function createQuotaManager(
     field: keyof QuotaCeilings,
     api: 'static' | 'pano' | 'map',
     count: number,
+    purpose?: 'replay',
   ): boolean => {
     const nowMs = nowFn();
     state = applyDebit(state, field, count, nowMs);
+    if (purpose === 'replay')
+      state.replayStaticRequests = (state.replayStaticRequests ?? 0) + count;
     const saved = persist();
     if ((saved || api !== 'static') && options.apiUsageFile) {
       appendUsageBestEffort(options.apiUsageFile, api, count, nowMs);
@@ -330,11 +333,18 @@ export function createQuotaManager(
       rolloverIfNeeded();
       return checkWorstCaseReasons(state, resetConfirmNeeded, ceilings, opts);
     },
-    tryReserveStatic: (count) => {
+    tryReserveStatic: (count, purpose) => {
       rolloverIfNeeded();
       if (state.staticRequests + count > ceilings.staticRequests) return false;
+      if (
+        purpose === 'replay' &&
+        (resetConfirmNeeded ||
+          (state.replayStaticRequests ?? 0) + count > Math.floor(ceilings.staticRequests / 10))
+      ) {
+        return false;
+      }
       // Fail closed: a request that cannot be recorded on disk is not allowed.
-      return debit('staticRequests', 'static', count);
+      return debit('staticRequests', 'static', count, purpose);
     },
     recordPanoLoad: (count = 1) => {
       rolloverIfNeeded();

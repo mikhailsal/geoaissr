@@ -87,7 +87,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await expect(statistics.getByRole('heading', { name: 'Дима', exact: true })).toBeVisible();
     await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
     await statistics.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
-    const map = statistics.getByTestId('fake-results-map').locator('canvas');
+    const map = statistics.getByTestId('offline-results-map').locator('canvas');
     await expect(map).toBeVisible();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });

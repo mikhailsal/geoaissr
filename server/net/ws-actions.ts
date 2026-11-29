@@ -84,22 +84,8 @@ export function handleMapLoadedMsg(deps: {
     msg,
   } = deps;
   const st = shell.getState();
-  const player = st.players[playerId];
-  if (!player) return 'invalid';
-  if (st.phase === 'LOBBY') {
-    const hasReplay =
-      msg.kind === 'results' &&
-      player.profileId &&
-      shell
-        .getMatchRecords()
-        .some(
-          (record) =>
-            record.playedRounds > 0 &&
-            record.participants.some(
-              (participant) => !participant.isAi && participant.profileId === player.profileId,
-            ),
-        );
-    if (!hasReplay) return 'invalid';
+  if (!st.players[playerId] || st.phase === 'LOBBY') {
+    return 'invalid';
   }
   if (!fakeMode) {
     let connKinds = countedMapKindsByConnId.get(connId);

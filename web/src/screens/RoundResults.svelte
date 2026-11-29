@@ -117,7 +117,7 @@
       </div>
 
       <ResultsMap
-        fakeMode={view.fakeMode}
+        offline={view.fakeMode}
         {browserMapsKey}
         roundNumber={view.roundNumber}
         targetLat={res.targetLat}

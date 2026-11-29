@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -107,6 +107,91 @@ test('an unsuccessful archive frame consumes at most one Static request', async 
       );
     expect(failure).toMatchObject({ message: 'HTTP 500' });
     expect(quota.getState().staticRequests).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=the archive allowance survives restarts without consuming the live allowance; fails_when=replay spending keeps drawing after its share is exhausted; why_new=single-frame accounting does not exercise the cap or durability; seam=none.
+test('archive frame loads stop at their monthly allowance after restart', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-img-replay-budget-'));
+  try {
+    const file = path.join(dir, 'quota.json');
+    const options = { ceilings: { staticRequests: 20 } };
+    const month = Date.UTC(2026, 10, 30);
+    let calls = 0;
+    const create = () => {
+      const quotaManager = createQuotaManager(file, () => month, options);
+      const service = createBotImageService({
+        serverKey: 'test-key',
+        fakeMode: false,
+        quotaManager,
+        thumbStore: createThumbStore(),
+        fetchImpl: () => {
+          calls++;
+          return Promise.resolve(new Response(null, { status: 500 }));
+        },
+      });
+      return { quotaManager, service };
+    };
+    const frame = {
+      panoId: 'saved',
+      heading: 0,
+      pitch: 0,
+      fov: 90,
+      size: 256,
+      action: 'look',
+    } as const;
+    const first = create();
+    await expect(first.service.renderReplayFrame(frame)).rejects.toThrow('HTTP 500');
+    await expect(first.service.renderReplayFrame(frame)).rejects.toThrow('HTTP 500');
+    const restarted = create();
+    await expect(restarted.service.renderReplayFrame(frame)).rejects.toMatchObject({
+      code: 'GEO_QUOTA_CEILING',
+    });
+    expect(calls).toBe(2);
+    expect(restarted.quotaManager.tryReserveStatic(18)).toBe(true);
+    expect(restarted.quotaManager.getState().staticRequests).toBe(20);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=an unknown monthly ledger blocks paid replay while fake frames stay usable; fails_when=replay spends from the empty fallback ledger; why_new=the archive allowance case starts with a readable ledger; seam=none.
+test('replay does not fetch paid frames while quota reset needs confirmation', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-img-replay-reset-'));
+  try {
+    const file = path.join(dir, 'quota.json');
+    writeFileSync(file, 'invalid quota');
+    const quotaManager = createQuotaManager(file);
+    expect(quotaManager.needsResetConfirm()).toBe(true);
+    let calls = 0;
+    const service = createBotImageService({
+      serverKey: 'test-key',
+      fakeMode: false,
+      quotaManager,
+      thumbStore: createThumbStore(),
+      fetchImpl: () => {
+        calls++;
+        return Promise.resolve(new Response(null, { status: 500 }));
+      },
+    });
+    const frame = {
+      panoId: 'saved',
+      heading: 0,
+      pitch: 0,
+      fov: 90,
+      size: 256,
+      action: 'look',
+    } as const;
+    await expect(service.renderReplayFrame(frame)).rejects.toMatchObject({
+      code: 'GEO_QUOTA_CEILING',
+    });
+    expect(
+      (await service.renderReplayFrame({ ...frame, fakeSceneIndex: 0 })).length,
+    ).toBeGreaterThan(0);
+    expect(calls).toBe(0);
+    expect(quotaManager.getState().staticRequests).toBe(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

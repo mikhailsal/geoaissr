@@ -3,11 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
+import { GeoError } from '../errors.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { getStatisticsOverview } from '../storage/statistics.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { createStatisticsHandler } from './statistics.ts';
 
+// Value: protects=the archived frame route checks membership and binds frames to their saved round and returns no-store errors; fails_when=a foreign profile or wrong round reaches the renderer or provider errors hide quota exhaustion; why_new=the existing profile checks did not call the image route; seam=none.
 test('statistics endpoints use profile authorization for replay and participant selection', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-api-'));
   try {
@@ -16,6 +18,7 @@ test('statistics endpoints use profile authorization for replay and participant 
       profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' }),
       profiles.create({ nick: 'Stranger', color: 'p-2', role: 'guest' }),
     ]);
+    const frameId = 'a'.repeat(32);
     const record: MatchRecord = {
       version: MATCH_RECORD_VERSION,
       matchId: 'room',
@@ -50,13 +53,65 @@ test('statistics endpoints use profile authorization for replay and participant 
           answeredRounds: 0,
         },
       ],
-      rounds: [],
+      rounds: [
+        {
+          roundNumber: 1,
+          targetLat: 0,
+          targetLng: 0,
+          countryNameRu: 'Франция',
+          humanWaitMs: null,
+          bots: [],
+          answers: [
+            {
+              id: 'b',
+              lat: null,
+              lng: null,
+              distanceKm: null,
+              roundScore: 0,
+              bot: {
+                journal: {
+                  steps: [
+                    {
+                      index: 0,
+                      kind: 'observe',
+                      atMs: 0,
+                      findingState: 'missing',
+                      frames: [
+                        {
+                          label: 'North',
+                          thumbUrl: `/thumb/${frameId}`,
+                          fullUrl: `/thumb/${'b'.repeat(32)}`,
+                          replay: {
+                            panoId: 'saved',
+                            heading: 0,
+                            pitch: 0,
+                            fov: 90,
+                            size: 256,
+                            action: 'observe',
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
     };
+    let rendered = 0;
+    let failure: Error | undefined;
     const handler = createStatisticsHandler(
       { getMatchRecords: () => [record] },
       profiles,
       createAuthRateLimiter('local'),
       {},
+      (frame) => {
+        rendered++;
+        expect(frame.panoId).toBe('saved');
+        return failure ? Promise.reject(failure) : Promise.resolve(Buffer.from('synthetic-jpeg'));
+      },
     );
     function call(query: string, token?: string, method = 'GET') {
       const url = new URL(`http://localhost/api/statistics${query}`);
@@ -80,6 +135,25 @@ test('statistics endpoints use profile authorization for replay and participant 
     expect(detail?.status).toBe(200);
     expect(detail?.headers.get('cache-control')).toBe('no-store');
     expect(await detail?.json()).toMatchObject({ id: match.id, playedRounds: 1 });
+    const frames = `/matches/${match.id}/frames`;
+    const frame = `${frames}/1/${frameId}`;
+    expect((await call(frame, stranger.profileToken))?.status).toBe(404);
+    expect((await call(`${frames}/2/${frameId}`, owner.profileToken))?.status).toBe(404);
+    expect((await call(`${frames}/1/${'c'.repeat(32)}`, owner.profileToken))?.status).toBe(404);
+    expect(rendered).toBe(0);
+    const image = await call(frame, owner.profileToken);
+    expect(image?.status).toBe(200);
+    expect(image?.headers.get('content-type')).toBe('image/jpeg');
+    expect(await image?.text()).toBe('synthetic-jpeg');
+    failure = new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'test exhausted budget' });
+    const quotaError = await call(frame, owner.profileToken);
+    expect(quotaError?.status).toBe(429);
+    expect(quotaError?.headers.get('cache-control')).toBe('no-store');
+    failure = new Error('test provider unavailable');
+    const upstreamError = await call(frame, owner.profileToken);
+    expect(upstreamError?.status).toBe(502);
+    expect(upstreamError?.headers.get('cache-control')).toBe('no-store');
+    expect(rendered).toBe(3);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

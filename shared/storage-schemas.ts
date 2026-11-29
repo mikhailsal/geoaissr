@@ -150,6 +150,7 @@ export const quotaFileSchema = z.object({
   version: z.literal(1),
   month: z.string().regex(/^\d{4}-\d{2}$/),
   staticRequests: z.number().int().nonnegative(),
+  replayStaticRequests: z.number().int().nonnegative().optional(),
   panoLoads: z.number().int().nonnegative(),
   mapLoads: z.number().int().nonnegative(),
   daily: z

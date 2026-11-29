@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { haversineDistanceKm } from '../../shared/score';
 import {
@@ -154,6 +161,7 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
 
 // Regression: ISSUE-001 — a legacy replay hid players and dropped a recoverable bot pin.
 // Found by /qa on 2026-11-29.
+// Value: protects=legacy replay data survive the first upgrade's log cleanup; fails_when=startup deletes logs before saving recovered pins and journals; why_new=recent logs do not exercise cleanup order; seam=none.
 test('legacy replay shows the entire roster and restores a verified bot answer', async ({
   page,
 }) => {
@@ -162,8 +170,10 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await joinHost(page, server.hostUrl);
     const { logFile, match } = seedLegacyMatch(server);
     seedOverviewMatches(server, match);
+    const expired = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+    utimesSync(logFile, expired, expired);
     await server.restart();
-    unlinkSync(logFile);
+    expect(existsSync(logFile)).toBe(false);
     await server.restart();
     await page.goto(server.hostUrl);
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();
@@ -183,7 +193,7 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await expect(
       replay.getByRole('button', { name: /Наблюдатель.*Данные раунда не сохранились/ }),
     ).toBeDisabled();
-    await clickArchivedPin(dialog.getByTestId('fake-results-map').locator('canvas'), bot.color);
+    await clickArchivedPin(dialog.getByTestId('offline-results-map').locator('canvas'), bot.color);
     await expect(replay.getByRole('button', { name: /Архивный ИИ.*ИИ/ })).toHaveAttribute(
       'aria-pressed',
       'true',

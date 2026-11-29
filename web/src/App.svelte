@@ -248,9 +248,6 @@
       }}
       starting={store.startMatchPending}
       profileToken={store.profile.saved?.profileToken}
-      browserMapsKey={store.browserMapsKey}
-      onMapLoaded={handleResultsMapLoaded}
-      onClientError={handleClientError}
       checkingVisionBotId={store.checkingVisionBotId}
       visionToastByBot={store.visionToastByBot}
       onUpdateLobby={handleUpdateLobby}

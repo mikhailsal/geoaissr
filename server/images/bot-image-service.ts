@@ -89,11 +89,12 @@ async function fetchStaticWithRetry(
   url: string,
   fetchImpl: FetchLike,
   quotaManager: QuotaManager,
-  attempts = 2,
+  purpose?: 'replay',
 ): Promise<Buffer> {
+  const attempts = purpose === 'replay' ? 1 : 2;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (!quotaManager.tryReserveStatic(1)) {
+    if (!quotaManager.tryReserveStatic(1, purpose)) {
       throw new GeoError({
         code: 'GEO_QUOTA_CEILING',
         causeDetail: 'Static Street View monthly quota ceiling reached',
@@ -172,7 +173,7 @@ interface CameraFrame {
 async function fetchRawFrame(
   deps: RawFrameDeps,
   params: CameraFrame,
-  attempts?: number,
+  purpose?: 'replay',
 ): Promise<Buffer> {
   const heading = normalizeHeadingDeg(params.heading);
   const pitch = Math.round(params.pitch);
@@ -200,7 +201,7 @@ async function fetchRawFrame(
     `https://maps.googleapis.com/maps/api/streetview?${qs.toString()}`,
     deps.fetchImpl,
     deps.quotaManager,
-    attempts,
+    purpose,
   );
 }
 
@@ -290,7 +291,7 @@ export function createBotImageService(opts: {
       return renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame);
     },
     async renderReplayFrame(frame) {
-      const raw = await fetchRawFrame(deps, frame, 1);
+      const raw = await fetchRawFrame(deps, frame, 'replay');
       return annotateStreetViewImage(
         raw,
         frame.size,

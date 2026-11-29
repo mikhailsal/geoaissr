@@ -12,17 +12,9 @@
   let {
     match,
     profileToken,
-    browserMapsKey,
-    fakeMode,
-    onMapLoaded,
-    onClientError,
   }: {
     match: StatisticsMatchDetail;
     profileToken: string;
-    browserMapsKey: string | null;
-    fakeMode: boolean;
-    onMapLoaded: () => void;
-    onClientError: (source: 'maps_js' | 'map', code: string, message: string) => void;
   } = $props();
 
   let roundNumber = $state(1);
@@ -91,8 +83,7 @@
     </div>
     <div class="map">
       <ResultsMap
-        {browserMapsKey}
-        {fakeMode}
+        offline
         roundNumber={round.roundNumber}
         targetLat={round.targetLat}
         targetLng={round.targetLng}
@@ -103,8 +94,6 @@
         onSelectEntry={(id: string) => {
           selectedId = id;
         }}
-        {onMapLoaded}
-        {onClientError}
       />
     </div>
     <div class="answers">
@@ -197,10 +186,12 @@
     margin: var(--sp-1) 0 0;
   }
   .heading p,
-  small,
-  .muted {
+  small {
     color: var(--paper-dim);
     font-size: var(--text-xs);
+  }
+  .muted {
+    color: var(--paper-dim);
   }
   .rounds {
     display: flex;

@@ -11,17 +11,9 @@
 
   let {
     profileToken,
-    browserMapsKey,
-    fakeMode,
-    onMapLoaded,
-    onClientError,
     onClose,
   }: {
     profileToken: string;
-    browserMapsKey: string | null;
-    fakeMode: boolean;
-    onMapLoaded: () => void;
-    onClientError: (source: 'maps_js' | 'map', code: string, message: string) => void;
     onClose: () => void;
   } = $props();
 
@@ -224,14 +216,7 @@
                 <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
                   {#if matchDetail}
                     {#key matchDetail.id}
-                      <StatisticsReplay
-                        match={matchDetail}
-                        {profileToken}
-                        {browserMapsKey}
-                        {fakeMode}
-                        {onMapLoaded}
-                        {onClientError}
-                      />
+                      <StatisticsReplay match={matchDetail} {profileToken} />
                     {/key}
                   {:else if matchError && activeMatch}
                     {@const id = activeMatch}

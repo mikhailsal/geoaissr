@@ -135,7 +135,6 @@ export function createServerLogger(
     }
   };
 
-  pruneOld();
   return {
     log,
     writeCrash,

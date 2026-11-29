@@ -124,12 +124,23 @@ function createNetTransport(opts: {
     botRunner: opts.botRunner,
   });
   const { paths, logger } = opts.optsInput;
+  let replayRecoveryFailed = false;
   const recoveredAnswers = recoverLegacyAnswers(
     paths.legacyAnswersFile,
     paths.logsDir,
     opts.shell.getMatchRecords(),
     () => {
+      replayRecoveryFailed = true;
       logger.log('shell_async_error', { context: 'save_legacy_replay' });
+    },
+  );
+  const recoveredJournals = recoverLegacyJournals(
+    paths.legacyJournalsFile,
+    paths.logsDir,
+    opts.shell.getMatchRecords(),
+    () => {
+      replayRecoveryFailed = true;
+      logger.log('shell_async_error', { context: 'save_legacy_journal' });
     },
   );
   const httpServer = startAppHttpServer({
@@ -144,20 +155,18 @@ function createNetTransport(opts: {
       profiles,
       rateLimiter,
       recoveredAnswers,
-      (frame) =>
-        opts.renderReplayFrame(frame).finally(() => {
+      (frame) => {
+        if (frame.fakeSceneIndex === undefined && opts.shell.getState().phase !== 'LOBBY') {
+          throw new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'A match is in progress' });
+        }
+        return opts.renderReplayFrame(frame).finally(() => {
           if (frame.fakeSceneIndex === undefined) syncQuotaToShell(opts.shell, opts.quotaManager);
-        }),
-      recoverLegacyJournals(
-        paths.legacyJournalsFile,
-        paths.logsDir,
-        opts.shell.getMatchRecords(),
-        () => {
-          logger.log('shell_async_error', { context: 'save_legacy_journal' });
-        },
-      ),
+        });
+      },
+      recoveredJournals,
     ),
   });
+  if (!replayRecoveryFailed) logger.pruneOld();
   return { wsCoordinator, httpServer, profiles };
 }
 
@@ -368,7 +377,6 @@ async function initializeAndLaunchServer(opts: {
     logger,
   });
   opts.setPipeline(pipeline);
-  logger.pruneOld();
   const hostUrl = `http://localhost:${pipeline.httpServer.port}/#t=${hostToken}`;
   const resolvedTunnel = await runStartupAwaiters({
     cli: opts.cli,

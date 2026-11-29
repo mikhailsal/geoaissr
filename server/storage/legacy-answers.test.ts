@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { haversineDistanceKm } from '../../shared/score.ts';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
 import { legacyAnswerKey, recoverLegacyAnswers } from './legacy-answers.ts';
+import { recoverLegacyJournals } from './legacy-journals.ts';
 
 const target = { lat: 0, lng: 0 };
 const guess = { lat: 1, lng: 0 };
@@ -96,4 +97,64 @@ test('recovery uses the recorded distance and the match time window for reused r
 test('equidistant distinct candidates remain unavailable', () => {
   const answers = recover([loggedGuess(guess, 'North'), loggedGuess({ lat: -1, lng: 0 }, 'South')]);
   expect(answers[legacyAnswerKey(record, 1, 'bot')]).toBeUndefined();
+});
+
+// Value: protects=legacy Detective journals retain the first report from the played generation and only unambiguous replies; fails_when=stale or duplicate calls replace game clues or an ambiguous reply is shown as fact; why_new=existing replay covers one final guess; seam=none.
+test('legacy Detective journals retain the first report and leave ambiguous requests pending', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-legacy-journal-'));
+  try {
+    function call(
+      time: string,
+      tool: string,
+      role: 'brain' | 'eyes',
+      gen: number,
+      args: Record<string, unknown>,
+    ) {
+      return {
+        ...loggedGuess(guess, '', `2026-11-29T00:00:${time}Z`),
+        data: {
+          ...loggedGuess(guess, '').data,
+          durationMs: 1000,
+          tool,
+          role,
+          gen,
+          args,
+        },
+      };
+    }
+    const report = (text: string) => ({ sections: { road: [{ text, frame: 1 }] } });
+    const ask = { hypothesis: 'Check the sign', requests: [{ kind: 'text', target: 'Sign' }] };
+    const reply = {
+      request_id: 'request-1',
+      answers: [{ n: 1, value: 'unreadable', confidence: 'sure', frame: 1 }],
+    };
+    const calls = [
+      call('01.000', 'report', 'eyes', 1, report('Superseded')),
+      call('02.000', 'report', 'eyes', 2, report('First accepted')),
+      call('03.000', 'report', 'eyes', 2, report('Ignored duplicate')),
+      call('04.800', 'answer', 'eyes', 2, reply),
+      call('05.000', 'ask', 'brain', 2, ask),
+      call('08.100', 'answer', 'eyes', 2, reply),
+      call('08.900', 'answer', 'eyes', 2, reply),
+      call('09.000', 'ask', 'brain', 2, ask),
+    ];
+    writeFileSync(
+      path.join(dir, '2026-11-29.jsonl'),
+      calls.map((row) => JSON.stringify(row)).join('\n'),
+    );
+    const archive = path.join(dir, 'journals.json');
+    writeFileSync(archive, 'invalid archive');
+    let writeErrors = 0;
+    const recovered = recoverLegacyJournals(archive, dir, [record], () => {
+      writeErrors++;
+    });
+    const steps = recovered.get(legacyAnswerKey(record, 1, 'bot'))?.journal.steps;
+    expect(steps?.[0]?.report).toEqual([{ section: 'road', text: 'First accepted', frame: 1 }]);
+    expect(steps?.[1]?.requests?.[0]).toMatchObject({ status: 'abstained', value: 'unreadable' });
+    expect(steps?.[2]?.requests?.[0]?.status).toBe('pending');
+    expect(writeErrors).toBe(1);
+    expect(readFileSync(archive, 'utf8')).toBe('invalid archive');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
