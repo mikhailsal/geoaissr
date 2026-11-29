@@ -6,7 +6,7 @@ The image: **asphalt and road markings**. The panorama and the map fill the whol
 
 1. **No glass or decorative icons.** Glow and gradients are reserved for the Orbit lobby stage, where illuminated podiums mark each character’s place. Text never sits directly on the panorama or the map — on a dark panel (`--asphalt-800` or `--asphalt-900`). The idle desktop round minimap is translucent; it becomes opaque on hover, focus, or expansion. Results maps and mobile open maps remain opaque. Emoji in the interface are forbidden.
 2. **Colors only from `web/src/styles/tokens.css`.** In `.svelte` files the literals `#rrggbb`, `#rgb`, `rgb(...)`, `rgba(...)` are forbidden (checked by the `scripts/check-colors.ts` script in `bun run check`).
-3. **Light map, dark interface.** The answer map (Google Maps JS API) is always in the standard light scheme with Google's place icons shown, a crosshair cursor and English labels (`language=en`). The panels do not clash with daytime panoramas.
+3. **Light map, dark interface.** The live answer map (Google Maps JS API) uses the standard light scheme with Google's place icons, a crosshair cursor and English labels (`language=en`). The statistics replay map draws local country outlines. The panels do not clash with daytime panoramas.
 4. **One yellow accent (`--paint`).** Used only for the screen's primary action, the timer ring and the focus ring (`2px solid var(--paint)` with a `2px` offset).
 
 ## Typography
@@ -87,7 +87,7 @@ The card reads top to bottom: header, bot's story, step-by-step disclosure, coor
 
 The story block has a small caption «Рассказ бота» and the bot's first-person summary at 16 px. The «Черновик» badge sits beside it when the scored pin came from a checkpoint. Without a summary the card says «Итог не записан» and still lists the steps. A legacy result without a journal hides the disclosure, shows its conclusion as the story when present and keeps the old snapshot timeline below it.
 
-The disclosure «Ход за ходом (N шагов)» is a native button (at least 44 px tall, chevron icon, `aria-expanded`, `aria-controls`) and starts collapsed. N counts every step, including «Первый взгляд». Steps mount only when it is open and load thumbnails only; the full frame loads in the preview dialog. Its state survives live accounting updates and resets when the bot or round changes.
+The disclosure «Ход за ходом (N шагов)» is a native button (at least 44 px tall, chevron icon, `aria-expanded`, `aria-controls`) and starts collapsed. N counts every step, including «Первый взгляд». Steps mount only when the disclosure opens. Live results load thumbnails, and replays show «Открыть снимок» for available frames. The full frame loads in the preview dialog. The disclosure state survives live accounting updates and resets when the bot or round changes.
 
 Each step row is separated by a 1 px `--line` divider (no nested shadows, no per-entry animation) and shows, in order: title, frames, «Зачем:», «Вывод:», shifts and the pin line. «Первый взгляд» shows its four frames in a wrapping 2×2 grid. Other steps are titled from the action and camera ("Зум 2.0× · азимут 90°", "Шаг 1 · азимут 0°"). Frames are image buttons named «Кадр шага N: …» with a reserved square box while loading and «Кадр недоступен» on error. Below 480 px of card width everything is one column; above it a single frame sits in a 128 px left column.
 
