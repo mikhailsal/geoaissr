@@ -68,11 +68,7 @@ function timeRange(record: MatchRecord): { start: number; end: number } | undefi
     : undefined;
 }
 
-function filesForLegacyMatches(
-  logsDir: string,
-  records: MatchRecord[],
-  onError: () => void,
-): string[] {
+function filesForLegacyMatches(logsDir: string, records: MatchRecord[]): string[] {
   const ranges = records.flatMap((record) => timeRange(record) ?? []);
   try {
     return readdirSync(logsDir, { withFileTypes: true }).flatMap((entry) => {
@@ -82,25 +78,15 @@ function filesForLegacyMatches(
       return includesDate ? [path.join(logsDir, entry.name)] : [];
     });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') onError();
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return [];
   }
 }
 
-function loadCandidates(
-  logsDir: string,
-  records: MatchRecord[],
-  onError: () => void,
-): Map<string, LogEntry[]> {
+function loadCandidates(logsDir: string, records: MatchRecord[]): Map<string, LogEntry[]> {
   const candidates = new Map<string, LogEntry[]>();
-  for (const file of filesForLegacyMatches(logsDir, records, onError)) {
-    let lines: string[];
-    try {
-      lines = readFileSync(file, 'utf8').split('\n');
-    } catch {
-      onError();
-      continue;
-    }
+  for (const file of filesForLegacyMatches(logsDir, records)) {
+    const lines = readFileSync(file, 'utf8').split('\n');
     for (const line of lines) {
       const candidate = readLogLine(line);
       if (!candidate) continue;
@@ -194,7 +180,13 @@ export function recoverLegacyAnswers(
     record.rounds.some((round) => round.answers === undefined && round.bots.length),
   );
   if (!legacy.length) return answers;
-  const candidates = loadCandidates(logsDir, legacy, onError);
+  let candidates: ReturnType<typeof loadCandidates>;
+  try {
+    candidates = loadCandidates(logsDir, legacy);
+  } catch {
+    onError();
+    return answers;
+  }
   let changed = false;
   for (const record of legacy) {
     if (recoverRecord(record, candidates, answers)) changed = true;

@@ -47,7 +47,7 @@ function callKey(matchId: string, round: number, botId: string): string {
   return JSON.stringify([matchId, round, botId]);
 }
 
-function readCallIndex(logsDir: string, onError: () => void): Map<string, Call[]> {
+function readCallIndex(logsDir: string): Map<string, Call[]> {
   const calls = new Map<string, Call[]>();
   let files: string[];
   try {
@@ -55,17 +55,11 @@ function readCallIndex(logsDir: string, onError: () => void): Map<string, Call[]
       .filter((entry) => entry.isFile() && /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(entry.name))
       .map((entry) => entry.name);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') onError();
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return calls;
   }
   for (const file of files) {
-    let lines: string[];
-    try {
-      lines = readFileSync(path.join(logsDir, file), 'utf8').split('\n');
-    } catch {
-      onError();
-      continue;
-    }
+    const lines = readFileSync(path.join(logsDir, file), 'utf8').split('\n');
     for (const line of lines) {
       if (!line.includes('"bot_tool_call"')) continue;
       try {
@@ -242,7 +236,13 @@ export function recoverLegacyJournals(
     ),
   );
   if (!candidates.length) return out;
-  const index = readCallIndex(logsDir, onError);
+  let index: ReturnType<typeof readCallIndex>;
+  try {
+    index = readCallIndex(logsDir);
+  } catch {
+    onError();
+    return out;
+  }
   for (const record of candidates) {
     const started = Date.parse(record.startedAt);
     const ended = Date.parse(record.endedAt);

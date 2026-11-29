@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { haversineDistanceKm } from '../../shared/score.ts';
@@ -154,6 +154,46 @@ test('legacy Detective journals retain the first report and leave ambiguous requ
     expect(steps?.[2]?.requests?.[0]?.status).toBe('pending');
     expect(writeErrors).toBe(1);
     expect(readFileSync(archive, 'utf8')).toBe('invalid archive');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=an incomplete log scan does not publish answers or journals and retries on restart; fails_when=a cross-day round is frozen from only one day's evidence; why_new=healthy and malformed archive cases do not exercise unreadable log files; seam=none.
+test('a log read failure leaves cross-day replay data available for retry', () => {
+  if (process.getuid?.() === 0) return;
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-replay-log-retry-'));
+  const first = path.join(dir, '2026-11-28.jsonl');
+  const second = path.join(dir, '2026-11-29.jsonl');
+  const history = { ...record, startedAt: '2026-11-28T23:59:30.000Z' };
+  function writeGuess(file: string, time: string, summary: string) {
+    const log = loggedGuess(guess, summary, time);
+    writeFileSync(file, JSON.stringify({ ...log, data: { ...log.data, durationMs: 1 } }) + '\n');
+  }
+  try {
+    writeGuess(first, '2026-11-28T23:59:58.000Z', 'First guess');
+    writeGuess(second, '2026-11-29T00:00:20.000Z', 'Final explanation');
+    chmodSync(second, 0o000);
+    const answers = path.join(dir, 'answers.json');
+    const journals = path.join(dir, 'journals.json');
+    let errors = 0;
+    const reportError = () => {
+      errors++;
+    };
+    const key = legacyAnswerKey(history, 1, 'bot');
+    expect(recoverLegacyAnswers(answers, dir, [history], reportError)[key]).toBeUndefined();
+    expect(recoverLegacyJournals(journals, dir, [history], reportError).has(key)).toBe(false);
+    expect(errors).toBe(2);
+    expect(existsSync(answers)).toBe(false);
+    expect(existsSync(journals)).toBe(false);
+    chmodSync(second, 0o600);
+    expect(recoverLegacyAnswers(answers, dir, [history], reportError)[key]?.explanation).toBe(
+      'Final explanation',
+    );
+    expect(
+      recoverLegacyJournals(journals, dir, [history], reportError).get(key)?.journal.summary,
+    ).toBe('Final explanation');
+    expect(errors).toBe(2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
