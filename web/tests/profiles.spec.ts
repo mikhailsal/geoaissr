@@ -222,6 +222,8 @@ test('codes restore both roles across origins and restart', async ({ browser }) 
     const newGuest = await restoredGuestContext.newPage();
     const formatted = hostCode.toUpperCase().match(/.{4}/g)?.join('-') ?? hostCode;
     await login(newHost, server.alternateBaseUrl, `  ${formatted}  `);
+    // The lobby stage itself shows the win count under the performer, before any dialog opens.
+    await expectWins(newHost, 'С победами', 1);
     const roster = await openLobbyDialog(newHost, 'Участники');
     await expectWins(newHost, 'С победами', 1);
     await closeLobbyDialog(roster);

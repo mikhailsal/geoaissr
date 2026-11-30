@@ -133,6 +133,7 @@ test('announces live transitions and coalesces new opponents without duplicates'
       final: {
         playedRounds: 1,
         plannedRounds: 1,
+        rounds: [],
         standings: [],
         humanVsAi: { visible: false, humansTotal: 0, aiTotal: 0 },
       },
@@ -469,6 +470,7 @@ function finalReady(readyIds: string[]): ClientViewState {
   const final = {
     playedRounds: 1,
     plannedRounds: 1,
+    rounds: [],
     standings: [],
     humanVsAi: { visible: false, humansTotal: 0, aiTotal: 0 },
     readyIds,

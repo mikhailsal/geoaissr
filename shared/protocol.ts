@@ -41,7 +41,7 @@ import {
 import { MAP_IDS, type MapId } from './maps.ts';
 import { regionIdSchema } from './region-ids.ts';
 import type { RoundCompletion } from './round-timing.ts';
-
+import type { StatisticsRound } from './statistics.ts';
 export { DIFFICULTY_PRESETS, HARNESS_IDS, botSlotConfigSchema };
 export {
   helloMessageSchema,
@@ -400,6 +400,9 @@ export interface ClientViewState extends CountryBonusSettings {
   final?: {
     playedRounds: number;
     plannedRounds: number;
+    rounds: Array<
+      Omit<StatisticsRound, 'answers' | 'hasArchivedAnswers'> & { entries: RoundResultEntryView[] }
+    >;
     standings: FinalEntryView[];
     humanVsAi: { visible: boolean; humansTotal: number; aiTotal: number };
     /** Humans who pressed «Готов» on this final screen. */
