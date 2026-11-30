@@ -194,6 +194,14 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await assertInviteHeader(guestPage);
   await expect(hostPage.getByRole('button', { name: 'Меню хоста' })).toHaveCount(0);
   await assertInviteViewports(hostPage);
+  // The final screen replays every round: map, pins and per-player answers, as in statistics.
+  const replay = hostPage.getByRole('region', { name: 'Разбор партии' });
+  await expect(replay).toBeVisible();
+  await expect(replay.getByTestId('offline-results-map')).toBeVisible();
+  await expect(replay.getByRole('button', { name: /Раунд 1/ })).toBeVisible();
+  await replay.getByRole('button', { name: /Раунд 2/ }).click();
+  await replay.getByRole('button', { name: /Дима/ }).click();
+  await expect(replay.locator('.explanation')).toContainText('Дима');
 }
 
 // protects=single header invitation in each phase, host menu actions, clipboard and responsive bounds in each phase; fails_when=duplicates, missing controls, incorrect clipboard or overflow occur; why_new=the match journey did not cover invite behavior across phases or viewport sizes; seam=none; no_claim=does not cover every viewport or operating-system clipboard implementation

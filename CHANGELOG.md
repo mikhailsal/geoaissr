@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.4.7] - 2026-11-30
+
+### Added
+
+- **See recent wins on the lobby stage.** Every performer now carries the same six-hour trophy count as the participants list, on a plate under the figure, so a strong run is visible before the match starts.
+- **Replay the match on the final screen.** Below the standings matrix, «Разбор партии» walks through each played round with the results map, every pin, the panorama link and the AI cards, so the match can be reviewed while it is still fresh.
+
 ## [0.4.6] - 2026-11-30
 
 ### Added

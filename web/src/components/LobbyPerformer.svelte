@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import { Eye, Rotate3d, Shirt } from '@lucide/svelte';
+  import { Eye, Rotate3d, Shirt, Trophy } from '@lucide/svelte';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { ParticipantColorId } from '$shared/colors';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
@@ -9,6 +9,7 @@
 
   interface Member {
     name: string;
+    wins6h: number;
     color: ParticipantColorId;
     slotLabel: string | null;
     appearance: AvatarAppearance;
@@ -105,6 +106,9 @@
         aria-hidden="true"
       />{/if}<span>{caption}</span>
   </button>
+  <div class="wins-plate" role="img" aria-label={`Побед за 6 часов: ${member.wins6h} — ${name}`}>
+    <Trophy size={14} aria-hidden="true" /><span aria-hidden="true">{member.wins6h}</span>
+  </div>
   <div class="action-cue" role="status" aria-atomic="true">
     {#if gesture}
       <span class="sr-only">{name} — {gestureLabels[gesture.kind]}</span>
@@ -118,11 +122,29 @@
 
 <style>
   .nameplate,
+  .wins-plate,
   .action-cue:not(:empty) {
     border: 1px solid var(--orbit-edge);
     border-radius: var(--radius-sm);
     color: var(--paper);
     background: var(--orbit-plate);
+  }
+  /* Recent wins hang under the figure on a plate of their own, just above the nameplate.
+     The plate is out of flow: rear podiums are short, and taking flex height from the
+     figure would shrink its turn target below the usable size. */
+  .wins-plate {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--control-h) + var(--sp-1));
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: 0.12rem 0.55rem;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--paper-dim);
+    white-space: nowrap;
   }
   .performer {
     position: absolute;

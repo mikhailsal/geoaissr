@@ -181,11 +181,26 @@ function projectFinal(state: RoomState, viewerIsHost: boolean): ClientViewState[
       };
     }),
   }));
+  const rounds = state.playedRounds.map((round) => ({
+    roundNumber: round.roundNumber,
+    targetLat: round.target.lat,
+    targetLng: round.target.lng,
+    countryNameRu: round.target.countryNameRu,
+    entries: Object.values(round.entriesByParticipant)
+      .map((entry) => ({
+        ...forViewer(entry, viewerIsHost),
+        wins6h: entry.isAi
+          ? (state.wins6h.byBotId[entry.id] ?? 0)
+          : (state.wins6h.byProfileId[state.players[entry.id]?.profileId ?? ''] ?? 0),
+      }))
+      .sort((a, b) => a.rank - b.rank),
+  }));
   const hasHuman = standings.some((s) => !s.isAi);
   const hasAi = standings.some((s) => s.isAi);
   return {
     playedRounds: state.playedRounds.length,
     plannedRounds: state.settings.rounds,
+    rounds,
     standings,
     humanVsAi: {
       visible: hasHuman && hasAi && state.playedRounds.length > 0,

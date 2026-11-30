@@ -3,6 +3,7 @@
   import type { ClientViewState } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
   import BotCard from '../components/BotCard.svelte';
+  import FinalReplay from '../components/FinalReplay.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import Leaderboard from '../components/Leaderboard.svelte';
   import ReadyFooter from '../components/ReadyFooter.svelte';
@@ -201,6 +202,10 @@
           </table>
         </div>
       </section>
+    {/if}
+
+    {#if fin.rounds.length > 0}
+      <FinalReplay rounds={fin.rounds} />
     {/if}
 
     <section class="panel profile-controls" aria-label="Профиль и победы ИИ">

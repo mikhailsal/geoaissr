@@ -243,6 +243,26 @@ test('round results and final screen reveal scores and perRound botCards', () =>
   expect(finalView.phase).toBe('FINAL');
   expect(finalView.final?.standings[0]?.isAi).toBe(true);
   expect(finalView.final?.standings[0]?.perRound[0]?.botCard?.explanation).toBe('Эйфелева башня');
+  // The final replay carries the round target and every ranked entry, bot first.
+  expect(finalView.final?.rounds).toHaveLength(1);
+  expect(finalView.final?.rounds[0]).toMatchObject({
+    roundNumber: 1,
+    countryNameRu: 'Франция',
+    targetLat: 48.8566,
+    targetLng: 2.3522,
+  });
+  expect(finalView.final?.rounds[0]?.entries.map((entry) => entry.id)).toEqual([botId, 'h']);
+  expect(finalView.final?.rounds[0]?.entries[0]).toMatchObject({
+    isAi: true,
+    lat: 48.8566,
+    lng: 2.3522,
+    explanation: 'Эйфелева башня',
+  });
+  expect(finalView.final?.rounds[0]?.entries[1]).toMatchObject({
+    isAi: false,
+    lat: 48.0,
+    lng: 2.0,
+  });
 });
 
 test('between-round standings follow final tie rules and the host visibility setting', () => {
