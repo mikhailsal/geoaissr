@@ -15,7 +15,6 @@
 
   interface Props {
     view: ClientViewState;
-    browserMapsKey?: string | null;
     onEditProfile: (e: MouseEvent) => void;
     onResetBotWins: (id: string) => void;
     /** `force`: the host has been asked about the players who are not ready. */
@@ -25,15 +24,7 @@
     onEndMatch: () => void;
   }
 
-  let {
-    view,
-    browserMapsKey,
-    onPlayAgain,
-    onReady,
-    onEndMatch,
-    onEditProfile,
-    onResetBotWins,
-  }: Props = $props();
+  let { view, onPlayAgain, onReady, onEndMatch, onEditProfile, onResetBotWins }: Props = $props();
 
   let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
@@ -214,7 +205,7 @@
     {/if}
 
     {#if fin.rounds.length > 0}
-      <FinalReplay rounds={fin.rounds} fakeMode={view.fakeMode} {browserMapsKey} />
+      <FinalReplay rounds={fin.rounds} />
     {/if}
 
     <section class="panel profile-controls" aria-label="Профиль и победы ИИ">

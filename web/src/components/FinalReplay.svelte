@@ -10,15 +10,7 @@
 
   type FinalRoundView = NonNullable<ClientViewState['final']>['rounds'][number];
 
-  let {
-    rounds,
-    fakeMode,
-    browserMapsKey,
-  }: {
-    rounds: FinalRoundView[];
-    fakeMode: boolean;
-    browserMapsKey?: string | null;
-  } = $props();
+  let { rounds }: { rounds: FinalRoundView[] } = $props();
 
   let roundNumber = $state(1);
   let selectedId = $state<string | null>(null);
@@ -70,9 +62,10 @@
       </a>
     </div>
     <div class="map">
+      <!-- Like the statistics replay, this map always draws local country outlines:
+           a Google map here would spend map quota that no screen reports. -->
       <ResultsMap
-        offline={fakeMode}
-        {browserMapsKey}
+        offline
         roundNumber={round.roundNumber}
         targetLat={round.targetLat}
         targetLng={round.targetLng}

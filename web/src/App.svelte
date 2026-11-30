@@ -316,7 +316,6 @@
   {:else}
     <Final
       {view}
-      browserMapsKey={store.browserMapsKey}
       onPlayAgain={handlePlayAgain}
       onReady={handleReadyLobby}
       onEndMatch={handleEndMatch}
