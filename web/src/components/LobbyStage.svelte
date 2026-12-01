@@ -460,10 +460,11 @@
       width: 208px;
     }
     .scene.crowded .gesture-panel {
+      --gesture-bottom: calc(2 * var(--control-h) + 2 * var(--stage-inset) + var(--sp-1));
       inset-inline: auto var(--stage-inset);
-      bottom: calc(2 * var(--control-h) + 3 * var(--stage-inset));
+      bottom: var(--gesture-bottom);
       width: max(208px, calc(38vw - var(--stage-inset)));
-      max-height: calc(100dvh - 2 * var(--control-h) - 4 * var(--stage-inset));
+      max-height: calc(100dvh - var(--gesture-bottom) - var(--sp-1));
     }
     .scene.crowded .deck {
       display: grid;

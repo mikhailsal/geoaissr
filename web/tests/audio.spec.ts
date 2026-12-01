@@ -31,16 +31,13 @@ function audioControls(page: Page, kind: AudioKind) {
   return {
     trigger,
     async toggle() {
-      if (!(await lobbyTrigger.count())) {
-        await trigger.click();
+      if (await modalChannel.isVisible()) {
+        if (await panel.isVisible()) await page.keyboard.press('Escape');
+        else await modalChannel.click();
         return;
       }
-      if (!(await modalChannel.isVisible())) {
-        await lobbyTrigger.click();
-        if (kind === 'music') await modalChannel.click();
-      } else if (await panel.isVisible()) {
-        await page.keyboard.press('Escape');
-      } else await modalChannel.click();
+      await trigger.click();
+      if (kind === 'music' && (await lobbyTrigger.count())) await modalChannel.click();
     },
     panel,
     slider: panel.getByRole('slider', { name: `Громкость ${channel}` }),
