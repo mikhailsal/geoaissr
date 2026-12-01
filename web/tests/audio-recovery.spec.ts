@@ -165,7 +165,7 @@ test('sound controls stay clickable above the pinned round map', async ({ page }
     await page.setViewportSize({ width: 1280, height: 600 });
     await join(page, server.hostUrl, 'Оля');
     await page.addStyleTag({ content: '.fake-pill { display: none !important; }' });
-    const effectsToggle = page.getByRole('button', { name: 'Звуковые эффекты', exact: true });
+    const effectsToggle = page.getByRole('button', { name: 'Настройки звука', exact: true });
     const effects = page.getByRole('region', { name: 'Громкость звуковых эффектов' });
     await effectsToggle.click();
     await effects.getByRole('slider').press('ArrowLeft');

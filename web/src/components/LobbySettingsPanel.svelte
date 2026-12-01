@@ -32,6 +32,9 @@
 
   const uid = $props.id();
   const canEdit = $derived(view.viewerIsHost && connected);
+  const blockedReasons = $derived(
+    view.startBlockedReasons.filter((reason) => reason !== view.quota.exceedsMessage),
+  );
 
   function commitNumber(
     input: HTMLInputElement,
@@ -68,9 +71,9 @@
   {#if view.tunnel.mode === 'local'}
     <p class="hint" role="note">{RU.connection.localOnly}</p>
   {/if}
-  {#if view.viewerIsHost && view.startBlockedReasons.length}
+  {#if view.viewerIsHost && blockedReasons.length}
     <ul class="blocked-list" aria-label="Почему нельзя начать">
-      {#each view.startBlockedReasons as reason (reason)}
+      {#each blockedReasons as reason (reason)}
         <li>{reason}</li>
       {/each}
     </ul>
@@ -97,7 +100,9 @@
         {#each MAP_IDS as id (id)}
           {@const available = isMapAvailable(id, view.region)}
           <option value={id} disabled={!available && id !== view.map}>
-            {MAP_LABELS_RU[id]}: {available ? MAP_OPTION_NOTES_RU[id] : RU.lobby.mapEmptyInRegion}
+            {MAP_LABELS_RU[id]}{available && id === view.map
+              ? ''
+              : `: ${available ? MAP_OPTION_NOTES_RU[id] : RU.lobby.mapEmptyInRegion}`}
           </option>
         {/each}
       </select>

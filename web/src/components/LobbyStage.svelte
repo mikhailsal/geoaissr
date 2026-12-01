@@ -456,6 +456,15 @@
     .deck {
       align-content: end;
     }
+    .gesture-panel {
+      width: 208px;
+    }
+    .scene.crowded .gesture-panel {
+      inset-inline: auto var(--stage-inset);
+      bottom: calc(2 * var(--control-h) + 3 * var(--stage-inset));
+      width: max(208px, calc(38vw - var(--stage-inset)));
+      max-height: calc(100dvh - 2 * var(--control-h) - 4 * var(--stage-inset));
+    }
     .scene.crowded .deck {
       display: grid;
       grid-template-columns: minmax(0, 1fr);

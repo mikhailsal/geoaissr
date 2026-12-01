@@ -51,10 +51,11 @@ test('the host picks a map and a country and the round is played there', async (
     await expect(guestRegion).toHaveAttribute('data-value', 'country:JPN');
     await expect(guestRegion).toHaveText('Япония');
     await expect(guestRegion).toBeDisabled();
-    await expect(guestSettings.getByText(/Начать может только хост/)).toContainText(
+    await closeLobbyDialog(guestSettings);
+    await expect(guest.getByRole('status').filter({ hasText: 'Ждём хоста' })).toBeVisible();
+    await expect(guest.getByRole('button', { name: 'Настройки партии' })).toContainText(
       'Столицы · Япония',
     );
-    await closeLobbyDialog(guestSettings);
     await closeLobbyDialog(settings);
 
     await page.getByRole('button', { name: 'Начать' }).click();

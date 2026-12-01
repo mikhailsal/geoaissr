@@ -29,7 +29,7 @@
 <style>
   .gestures {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(var(--control-h), 1fr));
+    grid-template-columns: repeat(8, minmax(var(--control-h), 1fr));
     gap: var(--sp-1);
   }
   .gesture {
@@ -58,5 +58,10 @@
     width: 28px;
     height: 28px;
     object-fit: contain;
+  }
+  @media (max-width: 440px), (orientation: landscape) and (max-height: 480px) {
+    .gestures {
+      grid-template-columns: repeat(4, minmax(var(--control-h), 1fr));
+    }
   }
 </style>
