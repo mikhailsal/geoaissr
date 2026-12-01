@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'node:path';
+import { version } from './package.json';
 
 export default defineConfig({
   root: path.resolve(__dirname, 'web'),
   plugins: [svelte()],
+  define: { 'import.meta.env.APP_VERSION': JSON.stringify(version) },
   resolve: {
     alias: {
       $shared: path.resolve(__dirname, 'shared'),

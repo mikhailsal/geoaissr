@@ -152,12 +152,7 @@
 
 <section bind:this={scene} class="scene" aria-label="Сцена лобби">
   <header inert={covered}>
-    <div class="room">
-      <h1>{RU.appName}</h1>
-      <p class="count">
-        Игроки {view.players.length}/{MAX_HUMANS} · ИИ {botCount}
-      </p>
-    </div>
+    <h1>{RU.appName}</h1>
     {#if pages > 1}
       <div class="stage-pages">
         <StagePager {current} {pages} onChange={(next: number) => (page = next)} />
@@ -182,6 +177,7 @@
           onclick={onOpenStatistics}><ChartNoAxesCombined size={18} aria-hidden="true" /></button
         >
       {/if}
+      <small class="room-meta" title="Версия игры">v{import.meta.env.APP_VERSION}</small>
     </div>
   </header>
   <div class="lineup">
@@ -283,6 +279,9 @@
       {/if}
     </div>
   </footer>
+  <p class="room-meta count" inert={covered}>
+    Игроки {view.players.length}/{MAX_HUMANS} · ИИ {botCount}
+  </p>
 </section>
 
 <style>
@@ -306,7 +305,7 @@
     gap: var(--sp-2);
     background: linear-gradient(var(--orbit-scrim), transparent);
   }
-  .room,
+  h1,
   .utilities {
     flex: none;
   }
@@ -315,11 +314,17 @@
     font: italic 850 clamp(1.15rem, 4vw, 2.25rem)/1.1 var(--font-display);
     letter-spacing: -0.06em;
   }
-  .count {
-    margin: var(--sp-1) 0 0;
+  .room-meta {
     color: var(--paper-dim);
     font-size: var(--text-xs);
     white-space: nowrap;
+  }
+  .utilities small {
+    font-size: 0.75rem;
+  }
+  .count {
+    margin: 0;
+    padding: 0 var(--stage-inset) var(--sp-1);
   }
   .utilities,
   .stage-tools,
@@ -363,9 +368,6 @@
     grid-column: 1;
     justify-content: space-between;
   }
-  .stage-tools .actor {
-    margin-inline-start: auto;
-  }
   .gesture-strip {
     grid-column: 2;
     min-width: 0;
@@ -377,6 +379,7 @@
     flex: none;
   }
   .actor {
+    margin-inline-start: auto;
     width: 11rem;
     min-width: 0;
   }
@@ -465,13 +468,14 @@
     .scene {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(216px, 40%);
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto 1fr auto;
     }
     header {
       grid-column: 1 / -1;
       padding-block: var(--sp-1);
     }
     .deck {
+      grid-area: 2 / 2 / span 2;
       grid-template-columns: minmax(0, 1fr);
       align-content: end;
       gap: var(--sp-1);
@@ -482,9 +486,6 @@
     .match-actions {
       grid-column: 1;
       width: 100%;
-    }
-    .gesture-strip {
-      max-width: 100%;
     }
     .actor,
     .match-settings {

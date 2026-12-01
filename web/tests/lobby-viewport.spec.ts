@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
+import manifest from '../../package.json' with { type: 'json' };
 
 async function checkSixAvatars(page: Page): Promise<void> {
   const articles = page.getByRole('article');
@@ -43,6 +44,28 @@ async function expectCenteredGestures(group: Locator): Promise<void> {
   expect(offset).toBeLessThan(1);
 }
 
+async function checkLobbyMetadata(stage: Locator): Promise<void> {
+  const count = stage.getByText(/^Игроки \d+\/8 · ИИ \d+$/u);
+  await expect(count).toBeInViewport({ ratio: 1 });
+  expect(
+    await count.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const { left, bottom } = text.getBoundingClientRect();
+      return left < 40 && window.innerHeight - bottom < 24;
+    }),
+  ).toBe(true);
+  const release = stage.getByTitle('Версия игры');
+  await expect(release).toHaveText(`v${manifest.version}`);
+  await expect(release).toBeInViewport({ ratio: 1 });
+  expect(
+    await release.evaluate((element) => {
+      const { right, top } = element.getBoundingClientRect();
+      return document.documentElement.clientWidth - right < 40 && top < 50;
+    }),
+  ).toBe(true);
+}
+
 async function checkStage(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.evaluate(() => {
@@ -74,6 +97,7 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
   }
   await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toHaveCount(0);
   await checkSixAvatars(page);
+  await checkLobbyMetadata(stage);
   const gestureStrip = stage.getByRole('group', { name: 'Жесты', exact: true });
   const gestures = gestureStrip.getByRole('button');
   await expect(gestures).toHaveCount(8);
@@ -88,6 +112,8 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
     await open.click();
     const dialog = page.getByRole('dialog', { name, exact: true });
     await expect(dialog).toBeInViewport({ ratio: 1 });
+    // Keep pointer hover on quota metrics from taking the keyboard dismissal first.
+    await page.mouse.move(0, 0);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(open).toBeFocused();
