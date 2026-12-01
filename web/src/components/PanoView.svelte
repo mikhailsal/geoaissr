@@ -238,7 +238,7 @@
       {/if}
     </div>
   {:else}
-    <div class="google-pano-host" bind:this={googleHost}></div>
+    <div class="google-pano-host" bind:this={googleHost} data-map-surface></div>
   {/if}
 
   {#if panoErr}

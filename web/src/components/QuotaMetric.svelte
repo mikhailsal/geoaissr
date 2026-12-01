@@ -125,7 +125,6 @@
     border: 0;
     border-radius: 0;
     font: inherit;
-    cursor: help;
   }
   .reading {
     display: flex;

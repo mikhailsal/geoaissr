@@ -26,6 +26,7 @@ test('host and guest see configured quota metrics', async ({ browser }) => {
       await openLobbyDialog(page, 'Настройки партии');
       const staticButton = page.getByRole('button', { name: 'Static Street View' });
       await expect(staticButton).toHaveText('0%');
+      await expect(staticButton).toHaveCSS('cursor', 'pointer');
       await expect(staticButton).toHaveAccessibleName('Static Street View: 0%');
       await staticButton.hover();
       const staticDetails = page.getByRole('region', { name: 'Static Street View' });

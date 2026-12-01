@@ -143,7 +143,7 @@
       onMapReady={onMapLoaded}
     />
   {:else}
-    <div class="google-host" bind:this={googleHost}></div>
+    <div class="google-host" bind:this={googleHost} data-map-surface></div>
     {#if mapErr}
       <div class="map-err" role="alert">{mapErr}</div>
     {/if}

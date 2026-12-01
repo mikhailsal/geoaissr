@@ -55,6 +55,7 @@ The yellow accent is not part of the participant palette. The color of the lette
 - **Corner radii:** `4px` for fields and buttons (`--radius-sm`), `8px` for panels (`--radius-md`), `6px` for the square AI avatar, `50%` for the round human avatar.
 - **Panel shadow:** `0 2px 0 rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.35)`.
 - **Interactive elements:** minimum height of buttons and input fields is `44px`, except compact map marker buttons (`22–28px` participants and `24px` targets).
+- **Cursor:** enabled click targets use `cursor: pointer`, including buttons, links, selectors, checkboxes and disclosures. Text fields keep their text cursor. Map and Street View surfaces keep their navigation cursors.
 
 ## Motion
 

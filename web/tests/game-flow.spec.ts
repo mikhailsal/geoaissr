@@ -72,6 +72,7 @@ async function assertHostMenu(page: Page): Promise<void> {
 async function placePinOnFakeMap(page: Page, offsetX: number, offsetY: number): Promise<void> {
   const canvas = page.getByTestId('fake-guess-map').locator('canvas');
   await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveCSS('cursor', 'crosshair');
   // Hover expands the dock with a CSS transition; measure only once its size has settled.
   await canvas.hover();
   let box = await canvas.boundingBox();

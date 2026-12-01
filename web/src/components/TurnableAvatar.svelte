@@ -151,7 +151,6 @@
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
-    cursor: grab;
     touch-action: pan-y pinch-zoom;
     user-select: none;
     pointer-events: auto;
