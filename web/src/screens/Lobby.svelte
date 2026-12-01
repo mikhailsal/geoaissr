@@ -84,7 +84,7 @@
   const canEdit = $derived(ownProfile || Boolean(activeBot && view.viewerIsHost));
   let savePending = $state(false);
   let saveError = $state<string | null>(null);
-  let stageRoot: HTMLElement;
+  let stageRoot: HTMLElement | null = null;
   let wardrobeTrigger: HTMLElement | null = null;
 
   function closeWardrobe(): void {
@@ -93,7 +93,7 @@
       if (editing) return;
       const target = wardrobeTrigger?.isConnected
         ? wardrobeTrigger
-        : stageRoot.querySelector<HTMLElement>('.nameplate');
+        : stageRoot?.querySelector<HTMLElement>('.nameplate');
       target?.focus({ preventScroll: true });
     });
   }

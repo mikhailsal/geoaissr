@@ -551,9 +551,12 @@ test('fresh invitation fragments recover code selection, logout and rejected cac
     await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
     const original = await savedProfile(page);
     await openOwnProfile(page);
+    const signOutErrors: string[] = [];
+    page.on('pageerror', (error) => signOutErrors.push(error.message));
     await page.getByRole('button', { name: 'Выйти', exact: true }).click();
     await expect(page.getByLabel('Код профиля')).toBeVisible();
     expect(await savedProfile(page)).toBeNull();
+    expect(signOutErrors).toEqual([]);
     await page.evaluate((hash) => {
       location.hash = hash;
     }, inviteHash);
