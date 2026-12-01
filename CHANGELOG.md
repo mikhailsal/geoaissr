@@ -2,6 +2,18 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.4.8] - 2026-12-02
+
+### Changed
+
+- **Manage the room from the lobby stage.** Open a character's nameplate to view its wardrobe or profile. The host can add an AI opponent on the stage, open its settings from its nameplate, and free an offline guest's seat from that player's profile.
+- **Keep the common lobby controls close.** The eight gestures are centered, and the sound controls share one panel. The settings button shows the map, region and match format next to «Начать». The player and AI counts sit at the bottom left, and the version appears by the logo.
+- **Spot clickable controls by their cursor.** Enabled buttons, links and selectors use a pointing hand. Maps, panoramas and text fields keep their usual cursors.
+
+### Fixed
+
+- **Keep lobby animation smoother and controls usable on small screens.** Stage avatars stop animating while a dialog covers them, and the lobby keeps gestures, map choices and character controls within short viewports.
+
 ## [0.4.7] - 2026-11-30
 
 ### Added
