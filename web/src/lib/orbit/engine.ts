@@ -1,6 +1,9 @@
 import { buildRig, Painter } from './painter';
 import type { Paint, StageMessage, StageState, Surface } from './types';
 
+const frameInterval = 1000 / 60;
+const idleSampleInterval = 1 / 24;
+
 interface Actor {
   id: number;
   revision: number;
@@ -14,7 +17,7 @@ export class StageEngine {
   private readonly actors = new Map<number, Actor>();
   private readonly painter;
   private frame = 0;
-  private lastAnimationTick = -1;
+  private nextAnimationAt = 0;
 
   constructor(
     makeSurface: () => Surface,
@@ -64,11 +67,16 @@ export class StageEngine {
     this.frame = 0;
     const clock = performance.now();
     const now = Date.now();
-    const tick = Math.floor((frameTime * 60) / 1000);
-    const advance = tick !== this.lastAnimationTick;
-    this.lastAnimationTick = tick;
+    // Browser timestamps jitter around vsync. Carry the deadline forward so two
+    // nearby 60 Hz frames do not land in the same rounded time bucket.
+    const advance = frameTime + 1 >= this.nextAnimationAt;
+    if (advance) {
+      this.nextAnimationAt = Math.max(this.nextAnimationAt + frameInterval, frameTime + 1);
+    }
     const actors = [...this.actors.values()].filter((actor) => actor.state.visible);
-    const idleInterval = this.onMainThread ? Math.max(1 / 30, actors.length / 50) : 1 / 30;
+    const idleInterval = this.onMainThread
+      ? Math.max(idleSampleInterval, actors.length / 50)
+      : idleSampleInterval;
     // Fresh looks take priority. On the main-thread fallback, round-robin the remainder
     // so a slow raster cannot hold input handling for an entire lineup.
     actors.sort((a, b) => Number(b.dirty) - Number(a.dirty) || a.paintedAt - b.paintedAt);

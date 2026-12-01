@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChartNoAxesCombined, Hand, Play, Plus, Settings2 } from '@lucide/svelte';
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
   import { MAX_BOTS, MAX_HUMANS, type ClientViewState } from '$shared/protocol';
   import { MAP_LABELS_RU } from '$shared/maps';
@@ -43,6 +43,18 @@
 
   let page = $state(0);
   let covered = $state(false);
+  let paused = $state(false);
+  onMount(() => {
+    const sync = () => {
+      paused = document.querySelector('dialog:modal') !== null;
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
+    sync();
+    return () => {
+      observer.disconnect();
+    };
+  });
   let scene: HTMLElement;
   let revealFocus = $state<{ id: string; nameplate: boolean } | null>(null);
   let actingBot = $state('');
@@ -182,6 +194,7 @@
             avatars.turn(p.id, yaw, final);
           }}
           canSpin={connected}
+          {paused}
           onEdit={(event: MouseEvent) => {
             onEdit(event, p.id, p.ai);
           }}

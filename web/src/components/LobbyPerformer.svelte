@@ -28,6 +28,7 @@
     manualYaw,
     onTurn,
     canSpin,
+    paused,
     onEdit,
     editable,
   }: {
@@ -40,6 +41,7 @@
     manualYaw: number;
     onTurn: (yaw: number, final: boolean) => void;
     canSpin: boolean;
+    paused: boolean;
     onEdit: (event: MouseEvent) => void;
     editable: boolean;
   } = $props();
@@ -103,6 +105,7 @@
       {facingYaw}
       followPointer={self}
       disabled={!canSpin}
+      {paused}
     />
   </div>
   <button

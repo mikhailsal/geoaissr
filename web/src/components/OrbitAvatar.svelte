@@ -12,12 +12,14 @@
     gesture = null,
     yaw = 0,
     followPointer = false,
+    paused = false,
   }: {
     appearance: AvatarAppearance;
     label: string;
     gesture?: OrbitGesture | null;
     yaw?: number;
     followPointer?: boolean;
+    paused?: boolean;
   } = $props();
 
   let canvas: HTMLCanvasElement;
@@ -85,7 +87,7 @@
   });
 
   $effect(() => {
-    if (followPointer && visible && !reduced) {
+    if (followPointer && visible && !reduced && !paused) {
       return trackPointerGaze(canvas, (x, y) => {
         gazeX = x;
         gazeY = y;
@@ -103,7 +105,7 @@
       width,
       height,
       reduced,
-      visible: visible && width > 0 && height > 0,
+      visible: visible && !paused && width > 0 && height > 0,
     });
   });
 </script>
