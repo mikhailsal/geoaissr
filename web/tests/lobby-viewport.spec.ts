@@ -57,7 +57,6 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
     .toEqual({ left: 0, top: 0, right: 0, bottom: 0, scrollable: false });
   for (const name of [
     'Мой персонаж: Луна',
-    'Жесты',
     'Настройки звука',
     'Настройки партии',
     'Статистика',
@@ -67,18 +66,12 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
   }
   await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toHaveCount(0);
   await checkSixAvatars(page);
-  const gestures = stage.getByRole('button', { name: 'Жесты', exact: true });
-  const wave = stage.getByRole('button', { name: 'Помахать', exact: true });
-  await expect(wave).toBeHidden();
-  await gestures.click();
-  await expect(wave).toBeInViewport({ ratio: 1 });
-  await expect(stage.getByRole('button', { name: 'Поворот на 360°', exact: true })).toBeInViewport({
-    ratio: 1,
-  });
-  await wave.focus();
-  await page.keyboard.press('Escape');
-  await expect(wave).toBeHidden();
-  await expect(gestures).toBeFocused();
+  const gestures = stage.getByRole('group', { name: 'Жесты', exact: true }).getByRole('button');
+  await expect(gestures).toHaveCount(8);
+  for (const gesture of await gestures.all()) {
+    await expect(gesture).toBeInViewport({ ratio: 1 });
+  }
+  await expect(stage.getByLabel('Жесты персонажа')).toBeInViewport({ ratio: 1 });
 
   for (const name of ['Настройки звука', 'Настройки партии', 'Статистика']) {
     const open = stage.getByRole('button', { name, exact: true });

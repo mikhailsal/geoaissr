@@ -29,13 +29,6 @@ export async function openOwnProfile(page: Page): Promise<void> {
   }
 }
 
-export async function openGestures(page: Page): Promise<void> {
-  const trigger = page.getByRole('button', { name: 'Жесты', exact: true });
-  const panel = page.getByRole('group', { name: 'Жесты персонажей', exact: true });
-  if (!(await panel.isVisible())) await trigger.click();
-  await expect(panel).toBeVisible();
-}
-
 export async function openBotWardrobe(page: Page, botName: string): Promise<void> {
   await page.getByRole('button', { name: `Настройки ИИ: ${botName}`, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Гардероб', exact: true }).click();

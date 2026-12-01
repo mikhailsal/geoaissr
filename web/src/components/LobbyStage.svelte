@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChartNoAxesCombined, Hand, Play, Plus, Settings2 } from '@lucide/svelte';
+  import { ChartNoAxesCombined, Play, Plus, Settings2 } from '@lucide/svelte';
   import { onMount, type Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
   import { MAX_BOTS, MAX_HUMANS, type ClientViewState } from '$shared/protocol';
@@ -103,8 +103,8 @@
   );
   const blocked = $derived(view.startBlockedReasons[0]);
   const uid = $props.id();
-  const gestureId = `${uid}-gestures`;
   const formatId = `${uid}-format`;
+  const canChooseActor = $derived(view.viewerIsHost && view.bots.length > 0);
   const canAddBot = $derived(view.viewerIsHost && view.bots.length < MAX_BOTS);
   let addingAfter = $state<string[] | null>(null);
 
@@ -150,12 +150,7 @@
   }
 </script>
 
-<section
-  bind:this={scene}
-  class="scene"
-  class:crowded={visible.length >= 4}
-  aria-label="Сцена лобби"
->
+<section bind:this={scene} class="scene" aria-label="Сцена лобби">
   <header inert={covered}>
     <div class="room">
       <h1>{RU.appName}</h1>
@@ -163,6 +158,18 @@
         Игроки {view.players.length}/{MAX_HUMANS} · ИИ {botCount}
       </p>
     </div>
+    {#if pages > 1}
+      <div class="stage-pages">
+        <StagePager {current} {pages} onChange={(next: number) => (page = next)} />
+        <OffstageGestures
+          members={others}
+          playing={avatars.playing}
+          page={current}
+          size={othersPerPage}
+          onShow={reveal}
+        />
+      </div>
+    {/if}
     <div class="utilities">
       {@render menu()}
       {#if onOpenStatistics}
@@ -212,37 +219,16 @@
       <p class="start-blocked" role="status">{blocked}</p>
     {/if}
     <div class="stage-actions">
-      {#if pages > 1}
-        <div class="stage-pages">
-          <StagePager {current} {pages} onChange={(next: number) => (page = next)} />
-          <OffstageGestures
-            members={others}
-            playing={avatars.playing}
-            page={current}
-            size={othersPerPage}
-            onShow={reveal}
-          />
-        </div>
-      {/if}
-      <div class="stage-tools">
-        {#if canAddBot}
-          <button type="button" class="btn" disabled={!connected} onclick={addBot}
-            ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
-          >
-        {/if}
-        <button type="button" class="btn gesture-trigger" popovertarget={gestureId}
-          ><Hand size={17} aria-hidden="true" />Жесты</button
-        >
-        <div
-          id={gestureId}
-          popover
-          class="gesture-panel panel"
-          role="group"
-          aria-label="Жесты персонажей"
-        >
-          {#if view.viewerIsHost && view.bots.length}
+      {#if canAddBot || canChooseActor}
+        <div class="stage-tools">
+          {#if canAddBot}
+            <button type="button" class="btn" disabled={!connected} onclick={addBot}
+              ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
+            >
+          {/if}
+          {#if canChooseActor}
             <select
-              class="field-select"
+              class="field-select actor"
               aria-label="Жесты персонажа"
               value={actor?.id ?? ''}
               onchange={(e) => {
@@ -255,14 +241,14 @@
               {/each}
             </select>
           {/if}
-          <LobbyGestures
-            disabled={!connected || !avatars.canAnimate}
-            onGesture={(gesture: AvatarGesture) => {
-              avatars.animate(gesture, actor?.id);
-            }}
-          />
         </div>
-      </div>
+      {/if}
+      <LobbyGestures
+        disabled={!connected || !avatars.canAnimate}
+        onGesture={(gesture: AvatarGesture) => {
+          avatars.animate(gesture, actor?.id);
+        }}
+      />
     </div>
     <div class="match-actions">
       <button
@@ -320,8 +306,9 @@
     gap: var(--sp-2);
     background: linear-gradient(var(--orbit-scrim), transparent);
   }
-  .room {
-    min-width: 0;
+  .room,
+  .utilities {
+    flex: none;
   }
   h1 {
     margin: 0;
@@ -376,13 +363,20 @@
   .stage-actions {
     display: flex;
     flex: 1 1 auto;
-    align-items: end;
+    align-items: center;
     flex-wrap: wrap;
     gap: var(--sp-1) var(--sp-2);
     min-width: 0;
   }
   .stage-pages {
     max-width: 100%;
+  }
+  .stage-tools .btn {
+    flex: none;
+  }
+  .actor {
+    width: 11rem;
+    min-width: 0;
   }
   .match-actions {
     margin-inline-start: auto;
@@ -403,6 +397,7 @@
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
     line-height: 1.2;
   }
   .match-settings small,
@@ -421,23 +416,25 @@
     font-size: var(--text-xs);
     text-align: end;
   }
-  .gesture-panel {
-    position: fixed;
-    inset: auto auto calc(var(--control-h) + 2 * var(--stage-inset)) var(--stage-inset);
-    margin: 0;
-    padding: var(--sp-2);
-    width: min(25rem, calc(100% - 2 * var(--stage-inset)));
-    max-height: calc(100dvh - 2 * var(--stage-inset) - var(--control-h));
-    overflow: auto;
-    color: var(--paper);
-  }
-  .gesture-panel select {
-    width: 100%;
-    margin-bottom: var(--sp-2);
+  @media (max-width: 700px) {
+    .deck .btn,
+    .actor {
+      padding-inline: var(--sp-2);
+      font-size: var(--text-xs);
+    }
   }
   @media (max-width: 700px) and (orientation: portrait) {
+    header {
+      flex-wrap: wrap;
+    }
+    .stage-pages {
+      order: 1;
+      flex: 1 0 100%;
+    }
     .stage-actions {
       flex-basis: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
     }
     .match-actions {
       width: 100%;
@@ -446,48 +443,36 @@
       flex: 1;
       max-width: none;
     }
-    .gesture-panel {
-      bottom: calc(2 * var(--control-h) + 3 * var(--stage-inset));
-    }
-  }
-  @media (max-width: 700px) {
-    .deck .btn {
-      padding-inline: var(--sp-2);
-      font-size: var(--text-xs);
-    }
   }
   @media (orientation: landscape) and (max-height: 480px) {
-    .scene.crowded {
+    .scene {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(210px, 38%);
+      grid-template-columns: minmax(0, 1fr) minmax(216px, 40%);
       grid-template-rows: auto 1fr;
     }
     header {
       grid-column: 1 / -1;
       padding-block: var(--sp-1);
     }
+    .stage-actions,
     .deck {
-      align-content: end;
-    }
-    .gesture-panel {
-      width: 208px;
-    }
-    .scene.crowded .gesture-panel {
-      --gesture-bottom: calc(2 * var(--control-h) + 2 * var(--stage-inset) + var(--sp-1));
-      inset-inline: auto var(--stage-inset);
-      bottom: var(--gesture-bottom);
-      width: max(208px, calc(38vw - var(--stage-inset)));
-      max-height: calc(100dvh - var(--gesture-bottom) - var(--sp-1));
-    }
-    .scene.crowded .deck {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
     }
-    .scene.crowded .match-actions {
-      width: 100%;
+    .deck {
+      align-content: end;
+      gap: var(--sp-1);
+      padding-block: var(--sp-1);
     }
-    .scene.crowded .match-settings {
+    .actor,
+    .match-settings {
       flex: 1;
+    }
+    .match-settings {
+      gap: var(--sp-1);
+    }
+    .match-actions {
+      width: 100%;
     }
   }
 </style>

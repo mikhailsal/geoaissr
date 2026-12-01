@@ -1,4 +1,3 @@
-import { openGestures } from './lobby-navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
@@ -59,7 +58,6 @@ test('an off-page actor leaves a gesture notice until the viewer chooses to see 
     const add = host.getByRole('button', { name: 'Добавить ИИ' });
     await add.click();
     await add.click();
-    await openGestures(host);
     const picker = host.getByLabel('Жесты персонажа');
     await expect(picker.getByRole('option')).toHaveCount(4);
     const name = await picker.getByRole('option').last().innerText();
