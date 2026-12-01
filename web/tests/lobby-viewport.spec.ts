@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
 async function checkSixAvatars(page: Page): Promise<void> {
@@ -35,6 +35,14 @@ async function checkSixAvatars(page: Page): Promise<void> {
   expect(centered).toBeLessThan(1);
 }
 
+async function expectCenteredGestures(group: Locator): Promise<void> {
+  const offset = await group.evaluate((element) => {
+    const { left, width } = element.getBoundingClientRect();
+    return Math.abs(left + width / 2 - document.documentElement.clientWidth / 2);
+  });
+  expect(offset).toBeLessThan(1);
+}
+
 async function checkStage(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.evaluate(() => {
@@ -66,12 +74,14 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
   }
   await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toHaveCount(0);
   await checkSixAvatars(page);
-  const gestures = stage.getByRole('group', { name: 'Жесты', exact: true }).getByRole('button');
+  const gestureStrip = stage.getByRole('group', { name: 'Жесты', exact: true });
+  const gestures = gestureStrip.getByRole('button');
   await expect(gestures).toHaveCount(8);
   for (const gesture of await gestures.all()) {
     await expect(gesture).toBeInViewport({ ratio: 1 });
   }
   await expect(stage.getByLabel('Жесты персонажа')).toBeInViewport({ ratio: 1 });
+  if (height > 480) await expectCenteredGestures(gestureStrip);
 
   for (const name of ['Настройки звука', 'Настройки партии', 'Статистика']) {
     const open = stage.getByRole('button', { name, exact: true });
@@ -105,6 +115,8 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
     await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeInViewport({ ratio: 1 });
     if (await notice.isVisible()) await notice.click();
     const add = page.getByRole('button', { name: 'Добавить ИИ', exact: true });
+    await expect(add).toBeVisible();
+    await expectCenteredGestures(page.getByRole('group', { name: 'Жесты', exact: true }));
     await add.click();
     await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
     await add.click();
@@ -120,6 +132,7 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
     );
     for (const [width, height] of [
       [1440, 900],
+      [820, 620],
       [390, 740],
       [320, 568],
       [568, 320],

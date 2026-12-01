@@ -218,31 +218,31 @@
     {#if view.viewerIsHost && blocked}
       <p class="start-blocked" role="status">{blocked}</p>
     {/if}
-    <div class="stage-actions">
-      {#if canAddBot || canChooseActor}
-        <div class="stage-tools">
-          {#if canAddBot}
-            <button type="button" class="btn" disabled={!connected} onclick={addBot}
-              ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
-            >
-          {/if}
-          {#if canChooseActor}
-            <select
-              class="field-select actor"
-              aria-label="Жесты персонажа"
-              value={actor?.id ?? ''}
-              onchange={(e) => {
-                selectActor(e.currentTarget.value);
-              }}
-            >
-              <option value="">Мой персонаж</option>
-              {#each stageBots as b (b.id)}
-                <option value={b.id}>{b.slotLabel ?? `ИИ · ${b.name}`}</option>
-              {/each}
-            </select>
-          {/if}
-        </div>
-      {/if}
+    {#if canAddBot || canChooseActor}
+      <div class="stage-tools">
+        {#if canAddBot}
+          <button type="button" class="btn" disabled={!connected} onclick={addBot}
+            ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
+          >
+        {/if}
+        {#if canChooseActor}
+          <select
+            class="field-select actor"
+            aria-label="Жесты персонажа"
+            value={actor?.id ?? ''}
+            onchange={(e) => {
+              selectActor(e.currentTarget.value);
+            }}
+          >
+            <option value="">Мой персонаж</option>
+            {#each stageBots as b (b.id)}
+              <option value={b.id}>{b.slotLabel ?? `ИИ · ${b.name}`}</option>
+            {/each}
+          </select>
+        {/if}
+      </div>
+    {/if}
+    <div class="gesture-strip">
       <LobbyGestures
         disabled={!connected || !avatars.canAnimate}
         onGesture={(gesture: AvatarGesture) => {
@@ -353,19 +353,21 @@
     flex: 1 0 min(38dvh, 240px);
   }
   .deck {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: end;
-    justify-content: space-between;
-    flex-wrap: wrap;
     gap: var(--sp-2);
     background: linear-gradient(transparent, var(--orbit-scrim));
   }
-  .stage-actions {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--sp-1) var(--sp-2);
+  .stage-tools {
+    grid-column: 1;
+    justify-content: space-between;
+  }
+  .stage-tools .actor {
+    margin-inline-start: auto;
+  }
+  .gesture-strip {
+    grid-column: 2;
     min-width: 0;
   }
   .stage-pages {
@@ -379,7 +381,9 @@
     min-width: 0;
   }
   .match-actions {
-    margin-inline-start: auto;
+    grid-column: 3;
+    justify-self: end;
+    max-width: 100%;
     gap: var(--sp-2);
   }
   .match-settings {
@@ -410,11 +414,29 @@
     white-space: nowrap;
   }
   .start-blocked {
-    flex: 1 0 100%;
+    grid-column: 1 / -1;
     margin: 0;
     color: var(--signal);
     font-size: var(--text-xs);
     text-align: end;
+  }
+  @media (max-width: 950px) {
+    .deck {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .stage-tools,
+    .gesture-strip,
+    .match-actions {
+      grid-column: 1;
+    }
+    .stage-tools,
+    .gesture-strip {
+      justify-self: center;
+      max-width: 100%;
+    }
+    .gesture-strip {
+      width: min(100%, 380px);
+    }
   }
   @media (max-width: 700px) {
     .deck .btn,
@@ -430,11 +452,6 @@
     .stage-pages {
       order: 1;
       flex: 1 0 100%;
-    }
-    .stage-actions {
-      flex-basis: 100%;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
     }
     .match-actions {
       width: 100%;
@@ -454,15 +471,20 @@
       grid-column: 1 / -1;
       padding-block: var(--sp-1);
     }
-    .stage-actions,
     .deck {
-      display: grid;
       grid-template-columns: minmax(0, 1fr);
-    }
-    .deck {
       align-content: end;
       gap: var(--sp-1);
       padding-block: var(--sp-1);
+    }
+    .stage-tools,
+    .gesture-strip,
+    .match-actions {
+      grid-column: 1;
+      width: 100%;
+    }
+    .gesture-strip {
+      max-width: 100%;
     }
     .actor,
     .match-settings {
@@ -470,9 +492,6 @@
     }
     .match-settings {
       gap: var(--sp-1);
-    }
-    .match-actions {
-      width: 100%;
     }
   }
 </style>
