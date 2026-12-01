@@ -305,11 +305,12 @@
     gap: var(--sp-2);
     background: linear-gradient(var(--orbit-scrim), transparent);
   }
-  h1,
   .utilities {
+    position: relative;
     flex: none;
   }
   h1 {
+    flex: none;
     margin: 0;
     font: italic 850 clamp(1.15rem, 4vw, 2.25rem)/1.1 var(--font-display);
     letter-spacing: -0.06em;
@@ -320,7 +321,10 @@
     white-space: nowrap;
   }
   .utilities small {
+    position: absolute;
+    inset: calc(100% + var(--sp-1)) 0 auto auto;
     font-size: 0.75rem;
+    line-height: 1;
   }
   .count {
     margin: 0;
@@ -370,10 +374,6 @@
   }
   .gesture-strip {
     grid-column: 2;
-    min-width: 0;
-  }
-  .stage-pages {
-    max-width: 100%;
   }
   .stage-tools .btn {
     flex: none;
@@ -455,6 +455,7 @@
     .stage-pages {
       order: 1;
       flex: 1 0 100%;
+      padding-inline-end: 4rem;
     }
     .match-actions {
       width: 100%;

@@ -18,9 +18,14 @@ async function expectStageHits(page: Page): Promise<void> {
     const scene = page.getByRole('region', { name: 'Сцена лобби' });
     await expect(scene).toHaveCSS('min-height', `${height}px`);
     await expect(page.getByText('Загружаем персонажей', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Показать на сцене:/u })).toBeInViewport({
-      ratio: 1,
-    });
+    const cue = page.getByRole('button', { name: /^Показать на сцене:/u });
+    await expect(cue).toBeInViewport({ ratio: 1 });
+    if (width === 320) {
+      const cueBox = await cue.boundingBox();
+      const versionBox = await page.getByTitle('Версия игры').boundingBox();
+      if (!cueBox || !versionBox) throw new Error('Missing cue or build version');
+      expect(cueBox.x + cueBox.width).toBeLessThanOrEqual(versionBox.x);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     const actors = page.getByRole('article').getByRole('button');
     await expect(actors).toHaveCount(12);

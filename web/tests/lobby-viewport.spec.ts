@@ -61,7 +61,9 @@ async function checkLobbyMetadata(stage: Locator): Promise<void> {
   expect(
     await release.evaluate((element) => {
       const { right, top } = element.getBoundingClientRect();
-      return document.documentElement.clientWidth - right < 40 && top < 50;
+      const utilities = element.parentElement?.getBoundingClientRect();
+      if (!utilities) throw new Error('Missing lobby utility buttons');
+      return top > utilities.bottom && Math.abs(utilities.right - right) < 1;
     }),
   ).toBe(true);
 }
