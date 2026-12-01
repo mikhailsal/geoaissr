@@ -15,14 +15,12 @@
     playing,
     page,
     size,
-    hasActorPicker,
     onShow,
   }: {
     members: Member[];
     playing: Record<string, OrbitGesture | undefined>;
     page: number;
     size: number;
-    hasActorPicker: boolean;
     onShow: (index: number) => void;
   } = $props();
 
@@ -45,12 +43,7 @@
   });
 </script>
 
-<div
-  class="cues"
-  class:guestRow={!hasActorPicker}
-  aria-live="polite"
-  aria-relevant="additions text"
->
+<div class="cues" aria-live="polite" aria-relevant="additions text">
   {#each members as member, index (member.id)}
     {@const gesture = notices[member.id]}
     {#if gesture}
@@ -111,13 +104,5 @@
   small {
     font-size: var(--text-xs);
     color: var(--paper-dim);
-  }
-  @media (max-width: 899px) {
-    .cues {
-      grid-area: cue;
-    }
-    .guestRow {
-      grid-area: actor;
-    }
   }
 </style>

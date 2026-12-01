@@ -1,4 +1,4 @@
-import { expectLobbyPlayers } from './lobby-navigation';
+import { expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
@@ -78,7 +78,7 @@ test('a claimed legacy profile on an invitation can create a separate guest whil
     await expectLobbyPlayers(page, 2);
     await page.reload();
     await expect(page.getByRole('article', { name: 'Первый гость', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(page);
     await expect(page.getByLabel('Имя', { exact: true })).toHaveValue('Первый гость');
   } finally {
     await invited.close();

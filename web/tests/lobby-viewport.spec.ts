@@ -56,10 +56,9 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
     )
     .toEqual({ left: 0, top: 0, right: 0, bottom: 0, scrollable: false });
   for (const name of [
-    'Изменить аватар',
-    'Помахать',
-    'Поворот на 360°',
-    'Участники',
+    'Мой персонаж: Луна',
+    'Жесты',
+    'Настройки звука',
     'Настройки партии',
     'Статистика',
     'Начать',
@@ -68,7 +67,20 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
   }
   await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toHaveCount(0);
   await checkSixAvatars(page);
-  for (const name of ['Участники', 'Настройки партии', 'Статистика']) {
+  const gestures = stage.getByRole('button', { name: 'Жесты', exact: true });
+  const wave = stage.getByRole('button', { name: 'Помахать', exact: true });
+  await expect(wave).toBeHidden();
+  await gestures.click();
+  await expect(wave).toBeInViewport({ ratio: 1 });
+  await expect(stage.getByRole('button', { name: 'Поворот на 360°', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await wave.focus();
+  await page.keyboard.press('Escape');
+  await expect(wave).toBeHidden();
+  await expect(gestures).toBeFocused();
+
+  for (const name of ['Настройки звука', 'Настройки партии', 'Статистика']) {
     const open = stage.getByRole('button', { name, exact: true });
     await open.click();
     const dialog = page.getByRole('dialog', { name, exact: true });
@@ -99,14 +111,12 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
     await expect(page.getByText('Профиль создан. Вы уже в игре.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeInViewport({ ratio: 1 });
     if (await notice.isVisible()) await notice.click();
-    await page.getByRole('button', { name: 'Участники', exact: true }).click();
-    const roster = page.getByRole('dialog', { name: 'Участники', exact: true });
-    const add = roster.getByRole('button', { name: '+ Добавить ИИ' });
+    const add = page.getByRole('button', { name: 'Добавить ИИ', exact: true });
     await add.click();
-    await expect(roster.getByRole('button', { name: /^Настройки /u })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
     await add.click();
     await expect(add).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u }).last()).toBeFocused();
     await Promise.all(
       guests.map(async (guest) => {
         await guest.page.goto(server.guestUrl);

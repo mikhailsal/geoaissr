@@ -1,4 +1,4 @@
-import { closeLobbyDialog, expectLobbyPlayers, openLobbyDialog } from './lobby-navigation';
+import { expectLobbyPlayers } from './lobby-navigation';
 // Value: protects=bot card zoom preview loads fullUrl with responsive CSS limits and broken thumb suppresses zoom; fails_when=zoomed preview ignores fullUrl or CSS sizing regresses or broken thumb still renders button; why_new=game-flow verified thumb presence but omitted CSS constraints, full-res naturalWidth, and broken thumb fallback; seam=none; no_claim=does not assert visual image canvas pixels or network disconnection timing
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -30,7 +30,7 @@ async function joinPlayer(page: Page, url: string, nick: string): Promise<void> 
   await expect.poll(() => page.url()).not.toContain('#t=');
   await page.getByLabel('Ваше имя').fill(nick);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
   const notice = page.getByRole('button', { name: 'Понятно', exact: true });
   if (await notice.isVisible()) await notice.click();
 }
@@ -233,18 +233,10 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
     await assertAxeClean(hostPage, 'Lobby');
     await assertNoHorizontalOverflow(hostPage);
 
-    const participants = await openLobbyDialog(hostPage, 'Участники');
-    await expect(
-      participants.getByText('Пока вы одни. Отправьте друзьям приглашение', { exact: true }),
-    ).toBeVisible();
-    await expect(participants.getByRole('button', { name: 'Скопировать приглашение' })).toHaveCount(
-      0,
-    );
-    await closeLobbyDialog(participants);
     await expect(hostPage.getByRole('button', { name: 'Меню хоста' })).toHaveCount(0);
     await assertInviteViewports(hostPage);
     await hostPage.getByRole('button', { name: 'Скопировать приглашение' }).click();
-    await expect(hostPage.getByText('Скопировано').first()).toBeVisible();
+    await expect(hostPage.getByText('Скопировано', { exact: true }).first()).toBeVisible();
     expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(srv.guestUrl);
 
     await joinPlayer(guestPage, srv.guestUrl, 'Дима');
@@ -263,7 +255,9 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
 
     await hostPage.getByRole('button', { name: 'Ещё раз' }).click();
     await hostPage.getByRole('dialog').getByRole('button', { name: 'В лобби' }).click();
-    await expect(hostPage.getByRole('button', { name: 'Участники', exact: true })).toBeVisible({
+    await expect(
+      hostPage.getByRole('button', { name: 'Настройки партии', exact: true }),
+    ).toBeVisible({
       timeout: 10_000,
     });
     await expectLobbyPlayers(hostPage, 2);

@@ -24,6 +24,7 @@ test('host numeric settings show the accepted value after invalid or empty edits
     await join(guest, server.guestUrl, 'Дима');
     for (const viewer of [page, guest]) {
       await viewer.getByRole('button', { name: 'Настройки партии', exact: true }).click();
+      await viewer.getByText('Дополнительные правила', { exact: true }).click();
     }
     await page.getByRole('checkbox', { name: 'Пуш: сократить время после ответа' }).check();
     await expect(guest.getByRole('spinbutton', { name: 'Раунды' })).toBeDisabled();
@@ -43,6 +44,11 @@ test('host numeric settings show the accepted value after invalid or empty edits
       await expect(field).toHaveValue(bound);
       await expect(guestField).toHaveValue(bound);
     }
+    const rounds = page.getByRole('spinbutton', { name: 'Раунды' });
+    await rounds.fill('8');
+    await page.keyboard.press('Escape');
+    await expect(guest.getByRole('spinbutton', { name: 'Раунды' })).toHaveValue('8');
+    await expect(page.getByRole('button', { name: 'Настройки партии' })).toContainText('8 раундов');
   } finally {
     await guest.close();
     await server.stop();
@@ -57,6 +63,7 @@ test('the host can enable and tune the country bonus for the lobby', async ({ pa
     await join(guest, server.guestUrl, 'Дима');
     for (const viewer of [page, guest]) {
       await viewer.getByRole('button', { name: 'Настройки партии', exact: true }).click();
+      await viewer.getByText('Дополнительные правила', { exact: true }).click();
     }
     const bonus = page.getByRole('checkbox', { name: 'Множитель за угаданную страну' });
     const guestBonus = guest.getByRole('checkbox', { name: 'Множитель за угаданную страну' });

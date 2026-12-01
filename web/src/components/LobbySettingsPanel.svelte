@@ -9,7 +9,6 @@
     type MapId,
   } from '$shared/maps';
   import type { RegionId } from '$shared/region-ids';
-  import { getRegionLabelRu } from '$shared/regions';
   import {
     COUNTRY_MULTIPLIER_MIN,
     COUNTRY_SCORE_CAP_MAX,
@@ -17,7 +16,6 @@
     PUSH_SECONDS_MAX,
     PUSH_SECONDS_MIN,
   } from '$shared/storage-schemas';
-  import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
   import { RU } from '../i18n/ru';
   import QuotaMetric from './QuotaMetric.svelte';
   import RegionPicker from './RegionPicker.svelte';
@@ -25,14 +23,15 @@
   interface Props {
     view: ClientViewState;
     minDurationSec: number;
-    hostName: string;
+    connected: boolean;
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
     onConfirmQuotaReset: () => void;
   }
 
-  let { view, minDurationSec, hostName, onUpdateLobby, onConfirmQuotaReset }: Props = $props();
+  let { view, minDurationSec, connected, onUpdateLobby, onConfirmQuotaReset }: Props = $props();
 
   const uid = $props.id();
+  const canEdit = $derived(view.viewerIsHost && connected);
 
   function commitNumber(
     input: HTMLInputElement,
@@ -59,44 +58,37 @@
 </script>
 
 <section class="settings">
+  <p class="hint">
+    {view.viewerIsHost ? 'Изменения применяются сразу' : 'Правила меняет хост'}
+  </p>
+  {#if view.viewerIsHost && !connected}
+    <p class="notice" role="status">Настройки доступны после восстановления связи</p>
+  {/if}
+  {#if view.fakeMode}<p class="hint">{RU.fakeModeBadge}</p>{/if}
+  {#if view.tunnel.mode === 'local'}
+    <p class="hint" role="note">{RU.connection.localOnly}</p>
+  {/if}
+  {#if view.viewerIsHost && view.startBlockedReasons.length}
+    <ul class="blocked-list" aria-label="Почему нельзя начать">
+      {#each view.startBlockedReasons as reason (reason)}
+        <li>{reason}</li>
+      {/each}
+    </ul>
+  {/if}
+  {#if view.settingsNotice}
+    <p class="notice" role="status">{view.settingsNotice}</p>
+  {/if}
+  {#if view.quota.needsResetConfirm || view.quota.exceedsMessage}
+    {@render quota()}
+  {/if}
+
   <div class="settings-grid">
-    <label class="field">
-      <span class="lbl">{RU.lobby.roundsLabel}</span>
-      <input
-        type="number"
-        class="field-input"
-        min={1}
-        max={MAX_MATCH_ROUNDS}
-        disabled={!view.viewerIsHost}
-        value={view.totalRounds}
-        onchange={(e) => {
-          commitNumber(e.currentTarget, 'rounds', view.totalRounds);
-        }}
-      />
-    </label>
-
-    <label class="field">
-      <span class="lbl">{RU.lobby.durationLabel}</span>
-      <input
-        type="number"
-        class="field-input"
-        min={minDurationSec}
-        max={600}
-        step={15}
-        disabled={!view.viewerIsHost}
-        value={view.roundDurationSec}
-        onchange={(e) => {
-          commitNumber(e.currentTarget, 'roundDurationSec', view.roundDurationSec);
-        }}
-      />
-    </label>
-
     <label class="field full-span">
       <span class="lbl">{RU.lobby.mapLabel}</span>
       <select
         class="field-select"
         data-testid="map-select"
-        disabled={!view.viewerIsHost}
+        disabled={!canEdit}
         value={view.map}
         onchange={(e) => {
           onUpdateLobby({ map: e.currentTarget.value as MapId });
@@ -117,7 +109,7 @@
       <RegionPicker
         map={view.map}
         region={view.region}
-        disabled={!view.viewerIsHost}
+        disabled={!canEdit}
         labelledBy={`${uid}-region`}
         onPick={(region: RegionId) => {
           onUpdateLobby({ region });
@@ -125,146 +117,183 @@
       />
     </div>
 
-    <div class="field">
-      <span class="lbl">{RU.lobby.moveLabel}</span>
-      <button
-        type="button"
-        class="btn"
-        disabled={!view.viewerIsHost}
-        aria-pressed={view.moveEnabled}
-        onclick={() => {
-          onUpdateLobby({ moveEnabled: !view.moveEnabled });
-        }}
-      >
-        {view.moveEnabled ? RU.lobby.moveOn : RU.lobby.moveOff}
-      </button>
-    </div>
-
-    <label class="standings-option full-span">
+    <label class="field">
+      <span class="lbl">{RU.lobby.roundsLabel}</span>
       <input
-        type="checkbox"
-        checked={view.countryBonusEnabled}
-        disabled={!view.viewerIsHost}
+        type="number"
+        class="field-input"
+        min={1}
+        max={MAX_MATCH_ROUNDS}
+        disabled={!canEdit}
+        value={view.totalRounds}
         onchange={(e) => {
-          onUpdateLobby({ countryBonusEnabled: e.currentTarget.checked });
+          commitNumber(e.currentTarget, 'rounds', view.totalRounds);
         }}
       />
-      <span>{RU.lobby.countryBonusEnabled}</span>
     </label>
 
-    {#if view.countryBonusEnabled}
-      <label class="field">
-        <span class="lbl">{RU.lobby.countryMultiplier}</span>
-        <input
-          type="number"
-          class="field-input"
-          min={COUNTRY_MULTIPLIER_MIN}
-          step="any"
-          disabled={!view.viewerIsHost}
-          value={view.countryMultiplier}
-          onchange={(e) => {
-            commitNumber(e.currentTarget, 'countryMultiplier', view.countryMultiplier);
-          }}
-        />
-      </label>
-      <label class="field">
-        <span class="lbl">{RU.lobby.countryScoreCap}</span>
-        <input
-          type="number"
-          class="field-input"
-          min={0}
-          max={COUNTRY_SCORE_CAP_MAX}
-          disabled={!view.viewerIsHost}
-          value={view.countryScoreCap}
-          onchange={(e) => {
-            commitNumber(e.currentTarget, 'countryScoreCap', view.countryScoreCap);
-          }}
-        />
-      </label>
-      <p class="hint full-span">{RU.lobby.countryBonusHint}</p>
-    {/if}
-
-    <label class="standings-option full-span">
+    <label class="field">
+      <span class="lbl">{RU.lobby.durationLabel}</span>
       <input
-        type="checkbox"
-        checked={view.showMatchStandings}
-        disabled={!view.viewerIsHost}
+        type="number"
+        class="field-input"
+        min={minDurationSec}
+        max={600}
+        step={15}
+        disabled={!canEdit}
+        value={view.roundDurationSec}
         onchange={(e) => {
-          onUpdateLobby({ showMatchStandings: e.currentTarget.checked });
+          commitNumber(e.currentTarget, 'roundDurationSec', view.roundDurationSec);
         }}
       />
-      <span>{RU.lobby.showMatchStandings}</span>
     </label>
 
-    <label class="standings-option full-span">
+    <label class="check-option full-span">
       <input
         type="checkbox"
-        checked={view.pushEnabled}
-        disabled={!view.viewerIsHost}
+        checked={view.moveEnabled}
+        disabled={!canEdit}
         onchange={(e) => {
-          onUpdateLobby({ pushEnabled: e.currentTarget.checked });
+          onUpdateLobby({ moveEnabled: e.currentTarget.checked });
         }}
       />
-      <span>{RU.lobby.pushEnabled}</span>
+      <span>{RU.lobby.moveLabel}</span>
     </label>
-
-    {#if view.pushEnabled}
-      <label class="field full-span">
-        <span class="lbl">{RU.lobby.pushSecondsLabel}</span>
-        <input
-          type="number"
-          class="field-input"
-          min={PUSH_SECONDS_MIN}
-          max={PUSH_SECONDS_MAX}
-          disabled={!view.viewerIsHost}
-          value={view.pushSeconds}
-          onchange={(e) => {
-            commitNumber(e.currentTarget, 'pushSeconds', view.pushSeconds);
-          }}
-        />
-        <span class="hint">{RU.lobby.pushSecondsHint}</span>
-      </label>
-
-      <label class="standings-option full-span">
-        <input
-          type="checkbox"
-          checked={view.allowBotPush}
-          disabled={!view.viewerIsHost}
-          onchange={(e) => {
-            onUpdateLobby({ allowBotPush: e.currentTarget.checked });
-          }}
-        />
-        <span>{RU.lobby.allowBotPush}</span>
-      </label>
-    {/if}
-
-    {#if view.bots.some((b) => b.enabled)}
-      <label class="field full-span">
-        <span class="lbl">{RU.lobby.waitWindowLabel}</span>
-        <input
-          type="number"
-          class="field-input"
-          min={0}
-          max={120}
-          disabled={!view.viewerIsHost}
-          value={view.aiWaitWindowSec}
-          onchange={(e) => {
-            commitNumber(e.currentTarget, 'aiWaitWindowSec', view.aiWaitWindowSec);
-          }}
-        />
-        <span class="hint"
-          >{view.pushEnabled
-            ? RU.lobby.pushedWaitWindowHint(view.pushSeconds)
-            : RU.lobby.waitWindowHint}</span
-        >
-      </label>
-    {/if}
   </div>
 
-  {#if view.settingsNotice}
-    <p class="notice" role="status">{view.settingsNotice}</p>
-  {/if}
+  <details>
+    <summary>Дополнительные правила</summary>
+    <div class="settings-grid">
+      <h3 class="full-span">Очки и рейтинг</h3>
+      <label class="check-option full-span">
+        <input
+          type="checkbox"
+          checked={view.countryBonusEnabled}
+          disabled={!canEdit}
+          onchange={(e) => {
+            onUpdateLobby({ countryBonusEnabled: e.currentTarget.checked });
+          }}
+        />
+        <span>{RU.lobby.countryBonusEnabled}</span>
+      </label>
 
+      {#if view.countryBonusEnabled}
+        <label class="field">
+          <span class="lbl">{RU.lobby.countryMultiplier}</span>
+          <input
+            type="number"
+            class="field-input"
+            min={COUNTRY_MULTIPLIER_MIN}
+            step="any"
+            disabled={!canEdit}
+            value={view.countryMultiplier}
+            onchange={(e) => {
+              commitNumber(e.currentTarget, 'countryMultiplier', view.countryMultiplier);
+            }}
+          />
+        </label>
+        <label class="field">
+          <span class="lbl">{RU.lobby.countryScoreCap}</span>
+          <input
+            type="number"
+            class="field-input"
+            min={0}
+            max={COUNTRY_SCORE_CAP_MAX}
+            disabled={!canEdit}
+            value={view.countryScoreCap}
+            onchange={(e) => {
+              commitNumber(e.currentTarget, 'countryScoreCap', view.countryScoreCap);
+            }}
+          />
+        </label>
+        <p class="hint full-span">{RU.lobby.countryBonusHint}</p>
+      {/if}
+
+      <label class="check-option full-span">
+        <input
+          type="checkbox"
+          checked={view.showMatchStandings}
+          disabled={!canEdit}
+          onchange={(e) => {
+            onUpdateLobby({ showMatchStandings: e.currentTarget.checked });
+          }}
+        />
+        <span>{RU.lobby.showMatchStandings}</span>
+      </label>
+
+      <h3 class="full-span">Завершение раунда</h3>
+      <label class="check-option full-span">
+        <input
+          type="checkbox"
+          checked={view.pushEnabled}
+          disabled={!canEdit}
+          onchange={(e) => {
+            onUpdateLobby({ pushEnabled: e.currentTarget.checked });
+          }}
+        />
+        <span>{RU.lobby.pushEnabled}</span>
+      </label>
+
+      {#if view.pushEnabled}
+        <label class="field full-span">
+          <span class="lbl">{RU.lobby.pushSecondsLabel}</span>
+          <input
+            type="number"
+            class="field-input"
+            min={PUSH_SECONDS_MIN}
+            max={PUSH_SECONDS_MAX}
+            disabled={!canEdit}
+            value={view.pushSeconds}
+            onchange={(e) => {
+              commitNumber(e.currentTarget, 'pushSeconds', view.pushSeconds);
+            }}
+          />
+          <span class="hint">{RU.lobby.pushSecondsHint}</span>
+        </label>
+
+        <label class="check-option full-span">
+          <input
+            type="checkbox"
+            checked={view.allowBotPush}
+            disabled={!canEdit}
+            onchange={(e) => {
+              onUpdateLobby({ allowBotPush: e.currentTarget.checked });
+            }}
+          />
+          <span>{RU.lobby.allowBotPush}</span>
+        </label>
+      {/if}
+
+      {#if view.bots.some((b) => b.enabled)}
+        <label class="field full-span">
+          <span class="lbl">{RU.lobby.waitWindowLabel}</span>
+          <input
+            type="number"
+            class="field-input"
+            min={0}
+            max={120}
+            disabled={!canEdit}
+            value={view.aiWaitWindowSec}
+            onchange={(e) => {
+              commitNumber(e.currentTarget, 'aiWaitWindowSec', view.aiWaitWindowSec);
+            }}
+          />
+          <span class="hint"
+            >{view.pushEnabled
+              ? RU.lobby.pushedWaitWindowHint(view.pushSeconds)
+              : RU.lobby.waitWindowHint}</span
+          >
+        </label>
+      {/if}
+    </div>
+  </details>
+
+  {#if !view.quota.needsResetConfirm && !view.quota.exceedsMessage}
+    {@render quota()}
+  {/if}
+</section>
+
+{#snippet quota()}
   <div class="quota-box">
     <span class="lbl">Квота за месяц</span>
     <div class="quota-lines">
@@ -281,35 +310,14 @@
       <div class="notice" role="alert">
         <p>{RU.lobby.quotaResetPrompt}</p>
         {#if view.viewerIsHost}
-          <button type="button" class="btn" onclick={onConfirmQuotaReset}>
+          <button type="button" class="btn" disabled={!canEdit} onclick={onConfirmQuotaReset}>
             {RU.lobby.quotaResetAction}
           </button>
         {/if}
       </div>
     {/if}
   </div>
-
-  {#if view.tunnel.mode === 'local'}
-    <p class="muted" role="note">{RU.connection.localOnly}</p>
-  {/if}
-  <div class="start-zone">
-    {#if view.viewerIsHost}
-      {#if view.startBlockedReasons.length > 0}
-        <ul class="blocked-list" aria-label="Почему нельзя начать">
-          {#each view.startBlockedReasons as reason (reason)}
-            <li>{reason}</li>
-          {/each}
-        </ul>
-      {/if}
-    {:else}
-      <p class="muted" role="status">
-        {RU.lobby.onlyHostCanStartPrefix}{hostName} · {formatRoundsRu(view.totalRounds)} ·
-        {formatSecondsOnly(view.roundDurationSec)} · {MAP_LABELS_RU[view.map]} ·
-        {getRegionLabelRu(view.region)}
-      </p>
-    {/if}
-  </div>
-</section>
+{/snippet}
 
 <style>
   .settings {
@@ -330,14 +338,14 @@
     gap: 0.35rem;
   }
 
-  .standings-option {
+  .check-option {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    min-height: 2.5rem;
+    min-height: var(--control-h);
   }
 
-  .standings-option input {
+  .check-option input {
     accent-color: var(--paint);
   }
 
@@ -346,8 +354,7 @@
   }
 
   .lbl,
-  .hint,
-  .muted {
+  .hint {
     font-size: 0.85rem;
     color: var(--paper-dim);
     margin: 0;
@@ -383,10 +390,30 @@
     font-size: 0.88rem;
   }
 
-  .start-zone {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
+  details {
+    border-top: 1px solid var(--line);
+  }
+
+  details .settings-grid {
+    padding-bottom: var(--sp-2);
+  }
+
+  summary {
+    align-content: center;
+    min-height: var(--control-h);
+    cursor: pointer;
+    font-weight: 650;
+  }
+
+  summary:focus-visible {
+    outline: 2px solid var(--paint);
+    outline-offset: 2px;
+  }
+
+  h3 {
+    margin: var(--sp-2) 0 0;
+    color: var(--paper-dim);
+    font-size: var(--text-xs);
   }
 
   .blocked-list {

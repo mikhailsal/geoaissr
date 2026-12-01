@@ -8,7 +8,7 @@ async function join(page: Page, url: string, name: string) {
   if (await continueButton.isVisible()) await continueButton.click();
   await page.getByLabel('Ваше имя').fill(name);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
 }
 
 // Value: protects=host and guest see configured quota values and zero/nonzero details; fails_when=metrics use defaults, hide from guests, or show a forecast for zero; no_claim=does not verify server arithmetic independently

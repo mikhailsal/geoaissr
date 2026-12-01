@@ -80,6 +80,13 @@
       slider?.focus({ preventScroll: true });
     });
   }
+  async function switchChannel(kind: AudioKind): Promise<void> {
+    if (open === kind) return;
+    flushAudioPreferences();
+    open = kind;
+    await tick();
+    slider?.focus({ preventScroll: true });
+  }
   function outside(event: PointerEvent): void {
     if (!modal && open && !root.contains(event.target as Node)) close();
   }
@@ -171,26 +178,43 @@
   }}
 />
 <div class="sound-controls" role="group" aria-label="Настройки звука" bind:this={root}>
-  {#each ['effects', 'music'] as kind (kind)}
-    {@const channel = kind as AudioKind}
+  {#if modal}
     <button
       type="button"
       class="btn sound-toggle"
-      class:muted={muted(channel)}
-      aria-label={channel === 'music' ? 'Фоновая музыка' : 'Звуковые эффекты'}
-      title={`Громкость ${channelName(channel)}`}
-      aria-expanded={open === channel}
-      aria-controls={open === channel ? `${uid}-volume` : undefined}
+      class:muted={muted('effects') && muted('music')}
+      aria-label="Настройки звука"
+      title="Настройки звука"
+      aria-expanded={!!open}
+      aria-haspopup="dialog"
       onclick={(event) => {
-        togglePanel(channel, event);
+        togglePanel('effects', event);
       }}
     >
-      {#if channel === 'music'}
-        <Music2 size={18} />
-        {#if muted(channel)}<span class="muted-mark"><Slash size={22} /></span>{/if}
-      {:else if muted(channel)}<VolumeX size={18} />{:else}<Volume2 size={18} />{/if}
+      {#if muted('effects') && muted('music')}<VolumeX size={18} />{:else}<Volume2 size={18} />{/if}
     </button>
-  {/each}
+  {:else}
+    {#each ['effects', 'music'] as kind (kind)}
+      {@const channel = kind as AudioKind}
+      <button
+        type="button"
+        class="btn sound-toggle"
+        class:muted={muted(channel)}
+        aria-label={channel === 'music' ? 'Фоновая музыка' : 'Звуковые эффекты'}
+        title={`Громкость ${channelName(channel)}`}
+        aria-expanded={open === channel}
+        aria-controls={open === channel ? `${uid}-volume` : undefined}
+        onclick={(event) => {
+          togglePanel(channel, event);
+        }}
+      >
+        {#if channel === 'music'}
+          <Music2 size={18} />
+          {#if muted(channel)}<span class="muted-mark"><Slash size={22} /></span>{/if}
+        {:else if muted(channel)}<VolumeX size={18} />{:else}<Volume2 size={18} />{/if}
+      </button>
+    {/each}
+  {/if}
   {#if open && modal}
     <LobbyDialog
       title="Настройки звука"
@@ -203,14 +227,9 @@
           <button
             class="btn"
             type="button"
-            aria-expanded={open === kind}
-            onclick={() => {
-              if (open === kind) close(true);
-              else {
-                flushAudioPreferences();
-                open = kind as AudioKind;
-              }
-            }}>{kind === 'music' ? 'Фоновая музыка' : 'Звуковые эффекты'}</button
+            aria-pressed={open === kind}
+            onclick={() => void switchChannel(kind as AudioKind)}
+            >{kind === 'music' ? 'Фоновая музыка' : 'Звуковые эффекты'}</button
           >
         {/each}
       </div>
@@ -243,7 +262,7 @@
     gap: var(--sp-2);
     margin-bottom: var(--sp-2);
   }
-  .channel-switch [aria-expanded='true'] {
+  .channel-switch [aria-pressed='true'] {
     border-color: var(--orbit-aqua);
   }
   @media (orientation: landscape) and (max-height: 430px) {

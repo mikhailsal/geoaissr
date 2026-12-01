@@ -1,3 +1,4 @@
+import { openOwnProfile } from './lobby-navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
@@ -51,19 +52,19 @@ test('the stage reveals its lineup only after all visible characters have a pain
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    const coveredRoster = stage.locator('button[aria-label="Участники"]');
-    await coveredRoster.focus();
-    await expect(coveredRoster).not.toBeFocused();
+    const coveredSound = stage.locator('button[aria-label="Настройки звука"]');
+    await coveredSound.focus();
+    await expect(coveredSound).not.toBeFocused();
     await page.evaluate(() => window.dispatchEvent(new Event('resume-avatar-workers')));
     await expect(loading).toHaveCount(0);
     await expect(stage.locator('article canvas[data-avatar-renderer]')).toHaveCount(2);
-    await expect(stage.getByRole('button', { name: 'Участники' })).toBeFocused();
+    await expect(stage.getByRole('button', { name: 'Настройки звука' })).toBeFocused();
   } finally {
     await server.stop();
   }
 });
 
-test('keyboard users can dismiss a stalled first frame and open the lobby roster', async ({
+test('keyboard users can dismiss a stalled first frame and open the sound settings', async ({
   page,
 }) => {
   const server = await startIsolatedFakeServer();
@@ -78,10 +79,10 @@ test('keyboard users can dismiss a stalled first frame and open the lobby roster
     await expect(bypass).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByText('Загружаем персонажей')).toHaveCount(0);
-    const roster = page.getByRole('button', { name: 'Участники', exact: true });
-    await expect(roster).toBeFocused();
+    const sound = page.getByRole('button', { name: 'Настройки звука', exact: true });
+    await expect(sound).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog', { name: 'Участники' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Настройки звука' })).toBeVisible();
   } finally {
     await server.stop();
   }
@@ -96,7 +97,7 @@ test('character windows share appearance with settings, preserve privacy and dis
   try {
     await join(host, server.hostUrl, 'Луна');
     await join(guest, server.guestUrl, 'Гость');
-    await host.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(host);
     const modal = host.getByRole('dialog');
     await expect(modal.getByLabel('Имя', { exact: true })).toHaveValue('Луна');
     await expect(modal.getByLabel('Код профиля')).toBeVisible();
@@ -104,8 +105,7 @@ test('character windows share appearance with settings, preserve privacy and dis
     await expect(modal.getByRole('button', { name: 'Сохранить образ' })).toBeVisible();
     await host.mouse.click(2, 2);
     await expect(modal).toHaveCount(0);
-    await host.getByRole('button', { name: 'Открыть гардероб: Клод', exact: true }).click();
-    await modal.getByRole('button', { name: 'Настройки ИИ', exact: true }).click();
+    await host.getByRole('button', { name: 'Настройки ИИ: Клод', exact: true }).click();
     await expect(modal.getByLabel('Имя бота')).toBeEditable();
     await host.mouse.click(2, 2);
     await expect(modal).toHaveCount(0);

@@ -1,3 +1,4 @@
+import { openOwnProfile } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
@@ -18,14 +19,28 @@ function audioControls(page: Page, kind: AudioKind) {
   const channel = kind === 'music' ? 'музыки' : 'звуковых эффектов';
   const action = kind === 'music' ? 'музыку' : 'звуковые эффекты';
   const panel = page.getByRole('region', { name: `Громкость ${channel}` });
-  const trigger = page.getByTitle(`Громкость ${channel}`, { exact: true });
+  const lobbyTrigger = page.getByRole('button', {
+    name: 'Настройки звука',
+    exact: true,
+    includeHidden: true,
+  });
+  const trigger = lobbyTrigger.or(page.getByTitle(`Громкость ${channel}`, { exact: true }));
   const modalChannel = page
     .getByRole('group', { name: 'Каналы звука', exact: true })
     .getByRole('button', { name: title, exact: true });
   return {
     trigger,
     async toggle() {
-      await ((await modalChannel.isVisible()) ? modalChannel : trigger).click();
+      if (!(await lobbyTrigger.count())) {
+        await trigger.click();
+        return;
+      }
+      if (!(await modalChannel.isVisible())) {
+        await lobbyTrigger.click();
+        if (kind === 'music') await modalChannel.click();
+      } else if (await panel.isVisible()) {
+        await page.keyboard.press('Escape');
+      } else await modalChannel.click();
     },
     panel,
     slider: panel.getByRole('slider', { name: `Громкость ${channel}` }),
@@ -554,7 +569,7 @@ test('mute and volume preferences persist and popovers fit the header', async ({
 });
 
 async function profileCode(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+  await openOwnProfile(page);
   const dialog = page.getByRole('dialog');
   const input = dialog.getByLabel('Код профиля');
   await expect(input).toHaveValue(/^[0-9a-f-]+$/);
@@ -569,7 +584,7 @@ async function loginByCode(page: Page, url: string, code: string): Promise<void>
   await page.goto(url);
   await page.getByLabel('Код профиля').fill(code);
   await page.getByRole('button', { name: 'Войти по коду', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
 }
 
 function persistedAudio(dataDir: string, code: string): AudioPreferences | undefined {

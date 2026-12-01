@@ -30,8 +30,7 @@ async function enterLobby(page: Page, hostUrl: string): Promise<void> {
 }
 
 async function openBotSettings(page: Page, botName: string): Promise<void> {
-  const roster = await openLobbyDialog(page, 'Участники');
-  await roster.getByRole('button', { name: `Настройки ${botName}`, exact: true }).click();
+  await page.getByRole('button', { name: `Настройки ИИ: ${botName}`, exact: true }).click();
   await expect(page.getByLabel('Имя бота')).toBeVisible();
 }
 
@@ -64,10 +63,8 @@ test('the host sets a bot to Detective and the lobby says when it will play Intu
     await assertAxeClean(page, 'BotPlayStyle');
     await page.keyboard.press('Escape');
 
-    const roster = page.getByRole('dialog', { name: 'Участники', exact: true });
-    await expect(roster.getByText(SHORT_ROUND_NOTE)).toBeVisible();
-    await expect(roster.getByText(/· Детектив/)).toHaveCount(0);
-    await closeLobbyDialog(roster);
+    const performer = page.getByRole('button', { name: 'Настройки ИИ: Клод', exact: true });
+    await expect(performer).toHaveAccessibleDescription(SHORT_ROUND_NOTE);
 
     const settings = await openLobbyDialog(page, 'Настройки партии');
     const duration = settings.getByLabel('Время раунда (с)');
@@ -75,15 +72,15 @@ test('the host sets a bot to Detective and the lobby says when it will play Intu
     await duration.press('Tab');
     await closeLobbyDialog(settings);
 
-    const updated = await openLobbyDialog(page, 'Участники');
-    await expect(updated.getByText(/· Детектив/)).toBeVisible();
-    await expect(updated.getByText(SHORT_ROUND_NOTE)).toHaveCount(0);
+    await expect(performer).toHaveAccessibleDescription('Детектив');
+    await openBotSettings(page, 'Клод');
+    await expect(style.getByRole('note')).toHaveCount(0);
   } finally {
     await server.stop();
   }
 });
 
-// protects=the host's choice of where a Detective's eyes run: «как у мозга» or a harness and model of their own, shown in the participants list and on the token line of the result card; fails_when=the picker is missing for a Detective, the model select does not follow the harness, the agy warning is not shown for agy eyes, or the card hides which model spent which tokens; no_claim=what the real CLIs do.
+// protects=the host's choice of where a Detective's eyes run: «как у мозга» or a harness and model of their own, shown on the bot nameplate and on the token line of the result card; fails_when=the picker is missing for a Detective, the model select does not follow the harness, the agy warning is not shown for agy eyes, or the card hides which model spent which tokens; no_claim=what the real CLIs do.
 test('the host runs the eyes of a Detective on another harness and model', async ({ page }) => {
   const server = await startIsolatedFakeServer({
     rounds: 1,
@@ -120,9 +117,9 @@ test('the host runs the eyes of a Detective on another harness and model', async
     await assertAxeClean(page, 'BotEyesPicker');
     await page.keyboard.press('Escape');
 
-    const roster = page.getByRole('dialog', { name: 'Участники', exact: true });
-    await expect(roster.getByText(/· Детектив, глаза: codex · gpt-5\.4/)).toBeVisible();
-    await closeLobbyDialog(roster);
+    await expect(
+      page.getByRole('button', { name: 'Настройки ИИ: Шерлок' }),
+    ).toHaveAccessibleDescription('Детектив, глаза: codex · gpt-5.4');
 
     await playRoundToResults(page, server.hostUrl, { entered: true });
     await page.getByRole('button', { name: 'почему?' }).first().click();

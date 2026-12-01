@@ -21,6 +21,8 @@ test('a confirmed human push uses the configured cap on both clocks, cues the ot
     await Promise.all([join(host, server.hostUrl, 'Оля'), join(guest, server.guestUrl, 'Дима')]);
     const hostSettings = await openLobbyDialog(host, 'Настройки партии');
     const guestSettings = await openLobbyDialog(guest, 'Настройки партии');
+    await hostSettings.getByText('Дополнительные правила', { exact: true }).click();
+    await guestSettings.getByText('Дополнительные правила', { exact: true }).click();
     const push = { name: 'Пуш: сократить время после ответа' };
     const bots = { name: 'Разрешить ИИ пушить' };
     await expect(hostSettings.getByRole('checkbox', push)).not.toBeChecked();

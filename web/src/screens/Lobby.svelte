@@ -5,7 +5,6 @@
   import ProfileEditor from '../components/ProfileEditor.svelte';
   import AvatarWardrobe from '../components/AvatarWardrobe.svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
-  import LobbyParticipants from '../components/LobbyParticipants.svelte';
   import LobbyStage from '../components/LobbyStage.svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
@@ -63,7 +62,7 @@
   }: Props = $props();
 
   type CharacterTab = 'appearance' | 'profile' | 'bot';
-  let roomDialog = $state<'participants' | 'settings' | 'statistics' | null>(null);
+  let roomDialog = $state<'settings' | 'statistics' | null>(null);
   interface OpenCharacter {
     id: string;
     bot: boolean;
@@ -85,19 +84,24 @@
   const canEdit = $derived(ownProfile || Boolean(activeBot && view.viewerIsHost));
   let savePending = $state(false);
   let saveError = $state<string | null>(null);
+  let stageRoot: HTMLElement;
   let wardrobeTrigger: HTMLElement | null = null;
 
   function closeWardrobe(): void {
     editing = null;
     void tick().then(() => {
-      if (!editing && wardrobeTrigger?.isConnected) wardrobeTrigger.focus();
+      if (editing) return;
+      const target = wardrobeTrigger?.isConnected
+        ? wardrobeTrigger
+        : stageRoot.querySelector<HTMLElement>('.nameplate');
+      target?.focus({ preventScroll: true });
     });
   }
   function openWardrobe(
     event: MouseEvent,
     id = view.viewerId,
     bot = false,
-    tab: CharacterTab = 'appearance',
+    tab?: CharacterTab,
   ): void {
     const member = bot ? view.bots.find((b) => b.id === id) : view.players.find((p) => p.id === id);
     if (!member) return;
@@ -107,7 +111,13 @@
       id,
       bot,
       self: !bot && id === view.viewerId,
-      tab,
+      tab:
+        tab ??
+        (bot
+          ? 'bot'
+          : 'connected' in member && id !== view.viewerId && !member.connected
+            ? 'profile'
+            : 'appearance'),
       name: member.name,
       appearance: member.avatar ?? defaultAvatar(bot),
     };
@@ -138,11 +148,10 @@
     ...view.bots.map((b) => b.color),
   ]);
   const enabledBotsCount = $derived(view.bots.filter((b) => b.enabled).length);
-  const hostName = $derived(view.players.find((p) => p.isHost)?.name ?? 'хоста');
   const minDurationSec = $derived(enabledBotsCount > 0 ? 60 : 30);
 </script>
 
-<main>
+<main bind:this={stageRoot}>
   <LobbyStage
     {view}
     {avatars}
@@ -150,9 +159,7 @@
     {starting}
     onEdit={openWardrobe}
     onStart={onStartMatch}
-    onOpenParticipants={() => {
-      roomDialog = 'participants';
-    }}
+    {onAddBot}
     onOpenSettings={() => {
       roomDialog = 'settings';
     }}
@@ -165,7 +172,6 @@
   >
     {#snippet menu()}
       <HostMenu
-        onOpenProfile={openProfile}
         fakeMode={view.fakeMode}
         viewerIsHost={view.viewerIsHost}
         phase={view.phase}
@@ -178,30 +184,14 @@
   </LobbyStage>
 </main>
 
-{#if roomDialog === 'participants'}
-  <LobbyDialog
-    title="Участники"
-    onClose={() => {
-      roomDialog = null;
-    }}
-  >
-    <LobbyParticipants
-      {view}
-      {onAddBot}
-      {onReleaseGuestSeat}
-      onCharacter={(event: MouseEvent, id: string, bot: boolean) => {
-        openWardrobe(event, id, bot, bot ? 'bot' : 'appearance');
-      }}
-    />
-  </LobbyDialog>
-{:else if roomDialog === 'settings'}
+{#if roomDialog === 'settings'}
   <LobbyDialog
     title="Настройки партии"
     onClose={() => {
       roomDialog = null;
     }}
   >
-    <LobbySettingsPanel {view} {minDurationSec} {hostName} {onUpdateLobby} {onConfirmQuotaReset} />
+    <LobbySettingsPanel {view} {minDurationSec} {connected} {onUpdateLobby} {onConfirmQuotaReset} />
   </LobbyDialog>
 {:else if roomDialog === 'statistics' && profileToken}
   <Statistics
@@ -215,8 +205,27 @@
 {#snippet participantProfile()}
   {#if ownProfile}
     {@render profile(closeWardrobe)}
-  {:else if person}
+    {#if person && 'mapsError' in person && person.mapsError}
+      <p class="seat-note" role="status">{person.mapsError}</p>
+    {/if}
+  {:else if person && 'connected' in person}
     <ProfileEditor publicOnly name={person.name} color={person.color} />
+    {#if !person.connected}
+      <p class="seat-note" role="status">Игрок не в сети</p>
+      {#if view.viewerIsHost && !person.isHost}
+        {@const id = person.id}
+        <button
+          type="button"
+          class="btn"
+          aria-label={'Освободить место: ' + person.name}
+          disabled={!connected}
+          onclick={() => {
+            onReleaseGuestSeat(id);
+          }}>Освободить место</button
+        >
+      {/if}
+    {/if}
+    {#if person.mapsError}<p class="seat-note" role="status">{person.mapsError}</p>{/if}
   {/if}
 {/snippet}
 {#snippet botSettings()}
@@ -228,7 +237,7 @@
       {usedColors}
       isCheckingVision={checkingVisionBotId === bot.id}
       visionToast={visionToastByBot[bot.id]}
-      isHost={view.viewerIsHost}
+      isHost={view.viewerIsHost && connected}
       roundDurationSec={view.roundDurationSec}
       onResetWins={() => {
         onResetBotWins(bot.id);
@@ -265,3 +274,10 @@
     onClose={closeWardrobe}
   />
 {/if}
+
+<style>
+  .seat-note {
+    margin-block: var(--sp-2);
+    color: var(--paper-dim);
+  }
+</style>

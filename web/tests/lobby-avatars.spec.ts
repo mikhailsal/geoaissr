@@ -1,3 +1,4 @@
+import { openBotWardrobe, openGestures, openOwnProfile } from './lobby-navigation';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
@@ -39,7 +40,7 @@ async function chooseLook(page: Page, name: string, preset: string): Promise<voi
 }
 
 async function profileCode(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+  await openOwnProfile(page);
   const code = await page.getByLabel('Код профиля').inputValue();
   await page.keyboard.press('Escape');
   return code;
@@ -73,11 +74,11 @@ test('a guest can select an avatar, share it with the room and restore it by pro
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
     const edit = guest.getByRole('button', {
-      name: 'Изменить аватар',
+      name: /^Мой персонаж: /u,
       exact: true,
     });
     await expect(
-      card(guest, hostName).getByRole('button', { name: 'Изменить аватар' }),
+      card(guest, hostName).getByRole('button', { name: /^Мой персонаж: /u }),
     ).toHaveCount(0);
     const original = await paintedAvatar(host, guestName);
     const current = await avatar(host, guestName).getAttribute('data-avatar-outfit');
@@ -109,30 +110,24 @@ test('a host outfits the robot and guests see it, including after restart', asyn
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
-    const editName = `Изменить аватар ${botName}`;
-    await expect(guest.getByRole('button', { name: editName, exact: true })).toHaveCount(0);
     await expect(avatar(guest, botName)).toHaveAttribute('data-avatar-base', 'robot');
-    await card(host, botName)
-      .getByRole('button', { name: 'Открыть гардероб: ' + botName })
-      .click();
+    await openBotWardrobe(host, botName);
     await chooseLook(host, botName, 'Неоновый гонщик');
     for (const page of [guest, host]) {
       await expect(avatar(page, botName)).toHaveAttribute('data-avatar-outfit', 'moto');
       await expect(avatar(page, botName)).toHaveAttribute('data-avatar-base', 'robot');
     }
+    await openGestures(host);
     await host.getByLabel('Жесты персонажа').selectOption({ label: `ИИ · ${botName}` });
     await host.getByRole('button', { name: 'Помахать', exact: true }).click();
     await expect(avatar(guest, botName)).toHaveAttribute('data-avatar-gesture', 'wave');
-    await guest.getByRole('button', { name: 'Участники', exact: true }).click();
-    await guest.getByRole('button', { name: `Настройки ${botName}`, exact: true }).click();
+    await guest.getByRole('button', { name: `Настройки ИИ: ${botName}`, exact: true }).click();
     await expect(guest.getByLabel('Имя бота')).toBeDisabled();
     await guest.keyboard.press('Escape');
-    await host.getByRole('button', { name: 'Участники', exact: true }).click();
-    await host.getByRole('button', { name: `Настройки ${botName}`, exact: true }).click();
+    await host.getByRole('button', { name: `Настройки ИИ: ${botName}`, exact: true }).click();
     await host.getByLabel('Имя бота').fill('Пилот');
     await host.getByLabel('Имя бота').press('Enter');
     await host.keyboard.press('Escape');
-    await guest.keyboard.press('Escape');
     await expect(avatar(guest, 'Пилот')).toHaveAttribute('data-avatar-outfit', 'moto');
     await server.restart();
     await host.goto(server.hostUrl);
@@ -158,7 +153,7 @@ test('host and guest can retry their open personal wardrobe after the server res
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
     for (const { page, preset } of players) {
-      await page.getByRole('button', { name: 'Изменить аватар', exact: true }).click();
+      await page.getByRole('button', { name: /^Мой персонаж: /u }).click();
       await page.getByRole('dialog').getByRole('button', { name: preset, exact: true }).click();
       await page.context().setOffline(true);
     }
@@ -224,12 +219,14 @@ test('a full turn reaches the other participant and clears after playback', asyn
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
     await expect(avatar(host, guestName).locator('canvas[data-avatar-renderer]')).toBeVisible();
+    await openGestures(guest);
     await guest.getByRole('button', { name: 'Помахать', exact: true }).click();
     await expect(avatar(host, guestName)).toHaveAttribute('data-avatar-gesture', 'wave');
     const [normal, reduced] = await Promise.all([
       observeGestureFrames(host, hostName, 'spin'),
       observeGestureFrames(guest, hostName, 'spin'),
     ]);
+    await openGestures(host);
     await host.getByRole('button', { name: 'Поворот на 360°', exact: true }).click();
     await expect(card(guest, hostName)).toHaveAttribute('data-gesture', 'spin');
     await expect(card(guest, hostName).getByRole('status')).toContainText('Поворот на 360°');
@@ -247,6 +244,7 @@ test('a full turn reaches the other participant and clears after playback', asyn
       if (moving) expect(differentFrames).toBeGreaterThan(2);
       else expect(differentFrames).toBe(2); // Idle plus the single held spin pose.
     }
+    await openGestures(guest);
     await guest.getByRole('button', { name: 'Поворот на 360°', exact: true }).click();
     await expect(avatar(host, guestName)).toHaveAttribute('data-avatar-gesture', 'spin');
   } finally {
@@ -272,15 +270,15 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
     await Promise.all(extras.map(({ page, name }) => join(page, server.guestUrl, name)));
-    await host.getByRole('button', { name: 'Участники', exact: true }).click();
-    const roster = host.getByRole('dialog', { name: 'Участники', exact: true });
-    const add = roster.getByRole('button', { name: '+ Добавить ИИ', exact: true });
+    const add = host.getByRole('button', { name: 'Добавить ИИ', exact: true });
     await add.click();
-    await expect(roster.getByRole('button', { name: /^Настройки /u })).toHaveCount(2);
+    await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
     await add.click();
-    await host.keyboard.press('Escape');
     const pager = guest.getByRole('navigation', { name: 'Страницы сцены' });
     await expect(pager).toBeVisible();
+    const hostPager = host.getByRole('navigation', { name: 'Страницы сцены' });
+    await expect(hostPager).toContainText('2 / 2');
+    await hostPager.getByRole('button', { name: 'Предыдущие участники' }).click();
     await expect(guest.getByRole('article')).toHaveCount(6);
     await host.setViewportSize({ width: 320, height: 568 });
     const spinTargets = host.getByRole('button', { name: /^Повернуть на 360°:/u });
@@ -289,6 +287,7 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
       buttons.map((button) => button.getBoundingClientRect().height),
     );
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await openGestures(host);
     await host.getByLabel('Жесты персонажа').selectOption({ label: `ИИ · ${botName}` });
     await host.getByRole('button', { name: 'Помахать', exact: true }).click();
     const cue = card(guest, botName).getByRole('status');
@@ -308,6 +307,7 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
     await expect(guest.getByRole('article')).toHaveCount(2);
     const lastBot = await guest.getByRole('article').last().getAttribute('aria-label');
     if (!lastBot) throw new Error('Missing the last bot on the second page');
+    await openGestures(host);
     await host.getByLabel('Жесты персонажа').selectOption({ label: lastBot });
     await expect(card(host, lastBot)).toBeVisible();
     await host.getByRole('button', { name: 'Помахать', exact: true }).click();
@@ -331,21 +331,20 @@ test('bots with the same name have matching slot labels in the gesture picker an
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
-    const addBot = host.getByRole('button', { name: '+ Добавить ИИ', exact: true });
-    await host.getByRole('button', { name: 'Участники', exact: true }).click();
+    const addBot = host.getByRole('button', { name: 'Добавить ИИ', exact: true });
     await addBot.click();
-    await host.keyboard.press('Escape');
+    await openGestures(host);
     const picker = host.getByLabel('Жесты персонажа');
     const firstBot = picker.getByRole('option').nth(1);
     await expect(firstBot).toHaveText(/^ИИ · .+/);
     const name = (await firstBot.innerText()).replace('ИИ · ', '');
-    await host.getByRole('button', { name: 'Участники', exact: true }).click();
-    await addBot.click();
-    await addBot.click();
     await host.keyboard.press('Escape');
+    await addBot.click();
+    await addBot.click();
+    await openGestures(host);
     const slotLabel = (slot: number) => `ИИ №${slot} · ${name}`;
     const labels = [1, 2, 3].map(slotLabel);
-    await expect(picker.getByRole('option')).toHaveText(['Мои жесты', ...labels]);
+    await expect(picker.getByRole('option')).toHaveText(['Мой персонаж', ...labels]);
     for (const label of labels) {
       await expect(card(guest, label)).toContainText(label);
     }
@@ -385,22 +384,19 @@ test('clicking a stage avatar turns the same person or bot for both players', as
   }
 });
 
-test('a host opens the robot wardrobe from its stage button and the selected actor', async ({
-  browser,
-}) => {
+test('a host can change the robot and return to the same stage button', async ({ browser }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
   const host = await browser.newPage();
   const guest = await browser.newPage();
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
-    const wardrobe = `Открыть гардероб: ${botName}`;
-    const edit = card(host, botName).getByRole('button', { name: wardrobe });
-    await card(guest, botName).getByRole('button', { name: wardrobe }).click();
+    const edit = card(host, botName).getByRole('button', { name: `Настройки ИИ: ${botName}` });
+    await openBotWardrobe(guest, botName);
     await expect(guest.getByRole('group', { name: 'Разделы гардероба' })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Сохранить образ' })).toBeDisabled();
     await guest.keyboard.press('Escape');
-    await edit.click();
+    await openBotWardrobe(host, botName);
     const dialog = host.getByRole('dialog', { name: `Гардероб: ${botName}` });
     await dialog.getByRole('button', { name: `Повернуть на 360°: ${botName}` }).click();
     await expect(dialog.getByRole('img', { name: `Предпросмотр: ${botName}` })).toHaveAttribute(
@@ -412,8 +408,7 @@ test('a host opens the robot wardrobe from its stage button and the selected act
     await expect(avatar(guest, botName)).toHaveAttribute('data-avatar-base', 'human');
     await expect(avatar(guest, botName)).toHaveAttribute('data-avatar-outfit', 'spacesuit');
     await expect(edit).toBeFocused();
-    await host.getByLabel('Жесты персонажа').selectOption({ label: `ИИ · ${botName}` });
-    await host.getByRole('button', { name: 'Гардероб ИИ', exact: true }).click();
+    await openBotWardrobe(host, botName);
     await dialog.getByRole('button', { name: 'Робот', exact: true }).click();
     await chooseLook(host, botName, 'Неоновый гонщик');
     await expect(avatar(guest, botName)).toHaveAttribute('data-avatar-base', 'robot');
@@ -426,6 +421,7 @@ test('a host opens the robot wardrobe from its stage button and the selected act
 });
 
 async function checkGestureSequence(sender: Page, observer: Page, actor: string): Promise<void> {
+  await openGestures(sender);
   const emotes = [
     ['Отличная игра', 'gg'],
     ['Смеяться', 'laugh'],
@@ -472,6 +468,7 @@ test('quick successive clicks on all eight gestures reach the other player in or
     await join(guest, server.guestUrl, guestName);
     await checkGestureSequence(host, guest, hostName);
     await checkGestureSequence(guest, host, guestName);
+    await openGestures(host);
     await host.getByLabel('Жесты персонажа').selectOption({ label: `ИИ · ${botName}` });
     await checkGestureSequence(host, guest, botName);
   } finally {

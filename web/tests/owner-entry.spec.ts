@@ -1,4 +1,4 @@
-import { expectLobbyPlayers } from './lobby-navigation';
+import { expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
@@ -16,7 +16,7 @@ async function register(page: Page, name: string): Promise<void> {
 }
 
 async function profileCode(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+  await openOwnProfile(page);
   const code = await page.getByLabel('Код профиля').inputValue();
   await page.keyboard.press('Escape');
   return code;

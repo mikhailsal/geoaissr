@@ -28,8 +28,8 @@
 
 <style>
   .gestures {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(var(--control-h), 1fr));
     gap: var(--sp-1);
   }
   .gesture {
@@ -58,18 +58,5 @@
     width: 28px;
     height: 28px;
     object-fit: contain;
-  }
-  @media (max-width: 899px) {
-    .gestures {
-      grid-area: gestures;
-      display: grid;
-      grid-template-columns: repeat(8, minmax(44px, 1fr));
-    }
-  }
-  @media (max-width: 445px),
-    (orientation: landscape) and (max-height: 480px) and (max-width: 899px) {
-    .gestures {
-      grid-template-columns: repeat(4, 1fr);
-    }
   }
 </style>

@@ -42,7 +42,7 @@ test('idle rigs move on stage and in the wardrobe, pause offscreen and respect r
       .locator('canvas[data-avatar-renderer]');
     await Promise.all([expectMoving(human), expectMoving(robot)]);
 
-    await page.getByRole('button', { name: 'Изменить аватар', exact: true }).click();
+    await page.getByRole('button', { name: /^Мой персонаж: /u }).click();
     const preview = page.getByRole('dialog').locator('canvas[data-avatar-renderer]');
     await expectMoving(preview);
     await page.getByRole('button', { name: 'Робот', exact: true }).click();

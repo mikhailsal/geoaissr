@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import { Eye, Rotate3d, Shirt, Trophy } from '@lucide/svelte';
+  import { Eye, Rotate3d, Settings2, Shirt, Trophy, WifiOff } from '@lucide/svelte';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { ParticipantColorId } from '$shared/colors';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
@@ -12,8 +12,10 @@
     wins6h: number;
     color: ParticipantColorId;
     slotLabel: string | null;
+    note?: string;
     appearance: AvatarAppearance;
     ai: boolean;
+    isHost: boolean;
     available: boolean;
   }
   let {
@@ -42,6 +44,15 @@
     editable: boolean;
   } = $props();
   const name = $derived(member.slotLabel ?? member.name);
+  const action = $derived(
+    self
+      ? `Мой персонаж: ${name}`
+      : member.ai
+        ? `Настройки ИИ: ${name}`
+        : `Открыть гардероб: ${name}`,
+  );
+  const noteId = $props.id();
+  const status = $derived(member.available ? undefined : member.ai ? 'Выключен' : 'Не в сети');
   // Percent from the lineup's left edge. Each row gets its own horizontal spacing.
   const compactColumns = [
     [],
@@ -65,7 +76,8 @@
   const column = $derived((ensemble ? wideColumns : compactColumns)[count]?.[position] ?? 50);
   const facingYaw = $derived((50 - column) * 0.012);
   const caption = $derived(
-    member.slotLabel ?? `${member.name} · ${self ? 'Вы' : member.ai ? 'ИИ' : 'Игрок'}`,
+    member.slotLabel ??
+      `${member.name} · ${self ? 'Вы' : member.ai ? 'ИИ' : member.isHost ? 'Хост' : 'Игрок'}`,
   );
 </script>
 
@@ -96,16 +108,21 @@
   <button
     type="button"
     class="nameplate edit"
-    aria-label={'Открыть гардероб: ' + name}
-    title={'Открыть гардероб: ' + name}
+    aria-label={action}
+    aria-describedby={status || member.note ? noteId : undefined}
+    title={[action, status, member.note].filter(Boolean).join(' · ')}
     aria-haspopup="dialog"
     onclick={onEdit}
   >
-    {#if editable}<Shirt size={16} aria-hidden="true" />{:else}<Eye
-        size={16}
-        aria-hidden="true"
-      />{/if}<span>{caption}</span>
+    {#if status}<WifiOff size={16} aria-hidden="true" />
+    {:else if member.ai}<Settings2 size={16} aria-hidden="true" />
+    {:else if editable}<Shirt size={16} aria-hidden="true" />
+    {:else}<Eye size={16} aria-hidden="true" />{/if}
+    <span>{caption}</span>
   </button>
+  {#if status || member.note}
+    <span id={noteId} class="sr-only">{[status, member.note].filter(Boolean).join('. ')}</span>
+  {/if}
   <div class="wins-plate" role="img" aria-label={`Побед за 6 часов: ${member.wins6h} — ${name}`}>
     <Trophy size={14} aria-hidden="true" /><span aria-hidden="true">{member.wins6h}</span>
   </div>

@@ -1,3 +1,4 @@
+import { openOwnProfile } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
@@ -43,7 +44,7 @@ test('foreign wardrobe, profile and AI settings show the owner’s controls and 
     await expect(tops.locator('button:enabled')).toHaveCount(0);
     await expect(foreign.getByLabel('Свой цвет')).toBeDisabled();
     await foreign.getByRole('button', { name: 'Профиль', exact: true }).click();
-    await host.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(host);
     const ownProfile = host.getByRole('dialog');
     await expect(ownProfile.getByLabel('Код профиля')).toBeVisible();
     await ownProfile.getByRole('radio', { name: 'сиреневый', exact: true }).click();
