@@ -1,8 +1,12 @@
 <script lang="ts">
-  import { ChartNoAxesCombined, Settings2, Play, Shirt, UsersRound } from '@lucide/svelte';
-  import type { Snippet } from 'svelte';
+  import { ChartNoAxesCombined, Play, Plus, Settings2 } from '@lucide/svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
-  import type { ClientViewState } from '$shared/protocol';
+  import { MAX_BOTS, MAX_HUMANS, type ClientViewState } from '$shared/protocol';
+  import { MAP_LABELS_RU } from '$shared/maps';
+  import { getRegionLabelRu } from '$shared/regions';
+  import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
+  import { fallbackNote, styleSuffix } from '../lib/play-style';
   import { RU } from '../i18n/ru';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
   import OffstageGestures from './OffstageGestures.svelte';
@@ -17,7 +21,7 @@
     connected,
     onEdit,
     onOpenSettings,
-    onOpenParticipants,
+    onAddBot,
     onOpenStatistics,
     starting,
     onStart,
@@ -29,7 +33,7 @@
     connected: boolean;
     onEdit: (event: MouseEvent, id: string, bot: boolean) => void;
     onOpenSettings: () => void;
-    onOpenParticipants: () => void;
+    onAddBot: () => void;
     onOpenStatistics: (() => void) | undefined;
     starting: boolean;
     onStart: () => void;
@@ -39,8 +43,20 @@
 
   let page = $state(0);
   let covered = $state(false);
+  let paused = $state(false);
+  onMount(() => {
+    const sync = () => {
+      paused = document.querySelector('dialog:modal') !== null;
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
+    sync();
+    return () => {
+      observer.disconnect();
+    };
+  });
   let scene: HTMLElement;
-  let revealId = $state<string | null>(null);
+  let revealFocus = $state<{ id: string; nameplate: boolean } | null>(null);
   let actingBot = $state('');
   const human = defaultAvatar(false);
   const robot = defaultAvatar(true);
@@ -51,8 +67,12 @@
       slotLabel: bots.some((other) => other.id !== bot.id && other.name === bot.name)
         ? `ИИ №${index + 1} · ${bot.name}`
         : null,
+      note:
+        fallbackNote(bot, view.roundDurationSec) ??
+        styleSuffix(bot, view.roundDurationSec).replace(/^ · /, ''),
       appearance: bot.avatar ?? robot,
       ai: true,
+      isHost: false,
       available: bot.enabled,
     })),
   );
@@ -60,6 +80,7 @@
     ...view.players.map((p) => ({
       ...p,
       slotLabel: null,
+      note: p.mapsError,
       appearance: p.avatar ?? human,
       ai: false,
       available: p.connected,
@@ -74,19 +95,52 @@
     ...(me ? [me] : []),
     ...others.slice(current * othersPerPage, (current + 1) * othersPerPage),
   ]);
-  const partySize = $derived(view.players.length + view.bots.filter((b) => b.enabled).length);
+  const botCount = $derived(view.bots.filter((b) => b.enabled).length);
+  const hostName = $derived(view.players.find((player) => player.isHost)?.name ?? 'хоста');
+  const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
+  const gameFormat = $derived(
+    `${formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
+  );
+  const blocked = $derived(view.startBlockedReasons[0]);
+  const uid = $props.id();
+  const formatId = `${uid}-format`;
+  const canChooseActor = $derived(view.viewerIsHost && view.bots.length > 0);
+  const canAddBot = $derived(view.viewerIsHost && view.bots.length < MAX_BOTS);
+  let addingAfter = $state<string[] | null>(null);
+
+  function addBot(): void {
+    addingAfter = view.bots.map((bot) => bot.id);
+    onAddBot();
+  }
+
+  $effect(() => {
+    if (!connected || !view.viewerIsHost) {
+      addingAfter = null;
+      return;
+    }
+    if (!addingAfter) return;
+    const added = view.bots.find((bot) => !addingAfter?.includes(bot.id));
+    if (!added) return;
+    const index = others.findIndex((member) => member.id === added.id);
+    page = Math.floor(index / othersPerPage);
+    if (!canAddBot) reveal(index, true);
+    addingAfter = null;
+  });
   const actor = $derived(view.viewerIsHost ? view.bots.find((b) => b.id === actingBot) : undefined);
 
-  function reveal(index: number): void {
-    revealId = others[index]?.id ?? null;
+  function reveal(index: number, nameplate = false): void {
+    const member = others[index];
+    if (!member) return;
+    revealFocus = { id: member.id, nameplate };
     page = Math.floor(index / othersPerPage);
   }
   $effect(() => {
-    if (!revealId || covered) return;
-    const index = visible.findIndex((member) => member.id === revealId);
+    if (!revealFocus || covered) return;
+    const index = visible.findIndex((member) => member.id === revealFocus?.id);
     const performer = scene.querySelectorAll('article')[index];
-    performer?.querySelector('button')?.focus({ preventScroll: true });
-    revealId = null;
+    const selector = revealFocus.nameplate ? '.nameplate' : '.figure button';
+    performer?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    revealFocus = null;
   });
 
   function selectActor(id: string): void {
@@ -98,45 +152,35 @@
 
 <section bind:this={scene} class="scene" aria-label="Сцена лобби">
   <header inert={covered}>
-    <div class="room">
-      <span class="eyebrow">Лобби</span>
+    <div class="brand">
       <h1>{RU.appName}</h1>
-      <div class="room-actions">
-        <button
-          type="button"
-          class="btn"
-          aria-haspopup="dialog"
-          aria-label="Участники"
-          title="Участники"
-          onclick={onOpenParticipants}
-        >
-          <UsersRound size={17} aria-hidden="true" /><span>Участники</span><b>{partySize}</b>
-        </button>
-        <button
-          type="button"
-          class="btn"
-          aria-haspopup="dialog"
-          aria-label="Настройки партии"
-          title="Настройки партии"
-          onclick={onOpenSettings}
-        >
-          <Settings2 size={17} aria-hidden="true" /><span>Настройки</span>
-        </button>
-        {#if onOpenStatistics}
-          <button
-            type="button"
-            class="btn"
-            aria-haspopup="dialog"
-            aria-label="Статистика"
-            title="Статистика"
-            onclick={onOpenStatistics}
-          >
-            <ChartNoAxesCombined size={17} aria-hidden="true" /><span>Статистика</span>
-          </button>
-        {/if}
-      </div>
+      <small class="room-meta" title="Версия игры">v{import.meta.env.APP_VERSION}</small>
     </div>
-    <div class="menu">{@render menu()}</div>
+    {#if pages > 1}
+      <div class="stage-pages">
+        <StagePager {current} {pages} onChange={(next: number) => (page = next)} />
+        <OffstageGestures
+          members={others}
+          playing={avatars.playing}
+          page={current}
+          size={othersPerPage}
+          onShow={reveal}
+        />
+      </div>
+    {/if}
+    <div class="utilities">
+      {@render menu()}
+      {#if onOpenStatistics}
+        <button
+          type="button"
+          class="btn icon"
+          aria-haspopup="dialog"
+          aria-label="Статистика"
+          title="Статистика"
+          onclick={onOpenStatistics}><ChartNoAxesCombined size={18} aria-hidden="true" /></button
+        >
+      {/if}
+    </div>
   </header>
   <div class="lineup">
     <div inert={covered}>
@@ -155,6 +199,7 @@
             avatars.turn(p.id, yaw, final);
           }}
           canSpin={connected}
+          {paused}
           onEdit={(event: MouseEvent) => {
             onEdit(event, p.id, p.ai);
           }}
@@ -167,43 +212,35 @@
       {@render profileNotice()}
     </div>
   </div>
-  <div class="deck" class:paged={pages > 1} inert={covered}>
-    {#if pages > 1}
-      <StagePager {current} {pages} onChange={(next: number) => (page = next)} />
-      <OffstageGestures
-        members={others}
-        playing={avatars.playing}
-        page={current}
-        size={othersPerPage}
-        hasActorPicker={view.viewerIsHost && view.bots.length > 0}
-        onShow={reveal}
-      />
+  <footer class="deck" inert={covered}>
+    {#if view.viewerIsHost && blocked}
+      <p class="start-blocked" role="status">{blocked}</p>
     {/if}
-
-    <button
-      class="wardrobe btn"
-      onclick={(event) => {
-        onEdit(event, actor?.id ?? view.viewerId, Boolean(actor));
-      }}
-      disabled={!me || !connected}
-      ><Shirt size={19} aria-hidden="true" />{actor ? 'Гардероб ИИ' : 'Изменить аватар'}</button
-    >
-    <div class="performance">
-      {#if view.viewerIsHost && view.bots.length}
-        <select
-          class="actor"
-          aria-label="Жесты персонажа"
-          value={actor?.id ?? ''}
-          onchange={(e) => {
-            selectActor(e.currentTarget.value);
-          }}
-        >
-          <option value="">Мои жесты</option>
-          {#each stageBots as b (b.id)}
-            <option value={b.id}>{b.slotLabel ?? `ИИ · ${b.name}`}</option>
-          {/each}
-        </select>
-      {/if}
+    {#if canAddBot || canChooseActor}
+      <div class="stage-tools">
+        {#if canAddBot}
+          <button type="button" class="btn" disabled={!connected} onclick={addBot}
+            ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
+          >
+        {/if}
+        {#if canChooseActor}
+          <select
+            class="field-select actor"
+            aria-label="Жесты персонажа"
+            value={actor?.id ?? ''}
+            onchange={(e) => {
+              selectActor(e.currentTarget.value);
+            }}
+          >
+            <option value="">Мой персонаж</option>
+            {#each stageBots as b (b.id)}
+              <option value={b.id}>{b.slotLabel ?? `ИИ · ${b.name}`}</option>
+            {/each}
+          </select>
+        {/if}
+      </div>
+    {/if}
+    <div class="gesture-strip">
       <LobbyGestures
         disabled={!connected || !avatars.canAnimate}
         onGesture={(gesture: AvatarGesture) => {
@@ -211,22 +248,42 @@
         }}
       />
     </div>
-    {#if view.viewerIsHost}
+    <div class="match-actions">
       <button
         type="button"
-        class="launch btn btn-primary"
-        disabled={starting || view.startBlockedReasons.length > 0}
-        title={view.startBlockedReasons.length ? view.startBlockedReasons.join(' · ') : undefined}
-        onclick={onStart}
+        class="btn match-settings"
+        aria-haspopup="dialog"
+        aria-label="Настройки партии"
+        aria-describedby={formatId}
+        title="Настройки партии"
+        onclick={onOpenSettings}
       >
-        <Play size={17} aria-hidden="true" />{starting
-          ? RU.lobby.preparingFirstRound
-          : RU.lobby.startBtn}
+        <Settings2 size={18} aria-hidden="true" />
+        <span id={formatId}
+          ><strong title={mapTitle}>{mapTitle}</strong><small>{gameFormat}</small></span
+        >
       </button>
-    {:else}
-      <span class="launch waiting" role="status">Ожидаем старта</span>
-    {/if}
-  </div>
+      {#if view.viewerIsHost}
+        <button
+          type="button"
+          class="launch btn btn-primary"
+          disabled={!connected || starting || !!blocked}
+          onclick={onStart}
+        >
+          <Play size={17} aria-hidden="true" />{starting
+            ? RU.lobby.preparingFirstRound
+            : RU.lobby.startBtn}
+        </button>
+      {:else}
+        <span class="waiting" role="status"
+          >Ждём хоста<span class="sr-only"> · {hostName}</span></span
+        >
+      {/if}
+    </div>
+  </footer>
+  <p class="room-meta count" inert={covered}>
+    Игроки {view.players.length}/{MAX_HUMANS} · ИИ {botCount}
+  </p>
 </section>
 
 <style>
@@ -236,48 +293,56 @@
     flex-direction: column;
     min-height: 100dvh;
     color: var(--paper);
-    background: var(--orbit-night) url('/orbit-stage/lunar-drift.webp') center 55% / cover no-repeat;
+    background:
+      linear-gradient(transparent, var(--orbit-scrim)) bottom / 100% clamp(96px, 20dvh, 160px)
+        no-repeat,
+      var(--orbit-night) url('/orbit-stage/lunar-drift.webp') center 55% / cover no-repeat;
+    --stage-inset: clamp(var(--sp-2), 1.6vw, var(--sp-4));
   }
   header,
   .deck {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--sp-3);
-    padding: clamp(14px, 2vw, 28px);
+    padding: var(--stage-inset);
   }
   header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
     background: linear-gradient(var(--orbit-scrim), transparent);
   }
-  .eyebrow {
-    font-size: 0.78rem;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--orbit-ice);
+  .brand,
+  .utilities {
+    flex: none;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
   }
   h1 {
-    margin: 0 0 0.5rem;
-    font: italic 850 clamp(1.75rem, 4vw, 3.25rem)/1 var(--font-display);
+    margin: 0;
+    font: italic 850 clamp(1.15rem, 4vw, 2.25rem)/1.1 var(--font-display);
     letter-spacing: -0.06em;
   }
-  .room-actions,
-  .menu :global(.host-menu-bar) {
+  .brand small {
+    font-size: 0.75rem;
+  }
+  .count {
+    margin: 0;
+    padding: 0 var(--stage-inset) var(--sp-1);
+  }
+  .utilities,
+  .stage-tools,
+  .stage-pages,
+  .match-actions {
     display: flex;
-    gap: 6px;
+    align-items: center;
+    gap: var(--sp-1);
+    min-width: 0;
   }
-  .room-actions .btn {
-    padding-inline: var(--sp-2);
-    font-size: var(--text-xs);
-  }
-  .waiting {
-    color: var(--paper);
-    background: var(--orbit-plate);
-    border-radius: var(--radius-sm);
-    padding: var(--sp-1) var(--sp-2);
-    font-size: var(--text-xs);
+  .icon {
+    width: var(--control-h);
+    padding-inline: 0;
   }
   .profile-notice {
     position: absolute;
@@ -295,202 +360,140 @@
   }
   .lineup {
     position: relative;
-    flex: 1 0 min(26dvh, 240px);
-  }
-  .actor,
-  .wardrobe {
-    background: var(--orbit-plate);
-    border: 1px solid var(--orbit-edge);
-    color: var(--paper);
-    cursor: pointer;
-    border-radius: var(--radius-md);
+    flex: 1 0 min(38dvh, 240px);
   }
   .deck {
-    align-items: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: end;
     gap: var(--sp-2);
-    background: linear-gradient(transparent, var(--orbit-scrim));
   }
-  .performance {
-    display: flex;
-    gap: var(--sp-2);
-    flex-wrap: wrap;
-    align-items: center;
+  .stage-tools {
+    grid-column: 1;
+    justify-content: space-between;
   }
-  .wardrobe:hover:enabled {
-    background: var(--orbit-hover);
+  .gesture-strip {
+    grid-column: 2;
   }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
+  .stage-tools .btn {
+    flex: none;
   }
   .actor {
-    padding: 0 var(--sp-2);
-    max-width: 11rem;
+    margin-inline-start: auto;
+    width: 11rem;
+    min-width: 0;
   }
-  .actor option {
-    background: var(--orbit-night);
+  .match-actions {
+    grid-column: 3;
+    justify-self: end;
+    max-width: 100%;
+    gap: var(--sp-2);
   }
-  @media (max-width: 899px) {
+  .match-settings {
+    justify-content: start;
+    max-width: 24rem;
+    min-width: 0;
+    padding-block: var(--sp-1);
+    text-align: start;
+  }
+  .match-settings span {
+    min-width: 0;
+  }
+  .match-settings strong,
+  .match-settings small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+  .room-meta,
+  .match-settings small,
+  .waiting {
+    color: var(--paper-dim);
+    font-size: var(--text-xs);
+  }
+  .waiting {
+    padding-inline: var(--sp-2);
+    white-space: nowrap;
+  }
+  .start-blocked {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--signal);
+    font-size: var(--text-xs);
+    text-align: end;
+  }
+  @media (max-width: 950px) {
     .deck {
-      display: grid;
-      align-items: center;
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-areas: 'wardrobe launch' 'paging actor' 'gestures gestures';
+      grid-template-columns: minmax(0, 1fr);
     }
-    .deck:has(.actor):has(:global(.cues > button)) {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      grid-template-areas: 'wardrobe wardrobe actor actor launch launch' 'paging paging paging cue cue cue' 'gestures gestures gestures gestures gestures gestures';
+    .stage-tools,
+    .gesture-strip,
+    .match-actions {
+      grid-column: 1;
     }
-    .deck:has(:global(.cues > button)) .actor {
-      min-width: 0;
+    .stage-tools,
+    .gesture-strip {
+      justify-self: center;
       max-width: 100%;
     }
-    .wardrobe {
-      grid-area: wardrobe;
-      justify-self: start;
+    .gesture-strip {
+      width: min(100%, 380px);
     }
-    .launch {
-      grid-area: launch;
-      justify-self: end;
-    }
+  }
+  @media (max-width: 700px) {
+    .deck .btn,
     .actor {
-      grid-area: actor;
-      justify-self: end;
-    }
-    .performance {
-      display: contents;
-    }
-  }
-  @media (max-width: 600px) and (orientation: portrait) {
-    .room {
-      width: 100%;
-    }
-    .room h1 {
-      font-size: clamp(1.27rem, 6vw, 1.75rem);
-    }
-    .deck:not(.paged) {
-      grid-template-columns: minmax(0, 1fr) auto auto;
-      grid-template-areas: 'wardrobe actor launch' 'gestures gestures gestures';
-    }
-  }
-  @media (max-width: 600px) {
-    header,
-    .deck {
-      padding: var(--sp-2);
-    }
-    header,
-    .room-actions,
-    .menu :global(.host-menu-bar) {
-      gap: var(--sp-1);
-    }
-    .menu :global(.fake-pill) {
-      padding-inline: var(--sp-2);
-    }
-    .wardrobe,
-    .launch {
       padding-inline: var(--sp-2);
       font-size: var(--text-xs);
     }
-    .menu {
+  }
+  @media (max-width: 700px) and (orientation: portrait) {
+    header {
+      flex-wrap: wrap;
+    }
+    .stage-pages {
+      order: 1;
+      flex: 1 0 100%;
+    }
+    .match-actions {
       width: 100%;
     }
-    .menu :global(.btn) {
-      padding-inline: var(--sp-2);
-      font-size: var(--text-xs);
-    }
-    .actor {
-      max-width: min(32vw, 11rem);
+    .match-settings {
+      flex: 1;
+      max-width: none;
     }
   }
-  @media (max-width: 600px) and (orientation: portrait),
-    (orientation: landscape) and (min-width: 630px) and (max-height: 330px) {
-    .room {
-      display: grid;
-      grid-template-columns: auto auto;
-      align-items: center;
-      column-gap: var(--sp-2);
-    }
-    .room .eyebrow,
-    .room h1 {
-      grid-column: 1;
-      margin: 0;
-    }
-    .room-actions {
-      grid-column: 2;
-      grid-row: 1 / 3;
-    }
-    .room-actions span {
-      display: none;
-    }
-  }
-  @media (orientation: landscape) and (max-height: 480px) and (max-width: 899px) {
-    .room-actions span {
-      display: none;
-    }
+  @media (orientation: landscape) and (max-height: 480px) {
     .scene {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(246px, 40%);
-      grid-template-rows: auto 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(216px, 40%);
+      grid-template-rows: auto 1fr auto;
     }
     header {
       grid-column: 1 / -1;
-      flex-wrap: nowrap;
-    }
-    header,
-    .deck {
-      gap: var(--sp-1);
-      padding: var(--sp-1) var(--sp-2);
-    }
-    .room h1 {
-      display: inline;
-      font-size: 1.4rem;
-    }
-    .room-actions,
-    .menu :global(.host-menu-bar) {
-      gap: var(--sp-1);
-    }
-    .room-actions .btn {
-      gap: var(--sp-1);
-      min-width: var(--control-h);
-      padding-inline: var(--sp-1);
-    }
-    .menu :global(.btn) {
-      padding-inline: var(--sp-2);
-      font-size: var(--text-xs);
-    }
-    .menu {
-      width: auto;
-    }
-    .menu :global(.host-menu-bar) {
-      flex-wrap: nowrap;
-    }
-    .menu :global(.fake-pill) {
-      padding-inline: var(--sp-1);
-      white-space: nowrap;
-    }
-    .menu :global(.copy-btn) {
-      width: var(--control-h);
-    }
-    .menu :global(.copy-btn span) {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+      padding-block: var(--sp-1);
     }
     .deck {
+      grid-area: 2 / 2 / span 2;
+      grid-template-columns: minmax(0, 1fr);
       align-content: end;
-      grid-template-columns: minmax(116px, 1fr) minmax(0, 1fr);
+      gap: var(--sp-1);
+      padding-block: var(--sp-1);
     }
-    .wardrobe,
-    .launch {
+    .stage-tools,
+    .gesture-strip,
+    .match-actions {
+      grid-column: 1;
       width: 100%;
-      padding-inline: var(--sp-1);
-      font-size: var(--text-xs);
     }
-    .actor {
-      width: 100%;
-      min-width: 0;
+    .actor,
+    .match-settings {
+      flex: 1;
+    }
+    .match-settings {
+      gap: var(--sp-1);
     }
   }
 </style>

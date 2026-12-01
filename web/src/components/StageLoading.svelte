@@ -45,8 +45,10 @@
         if (canvas.dataset.avatarRenderer) painted.add(canvas);
         return painted.has(canvas);
       }).length;
-      loading = ready < total;
-      if (!loading) dismissed = false;
+      if (total > 0 && ready === total) {
+        loading = false;
+        observer.disconnect();
+      }
     };
     const observer = new MutationObserver(refresh);
     observer.observe(lineup, {

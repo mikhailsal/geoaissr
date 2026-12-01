@@ -46,6 +46,37 @@ textarea {
   min-height: var(--control-h);
 }
 
+/* SDK-rendered maps and panoramas own the cursors inside their surfaces. */
+:where(
+  a[href],
+  button,
+  select,
+  summary,
+  input:is(
+    [type='button'],
+    [type='submit'],
+    [type='reset'],
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='color'],
+    [type='file'],
+    [type='image']
+  ),
+  label:has(:is(input[type='checkbox'], input[type='radio'], select):enabled),
+  [role='button'],
+  [role='link'],
+  [role='tab'],
+  [role='option'],
+  [role='menuitem'],
+  [role='checkbox'],
+  [role='radio'],
+  [role='switch'],
+  [role='slider']
+):not(:where(:disabled, [aria-disabled='true'], [data-map-surface], [data-map-surface] *)) {
+  cursor: pointer;
+}
+
 :focus-visible {
   outline: 2px solid var(--paint);
   outline-offset: 2px;
@@ -76,7 +107,6 @@ textarea {
   background-color: var(--asphalt-700);
   color: var(--paper);
   font-weight: 600;
-  cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease),

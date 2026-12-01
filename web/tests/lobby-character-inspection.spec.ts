@@ -1,3 +1,4 @@
+import { openBotWardrobe, openOwnProfile } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
@@ -22,7 +23,8 @@ test('foreign wardrobe, profile and AI settings show the owner’s controls and 
   try {
     await join(host, server.hostUrl, 'Луна');
     await join(guest, server.guestUrl, 'Саша');
-    const own = await wardrobe(host, 'Луна');
+    await host.getByRole('button', { name: 'Мой персонаж: Луна', exact: true }).click();
+    const own = host.getByRole('dialog');
     const foreign = await wardrobe(guest, 'Луна');
     const categories = { name: 'Разделы гардероба' };
     const ownSections = own.getByRole('group', categories).getByRole('button');
@@ -43,7 +45,7 @@ test('foreign wardrobe, profile and AI settings show the owner’s controls and 
     await expect(tops.locator('button:enabled')).toHaveCount(0);
     await expect(foreign.getByLabel('Свой цвет')).toBeDisabled();
     await foreign.getByRole('button', { name: 'Профиль', exact: true }).click();
-    await host.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(host);
     const ownProfile = host.getByRole('dialog');
     await expect(ownProfile.getByLabel('Код профиля')).toBeVisible();
     await ownProfile.getByRole('radio', { name: 'сиреневый', exact: true }).click();
@@ -63,7 +65,8 @@ test('foreign wardrobe, profile and AI settings show the owner’s controls and 
     await expect(other.getByText(/Код профиля|Скопировать код|Выйти/)).toHaveCount(0);
     await host.keyboard.press('Escape');
 
-    const robot = await wardrobe(guest, 'Клод');
+    await openBotWardrobe(guest, 'Клод');
+    const robot = guest.getByRole('dialog');
     await expect(robot.getByRole('button', { name: 'Робот', pressed: true })).toBeDisabled();
     await robot.getByRole('button', { name: 'Настройки ИИ', exact: true }).click();
     await robot.getByText('Дополнительно', { exact: true }).click();
@@ -154,7 +157,8 @@ test('changing AI tabs preserves the bitmap aspect and visible robot proportions
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await join(page, server.hostUrl, 'Луна');
-    const dialog = await wardrobe(page, 'Клод');
+    await openBotWardrobe(page, 'Клод');
+    const dialog = page.getByRole('dialog');
     const canvas = dialog.locator('canvas[data-avatar-renderer]');
     for (const [width, height] of [
       [1280, 720],

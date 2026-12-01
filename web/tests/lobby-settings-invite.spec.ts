@@ -22,10 +22,25 @@ test('host numeric settings show the accepted value after invalid or empty edits
   try {
     await join(page, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
+    await expect(page.getByRole('button', { name: 'Повернуть на 360°: Оля' })).toHaveCSS(
+      'cursor',
+      'pointer',
+    );
     for (const viewer of [page, guest]) {
       await viewer.getByRole('button', { name: 'Настройки партии', exact: true }).click();
+      const advanced = viewer.getByText('Дополнительные правила', { exact: true });
+      await expect(advanced).toHaveCSS('cursor', 'pointer');
+      await advanced.click();
     }
-    await page.getByRole('checkbox', { name: 'Пуш: сократить время после ответа' }).check();
+    const push = page.getByRole('checkbox', { name: 'Пуш: сократить время после ответа' });
+    await expect(push).toHaveCSS('cursor', 'pointer');
+    await push.check();
+    await expect(page.getByTestId('map-select')).toHaveCSS('cursor', 'pointer');
+    await expect(guest.getByTestId('map-select')).not.toHaveCSS('cursor', 'pointer');
+    await expect(page.getByRole('spinbutton', { name: 'Раунды' })).not.toHaveCSS(
+      'cursor',
+      'pointer',
+    );
     await expect(guest.getByRole('spinbutton', { name: 'Раунды' })).toBeDisabled();
     for (const [label, bound, outside] of [
       ['Раунды', '20', '21'],
@@ -43,6 +58,11 @@ test('host numeric settings show the accepted value after invalid or empty edits
       await expect(field).toHaveValue(bound);
       await expect(guestField).toHaveValue(bound);
     }
+    const rounds = page.getByRole('spinbutton', { name: 'Раунды' });
+    await rounds.fill('8');
+    await page.keyboard.press('Escape');
+    await expect(guest.getByRole('spinbutton', { name: 'Раунды' })).toHaveValue('8');
+    await expect(page.getByRole('button', { name: 'Настройки партии' })).toContainText('8 раундов');
   } finally {
     await guest.close();
     await server.stop();
@@ -57,6 +77,7 @@ test('the host can enable and tune the country bonus for the lobby', async ({ pa
     await join(guest, server.guestUrl, 'Дима');
     for (const viewer of [page, guest]) {
       await viewer.getByRole('button', { name: 'Настройки партии', exact: true }).click();
+      await viewer.getByText('Дополнительные правила', { exact: true }).click();
     }
     const bonus = page.getByRole('checkbox', { name: 'Множитель за угаданную страну' });
     const guestBonus = guest.getByRole('checkbox', { name: 'Множитель за угаданную страну' });

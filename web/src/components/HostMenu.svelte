@@ -66,10 +66,10 @@
 
 <svelte:window onkeydown={handleWindowKeyDown} />
 
-<div class="host-menu-bar">
+<div class="host-menu-bar" class:lobby={phase === 'LOBBY'}>
   <SoundControls modal={phase === 'LOBBY'} />
   {#if onOpenProfile}<button type="button" class="btn" onclick={onOpenProfile}>Профиль</button>{/if}
-  {#if fakeMode}
+  {#if fakeMode && phase !== 'LOBBY'}
     <span class="fake-pill">{RU.fakeModeBadge}</span>
   {/if}
 
@@ -77,16 +77,17 @@
     <button
       type="button"
       class="btn copy-btn"
-      title={RU.lobby.copyInvite}
+      aria-label={RU.lobby.copyInvite}
+      title={copied ? RU.lobby.copiedInvite : RU.lobby.copyInvite}
       bind:this={inviteButton}
       onclick={() => void copyInvite()}
     >
       {#if copied}
         <Check size={16} />
-        <span>{RU.lobby.copiedInvite}</span>
+        <span role="status">{RU.lobby.copiedInvite}</span>
       {:else}
         <Copy size={16} />
-        <span>{RU.lobby.copyInvite}</span>
+        <span>{phase === 'LOBBY' ? 'Пригласить' : RU.lobby.copyInvite}</span>
       {/if}
     </button>
     <dialog
@@ -218,6 +219,20 @@
 
   .copy-btn {
     padding: 0 0.85rem;
+  }
+
+  @media (max-width: 600px) {
+    .lobby .copy-btn {
+      width: var(--control-h);
+      padding: 0;
+    }
+    .lobby .copy-btn span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
 
   .invite-dialog {

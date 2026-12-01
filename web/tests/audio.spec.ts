@@ -1,3 +1,4 @@
+import { openOwnProfile } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
@@ -18,14 +19,25 @@ function audioControls(page: Page, kind: AudioKind) {
   const channel = kind === 'music' ? 'музыки' : 'звуковых эффектов';
   const action = kind === 'music' ? 'музыку' : 'звуковые эффекты';
   const panel = page.getByRole('region', { name: `Громкость ${channel}` });
-  const trigger = page.getByTitle(`Громкость ${channel}`, { exact: true });
+  const lobbyTrigger = page.getByRole('button', {
+    name: 'Настройки звука',
+    exact: true,
+    includeHidden: true,
+  });
+  const trigger = lobbyTrigger.or(page.getByTitle(`Громкость ${channel}`, { exact: true }));
   const modalChannel = page
     .getByRole('group', { name: 'Каналы звука', exact: true })
     .getByRole('button', { name: title, exact: true });
   return {
     trigger,
     async toggle() {
-      await ((await modalChannel.isVisible()) ? modalChannel : trigger).click();
+      if (await modalChannel.isVisible()) {
+        if (await panel.isVisible()) await page.keyboard.press('Escape');
+        else await modalChannel.click();
+        return;
+      }
+      await trigger.click();
+      if (kind === 'music' && (await lobbyTrigger.count())) await modalChannel.click();
     },
     panel,
     slider: panel.getByRole('slider', { name: `Громкость ${channel}` }),
@@ -278,12 +290,28 @@ async function expectColdLobbyMusic(page: Page, requests: string[]): Promise<Aud
   return lobby;
 }
 
+async function holdLoadingPhase(page: Page): Promise<void> {
+  await page.routeWebSocket('**/ws', (socket) => {
+    const room = socket.connectToServer();
+    room.onMessage((message) => {
+      const frame = JSON.parse(message.toString()) as ServerMessage;
+      if (frame.type === 'state') {
+        const { phase, loading } = frame.view;
+        // Keep the client in loading while the native decoder advances through the playlist.
+        if (phase === 'ROUND_ACTIVE' || loading?.countdownStartsAt != null) return;
+      }
+      socket.send(message);
+    });
+  });
+}
+
 // Value: protects=a single quiet lobby track without prefetching alternate music, sample-aligned music handoffs, all seven tracks, wrap, and queued-source cancellation on mute; fails_when=lobby downloads or plays more music, the match skips a track, or a muted queued source can start; why_new=full-length native assets cannot wrap within one browser test; seam=the native decoder reads each packaged OGG in full and music only plays a copied half-second of its decoded samples; no_claim=this accelerated case does not measure full-length playback or perceived sound quality.
 test('native lobby music loops and the match playlist wraps and cancels queued music on mute', async ({
   page,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
   try {
+    await holdLoadingPhase(page);
     const requests = observeMusicRequests(page);
     await observeAudio(page, { musicSeconds: 0.5 });
     await join(page, server.hostUrl);
@@ -554,7 +582,7 @@ test('mute and volume preferences persist and popovers fit the header', async ({
 });
 
 async function profileCode(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+  await openOwnProfile(page);
   const dialog = page.getByRole('dialog');
   const input = dialog.getByLabel('Код профиля');
   await expect(input).toHaveValue(/^[0-9a-f-]+$/);
@@ -569,7 +597,7 @@ async function loginByCode(page: Page, url: string, code: string): Promise<void>
   await page.goto(url);
   await page.getByLabel('Код профиля').fill(code);
   await page.getByRole('button', { name: 'Войти по коду', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
 }
 
 function persistedAudio(dataDir: string, code: string): AudioPreferences | undefined {

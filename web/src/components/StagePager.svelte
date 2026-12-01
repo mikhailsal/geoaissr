@@ -35,6 +35,7 @@
     background: var(--orbit-plate);
     display: flex;
     width: fit-content;
+    flex: none;
     align-items: center;
     gap: 2px;
     font-size: 0.85rem;
@@ -55,11 +56,6 @@
   .page-btn:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  @media (max-width: 899px) {
-    .paging {
-      grid-area: paging;
-    }
   }
   @media (orientation: landscape) and (max-height: 480px) and (max-width: 899px) {
     .paging {

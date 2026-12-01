@@ -27,7 +27,7 @@ for (const viewport of [
     const server = await startIsolatedFakeServer({ seedBot: true });
     try {
       await joinLobby(page, server.hostUrl, viewport);
-      const trigger = page.getByRole('button', { name: 'Звуковые эффекты', exact: true });
+      const trigger = page.getByRole('button', { name: 'Настройки звука', exact: true });
       await trigger.tap();
       const modal = page.getByRole('dialog', { name: 'Настройки звука' });
       await expect(modal).toBeInViewport({ ratio: 1 });
@@ -51,7 +51,7 @@ for (const viewport of [
     const server = await startIsolatedFakeServer({ seedBot: true });
     try {
       await joinLobby(page, server.hostUrl, viewport);
-      const open = page.getByRole('button', { name: 'Изменить аватар', exact: true });
+      const open = page.getByRole('button', { name: /^Мой персонаж: /u });
       await open.tap();
       const wardrobe = page.getByRole('dialog', { name: 'Гардероб: Луна' });
       const save = wardrobe.getByRole('button', { name: 'Сохранить образ' });

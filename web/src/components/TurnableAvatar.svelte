@@ -15,6 +15,7 @@
     manualYaw = 0,
     onTurn,
     followPointer = false,
+    paused = false,
   }: {
     appearance: AvatarAppearance;
     name: string;
@@ -26,6 +27,7 @@
     manualYaw?: number;
     onTurn?: (yaw: number, final: boolean) => void;
     followPointer?: boolean;
+    paused?: boolean;
   } = $props();
   const instructions = $props.id();
   let localTurn = $state<OrbitGesture | null>(null);
@@ -110,6 +112,7 @@
     gesture={dragYaw !== null && motion?.kind === 'spin' ? null : motion}
     yaw={facingYaw + (dragYaw ?? restingYaw)}
     followPointer={preview || followPointer}
+    {paused}
   />
   <span class="sr-only" id={instructions}
     >Поверните перетаскиванием или стрелками. С Shift шаг составляет один градус.</span
@@ -148,7 +151,6 @@
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
-    cursor: grab;
     touch-action: pan-y pinch-zoom;
     user-select: none;
     pointer-events: auto;

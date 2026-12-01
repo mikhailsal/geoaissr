@@ -29,7 +29,7 @@ async function join(page: Page, url: string, phone = false): Promise<void> {
 }
 
 async function preview(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Открыть гардероб: Полина' }).click();
+  await page.getByRole('button', { name: 'Мой персонаж: Полина', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('canvas[data-avatar-renderer]')).toBeVisible();
   return dialog.getByRole('button', { name: 'Повернуть на 360°: Полина' });

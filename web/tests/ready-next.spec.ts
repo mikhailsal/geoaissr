@@ -26,7 +26,7 @@ async function join(page: Page, url: string, nick: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(nick);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
   const notice = page.getByRole('button', { name: 'Понятно', exact: true });
   if (await notice.isVisible()) await notice.click();
 }
@@ -53,6 +53,7 @@ async function guess(page: Page): Promise<void> {
 async function hideMatchStandings(host: Page, guest: Page): Promise<void> {
   for (const viewer of [host, guest]) {
     await viewer.getByRole('button', { name: 'Настройки партии', exact: true }).click();
+    await viewer.getByText('Дополнительные правила', { exact: true }).click();
   }
   const label = 'Показывать рейтинг между раундами';
   const hostToggle = host.getByRole('checkbox', { name: label });
@@ -139,7 +140,7 @@ async function askBeforeGoingToLobby(
   await expect(host.getByText(/Готовы:/)).toHaveCount(0);
   await host.getByRole('button', { name: 'Ещё раз' }).click();
   await expect(host.getByRole('dialog')).toHaveCount(0);
-  await expect(host.getByRole('button', { name: 'Участники', exact: true })).toBeVisible({
+  await expect(host.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible({
     timeout: 10_000,
   });
 }

@@ -1,4 +1,4 @@
-import { closeLobbyDialog, expectLobbyPlayers, openLobbyDialog } from './lobby-navigation';
+import { expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -33,7 +33,7 @@ async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(name);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
 }
 
 async function guess(page: Page): Promise<void> {
@@ -136,7 +136,7 @@ async function login(page: Page, baseUrl: string, code: string): Promise<void> {
   await page.goto(baseUrl);
   await page.getByLabel('Код профиля').fill(code);
   await page.getByRole('button', { name: 'Войти по коду', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
 }
 
 async function codeOf(page: Page): Promise<string> {
@@ -171,7 +171,7 @@ test('registration, code display and cached reload', async ({ browser }) => {
         role: 'host',
       },
     ]);
-    await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(page);
     await page.getByRole('button', { name: 'Скопировать код', exact: true }).click();
     expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/[-\s]/g, '')).toBe(
       code,
@@ -224,9 +224,6 @@ test('codes restore both roles across origins and restart', async ({ browser }) 
     await login(newHost, server.alternateBaseUrl, `  ${formatted}  `);
     // The lobby stage itself shows the win count under the performer, before any dialog opens.
     await expectWins(newHost, 'С победами', 1);
-    const roster = await openLobbyDialog(newHost, 'Участники');
-    await expectWins(newHost, 'С победами', 1);
-    await closeLobbyDialog(roster);
     await expect(newHost.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
     await login(newGuest, server.alternateBaseUrl, guestCode);
     await expect(newGuest.getByRole('button', { name: 'Начать', exact: true })).toHaveCount(0);
@@ -268,7 +265,9 @@ test('manual login works without storage and rejects malformed codes', async ({ 
     await page.getByLabel('Код профиля').fill(tooLong);
     await expect(page.getByLabel('Код профиля')).toHaveValue(tooLong);
     await expect(page.getByRole('button', { name: 'Войти по коду', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Участники', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toHaveCount(
+      0,
+    );
     await page.getByLabel('Код профиля').fill(code);
     await page.getByRole('button', { name: 'Войти по коду', exact: true }).click();
     await expectLobbyPlayers(page, 1);
@@ -306,7 +305,7 @@ test('code takeover retains an active submitted guess', async ({ browser }) => {
     await expect(guest.getByTestId('fake-guess-map')).toHaveCount(0);
     await expect(guest.getByRole('button', { name: 'Угадать', exact: true })).toHaveCount(0);
     await expect(guest.getByRole('button', { name: 'Меню хоста', exact: true })).toHaveCount(0);
-    await guest.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(guest);
     await expect(guest.getByLabel('Имя', { exact: true })).toHaveCount(0);
     await guest.keyboard.press('Escape');
     expect((await savedProfile(guest)).profileToken).toBe(code);
@@ -353,7 +352,7 @@ test('duplicate display values and same-origin logout stay isolated', async ({ b
     await tab.evaluate(() => {
       Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
     });
-    await tab.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(tab);
     await tab.getByRole('button', { name: 'Выйти', exact: true }).click();
     await expect(tab.getByLabel('Код профиля')).toBeVisible();
     await expect(first.getByLabel('Код профиля')).toBeVisible();
@@ -384,7 +383,7 @@ test('profile edits accept occupied values and code remains visible during a mat
     await join(host, server.hostUrl, 'Общее');
     await join(guest, server.guestUrl, 'Другое');
     const code = await codeOf(guest);
-    await guest.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(guest);
     const dialog = guest.getByRole('dialog');
     await dialog.getByLabel('Имя', { exact: true }).fill('Общее');
     await dialog.getByRole('radio', { name: 'оранжевый', exact: true }).click();
@@ -407,7 +406,7 @@ test('profile edits accept occupied values and code remains visible during a mat
         };
       });
     expect(loadingHit).toEqual({ duringLoading: true, profileReceivesPointer: true });
-    await guest.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(guest);
     await expect(guest.getByRole('dialog').getByLabel('Код профиля')).toHaveValue(
       Array.from({ length: 8 }, (_, i) => code.slice(i * 4, i * 4 + 4)).join('-'),
     );
@@ -416,7 +415,7 @@ test('profile edits accept occupied values and code remains visible during a mat
     await expect(guest.getByLabel('Имя', { exact: true })).toHaveCount(0);
     await guest.keyboard.press('Escape');
     await expect(guest.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
-    await guest.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(guest);
     await expect(guest.getByRole('button', { name: 'Скопировать код', exact: true })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
     await expect(guest.getByLabel('Имя', { exact: true })).toHaveCount(0);
@@ -430,7 +429,7 @@ test('profile edits accept occupied values and code remains visible during a mat
     await host.getByRole('button', { name: 'К итогам', exact: true }).click();
     await host.getByRole('dialog').getByRole('button', { name: 'Запускать' }).click();
     await expect(guest.getByRole('button', { name: 'Профиль', exact: true })).toBeVisible();
-    await guest.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(guest);
     await expect(guest.getByLabel('Имя', { exact: true })).toHaveValue('Общее');
     expect((await savedProfile(guest)).profileToken).toBe(code);
   } finally {
@@ -464,14 +463,11 @@ test('six-hour badges span every phase and individual bot resets survive restart
     await expectLobbyPlayers(host, 1);
     await join(guest, server.guestUrl, 'Наблюдатель');
     for (const page of [host, guest]) {
-      const roster = await openLobbyDialog(page, 'Участники');
       await expectWins(page, 'С победами', 2);
       await expectWins(page, 'Первый', 2);
       await expectWins(page, 'Второй', 1);
-      await closeLobbyDialog(roster);
     }
-    const guestRoster = await openLobbyDialog(guest, 'Участники');
-    await guestRoster.getByRole('button', { name: 'Настройки Первый', exact: true }).click();
+    await guest.getByRole('button', { name: 'Настройки ИИ: Первый', exact: true }).click();
     await expect(guest.getByLabel('Имя бота')).toBeDisabled();
     await expect(guest.getByRole('button', { name: /^Сбросить победы/ })).toBeDisabled();
     await guest.keyboard.press('Escape');
@@ -502,11 +498,9 @@ test('six-hour badges span every phase and individual bot resets survive restart
     // Both saved personal codes restore their seats after the room invitation changes.
     for (const page of [host, guest]) {
       await expectLobbyPlayers(page, 2);
-      const roster = await openLobbyDialog(page, 'Участники');
       await expectWins(page, 'Первый', 0);
       await expectWins(page, 'Второй', 1);
       await expectWins(page, 'С победами', 2);
-      await closeLobbyDialog(roster);
     }
   } finally {
     await context.close();
@@ -525,7 +519,6 @@ test('unreadable match history warns the room while play remains available', asy
     await join(page, server.hostUrl, 'История');
     await expect(page.getByRole('alert')).toContainText(/побед|истори/i);
     await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeEnabled();
-    await openLobbyDialog(page, 'Участники');
     await expectWins(page, 'История', 0);
   } finally {
     await page.close();
@@ -555,12 +548,15 @@ test('fresh invitation fragments recover code selection, logout and rejected cac
     await expect(page.getByLabel('Ваше имя')).toBeVisible();
     await page.getByLabel('Ваше имя').fill('Первый фрагмент');
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
     const original = await savedProfile(page);
-    await page.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(page);
+    const signOutErrors: string[] = [];
+    page.on('pageerror', (error) => signOutErrors.push(error.message));
     await page.getByRole('button', { name: 'Выйти', exact: true }).click();
     await expect(page.getByLabel('Код профиля')).toBeVisible();
     expect(await savedProfile(page)).toBeNull();
+    expect(signOutErrors).toEqual([]);
     await page.evaluate((hash) => {
       location.hash = hash;
     }, inviteHash);
@@ -592,7 +588,7 @@ test('fresh invitation fragments recover code selection, logout and rejected cac
     }
     await page.getByLabel('Ваше имя').fill('Свежий профиль');
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Участники', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
     expect((await savedProfile(page)).profileId).not.toBe(original.profileId);
     expect(registry(server.dataDir)).toHaveLength(2);
   } finally {
@@ -631,7 +627,7 @@ test('midmatch spectators see their initial code and read-only Enter sends no up
     await expect(dialog.getByLabel('Имя', { exact: true })).toHaveCount(0);
     await dialog.getByLabel('Код профиля').press('Enter');
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
-    await spectator.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(spectator);
     await expect(spectator.getByRole('dialog').getByRole('alert')).toHaveCount(0);
     expect(updates).toEqual([]);
     expect((await savedProfile(spectator)).profileToken).toBe(code);
@@ -746,7 +742,7 @@ test('delayed same-origin logout preserves a newer profile and seat credentials'
     await holdLogoutEvents(oldTab);
     await oldTab.goto(server.baseUrl);
     await expectLobbyPlayers(oldTab, 2);
-    await first.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(first);
     await first.getByRole('button', { name: 'Выйти', exact: true }).click();
     await expect(first.getByLabel('Код профиля')).toBeVisible();
     await expect
@@ -810,7 +806,7 @@ test('delayed logout clears credentials re-saved by the logged-out profile recon
     await oldTab.goto(server.baseUrl);
     await expectLobbyPlayers(oldTab, 1);
     await oldTab.evaluate(() => window.dispatchEvent(new Event('offline')));
-    await first.getByRole('button', { name: 'Профиль', exact: true }).click();
+    await openOwnProfile(first);
     await first.getByRole('button', { name: 'Выйти', exact: true }).click();
     await expect(first.getByLabel('Код профиля')).toBeVisible();
     await expect
@@ -844,7 +840,9 @@ test('delayed logout clears credentials re-saved by the logged-out profile recon
     await first.reload();
     await expect(first.getByLabel('Код профиля')).toBeVisible();
     await expect(first.getByLabel('Ваше имя')).toHaveCount(0);
-    await expect(first.getByRole('button', { name: 'Участники', exact: true })).toHaveCount(0);
+    await expect(first.getByRole('button', { name: 'Настройки партии', exact: true })).toHaveCount(
+      0,
+    );
   } finally {
     await context.close();
     await server.stop();
@@ -868,15 +866,20 @@ test('host can free an offline lobby seat and the guest can return by code', asy
     await name.fill('Лиса');
     await guest.getByRole('button', { name: 'Войти', exact: true }).click();
     const code = await codeOf(guest);
-    const dialog = await openLobbyDialog(host, 'Участники');
+    const guestNameplate = host.getByRole('button', { name: 'Открыть гардероб: Лиса' });
+    await guestNameplate.click();
+    const dialog = host.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Профиль', exact: true }).click();
     const release = dialog.getByRole('button', { name: 'Освободить место: Лиса' });
-    await expect(dialog.getByRole('heading', { name: 'ИГРОКИ 2 из 8' })).toBeVisible();
     await expect(release).toHaveCount(0);
     await guest.close();
+    await expect(dialog.getByText('Игрок не в сети')).toBeVisible();
     await release.click();
-    await expect(dialog.getByRole('heading', { name: 'ИГРОКИ 1 из 8' })).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(host.getByRole('button', { name: /^Мой персонаж: /u })).toBeFocused();
+    await expectLobbyPlayers(host, 1);
     await login(returned, server.baseUrl, code);
-    await expect(dialog.getByRole('heading', { name: 'ИГРОКИ 2 из 8' })).toBeVisible();
+    await expectLobbyPlayers(host, 2);
     expect((await savedProfile(returned)).nick).toBe('Лиса');
   } finally {
     await host.close();
