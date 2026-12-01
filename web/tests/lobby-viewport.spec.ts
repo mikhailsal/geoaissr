@@ -60,10 +60,15 @@ async function checkLobbyMetadata(stage: Locator): Promise<void> {
   await expect(release).toBeInViewport({ ratio: 1 });
   expect(
     await release.evaluate((element) => {
-      const { right, top } = element.getBoundingClientRect();
-      const utilities = element.parentElement?.getBoundingClientRect();
-      if (!utilities) throw new Error('Missing lobby utility buttons');
-      return top > utilities.bottom && Math.abs(utilities.right - right) < 1;
+      const { left, top, bottom } = element.getBoundingClientRect();
+      const wordmark = element.previousElementSibling?.getBoundingClientRect();
+      if (!wordmark) throw new Error('Missing lobby wordmark');
+      return (
+        left > wordmark.right &&
+        left - wordmark.right < 16 &&
+        top < wordmark.bottom &&
+        bottom > wordmark.top
+      );
     }),
   ).toBe(true);
 }

@@ -24,7 +24,7 @@ async function expectStageHits(page: Page): Promise<void> {
       const cueBox = await cue.boundingBox();
       const versionBox = await page.getByTitle('Версия игры').boundingBox();
       if (!cueBox || !versionBox) throw new Error('Missing cue or build version');
-      expect(cueBox.x + cueBox.width).toBeLessThanOrEqual(versionBox.x);
+      expect(cueBox.y).toBeGreaterThanOrEqual(versionBox.y + versionBox.height);
     }
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     const actors = page.getByRole('article').getByRole('button');

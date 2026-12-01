@@ -75,7 +75,7 @@ Curve: `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
 - Compact AI avatars show the initial and a chip icon inside a square with a `6px` corner radius.
 - **Recent wins:** a meaningful trophy icon and a 14px count beside participant avatars, with an accessible name describing the six-hour window. On the lobby stage the same trophy and count hang on their own plate under the figure, just above the nameplate and out of flow, so neither the wardrobe button nor the figure's turn target changes size. Open the viewer’s nameplate to change their appearance or profile. Bot nameplates open their settings, with the wardrobe in the same dialog. The eight gesture buttons stay visible and centered below the stage. In short landscape layouts the buttons are centered within the side controls. Final-result administration stays below the standings.
 - **Map markers:** compact circular participant buttons with a dark outline (light when selected); the target is a circular yellow star button. Fake maps use compact circular participants and a star target.
-- **Lobby metadata:** the seat and active AI counts sit at the bottom left. The build version sits below the utility buttons at the top right.
+- **Lobby metadata:** the seat and active AI counts sit at the bottom left. The stage uses one continuous bottom gradient behind the controls and counts. The build version sits beside the wordmark.
 - **Icons:** only `@lucide/svelte`, and only meaningful ones.
 - **Shared state components:** `StatusBanner.svelte` (connection and warnings for the host) and `InlineState.svelte` (loading, empty, error with an action button).
 

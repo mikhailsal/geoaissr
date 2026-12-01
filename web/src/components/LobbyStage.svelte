@@ -152,7 +152,10 @@
 
 <section bind:this={scene} class="scene" aria-label="Сцена лобби">
   <header inert={covered}>
-    <h1>{RU.appName}</h1>
+    <div class="brand">
+      <h1>{RU.appName}</h1>
+      <small class="room-meta" title="Версия игры">v{import.meta.env.APP_VERSION}</small>
+    </div>
     {#if pages > 1}
       <div class="stage-pages">
         <StagePager {current} {pages} onChange={(next: number) => (page = next)} />
@@ -177,7 +180,6 @@
           onclick={onOpenStatistics}><ChartNoAxesCombined size={18} aria-hidden="true" /></button
         >
       {/if}
-      <small class="room-meta" title="Версия игры">v{import.meta.env.APP_VERSION}</small>
     </div>
   </header>
   <div class="lineup">
@@ -291,7 +293,10 @@
     flex-direction: column;
     min-height: 100dvh;
     color: var(--paper);
-    background: var(--orbit-night) url('/orbit-stage/lunar-drift.webp') center 55% / cover no-repeat;
+    background:
+      linear-gradient(transparent, var(--orbit-scrim)) bottom / 100% clamp(96px, 20dvh, 160px)
+        no-repeat,
+      var(--orbit-night) url('/orbit-stage/lunar-drift.webp') center 55% / cover no-repeat;
     --stage-inset: clamp(var(--sp-2), 1.6vw, var(--sp-4));
   }
   header,
@@ -305,26 +310,22 @@
     gap: var(--sp-2);
     background: linear-gradient(var(--orbit-scrim), transparent);
   }
+  .brand,
   .utilities {
-    position: relative;
     flex: none;
   }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
   h1 {
-    flex: none;
     margin: 0;
     font: italic 850 clamp(1.15rem, 4vw, 2.25rem)/1.1 var(--font-display);
     letter-spacing: -0.06em;
   }
-  .room-meta {
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-  }
-  .utilities small {
-    position: absolute;
-    inset: calc(100% + var(--sp-1)) 0 auto auto;
+  .brand small {
     font-size: 0.75rem;
-    line-height: 1;
   }
   .count {
     margin: 0;
@@ -366,7 +367,6 @@
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: end;
     gap: var(--sp-2);
-    background: linear-gradient(transparent, var(--orbit-scrim));
   }
   .stage-tools {
     grid-column: 1;
@@ -407,6 +407,7 @@
     white-space: nowrap;
     line-height: 1.2;
   }
+  .room-meta,
   .match-settings small,
   .waiting {
     color: var(--paper-dim);
@@ -455,7 +456,6 @@
     .stage-pages {
       order: 1;
       flex: 1 0 100%;
-      padding-inline-end: 4rem;
     }
     .match-actions {
       width: 100%;
