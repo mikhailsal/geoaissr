@@ -1,8 +1,10 @@
 # Game audio
 
-The header's **Звуковые эффекты** (sound effects) and **Фоновая музыка** (background
-music) buttons open independent volume panels. Each has a 0–100% slider, minus
-and plus buttons in five-percentage-point steps, and a mute button.
+In the lobby, the **Настройки звука** (sound settings) button opens a dialog
+with separate **Звуковые эффекты** (sound effects) and **Фоновая музыка**
+(background music) controls. During a match, those two controls appear as
+independent header buttons that open their own volume panels. Each has a 0–100%
+slider, minus and plus buttons in five-percentage-point steps, and a mute button.
 **Сбросить** in either panel resets both channels to enabled, with music at 60%
 and effects at 100%. Escape closes the panel and returns focus to its button.
 Clicking outside also closes it.
