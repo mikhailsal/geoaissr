@@ -15,6 +15,8 @@
 
   interface Props {
     view: ClientViewState;
+    connected: boolean;
+    actionState: 'idle' | 'pending' | 'failed';
     onEditProfile: (e: MouseEvent) => void;
     onResetBotWins: (id: string) => void;
     /** `force`: the host has been asked about the players who are not ready. */
@@ -24,7 +26,16 @@
     onEndMatch: () => void;
   }
 
-  let { view, onPlayAgain, onReady, onEndMatch, onEditProfile, onResetBotWins }: Props = $props();
+  let {
+    view,
+    connected,
+    actionState,
+    onPlayAgain,
+    onReady,
+    onEndMatch,
+    onEditProfile,
+    onResetBotWins,
+  }: Props = $props();
 
   let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
@@ -238,6 +249,9 @@
       {readyIds}
       waitText={RU.final.waitHostLobby}
       goLabel={RU.final.playAgain}
+      goPendingLabel={RU.final.lobbyPending}
+      {connected}
+      {actionState}
       goAnywayLabel={RU.final.notReadyGo}
       question={RU.final.notReadyBody}
       onGo={onPlayAgain}

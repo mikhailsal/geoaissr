@@ -1,5 +1,5 @@
 import { LobbyAvatars } from './lobby-avatars.svelte';
-import { GameCommands } from './game-commands';
+import { GameCommands } from './game-commands.svelte';
 import type { ParticipantColorId } from '$shared/colors';
 import type {
   ClientViewState,
@@ -112,6 +112,7 @@ export class GameStore extends GameCommands {
     const { seq } = msg;
     this.avatars.onAck(msg);
     this.profile.onAck(msg);
+    this.onResultsAck(seq, msg.result);
     if (seq === this.submitGuessSeq) {
       if (msg.result === 'ok') this.onGuessAccepted();
       this.submittingGuess = false;
@@ -211,6 +212,7 @@ export class GameStore extends GameCommands {
   }
 
   private clearTransientPending(): void {
+    this.clearResultsAction();
     this.avatars.reset();
     this.profile.clearPending();
     this.joinPending = false;
@@ -276,6 +278,7 @@ export class GameStore extends GameCommands {
     }
     if (prevPhase === 'LOBBY' && prevPhase !== view.phase) this.avatars.reset();
     if (prevRound !== view.roundNumber || prevPhase !== view.phase) {
+      this.clearResultsAction();
       if (view.phase !== 'ROUND_RESULTS') this.activeBotCard = null;
       if (view.phase !== 'ROUND_ACTIVE') {
         this.localPin = null;

@@ -1,11 +1,34 @@
 import type { ParticipantColorId } from '$shared/colors';
 import type { DifficultyPreset } from '$shared/bot-tools';
-import type { LobbySettingsPatch } from '$shared/protocol';
+import type { AckResult, LobbySettingsPatch } from '$shared/protocol';
 import type { HarnessId } from '$shared/storage-schemas';
 import type { GeoWsClient } from './ws-client';
 
 export abstract class GameCommands {
   protected abstract get client(): GeoWsClient;
+  resultsAction = $state<'idle' | 'pending' | 'failed'>('idle');
+  private resultsActionSeq: number | null = null;
+
+  protected clearResultsAction(): void {
+    this.resultsAction = 'idle';
+    this.resultsActionSeq = null;
+  }
+
+  protected onResultsAck(seq: number, result: AckResult): void {
+    if (seq !== this.resultsActionSeq) return;
+    this.clearResultsAction();
+    if (result !== 'ok') this.resultsAction = 'failed';
+  }
+
+  private sendResultsAction(
+    type: 'next_round' | 'ready_next' | 'play_again' | 'ready_lobby',
+    fields: Record<string, unknown>,
+  ): void {
+    if (this.resultsAction === 'pending') return;
+    const { sent, seq } = this.client.sendSequencedWithSeq(type, fields);
+    this.resultsActionSeq = sent ? seq : null;
+    this.resultsAction = sent ? 'pending' : 'failed';
+  }
 
   resetBotWins(botId: string): void {
     this.client.sendSequenced('reset_bot_wins', { botId });
@@ -64,20 +87,20 @@ export abstract class GameCommands {
 
   /** `force`: the host has been asked about the players who are not ready. */
   nextRound(roundNumber: number, force: boolean): void {
-    this.client.sendSequenced('next_round', { roundNumber, force });
+    this.sendResultsAction('next_round', { roundNumber, force });
   }
 
   readyNext(roundNumber: number, matchId: string): void {
-    this.client.sendSequenced('ready_next', { roundNumber, matchId });
+    this.sendResultsAction('ready_next', { roundNumber, matchId });
   }
 
   /** `force`: the host has been asked about the players who are not ready. */
   playAgain(force: boolean): void {
-    this.client.sendSequenced('play_again', { force });
+    this.sendResultsAction('play_again', { force });
   }
 
   /** `gen`: the final screen clicked on; the server drops a click on an earlier one. */
   readyLobby(gen: number): void {
-    this.client.sendSequenced('ready_lobby', { gen });
+    this.sendResultsAction('ready_lobby', { gen });
   }
 }
