@@ -2,6 +2,14 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.4.9] - 2026-12-02
+
+### Fixed
+
+- **See confetti for your own first place.** The final standings play the celebration for the player who finished first.
+- **See that your click went through.** «К итогам», «В лобби» and «Готов» show progress immediately and block repeat clicks while waiting. A rejected or missing reply lets you try again.
+- **Keep your place on the results map.** Other players marking themselves ready leave your zoom and map position intact.
+
 ## [0.4.8] - 2026-12-02
 
 ### Changed
