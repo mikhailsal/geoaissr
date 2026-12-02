@@ -1,0 +1,34 @@
+import { expect, type Page } from '@playwright/test';
+import type { StartedFakeApp } from './helpers';
+import { expectLobbyPlayers } from './lobby-navigation';
+
+async function join(page: Page, url: string, name: string): Promise<void> {
+  await page.goto(url);
+  await page.getByLabel('Ваше имя').fill(name);
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+}
+
+export async function reachResults(app: StartedFakeApp, host: Page, guest: Page): Promise<void> {
+  await join(host, app.hostUrl, 'Оля');
+  await join(guest, app.guestUrl, 'Дима');
+  await expectLobbyPlayers(host, 2);
+  await host.getByRole('button', { name: 'Начать', exact: true }).click();
+  for (const [page, x] of [
+    [host, 65],
+    [guest, 185],
+  ] as const) {
+    const canvas = page.getByTestId('fake-guess-map').locator('canvas');
+    await expect(canvas).toBeVisible({ timeout: 12_000 });
+    await canvas.click({ position: { x, y: 80 } });
+    await page.getByRole('button', { name: 'Угадать', exact: true }).click();
+  }
+  await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
+  await expect(guest.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
+}
+
+export async function showFinal(host: Page, guest: Page): Promise<void> {
+  await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+  await expect(host.getByText('Готовы: 1 из 1', { exact: true })).toBeVisible();
+  await host.getByRole('button', { name: 'К итогам', exact: true }).click();
+}

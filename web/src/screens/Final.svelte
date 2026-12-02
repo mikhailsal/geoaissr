@@ -40,11 +40,8 @@
   const me = $derived(view.players.find((p) => p.id === view.viewerId));
   const topWinners = $derived(fin ? fin.standings.filter((s) => s.rank === 1) : []);
   const bestHuman = $derived(fin?.standings.find((s) => !s.isAi) ?? null);
-  const uniqueHumanWon = $derived(
-    fin !== undefined &&
-      fin.playedRounds > 0 &&
-      topWinners.length > 0 &&
-      topWinners.every((w) => !w.isAi),
+  const viewerWon = $derived(
+    (fin?.playedRounds ?? 0) > 0 && topWinners.some((w) => !w.isAi && w.id === view.viewerId),
   );
   const roundNums = $derived(
     fin ? Array.from({ length: fin.playedRounds }, (_, idx) => idx + 1) : [],
@@ -63,7 +60,7 @@
   });
 
   $effect(() => {
-    if (uniqueHumanWon && !confettiPlayed && !prefersReducedMotion()) {
+    if (viewerWon && !confettiPlayed && !prefersReducedMotion()) {
       confettiPlayed = true;
       try {
         void confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
