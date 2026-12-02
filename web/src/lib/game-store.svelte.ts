@@ -1,5 +1,5 @@
 import { LobbyAvatars } from './lobby-avatars.svelte';
-import { GameCommands } from './game-commands';
+import { GameCommands } from './game-commands.svelte';
 import type { ParticipantColorId } from '$shared/colors';
 import type {
   ClientViewState,
@@ -112,6 +112,7 @@ export class GameStore extends GameCommands {
     const { seq } = msg;
     this.avatars.onAck(msg);
     this.profile.onAck(msg);
+    this.onResultsAck(seq, msg.result);
     if (seq === this.submitGuessSeq) {
       if (msg.result === 'ok') this.onGuessAccepted();
       this.submittingGuess = false;
@@ -211,6 +212,7 @@ export class GameStore extends GameCommands {
   }
 
   private clearTransientPending(): void {
+    this.clearResultsAction();
     this.avatars.reset();
     this.profile.clearPending();
     this.joinPending = false;
@@ -265,6 +267,7 @@ export class GameStore extends GameCommands {
     this.clock.seed(serverNow, Date.now());
     const prevRound = this.view?.roundNumber;
     const prevPhase = this.view?.phase;
+    this.onResultsView(this.view, view);
     this.view = view;
     this.connectionState = 'connected';
     this.reconnectAttempt = 0;
@@ -397,7 +400,7 @@ export class GameStore extends GameCommands {
   }
 
   destroy(): void {
-    this.profile.clearPending();
+    this.clearTransientPending();
     window.removeEventListener('storage', this.handleStorage);
     this.wsClient.close();
     this.unsubMapsAuth?.();

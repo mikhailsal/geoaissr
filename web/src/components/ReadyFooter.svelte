@@ -11,6 +11,9 @@
     /** Shown to guests: what the host's button will do. */
     waitText: string;
     goLabel: string;
+    goPendingLabel: string;
+    actionState: 'idle' | 'pending' | 'failed';
+    connected: boolean;
     /** The question's button that leaves without those who are not ready. */
     goAnywayLabel: string;
     question: (names: string[]) => string;
@@ -19,8 +22,19 @@
     onReady: () => void;
   }
 
-  let { view, readyIds, waitText, goLabel, goAnywayLabel, question, onGo, onReady }: Props =
-    $props();
+  let {
+    view,
+    readyIds,
+    waitText,
+    goLabel,
+    goPendingLabel,
+    actionState,
+    connected,
+    goAnywayLabel,
+    question,
+    onGo,
+    onReady,
+  }: Props = $props();
 
   let confirmOpen = $state(false);
 
@@ -28,6 +42,8 @@
   const others = $derived(view.players.filter((p) => !p.isHost && p.connected));
   const notReady = $derived(others.filter((p) => !readyIds.includes(p.id)));
   const iAmReady = $derived(readyIds.includes(view.viewerId));
+  const pending = $derived(actionState === 'pending' && !iAmReady);
+  const pendingLabel = $derived(view.viewerIsHost ? goPendingLabel : RU.results.readyPending);
 
   $effect(() => {
     // The question is about the people named in it: once all of them are ready, it is moot.
@@ -50,21 +66,33 @@
         >{RU.results.readyCount(others.length - notReady.length, others.length)}</span
       >
     {/if}
+    {#if pending}<span class="sr-only">{pendingLabel}</span>{/if}
+    {#if actionState === 'failed'}
+      <span class="failure">{RU.results.actionFailed}</span>
+    {/if}
   </span>
   {#if view.viewerIsHost}
     <button
       type="button"
       class="btn btn-primary"
+      disabled={!connected || pending}
+      aria-busy={pending}
       onclick={() => {
         if (notReady.length > 0) confirmOpen = true;
         else go(false);
       }}
     >
-      {goLabel}
+      {pending ? pendingLabel : goLabel}
     </button>
   {:else}
-    <button type="button" class="btn btn-primary" disabled={iAmReady} onclick={onReady}>
-      {iAmReady ? RU.results.readyDone : RU.results.readyBtn}
+    <button
+      type="button"
+      class="btn btn-primary"
+      disabled={!connected || iAmReady || pending}
+      aria-busy={pending}
+      onclick={onReady}
+    >
+      {iAmReady ? RU.results.readyDone : pending ? pendingLabel : RU.results.readyBtn}
     </button>
   {/if}
 </footer>
@@ -90,6 +118,7 @@
       <button
         type="button"
         class="btn btn-primary"
+        disabled={!connected}
         onclick={() => {
           go(true);
         }}
@@ -110,8 +139,18 @@
     border-top: 1px solid var(--line);
   }
 
+  .ready-footer button[aria-busy='true'] {
+    cursor: progress;
+    opacity: 1;
+  }
+
   .count {
     display: block;
+  }
+
+  .failure {
+    display: block;
+    color: var(--signal);
   }
 
   .question {

@@ -48,6 +48,8 @@
   let controller = $state<GoogleResultsMapController | null>(null);
   let mapErr = $state<string | null>(null);
   let hadMapError = false;
+  // WebSocket snapshots replace the view object even when the map inputs stay the same.
+  const googleKey = $derived(offline ? null : (browserMapsKey ?? ''));
 
   const withCoordsWorstFirst = $derived(
     [...entries]
@@ -61,6 +63,7 @@
       : Math.min(revealNowCount, withCoordsWorstFirst.length),
   );
   const visibleEntries = $derived(withCoordsWorstFirst.slice(0, visibleCount));
+  const fitKey = $derived(`res-${roundNumber}-${targetLat}-${targetLng}`);
 
   const fakeMarkers = $derived.by<FakeMapMarker[]>(() => {
     const out: FakeMapMarker[] = visibleEntries.map((entry) => {
@@ -103,13 +106,13 @@
   );
 
   $effect(() => {
-    if (offline || !googleHost) return;
-    if (!browserMapsKey) {
+    if (googleKey === null || !googleHost) return;
+    if (!googleKey) {
       mapErr = RU.round.mapsBlocked;
       return;
     }
     let cancelled = false;
-    void mountReusableResultsMap(browserMapsKey, googleHost)
+    void mountReusableResultsMap(googleKey, googleHost)
       .then((ctrl) => {
         if (cancelled) return;
         controller = ctrl;
@@ -132,21 +135,18 @@
     };
   });
 
-  let drawn: { on: GoogleResultsMapController; key: string } | null = null;
+  let drawn: { on: GoogleResultsMapController; fitKey: string; overlayKey: string } | null = null;
 
   $effect(() => {
     if (offline || !controller) return;
-    // A redraw fits the map to the pins again. A new view of the same results (a player pressed
-    // «Готов») must not move the map under someone who is looking at a guess.
-    const key = JSON.stringify([
-      targetLat,
-      targetLng,
+    const sameMap = drawn?.on === controller && drawn.fitKey === fitKey;
+    const overlayKey = JSON.stringify([
       countryNameRu,
       selectedEntryId,
       visibleEntries.map((e) => [e.id, e.lat, e.lng, e.color, e.name]),
     ]);
-    if (drawn?.on === controller && drawn.key === key) return;
-    drawn = { on: controller, key };
+    if (sameMap && drawn?.overlayKey === overlayKey) return;
+    drawn = { on: controller, fitKey, overlayKey };
     const pins: PinOverlaySpec[] = visibleEntries.map((entry) => {
       const color = getParticipantColor(entry.color);
       return {
@@ -167,6 +167,7 @@
       { lat: targetLat, lng: targetLng, label: countryNameRu },
       pins,
       selectedEntryId,
+      sameMap ? undefined : withCoordsWorstFirst,
     );
   });
 </script>
@@ -177,7 +178,7 @@
       interactive={true}
       markers={fakeMarkers}
       arcs={fakeArcs}
-      fitKey={`res-${roundNumber}-${targetLat}-${targetLng}`}
+      {fitKey}
       testId="offline-results-map"
       ariaLabel="Карта результатов раунда"
       onMarkerClick={(id: string) => {

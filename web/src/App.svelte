@@ -302,6 +302,8 @@
   {:else if view.phase === 'ROUND_RESULTS'}
     <RoundResults
       {view}
+      connected={store.connectionState === 'connected'}
+      actionState={store.resultsAction}
       onEditProfile={openProfile}
       browserMapsKey={store.browserMapsKey}
       activeBotCard={store.activeBotCard}
@@ -316,6 +318,8 @@
   {:else}
     <Final
       {view}
+      connected={store.connectionState === 'connected'}
+      actionState={store.resultsAction}
       onPlayAgain={handlePlayAgain}
       onReady={handleReadyLobby}
       onEndMatch={handleEndMatch}

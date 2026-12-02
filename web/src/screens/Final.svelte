@@ -15,6 +15,8 @@
 
   interface Props {
     view: ClientViewState;
+    connected: boolean;
+    actionState: 'idle' | 'pending' | 'failed';
     onEditProfile: (e: MouseEvent) => void;
     onResetBotWins: (id: string) => void;
     /** `force`: the host has been asked about the players who are not ready. */
@@ -24,7 +26,16 @@
     onEndMatch: () => void;
   }
 
-  let { view, onPlayAgain, onReady, onEndMatch, onEditProfile, onResetBotWins }: Props = $props();
+  let {
+    view,
+    connected,
+    actionState,
+    onPlayAgain,
+    onReady,
+    onEndMatch,
+    onEditProfile,
+    onResetBotWins,
+  }: Props = $props();
 
   let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
@@ -40,11 +51,8 @@
   const me = $derived(view.players.find((p) => p.id === view.viewerId));
   const topWinners = $derived(fin ? fin.standings.filter((s) => s.rank === 1) : []);
   const bestHuman = $derived(fin?.standings.find((s) => !s.isAi) ?? null);
-  const uniqueHumanWon = $derived(
-    fin !== undefined &&
-      fin.playedRounds > 0 &&
-      topWinners.length > 0 &&
-      topWinners.every((w) => !w.isAi),
+  const viewerWon = $derived(
+    (fin?.playedRounds ?? 0) > 0 && topWinners.some((w) => !w.isAi && w.id === view.viewerId),
   );
   const roundNums = $derived(
     fin ? Array.from({ length: fin.playedRounds }, (_, idx) => idx + 1) : [],
@@ -63,7 +71,7 @@
   });
 
   $effect(() => {
-    if (uniqueHumanWon && !confettiPlayed && !prefersReducedMotion()) {
+    if (viewerWon && !confettiPlayed && !prefersReducedMotion()) {
       confettiPlayed = true;
       try {
         void confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
@@ -241,6 +249,9 @@
       {readyIds}
       waitText={RU.final.waitHostLobby}
       goLabel={RU.final.playAgain}
+      goPendingLabel={RU.final.lobbyPending}
+      {connected}
+      {actionState}
       goAnywayLabel={RU.final.notReadyGo}
       question={RU.final.notReadyBody}
       onGo={onPlayAgain}

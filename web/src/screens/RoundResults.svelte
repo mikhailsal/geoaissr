@@ -16,6 +16,8 @@
   interface Props {
     onEditProfile: (event: MouseEvent) => void;
     view: ClientViewState;
+    connected: boolean;
+    actionState: 'idle' | 'pending' | 'failed';
     browserMapsKey: string | null;
     activeBotCard: { roundNumber: number; entry: RoundResultEntryView } | null;
     onSelectBotCard: (roundNumber: number, entry: RoundResultEntryView) => void;
@@ -30,6 +32,8 @@
   let {
     onEditProfile,
     view,
+    connected,
+    actionState,
     browserMapsKey,
     activeBotCard,
     onSelectBotCard,
@@ -283,6 +287,9 @@
         {readyIds}
         waitText={isFinalRound ? RU.results.waitHostFinal : RU.results.waitHostNext}
         goLabel={isFinalRound ? RU.results.finalBtn : RU.results.nextBtn}
+        goPendingLabel={isFinalRound ? RU.results.finalPending : RU.results.nextPending}
+        {connected}
+        {actionState}
         goAnywayLabel={RU.results.notReadyGo}
         question={RU.results.notReadyBody}
         onGo={(force: boolean) => {
