@@ -239,6 +239,7 @@ export interface GoogleResultsMapController {
     target: { lat: number; lng: number; label: string },
     pins: readonly PinOverlaySpec[],
     selectedId: string | null,
+    fitTo?: readonly google.maps.LatLngLiteral[],
   ) => void;
   triggerResize: () => void;
 }
@@ -261,16 +262,13 @@ export async function mountReusableResultsMap(
   libs.coreLib.event.trigger(entry.map, 'resize');
 
   return {
-    render: (target, pins, selectedId) => {
+    render: (target, pins, selectedId, fitTo) => {
       for (const o of entry.overlays) o.setMap(null);
       entry.overlays = [];
-      const bounds = new libs.coreLib.LatLngBounds();
       const targetPos = { lat: target.lat, lng: target.lng };
-      bounds.extend(targetPos);
 
       for (const pin of pins) {
         const pos = { lat: pin.lat, lng: pin.lng };
-        bounds.extend(pos);
         const line = new libs.mapsLib.Polyline({
           map: entry.map,
           path: [targetPos, pos],
@@ -299,7 +297,13 @@ export async function mountReusableResultsMap(
             ),
         }),
       );
-      entry.map.fitBounds(bounds, 48);
+      if (fitTo) {
+        // Fit all guesses once, independently of when their overlays are revealed.
+        const bounds = new libs.coreLib.LatLngBounds();
+        bounds.extend(targetPos);
+        for (const { lat, lng } of fitTo) bounds.extend({ lat, lng });
+        entry.map.fitBounds(bounds, 48);
+      }
     },
     triggerResize: () => {
       libs.coreLib.event.trigger(entry.map, 'resize');
