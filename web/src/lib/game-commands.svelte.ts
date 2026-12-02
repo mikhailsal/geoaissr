@@ -1,23 +1,39 @@
 import type { ParticipantColorId } from '$shared/colors';
 import type { DifficultyPreset } from '$shared/bot-tools';
-import type { AckResult, LobbySettingsPatch } from '$shared/protocol';
+import type { AckResult, ClientViewState, LobbySettingsPatch } from '$shared/protocol';
 import type { HarnessId } from '$shared/storage-schemas';
 import type { GeoWsClient } from './ws-client';
+
+const RESULTS_ACTION_TIMEOUT_MS = 10_000;
 
 export abstract class GameCommands {
   protected abstract get client(): GeoWsClient;
   resultsAction = $state<'idle' | 'pending' | 'failed'>('idle');
   private resultsActionSeq: number | null = null;
+  private resultsActionTimer: number | null = null;
 
-  protected clearResultsAction(): void {
-    this.resultsAction = 'idle';
+  protected clearResultsAction(state: 'idle' | 'failed' = 'idle'): void {
+    if (this.resultsActionTimer !== null) window.clearTimeout(this.resultsActionTimer);
+    this.resultsActionTimer = null;
     this.resultsActionSeq = null;
+    this.resultsAction = state;
   }
 
   protected onResultsAck(seq: number, result: AckResult): void {
     if (seq !== this.resultsActionSeq) return;
-    this.clearResultsAction();
-    if (result !== 'ok') this.resultsAction = 'failed';
+    this.clearResultsAction(result === 'ok' ? 'idle' : 'failed');
+  }
+
+  protected onResultsView(prev: ClientViewState | null, view: ClientViewState): void {
+    if (this.resultsAction === 'idle') return;
+    const readyIds = view.results?.readyIds ?? view.final?.readyIds;
+    if (
+      prev?.phase !== view.phase ||
+      prev.roundNumber !== view.roundNumber ||
+      readyIds?.includes(view.viewerId)
+    ) {
+      this.clearResultsAction();
+    }
   }
 
   private sendResultsAction(
@@ -26,8 +42,15 @@ export abstract class GameCommands {
   ): void {
     if (this.resultsAction === 'pending') return;
     const { sent, seq } = this.client.sendSequencedWithSeq(type, fields);
-    this.resultsActionSeq = sent ? seq : null;
-    this.resultsAction = sent ? 'pending' : 'failed';
+    if (!sent) {
+      this.clearResultsAction('failed');
+      return;
+    }
+    this.resultsActionSeq = seq;
+    this.resultsAction = 'pending';
+    this.resultsActionTimer = window.setTimeout(() => {
+      if (this.resultsActionSeq === seq) this.clearResultsAction('failed');
+    }, RESULTS_ACTION_TIMEOUT_MS);
   }
 
   resetBotWins(botId: string): void {

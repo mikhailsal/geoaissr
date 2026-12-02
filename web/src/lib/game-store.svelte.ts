@@ -267,6 +267,7 @@ export class GameStore extends GameCommands {
     this.clock.seed(serverNow, Date.now());
     const prevRound = this.view?.roundNumber;
     const prevPhase = this.view?.phase;
+    this.onResultsView(this.view, view);
     this.view = view;
     this.connectionState = 'connected';
     this.reconnectAttempt = 0;
@@ -278,7 +279,6 @@ export class GameStore extends GameCommands {
     }
     if (prevPhase === 'LOBBY' && prevPhase !== view.phase) this.avatars.reset();
     if (prevRound !== view.roundNumber || prevPhase !== view.phase) {
-      this.clearResultsAction();
       if (view.phase !== 'ROUND_RESULTS') this.activeBotCard = null;
       if (view.phase !== 'ROUND_ACTIVE') {
         this.localPin = null;
@@ -400,7 +400,7 @@ export class GameStore extends GameCommands {
   }
 
   destroy(): void {
-    this.profile.clearPending();
+    this.clearTransientPending();
     window.removeEventListener('storage', this.handleStorage);
     this.wsClient.close();
     this.unsubMapsAuth?.();
