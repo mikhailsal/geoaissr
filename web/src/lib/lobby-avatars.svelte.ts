@@ -80,14 +80,25 @@ export class LobbyAvatars {
     const motion = this.playing[participantId];
     // A figure turned by hand stops spinning; whatever else it performs goes on.
     if (!motion || (motion.kind !== 'spin' && motion.from?.kind !== 'spin')) return;
-    const still = withoutTurning(motion);
-    if (still) {
-      this.playing[participantId] = still;
-      return;
-    }
+    this.show(participantId, withoutTurning(motion));
+  }
+
+  /** Shows a performance and forgets it at its end. */
+  private show(participantId: string, motion: OrbitGesture | null): void {
     window.clearTimeout(this.timers.get(participantId));
     this.timers.delete(participantId);
-    this.playing[participantId] = undefined;
+    const left = motion ? motionEnd(motion) - Date.now() : 0;
+    if (!motion || left <= 0) {
+      this.playing[participantId] = undefined;
+      return;
+    }
+    this.playing[participantId] = motion;
+    this.timers.set(
+      participantId,
+      window.setTimeout(() => {
+        this.show(participantId, null);
+      }, left),
+    );
   }
 
   private sendNext(): void {
@@ -107,21 +118,8 @@ export class LobbyAvatars {
   }
 
   private play(participantId: string, gesture: AvatarGesture): void {
-    window.clearTimeout(this.timers.get(participantId));
-    const at = Date.now();
     // A press during a performance continues it or follows it; it never restarts it.
-    const motion = nextMotion(this.playing[participantId], gesture, at);
-    this.playing[participantId] = motion;
-    this.timers.set(
-      participantId,
-      window.setTimeout(
-        () => {
-          this.playing[participantId] = undefined;
-          this.timers.delete(participantId);
-        },
-        motionEnd(motion) - at,
-      ),
-    );
+    this.show(participantId, nextMotion(this.playing[participantId], gesture, Date.now()));
   }
 
   save(view: ClientViewState, avatar: AvatarAppearance, botId?: string): Promise<string | null> {

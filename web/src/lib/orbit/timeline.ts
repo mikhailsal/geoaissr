@@ -119,7 +119,8 @@ function finishing(previous: OrbitGesture, at: number): OrbitGesture {
 
 /** The performance with its turning taken out, for when the viewer turns the figure by hand. */
 export function withoutTurning(g: OrbitGesture): OrbitGesture | null {
-  if (g.kind === 'spin') return null;
+  // A spin that waits for a stunt, a split or a boxer leaves that one to finish.
+  if (g.kind === 'spin') return g.from && commits(g.from.kind) ? g.from : null;
   return g.from?.kind === 'spin' ? withoutFrom(g) : g;
 }
 

@@ -161,6 +161,20 @@ test('turning the figure by hand stops its spinning and nothing else', () => {
   expect(withoutTurning(crossfade)).toEqual(crossfade);
 });
 
+test('a hand turn drops a waiting spin and leaves what it waits for to finish', () => {
+  for (const kind of ['flip', 'split'] as const) {
+    const waiting = nextMotion(nextMotion(null, kind, T), 'spin', T + 300);
+    expect(waiting.kind).toBe('spin');
+    const left = withoutTurning(waiting);
+    expect(left?.kind).toBe(kind);
+    expect(left).toEqual(waiting.from ?? null);
+    // The figure is back on its feet at the moment the spin would have begun.
+    expect(left && motionEnd(left)).toBe(waiting.at);
+  }
+  // A spin over a fading emote waits for nothing.
+  expect(withoutTurning(nextMotion({ kind: 'wave', at: T }, 'spin', T + 100))).toBeNull();
+});
+
 test('an exercise pressed again queues another repetition', () => {
   for (const kind of ['squat', 'jacks'] as const) {
     const duration = gestureDuration[kind];

@@ -369,3 +369,22 @@ test('the squat dance stays on the floor and kicks each leg out in turn', () => 
     rig.dispose();
   }
 });
+
+test('a hand turn across the front does not throw a boxer over to the other side', () => {
+  const rig = createAvatar(defaultAvatar(false));
+  try {
+    const gesture: OrbitGesture = { kind: 'box', at: 0 };
+    let last: number | null = null;
+    for (let ms = 0; ms <= 2000; ms += 16) {
+      // The viewer drags the figure from a little to one side of the front to the other.
+      const yaw = 0.2 - 0.4 * Math.min(1, Math.max(0, (ms - 1000) / 600));
+      poseRig(rig, { ...still, yaw, gesture }, ms, 5 + ms / 1000);
+      const turn = rig.root.rotation.y;
+      if (last !== null) expect(Math.abs(turn - last)).toBeLessThan(0.2);
+      if (ms > 700) expect(turn).toBeCloseTo(0.92, 2);
+      last = turn;
+    }
+  } finally {
+    rig.dispose();
+  }
+});

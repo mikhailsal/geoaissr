@@ -28,7 +28,12 @@ const QUARTER = 0.92;
 const GLOVE_PADDING = 0.11;
 const GLOVE_SIZE = 1.2;
 
+/** A hold on the view weaker than this has let go. */
+const RELEASED = 0.001;
+
 const approach = (from: number, to: number, k: number): number => from + (to - from) * k;
+/** An angle as the shortest signed way round, from minus half a turn to half a turn. */
+const wrap = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp1 = (value: number): number => Math.max(-1, Math.min(1, value));
 const eyelid = (x: number, center: number, width: number): number =>
   Math.exp(-(((x - center) / width) ** 2));
@@ -58,6 +63,8 @@ export class Animator {
   /** The stunt's hold on the view and the frame is eased across presses. */
   private readonly framing: Framing = { stunt: null, hold: 0, tipped: false };
   private quarter = false;
+  /** The three-quarter view the hold has chosen, kept until the hold lets go. */
+  private view: number | null = null;
 
   constructor(
     private readonly rig: OrbitRig,
@@ -129,11 +136,17 @@ export class Animator {
    */
   private facing(yaw: number, quarter: number): number {
     const hold = Math.min(1, Math.max(this.quarter ? this.framing.hold : 0, quarter));
-    if (hold <= 0) return yaw;
-    const turned = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-    const side = turned >= 0 ? 1 : -1;
-    const view = side * (Math.abs(turned) <= Math.PI / 2 ? QUARTER : Math.PI - QUARTER);
-    return yaw + (view - turned) * hold;
+    if (hold < RELEASED) {
+      this.view = null;
+      return yaw;
+    }
+    // Chosen once per hold: a hand turn across the front must not throw the figure over.
+    if (this.view === null) {
+      const turned = wrap(yaw);
+      const side = turned >= 0 ? 1 : -1;
+      this.view = side * (Math.abs(turned) <= Math.PI / 2 ? QUARTER : Math.PI - QUARTER);
+    }
+    return yaw + wrap(this.view - yaw) * hold;
   }
 
   private applyBody(t: number, target: Pose, root: RootMotion | null): void {

@@ -55,7 +55,7 @@ function playInCard(presetId: string, gesture: AvatarGesture, presses: number[],
           if (x === 0 || y === 0 || x === width - 1 || y === height - 1) clipped++;
         }
       }
-      expect(painted).toBeGreaterThan(600);
+      expect(painted).toBeGreaterThan(1000);
       expect(clipped).toBe(0);
     }
     return { standing, widest, frame };
