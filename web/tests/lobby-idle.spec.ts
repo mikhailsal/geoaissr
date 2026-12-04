@@ -75,3 +75,32 @@ test('idle rigs move on stage and in the wardrobe, pause offscreen and respect r
     await server.stop();
   }
 });
+
+test('reduced motion shows a gesture that waited for another to finish', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(server.hostUrl);
+    await page.getByLabel('Ваше имя').fill('Полина');
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+    const figure = page
+      .getByRole('img', { name: 'Аватар Полина' })
+      .locator('canvas[data-avatar-renderer]');
+    await expectStill(figure);
+    const standing = await pixels(figure);
+
+    await page.getByRole('button', { name: 'Шпагат', exact: true }).click();
+    await expect.poll(async () => (await pixels(figure)) !== standing).toBe(true);
+    const split = await pixels(figure);
+    // Pressed during the split: it waits until the figure is back on its feet.
+    await page.getByRole('button', { name: 'Отличная игра', exact: true }).click();
+    // Sampled often: the gesture is on show for two seconds and must be caught in them.
+    await expect.poll(async () => (await pixels(figure)) !== split, { intervals: [50] }).toBe(true);
+    // The next picture is the gesture that waited, not the figure at rest.
+    expect(await pixels(figure)).not.toBe(standing);
+    await expect.poll(() => pixels(figure)).toBe(standing);
+  } finally {
+    await server.stop();
+  }
+});

@@ -19,8 +19,6 @@ export class StageEngine {
   private readonly actors = new Map<number, Actor>();
   private readonly painter;
   private frame = 0;
-  /** The same deadline on a host without animation frames. */
-  private timer?: ReturnType<typeof setTimeout>;
   private nextAnimationAt = 0;
 
   constructor(
@@ -56,20 +54,20 @@ export class StageEngine {
   }
 
   private schedule(): void {
-    if (this.frame || this.timer !== undefined) return;
+    if (this.frame) return;
     const draw = (time: number): void => {
       this.draw(time);
     };
-    if (typeof requestAnimationFrame === 'function') this.frame = requestAnimationFrame(draw);
-    else
-      this.timer = setTimeout(() => {
-        draw(performance.now());
-      }, 16);
+    this.frame =
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(draw)
+        : setTimeout(() => {
+            draw(performance.now());
+          }, 16);
   }
 
   private draw(frameTime: number): void {
     this.frame = 0;
-    this.timer = undefined;
     const clock = performance.now();
     const now = Date.now();
     // Browser timestamps jitter around vsync. Carry the deadline forward so two
@@ -133,8 +131,8 @@ export class StageEngine {
   }
 
   dispose(): void {
-    if (this.frame) cancelAnimationFrame(this.frame);
-    clearTimeout(this.timer);
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.frame);
+    else clearTimeout(this.frame);
     for (const actor of this.actors.values()) {
       clearTimeout(actor.wake);
       actor.model?.rig.dispose();
