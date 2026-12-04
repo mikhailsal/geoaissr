@@ -1,10 +1,11 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import { Eye, Rotate3d, Settings2, Shirt, Trophy, WifiOff } from '@lucide/svelte';
+  import { Eye, Settings2, Shirt, Trophy, WifiOff } from '@lucide/svelte';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { ParticipantColorId } from '$shared/colors';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
   import type { OrbitGesture } from '../lib/orbit/types';
+  import GestureIcon from './GestureIcon.svelte';
   import TurnableAvatar from './TurnableAvatar.svelte';
 
   interface Member {
@@ -132,10 +133,7 @@
   <div class="action-cue" role="status" aria-atomic="true">
     {#if gesture}
       <span class="sr-only">{name} — {gestureLabels[gesture.kind]}</span>
-      {#if gesture.kind === 'spin'}<Rotate3d aria-hidden="true" />{:else}<img
-          alt=""
-          src={'/orbit-stage/emote-' + gesture.kind + '.png'}
-        />{/if}
+      <GestureIcon kind={gesture.kind} />
     {/if}
   </div>
 </article>
@@ -252,11 +250,6 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-  }
-  .action-cue img {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
   }
   .edit {
     display: flex;

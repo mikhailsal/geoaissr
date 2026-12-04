@@ -2,10 +2,9 @@ import { SvelteMap } from 'svelte/reactivity';
 import { GESTURE_INTERVAL_MS, type AvatarAppearance, type AvatarGesture } from '$shared/avatar';
 import type { ClientViewState, ServerMessage } from '$shared/protocol';
 import { RU } from '../i18n/ru';
-import { nextSpin, spinDuration } from './orbit/spin';
+import { motionEnd, nextMotion, withoutTurning } from './orbit/timeline';
+import type { OrbitGesture } from './orbit/types';
 import type { GeoWsClient } from './ws-client';
-
-import { gestureDuration, type OrbitGesture } from './orbit/types';
 
 export const gestureLabels: Record<AvatarGesture, string> = {
   gg: 'Отличная игра',
@@ -15,7 +14,17 @@ export const gestureLabels: Record<AvatarGesture, string> = {
   think: 'Задуматься',
   joy: 'Слёзы радости',
   cool: 'Показать класс',
+  clap: 'Аплодисменты',
+  box: 'Бокс',
   spin: 'Поворот на 360°',
+  jump: 'Прыжок',
+  flip: 'Сальто',
+  kick: 'Вертушка',
+  split: 'Шпагат',
+  dance: 'Танец',
+  squat: 'Приседания',
+  jacks: 'Звёздочка',
+  prisyadka: 'Вприсядку',
 };
 
 export class LobbyAvatars {
@@ -68,7 +77,14 @@ export class LobbyAvatars {
 
   private applyTurn(participantId: string, yaw: number): void {
     this.yawById[participantId] = yaw;
-    if (this.playing[participantId]?.kind !== 'spin') return;
+    const motion = this.playing[participantId];
+    // A figure turned by hand stops spinning; whatever else it performs goes on.
+    if (!motion || (motion.kind !== 'spin' && motion.from?.kind !== 'spin')) return;
+    const still = withoutTurning(motion);
+    if (still) {
+      this.playing[participantId] = still;
+      return;
+    }
     window.clearTimeout(this.timers.get(participantId));
     this.timers.delete(participantId);
     this.playing[participantId] = undefined;
@@ -93,8 +109,8 @@ export class LobbyAvatars {
   private play(participantId: string, gesture: AvatarGesture): void {
     window.clearTimeout(this.timers.get(participantId));
     const at = Date.now();
-    const motion =
-      gesture === 'spin' ? nextSpin(this.playing[participantId], at) : { kind: gesture, at };
+    // A press during a performance continues it or follows it; it never restarts it.
+    const motion = nextMotion(this.playing[participantId], gesture, at);
     this.playing[participantId] = motion;
     this.timers.set(
       participantId,
@@ -103,7 +119,7 @@ export class LobbyAvatars {
           this.playing[participantId] = undefined;
           this.timers.delete(participantId);
         },
-        gesture === 'spin' ? spinDuration(motion) : gestureDuration[gesture],
+        motionEnd(motion) - at,
       ),
     );
   }

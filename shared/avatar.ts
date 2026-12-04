@@ -3,6 +3,10 @@ import { avatarChoices } from './avatar-catalog.ts';
 
 export const GESTURE_INTERVAL_MS = 250;
 
+/**
+ * Add new gestures at the end. The lobby measures the room of a standing figure by posing it
+ * through this list in order, and a gesture put in the middle shifts that measurement.
+ */
 export const AVATAR_GESTURES = [
   'gg',
   'laugh',
@@ -12,6 +16,16 @@ export const AVATAR_GESTURES = [
   'joy',
   'cool',
   'spin',
+  'jump',
+  'flip',
+  'kick',
+  'split',
+  'dance',
+  'clap',
+  'box',
+  'squat',
+  'jacks',
+  'prisyadka',
 ] as const;
 export type AvatarGesture = (typeof AVATAR_GESTURES)[number];
 

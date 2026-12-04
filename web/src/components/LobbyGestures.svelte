@@ -1,41 +1,74 @@
 <script lang="ts">
-  import { Rotate3d } from '@lucide/svelte';
-  import { AVATAR_GESTURES, type AvatarGesture } from '$shared/avatar';
+  import { ArrowLeftRight } from '@lucide/svelte';
+  import type { AvatarGesture } from '$shared/avatar';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
+  import GestureIcon from './GestureIcon.svelte';
+
   let { disabled, onGesture }: { disabled: boolean; onGesture: (gesture: AvatarGesture) => void } =
     $props();
+  // Two sets of nine: what the character feels, and what its whole body does. A phone shows
+  // one set at a time.
+  const sets: { id: string; label: string; gestures: readonly AvatarGesture[] }[] = [
+    {
+      id: 'emotes',
+      label: 'эмоции',
+      gestures: ['gg', 'laugh', 'cheer', 'wave', 'think', 'joy', 'cool', 'clap', 'box'],
+    },
+    {
+      id: 'stunts',
+      label: 'трюки',
+      gestures: ['spin', 'jump', 'flip', 'kick', 'split', 'dance', 'squat', 'jacks', 'prisyadka'],
+    },
+  ];
+  let page = $state(0);
+  const other = $derived('Показать ' + (sets[1 - page]?.label ?? ''));
 </script>
 
-<div class="gestures" role="group" aria-label="Жесты">
-  {#each AVATAR_GESTURES as g (g)}
-    <button
-      class="gesture"
-      type="button"
-      {disabled}
-      aria-label={gestureLabels[g]}
-      title={gestureLabels[g]}
-      onclick={() => {
-        onGesture(g);
-      }}
-    >
-      {#if g === 'spin'}<Rotate3d size={23} aria-hidden="true" />{:else}<img
-          alt=""
-          src={'/orbit-stage/emote-' + g + '.png'}
-        />{/if}
-    </button>
+<div class="gestures" role="group" aria-label="Жесты" data-page={sets[page]?.id}>
+  {#each sets as set (set.id)}
+    <div class="set" data-set={set.id}>
+      {#each set.gestures as g (g)}
+        <button
+          class="gesture"
+          type="button"
+          {disabled}
+          aria-label={gestureLabels[g]}
+          title={gestureLabels[g]}
+          onclick={() => {
+            onGesture(g);
+          }}
+        >
+          <GestureIcon kind={g} size={23} />
+        </button>
+      {/each}
+    </div>
   {/each}
+  <button
+    class="gesture more"
+    type="button"
+    aria-label={other}
+    title={other}
+    onclick={() => {
+      page = 1 - page;
+    }}
+  >
+    <ArrowLeftRight size={22} aria-hidden="true" />
+  </button>
 </div>
 
 <style>
+  /* Two rows of nine: emotes above, stunts below. */
   .gestures {
     display: grid;
-    grid-template-columns: repeat(8, minmax(var(--control-h), 1fr));
+    grid-template-columns: repeat(9, minmax(var(--control-h), 1fr));
     gap: var(--sp-1);
+  }
+  .set {
+    display: contents;
   }
   .gesture {
     display: grid;
     place-items: center;
-    min-width: var(--control-h);
     padding: 0;
     cursor: pointer;
     border: 1px solid var(--orbit-edge);
@@ -54,14 +87,22 @@
     opacity: 0.5;
     cursor: default;
   }
-  .gesture img {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
+  .more {
+    display: none;
   }
-  @media (max-width: 440px), (orientation: landscape) and (max-height: 480px) {
+  /* A phone has room for ten buttons: one set, and the button that swaps the sets. */
+  @media (orientation: portrait) and (max-width: 480px),
+    (orientation: landscape) and (max-height: 480px) {
     .gestures {
-      grid-template-columns: repeat(4, minmax(var(--control-h), 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .gestures[data-page='emotes'] .set[data-set='stunts'],
+    .gestures[data-page='stunts'] .set[data-set='emotes'] {
+      display: none;
+    }
+    .more {
+      display: grid;
+      grid-area: 2 / 5;
     }
   }
 </style>

@@ -3,8 +3,8 @@
   import type { AvatarAppearance } from '$shared/avatar';
   import { mountStage } from '../lib/orbit/client';
   import { trackPointerGaze } from '../lib/orbit/pointer-gaze';
-  import { spinDuration } from '../lib/orbit/spin';
-  import { gestureDuration, type OrbitGesture } from '../lib/orbit/types';
+  import { motionEnd } from '../lib/orbit/timeline';
+  import type { OrbitGesture } from '../lib/orbit/types';
 
   let {
     appearance,
@@ -72,9 +72,7 @@
       active = null;
       return;
     }
-    const duration =
-      gesture.kind === 'spin' ? spinDuration(gesture) : gestureDuration[gesture.kind];
-    const remaining = gesture.at + duration - Date.now();
+    const remaining = motionEnd(gesture) - Date.now();
     active = remaining > 0 ? gesture : null;
     if (remaining > 0) {
       const timer = setTimeout(() => {
@@ -98,7 +96,8 @@
   $effect(() => {
     stage?.update({
       appearance: { ...appearance },
-      gesture: active ? { ...active } : null,
+      // The worker receives a plain copy: a performance nests the one it follows.
+      gesture: active ? $state.snapshot(active) : null,
       yaw,
       gazeX,
       gazeY,

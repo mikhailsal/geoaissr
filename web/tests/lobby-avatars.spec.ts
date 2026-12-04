@@ -420,7 +420,7 @@ test('a host can change the robot and return to the same stage button', async ({
 });
 
 async function checkGestureSequence(sender: Page, observer: Page, actor: string): Promise<void> {
-  const emotes = [
+  const gestures = [
     ['Отличная игра', 'gg'],
     ['Смеяться', 'laugh'],
     ['Праздновать', 'cheer'],
@@ -428,7 +428,17 @@ async function checkGestureSequence(sender: Page, observer: Page, actor: string)
     ['Задуматься', 'think'],
     ['Слёзы радости', 'joy'],
     ['Показать класс', 'cool'],
+    ['Аплодисменты', 'clap'],
+    ['Бокс', 'box'],
     ['Поворот на 360°', 'spin'],
+    ['Прыжок', 'jump'],
+    ['Сальто', 'flip'],
+    ['Вертушка', 'kick'],
+    ['Шпагат', 'split'],
+    ['Танец', 'dance'],
+    ['Приседания', 'squat'],
+    ['Звёздочка', 'jacks'],
+    ['Вприсядку', 'prisyadka'],
   ] as const;
   const observed = await card(observer, actor).evaluateHandle((element) => {
     const received: string[] = [];
@@ -441,12 +451,12 @@ async function checkGestureSequence(sender: Page, observer: Page, actor: string)
   });
   try {
     const buttons = sender.getByRole('group', { name: 'Жесты', exact: true });
-    for (const [label] of emotes) {
+    for (const [label] of gestures) {
       await buttons.getByRole('button', { name: label, exact: true }).click();
     }
     await expect
       .poll(() => observed.evaluate((r) => r.received), { timeout: 10_000 })
-      .toEqual(emotes.map(([, gesture]) => gesture));
+      .toEqual(gestures.map(([, gesture]) => gesture));
   } finally {
     await observed.evaluate((r) => {
       r.watcher.disconnect();
@@ -455,7 +465,7 @@ async function checkGestureSequence(sender: Page, observer: Page, actor: string)
   }
 }
 
-test('quick successive clicks on all eight gestures reach the other player in order', async ({
+test('quick successive clicks on all eighteen gestures reach the other player in order', async ({
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
