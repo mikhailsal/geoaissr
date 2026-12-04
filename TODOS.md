@@ -335,6 +335,17 @@ The owner put these aside to build the Detective play style first. Nothing here 
 
 **Done (2026-11-28):** the spawn test already waited for the pid on `main`. `audio.spec.ts` (GitHub issue #21) read `ended` at the start of a render quantum and expected the next track exactly one loop later; it now allows one quantum and a whole number of loops. The AI tabs test compares settled frames over two viewports. The avatar drag test waits until every drag packet has reached the server before it pauses delivery. The rapid-click test no longer counts receipts or times their spread. `restart()` in `web/tests/helpers.ts` retries a port another worker took.
 
+### The lobby viewport test runs close to its time limit
+
+**What:** Make `web/tests/lobby-viewport.spec.ts` finish well inside the 45 s test limit on a busy machine.
+
+**Why:** It walks six viewports with six avatars and three dialogs each in one test. Alone it takes about 25 s. In a run of all lobby files on a machine with a load average of 17 it reached 45 s once and timed out at the last viewport (2026-12-04), on the same code that passed when run alone.
+
+**Context:** The costly part is the setup (a host, two guests, two bots), so splitting the test by viewport repeats it. Options: share one seeded room across tests of the file, or open each dialog once instead of at every viewport.
+
+**Effort:** S
+**Priority:** P3
+
 ### Sounds
 
 **What:** Short sounds: the 3-2-1 countdown, the last 10 seconds, markers appearing, victory.
