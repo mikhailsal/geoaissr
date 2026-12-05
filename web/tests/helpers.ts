@@ -89,10 +89,20 @@ function waitForUrls(proc: ChildProcess): Promise<{ hostUrl: string; guestUrl: s
   });
 }
 
-function launchFakeProcess(configDir: string, dataDir: string, port: number): ChildProcess {
+function launchFakeProcess(
+  configDir: string,
+  dataDir: string,
+  port: number,
+  pagesAssetBase?: string,
+): ChildProcess {
   return spawn('bun', ['run', 'test/fixtures/browser-server.ts', String(port)], {
     cwd: process.cwd(),
-    env: { ...process.env, GEOAISSR_CONFIG_DIR: configDir, GEOAISSR_DATA_DIR: dataDir },
+    env: {
+      ...process.env,
+      GEOAISSR_CONFIG_DIR: configDir,
+      GEOAISSR_DATA_DIR: dataDir,
+      GEOAISSR_FIXTURE_ASSET_BASE: pagesAssetBase,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 }
@@ -123,11 +133,12 @@ async function relaunchOnPort(
   configDir: string,
   dataDir: string,
   port: number,
+  pagesAssetBase?: string,
 ): Promise<{ proc: ChildProcess; hostUrl: string; guestUrl: string }> {
   const attempts = 5;
   let lastError = '';
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const proc = launchFakeProcess(configDir, dataDir, port);
+    const proc = launchFakeProcess(configDir, dataDir, port, pagesAssetBase);
     try {
       return { proc, ...(await waitForUrls(proc)) };
     } catch (err) {
@@ -143,6 +154,7 @@ async function relaunchOnPort(
 }
 
 interface FakeServerOptions {
+  pagesAssetBase?: string;
   seedBot?: boolean;
   rounds?: number;
   quotaCeilings?: Partial<QuotaCounts>;
@@ -195,7 +207,7 @@ export async function startIsolatedFakeServer(opts?: FakeServerOptions): Promise
   const root = mkdtempSync(path.join(tmpdir(), 'geo-pw-e2e-'));
   const [configDir, dataDir] = [path.join(root, 'config'), path.join(root, 'data')];
   seedFixtureFiles(configDir, dataDir, opts);
-  let proc = launchFakeProcess(configDir, dataDir, 0);
+  let proc = launchFakeProcess(configDir, dataDir, 0, opts?.pagesAssetBase);
 
   let hostUrl = '';
   let guestUrl = '';
@@ -222,7 +234,12 @@ export async function startIsolatedFakeServer(opts?: FakeServerOptions): Promise
     restart: async () => {
       await stopFakeProcess(proc);
       const port = Number(parsed.port || 80);
-      ({ proc, hostUrl, guestUrl } = await relaunchOnPort(configDir, dataDir, port));
+      ({ proc, hostUrl, guestUrl } = await relaunchOnPort(
+        configDir,
+        dataDir,
+        port,
+        opts?.pagesAssetBase,
+      ));
     },
     stop: async () => {
       await stopFakeProcess(proc);

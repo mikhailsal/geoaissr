@@ -72,7 +72,7 @@ A single root `package.json` (no workspaces):
 
 ## Releases
 
-- This is a locally run application. There is no hosted deployment step; a release does not restart the local app.
+- The game runs on the host's machine. The **Publish client assets** workflow on `main` publishes only the public client build to GitHub Pages. Hosts start and restart their game locally.
 - Use `package.json` as the version source, pinned by `.gstack/version-path`.
 - Choosing the version (the game is still `0.x`):
   - **Patch** (`0.3.0` → `0.3.1`) is the default for every release: fixes, new features, UI work, and changes to bot tools, prompts or the eval tool. The bot tools in `shared/bot-tools.ts` are served only to the game's own bots, so changing or removing one breaks no outside consumer and is not a reason for a bigger bump.

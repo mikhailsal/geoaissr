@@ -15,4 +15,7 @@ const flags = ['--fake', '--no-tunnel', '--no-open'];
 const cli =
   port === '0' ? { ...parseStartArgs(flags), port: 0 } : parseStartArgs([...flags, '--port', port]);
 // The same production startup API is used by dev.ts; globalSetup has already built assets.
-await startGeoServer(cli, { skipClientBuild: true });
+await startGeoServer(cli, {
+  skipClientBuild: true,
+  pagesAssetBase: process.env.GEOAISSR_FIXTURE_ASSET_BASE,
+});

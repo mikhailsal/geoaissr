@@ -15,7 +15,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["svelte", "google.maps"],
+    "types": ["svelte", "google.maps", "vite/client"],
     "paths": {
       "$shared/*": ["./shared/*"]
     }
