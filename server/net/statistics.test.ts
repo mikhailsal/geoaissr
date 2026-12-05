@@ -109,7 +109,7 @@ test('statistics endpoints use profile authorization for replay and participant 
     let rendered = 0;
     let failure: Error | undefined;
     const handler = createStatisticsHandler(
-      { getMatchRecords: () => [record] },
+      { getMatchRecords: () => [record], flushMatchWrites: () => Promise.resolve() },
       profiles,
       createAuthRateLimiter('local'),
       {},
@@ -160,6 +160,32 @@ test('statistics endpoints use profile authorization for replay and participant 
     expect(upstreamError?.status).toBe(502);
     expect(upstreamError?.headers.get('cache-control')).toBe('no-store');
     expect(rendered).toBe(3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('statistics opened immediately after a match include it once the write settles', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-write-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const owner = await profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' });
+    const records: MatchRecord[] = [];
+    const pending = Promise.withResolvers<undefined>();
+    const handler = createStatisticsHandler(
+      { getMatchRecords: () => records, flushMatchWrites: () => pending.promise },
+      profiles,
+      createAuthRateLimiter('local'),
+      {},
+    );
+    const url = new URL('http://localhost/api/statistics');
+    const request = new Request(url, {
+      headers: { authorization: `Bearer ${owner.profileToken}` },
+    });
+    const response = handler(request, url);
+    records.push(matchRecord(owner.profileId, 'a'.repeat(32)));
+    pending.resolve(undefined);
+    expect(await (await response)?.json()).toMatchObject({ matches: [{ playedRounds: 1 }] });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

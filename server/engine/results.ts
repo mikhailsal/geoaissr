@@ -443,10 +443,9 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
 export function advanceFromResults(state: RoomState, now: number): ReduceOutput {
   if (state.phase !== 'ROUND_RESULTS' || !state.results) return { state, effects: [] };
   if (state.roundNumber >= state.settings.rounds) {
-    const record = buildMatchRecord(state, now);
     const effects: EngineEffect[] = [];
-    if (record.playedRounds > 0) {
-      effects.push({ type: 'append_match_record', record });
+    if (state.playedRounds.length > 0) {
+      effects.push({ type: 'append_match_record', match: state, endedAt: now });
     }
     return {
       state: { ...state, gen: state.gen + 1, phase: 'FINAL', results: null, finalReadyIds: [] },

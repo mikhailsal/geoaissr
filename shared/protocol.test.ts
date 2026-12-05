@@ -41,7 +41,7 @@ test('ready_next parses like next_round and needs a positive round number', () =
   }
 });
 
-// Value: protects=the wire accepts «Ещё раз» with or without force and «Готов» on the final screen
+// Value: protects=the wire accepts «В лобби» with or without force and «Готов» on the final screen
 // with its gen, and still accepts the plain play_again older clients send; fails_when=play_again
 // is dropped from the union or ready_lobby loses its gen; why_new=the final screen's «Готов» is
 // new; seam=none; no_claim=server forwarding (exercised by web/tests/ready-next.spec.ts).

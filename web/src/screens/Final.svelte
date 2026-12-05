@@ -1,8 +1,8 @@
 <script lang="ts">
   import confetti from 'canvas-confetti';
-  import type { ClientViewState } from '$shared/protocol';
+  import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
-  import BotCard from '../components/BotCard.svelte';
+  import FinalBotCard from '../components/FinalBotCard.svelte';
   import FinalReplay from '../components/FinalReplay.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import Leaderboard from '../components/Leaderboard.svelte';
@@ -19,6 +19,7 @@
     actionState: 'idle' | 'pending' | 'failed';
     onEditProfile: (e: MouseEvent) => void;
     onResetBotWins: (id: string) => void;
+    loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
     /** `force`: the host has been asked about the players who are not ready. */
     onPlayAgain: (force: boolean) => void;
     /** `gen`: the final screen the guest pressed «Готов» on. */
@@ -35,6 +36,7 @@
     onEndMatch,
     onEditProfile,
     onResetBotWins,
+    loadBotCard,
   }: Props = $props();
 
   let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
@@ -44,9 +46,9 @@
   const fin = $derived(view.final);
   const readyIds = $derived(fin?.readyIds ?? []);
   const inspectedEntry = $derived(
-    fin?.standings
-      .find((row) => row.id === inspectedCard?.botId)
-      ?.perRound.find((cell) => cell.roundNumber === inspectedCard?.roundNumber)?.botCard,
+    fin?.rounds
+      .find((round) => round.roundNumber === inspectedCard?.roundNumber)
+      ?.entries.find((entry) => entry.id === inspectedCard?.botId),
   );
   const me = $derived(view.players.find((p) => p.id === view.viewerId));
   const topWinners = $derived(fin ? fin.standings.filter((s) => s.rank === 1) : []);
@@ -172,7 +174,7 @@
                     {@const cell = row.perRound.find((pr) => pr.roundNumber === rn)}
                     <td>
                       {#if cell && cell.played && cell.score !== null}
-                        {#if cell.botCard}
+                        {#if row.isAi}
                           <button
                             type="button"
                             class="cell-btn"
@@ -180,9 +182,7 @@
                             onclick={(e) => {
                               lastTriggerBtn = e.currentTarget;
                               audioPlayer.cue('click');
-                              inspectedCard = cell.botCard
-                                ? { roundNumber: rn, botId: row.id }
-                                : null;
+                              inspectedCard = { roundNumber: rn, botId: row.id };
                             }}
                           >
                             <strong>{formatNumberRu(cell.score)}</strong>
@@ -213,7 +213,7 @@
     {/if}
 
     {#if fin.rounds.length > 0}
-      <FinalReplay rounds={fin.rounds} />
+      <FinalReplay rounds={fin.rounds} {loadBotCard} />
     {/if}
 
     <section class="panel profile-controls" aria-label="Профиль и победы ИИ">
@@ -236,9 +236,10 @@
 
     {#if inspectedCard && inspectedEntry}
       <section aria-label={`Мысли бота в раунде ${inspectedCard.roundNumber}`}>
-        <BotCard
+        <FinalBotCard
           entry={inspectedEntry}
           roundNumber={inspectedCard.roundNumber}
+          {loadBotCard}
           onClose={closeInspect}
         />
       </section>
@@ -248,11 +249,11 @@
       {view}
       {readyIds}
       waitText={RU.final.waitHostLobby}
-      goLabel={RU.final.playAgain}
+      goLabel={RU.final.backToLobby}
       goPendingLabel={RU.final.lobbyPending}
       {connected}
       {actionState}
-      goAnywayLabel={RU.final.notReadyGo}
+      goAnywayLabel={RU.final.backToLobby}
       question={RU.final.notReadyBody}
       onGo={onPlayAgain}
       onReady={() => {

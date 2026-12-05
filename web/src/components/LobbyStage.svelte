@@ -14,11 +14,11 @@
   import StageLoading from './StageLoading.svelte';
   import LobbyGestures from './LobbyGestures.svelte';
   import LobbyPerformer from './LobbyPerformer.svelte';
-
   let {
     view,
     avatars,
     connected,
+    returning,
     onEdit,
     onOpenSettings,
     onAddBot,
@@ -31,6 +31,7 @@
     view: ClientViewState;
     avatars: LobbyAvatars;
     connected: boolean;
+    returning: boolean;
     onEdit: (event: MouseEvent, id: string, bot: boolean) => void;
     onOpenSettings: () => void;
     onAddBot: () => void;
@@ -142,7 +143,6 @@
     performer?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
     revealFocus = null;
   });
-
   function selectActor(id: string): void {
     actingBot = id;
     const index = others.findIndex((p) => p.id === id);
@@ -207,7 +207,7 @@
         />
       {/each}
     </div>
-    <StageLoading onCover={(value: boolean) => (covered = value)} />
+    {#if !returning}<StageLoading onCover={(value: boolean) => (covered = value)} />{/if}
     <div class="profile-notice" inert={covered}>
       {@render profileNotice()}
     </div>

@@ -484,7 +484,7 @@ test('six-hour badges span every phase and individual bot resets survive restart
     await host.getByRole('button', { name: 'Меню хоста', exact: true }).click();
     await host.getByRole('menuitem', { name: 'Завершить партию', exact: true }).click();
     await host.getByRole('button', { name: 'Завершить', exact: true }).click();
-    await expect(host.getByRole('button', { name: 'Ещё раз', exact: true })).toBeVisible();
+    await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible();
     await expectWins(host, 'С победами', 2);
     await expectWins(host, 'Первый', 2);
     await host.getByRole('button', { name: 'Сбросить победы Первый', exact: true }).click();

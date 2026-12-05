@@ -3,8 +3,9 @@ import { expect, test } from 'bun:test';
 import { COUNTDOWN_MS, ROUND_INTRO_MS, type HarnessCatalogEntry } from '../../shared/protocol.ts';
 import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { reduce } from './reduce.ts';
+import { buildMatchRecord } from './results.ts';
 import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
-import { projectView } from './view.ts';
+import { projectFinalBotCard, projectView } from './view.ts';
 
 function makeBaseRoom(): RoomState {
   const settings: SettingsFile = {
@@ -227,7 +228,7 @@ function finishRoundWithBot(rounds = 1) {
   return { state: s, botId };
 }
 
-test('round results and final screen reveal scores and perRound botCards', () => {
+test('round results reveal bot details while the final snapshot only carries replay summaries', () => {
   const { state: s, botId } = finishRoundWithBot();
   expect(s.phase).toBe('ROUND_RESULTS');
 
@@ -242,7 +243,13 @@ test('round results and final screen reveal scores and perRound botCards', () =>
   const finalView = projectView(finalState, 'h');
   expect(finalView.phase).toBe('FINAL');
   expect(finalView.final?.standings[0]?.isAi).toBe(true);
-  expect(finalView.final?.standings[0]?.perRound[0]?.botCard?.explanation).toBe('Эйфелева башня');
+  expect(JSON.stringify(finalView)).not.toContain('Эйфелева башня');
+  expect(projectFinalBotCard(finalState, 'h', finalState.gen, 1, botId)?.explanation).toBe(
+    'Эйфелева башня',
+  );
+  expect(projectFinalBotCard(s, 'h', s.gen, 1, botId)).toBeNull();
+  expect(projectFinalBotCard(finalState, 'h', s.gen, 1, botId)).toBeNull();
+  expect(projectFinalBotCard(finalState, '__unjoined__', finalState.gen, 1, botId)).toBeNull();
   // The final replay carries the round target and every ranked entry, bot first.
   expect(finalView.final?.rounds).toHaveLength(1);
   expect(finalView.final?.rounds[0]).toMatchObject({
@@ -256,7 +263,6 @@ test('round results and final screen reveal scores and perRound botCards', () =>
     isAi: true,
     lat: 48.8566,
     lng: 2.3522,
-    explanation: 'Эйфелева башня',
   });
   expect(finalView.final?.rounds[0]?.entries[1]).toMatchObject({
     isAi: false,
@@ -500,8 +506,9 @@ test('final screen bot cards show raw bot diagnostics to the host only', () => {
   ).state;
   expect(s.phase).toBe('FINAL');
 
-  const cardFor = (viewerId: string) =>
-    projectView(s, viewerId).final?.standings.find((row) => row.isAi)?.perRound[0]?.botCard;
+  const bot = projectView(s, 'h').final?.standings.find((row) => row.isAi);
+  if (!bot) throw new Error('missing bot');
+  const cardFor = (viewerId: string) => projectFinalBotCard(s, viewerId, s.gen, 1, bot.id);
   expect(cardFor('h')?.diagnosticsTail).toBe(BOT_STDERR);
   expect(cardFor('g')?.terminationReason).toBe(BOT_ABORT_REASON);
   expect(cardFor('g')?.diagnosticsTail).toBeUndefined();
@@ -549,9 +556,10 @@ test('completed match records profile identity once and survives match storage',
     expect(records).toHaveLength(1);
     const effect = records[0];
     if (!effect) throw new Error('missing match record');
-    expect(effect.record.participants[0]?.profileId).toBe('stable');
+    const record = buildMatchRecord(effect.match, effect.endedAt);
+    expect(record.participants[0]?.profileId).toBe('stable');
     const file = path.join(dir, 'matches.jsonl');
-    appendMatchRecord(file, effect.record);
+    await appendMatchRecord(file, record);
     expect(computeWins6h(readMatchRecords(file).records, 6000, {}).byProfileId.stable).toBe(1);
     expect(
       reduce(
@@ -595,7 +603,6 @@ test('completed match wins wait for persistence and failures leave counts unchan
     { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 48, lng: 2 },
     5000,
   ).state;
-  expect(s.phase).toBe('ROUND_RESULTS');
   for (const success of [true, false]) {
     let resolveWrite!: () => void;
     let rejectWrite!: (error: Error) => void;
@@ -607,10 +614,12 @@ test('completed match wins wait for persistence and failures leave counts unchan
     const result = new Promise<void>((resolve) => {
       resultReady = resolve;
     });
-    let appends = 0;
+    const writeStarted = Promise.withResolvers<boolean>();
+    let finalPublished = false;
     const shell = createRoomShell(s, {
       now: () => 6000,
       onStateChange: (state) => {
+        if (state.phase === 'FINAL') finalPublished = true;
         if (state.matchWriteError || state.wins6h.byProfileId.stable) resultReady();
       },
       saveSettings: () => {},
@@ -623,14 +632,15 @@ test('completed match wins wait for persistence and failures leave counts unchan
       clearRoundImages: () => {},
       clearThumbs: () => {},
       appendMatchRecord: () => {
-        appends += 1;
+        writeStarted.resolve(finalPublished);
         return pending;
       },
       logRoundEnd: () => {},
     });
     try {
       expect(shell.dispatch({ type: 'next_round', playerId: 'h', roundNumber: 1 })).toBe('ok');
-      expect(appends).toBe(1);
+      expect(shell.getState().phase).toBe('FINAL');
+      expect(await writeStarted.promise).toBe(true);
       expect(shell.getState().wins6h.byProfileId.stable).toBeUndefined();
       if (success) resolveWrite();
       else rejectWrite(new Error('disk failure'));

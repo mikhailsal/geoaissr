@@ -17,5 +17,6 @@ const cli =
 // The same production startup API is used by dev.ts; globalSetup has already built assets.
 await startGeoServer(cli, {
   skipClientBuild: true,
+  installProcessHandlers: true,
   pagesAssetBase: process.env.GEOAISSR_FIXTURE_ASSET_BASE,
 });

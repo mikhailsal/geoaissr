@@ -292,10 +292,7 @@ export function buildConfiguredShell(opts: {
     clearThumbs: () => {
       opts.thumbStore.clear();
     },
-    appendMatchRecord: (record) =>
-      Promise.resolve().then(() => {
-        appendMatchRecord(opts.paths.matchesFile, record);
-      }),
+    appendMatchRecord: (record) => appendMatchRecord(opts.paths.matchesFile, record),
     logRoundEnd: (info) => {
       opts.logger.log('round_end', info);
       console.log(formatRoundEndForTerminal(info));
@@ -419,9 +416,9 @@ async function ignoreFailure(fn: () => unknown): Promise<void> {
 }
 
 /**
- * Stop order: stop accepting commands first (HTTP/WS, shell), then kill bots and the tunnel, and
- * release the data-dir lock last, even when a step throws. Other managed children (vite) are
- * SIGKILLed by the process exit hook in proc/spawn.ts.
+ * Stop accepting commands before draining writes and stopping bots and the tunnel.
+ * Release the data-dir lock last, even when a step throws. Other managed children (vite)
+ * are SIGKILLed by the process exit hook in proc/spawn.ts.
  */
 export async function runShutdownSequence(opts: {
   pipeline: {
@@ -439,6 +436,7 @@ export async function runShutdownSequence(opts: {
     await ignoreFailure(() => opts.pipeline?.shell.dispose());
     await ignoreFailure(() => opts.pipeline?.botRunner.close());
     await ignoreFailure(() => opts.tunnel?.stop());
+    await ignoreFailure(() => opts.pipeline?.shell.flushMatchWrites());
   } finally {
     opts.releaseLock();
   }

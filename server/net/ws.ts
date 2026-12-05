@@ -18,10 +18,12 @@ import {
 import type { BotRunner } from '../bots/runner.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import { type RoomState } from '../engine/types.ts';
+import { projectFinalBotCard } from '../engine/view.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
 import type { QuotaManager } from '../storage/quota.ts';
 import type { RateLimiter } from './rate-limit.ts';
 import {
+  admitFinalBotCard,
   checkUpgradeCapacity,
   dispatchEngineClientMessage,
   handleMapLoadedMsg,
@@ -40,7 +42,7 @@ type AckRecord = {
 };
 type AuthenticatedAction = Exclude<
   ClientMessage,
-  { type: 'ping' | 'join' | 'hello' | 'profile_login' }
+  { type: 'ping' | 'join' | 'hello' | 'profile_login' | 'get_final_bot_card' }
 >;
 
 export interface WsClientData {
@@ -48,6 +50,7 @@ export interface WsClientData {
   lastGestureAt?: number;
   spinBudgetAt?: number;
   turnBudgetAt?: number;
+  finalCardBudgetAt?: number;
   ip: string;
   authenticated: boolean;
   role: 'host' | 'guest' | null;
@@ -310,7 +313,17 @@ function routeRawWsMessage(
     void handleJoinMsg(ctx, ws, msg);
     return;
   }
-  if (ws.data.playerId) dispatchOrderedAction(ctx, ws, msg, ws.data.playerId);
+  const { playerId } = ws.data;
+  if (!playerId) return;
+  if (msg.type === 'get_final_bot_card') {
+    const { seq, gen, roundNumber, botId } = msg;
+    const entry = admitFinalBotCard(ws.data)
+      ? projectFinalBotCard(ctx.shell.getState(), playerId, gen, roundNumber, botId)
+      : null;
+    sendJson(ws, { type: 'final_bot_card', seq, entry });
+    return;
+  }
+  dispatchOrderedAction(ctx, ws, msg, playerId);
 }
 
 export function createWsRoomCoordinator(opts: {

@@ -624,7 +624,7 @@ test('a guest marks themselves ready on the results screen without moving the ma
 // above stays on the live results screen; seam=none; no_claim=none beyond protects.
 test('a «Готов» that arrives after the host moved on is dropped', () => {
   const room = resultsRoomWithGuest();
-  // A click from the previous match («Ещё раз» starts the rounds from 1 again) is dropped too.
+  // A click from the previous match is dropped even when the round number is the same.
   const old = reduce(
     room,
     { type: 'ready_next', playerId: 'g', roundNumber: 1, matchId: 'm0' },
@@ -647,7 +647,7 @@ test('a «Готов» that arrives after the host moved on is dropped', () => {
   expect(late.state).toBe(moved);
 });
 
-// Value: protects=«Готов» on the final screen marks a guest for the host and the host's «Ещё раз»
+// Value: protects=«Готов» on the final screen marks a guest for the host and the host's «В лобби»
 // waits for it as «Дальше» does; fails_when=a guest's click leaves the final screen, the host's
 // plain click returns to the lobby over a guest still reading, a click on an earlier final screen
 // counts, or the marks survive into the next final; why_new=the final screen had no «Готов»;

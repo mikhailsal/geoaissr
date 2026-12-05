@@ -1,4 +1,5 @@
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
   MATCH_RECORD_VERSION,
@@ -6,10 +7,10 @@ import {
   type MatchRecord,
 } from '../../shared/storage-schemas.ts';
 
-export function appendMatchRecord(matchesFile: string, record: MatchRecord): void {
+export async function appendMatchRecord(matchesFile: string, record: MatchRecord): Promise<void> {
   const validated = matchRecordSchema.parse(record);
-  mkdirSync(path.dirname(matchesFile), { recursive: true });
-  appendFileSync(matchesFile, `${JSON.stringify(validated)}\n`, 'utf8');
+  await mkdir(path.dirname(matchesFile), { recursive: true });
+  await appendFile(matchesFile, `${JSON.stringify(validated)}\n`, 'utf8');
 }
 
 export interface ReadMatchesResult {

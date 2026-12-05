@@ -251,7 +251,7 @@ function handleNextRound(
   if (event.type === 'ready_next') {
     // «Готов» only tells the host who has finished reading; it never moves the match on.
     if (!player || player.isHost) return { state, effects: [], ack: 'forbidden' };
-    // «Ещё раз» keeps the players and starts the rounds from 1 again.
+    // A new match starts its round numbers at 1 again.
     if (event.matchId !== state.matchId) return { state, effects: [], ack: 'round_over' };
     if (readyIds.includes(player.id)) return { state, effects: [], ack: 'ok' };
     const results = { ...state.results, readyIds: [...readyIds, player.id] };
@@ -323,8 +323,11 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
       return { state: { ...state, settings: { ...state.settings, bots } }, effects: [] };
     }
     case 'match_write_result':
+      if (event.ok || state.phase !== 'FINAL' || state.matchId !== event.matchId) {
+        return { state, effects: [] };
+      }
       return {
-        state: { ...state, matchWriteError: event.ok ? undefined : event.error },
+        state: { ...state, matchWriteError: event.error },
         effects: [],
       };
     case 'client_error': {

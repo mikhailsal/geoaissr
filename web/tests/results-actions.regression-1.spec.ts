@@ -56,7 +56,7 @@ async function finishRound(
   await expect.poll(() => requests.count('next_round')).toBe(1);
   await expectPending(button, 'Открываем итоги…');
   requests.release('next_round');
-  await expect(host.getByRole('button', { name: 'Ещё раз', exact: true })).toBeVisible();
+  await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible();
 }
 
 // Regression: ISSUE-002 — the final actions stay idle while awaiting the server.
@@ -73,7 +73,7 @@ test('final actions acknowledge clicks before the server can respond', async ({ 
     await reachResults(app, host, guest);
     await finishRound(host, guest, hostRequests);
 
-    await host.getByRole('button', { name: 'Ещё раз', exact: true }).click();
+    await host.getByRole('button', { name: 'В лобби', exact: true }).click();
     const confirm = host.getByRole('dialog', { name: 'Не все готовы' });
     await confirm.getByRole('button', { name: 'В лобби', exact: true }).click();
     await expect.poll(() => hostRequests.count('play_again')).toBe(1);

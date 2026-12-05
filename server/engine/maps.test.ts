@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { buildQuotaMetric } from '../storage/quota.ts';
 import { reduce } from './reduce.ts';
+import { buildMatchRecord } from './results.ts';
 import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
 import { projectView } from './view.ts';
 
@@ -172,9 +173,10 @@ test('a match asks for rounds of its map and records the map', () => {
     5000,
   ).state;
   const done = reduce(s, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 6000);
-  const record = done.effects.find((effect) => effect.type === 'append_match_record');
-  if (record?.type !== 'append_match_record') throw new Error('missing match record');
-  expect(record.record.version).toBe(2);
-  expect(record.record.map).toBe('capitals');
-  expect(record.record.region).toBe('south_america');
+  const effect = done.effects.find((effect) => effect.type === 'append_match_record');
+  if (!effect) throw new Error('missing match record');
+  const record = buildMatchRecord(effect.match, effect.endedAt);
+  expect(record.version).toBe(2);
+  expect(record.map).toBe('capitals');
+  expect(record.region).toBe('south_america');
 });

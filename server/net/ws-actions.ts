@@ -16,6 +16,20 @@ import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts
 import type { RateLimiter } from './rate-limit.ts';
 import type { WsClientData } from './ws.ts';
 
+const FINAL_CARD_INTERVAL_MS = 500;
+const FINAL_CARD_BURST = 4;
+
+/** A short burst allows browsing several cards while bounding sustained serialization. */
+export function admitFinalBotCard(
+  data: Pick<WsClientData, 'finalCardBudgetAt'>,
+  now = Date.now(),
+): boolean {
+  const next = Math.max(data.finalCardBudgetAt ?? now, now);
+  if (next - now >= FINAL_CARD_INTERVAL_MS * FINAL_CARD_BURST) return false;
+  data.finalCardBudgetAt = next + FINAL_CARD_INTERVAL_MS;
+  return true;
+}
+
 export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): void {
   const st = shell.getState();
   const botMoveLimits = st.settings.bots.filter((b) => b.enabled).map((b) => b.moveLimit);

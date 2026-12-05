@@ -5,7 +5,7 @@ import type { QuotaSummaryView } from '../../shared/protocol.ts';
 import { buildQuotaMetric } from '../storage/quota.ts';
 import { reduce } from './reduce.ts';
 import { createInitialRoomState, type BotGuessData, type RoomState } from './types.ts';
-import { projectView } from './view.ts';
+import { projectFinalBotCard, projectView } from './view.ts';
 
 const TARGET = {
   panoId: 'transparency-pano',
@@ -286,7 +286,10 @@ test('late accounting updates its archived round across results and the next rou
   const standing = present(
     present(projectView(final, 'guest').final).standings.find((entry) => entry.isAi),
   );
-  expect(present(present(standing.perRound[0]).botCard).costUsd).toBe(0.006);
+  expect(projectFinalBotCard(final, 'host', final.gen, 1, standing.id)?.costUsd).toBe(0.006);
+  expect(projectView(final, 'host').final?.rounds[0]?.entries.find((e) => e.isAi)?.costUsd).toBe(
+    0.006,
+  );
 });
 
 // protects=accounting identities bind match, round generation and AI participant; fails_when=stale callbacks mutate newer state or human entries; no_claim=does not validate provider counter syntax

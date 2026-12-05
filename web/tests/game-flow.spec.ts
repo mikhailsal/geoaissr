@@ -186,7 +186,7 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await hostPage.getByRole('button', { name: 'К итогам' }).click();
   await hostPage.getByRole('dialog').getByRole('button', { name: 'Запускать' }).click();
 
-  await expect(hostPage.getByRole('button', { name: 'Ещё раз' })).toBeVisible({
+  await expect(hostPage.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible({
     timeout: 10_000,
   });
   await assertAxeClean(hostPage, 'Final');
@@ -254,7 +254,7 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
     expect(hostMaps.getCount()).toBeLessThanOrEqual(2);
     expect(guestMaps.getCount()).toBeLessThanOrEqual(2);
 
-    await hostPage.getByRole('button', { name: 'Ещё раз' }).click();
+    await hostPage.getByRole('button', { name: 'В лобби', exact: true }).click();
     await hostPage.getByRole('dialog').getByRole('button', { name: 'В лобби' }).click();
     await expect(
       hostPage.getByRole('button', { name: 'Настройки партии', exact: true }),
