@@ -119,17 +119,20 @@ The place lists are built from open data and committed to the repository; no Str
 
 ### Client assets on GitHub Pages
 
-Hosts sharing a game through a Quick Tunnel or `--public-url` can serve the JavaScript,
-CSS, fonts, and stage background from the project's GitHub Pages site. The game looks
-for its own build there and serves the local copy when that build is absent. The
-entry script, stylesheet, and avatar worker also fall back to local files if a Pages
-request fails. Run with `GEOAISSR_LOCAL_ASSETS=1` to serve the full client locally.
+For a game shared through a Quick Tunnel or `--public-url`, the browser can load
+JavaScript, CSS, fonts, and the stage background from the project's GitHub Pages
+site. The game trusts that site to serve JavaScript that runs in the game page.
+The host's machine serves the game HTML, APIs, and WebSocket.
+
+If the matching client build is unavailable on Pages, the game serves its bundled
+files. The browser also falls back to bundled files if it cannot load the entry
+script, stylesheet, avatar worker, or on-demand software renderer from Pages.
+Run `GEOAISSR_LOCAL_ASSETS=1 bun run start` to serve all client files from the host.
 
 In the upstream repository, set **Settings → Pages → Build and deployment → Source**
 to **GitHub Actions**. The **Publish client assets** workflow publishes on pushes to
-`main` and can be run manually from that branch. Each deployment contains the current
-build's public assets under a content hash. Hosts running other versions continue to
-serve their own files. The game server still serves the HTML, game APIs, and WebSocket.
+`main` and can be run manually from that branch. It publishes only the current
+build's public client assets and their build marker under a content hash.
 
 ---
 
