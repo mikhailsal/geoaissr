@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.1] - 2026-12-05
+
+### Changed
+
+- **Get to the lobby faster through shared links.** The browser can load the client and avatar renderer from the project's GitHub Pages site. The game uses its bundled files when the matching build or a startup file is unavailable.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added
