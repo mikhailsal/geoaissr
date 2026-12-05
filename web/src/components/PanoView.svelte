@@ -100,7 +100,7 @@
     let statusListener: { remove: () => void } | null = null;
     let povListener: { remove: () => void } | null = null;
     const loadKey = `${roundNumber}:${panoId}`;
-    void mountReusableStreetView(browserMapsKey, googleHost)
+    void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled)
       .then((pano) => {
         if (cancelled) return;
         const notifyStatus = (): void => {
@@ -127,14 +127,7 @@
         povListener = pano.addListener('pov_changed', () => {
           heading = pano.getPov().heading;
         });
-        pano.setOptions({
-          linksControl: moveEnabled,
-          clickToGo: moveEnabled,
-          panControl: true,
-          zoomControl: true,
-        });
-        // This effect re-runs on every server view update; resetting here would undo the
-        // player's camera turns and moves, so the start pano and heading are set once per round.
+        // Keep the player's camera when options change within the same round.
         if (shownPanoKey !== loadKey) {
           shownPanoKey = loadKey;
           pano.setPano(panoId);
