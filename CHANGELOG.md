@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.2] - 2026-12-05
+
+### Changed
+
+- **Open the final standings faster.** The results appear while the game saves the match to history. A bot's journal loads when you open its card.
+- **Get back to the lobby faster.** The host's button is now «В лобби». Players can use the lobby controls as soon as it opens while their characters finish loading.
+
 ## [0.5.1] - 2026-12-05
 
 ### Changed
