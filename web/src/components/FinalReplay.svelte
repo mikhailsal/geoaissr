@@ -1,16 +1,22 @@
 <script lang="ts">
   import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
-  import type { ClientViewState } from '$shared/protocol';
+  import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import { formatDistanceRu, formatPointsRu } from '../i18n/format';
   import { buildStreetViewUrl } from '../lib/maps-loader';
   import Avatar from './Avatar.svelte';
-  import BotCard from './BotCard.svelte';
+  import FinalBotCard from './FinalBotCard.svelte';
   import ResultsMap from './ResultsMap.svelte';
 
   type FinalRoundView = NonNullable<ClientViewState['final']>['rounds'][number];
 
-  let { rounds }: { rounds: FinalRoundView[] } = $props();
+  let {
+    rounds,
+    loadBotCard,
+  }: {
+    rounds: FinalRoundView[];
+    loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
+  } = $props();
 
   let roundNumber = $state(1);
   let selectedId = $state<string | null>(null);
@@ -100,7 +106,12 @@
       {/each}
       {#if selected?.isAi}
         {@const activeRound = round.roundNumber}
-        <BotCard entry={selected} roundNumber={activeRound} onClose={closeBotCard} />
+        <FinalBotCard
+          entry={selected}
+          roundNumber={activeRound}
+          {loadBotCard}
+          onClose={closeBotCard}
+        />
       {:else if selected}
         <div class="explanation" aria-live="polite">
           <h3>{selected.name}</h3>

@@ -5,6 +5,7 @@ import { GeoError } from '../errors.ts';
 import type { LegacyAnswers } from '../storage/legacy-answers.ts';
 import type { LegacyJournals } from '../storage/legacy-journals.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
+import type { StoredProfile } from '../../shared/storage-schemas.ts';
 import { getStatisticsMatch, getStatisticsOverview } from '../storage/statistics.ts';
 import type { RateLimiter } from './rate-limit.ts';
 
@@ -39,26 +40,16 @@ function replayFrame(
 }
 
 export function createStatisticsHandler(
-  shell: Pick<RoomShell, 'getMatchRecords'>,
+  shell: Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'>,
   profiles: ProfileStore,
   rateLimiter: RateLimiter,
   recoveredAnswers: LegacyAnswers,
   renderFrame?: RenderFrame,
   recoveredJournals?: LegacyJournals,
 ) {
-  return (req: Request, url: URL, socketIp?: string): Response | Promise<Response> | undefined => {
-    const detailPrefix = `${statisticsPath}/matches/`;
-    if (url.pathname !== statisticsPath && !url.pathname.startsWith(detailPrefix)) return;
-    if (req.method !== 'GET') return error(405);
-    const token = req.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{32})$/i)?.[1];
-    if (!token) return error(401);
-    const ip = rateLimiter.extractClientIp(req, socketIp);
-    if (rateLimiter.isBlocked(ip)) return error(429);
-    const profile = profiles.getByToken(token);
-    if (!profile) {
-      rateLimiter.recordAuthFailure(ip);
-      return error(401);
-    }
+  const detailPrefix = `${statisticsPath}/matches/`;
+  async function queryStatistics(url: URL, profile: StoredProfile): Promise<Response> {
+    await shell.flushMatchWrites();
     if (url.pathname.startsWith(detailPrefix)) {
       const parts = url.pathname.slice(detailPrefix.length).split('/');
       const [matchId, subresource, round, id] = parts;
@@ -94,5 +85,19 @@ export function createStatisticsHandler(
       return error(400);
     const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset);
     return overview ? Response.json(overview, { headers }) : error(404);
+  }
+  return (req: Request, url: URL, socketIp?: string): Response | Promise<Response> | undefined => {
+    if (url.pathname !== statisticsPath && !url.pathname.startsWith(detailPrefix)) return;
+    if (req.method !== 'GET') return error(405);
+    const token = req.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{32})$/i)?.[1];
+    if (!token) return error(401);
+    const ip = rateLimiter.extractClientIp(req, socketIp);
+    if (rateLimiter.isBlocked(ip)) return error(429);
+    const profile = profiles.getByToken(token);
+    if (!profile) {
+      rateLimiter.recordAuthFailure(ip);
+      return error(401);
+    }
+    return queryStatistics(url, profile);
   };
 }

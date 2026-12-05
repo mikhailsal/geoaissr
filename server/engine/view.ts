@@ -1,7 +1,13 @@
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
 import { roundHarnessProblem } from '../../shared/play-style.ts';
-import { COUNTDOWN_MS, type ClientViewState, type PlayerView } from '../../shared/protocol.ts';
+import {
+  COUNTDOWN_MS,
+  type ClientViewState,
+  type PlayerView,
+  type RoundResultEntryView,
+} from '../../shared/protocol.ts';
 import { getRegionLabelRu } from '../../shared/regions.ts';
+import { accountingFields } from './bot-accounting.ts';
 import { computeFinalRankings } from './results.ts';
 import type { RoomState } from './types.ts';
 
@@ -153,7 +159,22 @@ function projectResults(state: RoomState, viewerIsHost: boolean): ClientViewStat
   };
 }
 
-function projectFinal(state: RoomState, viewerIsHost: boolean): ClientViewState['final'] {
+export function projectFinalBotCard(
+  state: RoomState,
+  viewerId: string,
+  gen: number,
+  roundNumber: number,
+  botId: string,
+): RoundResultEntryView | null {
+  const viewer = state.players[viewerId];
+  if (!viewer || state.phase !== 'FINAL' || state.gen !== gen) return null;
+  const round = state.playedRounds.find((r) => r.roundNumber === roundNumber);
+  const entry = round?.entriesByParticipant[botId];
+  if (!entry?.isAi) return null;
+  return { ...forViewer(entry, viewer.isHost), wins6h: state.wins6h.byBotId[entry.id] ?? 0 };
+}
+
+function projectFinal(state: RoomState): ClientViewState['final'] {
   if (state.phase !== 'FINAL') return undefined;
   const ranked = computeFinalRankings(state);
   const standings = ranked.map(({ rank, item }) => ({
@@ -174,10 +195,6 @@ function projectFinal(state: RoomState, viewerIsHost: boolean): ClientViewState[
         played: Boolean(entry && entry.distanceKm !== null),
         score: entry ? entry.roundScore : null,
         distanceKm: entry ? entry.distanceKm : null,
-        botCard:
-          item.isAi && entry
-            ? { ...forViewer(entry, viewerIsHost), wins6h: state.wins6h.byBotId[item.id] ?? 0 }
-            : undefined,
       };
     }),
   }));
@@ -188,7 +205,16 @@ function projectFinal(state: RoomState, viewerIsHost: boolean): ClientViewState[
     countryNameRu: round.target.countryNameRu,
     entries: Object.values(round.entriesByParticipant)
       .map((entry) => ({
-        ...forViewer(entry, viewerIsHost),
+        id: entry.id,
+        name: entry.name,
+        color: entry.color,
+        isAi: entry.isAi,
+        rank: entry.rank,
+        lat: entry.lat,
+        lng: entry.lng,
+        distanceKm: entry.distanceKm,
+        roundScore: entry.roundScore,
+        ...accountingFields(entry),
         wins6h: entry.isAi
           ? (state.wins6h.byBotId[entry.id] ?? 0)
           : (state.wins6h.byProfileId[state.players[entry.id]?.profileId ?? ''] ?? 0),
@@ -255,6 +281,6 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     loading: projectLoading(state),
     active: projectActive(state, viewerId),
     results: projectResults(state, viewerIsHost),
-    final: projectFinal(state, viewerIsHost),
+    final: projectFinal(state),
   };
 }

@@ -205,14 +205,14 @@ export class GameStore extends GameCommands {
       onState: (msg) => {
         this.applyStateUpdate(msg.serverNow, msg.view);
       },
+      onFinalBotCard: this.onFinalBotCard.bind(this),
       onPinSendFailed: () => {
         this.offlinePinWarning = true;
       },
     };
   }
-
   private clearTransientPending(): void {
-    this.clearResultsAction();
+    this.resetResults();
     this.avatars.reset();
     this.profile.clearPending();
     this.joinPending = false;

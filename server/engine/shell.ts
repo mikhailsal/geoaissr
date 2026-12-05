@@ -13,6 +13,7 @@ import type {
   SettingsFile,
 } from '../../shared/storage-schemas.ts';
 import { createSettingsWrites } from './settings-writes.ts';
+import { buildMatchRecord } from './results.ts';
 import { createWinsClock } from './wins.ts';
 import { reduce } from './reduce.ts';
 import type { EngineEffect, EngineEvent, RoomState, RoundTarget } from './types.ts';
@@ -72,9 +73,9 @@ export interface RoomShell {
   getView: (viewerId: string) => ClientViewState;
   dispatch: (event: EngineEvent) => AckResult | undefined;
   saveBotAppearance: (event: Extract<EngineEvent, { type: 'update_bot' }>) => Promise<AckResult>;
+  flushMatchWrites: () => Promise<void>;
   dispose: () => void;
 }
-
 interface TimerRegistry {
   panoTimeout: ReturnType<typeof setTimeout> | null;
   countdown: ReturnType<typeof setTimeout> | null;
@@ -90,6 +91,7 @@ interface EffectContext {
   isDisposed: () => boolean;
   dispatch: (event: EngineEvent) => AckResult | undefined;
   settingsWrites: ReturnType<typeof createSettingsWrites>;
+  matchWrites: Promise<void>;
 }
 
 function createTimerRegistry(): TimerRegistry {
@@ -101,7 +103,6 @@ function createTimerRegistry(): TimerRegistry {
     guestSeatExpiries: new Map(),
   };
 }
-
 function clearTimer(t: ReturnType<typeof setTimeout> | null): null {
   if (t !== null) clearTimeout(t);
   return null;
@@ -192,17 +193,20 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
     return;
   }
   if (effect.type === 'append_match_record') {
-    void ctx.deps
-      .appendMatchRecord(effect.record)
-      .then(() => {
-        if (!ctx.isDisposed())
-          ctx.dispatch({ type: 'match_write_result', ok: true, record: effect.record });
+    ctx.matchWrites = ctx.matchWrites
+      .then(async () => {
+        // Publish the final screen before constructing and validating the archive.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        const record = buildMatchRecord(effect.match, effect.endedAt);
+        await ctx.deps.appendMatchRecord(record);
+        if (!ctx.isDisposed()) ctx.dispatch({ type: 'match_write_result', ok: true, record });
       })
       .catch((err: unknown) => {
-        if (!ctx.isDisposed()) {
-          const msg = err instanceof Error ? err.message : String(err);
-          ctx.dispatch({ type: 'match_write_result', ok: false, error: msg });
-        }
+        ctx.deps.onAsyncError?.('append_match_record', err);
+        if (ctx.isDisposed()) return;
+        const { matchId } = effect.match;
+        const error = err instanceof Error ? err.message : String(err);
+        ctx.dispatch({ type: 'match_write_result', ok: false, matchId, error });
       });
   }
 }
@@ -408,7 +412,7 @@ function updateMatchHistory(
   winRecords: MatchRecord[],
 ): boolean {
   if (event.type === 'bot_wins_reset_result') return event.ok;
-  if (event.type !== 'match_write_result' || !event.ok || !event.record) return false;
+  if (event.type !== 'match_write_result' || !event.ok) return false;
   records.push(event.record);
   winRecords.push(event.record);
   return true;
@@ -445,6 +449,7 @@ export function createRoomShell(
   const settingsWrites = settingsQueue(deps, getState, dispatch, isDisposed);
   const ctx: EffectContext = {
     settingsWrites,
+    matchWrites: Promise.resolve(),
     deps,
     timers,
     nowFn,
@@ -459,7 +464,8 @@ export function createRoomShell(
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
     const changed = nextState !== prevState;
     state = nextState;
-    if (updateMatchHistory(event, records, winRecords)) winsClock.refresh();
+    const historyChanged = updateMatchHistory(event, records, winRecords);
+    if (historyChanged) winsClock.refresh();
 
     if (changed && prevState.gen !== nextState.gen) {
       clearAllTimers(timers);
@@ -467,7 +473,7 @@ export function createRoomShell(
     for (const effect of out.effects) {
       if (!durable || effect.type !== 'save_settings') runSyncEffect(ctx, effect, nextState);
     }
-    if (changed) {
+    if (changed || historyChanged) {
       version += 1;
       deps.onStateChange?.(state, version);
     }
@@ -482,6 +488,7 @@ export function createRoomShell(
     dispatch,
     saveBotAppearance: (event) =>
       settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),
+    flushMatchWrites: () => ctx.matchWrites,
     dispose: () => {
       disposed = true;
       winsClock.dispose();

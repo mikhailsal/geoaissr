@@ -117,16 +117,16 @@ async function askBeforeGoingToLobby(
   // The ready click of the last round does not carry over to the final screen.
   await expect(host.getByText('Готовы: 0 из 1')).toBeVisible();
   await expect(guest.getByText('Хост вернёт всех в лобби')).toBeVisible();
-  await expect(guest.getByRole('button', { name: 'Ещё раз' })).toHaveCount(0);
+  await expect(guest.getByRole('button', { name: 'В лобби', exact: true })).toHaveCount(0);
 
-  await host.getByRole('button', { name: 'Ещё раз' }).click();
+  await host.getByRole('button', { name: 'В лобби', exact: true }).click();
   const lobbyQuestion = host.getByRole('dialog', { name: 'Не все готовы' });
   await expect(lobbyQuestion).toContainText(
     'Дима ещё не нажал(а) «Готов». Точно возвращаемся в лобби?',
   );
   await lobbyQuestion.getByRole('button', { name: 'Отмена' }).click();
   await expect(lobbyQuestion).toHaveCount(0);
-  await expect(host.getByRole('button', { name: 'Ещё раз' })).toBeVisible();
+  await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible();
 
   // The final screen has its own ready click, counted and marked for the host.
   await guest.getByRole('button', { name: 'Готов', exact: true }).click();
@@ -138,7 +138,7 @@ async function askBeforeGoingToLobby(
   // The guest closes the tab on the final screen. Nobody is left to wait for.
   await guestCtx.close();
   await expect(host.getByText(/Готовы:/)).toHaveCount(0);
-  await host.getByRole('button', { name: 'Ещё раз' }).click();
+  await host.getByRole('button', { name: 'В лобби', exact: true }).click();
   await expect(host.getByRole('dialog')).toHaveCount(0);
   await expect(host.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible({
     timeout: 10_000,
@@ -179,7 +179,9 @@ test('the host is asked before starting without a guest who is still reading', a
     await expect(host.getByText('Готовы: 1 из 1')).toBeVisible();
     await host.getByRole('button', { name: 'К итогам' }).click();
     await expect(host.getByRole('dialog')).toHaveCount(0);
-    await expect(host.getByRole('button', { name: 'Ещё раз' })).toBeVisible({ timeout: 10_000 });
+    await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
     for (const viewer of [host, guest]) {
       await expect(viewer.locator('.podium-grid')).toBeVisible({ timeout: 12_000 });
       await expect(viewer.locator('.rounds-matrix')).toBeVisible();
@@ -228,7 +230,9 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
     await expect(host.getByText(/Готовы:/)).toHaveCount(0);
     await host.getByRole('button', { name: 'К итогам' }).click();
     await expect(host.getByRole('dialog')).toHaveCount(0);
-    await expect(host.getByRole('button', { name: 'Ещё раз' })).toBeVisible({ timeout: 10_000 });
+    await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
   } finally {
     await hostCtx.close();
     await guestCtx.close();

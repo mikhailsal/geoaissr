@@ -20,7 +20,11 @@ import {
   updateBotMessageSchema,
 } from './bot-messages.ts';
 import { DIFFICULTY_PRESETS } from './bot-tools.ts';
-import { leaveFinalMessageSchema, nextRoundMessageSchema } from './ready-messages.ts';
+import {
+  getFinalBotCardMessageSchema,
+  leaveFinalMessageSchema,
+  nextRoundMessageSchema,
+} from './ready-messages.ts';
 import type { PARTICIPANT_COLOR_IDS } from './colors.ts';
 import type { PlayStyle } from './play-style.ts';
 import type { BotAccounting, BotReasoning, BotTurnThumbView } from './bot-results.ts';
@@ -42,6 +46,8 @@ import { MAP_IDS, type MapId } from './maps.ts';
 import { regionIdSchema } from './region-ids.ts';
 import type { RoundCompletion } from './round-timing.ts';
 import type { StatisticsRound } from './statistics.ts';
+import type { FinalBotCardMessage, FinalEntryView, FinalRoundEntryView } from './final-results.ts';
+export type { FinalEntryView } from './final-results.ts';
 export { DIFFICULTY_PRESETS, HARNESS_IDS, botSlotConfigSchema };
 export {
   helloMessageSchema,
@@ -182,6 +188,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   submitGuessMessageSchema,
   nextRoundMessageSchema,
   leaveFinalMessageSchema,
+  getFinalBotCardMessageSchema,
   retryRoundMessageSchema,
 ]);
 
@@ -305,23 +312,6 @@ export interface TunnelStatusView {
 }
 
 export type BotSlotLobbyView = BotSlotConfig & { wins6h: number };
-export interface FinalEntryView {
-  id: string;
-  name: string;
-  color: (typeof PARTICIPANT_COLOR_IDS)[number];
-  isAi: boolean;
-  rank: number;
-  totalScore: number;
-  answeredRounds: number;
-  wins6h: number;
-  perRound: {
-    roundNumber: number;
-    played: boolean;
-    score: number | null;
-    distanceKm: number | null;
-    botCard?: RoundResultEntryView;
-  }[];
-}
 
 export interface ClientViewState extends CountryBonusSettings {
   matchId: string;
@@ -401,7 +391,7 @@ export interface ClientViewState extends CountryBonusSettings {
     playedRounds: number;
     plannedRounds: number;
     rounds: Array<
-      Omit<StatisticsRound, 'answers' | 'hasArchivedAnswers'> & { entries: RoundResultEntryView[] }
+      Omit<StatisticsRound, 'answers' | 'hasArchivedAnswers'> & { entries: FinalRoundEntryView[] }
     >;
     standings: FinalEntryView[];
     humanVsAi: { visible: boolean; humansTotal: number; aiTotal: number };
@@ -496,4 +486,5 @@ export type ServerMessage =
       serverNow: number;
       version: number;
       view: ClientViewState;
-    };
+    }
+  | FinalBotCardMessage;

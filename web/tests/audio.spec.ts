@@ -815,7 +815,7 @@ test('a hidden tab keeps its audio; a reconnect stops it and resumes only curren
       (await trace(page)).starts.filter((s) => s.url.includes('effect-new-round')),
     ).toHaveLength(1);
     const lastMatchSourceId = (await trace(page)).starts.at(-1)?.id ?? music.id;
-    await page.getByRole('button', { name: 'Ещё раз' }).click();
+    await page.getByRole('button', { name: 'В лобби', exact: true }).click();
     const returnLobby = await started(page, 'round-loop-suspense', lastMatchSourceId);
     expect((await trace(page)).live[returnLobby.id]).toBe(returnLobby.url);
     expect(returnLobby.gain).toBeCloseTo(AUDIO.music[1] * 0.65 * 0.6, 4);

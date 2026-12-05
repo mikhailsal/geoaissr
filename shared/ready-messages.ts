@@ -23,3 +23,11 @@ export const leaveFinalMessageSchema = z.object({
   /** ready_lobby: the `gen` of the final screen clicked on; a click on an earlier one is dropped. */
   gen: z.number().int().nonnegative().optional(),
 });
+
+export const getFinalBotCardMessageSchema = z.object({
+  type: z.literal('get_final_bot_card'),
+  seq: z.number().int().nonnegative(),
+  gen: z.number().int().nonnegative(),
+  roundNumber: z.number().int().positive(),
+  botId: z.string().min(1).max(64),
+});

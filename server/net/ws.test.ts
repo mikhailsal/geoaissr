@@ -12,6 +12,7 @@ import { ProfileStore } from '../storage/profiles.ts';
 import { startAppHttpServer } from './http.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { createWsRoomCoordinator } from './ws.ts';
+import { admitFinalBotCard } from './ws-actions.ts';
 
 function connectWsAndCollect(
   url: string,
@@ -119,6 +120,16 @@ function setupTestServer(dir: string, staticDir = path.join(dir, 'missing-dist')
   });
   return { shell, srv };
 }
+
+// Value: protects=card browsing can burst and then resume as its budget refills; fails_when=all requests are accepted or a rejected request consumes capacity; why_new=the final card read has its own budget; seam=none; no_claim=the card reply is covered by browser navigation.
+test('final card browsing has a short burst that replenishes', () => {
+  const socket = {};
+  for (let i = 0; i < 4; i++) expect(admitFinalBotCard(socket, 1_000)).toBe(true);
+  expect(admitFinalBotCard(socket, 1_000)).toBe(false);
+  expect(admitFinalBotCard(socket, 1_500)).toBe(true);
+  expect(admitFinalBotCard(socket, 1_500)).toBe(false);
+  expect(admitFinalBotCard({}, 1_500)).toBe(true);
+});
 
 test('rate limiter respects CF-Connecting-IP only in tunnel mode and bans after 10 failures', () => {
   const rlTunnel = createAuthRateLimiter('tunnel');

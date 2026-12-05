@@ -30,7 +30,7 @@ async function finishMatch(host: Page, guest: Page): Promise<void> {
   await guest.getByRole('button', { name: 'Готов', exact: true }).click();
   await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
   await host.getByRole('button', { name: 'К итогам', exact: true }).click();
-  await expect(host.getByRole('button', { name: 'Ещё раз', exact: true })).toBeVisible();
+  await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible();
 }
 
 async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void> {

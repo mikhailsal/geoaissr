@@ -333,7 +333,10 @@ test('shutdown stops the front door before bots and releases the lock even if a 
         throw new Error('already stopped');
       },
     },
-    shell: { dispose: () => order.push('shell') } as unknown as RoomShell,
+    shell: {
+      dispose: () => order.push('shell'),
+      flushMatchWrites: () => Promise.resolve(void order.push('history')),
+    } as unknown as RoomShell,
     botRunner: {
       close: () => {
         order.push('bots');
@@ -346,7 +349,7 @@ test('shutdown stops the front door before bots and releases the lock even if a 
     tunnel: { stop: () => Promise.resolve(void order.push('tunnel')) } as unknown as TunnelManager,
     releaseLock: () => order.push('lock'),
   });
-  expect(order).toEqual(['http', 'shell', 'bots', 'tunnel', 'lock']);
+  expect(order).toEqual(['http', 'shell', 'bots', 'tunnel', 'history', 'lock']);
 });
 
 test('stop() is idempotent: a second call waits for the same shutdown and the lock is released', async () => {

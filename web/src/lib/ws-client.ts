@@ -7,7 +7,6 @@ import {
   normalizeProfileToken,
 } from './profile';
 import { MapLoadReporter, type MapLoadKind } from './map-load-reports';
-
 import {
   loadSavedCreds,
   saveCreds,
@@ -53,6 +52,7 @@ export interface WsClientCallbacks {
   onAvatarMotion: (msg: Extract<ServerMessage, { type: 'avatar_turn' | 'avatar_gesture' }>) => void;
   onVisionCheckResult: (msg: Extract<ServerMessage, { type: 'vision_check_result' }>) => void;
   onState: (msg: Extract<ServerMessage, { type: 'state' }>) => void;
+  onFinalBotCard: (msg: Extract<ServerMessage, { type: 'final_bot_card' }>) => void;
   onSummaryUpdate?: (summary: LobbySummary) => void;
   /** A throttled (trailing) pin send found the socket closed. */
   onPinSendFailed?: () => void;
@@ -432,6 +432,8 @@ export class GeoWsClient {
       case 'state':
         this.callbacks.onState(msg);
         break;
+      case 'final_bot_card':
+        this.callbacks.onFinalBotCard(msg);
     }
   }
 

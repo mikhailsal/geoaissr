@@ -1,0 +1,31 @@
+import type { BotAccounting } from './bot-results.ts';
+import type { RoundResultEntryView } from './protocol.ts';
+
+export interface FinalEntryView {
+  id: string;
+  name: string;
+  color: RoundResultEntryView['color'];
+  isAi: boolean;
+  rank: number;
+  totalScore: number;
+  answeredRounds: number;
+  wins6h: number;
+  perRound: {
+    roundNumber: number;
+    played: boolean;
+    score: number | null;
+    distanceKm: number | null;
+  }[];
+}
+
+export type FinalRoundEntryView = Pick<
+  RoundResultEntryView,
+  'id' | 'name' | 'color' | 'isAi' | 'rank' | 'lat' | 'lng' | 'distanceKm' | 'roundScore' | 'wins6h'
+> &
+  BotAccounting;
+
+export interface FinalBotCardMessage {
+  type: 'final_bot_card';
+  seq: number;
+  entry: RoundResultEntryView | null;
+}

@@ -356,7 +356,8 @@ export type EngineEvent =
   | { type: 'end_match'; playerId: string }
   | { type: 'play_again' | 'ready_lobby'; playerId: string; force?: boolean; gen?: number }
   | { type: 'bot_wins_reset_result'; botId: string; at: string; ok: boolean }
-  | { type: 'match_write_result'; ok: boolean; error?: string; record?: MatchRecord };
+  | { type: 'match_write_result'; ok: true; record: MatchRecord }
+  | { type: 'match_write_result'; ok: false; matchId: string; error: string };
 
 export type EngineEffect =
   | { type: 'save_settings'; settings: SettingsFile }
@@ -405,7 +406,7 @@ export type EngineEffect =
   | { type: 'stop_all_bots'; reason: string }
   | { type: 'clear_round_images' }
   | { type: 'clear_thumbs' }
-  | { type: 'append_match_record'; record: MatchRecord }
+  | { type: 'append_match_record'; match: RoomState; endedAt: number }
   | {
       type: 'log_round_end';
       roundNumber: number;

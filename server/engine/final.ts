@@ -1,4 +1,3 @@
-import { buildMatchRecord } from './results.ts';
 import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
 import type { EngineEffect, EngineEvent, ReduceOutput, RoomState } from './types.ts';
 
@@ -23,7 +22,7 @@ export function handleEndMatch(state: RoomState, playerId: string, now: number):
   ];
 
   if (state.playedRounds.length > 0) {
-    effects.push({ type: 'append_match_record', record: buildMatchRecord(state, now) });
+    effects.push({ type: 'append_match_record', match: state, endedAt: now });
   }
 
   return {

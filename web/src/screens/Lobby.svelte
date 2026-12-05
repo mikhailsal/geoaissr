@@ -20,6 +20,7 @@
     view: ClientViewState;
     avatars: LobbyAvatars;
     connected: boolean;
+    returning: boolean;
     profile: Snippet<[() => void]>;
     onResetBotWins: (id: string) => void;
     starting: boolean;
@@ -43,6 +44,7 @@
     view,
     avatars,
     connected,
+    returning,
     profile,
     onResetBotWins,
     starting,
@@ -156,6 +158,7 @@
     {view}
     {avatars}
     {connected}
+    {returning}
     {starting}
     onEdit={openWardrobe}
     onStart={onStartMatch}

@@ -242,6 +242,7 @@
       {view}
       {profileNotice}
       avatars={store.avatars}
+      returning={store.returningToLobby}
       connected={store.connectionState === 'connected'}
       onResetBotWins={(id: string) => {
         store.resetBotWins(id);
@@ -316,18 +317,21 @@
       onClientError={handleClientError}
     />
   {:else}
-    <Final
-      {view}
-      connected={store.connectionState === 'connected'}
-      actionState={store.resultsAction}
-      onPlayAgain={handlePlayAgain}
-      onReady={handleReadyLobby}
-      onEndMatch={handleEndMatch}
-      onEditProfile={openProfile}
-      onResetBotWins={(id: string) => {
-        store.resetBotWins(id);
-      }}
-    />
+    {#key view.gen}
+      <Final
+        {view}
+        connected={store.connectionState === 'connected'}
+        actionState={store.resultsAction}
+        onPlayAgain={handlePlayAgain}
+        onReady={handleReadyLobby}
+        loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
+        onEndMatch={handleEndMatch}
+        onEditProfile={openProfile}
+        onResetBotWins={(id: string) => {
+          store.resetBotWins(id);
+        }}
+      />
+    {/key}
   {/if}
 </div>
 
