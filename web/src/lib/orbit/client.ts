@@ -1,4 +1,8 @@
-import { ASSET_CDN_META, ORBIT_WORKER_BOOTSTRAP } from '$shared/build-assets';
+import {
+  ASSET_CDN_META,
+  ORBIT_ENGINE_BOOTSTRAP,
+  ORBIT_WORKER_BOOTSTRAP,
+} from '$shared/build-assets';
 import workerUrl from './worker?worker&url';
 import type { StageEngine } from './engine';
 import type { StageMessage, StageState, Surface } from './types';
@@ -62,13 +66,23 @@ function stopWorkers(): void {
   for (const view of views.values()) delete view.slot;
 }
 
+async function loadEngine(): Promise<typeof import('./engine')> {
+  try {
+    return await import('./engine');
+  } catch (error) {
+    if (new URL(import.meta.url).origin === location.origin) throw error;
+    const local = new URL(ORBIT_ENGINE_BOOTSTRAP, location.origin).href;
+    return import(/* @vite-ignore */ local) as Promise<typeof import('./engine')>;
+  }
+}
+
 async function fallback(): Promise<void> {
   stopWorkers();
   if (fallbackLoading || engine || !views.size) return;
   fallbackLoading = true;
   const version = generation;
   try {
-    const { StageEngine } = await import('./engine');
+    const { StageEngine } = await loadEngine();
     if (generation !== version || !views.size) return;
     engine = new StageEngine(
       () =>

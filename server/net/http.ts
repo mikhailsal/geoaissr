@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { ORBIT_WORKER_BOOTSTRAP } from '../../shared/build-assets.ts';
-import { usePagesAssets, type PagesAssets } from './pages-assets.ts';
+import {
+  ORBIT_ENGINE_BOOTSTRAP,
+  ORBIT_WORKER_BOOTSTRAP,
+  PAGES_ENTRY_BOOTSTRAP,
+} from '../../shared/build-assets.ts';
+import { pagesEntry, usePagesAssets, type PagesAssets } from './pages-assets.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
 import type { ThumbStore } from '../http/thumbs.ts';
@@ -70,11 +74,12 @@ async function staticResponse(
   pages?: PagesAssets,
 ) {
   const isHtml = asset.filePath.endsWith('index.html');
-  const cache = isHtml
-    ? 'no-store'
-    : url.pathname.startsWith('/orbit/') || url.pathname.startsWith('/orbit-stage/')
-      ? 'no-cache'
-      : 'public, max-age=31536000, immutable';
+  const cache =
+    isHtml || url.pathname === ORBIT_ENGINE_BOOTSTRAP
+      ? 'no-store'
+      : url.pathname.startsWith('/orbit/') || url.pathname.startsWith('/orbit-stage/')
+        ? 'no-cache'
+        : 'public, max-age=31536000, immutable';
   const response = new Response(Bun.file(asset.filePath), {
     headers: { 'content-type': asset.mime, 'cache-control': cache },
   });
@@ -138,6 +143,8 @@ function handleHttpFetch(
       headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-store' },
     });
   }
+
+  if (url.pathname === PAGES_ENTRY_BOOTSTRAP && opts.pagesAssets) return pagesEntry();
 
   if (url.pathname === ORBIT_WORKER_BOOTSTRAP && opts.pagesAssets) {
     return opts.pagesAssets

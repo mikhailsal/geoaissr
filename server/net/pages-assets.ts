@@ -1,5 +1,9 @@
 import { join } from 'node:path';
-import { ASSET_BUILD_FILE, ASSET_CDN_META } from '../../shared/build-assets.ts';
+import {
+  ASSET_BUILD_FILE,
+  ASSET_CDN_META,
+  PAGES_ENTRY_BOOTSTRAP,
+} from '../../shared/build-assets.ts';
 
 export interface PagesAssets {
   getBase(): Promise<string | null>;
@@ -54,15 +58,31 @@ export function createPagesAssets(staticDir: string, pagesUrl: string): PagesAss
     const source = base
       ? 'await import(' + literal(base + file) + ').catch(() => ' + local + ')'
       : 'await ' + local;
-    return new Response(source, {
-      headers: {
-        'content-type': 'application/javascript; charset=utf-8',
-        'cache-control': 'no-store',
-      },
-    });
+    return bootstrapResponse(source);
   }
 
   return { getBase, worker };
+}
+
+function bootstrapResponse(source: string): Response {
+  return new Response(source, {
+    headers: {
+      'content-type': 'application/javascript; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+export function pagesEntry(): Response {
+  // Keep the bootstrapping code same-origin for hosts with a restrictive proxy CSP.
+  return bootstrapResponse(`
+for (const sheet of document.querySelectorAll('link[data-pages-style]')) {
+  sheet.addEventListener('error', () => { sheet.href = sheet.dataset.localStyle; }, { once: true });
+  sheet.href = sheet.dataset.pagesStyle;
+}
+const entry = document.querySelector('script[data-pages-entry]');
+if (entry) await import(entry.dataset.pagesEntry).catch(() => import(entry.dataset.localEntry));
+`);
 }
 
 function literal(value: string): string {
@@ -80,23 +100,18 @@ export function usePagesAssets(response: Response, base: string): Response {
       element(script) {
         const local = script.getAttribute('src');
         if (!local) return;
-        script.removeAttribute('src');
-        script.setInnerContent(
-          'import(' +
-            literal(new URL(local.slice(1), base).href) +
-            ').catch(() => import(' +
-            literal(local) +
-            '))',
-          { html: true },
-        );
+        script.setAttribute('src', PAGES_ENTRY_BOOTSTRAP);
+        script.setAttribute('data-pages-entry', new URL(local.slice(1), base).href);
+        script.setAttribute('data-local-entry', local);
       },
     })
     .on('link[rel="stylesheet"][href^="/assets/"]', {
       element(link) {
         const local = link.getAttribute('href');
         if (!local) return;
-        link.setAttribute('href', new URL(local.slice(1), base).href);
-        link.setAttribute('onerror', 'this.onerror=null;this.href=' + literal(local));
+        link.removeAttribute('href');
+        link.setAttribute('data-pages-style', new URL(local.slice(1), base).href);
+        link.setAttribute('data-local-style', local);
       },
     })
     .transform(response);

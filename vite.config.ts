@@ -4,12 +4,30 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'node:path';
 import { version } from './package.json';
-import { ASSET_BUILD_FILE, PAGES_ASSET_DIRECTORIES } from './shared/build-assets';
+import {
+  ASSET_BUILD_FILE,
+  ORBIT_ENGINE_BOOTSTRAP,
+  PAGES_ASSET_DIRECTORIES,
+} from './shared/build-assets';
 
 function buildAssetId(): Plugin {
   return {
     name: 'asset-build-id',
     apply: 'build',
+    generateBundle(_, bundle) {
+      const engineSource = path.resolve(__dirname, 'web/src/lib/orbit/engine.ts');
+      const engine = Object.values(bundle).find(
+        (file) => file.type === 'chunk' && file.facadeModuleId === engineSource,
+      );
+      if (engine?.type !== 'chunk' || !engine.exports.includes('StageEngine')) {
+        this.error('The local avatar renderer chunk is missing from the client build');
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: ORBIT_ENGINE_BOOTSTRAP.slice(1),
+        source: 'export { StageEngine } from ' + JSON.stringify('./' + engine.fileName) + ';\n',
+      });
+    },
     writeBundle({ dir }) {
       if (!dir) return;
       const hash = createHash('sha256');
