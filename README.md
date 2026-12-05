@@ -117,6 +117,20 @@ The place lists are built from open data and committed to the repository; no Str
 | `bun run maps:sample -- --map cities --region europe`    | Rolls live rounds of a map and region and prints the mix (free metadata lookups; `--help` for flags)     |
 | `bun run scan:coverage`                                  | Measures which countries have Street View coverage and rewrites `server/maps/coverage.data.json`         |
 
+### Client assets on GitHub Pages
+
+Hosts sharing a game through a Quick Tunnel or `--public-url` can serve the JavaScript,
+CSS, fonts, and stage background from the project's GitHub Pages site. The game looks
+for its own build there and serves the local copy when that build is absent. The
+entry script, stylesheet, and avatar worker also fall back to local files if a Pages
+request fails. Run with `GEOAISSR_LOCAL_ASSETS=1` to serve the full client locally.
+
+In the upstream repository, set **Settings → Pages → Build and deployment → Source**
+to **GitHub Actions**. The **Publish client assets** workflow publishes on pushes to
+`main` and can be run manually from that branch. Each deployment contains the current
+build's public assets under a content hash. Hosts running other versions continue to
+serve their own files. The game server still serves the HTML, game APIs, and WebSocket.
+
 ---
 
 ## Profiles and recent wins

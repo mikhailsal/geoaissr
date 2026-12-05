@@ -1,11 +1,40 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'node:path';
 import { version } from './package.json';
+import { ASSET_BUILD_FILE, PAGES_ASSET_DIRECTORIES } from './shared/build-assets';
+
+function buildAssetId(): Plugin {
+  return {
+    name: 'asset-build-id',
+    apply: 'build',
+    writeBundle({ dir }) {
+      if (!dir) return;
+      const hash = createHash('sha256');
+      for (const folder of PAGES_ASSET_DIRECTORIES) {
+        const root = path.join(dir, folder);
+        for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
+          const file = path.join(root, name);
+          if (!statSync(file).isFile()) continue;
+          hash.update(folder + '/' + name.split(path.sep).join('/') + '\0');
+          hash.update(createHash('sha256').update(readFileSync(file)).digest());
+        }
+      }
+      writeFileSync(path.join(dir, ASSET_BUILD_FILE), hash.digest('hex'));
+    },
+  };
+}
 
 export default defineConfig({
   root: path.resolve(__dirname, 'web'),
-  plugins: [svelte()],
+  plugins: [svelte(), buildAssetId()],
+  experimental: {
+    // The HTML belongs to the game origin. Modules and CSS can be served by either origin.
+    renderBuiltUrl: (_filename, { hostType }) =>
+      hostType === 'html' ? undefined : { relative: true },
+  },
   define: { 'import.meta.env.APP_VERSION': JSON.stringify(version) },
   resolve: {
     alias: {

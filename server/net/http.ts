@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { ORBIT_WORKER_BOOTSTRAP } from '../../shared/build-assets.ts';
+import { usePagesAssets, type PagesAssets } from './pages-assets.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
 import type { ThumbStore } from '../http/thumbs.ts';
@@ -50,6 +52,7 @@ export interface HttpServerHandle {
 export interface HttpServerOptions {
   port: number;
   staticDir: string;
+  pagesAssets?: PagesAssets;
   shell: RoomShell;
   thumbStore: ThumbStore;
   wsCoordinator: WsRoomCoordinator;
@@ -59,6 +62,24 @@ export interface HttpServerOptions {
     socketIp?: string,
   ) => Response | Promise<Response> | undefined;
   rateLimiter: { extractClientIp: (req: Request, socketIp?: string) => string };
+}
+
+async function staticResponse(
+  asset: { filePath: string; mime: string },
+  url: URL,
+  pages?: PagesAssets,
+) {
+  const isHtml = asset.filePath.endsWith('index.html');
+  const cache = isHtml
+    ? 'no-store'
+    : url.pathname.startsWith('/orbit/') || url.pathname.startsWith('/orbit-stage/')
+      ? 'no-cache'
+      : 'public, max-age=31536000, immutable';
+  const response = new Response(Bun.file(asset.filePath), {
+    headers: { 'content-type': asset.mime, 'cache-control': cache },
+  });
+  const base = isHtml && pages ? await pages.getBase() : null;
+  return base ? usePagesAssets(response, base) : response;
 }
 
 function handleHttpFetch(
@@ -118,17 +139,14 @@ function handleHttpFetch(
     });
   }
 
-  const asset = resolveStaticAsset(opts.staticDir, url.pathname);
-  if (asset) {
-    const cache = asset.filePath.endsWith('index.html')
-      ? 'no-store'
-      : url.pathname.startsWith('/orbit/') || url.pathname.startsWith('/orbit-stage/')
-        ? 'no-cache'
-        : 'public, max-age=31536000, immutable';
-    return new Response(Bun.file(asset.filePath), {
-      headers: { 'content-type': asset.mime, 'cache-control': cache },
-    });
+  if (url.pathname === ORBIT_WORKER_BOOTSTRAP && opts.pagesAssets) {
+    return opts.pagesAssets
+      .worker(url.searchParams.get('file') ?? '')
+      .then((response) => response ?? new Response('Not found', { status: 404 }));
   }
+
+  const asset = resolveStaticAsset(opts.staticDir, url.pathname);
+  if (asset) return staticResponse(asset, url, opts.pagesAssets);
   return new Response('Not found', { status: 404 });
 }
 

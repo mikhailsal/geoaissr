@@ -1,3 +1,5 @@
+import { ASSET_CDN_META, ORBIT_WORKER_BOOTSTRAP } from '$shared/build-assets';
+import workerUrl from './worker?worker&url';
 import type { StageEngine } from './engine';
 import type { StageMessage, StageState, Surface } from './types';
 
@@ -83,8 +85,15 @@ async function fallback(): Promise<void> {
   }
 }
 
+function workerEntry(): string {
+  if (!document.querySelector(`meta[name="${ASSET_CDN_META}"]`)) return workerUrl;
+  // A document can start only a same-origin module worker.
+  const name = workerUrl.split('/').at(-1) ?? '';
+  return ORBIT_WORKER_BOOTSTRAP + '?file=' + encodeURIComponent(name);
+}
+
 function startWorker(): WorkerSlot {
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  const worker = new Worker(workerEntry(), { type: 'module' });
   const slot = { worker, users: 0 };
   workers.push(slot);
   worker.onmessage = ({ data }: MessageEvent<Frame | { ready: string }>) => {

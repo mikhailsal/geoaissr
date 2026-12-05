@@ -1,3 +1,4 @@
+import { PAGES_ASSET_BASE } from '../../shared/build-assets.ts';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { BotCostEstimate, BotTokenUsage } from '../../shared/bot-results.ts';
@@ -16,6 +17,7 @@ import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
 import { startAppHttpServer } from '../net/http.ts';
+import { createPagesAssets } from '../net/pages-assets.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { createWsRoomCoordinator } from '../net/ws.ts';
@@ -54,6 +56,7 @@ export interface StartGeoServerDeps {
   /** Test seam: shorter round intro and countdown (default: shared constants). */
   timing?: { roundIntroMs: number; countdownMs: number };
   skipClientBuild?: boolean;
+  pagesAssetBase?: string;
   fakeStepDelayMs?: number;
   probe?: CommandProbe;
   whichCloudflared?: () => string | null;
@@ -124,9 +127,16 @@ function createNetTransport(opts: {
     rateLimiter,
     botRunner: opts.botRunner,
   });
+  const staticDir = path.resolve(import.meta.dir, '../../web/dist');
+  const pagesBase =
+    opts.optsInput.deps.pagesAssetBase ??
+    (!opts.cli.fake && !opts.cli.noTunnel && process.env.GEOAISSR_LOCAL_ASSETS !== '1'
+      ? PAGES_ASSET_BASE
+      : undefined);
   const httpServer = startAppHttpServer({
     port: opts.cli.port,
-    staticDir: path.resolve(import.meta.dir, '../../web/dist'),
+    staticDir,
+    pagesAssets: pagesBase ? createPagesAssets(staticDir, pagesBase) : undefined,
     shell: opts.shell,
     thumbStore: opts.thumbStore,
     wsCoordinator,
