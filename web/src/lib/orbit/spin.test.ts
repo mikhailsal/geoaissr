@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createAvatar } from '@geoaissr/orbit-rig';
-import { defaultAvatar } from '../../../../shared/avatar';
+import { composePose } from './choreography';
 import { nextSpin, spinDuration, spinMotion } from './spin';
 import { gestureDuration, type OrbitGesture } from './types';
 
@@ -43,27 +42,16 @@ test('rapid clicks boost from the current angle and brake promptly after the las
   expect(nextSpin(motion, stop)).toEqual({ kind: 'spin', at: stop });
 });
 
-test('the windup and pivot articulate the skeleton before rotating the whole avatar', () => {
-  const rig = createAvatar(defaultAvatar(false));
-  function joints(spinWindup: number, spinDrive: number): string[] {
-    const pose = { gesture: 'spin', spinWindup, spinDrive };
-    rig.update(0, pose);
-    rig.update(1, pose);
-    rig.root.updateMatrixWorld(true);
-    const values: string[] = [];
-    rig.root.traverse((joint) => {
-      if (joint.type === 'Group') values.push(joint.matrix.elements.join(','));
-    });
-    return values;
-  }
-  try {
-    const rest = joints(0, 0);
-    const prepared = joints(1, 0);
-    const turning = joints(0, 1);
-    expect(prepared.filter((matrix, i) => matrix !== rest[i]).length).toBeGreaterThan(8);
-    expect(turning.filter((matrix, i) => matrix !== prepared[i]).length).toBeGreaterThan(8);
-    expect(rig.root.rotation.y).toBe(0);
-  } finally {
-    rig.dispose();
-  }
+test('the windup and pivot articulate the skeleton before the whole avatar turns', () => {
+  const channels = (windup: number, drive: number): number[] => {
+    const pose = composePose(0, { layers: [], yaw: 0, windup, drive }, { scaleY: 1, sway: 0.25 });
+    return [pose.body, ...pose.arms, ...pose.legs].flatMap((part) => Object.values(part));
+  };
+  const changed = (a: number[], b: number[]): number =>
+    a.filter((value, i) => value !== b[i]).length;
+  const rest = channels(0, 0);
+  const prepared = channels(1, 0);
+  const turning = channels(0, 1);
+  expect(changed(prepared, rest)).toBeGreaterThan(8);
+  expect(changed(turning, prepared)).toBeGreaterThan(8);
 });

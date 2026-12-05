@@ -11,7 +11,7 @@ import {
 import { addRobotDetails } from './robot';
 import { IdleFrames } from './idle-frames';
 import { poseRig } from './pose';
-import { frameCamera, measureRig } from './framing';
+import { frameCamera, measureRig, measureStunts } from './framing';
 import type { StageState, Surface } from './types';
 
 export function buildRig(state: StageState) {
@@ -112,9 +112,9 @@ export class Painter {
     const w = Math.max(1, Math.round(state.width * scale));
     const h = Math.max(1, Math.round(state.height * scale));
     const aspect = w / h;
-    frameCamera(this.camera, model, aspect);
+    measureStunts(model.rig, model, state.gesture);
     if (this.renderer) {
-      poseRig(model.rig, state, now, seconds);
+      frameCamera(this.camera, model, aspect, poseRig(model.rig, state, now, seconds));
       if (this.surface.width !== w || this.surface.height !== h) this.renderer.setSize(w, h, false);
       this.scene.add(model.rig.root);
       this.renderer.render(this.scene, this.camera);
@@ -136,7 +136,7 @@ export class Painter {
     const { raster } = frame;
     raster.setSize(w, h);
     const render = (time: number, context: SoftwareFrame['context']): void => {
-      poseRig(model.rig, state, now, time);
+      frameCamera(this.camera, model, aspect, poseRig(model.rig, state, now, time));
       const rgba = raster.render(model.rig.root, this.camera);
       context.putImageData(new ImageData(rgba, w, h), 0, 0);
     };

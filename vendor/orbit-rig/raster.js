@@ -76,8 +76,9 @@ export class Rasterizer {
       this.cache.set(mesh,cache);
     }
     const vertices=cache.vertices, w=this.width, h=this.height;
-    if(!cache.matrix.equals(m)) {
-      cache.matrix.copy(m);
+    // GeoAIssr: a draped skirt moves its vertices, which the matrix alone does not show.
+    if(!cache.matrix.equals(m)||cache.version!==p.version) {
+      cache.matrix.copy(m);cache.version=p.version;
       const e=m.elements, normal=this.normal.getNormalMatrix(mesh.matrixWorld).elements;
       const pos=p.array, normals=n.array, colors=c?.array;
       const base=material.color, highlights=material.roughness<.45?glossHighlight:softHighlight;

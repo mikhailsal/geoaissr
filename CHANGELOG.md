@@ -2,6 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.0] - 2026-12-04
+
+### Added
+
+- **Play ten new gestures on the lobby stage.** The strip under the stage now holds eighteen gestures in two sets of nine. The emotions gain «Аплодисменты» and «Бокс». The stunts are «Поворот на 360°», «Прыжок», «Сальто», «Вертушка», «Шпагат», «Танец», «Приседания», «Звёздочка» and «Вприсядку». A phone shows one set at a time, with a button that swaps the sets.
+
+### Changed
+
+- **Press a gesture again to keep it going.** An emotion holds longer, a stunt adds another repetition, and a split, a squat dance or a boxing bout stays in its rhythm instead of starting over. A different gesture pressed during a stunt starts when the figure is back on its feet. Turning a figure by hand stops a spin and leaves the rest of its performance alone. With reduced motion each gesture stays one still pose, shown in its turn.
+- **Watch stunts that keep their footing.** Feet that carry the weight stay where they stand, every jump falls under the same gravity, and hands stay clear of the head and the body. A skirt lies over a raised thigh and spreads on the floor in a split. A boxer wears gloves, and a deep squat shows whole knees.
+
 ## [0.4.9] - 2026-12-02
 
 ### Fixed

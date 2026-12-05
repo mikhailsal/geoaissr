@@ -76,13 +76,14 @@ function drawstring(pelvis,color) {
   }
 }
 
-function skirtPoint(id,u,v,offset=0) {
+// GeoAIssr: `plain` leaves the folds out, for the smooth line the stage animator drapes.
+function skirtPoint(id,u,v,offset=0,plain=false) {
   const angle=u*TAU, isWrap=id==='wrapskirt', isTennis=id==='pleats';
   const lowerY=isWrap?-.43+.085*Math.sin(angle+.25):isTennis?-.36:-.43;
   const linearX=(isTennis ? .485:isWrap ? .449:.458)*(1-v)+.303*v;
   const linearZ=(isTennis ? .295:isWrap ? .302:.283)*(1-v)+.184*v;
   const folds=isTennis?18:id==='kilt'?14:7;
-  const crest=(1+Math.cos(folds*angle+v*(isWrap ? .62:.14)))*.5;
+  const crest=plain?.5:(1+Math.cos(folds*angle+v*(isWrap ? .62:.14)))*.5;
   const fold=(isWrap ? .018:.036)*(1-v)**.78*crest;
   return [(linearX+fold+offset)*Math.sin(angle),lowerY*(1-v)+.110*v,
     (linearZ+fold*.74+offset)*Math.cos(angle)];
@@ -92,7 +93,24 @@ function skirtRibbon(pelvis,id,a0,a1,v0,v1,color,bump=.004) {
   const n=Math.max(6,Math.ceil(span*105));
   mesh(pelvis,geometryGrid(n,2,(u,v)=>skirtPoint(id,a0+u*(a1-a0),v0+(v1-v0)*v,bump),span>=.999),color);
 }
+// GeoAIssr: all that hangs from the waist is a part of its own (`hang`), so that the stage
+// animator can drape it over the legs. `ribs` is its smooth line at even angles around the
+// figure, as a point on the waist and a point on the hem.
+const SKIRT_RIBS=48;
+// GeoAIssr: the inside of the cloth, in shade. Only the outside of a surface is drawn, and a
+// skirt lifted by a leg shows its inside.
+function lining(geom) {
+  const inside=geom.clone(), index=inside.getIndex().array;
+  for(let i=0;i<index.length;i+=3) [index[i+1],index[i+2]]=[index[i+2],index[i+1]];
+  const normal=inside.getAttribute('normal').array;
+  for(let i=0;i<normal.length;i++) normal[i]=-normal[i];
+  inside.deleteAttribute('color');
+  return inside;
+}
 function drawSkirt(pelvis,id,col) {
+  const hang=group(pelvis,0,0,0,true);
+  hang.userData.skirt={ribs:Array.from({length:SKIRT_RIBS},(_,k)=>
+    [skirtPoint(id,k/SKIRT_RIBS,1,0,true),skirtPoint(id,k/SKIRT_RIBS,0,0,true)])};
   const detailed=id==='kilt', uCount=detailed?144:96, vCount=detailed?30:7;
   const geom=geometryGrid(uCount,vCount,(u,v)=>skirtPoint(id,u,v));
   if(detailed) {
@@ -108,21 +126,22 @@ function drawSkirt(pelvis,id,col) {
     }
     geom.setAttribute('color',new THREE.BufferAttribute(rgb,3));
   }
-  mesh(pelvis,geom,col);
+  mesh(hang,geom,col);
+  mesh(hang,lining(geom),dark(col,.40));
   if(id==='pleats') {
-    skirtRibbon(pelvis,id,0,1,.045,.080,CREAM);
-    skirtRibbon(pelvis,id,0,1,.118,.145,pale(col,.48));
+    skirtRibbon(hang,id,0,1,.045,.080,CREAM);
+    skirtRibbon(hang,id,0,1,.118,.145,pale(col,.48));
     waistband(pelvis,dark(col,.18));
   } else if(id==='kilt') {
     belt(pelvis,'#534842');
     // A curved front pouch and straps sit in front of the woven pleats.
     for(const s of [-1,1]) {
-      cord(pelvis,[[s*.193,.038,.153],[s*.139,-.017,.207],[s*.074,-.076,.225]],.009,GOLD,fine);
+      cord(hang,[[s*.193,.038,.153],[s*.139,-.017,.207],[s*.074,-.076,.225]],.009,GOLD,fine);
     }
-    oval(pelvis,'#745846',[0,-.121,.238],[.100,.097,.027],null,'soft',true);
-    oval(pelvis,'#4d4040',[0,-.083,.256],[.1,.044,.018],null,'soft',true);
+    oval(hang,'#745846',[0,-.121,.238],[.100,.097,.027],null,'soft',true);
+    oval(hang,'#4d4040',[0,-.083,.256],[.1,.044,.018],null,'soft',true);
     for(const x of [-.045,0,.045]) {
-      cord(pelvis,[[x,-.126,.264],[x,-.164,.267],[x,-.201,.26]],[.009,.014,.006],GOLD,fine);
+      cord(hang,[[x,-.126,.264],[x,-.164,.267],[x,-.201,.26]],[.009,.014,.006],GOLD,fine);
     }
   } else {
     waistband(pelvis,dark(col,.26));
@@ -131,8 +150,8 @@ function drawSkirt(pelvis,id,col) {
       const v=i/8, u=(-.105+.262*v);
       seam.push(skirtPoint(id,u,v,.008));
     }
-    cord(pelvis,seam,[.007,.011,.008],pale(col,.25),{sides:6,steps:18});
-    const bow=group(pelvis,.279,.03,.165);
+    cord(hang,seam,[.007,.011,.008],pale(col,.25),{sides:6,steps:18});
+    const bow=group(hang,.279,.03,.165);
     oval(bow,pale(col,.18),[.017,0,0],[.059,.023,.016],[0,0,.32],'soft',true);
     cord(bow,[[.016,0,0],[.03,-.04,.015],[.055,-.094,.030]],[.015,.017,.005],pale(col,.2),fine);
     cord(bow,[[.004,-.003,.005],[-.014,-.050,.021],[-.010,-.133,.043]],[.014,.016,.005],pale(col,.2),fine);

@@ -431,6 +431,40 @@ function hand(wrist,s,skin) {
   return {fingers,thumb};
 }
 
+// GeoAIssr: a ball inside each knee. A leg is two open tubes, and a knee bent as far as a
+// squat turns their ends towards the viewer. The ball reaches just past both rims, so no
+// end is ever seen open. `layers` is 2 where a garment covers the knee of a bare leg.
+function kneeBall(upper,knee,layers=1) {
+  const tubes=part=>part.children.filter(child=>child.isMesh).slice(0,layers);
+  const point=new THREE.Vector3(), centre=new THREE.Vector3();
+  const rim=(tube,top,pivot)=>{
+    const at=tube.geometry.getAttribute('position');
+    let end=top?-Infinity:Infinity, far=0;
+    for(let i=0;i<at.count;i++) end=top?Math.max(end,at.getY(i)):Math.min(end,at.getY(i));
+    for(let i=0;i<at.count;i++) {
+      if(Math.abs(at.getY(i)-end)<1e-6) far=Math.max(far,point.fromBufferAttribute(at,i).distanceTo(pivot));
+    }
+    return far;
+  };
+  const thighs=tubes(upper), shins=tubes(knee);
+  thighs.forEach((thigh,i)=>{
+    const shin=shins[i];
+    if(!shin) return;
+    const r=1.02*Math.max(rim(thigh,false,knee.position),rim(shin,true,centre));
+    oval(knee,thigh.userData.paint,[0,0,0],[r,r,r],null,thigh.userData.surface);
+  });
+}
+
+// GeoAIssr: a boxing glove over each hand. It stays hidden until the stage animator shows it.
+function boxingGlove(parent,s,col='#d9433c') {
+  oval(parent,col,[0,-.118,.024],[.152,.168,.138],[.10,0,0],'gloss');
+  oval(parent,col,[0,-.196,.046],[.134,.104,.122],null,'gloss');
+  oval(parent,dark(col,.10),[-s*.128,-.098,.064],[.060,.092,.064],[-.15,0,-s*.30],'gloss',true);
+  profile(parent,[[-.020,.108,.104],[.012,.122,.118],[.064,.122,.118],[.086,.108,.104]],CREAM,{segments:22});
+  profile(parent,[[.018,.125,.121],[.030,.127,.123],[.042,.125,.121]],dark(col,.15),{segments:22});
+  parent.visible=false;
+}
+
 const smooth = n => { n = Math.max(0,Math.min(1,n)); return n*n*(3-2*n); };
 const approach = (a,b,k) => a+(b-a)*k;
 
@@ -444,7 +478,8 @@ function rigArm(parent,s,cfg,articulated) {
   if (!articulated) return null;
   const wrist=group(lower,0,-.311,.002,true);
   const {fingers,thumb}=hand(wrist,s,cfg.skin);
-  return {s,upper,lower,wrist,fingers,thumb};
+  const glove=group(wrist,0,0,0,true);boxingGlove(glove,s);
+  return {s,upper,lower,wrist,fingers,thumb,glove};
 }
 
 export function createAvatar(config = {}, decorateHead) {
@@ -467,18 +502,21 @@ export function createAvatar(config = {}, decorateHead) {
 
   const pelvis=group(movement,0,.836,0,true);
   drawWaist(pelvis,cfg.bottom,cfg.bottomColor,cfg.skin);
+  // GeoAIssr: the hanging part of a skirt, for the stage animator to drape.
+  const skirt=pelvis.children.find(child=>child.userData.skirt)??null;
   const legs=[-1,1].map(s=>{
     const upper=group(pelvis,s*.181,0,0,true);
     const knee=group(upper,0,-.351,0,true);
     const ankle=group(knee,0,-.287,0,true);
     drawLeg(upper,knee,s,cfg.bottom,cfg.bottomColor,cfg.skin);
+    kneeBall(upper,knee,cfg.bottom==='bloomers'?2:1);
     drawShoe(ankle,s,cfg.shoe,cfg.shoeColor,cfg.color,cfg.skin);
     return {s,upper,knee,ankle};
   });
   decorateHead?.(head, faceZ);
   combine(root);
   shapeHead(head,cfg.faceShape);shapeBody(movement,head,cfg.build);
-  return bindAvatar(root,{movement,chest,head,eyes,brows,smile,mouth,performanceShades,arms,pelvis,legs});
+  return bindAvatar(root,{movement,chest,head,eyes,brows,smile,mouth,performanceShades,arms,pelvis,skirt,legs});
 }
 
 export function bindAvatar(root,bindings) {

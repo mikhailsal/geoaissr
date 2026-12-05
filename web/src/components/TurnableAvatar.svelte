@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { AvatarAppearance } from '$shared/avatar';
   import type { OrbitGesture } from '../lib/orbit/types';
-  import { nextSpin, spinDuration, spinMotion } from '../lib/orbit/spin';
+  import { nextSpin } from '../lib/orbit/spin';
+  import { sampleMotion, withoutTurning } from '../lib/orbit/timeline';
   import OrbitAvatar from './OrbitAvatar.svelte';
 
   let {
@@ -45,11 +46,8 @@
   }
 
   function currentYaw(): number {
-    const now = Date.now();
-    if (motion?.kind !== 'spin' || now - motion.at >= spinDuration(motion)) return restingYaw;
-    return matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? restingYaw
-      : restingYaw + spinMotion(motion, now).angle;
+    if (!motion || matchMedia('(prefers-reduced-motion: reduce)').matches) return restingYaw;
+    return restingYaw + sampleMotion(motion, Date.now()).yaw;
   }
 
   function publish(yaw: number, final: boolean): void {
@@ -109,7 +107,7 @@
   <OrbitAvatar
     {appearance}
     label={(preview ? 'Предпросмотр: ' : 'Аватар ') + name}
-    gesture={dragYaw !== null && motion?.kind === 'spin' ? null : motion}
+    gesture={dragYaw !== null && motion ? withoutTurning(motion) : motion}
     yaw={facingYaw + (dragYaw ?? restingYaw)}
     followPointer={preview || followPointer}
     {paused}

@@ -156,6 +156,17 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 **Effort:** S
 **Priority:** P3
 
+### A stunt pressed during an emotion drops the raised arm in about 0.1 s
+
+**What:** Let the arms of an emotion ease out over the 240 ms cross-fade when a stunt, a split, a squat dance or boxing starts during it.
+
+**Why:** Press «Помахать» and then «Прыжок»: the waving arm falls to the pose of the stunt in about a tenth of a second, a visible snap next to every other transition of the lobby figures.
+
+**Context:** `sampleMotion` in `web/src/lib/orbit/timeline.ts` adds the fading emotion as a layer, but a stunt or a loop that leaves the standing stance is mixed at full weight (`composePose` in `web/src/lib/orbit/choreography.ts`), so it covers that layer at once and only the joint smoothing of the animator (about 100 ms) softens the change. Measured on 2026-12-04: the largest wrist step per frame is 0.45 against 0.05 inside a wave; an emotion after an emotion steps 0.11. Thinning the stunt by a weight is not the fix: it would also thin the wind-up of a jump. Found by the pre-landing review of PR #44; the owner chose to release 0.5.0 without it.
+
+**Effort:** S
+**Priority:** P3
+
 ### Human guess versus bot pin trail on the results map
 
 **What:** On the results screen, draw the bot's pin trail (its `current_guess` after each step) next to the human's pin, so a player sees where the bot's belief moved and where their own guess sat.
@@ -334,6 +345,17 @@ The owner put these aside to build the Detective play style first. Nothing here 
 **What:** Fix the tests that failed from time to time on unchanged code, before E2E and unit tests run in parallel with `retries: 0`.
 
 **Done (2026-11-28):** the spawn test already waited for the pid on `main`. `audio.spec.ts` (GitHub issue #21) read `ended` at the start of a render quantum and expected the next track exactly one loop later; it now allows one quantum and a whole number of loops. The AI tabs test compares settled frames over two viewports. The avatar drag test waits until every drag packet has reached the server before it pauses delivery. The rapid-click test no longer counts receipts or times their spread. `restart()` in `web/tests/helpers.ts` retries a port another worker took.
+
+### The lobby viewport test runs close to its time limit
+
+**What:** Make `web/tests/lobby-viewport.spec.ts` finish well inside the 45 s test limit on a busy machine.
+
+**Why:** It walks six viewports with six avatars and three dialogs each in one test. Alone it takes about 25 s. In a run of all lobby files on a machine with a load average of 17 it reached 45 s once and timed out at the last viewport (2026-12-04), on the same code that passed when run alone.
+
+**Context:** The costly part is the setup (a host, two guests, two bots), so splitting the test by viewport repeats it. Options: share one seeded room across tests of the file, or open each dialog once instead of at every viewport.
+
+**Effort:** S
+**Priority:** P3
 
 ### Sounds
 

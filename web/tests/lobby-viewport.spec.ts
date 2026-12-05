@@ -107,9 +107,23 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
   await checkLobbyMetadata(stage);
   const gestureStrip = stage.getByRole('group', { name: 'Жесты', exact: true });
   const gestures = gestureStrip.getByRole('button');
-  await expect(gestures).toHaveCount(8);
+  // A phone shows one set of gestures and the button that swaps the sets.
+  const paged = height <= 480 || width <= 480;
+  await expect(gestures).toHaveCount(paged ? 10 : 18);
   for (const gesture of await gestures.all()) {
     await expect(gesture).toBeInViewport({ ratio: 1 });
+  }
+  // Swapping the sets is checked once, in the tightest layout.
+  if (paged && height < 300) {
+    await gestureStrip.getByRole('button', { name: 'Показать трюки', exact: true }).click();
+    await expect(gestures).toHaveCount(10);
+    for (const name of ['Поворот на 360°', 'Сальто', 'Вприсядку', 'Показать эмоции']) {
+      await expect(gestureStrip.getByRole('button', { name, exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+    }
+    await gestureStrip.getByRole('button', { name: 'Показать эмоции', exact: true }).click();
+    await expect(gestures).toHaveCount(10);
   }
   await expect(stage.getByLabel('Жесты персонажа')).toBeInViewport({ ratio: 1 });
   if (height > 480) await expectCenteredGestures(gestureStrip);

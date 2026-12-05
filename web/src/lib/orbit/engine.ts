@@ -11,6 +11,8 @@ interface Actor {
   model?: ReturnType<typeof buildRig>;
   dirty: boolean;
   paintedAt: number;
+  /** Paints a still figure again at the moment a waiting gesture takes over. */
+  wake?: ReturnType<typeof setTimeout>;
 }
 
 export class StageEngine {
@@ -33,6 +35,7 @@ export class StageEngine {
 
   update({ id, revision, state }: StageMessage): void {
     const actor = this.actors.get(id);
+    clearTimeout(actor?.wake);
     if (!state) {
       actor?.model?.rig.dispose();
       this.actors.delete(id);
@@ -108,14 +111,32 @@ export class StageEngine {
       actor.dirty = false;
       actor.paintedAt = clock;
       painted = true;
+      this.wakeForHandoff(actor, now);
     }
     if (again) this.schedule();
+  }
+
+  /**
+   * Reduced motion paints one still pose and then rests. A gesture that waits for another
+   * to finish needs one more picture: its own pose, at the moment it takes over.
+   */
+  private wakeForHandoff(actor: Actor, now: number): void {
+    clearTimeout(actor.wake);
+    const { gesture, reduced } = actor.state;
+    if (!reduced || !gesture || gesture.at <= now) return;
+    actor.wake = setTimeout(() => {
+      actor.dirty = true;
+      this.schedule();
+    }, gesture.at - now);
   }
 
   dispose(): void {
     if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.frame);
     else clearTimeout(this.frame);
-    for (const actor of this.actors.values()) actor.model?.rig.dispose();
+    for (const actor of this.actors.values()) {
+      clearTimeout(actor.wake);
+      actor.model?.rig.dispose();
+    }
     this.actors.clear();
     this.painter.dispose();
   }

@@ -424,7 +424,7 @@
     font-size: var(--text-xs);
     text-align: end;
   }
-  @media (max-width: 950px) {
+  @media (max-width: 1080px) {
     .deck {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -439,7 +439,7 @@
       max-width: 100%;
     }
     .gesture-strip {
-      width: min(100%, 380px);
+      width: min(100%, 460px);
     }
   }
   @media (max-width: 700px) {
@@ -468,7 +468,7 @@
   @media (orientation: landscape) and (max-height: 480px) {
     .scene {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(216px, 40%);
+      grid-template-columns: minmax(0, 1fr) minmax(252px, 40%);
       grid-template-rows: auto 1fr auto;
     }
     header {
