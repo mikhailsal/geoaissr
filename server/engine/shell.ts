@@ -195,8 +195,7 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
   if (effect.type === 'append_match_record') {
     ctx.matchWrites = ctx.matchWrites
       .then(async () => {
-        // Publish the final screen before constructing and validating the archive.
-        await new Promise<void>((resolve) => setImmediate(resolve));
+        await new Promise<void>((resolve) => setImmediate(resolve)); // Let the final state go out.
         const record = buildMatchRecord(effect.match, effect.endedAt);
         await ctx.deps.appendMatchRecord(record);
         if (!ctx.isDisposed()) ctx.dispatch({ type: 'match_write_result', ok: true, record });
