@@ -104,6 +104,8 @@ const testPanorama = test.extend<{ fixtureUrl: string }>({
     );
     const server = await createServer({
       configFile: path.resolve('vite.config.ts'),
+      cacheDir: path.join(temp, '.vite-cache'),
+      optimizeDeps: { entries: [path.join(temp, 'index.html')] },
       server: { port: 0, proxy: {} },
     });
     try {
