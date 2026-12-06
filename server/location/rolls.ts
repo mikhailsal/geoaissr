@@ -124,18 +124,27 @@ function pickSource(sources: readonly RoundSource[], ctx: RollContext): RoundSou
 }
 
 /** A place of a point map: an airport, a city, a capital. */
-export function sourceRoll(ctx: RollContext, groups: readonly SourceGroup[]): Roll {
+export function sourceRoll(
+  ctx: RollContext,
+  groups: readonly SourceGroup[],
+  openingGroups?: () => SourceGroup[],
+): Roll {
   const playedIso = isoCodesOfCountryIds(ctx.exclude);
   const open = groups.filter((group) => !playedIso.has(group.iso));
   // Once every country of the map was played, all of them are open again.
   const exclusionsHold = open.length > 0;
   const usable = exclusionsHold ? open : groups;
+  // When several likely countries are still unplayed, the opening lookup can check any fresh
+  // country. Keep the priority of the last likely country, and the usual pool for repeats.
+  const opening = open.length > 1 ? openingGroups?.() : undefined;
+  let candidates = opening?.filter((group) => !playedIso.has(group.iso)) ?? usable;
   return async () => {
     // A country whose every place was played lately waits while others have fresh ones.
-    const fresh = usable.filter((entry) =>
+    const fresh = candidates.filter((entry) =>
       entry.sources.some((src) => !ctx.recent.has(src.placeKey)),
     );
-    const group = sampleWeightedItem(fresh.length > 0 ? fresh : usable, ctx.rng);
+    const group = sampleWeightedItem(fresh.length > 0 ? fresh : candidates, ctx.rng);
+    candidates = usable;
     return rollSource(
       ctx,
       pickSource(group.sources, ctx),

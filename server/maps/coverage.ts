@@ -73,10 +73,8 @@ export const BARE_LOOKUPS_PER_FIND = 100;
 
 /**
  * Whether the scan looked into the country and found next to nothing: under one panorama in a
- * hundred lookups, towns and open land together. The point maps drop the places of such a
- * country (the airports of mainland China, where one lookup in 480 found a panorama). A country
- * the scan never measured, one without an outline in the regions dataset (Hong Kong, Singapore),
- * keeps its places.
+ * hundred lookups, towns and open land together. The point maps use this to count likely places
+ * and focus retries. A country without a measurement (Hong Kong, Singapore) keeps its places.
  */
 export function isCountryBare(countryId: string): boolean {
   const stat = COVERAGE_DATASET.countries[countryId];

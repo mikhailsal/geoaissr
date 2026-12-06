@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { findCountryAtPoint } from '../../shared/regions.ts';
+import { haversineDistanceKm } from '../../shared/score.ts';
 import { computeMapAvailability } from '../maps/availability.ts';
 import {
   COVERAGE_DATASET,
@@ -12,7 +13,7 @@ import {
 import { getSourceGroups } from '../maps/sources.ts';
 import { createFakeLocationService } from './fake.ts';
 import { EmptyMapRegionError } from './service.ts';
-import { serviceWithDouble } from './test-helpers.ts';
+import { panoAt, serviceWithDouble } from './test-helpers.ts';
 
 // Value: protects=the coverage dataset holds a full scan and says what everyone knows about
 // Street View: France and Japan are covered, mainland China and North Korea are not;
@@ -141,17 +142,58 @@ test('fake rounds of the standard and wild maps keep to covered countries', asyn
   }
 });
 
-// Value: protects=the point maps aim at no place in a country the scan found bare, and keep the
+// Value: protects=the point maps' availability counts exclude countries the scan found bare and keep the
 // places of covered ones; fails_when=the filter is dropped and Beijing is a capital round again,
 // or it drops a covered country; why_new=only the rule was tested, not the filtered sources;
 // seam=none; no_claim=that a single place inside a thinly covered country has no panorama.
-test('the point maps leave out the places of bare countries', () => {
+test('the point map availability counts leave out the places of bare countries', () => {
   for (const map of ['capitals', 'airports', 'megacities'] as const) {
     const isos = getSourceGroups(map, 'asia').map((group) => group.iso);
     expect(isos).toContain('JP');
     for (const bare of ['CN', 'KP', 'IR', 'PK']) expect(isos).not.toContain(bare);
   }
 });
+
+const ISLAMABAD = { lat: 33.72, lng: 73.04 };
+
+test('a regional capitals round can start at a covered place in a country the scan found bare', async () => {
+  const { svc, requests } = serviceWithDouble({
+    seed: 2,
+    answer: (probe) =>
+      haversineDistanceKm(probe, ISLAMABAD) < 15 ? panoAt(probe) : { status: 'ZERO_RESULTS' },
+  });
+  const target = await svc.prepareRoundLocation({
+    map: 'capitals',
+    region: 'asia',
+    excludeCountryIds: [],
+  });
+  expect(target.countryId).toBe('PAK');
+  expect(requests).toHaveLength(1);
+  expect(computeMapAvailability().maps.capitals?.['country:PAK']).toBeUndefined();
+});
+
+test.each(['photosphere', 'outside the capital', 'no result'])(
+  'a sparse opening lookup with %s falls back to the usual point pool',
+  async (result) => {
+    const { svc, requests } = serviceWithDouble({
+      seed: 2,
+      answer: (probe, lookup) => {
+        if (lookup > 1) return panoAt(probe);
+        if (result === 'photosphere') return panoAt(probe, { copyright: '© Local contributor' });
+        if (result === 'outside the capital') return panoAt({ lat: 35.2, lng: 73.04 });
+        return { status: 'ZERO_RESULTS' };
+      },
+    });
+    const target = await svc.prepareRoundLocation({
+      map: 'capitals',
+      region: 'asia',
+      excludeCountryIds: [],
+    });
+    expect(requests).toHaveLength(2);
+    expect(haversineDistanceKm(requests[0]?.probe ?? target, ISLAMABAD)).toBeLessThan(15);
+    expect(isCountryBare(target.countryId)).toBe(false);
+  },
+);
 
 // Value: protects=the bar of one find in forty lookups, in the direction the round budget needs;
 // fails_when=the comparison flips and thin countries pass, or a country with no finds passes;

@@ -1,5 +1,5 @@
 import { MAP_LABELS_RU, type MapId } from '../../shared/maps.ts';
-import type { RegionId } from '../../shared/region-ids.ts';
+import { isAreaRegionId, type RegionId } from '../../shared/region-ids.ts';
 import { getRegionLabelRu } from '../../shared/regions.ts';
 import type { RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
@@ -70,12 +70,18 @@ export class EmptyMapRegionError extends Error {
  * The way a round looks for its place. `inTown` is the round's own choice between a settlement
  * and open land: it is made once, and both phases of the search keep it.
  */
-function chooseRoll(ctx: RollContext, inTown: boolean): Roll {
+function chooseRoll(ctx: RollContext, inTown: boolean, allowSparseOpening = false): Roll {
   const { map, region, exclude } = ctx;
   if (isSourceMapId(map)) {
     const groups = getSourceGroups(map, region);
     if (groups.length === 0) throw new EmptyMapRegionError(map, region);
-    return sourceRoll(ctx, groups);
+    // A place can have coverage even where the country scan rarely finds it. Let the opening
+    // lookup check a place from the full pool when the round has other viable choices.
+    const openingGroups =
+      allowSparseOpening && isAreaRegionId(region)
+        ? () => getSourceGroups(map, region, 'any')
+        : undefined;
+    return sourceRoll(ctx, groups, openingGroups);
   }
   if (map === 'north') {
     const countries = getNorthCountries(region, exclude);
@@ -169,7 +175,7 @@ export function createLocationService(opts: {
     const freshOnly = Math.ceil(budget * FRESH_ONLY_SHARE);
     const atOnce = LOOKUPS_AT_ONCE[map] ?? 1;
     const inTown = !isSourceMapId(map) && rng() < TOWN_ROUND_SHARE;
-    let roll = chooseRoll(ctx, inTown);
+    let roll = chooseRoll(ctx, inTown, true);
     let anyPlace = false;
     for (let spent = 0; spent < budget; spent += atOnce) {
       if (!anyPlace && spent >= freshOnly) {
