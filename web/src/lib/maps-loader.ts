@@ -179,7 +179,11 @@ const cachedMaps = new Map<
     overlays: Array<google.maps.OverlayView | google.maps.Polyline>;
   }
 >();
-let cachedPano: { host: HTMLDivElement; pano: google.maps.StreetViewPanorama } | null = null;
+let cachedPano: {
+  host: HTMLDivElement;
+  pano: google.maps.StreetViewPanorama;
+  moveEnabled: boolean;
+} | null = null;
 
 export interface GoogleGuessMapController {
   resetView: () => void;
@@ -314,11 +318,20 @@ export async function mountReusableResultsMap(
 export async function mountReusableStreetView(
   apiKey: string,
   container: HTMLElement,
+  moveEnabled: boolean,
 ): Promise<google.maps.StreetViewPanorama> {
   const libs = await loadGoogleMapsLibraries(apiKey);
+  const movementOptions = { linksControl: moveEnabled, clickToGo: moveEnabled };
   if (cachedPano) {
-    container.replaceChildren(cachedPano.host);
-    libs.coreLib.event.trigger(cachedPano.pano, 'resize');
+    if (cachedPano.host.parentElement !== container) {
+      container.replaceChildren(cachedPano.host);
+      libs.coreLib.event.trigger(cachedPano.pano, 'resize');
+    }
+    // Reapplying Street View options retains SDK controls and listeners across rounds.
+    if (cachedPano.moveEnabled !== moveEnabled) {
+      cachedPano.pano.setOptions(movementOptions);
+      cachedPano.moveEnabled = moveEnabled;
+    }
     return cachedPano.pano;
   }
   const host = document.createElement('div');
@@ -330,7 +343,10 @@ export async function mountReusableStreetView(
     showRoadLabels: false,
     enableCloseButton: false,
     fullscreenControl: false,
+    panControl: true,
+    zoomControl: true,
+    ...movementOptions,
   });
-  cachedPano = { host, pano };
+  cachedPano = { host, pano, moveEnabled };
   return pano;
 }
