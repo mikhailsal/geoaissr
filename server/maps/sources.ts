@@ -150,20 +150,12 @@ function rawSources(map: SourceMapId): RoundSource[] {
   ).map((p) => settlementSource(p, 'highland'));
 }
 
-/**
- * The places of a map, minus those of a country where the coverage scan found next to nothing:
- * mainland China, Iran, North Korea. A round sent there would spend its whole budget.
- */
-function buildSources(map: SourceMapId): RoundSource[] {
-  return rawSources(map).filter((source) => !isCountryBare(countryForIso(source.iso).id));
-}
-
 const sourcesCache = new Map<SourceMapId, RoundSource[]>();
 
 function allSources(map: SourceMapId): RoundSource[] {
   const cached = sourcesCache.get(map);
   if (cached) return cached;
-  const built = buildSources(map);
+  const built = rawSources(map);
   sourcesCache.set(map, built);
   return built;
 }
@@ -179,14 +171,22 @@ function groupWeight(map: SourceMapId, count: number): number {
 
 const groupsCache = new Map<string, SourceGroup[]>();
 
-/** The places of a map inside a region, grouped by country. Empty when the map has none there. */
-export function getSourceGroups(map: SourceMapId, region: RegionId): SourceGroup[] {
-  const cacheKey = `${map}|${region}`;
+/**
+ * Places in the region, grouped by country. Availability and most lookups use the country scan
+ * as a prior. A round can also sample the full pool and check the individual place live.
+ */
+export function getSourceGroups(
+  map: SourceMapId,
+  region: RegionId,
+  coverage: 'likely' | 'any' = 'likely',
+): SourceGroup[] {
+  const cacheKey = `${map}|${region}|${coverage}`;
   const cached = groupsCache.get(cacheKey);
   if (cached) return cached;
   const byIso = new Map<string, RoundSource[]>();
   for (const source of allSources(map)) {
     if (!isPlaceInRegion(source.iso, source.centre, region)) continue;
+    if (coverage === 'likely' && isCountryBare(countryForIso(source.iso).id)) continue;
     const list = byIso.get(source.iso);
     if (list) list.push(source);
     else byIso.set(source.iso, [source]);
