@@ -118,7 +118,7 @@ function setupTestServer(dir: string, staticDir = path.join(dir, 'missing-dist')
     wsCoordinator: coordinator,
     rateLimiter,
   });
-  return { shell, srv };
+  return { shell, srv, coordinator };
 }
 
 // Value: protects=card browsing can burst and then resume as its budget refills; fails_when=all requests are accepted or a rejected request consumes capacity; why_new=the final card read has its own budget; seam=none; no_claim=the card reply is covered by browser navigation.
@@ -129,6 +129,90 @@ test('final card browsing has a short burst that replenishes', () => {
   expect(admitFinalBotCard(socket, 1_500)).toBe(true);
   expect(admitFinalBotCard(socket, 1_500)).toBe(false);
   expect(admitFinalBotCard({}, 1_500)).toBe(true);
+});
+
+async function waitForRoomMessage(
+  client: Awaited<ReturnType<typeof connectWsAndCollect>>,
+  predicate: (message: ServerMessage) => boolean,
+): Promise<ServerMessage> {
+  for (;;) {
+    const message = await client.nextMsg();
+    if (predicate(message)) return message;
+  }
+}
+
+async function joinPinTestPeer(
+  url: string,
+  token: string,
+  nick: string,
+  color: 'p-1' | 'p-2',
+): Promise<Awaited<ReturnType<typeof connectWsAndCollect>>> {
+  const client = await connectWsAndCollect(url);
+  client.ws.send(JSON.stringify({ type: 'hello', token }));
+  expect((await client.nextMsg()).type).toBe('hello_ok');
+  client.ws.send(JSON.stringify({ type: 'join', seq: 1, nick, color }));
+  await waitForRoomMessage(client, (message) => message.type === 'join_ok');
+  return client;
+}
+
+// Value: protects=closing a peer's socket unblocks collection only after the remaining peer
+// replies for the current round; fails_when=the stale reply counts or the closed peer is still
+// required; why_new=the browser flow keeps both sockets connected; seam=none;
+// no_claim=does not exercise the collection timeout.
+test('round-pin collection ignores stale replies and lets a disconnected peer go', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-ws-pins-'));
+  const { shell, srv, coordinator } = setupTestServer(dir);
+  try {
+    const url = srv.baseUrl.replace('http://', 'ws://') + '/ws';
+    const host = await joinPinTestPeer(url, 'host-secret-tok', 'Host', 'p-1');
+    const guest = await joinPinTestPeer(url, 'guest-secret-tok', 'Guest', 'p-2');
+    const [hostId, guestId] = shell.getState().playerOrder;
+    if (!hostId || !guestId) throw new Error('Expected two joined players');
+    expect(shell.dispatch({ type: 'start_match', playerId: hostId })).toBe('ok');
+    await waitForRoomMessage(
+      host,
+      (message) => message.type === 'state' && message.view.loading?.panoId === 'p1',
+    );
+    const { gen, matchId } = shell.getState();
+    shell.dispatch({ type: 'countdown_done', gen, matchId });
+
+    const collection = coordinator.collectRoundPins(gen);
+    if (!collection) throw new Error('Expected both connected peers to be asked for pins');
+    const closing = { type: 'round_closing', gen } as const;
+    expect(await waitForRoomMessage(host, (message) => message.type === 'round_closing')).toEqual(
+      closing,
+    );
+    expect(await waitForRoomMessage(guest, (message) => message.type === 'round_closing')).toEqual(
+      closing,
+    );
+
+    let scored: boolean | undefined;
+    void collection.then((result) => {
+      scored = result;
+    });
+    host.ws.send(JSON.stringify({ type: 'round_pins_sent', seq: 2, gen: gen - 1 }));
+    expect(
+      await waitForRoomMessage(host, (message) => message.type === 'ack' && message.seq === 2),
+    ).toMatchObject({ result: 'ok' });
+    guest.ws.close();
+    await waitForRoomMessage(
+      host,
+      (message) =>
+        message.type === 'state' &&
+        message.view.players.some((player) => player.id === guestId && !player.connected),
+    );
+    expect(scored).toBeUndefined();
+
+    host.ws.send(JSON.stringify({ type: 'round_pins_sent', seq: 3, gen }));
+    expect(
+      await waitForRoomMessage(host, (message) => message.type === 'ack' && message.seq === 3),
+    ).toMatchObject({ result: 'ok' });
+    expect(scored).toBe(true);
+  } finally {
+    srv.stop();
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('rate limiter respects CF-Connecting-IP only in tunnel mode and bans after 10 failures', () => {
