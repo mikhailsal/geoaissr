@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.3] - 2026-12-06
+
+### Fixed
+
+- **Keep Street View controls stable across rounds.** The game reuses the rotation and zoom controls across matches, reducing the resources it retains in a tab.
+
 ## [0.5.2] - 2026-12-05
 
 ### Changed
