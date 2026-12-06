@@ -100,16 +100,17 @@ function scoreHumansForRound(
     if (!p || p.isSpectator || !hg) continue;
     const coords = hg.pin;
     const dist = coords ? haversineDistanceKm(coords, target) : null;
-    let roundScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
+    const baseScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
+    let roundScore = baseScore;
     if (
       countryBonusEnabled &&
-      roundScore > 0 &&
-      roundScore < countryScoreCap &&
+      baseScore > 0 &&
+      baseScore < countryScoreCap &&
       countryMultiplier > 1 &&
       coords &&
       isPinInCountry(coords, target.countryId)
     ) {
-      roundScore = Math.min(countryScoreCap, Math.round(roundScore * countryMultiplier));
+      roundScore = Math.min(countryScoreCap, Math.round(baseScore * countryMultiplier));
     }
     const totalScore = p.totalScore + roundScore;
     nextPlayers[pid] = {
@@ -129,6 +130,7 @@ function scoreHumansForRound(
       lng: coords?.lng ?? null,
       distanceKm: dist,
       roundScore,
+      countryBonusPoints: roundScore > baseScore ? roundScore - baseScore : undefined,
       totalScore,
       thumbs: [],
     });
@@ -378,6 +380,7 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     lng: entry.lng,
     distanceKm: entry.distanceKm,
     roundScore: entry.roundScore,
+    countryBonusPoints: entry.isAi ? undefined : (entry.countryBonusPoints ?? 0),
     correctCountry:
       entry.lat !== null && entry.lng !== null
         ? isPinInCountry({ lat: entry.lat, lng: entry.lng }, round.target.countryId)

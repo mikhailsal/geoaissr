@@ -2,19 +2,21 @@
   import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
-  import { formatDistanceRu, formatPointsRu } from '../i18n/format';
   import { buildStreetViewUrl } from '../lib/maps-loader';
-  import Avatar from './Avatar.svelte';
+  import { orderReplayEntries, type ReplayStandings } from '../lib/replay-standings';
   import FinalBotCard from './FinalBotCard.svelte';
+  import ReplayAnswer from './ReplayAnswer.svelte';
   import ResultsMap from './ResultsMap.svelte';
 
   type FinalRoundView = NonNullable<ClientViewState['final']>['rounds'][number];
 
   let {
     rounds,
+    standings,
     loadBotCard,
   }: {
     rounds: FinalRoundView[];
+    standings: ReplayStandings;
     loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
   } = $props();
 
@@ -22,6 +24,8 @@
   let selectedId = $state<string | null>(null);
   const round = $derived(rounds.find((row) => row.roundNumber === roundNumber) ?? rounds[0]);
   const entries = $derived(round?.entries ?? []);
+  const roundStandings = $derived(round ? standings.get(round.roundNumber) : undefined);
+  const orderedEntries = $derived(orderReplayEntries(entries, roundStandings));
   const selected = $derived(entries.find((entry) => entry.id === selectedId));
   const titleId = $props.id();
 
@@ -42,7 +46,6 @@
 <section class="panel replay" aria-labelledby={titleId}>
   <header class="heading">
     <h2 id={titleId}>Разбор партии</h2>
-    <p>Каждый раунд: карта, отметки и ответы участников.</p>
   </header>
   {#if round}
     <div class="rounds" role="group" aria-label="Раунд">
@@ -85,24 +88,18 @@
       />
     </div>
     <div class="answers">
-      {#each entries as entry (entry.id)}
-        <button
-          class="answer"
+      <h3 class="score-heading">Счёт после раунда</h3>
+      {#each orderedEntries as entry (entry.id)}
+        <ReplayAnswer
           id={`${titleId}-answer-${entry.id}`}
-          aria-pressed={entry.id === selectedId}
+          player={entry}
+          answer={entry}
+          standing={roundStandings?.get(entry.id)}
+          selected={entry.id === selectedId}
           onclick={() => {
             selectedId = entry.id;
           }}
-        >
-          <Avatar name={entry.name} colorId={entry.color} isAi={entry.isAi} size="sm" />
-          <span class="name">{entry.name}<small>{entry.isAi ? 'ИИ' : 'Игрок'}</small></span>
-          <span class="result">
-            {formatPointsRu(entry.roundScore)}
-            <small>
-              {entry.distanceKm !== null ? formatDistanceRu(entry.distanceKm) : 'Без ответа'}
-            </small>
-          </span>
-        </button>
+        />
       {/each}
       {#if selected?.isAi}
         {@const activeRound = round.roundNumber}
@@ -112,15 +109,6 @@
           {loadBotCard}
           onClose={closeBotCard}
         />
-      {:else if selected}
-        <div class="explanation" aria-live="polite">
-          <h3>{selected.name}</h3>
-          {#if selected.lat !== null && selected.lng !== null}
-            <p class="muted">{selected.lat.toFixed(4)}, {selected.lng.toFixed(4)}</p>
-          {:else}
-            <p class="muted">Без ответа</p>
-          {/if}
-        </div>
       {/if}
     </div>
   {:else}
@@ -139,17 +127,6 @@
   h2 {
     font: 650 var(--text-lg) / 1.3 var(--font-display);
     margin: 0;
-  }
-  p {
-    margin: var(--sp-1) 0 0;
-  }
-  .heading p,
-  small {
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
-  }
-  .muted {
-    color: var(--paper-dim);
   }
   .rounds {
     display: flex;
@@ -188,46 +165,9 @@
   .empty {
     padding: var(--sp-3) var(--sp-4);
   }
-  .answer {
-    display: flex;
-    width: 100%;
-    align-items: center;
-    gap: var(--sp-2);
-    color: inherit;
-    text-align: start;
-    border: 1px solid transparent;
-    border-bottom-color: var(--line);
-    border-radius: var(--radius-sm);
-    background: none;
-    padding: var(--sp-2);
-    cursor: pointer;
-  }
-  .answer:hover,
-  .answer[aria-pressed='true'] {
-    background: var(--asphalt-700);
-  }
-  .answer[aria-pressed='true'] {
-    border-color: var(--paper-dim);
-  }
-  .name {
-    flex: 1;
-    overflow-wrap: anywhere;
-  }
-  small {
-    display: block;
-  }
-  .result {
-    text-align: end;
-  }
-  .explanation {
-    padding: var(--sp-3) var(--sp-2) var(--sp-2);
-    overflow-wrap: anywhere;
-  }
-  .explanation h3 {
-    font-size: var(--text-base);
-    margin: 0;
-  }
-  .explanation p {
-    white-space: pre-wrap;
+  .score-heading {
+    margin: 0 var(--sp-2) var(--sp-1);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
   }
 </style>

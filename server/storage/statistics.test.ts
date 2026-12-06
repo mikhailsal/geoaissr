@@ -218,6 +218,28 @@ test('partial archives preserve the recorded participant totals', () => {
   round.answers = [];
   const result = getStatisticsOverview([incomplete], viewer, 'self', 0);
   expect(result?.metrics).toMatchObject({ rounds: 1, averageScore: 4000, averageDistanceKm: 12 });
+  const matchId = result?.matches[0]?.id ?? '';
+  expect(getStatisticsMatch([incomplete], viewer.profileId, matchId)?.rounds).toMatchObject([
+    { hasArchivedAnswers: true, missingScoreIds: ['missing-seat'] },
+  ]);
+});
+
+test('replay skips the first round for a player who joined in the second', () => {
+  const match = record('14', [player('host', viewer.profileId), player('late-seat', 'peer')]);
+  const first = match.rounds[0];
+  if (!first?.answers) throw new Error('Missing fixture answers');
+  match.playedRounds = 2;
+  match.plannedRounds = 2;
+  match.rounds.push({
+    ...first,
+    roundNumber: 2,
+    answers: first.answers.filter(({ id }) => id === 'late-seat'),
+  });
+  first.answers = first.answers.filter(({ id }) => id !== 'late-seat');
+  const matchId = getStatisticsOverview([match], viewer, 'self', 0)?.matches[0]?.id ?? '';
+  const detail = getStatisticsMatch([match], viewer.profileId, matchId);
+  expect(detail?.rounds).toHaveLength(2);
+  expect(detail?.rounds[0]?.missingScoreIds).toBeUndefined();
 });
 
 test('same seat and name remain private when profile ids differ', () => {

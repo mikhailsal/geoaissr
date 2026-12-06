@@ -5,8 +5,13 @@ import {
   DISCONNECTED_GUEST_GRACE_MS,
   type HarnessCatalogEntry,
 } from '../../shared/protocol.ts';
-import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
+import {
+  createDefaultSettings,
+  matchRecordSchema,
+  type SettingsFile,
+} from '../../shared/storage-schemas.ts';
 import { reduce } from './reduce.ts';
+import { buildMatchRecord } from './results.ts';
 import { projectView } from './view.ts';
 import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
 
@@ -342,6 +347,14 @@ test.each([
   { case: 'wrong country', lng: 30, base: 3634, expected: 3634, enabled: true },
   { case: 'mode off', lng: 59.545, base: 2000, expected: 2000, enabled: false },
   {
+    case: 'bonus rounds to zero',
+    lng: 59.545,
+    base: 2000,
+    expected: 2000,
+    enabled: true,
+    multiplier: 1.00001,
+  },
+  {
     case: 'cap above the base maximum',
     lng: 38.045,
     base: 4910,
@@ -360,6 +373,7 @@ test.each([
   },
 ])('country bonus scores human guesses ($case)', (row) => {
   const { lng, base, expected, enabled, multiplier = 1.3, cap = 4000 } = row;
+  const bonus = expected > base ? expected - base : undefined;
   const state = startActiveBotRound(
     makeSettings({
       countryBonusEnabled: enabled,
@@ -388,9 +402,19 @@ test.each([
   expect(scored.results?.entries.find((e) => e.id === 'h')).toMatchObject({
     roundScore: expected,
     totalScore: expected,
+    countryBonusPoints: bonus,
   });
   expect(scored.results?.entries.find((e) => e.id === botId)?.roundScore).toBe(base);
+  expect(scored.results?.entries.find((e) => e.id === botId)?.countryBonusPoints).toBeUndefined();
   expect(scored.results?.humanVsAi).toMatchObject({ humansRound: expected, aiRound: base });
+
+  const final = reduce(scored, { type: 'end_match', playerId: 'h' }, 18_000).state;
+  const replay = projectView(final, 'h').final?.rounds[0];
+  expect(replay?.entries.find(({ id }) => id === 'h')?.countryBonusPoints).toBe(bonus);
+  const archived = matchRecordSchema.parse(buildMatchRecord(final, 18_000));
+  expect(archived.rounds[0]?.answers?.find(({ id }) => id === 'h')?.countryBonusPoints).toBe(
+    bonus ?? 0,
+  );
 });
 
 test('a human confirmation uses the configured push window and never extends the deadline', () => {

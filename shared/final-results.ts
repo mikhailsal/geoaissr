@@ -20,7 +20,17 @@ export interface FinalEntryView {
 
 export type FinalRoundEntryView = Pick<
   RoundResultEntryView,
-  'id' | 'name' | 'color' | 'isAi' | 'rank' | 'lat' | 'lng' | 'distanceKm' | 'roundScore' | 'wins6h'
+  | 'id'
+  | 'name'
+  | 'color'
+  | 'isAi'
+  | 'rank'
+  | 'lat'
+  | 'lng'
+  | 'distanceKm'
+  | 'roundScore'
+  | 'countryBonusPoints'
+  | 'wins6h'
 > &
   BotAccounting;
 

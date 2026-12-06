@@ -200,14 +200,16 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await dialog.getByRole('button', { name: 'Показать ещё' }).click();
     await legacy.click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
-    await expect(
-      replay.getByRole('button', { name: /Наблюдатель.*Данные раунда не сохранились/ }),
-    ).toBeDisabled();
+    const missingAnswer = replay.getByRole('button', {
+      name: /Наблюдатель.*Данные раунда не сохранились/,
+    });
+    await expect(missingAnswer).toBeDisabled();
+    await expect(missingAnswer).toHaveAccessibleName(/Накопленный счёт недоступен/);
     await clickArchivedPin(dialog.getByTestId('offline-results-map').locator('canvas'), bot.color);
-    await expect(replay.getByRole('button', { name: /Архивный ИИ.*ИИ/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    const botAnswer = replay.getByRole('button', { name: /Архивный ИИ.*ИИ/ });
+    await expect(botAnswer).toHaveAttribute('aria-pressed', 'true');
+    await expect(botAnswer).toHaveAccessibleName(/Счёт после раунда 3\s200 За раунд \+3\s200/);
+    await expect(botAnswer).not.toHaveAccessibleName(/Место \d+/);
     await expect(replay.getByText(explanation, { exact: true })).toBeVisible();
     await expect(replay.getByText(/Журнал восстановлен/)).toBeVisible();
     await replay.getByRole('button', { name: /^Ход за ходом/ }).click();

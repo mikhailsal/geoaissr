@@ -36,6 +36,8 @@
     "web/src/lib/play-style.ts",
     "web/src/lib/price.ts",
     "web/src/lib/region-options.ts",
+    "web/src/lib/replay-standings.ts",
+    "web/src/lib/statistics.ts",
     "web/src/lib/audio-catalog.ts",
     "web/src/lib/audio-director.ts",
     "web/src/lib/audio-player.ts",

@@ -215,6 +215,7 @@ const archivedAnswerSchema = z.object({
   lng: z.number().finite().nullable(),
   distanceKm: z.number().nonnegative().nullable(),
   roundScore: z.number().int().nonnegative(),
+  countryBonusPoints: z.number().int().nonnegative().optional(),
   correctCountry: z.boolean().optional(),
   explanation: z.string().optional(),
   usedDraft: z.boolean().optional(),

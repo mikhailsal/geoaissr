@@ -93,6 +93,19 @@ function legacyReplayAnswers(
   }));
 }
 
+function incompleteReplayScores(record: MatchRecord): string[] {
+  const answers = record.rounds.flatMap((round) => round.answers ?? legacyAnswers(round));
+  return record.participants.flatMap((participant) => {
+    const saved = answers.filter((answer) => answer.id === participant.id);
+    const score = saved.reduce((total, answer) => total + answer.roundScore, 0);
+    const answered = saved.filter((answer) => answer.distanceKm !== null).length;
+    // A participant can join mid-game, so an absent answer is not enough to prove a gap.
+    return score === participant.totalScore && answered === participant.answeredRounds
+      ? []
+      : [participant.id];
+  });
+}
+
 function addAnswer(totals: Totals, answer: ArchivedAnswer): void {
   totals.rounds++;
   totals.score += answer.roundScore;
@@ -243,21 +256,27 @@ export function getStatisticsMatch(
   );
   if (!match) return null;
   const { record, self } = match;
+  const incompleteIds = incompleteReplayScores(record);
   return {
     ...matchSummary(record, self),
-    rounds: record.rounds.map((round) => ({
-      roundNumber: round.roundNumber,
-      targetLat: round.targetLat,
-      targetLng: round.targetLng,
-      countryNameRu: round.countryNameRu,
-      answers: (round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers)).map(
-        (answer) => {
+    rounds: record.rounds.map((round) => {
+      const answers = round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers);
+      const missingScoreIds = incompleteIds.filter(
+        (id) => !answers.some((answer) => answer.id === id),
+      );
+      return {
+        roundNumber: round.roundNumber,
+        targetLat: round.targetLat,
+        targetLng: round.targetLng,
+        countryNameRu: round.countryNameRu,
+        answers: answers.map((answer) => {
           if (answer.bot?.journal) return answer;
           const bot = recoveredJournals?.get(legacyAnswerKey(record, round.roundNumber, answer.id));
           return bot ? { ...answer, bot: { ...answer.bot, ...bot } } : answer;
-        },
-      ),
-      hasArchivedAnswers: round.answers !== undefined,
-    })),
+        }),
+        hasArchivedAnswers: round.answers !== undefined,
+        missingScoreIds: missingScoreIds.length ? missingScoreIds : undefined,
+      };
+    }),
   };
 }

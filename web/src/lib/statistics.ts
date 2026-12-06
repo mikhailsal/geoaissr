@@ -1,5 +1,9 @@
-import type { StatisticsMatchDetail, StatisticsOverview } from '$shared/statistics';
-import { MAP_LABELS_RU, type MapId } from '$shared/maps';
+import { MAP_LABELS_RU, type MapId } from '../../../shared/maps';
+import type { RegionId } from '../../../shared/region-ids';
+import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
+import { calculateRoundScore } from '../../../shared/score';
+import type { StatisticsMatchDetail, StatisticsOverview } from '../../../shared/statistics';
+import type { ArchivedAnswer } from '../../../shared/storage-schemas';
 
 const matchDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -10,6 +14,23 @@ export function formatMatchDate(iso: string): string {
 
 export function formatStatsMode(map: MapId, moveEnabled: boolean): string {
   return `${MAP_LABELS_RU[map]} · ${moveEnabled ? 'с перемещением' : 'без перемещения'}`;
+}
+
+export function archivedCountryBonusPoints(
+  answer: ArchivedAnswer,
+  isAi: boolean,
+  region: RegionId,
+): number | undefined {
+  if (isAi) return undefined;
+  if (answer.countryBonusPoints !== undefined) return answer.countryBonusPoints;
+  if (answer.correctCountry !== true || answer.distanceKm === null || !isKnownRegion(region)) {
+    return undefined;
+  }
+
+  // Earlier archives store the distance and the awarded score. Their distance formula and
+  // region scales match this calculation. New archives save the bonus explicitly, even when zero.
+  const baseScore = calculateRoundScore(answer.distanceKm, getRegionDiagonalKm(region));
+  return baseScore > 0 && answer.roundScore > baseScore ? answer.roundScore - baseScore : undefined;
 }
 
 async function getStatistics<T>(url: string, token: string, signal: AbortSignal): Promise<T> {

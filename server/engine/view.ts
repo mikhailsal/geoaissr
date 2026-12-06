@@ -214,6 +214,7 @@ function projectFinal(state: RoomState): ClientViewState['final'] {
         lng: entry.lng,
         distanceKm: entry.distanceKm,
         roundScore: entry.roundScore,
+        countryBonusPoints: entry.countryBonusPoints,
         ...accountingFields(entry),
         wins6h: entry.isAi
           ? (state.wins6h.byBotId[entry.id] ?? 0)

@@ -3,6 +3,7 @@
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
   import BotCard from '../components/BotCard.svelte';
+  import CountryBonus from '../components/CountryBonus.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import ResultsTabs from '../components/ResultsTabs.svelte';
   import MatchStandings from '../components/MatchStandings.svelte';
@@ -232,7 +233,10 @@
                           isAi={entry.isAi}
                           size="sm"
                         />
-                        <span class="p-name">{entry.name}</span>
+                        <span class="p-name">
+                          {entry.name}
+                          <CountryBonus points={entry.countryBonusPoints} />
+                        </span>
                         {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
                       </div>
                       {#if entry.isAi}<div class="why-inline">{@render whyButton()}</div>{/if}

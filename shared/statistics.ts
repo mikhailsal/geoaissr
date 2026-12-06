@@ -60,6 +60,7 @@ export interface StatisticsRound {
   countryNameRu: string;
   answers: ArchivedAnswer[];
   hasArchivedAnswers: boolean;
+  missingScoreIds?: string[];
 }
 
 export interface StatisticsMatchDetail extends StatisticsMatch {

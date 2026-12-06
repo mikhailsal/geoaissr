@@ -2,6 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.5] - 2026-12-06
+
+### Added
+
+- **See when the lead changed.** Final results and past-game replays show the score after each round, `+` points earned in that round, and arrows for changes in place. Each replay round opens in order of cumulative score.
+- **See the points awarded for guessing the right country.** A flag and the bonus amount appear in round results and replays when the multiplier adds points. Replays can recover the amount for older games with the saved details needed to calculate it.
+
+### Changed
+
+- **Find a player's guess on the map.** Selecting a human answer in a replay highlights their pin. Selecting an AI answer opens its explanation or journal.
+
 ## [0.5.4] - 2026-12-06
 
 ### Fixed

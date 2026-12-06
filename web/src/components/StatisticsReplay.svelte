@@ -2,11 +2,16 @@
   import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
-  import { formatDistanceRu, formatPointsRu } from '../i18n/format';
   import { buildStreetViewUrl } from '../lib/maps-loader';
-  import { fetchArchivedFrame, formatMatchDate, formatStatsMode } from '../lib/statistics';
-  import Avatar from './Avatar.svelte';
+  import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
+  import {
+    archivedCountryBonusPoints,
+    fetchArchivedFrame,
+    formatMatchDate,
+    formatStatsMode,
+  } from '../lib/statistics';
   import BotCard from './BotCard.svelte';
+  import ReplayAnswer from './ReplayAnswer.svelte';
   import ResultsMap from './ResultsMap.svelte';
 
   let {
@@ -22,20 +27,41 @@
   const round = $derived(
     match.rounds.find((row) => row.roundNumber === roundNumber) ?? match.rounds[0],
   );
+  const standings = $derived(
+    buildReplayStandings(
+      match.rounds.map(({ answers, roundNumber, hasArchivedAnswers, missingScoreIds }) => ({
+        roundNumber,
+        hasArchivedAnswers,
+        missingScoreIds,
+        entries: answers,
+      })),
+      match.participants.map(({ id }) => id),
+    ),
+  );
+  const roundStandings = $derived(round ? standings.get(round.roundNumber) : undefined);
   const answers = $derived(round?.answers ?? []);
   const pins = $derived(
     answers.flatMap((answer) => {
       const player = match.participants.find((row) => row.id === answer.id);
-      return player ? [{ ...player, ...answer }] : [];
+      if (!player) return [];
+      return [
+        {
+          ...player,
+          ...answer,
+          countryBonusPoints: archivedCountryBonusPoints(answer, player.isAi, match.region),
+        },
+      ];
     }),
   );
   const entries = $derived.by(() => {
-    if (round?.hasArchivedAnswers) return pins.map((pin) => ({ ...pin, answer: pin }));
-    return match.participants.map((player) => ({
-      ...player,
-      answer: answers.find((answer) => answer.id === player.id),
-    }));
+    return match.participants.flatMap((player) => {
+      const answer = pins.find((pin) => pin.id === player.id);
+      return answer || !round?.hasArchivedAnswers || round.missingScoreIds?.includes(player.id)
+        ? [{ ...player, answer }]
+        : [];
+    });
   });
+  const orderedEntries = $derived(orderReplayEntries(entries, roundStandings));
   const selected = $derived(pins.find((entry) => entry.id === selectedId));
   const titleId = $props.id();
 
@@ -97,34 +123,21 @@
       />
     </div>
     <div class="answers">
-      {#if !round.hasArchivedAnswers}
+      <h3 class="score-heading">Счёт после раунда</h3>
+      {#if !round.hasArchivedAnswers || round.missingScoreIds?.length}
         <p class="muted">В этой старой партии отметки игроков не сохранились.</p>
       {/if}
-      {#each entries as entry (entry.id)}
-        <button
-          class="answer"
+      {#each orderedEntries as entry (entry.id)}
+        <ReplayAnswer
           id={`${titleId}-answer-${entry.id}`}
-          disabled={!entry.answer}
-          aria-pressed={entry.id === selectedId}
+          player={entry}
+          answer={entry.answer}
+          standing={roundStandings?.get(entry.id)}
+          selected={entry.id === selectedId}
           onclick={() => {
             selectedId = entry.id;
           }}
-        >
-          <Avatar name={entry.name} colorId={entry.color} isAi={entry.isAi} size="sm" />
-          <span class="name">{entry.name}<small>{entry.isAi ? 'ИИ' : 'Игрок'}</small></span>
-          <span class="result">
-            {#if entry.answer}
-              {formatPointsRu(entry.answer.roundScore)}
-              <small>
-                {entry.answer.distanceKm !== null
-                  ? formatDistanceRu(entry.answer.distanceKm)
-                  : 'Без ответа'}
-              </small>
-            {:else}
-              <small>Данные раунда не сохранились</small>
-            {/if}
-          </span>
-        </button>
+        />
       {/each}
       {#if selected?.isAi && selected.bot}
         {@const entry = { ...selected, ...selected.bot }}
@@ -139,31 +152,19 @@
             fetchArchivedFrame(match.id, activeRound, url, profileToken, signal)}
           onClose={closeBotCard}
         />
-      {:else}
-        <div aria-live="polite">
-          {#if selected}
-            <div class="explanation">
-              <h3>{selected.isAi ? `Объяснение · ${selected.name}` : selected.name}</h3>
-              {#if selected.correctCountry !== undefined && selected.distanceKm !== null}
-                <p class="muted">
-                  {selected.correctCountry ? 'В нужной стране' : 'Вне нужной страны'}
-                </p>
-              {/if}
-              {#if selected.isAi}
-                {#if selected.lat === null && selected.distanceKm !== null}
-                  <p class="muted">Отметка не сохранилась</p>
-                {/if}
-                {#if selected.usedDraft}<p class="muted">Черновик</p>{/if}
-                <p>{selected.explanation || 'Объяснение не сохранилось.'}</p>
-              {:else if selected.lat !== null && selected.lng !== null}
-                <p class="muted">{selected.lat.toFixed(4)}, {selected.lng.toFixed(4)}</p>
-              {:else}
-                <p class="muted">Без ответа</p>
-              {/if}
-            </div>
-          {/if}
-        </div>
       {/if}
+      <div aria-live="polite">
+        {#if selected?.isAi && !selected.bot}
+          <div class="explanation">
+            <h3>Объяснение · {selected.name}</h3>
+            {#if selected.lat === null && selected.distanceKm !== null}
+              <p class="muted">Отметка не сохранилась</p>
+            {/if}
+            {#if selected.usedDraft}<p class="muted">Черновик</p>{/if}
+            <p>{selected.explanation || 'Объяснение не сохранилось.'}</p>
+          </div>
+        {/if}
+      </div>
     </div>
   {:else}
     <p class="empty">Раунды этой партии не сохранились.</p>
@@ -185,8 +186,7 @@
   p {
     margin: var(--sp-1) 0 0;
   }
-  .heading p,
-  small {
+  .heading p {
     color: var(--paper-dim);
     font-size: var(--text-xs);
   }
@@ -230,39 +230,10 @@
   .empty {
     padding: var(--sp-3) var(--sp-4);
   }
-  .answer {
-    display: flex;
-    width: 100%;
-    align-items: center;
-    gap: var(--sp-2);
-    color: inherit;
-    text-align: start;
-    border: 1px solid transparent;
-    border-bottom-color: var(--line);
-    border-radius: var(--radius-sm);
-    background: none;
-    padding: var(--sp-2);
-    cursor: pointer;
-  }
-  .answer:hover:enabled,
-  .answer[aria-pressed='true'] {
-    background: var(--asphalt-700);
-  }
-  .answer:disabled {
-    cursor: default;
-  }
-  .answer[aria-pressed='true'] {
-    border-color: var(--paper-dim);
-  }
-  .name {
-    flex: 1;
-    overflow-wrap: anywhere;
-  }
-  small {
-    display: block;
-  }
-  .result {
-    text-align: end;
+  .score-heading {
+    margin: 0 var(--sp-2) var(--sp-1);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
   }
   .explanation {
     padding: var(--sp-3) var(--sp-2) var(--sp-2);
