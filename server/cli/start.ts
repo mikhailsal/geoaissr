@@ -221,6 +221,7 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     logger,
     getBotRunner: () => botRunnerRef,
     onStateChanged: () => wsCoordRef?.broadcastState(),
+    collectRoundPins: (gen) => wsCoordRef?.collectRoundPins(gen),
   });
   botRunnerRef = createBotRunner({
     runDir: paths.runDir,

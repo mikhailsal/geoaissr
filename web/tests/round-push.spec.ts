@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { observeAudio, trace } from './audio-observer';
 import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
@@ -62,5 +63,109 @@ test('a confirmed human push uses the configured cap on both clocks, cues the ot
   } finally {
     await guest.close();
     await server.stop();
+  }
+});
+
+async function delayRoundClose(page: Page) {
+  let closing: (() => void) | undefined;
+  let server: WebSocketRoute | undefined;
+  let results: Extract<ServerMessage, { type: 'state' }>['view']['results'];
+  const latePins: Extract<ClientMessage, { type: 'set_pin' }>[] = [];
+  const pendingMessages: string[] = [];
+  let pinsSent = false;
+  await page.routeWebSocket('**/*', (socket) => {
+    const upstream = socket.connectToServer();
+    server = upstream;
+    upstream.onMessage((message) => {
+      if (typeof message === 'string') {
+        const data = JSON.parse(message) as ServerMessage;
+        if (data.type === 'round_closing') {
+          closing = () => {
+            socket.send(message);
+          };
+          return;
+        }
+        if (data.type === 'state' && data.view.results) results = data.view.results;
+      }
+      socket.send(message);
+    });
+    socket.onMessage((message) => {
+      if (typeof message === 'string' && closing) {
+        const data = JSON.parse(message) as ClientMessage;
+        if (data.type === 'set_pin') latePins.push(data);
+        if (data.type === 'round_pins_sent') pinsSent = true;
+        if (data.type === 'set_pin' || data.type === 'round_pins_sent') {
+          pendingMessages.push(message);
+          return;
+        }
+      }
+      upstream.send(message);
+    });
+  });
+  return {
+    latePins,
+    closeStarted: () => closing !== undefined,
+    showClosing: () => closing?.(),
+    pinsSent: () => pinsSent,
+    deliverPins: () => {
+      for (const message of pendingMessages) server?.send(message);
+    },
+    getResults: () => results,
+  };
+}
+
+// Value: protects=the last click at zero counts even while the close request and pins cross
+// the network; fails_when=zero locks the map or results beat the last pin to the server;
+// why_new=push tests score at expiry without moving the pin after zero; seam=WebSocket delivery.
+test('the final pin stays editable until the round screen changes and is scored', async ({
+  page: host,
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ rounds: 1 });
+  const guest = await browser.newPage();
+  try {
+    const wire = await delayRoundClose(guest);
+    await Promise.all([join(host, app.hostUrl, 'Оля'), join(guest, app.guestUrl, 'Дима')]);
+    const settings = await openLobbyDialog(host, 'Настройки партии');
+    await settings.getByText('Дополнительные правила', { exact: true }).click();
+    await settings.getByRole('checkbox', { name: 'Пуш: сократить время после ответа' }).check();
+    const pushSeconds = settings.getByRole('spinbutton', { name: 'Оставить после пуша (с)' });
+    await pushSeconds.fill('3');
+    await pushSeconds.press('Tab');
+    await closeLobbyDialog(settings);
+
+    await host.getByRole('button', { name: 'Начать', exact: true }).click();
+    const hostMap = host.getByTestId('fake-guess-map').locator('canvas');
+    const guestMap = guest.getByTestId('fake-guess-map').locator('canvas');
+    await expect(guestMap).toBeVisible({ timeout: 12_000 });
+    await guestMap.click({ position: { x: 100, y: 90 } });
+    await hostMap.click({ position: { x: 140, y: 110 } });
+    await host.getByRole('button', { name: 'Угадать', exact: true }).click();
+
+    await expect(guest.locator('.timer-pill .digits')).toHaveText('0:00');
+    await expect(guest.getByTestId('fake-guess-map').locator('.center-crosshair')).toBeVisible();
+    await expect.poll(wire.closeStarted, { intervals: [20, 50, 100] }).toBe(true);
+    const box = await guestMap.boundingBox();
+    if (!box) throw new Error('The guess map disappeared before the screen changed');
+    await guest.mouse.click(box.x + 110, box.y + 100);
+    await guest.mouse.click(box.x + 170, box.y + 120);
+    await expect.poll(() => wire.latePins.length).toBe(2);
+    const latest = wire.latePins.at(-1);
+
+    wire.showClosing();
+    await expect(guest.getByText('Подводим итоги раунда…')).toBeVisible();
+    await expect(guestMap).toHaveCount(0);
+    await expect(host.getByText(/Правильный ответ:/)).toHaveCount(0);
+    await expect.poll(wire.pinsSent).toBe(true);
+    wire.deliverPins();
+
+    await expect(guest.getByText(/Правильный ответ:/)).toBeVisible();
+    const scored = wire.getResults()?.entries.find((entry) => entry.name === 'Дима');
+    if (!latest || !scored) throw new Error('The last pin or the guest result is missing');
+    expect(scored.lat).toBeCloseTo(latest.lat);
+    expect(scored.lng).toBeCloseTo(latest.lng);
+  } finally {
+    await guest.close();
+    await app.stop();
   }
 });

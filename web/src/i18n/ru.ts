@@ -113,6 +113,7 @@ export const RU = {
   round: {
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
     loadingPano: 'Загружаем панораму…',
+    loadingResults: 'Подводим итоги раунда…',
     waitingForPlayers: (names: readonly string[]) => `Ждём: ${names.join(', ')}`,
     prepFailedHost: 'Панорама не найдена',
     prepFailedGuest: 'Раунд не начался. Хост решает, что делать',

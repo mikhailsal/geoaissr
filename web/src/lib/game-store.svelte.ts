@@ -62,6 +62,7 @@ export class GameStore extends GameCommands {
   joinError = $state<{ code: string; message: string } | null>(null);
   startMatchPending = $state(false);
   submittingGuess = $state(false);
+  closingRoundGen = $state<number | null>(null);
   localPin = $state<{ roundNumber: number; lat: number; lng: number } | null>(null);
   checkingVisionBotId = $state<string | null>(null);
   visionToastByBot = $state<Record<string, VisionToast | undefined>>({});
@@ -206,8 +207,10 @@ export class GameStore extends GameCommands {
         this.applyStateUpdate(msg.serverNow, msg.view);
       },
       onFinalBotCard: this.onFinalBotCard.bind(this),
-      onPinSendFailed: () => {
-        this.offlinePinWarning = true;
+      onRoundClosing: (gen) => {
+        if (this.view?.phase !== 'ROUND_ACTIVE' || this.view.gen !== gen) return;
+        this.closingRoundGen = gen;
+        this.wsClient.sendSequenced('round_pins_sent', { gen });
       },
     };
   }
@@ -280,16 +283,13 @@ export class GameStore extends GameCommands {
     if (prevPhase === 'LOBBY' && prevPhase !== view.phase) this.avatars.reset();
     if (prevRound !== view.roundNumber || prevPhase !== view.phase) {
       if (view.phase !== 'ROUND_RESULTS') this.activeBotCard = null;
+      this.closingRoundGen = null;
+      this.pinDirty = false;
       if (view.phase !== 'ROUND_ACTIVE') {
         this.localPin = null;
-        this.pinDirty = false;
         this.submittingGuess = false;
         // The final answer may broadcast results before its acknowledgement arrives.
         if (prevRound !== view.roundNumber) this.submitGuessSeq = null;
-        this.wsClient.clearPendingPin();
-      } else {
-        this.pinDirty = false;
-        this.wsClient.clearPendingPin();
       }
     }
     if (view.active?.myPin) {
@@ -324,7 +324,7 @@ export class GameStore extends GameCommands {
     const pin = this.localPin;
     if (view.phase !== 'ROUND_ACTIVE' || !view.active || view.active.myConfirmed) return;
     if (!this.pinDirty || pin?.roundNumber !== view.roundNumber) return;
-    this.offlinePinWarning = !this.wsClient.sendPinThrottled(pin.roundNumber, pin.lat, pin.lng);
+    this.offlinePinWarning = !this.wsClient.sendPin(pin.roundNumber, pin.lat, pin.lng);
   }
 
   private readonly handleStorage = (event: StorageEvent): void => {
@@ -470,7 +470,7 @@ export class GameStore extends GameCommands {
   setPin(roundNumber: number, lat: number, lng: number): void {
     this.localPin = { roundNumber, lat, lng };
     this.pinDirty = true;
-    const sent = this.wsClient.sendPinThrottled(roundNumber, lat, lng);
+    const sent = this.wsClient.sendPin(roundNumber, lat, lng);
     this.offlinePinWarning = !sent;
   }
 
@@ -478,7 +478,6 @@ export class GameStore extends GameCommands {
     this.localPin = { roundNumber, lat, lng };
     this.pinDirty = true;
     this.submittingGuess = true;
-    this.wsClient.clearPendingPin();
     const res = this.wsClient.sendSequencedWithSeq('submit_guess', { roundNumber, lat, lng });
     this.submitGuessSeq = res.seq;
     if (!res.sent) {
