@@ -11,6 +11,7 @@
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
   import GameAudio from './components/GameAudio.svelte';
+  import { RU } from './i18n/ru';
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { GameStore } from './lib/game-store.svelte';
   import Final from './screens/Final.svelte';
@@ -281,6 +282,10 @@
           />{/if}
       {/snippet}
     </Lobby>
+  {:else if view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
+    <main class="round-closing">
+      <p role="status">{RU.round.loadingResults}</p>
+    </main>
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
     <Round
       {view}
@@ -367,6 +372,11 @@
   .app-shell {
     min-height: 100dvh;
     position: relative;
+  }
+  .round-closing {
+    display: grid;
+    min-height: 100dvh;
+    place-items: center;
   }
 
   .global-banner {

@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.4] - 2026-12-06
+
+### Fixed
+
+- **Move your pin until the round screen changes.** You can still adjust it after the clock reaches zero. The score uses your last point, even if it reaches the server while the results are being prepared.
+
 ## [0.5.3] - 2026-12-06
 
 ### Fixed

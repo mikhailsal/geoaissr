@@ -6,7 +6,7 @@ import type { BotSlotConfig, SettingsFile } from '../../shared/storage-schemas.t
 import { migrateSavedBotSlot } from '../bots/adapters/shared.ts';
 import type { BotRunner } from '../bots/runner.ts';
 import { resolveInstalledCliVersions } from '../bots/process.ts';
-import { createRoomShell, type RoomShell } from '../engine/shell.ts';
+import { createRoomShell, type RoomShell, type ShellDeps } from '../engine/shell.ts';
 import type { RoomState } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
 import type { ThumbStore } from '../http/thumbs.ts';
@@ -245,6 +245,7 @@ export function buildConfiguredShell(opts: {
   logger: ServerLogger;
   getBotRunner: () => BotRunner | null;
   onStateChanged: () => void;
+  collectRoundPins: NonNullable<ShellDeps['collectRoundPins']>;
 }): RoomShell {
   let shellRef: RoomShell | null = null;
   const history = loadWinsHistory(opts.paths.matchesFile, opts.logger);
@@ -252,6 +253,7 @@ export function buildConfiguredShell(opts: {
   const shell = createRoomShell(initialState, {
     matchRecords: history.records,
     onStateChange: opts.onStateChanged,
+    collectRoundPins: opts.collectRoundPins,
     onAsyncError: (context, err) => {
       opts.logger.log('shell_async_error', {
         context,

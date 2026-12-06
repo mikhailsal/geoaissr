@@ -162,6 +162,12 @@ export const retryRoundMessageSchema = z.object({
   gen: z.number().int().nonnegative(),
 });
 
+const roundPinsSentMessageSchema = z.object({
+  type: z.literal('round_pins_sent'),
+  seq: z.number().int().nonnegative(),
+  gen: z.number().int().nonnegative(),
+});
+
 export const clientMessageSchema = z.discriminatedUnion('type', [
   helloMessageSchema,
   profileLoginMessageSchema,
@@ -190,6 +196,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   leaveFinalMessageSchema,
   getFinalBotCardMessageSchema,
   retryRoundMessageSchema,
+  roundPinsSentMessageSchema,
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
@@ -420,6 +427,7 @@ export interface ProfileLoginError {
 export type ServerMessage =
   | ProfileLoginOk
   | ProfileLoginError
+  | { type: 'round_closing'; gen: number }
   | { type: 'avatar_turn'; serverNow: number; participantId: string; yaw: number }
   | { type: 'avatar_gesture'; serverNow: number; participantId: string; gesture: AvatarGesture }
   | {

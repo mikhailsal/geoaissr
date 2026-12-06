@@ -23,7 +23,7 @@
     if (sec === 30) return 'Осталось 30 секунд';
     if (sec === 10) return 'Осталось 10 секунд';
     if (sec === 5) return 'Осталось 5 секунд';
-    if (sec === 0) return 'Время вышло';
+    if (sec === 0) return 'На таймере 0 секунд';
     return '';
   });
 </script>

@@ -26,7 +26,6 @@ export type { SavedPlayerCreds } from './ws-session-storage';
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as const;
 const MAX_OFFLINE_BEFORE_ERROR_MS = 30_000;
 const PING_INTERVAL_MS = 20_000;
-const PIN_THROTTLE_MS = 200;
 
 export interface OutgoingMessage {
   type: string;
@@ -52,10 +51,9 @@ export interface WsClientCallbacks {
   onAvatarMotion: (msg: Extract<ServerMessage, { type: 'avatar_turn' | 'avatar_gesture' }>) => void;
   onVisionCheckResult: (msg: Extract<ServerMessage, { type: 'vision_check_result' }>) => void;
   onState: (msg: Extract<ServerMessage, { type: 'state' }>) => void;
+  onRoundClosing: (gen: number) => void;
   onFinalBotCard: (msg: Extract<ServerMessage, { type: 'final_bot_card' }>) => void;
   onSummaryUpdate?: (summary: LobbySummary) => void;
-  /** A throttled (trailing) pin send found the socket closed. */
-  onPinSendFailed?: () => void;
 }
 
 export class GeoWsClient {
@@ -69,8 +67,6 @@ export class GeoWsClient {
   private seq = 1;
   private pingTimer: number | null = null;
   private reconnectTimer: number | null = null;
-  private pinTimer: number | null = null;
-  private pendingPinPayload: { roundNumber: number; lat: number; lng: number } | null = null;
   private attempt = 0;
   private disconnectedSince: number | null = null;
   private wasAuthenticatedOnce = false;
@@ -206,7 +202,6 @@ export class GeoWsClient {
     this.token = null;
     this.profileToken = null;
     this.wasAuthenticatedOnce = false;
-    this.pendingPinPayload = null;
     this.mapLoads.reset();
     if (clearShared) clearCreds();
     clearStoredSessionToken();
@@ -258,11 +253,6 @@ export class GeoWsClient {
     return this.sendSequencedWithSeq(type, fields).sent;
   }
 
-  clearPendingPin(): void {
-    this.clearPinTimer();
-    this.pendingPinPayload = null;
-  }
-
   sendJoin(nick: string, color: ParticipantColorId, profileId?: string): boolean {
     return this.sendSequenced('join', {
       nick,
@@ -271,33 +261,8 @@ export class GeoWsClient {
     });
   }
 
-  sendPinThrottled(roundNumber: number, lat: number, lng: number): boolean {
-    if (!this.isOpen()) {
-      return false;
-    }
-    this.pendingPinPayload = { roundNumber, lat, lng };
-    if (this.pinTimer === null) {
-      this.flushPin();
-      this.pinTimer = window.setTimeout(() => {
-        this.pinTimer = null;
-        if (this.pendingPinPayload) {
-          this.flushPin();
-        }
-      }, PIN_THROTTLE_MS);
-    }
-    return true;
-  }
-
-  sendGuess(roundNumber: number, lat: number, lng: number): boolean {
-    this.clearPendingPin();
-    return this.sendSequenced('submit_guess', { roundNumber, lat, lng });
-  }
-
-  private flushPin(): void {
-    if (!this.pendingPinPayload) return;
-    const payload = this.pendingPinPayload;
-    this.pendingPinPayload = null;
-    if (!this.sendSequenced('set_pin', payload)) this.callbacks.onPinSendFailed?.();
+  sendPin(roundNumber: number, lat: number, lng: number): boolean {
+    return this.sendSequenced('set_pin', { roundNumber, lat, lng });
   }
 
   private openSocket(): void {
@@ -432,6 +397,9 @@ export class GeoWsClient {
       case 'state':
         this.callbacks.onState(msg);
         break;
+      case 'round_closing':
+        this.callbacks.onRoundClosing(msg.gen);
+        break;
       case 'final_bot_card':
         this.callbacks.onFinalBotCard(msg);
     }
@@ -481,18 +449,9 @@ export class GeoWsClient {
     }
   }
 
-  private clearPinTimer(): void {
-    if (this.pinTimer !== null) {
-      window.clearTimeout(this.pinTimer);
-      this.pinTimer = null;
-    }
-  }
-
   private clearTimers(): void {
     this.clearPingLoop();
     this.clearReconnectTimer();
-    this.clearPinTimer();
-    this.pendingPinPayload = null;
   }
 }
 

@@ -425,8 +425,8 @@ export function handleActivePinOrGuess(
     return { state, effects: [], ack: 'invalid' };
   }
   const cleanCoords = { lat: event.lat, lng: normalizeLongitude(event.lng) };
-  // The grace second after the shown end exists for answers already on their way: a guess sent
-  // then keeps its coordinates like a pin, and neither confirms nor ends the round early.
+  // The map remains editable while the round is closing. A late confirmation updates the pin
+  // without cutting off the other players' last moves.
   const shownEnd = active.endsAt ?? active.roundDeadlineAt;
   const afterShownEnd = shownEnd !== null && now >= shownEnd;
   const asPin = event.type === 'set_pin' || afterShownEnd;

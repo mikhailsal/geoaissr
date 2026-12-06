@@ -9,6 +9,7 @@ import {
 import type { ServerWebSocket } from 'bun';
 import { pruneAvatarTurns, relayAvatarGesture } from './avatar-gestures.ts';
 import { handleAudioPreferences } from './ws-audio.ts';
+import { createRoundPinCollection } from './round-pins.ts';
 import {
   MAX_WS_MESSAGE_BYTES,
   clientMessageSchema,
@@ -71,6 +72,7 @@ export interface WsRoomCoordinator {
   openSocket: (ws: ServerWebSocket<WsClientData>) => void;
   closeSocket: (ws: ServerWebSocket<WsClientData>) => void;
   handleRawMessage: (ws: ServerWebSocket<WsClientData>, raw: string | Buffer) => void;
+  collectRoundPins: (gen: number) => Promise<boolean> | undefined;
   broadcastState: () => void;
   closeAll: () => void;
 }
@@ -94,6 +96,7 @@ export interface CoordCtx {
   pendingJoinRoles: Map<ServerWebSocket<WsClientData>, 'host' | 'guest' | null>;
   versionRef: { value: number };
   broadcastState: () => void;
+  onRoundPinsSent?: (socket: ServerWebSocket<WsClientData>, gen: number) => void;
 }
 
 /** Keep acknowledgements from delayed work from moving the replay watermark backwards. */
@@ -144,6 +147,11 @@ function handleAuthenticatedAction(
   msg: AuthenticatedAction,
   playerId: string,
 ): void | Promise<void> {
+  if (msg.type === 'round_pins_sent') {
+    ctx.onRoundPinsSent?.(ws, msg.gen);
+    acknowledgeAction(ws, playerId, msg.seq, 'ok');
+    return;
+  }
   const botAppearance = msg.type === 'update_bot' && msg.patch.avatar !== undefined;
 
   if (botAppearance) {
@@ -326,7 +334,7 @@ function routeRawWsMessage(
   dispatchOrderedAction(ctx, ws, msg, playerId);
 }
 
-export function createWsRoomCoordinator(opts: {
+interface WsRoomCoordinatorOptions {
   shell: RoomShell;
   profiles: ProfileStore;
   hostToken: string;
@@ -337,7 +345,9 @@ export function createWsRoomCoordinator(opts: {
   rateLimiter: RateLimiter;
   botRunner?: BotRunner;
   unauthTimeoutMs?: number;
-}): WsRoomCoordinator {
+}
+
+export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomCoordinator {
   const sockets = new Set<ServerWebSocket<WsClientData>>();
   const pendingSince = new Map<ServerWebSocket<WsClientData>, number>();
   const inflightVisionChecks = new Set<string>();
@@ -347,6 +357,7 @@ export function createWsRoomCoordinator(opts: {
   const pendingJoinRoles = new Map<ServerWebSocket<WsClientData>, 'host' | 'guest' | null>();
   const versionRef = { value: 1 };
   const avatarTurns = new Map<string, number>();
+  const roundPins = createRoundPinCollection(opts.shell, sockets);
 
   const broadcastState = (): void => {
     pruneAvatarTurns(avatarTurns, opts.shell.getState());
@@ -375,6 +386,9 @@ export function createWsRoomCoordinator(opts: {
     pendingJoinRoles,
     versionRef,
     broadcastState,
+    onRoundPinsSent(socket, gen) {
+      roundPins.received(socket, gen);
+    },
   };
 
   return {
@@ -387,6 +401,7 @@ export function createWsRoomCoordinator(opts: {
     closeSocket(ws) {
       if (ws.data.authTimer) clearTimeout(ws.data.authTimer);
       sockets.delete(ws);
+      roundPins.received(ws);
       pendingSince.delete(ws);
       countedMapKindsByConnId.delete(ws.data.connId);
       if (ws.data.playerId)
@@ -396,7 +411,11 @@ export function createWsRoomCoordinator(opts: {
       routeRawWsMessage(ctx, ws, raw);
     },
     broadcastState,
+    collectRoundPins(gen) {
+      return roundPins.collect(gen);
+    },
     closeAll() {
+      roundPins.cancel();
       for (const s of sockets) {
         if (s.data.authTimer) clearTimeout(s.data.authTimer);
         s.close(1001, 'server_shutdown');
