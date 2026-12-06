@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { StatisticsMatchDetail } from '../../shared/statistics';
+import { formatNumberRu } from '../src/i18n/format';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { clickArchivedPin } from './statistics-map';
 
@@ -22,15 +24,74 @@ async function openStatistics(page: Page) {
   return page.getByRole('dialog', { name: 'Статистика', exact: true });
 }
 
-async function finishMatch(host: Page, guest: Page): Promise<void> {
+async function finishMatch(host: Page, guest: Page, rounds = 1): Promise<void> {
   await host.getByRole('button', { name: 'Начать', exact: true }).click();
-  await guess(host, 100, 100);
-  await guess(guest, 180, 125);
-  await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
-  await guest.getByRole('button', { name: 'Готов', exact: true }).click();
-  await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
-  await host.getByRole('button', { name: 'К итогам', exact: true }).click();
+  for (let round = 1; round <= rounds; round++) {
+    await guess(host, 100, 100);
+    await guess(guest, 180, 125);
+    await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
+    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+    await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
+    await host
+      .getByRole('button', { name: round < rounds ? 'Дальше' : 'К итогам', exact: true })
+      .click();
+  }
   await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible();
+}
+
+async function assertArchiveRunningScores(
+  host: Page,
+  first: number,
+  second: number,
+): Promise<void> {
+  const statistics = await openStatistics(host);
+  await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
+  await statistics.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
+  const replay = statistics.getByRole('region', { name: 'Разбор партии' });
+  const answer = replay.getByRole('button', { name: /Дима.*Игрок/ });
+  await expect(answer.locator('.total')).toContainText(formatNumberRu(first));
+  await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Оля/);
+  await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();
+  await replay.getByRole('button', { name: /^Раунд 2/ }).click();
+  await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
+  await expect(answer.locator('.earned')).toContainText(`+${formatNumberRu(second)}`);
+  await expect(answer.locator('.total')).toContainText(formatNumberRu(first + second));
+  await expect(answer).toHaveAccessibleName(/Место 1.*Подъём на 1 место с прошлого раунда/);
+  await expect(answer.getByText(/за страну/)).toHaveCount(0);
+}
+
+async function omitSavedArchiveBonus(page: Page): Promise<void> {
+  await page.route(
+    /\/api\/statistics\/matches\/[^/]+$/,
+    async (route) => {
+      const response = await route.fetch();
+      const detail = (await response.json()) as StatisticsMatchDetail;
+      const boosted = detail.rounds[0]?.answers.find((entry) => entry.countryBonusPoints === 600);
+      if (!boosted) throw new Error('Expected a saved country bonus in the first round');
+      // The old replay response stored the same round score but omitted the bonus breakdown.
+      delete boosted.countryBonusPoints;
+      await route.fulfill({ response, json: detail });
+    },
+    { times: 1 },
+  );
+}
+
+async function submitAt(
+  page: Page,
+  points: readonly { lat: number; lng: number }[],
+): Promise<void> {
+  await page.routeWebSocket('**/ws', (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const command = JSON.parse(message.toString()) as { type: string; roundNumber: number };
+      const point = points[command.roundNumber - 1];
+      server.send(
+        command.type === 'submit_guess' && point
+          ? JSON.stringify({ ...command, ...point })
+          : message,
+      );
+    });
+  });
 }
 
 async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void> {
@@ -93,7 +154,8 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
     await clickArchivedPin(map, 'p-2');
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');
-    await expect(replay.getByText(/^[-\d]+\.\d{4}, [-\d]+\.\d{4}$/)).toBeVisible();
+    await expect(replay.locator('.explanation')).toHaveCount(0);
+    await expect(humanAnswer.getByText(/за страну/)).toHaveCount(0);
     const botAnswer = replay.getByRole('button', { name: /Клод.*ИИ/ });
     await botAnswer.click();
     await expect(botAnswer).toHaveAttribute('aria-pressed', 'true');
@@ -114,6 +176,84 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
 
     const response = await host.request.get(`${server.baseUrl}/api/statistics`);
     expect(response.status()).toBe(401);
+  } finally {
+    await guest.close();
+    await server.stop();
+  }
+});
+
+test('the final screen shows the country bonus and the replay recovers it from older records', async ({
+  page: host,
+  browser,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 2 });
+  const guest = await browser.newPage();
+  try {
+    await submitAt(host, [
+      { lat: 55.7558, lng: 37.6173 },
+      { lat: 15, lng: 40 },
+    ]);
+    await submitAt(guest, [
+      { lat: 55.75, lng: 59.545 },
+      { lat: 48.8566, lng: 2.3522 },
+    ]);
+    await join(host, server.hostUrl, 'Оля');
+    await join(guest, server.guestUrl, 'Дима');
+    await host.getByRole('button', { name: 'Настройки партии', exact: true }).click();
+    const settings = host.getByRole('dialog', { name: 'Настройки партии' });
+    await settings.getByText('Дополнительные правила', { exact: true }).click();
+    await settings.getByRole('checkbox', { name: 'Множитель за угаданную страну' }).check();
+    await expect(
+      settings.getByRole('spinbutton', { name: 'Множитель', exact: true }),
+    ).toBeVisible();
+    await settings.getByRole('button', { name: 'Закрыть', exact: true }).click();
+    await finishMatch(host, guest, 2);
+
+    const matrix = host.getByRole('region', { name: 'Очки по раундам' });
+    const row = matrix.getByRole('row').filter({ has: host.getByRole('cell', { name: /Дима/ }) });
+    const first = row.getByRole('cell').nth(1);
+    const second = row.getByRole('cell').nth(2);
+    const firstScore = Number((await first.locator('.earned').innerText()).replace(/\D/g, ''));
+    const secondScore = Number((await second.locator('.earned').innerText()).replace(/\D/g, ''));
+    expect(firstScore).toBe(2601);
+    const total = firstScore + secondScore;
+
+    await host.setViewportSize({ width: 375, height: 812 });
+    await expect
+      .poll(() =>
+        matrix.locator('.table-scroll').evaluate((node) => node.scrollWidth <= node.clientWidth),
+      )
+      .toBe(true);
+    await host.setViewportSize({ width: 320, height: 700 });
+    await expect(first.locator('.total')).toContainText(formatNumberRu(firstScore));
+    await expect(first).not.toContainText(/Подъём|Снижение/);
+    await expect(second.locator('.total')).toContainText(formatNumberRu(total));
+    await expect(second).toContainText('↑1');
+    await expect(row.getByRole('cell').nth(3)).toHaveText(formatNumberRu(total));
+    await assertNoHorizontalOverflow(host);
+
+    const replay = host.getByRole('region', { name: 'Разбор партии' });
+    await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Оля/);
+    const answer = replay.getByRole('button', { name: /Дима/ });
+    await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();
+    await answer.click();
+    await expect(answer).toHaveAttribute('aria-pressed', 'true');
+    await expect(replay.locator('.explanation')).toHaveCount(0);
+    await replay.getByRole('button', { name: /^Раунд 2/ }).click();
+    await expect(answer.getByText(/за страну/)).toHaveCount(0);
+    await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
+    await expect(replay.getByRole('button', { name: /Оля/ })).toHaveAccessibleName(
+      /Место 2.*Снижение на 1 место с прошлого раунда/,
+    );
+    await expect(replay.getByRole('button', { name: /Дима/ }).locator('.total')).toContainText(
+      formatNumberRu(total),
+    );
+
+    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+    await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
+    await host.getByRole('button', { name: 'В лобби', exact: true }).click();
+    await omitSavedArchiveBonus(host);
+    await assertArchiveRunningScores(host, firstScore, secondScore);
   } finally {
     await guest.close();
     await server.stop();

@@ -201,8 +201,10 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await expect(replay.getByTestId('offline-results-map')).toBeVisible();
   await expect(replay.getByRole('button', { name: /Раунд 1/ })).toBeVisible();
   await replay.getByRole('button', { name: /Раунд 2/ }).click();
-  await replay.getByRole('button', { name: /Дима/ }).click();
-  await expect(replay.locator('.explanation')).toContainText('Дима');
+  const answer = replay.getByRole('button', { name: /Дима/ });
+  await answer.click();
+  await expect(answer).toHaveAttribute('aria-pressed', 'true');
+  await expect(replay.locator('.explanation')).toHaveCount(0);
 }
 
 // protects=single header invitation in each phase, host menu actions, clipboard and responsive bounds in each phase; fails_when=duplicates, missing controls, incorrect clipboard or overflow occur; why_new=the match journey did not cover invite behavior across phases or viewport sizes; seam=none; no_claim=does not cover every viewport or operating-system clipboard implementation

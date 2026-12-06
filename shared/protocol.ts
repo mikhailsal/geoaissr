@@ -270,6 +270,7 @@ export interface RoundResultEntryView extends BotReasoning, BotAccounting {
   lng: number | null;
   distanceKm: number | null;
   roundScore: number;
+  countryBonusPoints?: number;
   totalScore: number;
   explanation?: string;
   quip?: string;

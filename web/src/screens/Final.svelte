@@ -8,10 +8,13 @@
   import Leaderboard from '../components/Leaderboard.svelte';
   import ReadyFooter from '../components/ReadyFooter.svelte';
   import ReadyMark from '../components/ReadyMark.svelte';
-  import { formatDistanceRu, formatNumberRu } from '../i18n/format';
+  import ReplayPlace from '../components/ReplayPlace.svelte';
+  import ReplayScore from '../components/ReplayScore.svelte';
+  import { formatNumberRu } from '../i18n/format';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
+  import { buildReplayStandings } from '../lib/replay-standings';
 
   interface Props {
     view: ClientViewState;
@@ -58,6 +61,9 @@
   );
   const roundNums = $derived(
     fin ? Array.from({ length: fin.playedRounds }, (_, idx) => idx + 1) : [],
+  );
+  const replayStandings = $derived(
+    buildReplayStandings(fin?.rounds ?? [], fin?.standings.map(({ id }) => id) ?? []),
   );
 
   const headline = $derived.by(() => {
@@ -142,15 +148,19 @@
       <Leaderboard standings={fin.standings} />
 
       <section class="panel matrix-wrap" aria-label="Очки по раундам">
+        <header class="matrix-heading">
+          <h2>Очки по раундам</h2>
+          <p>Счёт после раунда · + за раунд</p>
+        </header>
         <div class="table-scroll">
           <table class="rounds-matrix">
             <thead>
               <tr>
-                <th class="sticky-col">Участник</th>
+                <th scope="col" class="sticky-col">Участник</th>
                 {#each roundNums as rn (rn)}
-                  <th>Р{rn}</th>
+                  <th scope="col" aria-label={`Раунд ${rn}`}>Р{rn}</th>
                 {/each}
-                <th>Итого</th>
+                <th scope="col">Итого</th>
               </tr>
             </thead>
             <tbody>
@@ -166,40 +176,33 @@
                         isAi={row.isAi}
                         size="sm"
                       />
-                      <span>{row.name}</span>
+                      <span class="participant-name">{row.name}</span>
                       {#if readyIds.includes(row.id)}<ReadyMark />{/if}
                     </div>
                   </td>
                   {#each roundNums as rn (rn)}
                     {@const cell = row.perRound.find((pr) => pr.roundNumber === rn)}
+                    {@const standing = replayStandings.get(rn)?.get(row.id)}
+                    {#snippet score()}
+                      <ReplayScore total={standing?.totalScore} earned={cell?.score ?? undefined} />
+                      <ReplayPlace {standing} />
+                    {/snippet}
                     <td>
-                      {#if cell && cell.played && cell.score !== null}
-                        {#if row.isAi}
-                          <button
-                            type="button"
-                            class="cell-btn"
-                            title="Открыть мысли бота в этом раунде"
-                            onclick={(e) => {
-                              lastTriggerBtn = e.currentTarget;
-                              audioPlayer.cue('click');
-                              inspectedCard = { roundNumber: rn, botId: row.id };
-                            }}
-                          >
-                            <strong>{formatNumberRu(cell.score)}</strong>
-                            {#if cell.distanceKm !== null}
-                              <span class="dist">{formatDistanceRu(cell.distanceKm)}</span>
-                            {/if}
-                          </button>
-                        {:else}
-                          <div class="cell-static">
-                            <strong>{formatNumberRu(cell.score)}</strong>
-                            {#if cell.distanceKm !== null}
-                              <span class="dist">{formatDistanceRu(cell.distanceKm)}</span>
-                            {/if}
-                          </div>
-                        {/if}
+                      {#if row.isAi && cell?.played && cell.score !== null}
+                        <button
+                          type="button"
+                          class="cell-btn"
+                          title="Открыть мысли бота в этом раунде"
+                          onclick={(e) => {
+                            lastTriggerBtn = e.currentTarget;
+                            audioPlayer.cue('click');
+                            inspectedCard = { roundNumber: rn, botId: row.id };
+                          }}
+                        >
+                          {@render score()}
+                        </button>
                       {:else}
-                        <span class="dist">—</span>
+                        <div class="cell-static">{@render score()}</div>
                       {/if}
                     </td>
                   {/each}
@@ -213,7 +216,7 @@
     {/if}
 
     {#if fin.rounds.length > 0}
-      <FinalReplay rounds={fin.rounds} {loadBotCard} />
+      <FinalReplay rounds={fin.rounds} standings={replayStandings} {loadBotCard} />
     {/if}
 
     <section class="panel profile-controls" aria-label="Профиль и победы ИИ">
@@ -332,6 +335,22 @@
 
   .matrix-wrap {
     padding: var(--sp-3);
+    --replay-score-size: var(--text-base);
+  }
+
+  .matrix-heading {
+    padding: var(--sp-1) var(--sp-2) var(--sp-2);
+  }
+
+  .matrix-heading h2 {
+    margin: 0;
+    font: 650 var(--text-lg) / 1.3 var(--font-display);
+  }
+
+  .matrix-heading p {
+    margin: var(--sp-1) 0 0;
+    color: var(--paper-dim);
+    font-size: var(--text-xs);
   }
 
   .table-scroll {
@@ -340,15 +359,16 @@
 
   .rounds-matrix {
     width: 100%;
-    border-collapse: collapse;
-    min-width: 520px;
+    border-collapse: separate;
+    border-spacing: 0;
   }
 
   .rounds-matrix th,
   .rounds-matrix td {
-    padding: 0.55rem 0.65rem;
+    padding: var(--sp-2);
     border-bottom: 1px solid var(--line);
     text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .rounds-matrix th:first-child,
@@ -366,27 +386,34 @@
   .who {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--sp-1);
+  }
+
+  .participant-name {
+    min-inline-size: 4ch;
+    overflow-wrap: anywhere;
   }
 
   .rk {
     font-family: var(--font-display);
     color: var(--paint);
-    min-width: 1.75rem;
+    white-space: nowrap;
   }
 
   .cell-static,
   .cell-btn {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-end;
+    display: inline-grid;
+    justify-items: end;
+    gap: 2px;
     background: transparent;
     border: 0;
-    padding: 0.2rem 0.35rem;
     border-radius: var(--radius-sm);
   }
 
   .cell-btn {
+    min-height: var(--control-h);
+    min-width: var(--control-h);
+    padding: var(--sp-1);
     cursor: pointer;
     border: 1px solid var(--line);
   }
@@ -395,12 +422,15 @@
     border-color: var(--paint);
   }
 
-  .dist {
-    font-size: 0.74rem;
-    color: var(--paper-dim);
-  }
-
   .ready-row .sticky-col {
     box-shadow: inset 3px 0 0 var(--ok);
+  }
+
+  @media (max-width: 420px) {
+    .matrix-heading,
+    .rounds-matrix th,
+    .rounds-matrix td {
+      padding-inline: var(--sp-1);
+    }
   }
 </style>
