@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { haversineDistanceKm } from '../../shared/score.ts';
 import { createLocationService } from '../location.ts';
+import { metadataDouble } from '../location/test-helpers.ts';
 import { AIRPORTS_BY_ISO, AIRPORT_SNAP_RADIUS_M, AIRPORT_ZONE_KM } from './airports.ts';
 import { countryForIso, isoCodesOfCountryIds } from './countries.ts';
 import { seededRng as mulberry32 } from './rng.ts';
@@ -25,8 +26,8 @@ test('airports dataset holds valid coordinates for more than 3000 airports', () 
   const groups = airportGroups();
   const all = groups.flatMap((group) => group.sources.map((airport) => airport.centre));
   expect(Object.values(AIRPORTS_BY_ISO).flat().length).toBeGreaterThan(3000);
-  // The map leaves out the airports of countries without any Street View coverage.
-  expect(all.length).toBeGreaterThan(2500);
+  // The map leaves out the airports where rounds find no official panorama.
+  expect(all.length).toBeGreaterThan(2000);
   expect(groups.some((group) => group.iso === 'CN')).toBe(false);
   expect(groups.some((group) => group.iso === 'HK')).toBe(true);
   expect(groups.every((group) => /^[A-Z]{2}$/.test(group.iso))).toBe(true);
@@ -36,9 +37,12 @@ test('airports dataset holds valid coordinates for more than 3000 airports', () 
 test('country weights grow slower than the airport count', () => {
   const groups = airportGroups();
   const total = groups.reduce((sum, group) => sum + group.weight, 0);
+  const airports = groups.reduce((sum, group) => sum + group.sources.length, 0);
   const usa = groups.find((group) => group.iso === 'US');
   expect(usa).toBeDefined();
-  expect((usa?.weight ?? total) / total).toBeLessThan(0.08);
+  // A fifth of the airports, under a tenth of the rounds.
+  const airportShare = (usa?.sources.length ?? 0) / airports;
+  expect((usa?.weight ?? total) / total).toBeLessThan(airportShare / 2);
 });
 
 test('countries already played are skipped, unless nothing else is left', async () => {
@@ -87,23 +91,13 @@ test('a round takes its country from the airport, with the regions id when the r
 
 /** Street View metadata double: answers every lookup with a panorama `shiftLat` degrees north. */
 function metadataService(shiftLat: number, seed: number) {
-  const requests: URLSearchParams[] = [];
-  const svc = createLocationService({
-    serverKey: 'test-key',
-    rng: mulberry32(seed),
-    fetchImpl: (url) => {
-      const params = new URL(url).searchParams;
-      requests.push(params);
-      const [lat = 0, lng = 0] = (params.get('location') ?? '').split(',').map(Number);
-      const body = {
-        status: 'OK',
-        pano_id: `pano-${requests.length}`,
-        copyright: '© Google',
-        location: { lat: lat + shiftLat, lng },
-      };
-      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-    },
-  });
+  const { fetchImpl, requests } = metadataDouble((probe, lookup) => ({
+    status: 'OK',
+    pano_id: `pano-${String(lookup)}`,
+    copyright: '© Google',
+    location: { lat: probe.lat + shiftLat, lng: probe.lng },
+  }));
+  const svc = createLocationService({ serverKey: 'test-key', rng: mulberry32(seed), fetchImpl });
   return { svc, requests };
 }
 
@@ -140,25 +134,14 @@ test('airports map gives up after 90 lookups when no panorama is inside a zone',
 });
 
 test('airports map rejects a panorama outside the zone and accepts one inside it', async () => {
-  const requests: URLSearchParams[] = [];
-  const svc = createLocationService({
-    serverKey: 'test-key',
-    rng: mulberry32(11),
-    fetchImpl: (url) => {
-      const params = new URL(url).searchParams;
-      requests.push(params);
-      const [lat = 0, lng = 0] = (params.get('location') ?? '').split(',').map(Number);
-      // The first answer snaps about 33 km north of the probe: outside any 5 km zone around it.
-      const location = requests.length === 1 ? { lat: lat + 0.3, lng } : { lat, lng };
-      const body = {
-        status: 'OK',
-        pano_id: `pano-${requests.length}`,
-        copyright: '© Google',
-        location,
-      };
-      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-    },
-  });
+  // The first answer snaps about 33 km north of the probe: outside any 5 km zone around it.
+  const { fetchImpl, requests } = metadataDouble((probe, lookup) => ({
+    status: 'OK',
+    pano_id: `pano-${String(lookup)}`,
+    copyright: '© Google',
+    location: lookup === 1 ? { lat: probe.lat + 0.3, lng: probe.lng } : probe,
+  }));
+  const svc = createLocationService({ serverKey: 'test-key', rng: mulberry32(11), fetchImpl });
 
   const target = await svc.prepareRoundLocation({
     map: 'airports',
@@ -166,7 +149,7 @@ test('airports map rejects a panorama outside the zone and accepts one inside it
     excludeCountryIds: [],
   });
   expect(requests.length).toBe(2);
-  expect(requests[0]?.get('radius')).toBe(String(AIRPORT_SNAP_RADIUS_M));
+  expect(requests[0]?.radius).toBe(AIRPORT_SNAP_RADIUS_M);
   expect(target.panoId).toBe('pano-2');
   expect(target.map).toBe('airports');
   expect(target.region).toBe('world');
@@ -174,26 +157,32 @@ test('airports map rejects a panorama outside the zone and accepts one inside it
   expect(nearestAirportKm(target)).toBeLessThanOrEqual(AIRPORT_ZONE_KM);
 });
 
-/** Street View metadata double that answers lookup number n with `answers[n]`, then echoes the probe. */
+/**
+ * Street View metadata double that answers search number n with `answers[n]`, then echoes the
+ * probe. The outdoor check after a find gets the panorama last found back.
+ */
 function scriptedService(answers: ((probe: { lat: number; lng: number }) => Response)[]) {
   let calls = 0;
+  let lastFound = '';
   const svc = createLocationService({
     serverKey: 'test-key',
     rng: mulberry32(13),
     fetchImpl: (url) => {
-      const [lat = 0, lng = 0] = (new URL(url).searchParams.get('location') ?? '')
-        .split(',')
-        .map(Number);
+      const params = new URL(url).searchParams;
+      if (params.get('source') === 'outdoor') {
+        return Promise.resolve(new Response(lastFound, { status: 200 }));
+      }
+      const [lat = 0, lng = 0] = (params.get('location') ?? '').split(',').map(Number);
       const answer = answers[calls];
       calls += 1;
       if (answer) return Promise.resolve(answer({ lat, lng }));
-      const body = {
+      lastFound = JSON.stringify({
         status: 'OK',
-        pano_id: `pano-${calls}`,
+        pano_id: `pano-${String(calls)}`,
         copyright: '© Google',
         location: { lat, lng },
-      };
-      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      });
+      return Promise.resolve(new Response(lastFound, { status: 200 }));
     },
   });
   return { svc, calls: () => calls };

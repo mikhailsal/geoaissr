@@ -3,50 +3,34 @@ import { findCountryAtPoint } from '../shared/regions.ts';
 import { GeoError } from './errors.ts';
 import { createFakeLocationService, createLocationService } from './location.ts';
 import { TOWN_ROUND_SHARE } from './location/service.ts';
-import { panoAt, serviceWithDouble } from './location/test-helpers.ts';
+import { metadataDouble, panoAt, serviceWithDouble } from './location/test-helpers.ts';
 import { placesNear, settlementRadiusKm } from './maps/places.ts';
 import { SETTLEMENT_SNAP_RADIUS_M } from './maps/sources.ts';
 
 test('location service filters out non-Google copyright photospheres and accepts official Google panos', async () => {
-  let calls = 0;
-  const svc = createLocationService({
-    serverKey: 'test-key',
-    rng: () => 0.42,
-    fetchImpl: () => {
-      calls += 1;
-      if (calls === 1) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              status: 'OK',
-              pano_id: 'user-sphere',
-              copyright: '© John Doe Community',
-              location: { lat: 48.85, lng: 2.35 },
-            }),
-            { status: 200 },
-          ),
-        );
-      }
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            status: 'OK',
-            pano_id: 'official-google-pano',
-            copyright: '© 2026 Google',
-            location: { lat: 48.8566, lng: 2.3522 },
-          }),
-          { status: 200 },
-        ),
-      );
-    },
-  });
+  const { fetchImpl, requests } = metadataDouble((_probe, lookup) =>
+    lookup === 1
+      ? {
+          status: 'OK',
+          pano_id: 'user-sphere',
+          copyright: '© John Doe Community',
+          location: { lat: 48.85, lng: 2.35 },
+        }
+      : {
+          status: 'OK',
+          pano_id: 'official-google-pano',
+          copyright: '© 2026 Google',
+          location: { lat: 48.8566, lng: 2.3522 },
+        },
+  );
+  const svc = createLocationService({ serverKey: 'test-key', rng: () => 0.42, fetchImpl });
 
   const target = await svc.prepareRoundLocation({
     map: 'wild',
     region: 'europe',
     excludeCountryIds: [],
   });
-  expect(calls).toBe(2);
+  expect(requests.length).toBe(2);
   expect(target.panoId).toBe('official-google-pano');
   expect(target.countryNameRu).toBe('Франция');
 });
@@ -92,11 +76,8 @@ test('fake location service avoids excluded countries', async () => {
   expect(r2.countryId).not.toBe(r1.countryId);
 });
 
-function okPano(id: string, lat: number, lng: number): Response {
-  return new Response(
-    JSON.stringify({ status: 'OK', pano_id: id, copyright: '© Google', location: { lat, lng } }),
-    { status: 200 },
-  );
+function okPano(id: string, lat: number, lng: number): Record<string, unknown> {
+  return { status: 'OK', pano_id: id, copyright: '© Google', location: { lat, lng } };
 }
 
 test('location service resamples when the snapped pano lands in an excluded or off-region country', async () => {
@@ -107,18 +88,16 @@ test('location service resamples when the snapped pano lands in an excluded or o
     okPano('tokyo', 35.6762, 139.6503), // outside Europe
     okPano('berlin', 52.52, 13.405),
   ];
-  let calls = 0;
-  const svc = createLocationService({
-    serverKey: 'test-key',
-    rng: () => 0.42,
-    fetchImpl: () => Promise.resolve(answers[Math.min(calls++, answers.length - 1)] as Response),
-  });
+  const { fetchImpl, requests } = metadataDouble(
+    (_probe, lookup) => answers[Math.min(lookup, answers.length) - 1] ?? {},
+  );
+  const svc = createLocationService({ serverKey: 'test-key', rng: () => 0.42, fetchImpl });
   const target = await svc.prepareRoundLocation({
     map: 'wild',
     region: 'europe',
     excludeCountryIds: [france?.id ?? ''],
   });
-  expect(calls).toBe(3);
+  expect(requests.length).toBe(3);
   expect(target.panoId).toBe('berlin');
   expect(target.countryNameRu).toBe('Германия');
 });

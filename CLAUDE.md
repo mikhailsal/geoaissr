@@ -11,12 +11,12 @@ A single root `package.json` (no workspaces):
 
 - `shared/` — protocol, zod schemas, regions, maps (`maps.ts`, `map-availability.ts`), colors, scoring, bot tool schemas. Imports nothing from other folders.
 - `server/` — game server on Bun (`engine/`, `net/`, `proc/`, `storage/`, `bots/`, `images/`, `tunnel/`, `cli/`, `dev/`, `http/`, `maps/`, `location/`). Does not import `web/` or `bot-tools/`.
-  - `server/maps/` — the places of each map: datasets (`*.data.json`, generated, not edited by hand) and the code that turns them into round sources. `server/location/` — the round search over the Street View metadata service (`service.ts`, the per-map rolls in `rolls.ts`) and the `--fake` location service.
+  - `server/maps/` — the places of each map: datasets (`*.data.json`, generated, not edited by hand) and the code that turns them into round sources. Which countries and places have Street View: `coverage.data.json` (`scan:coverage`) and `place-coverage.data.json` (`scan:places`). `server/location/` — the round search over the Street View metadata service (`service.ts`, the per-map rolls in `rolls.ts`) and the `--fake` location service.
   - `server/bots/prompts/` — the bots' start prompts as plain text files (`intuit.txt`, `detective-brain.txt`, `detective-eyes.txt`), read at every bot launch. Change prompt wording there, not in code; the tag syntax is in that folder's `README.md`. `bun run test` renders every file for every setting.
   - `server/bots/detective/` — the Detective play style: two processes per bot (brain and eyes) and the session between them. Rules and tools: [docs/bot-tools.md](./docs/bot-tools.md).
 - `web/` — frontend on Svelte 5 + Vite. Imports only from `shared/` and packages.
 - `bot-tools/` — MCP stdio bridge to `127.0.0.1:BOT_PORT`. Imports only from `shared/` and packages.
-- `scripts/` — check, dataset build (`build-*.ts`, shared readers in `scripts/lib/`), map measurement (`maps-sample.ts`, `scan-retro.ts`), hook and eval scripts.
+- `scripts/` — check, dataset build (`build-*.ts`, shared readers in `scripts/lib/`), map measurement (`maps-sample.ts`, `scan-retro.ts`, `scan-coverage.ts`, `scan-places.ts`), hook and eval scripts.
 - `spikes/` — throwaway M0 spike code (subject to the same limits and checks; deleted after M1).
 - `test/` — integration tests and the fake MCP harness.
 
@@ -51,6 +51,7 @@ A single root `package.json` (no workspaces):
 - `bun run build:country-boundaries` — rebuild the server-only Natural Earth boundaries used to score the country multiplier.
 - `bun run scan:retro` — measure where panoramas older than 2012 are still found and rewrite `server/maps/retro.data.json` (about half an hour of free lookups, needs the server key). `--only EST,IRL --out <path>` measures some countries into a file of its own; only a scan of every country rewrites the tracked dataset.
 - `bun run scan:coverage` — measure in which countries the round search finds Street View panoramas (in towns and on open land) and rewrite `server/maps/coverage.data.json` (about half an hour of free lookups, needs the server key). The lobby lists only the countries the scan found playable, and the standard and wild maps start rounds only there. Run `bun run build:map-availability` after it. `--only` and `--out` work as in `scan:retro`.
+- `bun run scan:places` — measure which places of the point maps (airports, cities, capitals, highlands) have Street View and rewrite `server/maps/place-coverage.data.json`. It reads Google's coverage layer through the Map Tiles API (about 7,300 tiles at zoom 10; the server key needs that API allowed, README) to find the places with covered streets, then sends the round's own lookups there (about half an hour). The point maps keep a place where one lookup in 40 finds an official outdoor panorama; a place missing from the file goes by its country. The scan writes nothing when more than 1% of its lookups never reached Google or when its tiles came back empty (the Paris control tile, places that lost every line since the last scan). Run `bun run build:map-availability` after it. `--map capitals --out <path>` or `--iso PK,EG --out <path>` measures a part into a file of its own.
 - `bun run eval:bots` — measure one bot configuration (finish rate, time, error, pin movement) on the licensed panorama dataset; flags and metrics in [docs/evals/README.md](./docs/evals/README.md).
 
 ## Testing

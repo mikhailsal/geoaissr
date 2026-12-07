@@ -141,10 +141,11 @@ test('fake rounds of the standard and wild maps keep to covered countries', asyn
   }
 });
 
-// Value: protects=the point maps aim at no place in a country the scan found bare, and keep the
-// places of covered ones; fails_when=the filter is dropped and Beijing is a capital round again,
-// or it drops a covered country; why_new=only the rule was tested, not the filtered sources;
-// seam=none; no_claim=that a single place inside a thinly covered country has no panorama.
+// Value: protects=the point maps aim at no place where rounds find no official panorama, which
+// leaves out every place of the bare countries below, and keep the covered ones; fails_when=the
+// filter is dropped and Beijing is a capital round again, or it drops Japan; why_new=only the
+// rule was tested, not the filtered sources; seam=none; no_claim=a covered place by a border of
+// a bare country (Goma airport), which the place rule keeps.
 test('the point maps leave out the places of bare countries', () => {
   for (const map of ['capitals', 'airports', 'megacities'] as const) {
     const isos = getSourceGroups(map, 'asia').map((group) => group.iso);

@@ -2,6 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.6] - 2026-12-07
+
+### Changed
+
+- **Play only where Street View has official coverage.** Capitals, cities, airports and highland cities now keep each place by its own measured coverage, not its country's. Places whose streets have only user-uploaded photos are gone, most of them small island capitals. Covered places in thinly covered countries stay.
+- **Find official panoramas hidden behind user uploads.** Rounds now look for Google's own panoramas first, so the Vatican and other places crowded with user photos can start rounds. User photos whose author names contain "Google" no longer pass as official.
+
+### Added
+
+- **Measure coverage place by place.** `bun run scan:places` reads Google's Street View coverage layer and checks each place of the point maps with the round's own lookups. It needs the Map Tiles API allowed on the server key (README).
+
 ## [0.5.5] - 2026-12-06
 
 ### Added

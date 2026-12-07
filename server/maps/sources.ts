@@ -5,8 +5,8 @@ import { haversineDistanceKm, type LatLng } from '../../shared/score.ts';
 import { AIRPORTS_BY_ISO, AIRPORT_SNAP_RADIUS_M, AIRPORT_ZONE_KM } from './airports.ts';
 import { URBAN_CENTRES, type UrbanCentre } from './cities.ts';
 import { countryForIso, isPlaceInRegion } from './countries.ts';
-import { isCountryBare } from './coverage.ts';
 import { distanceToSegmentKm, randomPointAround } from './geo.ts';
+import { isPlaceCovered } from './place-coverage.ts';
 import { ALL_PLACES, settlementRadiusKm, type Place } from './places.ts';
 
 /** Maps whose rounds start around a known point: an airport, a city, a capital. */
@@ -30,6 +30,8 @@ export interface RoundSource {
   /** ISO 3166-1 alpha-2 code of the country the place belongs to. */
   iso: string;
   centre: LatLng;
+  /** No panorama further than this from the centre belongs to the place, in kilometres. */
+  reachKm: number;
   weight: number;
   /** Search radius around a probe, in metres. */
   snapRadiusM: number;
@@ -64,6 +66,7 @@ function airportSource(iso: string, lat: number, lng: number): RoundSource {
     placeKey: `airport:${lat},${lng}`,
     iso,
     centre,
+    reachKm: AIRPORT_ZONE_KM,
     weight: 1,
     snapRadiusM: AIRPORT_SNAP_RADIUS_M,
     // An even distance puts half of the probes within half the zone: near the terminal.
@@ -79,6 +82,7 @@ export function settlementSource(place: Place, prefix: string): RoundSource {
     placeKey: `${prefix}:${place.lat},${place.lng}`,
     iso: place.iso,
     centre: place,
+    reachKm: radiusKm + SETTLEMENT_SLACK_KM,
     weight: Math.sqrt(Math.max(1, place.population)),
     snapRadiusM: SETTLEMENT_SNAP_RADIUS_M,
     probe: (rng) => randomPointAround(place, radiusKm, rng),
@@ -110,6 +114,7 @@ function citySource(centre: UrbanCentre): RoundSource {
     placeKey: `city:${centre.core.lat},${centre.core.lng}`,
     iso: centre.iso,
     centre: centre.core,
+    reachKm: reachKm + CITY_OUTLINE_SLACK_KM,
     weight: Math.sqrt(centre.population),
     snapRadiusM: SETTLEMENT_SNAP_RADIUS_M,
     probe: (rng) => {
@@ -129,7 +134,8 @@ function citySource(centre: UrbanCentre): RoundSource {
   };
 }
 
-function rawSources(map: SourceMapId): RoundSource[] {
+/** Every place of a map before the coverage filter: the places `bun run scan:places` measures. */
+export function listMapSources(map: SourceMapId): RoundSource[] {
   if (map === 'airports') {
     return Object.entries(AIRPORTS_BY_ISO).flatMap(([iso, list]) =>
       list.map(([lat, lng]) => airportSource(iso, lat, lng)),
@@ -151,11 +157,15 @@ function rawSources(map: SourceMapId): RoundSource[] {
 }
 
 /**
- * The places of a map, minus those of a country where the coverage scan found next to nothing:
- * mainland China, Iran, North Korea. A round sent there would spend its whole budget.
+ * The places of a map where a round finds a panorama often enough (`place-coverage.data.json`).
+ * A place without lookups in the scan's file goes by its country: it is dropped where the country
+ * scan found next to nothing (mainland China, North Korea). A round sent there would spend its
+ * whole budget.
  */
 function buildSources(map: SourceMapId): RoundSource[] {
-  return rawSources(map).filter((source) => !isCountryBare(countryForIso(source.iso).id));
+  return listMapSources(map).filter((source) =>
+    isPlaceCovered(source.placeKey, countryForIso(source.iso).id),
+  );
 }
 
 const sourcesCache = new Map<SourceMapId, RoundSource[]>();

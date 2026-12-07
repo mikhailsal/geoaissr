@@ -16,6 +16,36 @@ export function panoAt(pos: LatLng, extra: Record<string, unknown> = {}): Record
 }
 
 /**
+ * A metadata fetch double. A search lookup (`source=google`) is recorded and answered by
+ * `answer`; the outdoor check that follows a find gets the panorama found at that spot back, so
+ * every panorama the double hands out stands outdoors.
+ */
+export function metadataDouble(answer: MetadataAnswer): {
+  fetchImpl: (url: string) => Promise<Response>;
+  requests: { probe: LatLng; radius: number }[];
+} {
+  const requests: { probe: LatLng; radius: number }[] = [];
+  const found = new Map<string, Record<string, unknown>>();
+  const fetchImpl = (url: string): Promise<Response> => {
+    const params = new URL(url).searchParams;
+    const location = params.get('location') ?? '';
+    const [lat = 0, lng = 0] = location.split(',').map(Number);
+    let body: Record<string, unknown>;
+    if (params.get('source') === 'outdoor') {
+      body = found.get(location) ?? { status: 'ZERO_RESULTS' };
+    } else {
+      const probe = { lat, lng };
+      requests.push({ probe, radius: Number(params.get('radius')) });
+      body = answer(probe, requests.length);
+      const at = body.location as LatLng | undefined;
+      if (at) found.set(`${at.lat.toFixed(6)},${at.lng.toFixed(6)}`, body);
+    }
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+  };
+  return { fetchImpl, requests };
+}
+
+/**
  * A location service over a metadata double. By default every lookup finds a panorama exactly
  * at the probe, so a round is found at the first attempt and shows where the sampler aimed.
  */
@@ -25,19 +55,11 @@ export function serviceWithDouble(
     answer?: MetadataAnswer;
   } = {},
 ): { svc: LocationService; requests: { probe: LatLng; radius: number }[] } {
-  const requests: { probe: LatLng; radius: number }[] = [];
-  const answer = opts.answer ?? ((probe) => panoAt(probe));
+  const { fetchImpl, requests } = metadataDouble(opts.answer ?? ((probe) => panoAt(probe)));
   const svc = createLocationService({
     serverKey: 'test-key',
     rng: seededRng(opts.seed ?? 1),
-    fetchImpl: (url) => {
-      const params = new URL(url).searchParams;
-      const [lat = 0, lng = 0] = (params.get('location') ?? '').split(',').map(Number);
-      const probe = { lat, lng };
-      requests.push({ probe, radius: Number(params.get('radius')) });
-      const body = answer(probe, requests.length);
-      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-    },
+    fetchImpl,
   });
   return { svc, requests };
 }
