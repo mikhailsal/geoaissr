@@ -45,6 +45,8 @@ export function describeScan(opts: {
   places: readonly RoundSource[];
   stats: Readonly<Record<string, PlaceCoverageStat>>;
   totals: TileTotals;
+  /** Lookups that never reached Google and were sent again. */
+  unreached: number;
 }): string[] {
   const { places, stats, totals } = opts;
   const statOf = (source: RoundSource): PlaceCoverageStat => stats[source.placeKey] ?? [0, 0, 0];
@@ -55,7 +57,7 @@ export function describeScan(opts: {
   const lookups = places.reduce((sum, source) => sum + statOf(source)[0], 0);
   const lines = [
     `tiles: ${totals.tiles}, line pixels ${totals.linePixels}, other pixels ${totals.otherPixels}`,
-    `lookups: ${lookups}`,
+    `lookups: ${lookups} (and ${opts.unreached} that never reached Google, sent again)`,
     ...describeMaps(opts.maps, stats),
     `places with covered lines: ${withLines.length} of ${places.length}`,
     `with lines but no official panorama: ${userOnly.length} (${byIso(userOnly)})`,

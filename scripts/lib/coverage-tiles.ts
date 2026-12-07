@@ -134,6 +134,7 @@ async function apiError(res: Response, what: string, secrets: readonly string[])
 async function fetchTwice(
   fetchImpl: FetchLike,
   url: string,
+  secrets: readonly string[],
   init?: RequestInit,
 ): Promise<Response> {
   let lastError: unknown;
@@ -146,8 +147,10 @@ async function fetchTwice(
       lastError = err;
     }
   }
-  // The message alone: Bun's fetch error carries the request URL, and with it the key.
-  throw new Error(lastError instanceof Error ? lastError.message : 'Map Tiles request failed');
+  // The message alone: Bun's fetch error carries the request URL, and with it the key. The
+  // message is redacted too: another runtime or a later Bun may quote the URL in it.
+  const message = lastError instanceof Error ? lastError.message : 'Map Tiles request failed';
+  throw new Error(redact(message, secrets));
 }
 
 /** Opens a Map Tiles session with the coverage layer alone and returns a tile reader. */
@@ -157,24 +160,29 @@ export async function openCoverageTiles(opts: {
 }): Promise<(tile: TileId) => Promise<Uint8Array>> {
   const fetchImpl: FetchLike = opts.fetchImpl ?? ((u, init) => fetch(u, init));
   const key = encodeURIComponent(opts.serverKey);
-  const res = await fetchTwice(fetchImpl, `${TILES_API}/createSession?key=${key}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      mapType: 'roadmap',
-      language: 'en-US',
-      region: 'US',
-      layerTypes: ['layerStreetview'],
-      overlay: true,
-      imageFormat: 'png',
-    }),
-  });
+  const res = await fetchTwice(
+    fetchImpl,
+    `${TILES_API}/createSession?key=${key}`,
+    [opts.serverKey],
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mapType: 'roadmap',
+        language: 'en-US',
+        region: 'US',
+        layerTypes: ['layerStreetview'],
+        overlay: true,
+        imageFormat: 'png',
+      }),
+    },
+  );
   if (!res.ok) throw await apiError(res, 'Map Tiles session', [opts.serverKey]);
   const { session } = (await res.json()) as { session?: string };
   if (!session) throw new Error('Map Tiles session: the answer holds no session token');
   return async (tile) => {
     const url = `${TILES_API}/2dtiles/${tile.z}/${tile.x}/${tile.y}?session=${session}&key=${key}`;
-    const tileRes = await fetchTwice(fetchImpl, url);
+    const tileRes = await fetchTwice(fetchImpl, url, [opts.serverKey, session]);
     if (!tileRes.ok) {
       throw await apiError(tileRes, `Tile ${tile.z}/${tile.x}/${tile.y}`, [
         opts.serverKey,

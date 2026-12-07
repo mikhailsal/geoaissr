@@ -1,6 +1,10 @@
 import path from 'node:path';
 import { createMetadataClient, type MetadataClient } from '../server/location/metadata.ts';
-import type { PlaceCoverageDataset, PlaceCoverageStat } from '../server/maps/place-coverage.ts';
+import {
+  PLACE_COVERAGE,
+  type PlaceCoverageDataset,
+  type PlaceCoverageStat,
+} from '../server/maps/place-coverage.ts';
 import {
   SOURCE_MAP_IDS,
   listMapSources,
@@ -35,6 +39,15 @@ export const BARE_CHECK_LOOKUPS = 2;
 export const CLEAR_FOUND = 4;
 /** A place near the bar (one find in 40 lookups) is measured up to this many lookups. */
 export const MAX_LOOKUPS = 96;
+/** Lookups of one place that may never reach Google before the scan stops: the network is down. */
+export const MAX_UNREACHED = 12;
+/** Share of all lookups that may never reach Google before the scan refuses to write. */
+export const MAX_UNREACHED_SHARE = 0.01;
+/**
+ * Share of the places that drew lines in the last scan that may draw none now before the tile
+ * pass is distrusted: covered streets hardly ever vanish, a layer that went blank loses them all.
+ */
+export const MAX_LOST_LINES_SHARE = 0.05;
 /** Places measured at the same time; their lookups go out at the pace of the caller's `find`. */
 const PLACES_AT_ONCE = 8;
 /** Tiles read at the same time. */
@@ -138,68 +151,131 @@ export async function countLinePixels(opts: {
  * Sends lookups the way a round of a point map does: a probe of the place, its search radius, its
  * own test of the panorama found. A place with covered lines gets 24 lookups and more while it is
  * near the bar; a place without them gets a short check, and the full measure if that finds one.
+ * A lookup that never reached Google measured nothing: it is sent again, not counted as a miss.
  */
 export async function measurePlace(
   source: RoundSource,
   hasLines: boolean,
   find: MetadataClient['find'],
   rng: () => number,
-): Promise<{ lookups: number; found: number }> {
+): Promise<{ lookups: number; found: number; unreached: number }> {
   const firstStop = hasLines ? FIRST_LOOKUPS : BARE_CHECK_LOOKUPS;
   let lookups = 0;
   let found = 0;
-  const attempt = async (): Promise<boolean> => {
-    const fix = await find(source.probe(rng), source.snapRadiusM);
-    return fix !== null && source.accepts(fix);
+  let unreached = 0;
+  const attempt = async (): Promise<'found' | 'missed' | 'unreached'> => {
+    const lost = { count: 0 };
+    const fix = await find(source.probe(rng), source.snapRadiusM, () => {
+      lost.count += 1;
+    });
+    if (fix !== null && source.accepts(fix)) return 'found';
+    return lost.count > 0 ? 'unreached' : 'missed';
   };
   while (lookups < MAX_LOOKUPS && found < CLEAR_FOUND && (found > 0 || lookups < firstStop)) {
+    if (unreached >= MAX_UNREACHED) {
+      throw new Error(
+        `${source.placeKey}: ${String(unreached)} lookups never reached Google; the network is ` +
+          'unreliable, nothing was written: run the scan again',
+      );
+    }
     const left = found > 0 ? MAX_LOOKUPS - lookups : firstStop - lookups;
     const size = Math.min(BATCH_LOOKUPS, left);
-    const hits = await Promise.all(Array.from({ length: size }, attempt));
-    lookups += size;
-    found += hits.filter(Boolean).length;
+    const outcomes = await Promise.all(Array.from({ length: size }, attempt));
+    const lost = outcomes.filter((o) => o === 'unreached').length;
+    unreached += lost;
+    lookups += size - lost;
+    found += outcomes.filter((o) => o === 'found').length;
   }
-  return { lookups, found };
+  return { lookups, found, unreached };
 }
 
-/** Line pixels of every place, then the lookups that tell whether rounds find a panorama there. */
+/** The control tile must draw covered streets, before the tile pass and after it. */
+async function checkControlTile(
+  readTile: (tile: TileId) => Promise<TilePixels>,
+  zoom: number,
+  when: string,
+): Promise<void> {
+  // A blank or restyled layer shows on a tile known to draw streets, whatever the places hold.
+  const control = await readTile(tileOf(CONTROL_POINT, zoom));
+  if (control.lines.length === 0) {
+    throw new Error(
+      `The coverage tile of central Paris draws no street in the expected colour ${when}: the ` +
+        'layer is empty or changed its style (isLinePixel in scripts/lib/coverage-tiles.ts)',
+    );
+  }
+}
+
+/**
+ * Stops a tile pass in which places that drew covered lines in the last scan (at the same zoom)
+ * draw none: tiles that came back empty would leave those places only the short check.
+ */
+export function checkLostLines(
+  places: readonly RoundSource[],
+  pixels: ReadonlyMap<string, number>,
+  last: PlaceCoverageDataset,
+  zoom: number,
+): void {
+  if (last.zoom !== zoom) return;
+  const before = places.filter((source) => (last.places[source.placeKey]?.[2] ?? 0) > 0);
+  const lost = before.filter((source) => (pixels.get(source.placeKey) ?? 0) === 0);
+  if (lost.length >= 3 && lost.length > before.length * MAX_LOST_LINES_SHARE) {
+    throw new Error(
+      `${String(lost.length)} of ${String(before.length)} places that drew covered lines in the ` +
+        `last scan draw none now (${lost
+          .slice(0, 5)
+          .map((s) => s.placeKey)
+          .join(', ')}): tiles came back empty; nothing was written, run the scan again`,
+    );
+  }
+}
+
+/**
+ * Line pixels of every place, then the lookups that tell whether rounds find a panorama there.
+ * `last` is the dataset of the last scan, to tell a tile pass that came back empty.
+ */
 export async function scanPlaces(opts: {
   places: readonly RoundSource[];
   zoom: number;
   readTile: (tile: TileId) => Promise<TilePixels>;
   find: MetadataClient['find'];
   rng: () => number;
+  last?: PlaceCoverageDataset;
   onTile?: (done: number, total: number) => void;
   onPlace?: (source: RoundSource, stat: PlaceCoverageStat) => void;
-}): Promise<{ stats: PlaceStats; totals: TileTotals }> {
+}): Promise<{ stats: PlaceStats; totals: TileTotals; unreached: number }> {
   // Counted before any tile is read: a run the quota cannot hold would stop halfway through.
-  const tiles = planTiles(opts.places, opts.zoom).size + 1;
+  const tiles = planTiles(opts.places, opts.zoom).size + 2;
   if (tiles > TILE_DAY_QUOTA) {
     throw new Error(
       `The scan needs ${String(tiles)} coverage tiles, more than the ${String(TILE_DAY_QUOTA)} ` +
         'a day allows: lower --zoom or split the run with --iso or --map',
     );
   }
-  // A blank or restyled layer shows on a tile known to draw streets, whatever the places hold.
-  const control = await opts.readTile(tileOf(CONTROL_POINT, opts.zoom));
-  if (control.lines.length === 0) {
-    throw new Error(
-      'The coverage tile of central Paris draws no street in the expected colour: the layer is ' +
-        'empty or changed its style (isLinePixel in scripts/lib/coverage-tiles.ts)',
-    );
-  }
+  await checkControlTile(opts.readTile, opts.zoom, 'before the tile pass');
   const { pixels, totals } = await countLinePixels(opts);
+  await checkControlTile(opts.readTile, opts.zoom, 'after the tile pass');
+  if (opts.last) checkLostLines(opts.places, pixels, opts.last, opts.zoom);
   const stats: PlaceStats = {};
+  let lookupsSent = 0;
+  let unreached = 0;
   const jobs = opts.places.map((source) => async () => {
     const linePixels = pixels.get(source.placeKey) ?? 0;
-    const { lookups, found } = await measurePlace(source, linePixels > 0, opts.find, opts.rng);
-    const stat: PlaceCoverageStat = [lookups, found, linePixels];
+    const measured = await measurePlace(source, linePixels > 0, opts.find, opts.rng);
+    lookupsSent += measured.lookups + measured.unreached;
+    unreached += measured.unreached;
+    const stat: PlaceCoverageStat = [measured.lookups, measured.found, linePixels];
     stats[source.placeKey] = stat;
     opts.onPlace?.(source, stat);
   });
   await runPool(jobs, PLACES_AT_ONCE);
+  if (unreached > lookupsSent * MAX_UNREACHED_SHARE) {
+    throw new Error(
+      `${String(unreached)} of ${String(lookupsSent)} lookups never reached Google, more than ` +
+        `${String(MAX_UNREACHED_SHARE * 100)}%: nothing was written, run the scan again`,
+    );
+  }
   const sorted = Object.fromEntries(Object.entries(stats).sort(([a], [b]) => a.localeCompare(b)));
-  return { stats: sorted, totals };
+  return { stats: sorted, totals, unreached };
 }
 
 /**
@@ -253,8 +329,9 @@ function progress(label: string): (done: number, total: number) => void {
  * Measures every place of the point maps (airports, cities, capitals, highlands) and rewrites
  * `server/maps/place-coverage.data.json`. Needs `GOOGLE_MAPS_SERVER_KEY` with the Map Tiles API
  * allowed: about 7,300 coverage tiles (out of 15,000 a day and 100,000 a month free of charge)
- * and about 90 thousand free metadata requests (a find sends a second one to check it stands
- * outdoors), half an hour. `--map capitals --out <path>` or
+ * and about 90 thousand free metadata requests (a find sends two to four: the search, the check
+ * that it stands outdoors and, for an indoor panorama, a search of the street and its check),
+ * half an hour. `--map capitals --out <path>` or
  * `--iso PK,EG --out <path>` measures a part; `--zoom` reads other tiles.
  * Run `bun run build:map-availability` after a full scan.
  */
@@ -271,7 +348,7 @@ if (import.meta.main) {
   const tile = await openCoverageTiles({ serverKey });
   const tilePace = createPacer(50);
   const lookupPace = createPacer(60);
-  // Paced by request, not by find: a find sends two, the search and the outdoor check.
+  // Paced by request, not by find: a find sends two to four (see find in metadata.ts).
   const metadata = createMetadataClient({
     serverKey,
     fetchImpl: async (url, init) => {
@@ -279,9 +356,10 @@ if (import.meta.main) {
       return fetch(url, init);
     },
   });
-  const { stats, totals } = await scanPlaces({
+  const { stats, totals, unreached } = await scanPlaces({
     places,
     zoom,
+    last: PLACE_COVERAGE,
     readTile: async (id) => {
       await tilePace();
       return readTilePixels(await tile(id));
@@ -305,6 +383,6 @@ if (import.meta.main) {
     places: stats,
   };
   writeDatasetFile(outPath, dataset);
-  for (const line of describeScan({ maps, places, stats, totals })) console.log(line);
+  for (const line of describeScan({ maps, places, stats, totals, unreached })) console.log(line);
   console.log('Generated', outPath, 'places:', Object.keys(stats).length);
 }

@@ -50,13 +50,15 @@ test('find searches official panoramas, then checks the one found outdoors at it
 });
 
 /**
- * A client whose search finds `found`, whose outdoor check at its spot answers `atSpot` and whose
- * outdoor search at the point itself answers `atPoint`.
+ * A client whose search finds `found`, whose outdoor check at its spot answers `atSpot`, whose
+ * outdoor search at the point itself answers `atPoint`, and whose official search at the spot of
+ * a street panorama answers `officialAtStreet` (that street panorama itself unless told).
  */
 function indoorClient(
   found: Record<string, unknown>,
   atSpot: Record<string, unknown>,
   atPoint: Record<string, unknown>,
+  officialAtStreet: Record<string, unknown> = atPoint,
 ) {
   return createMetadataClient({
     serverKey: 'test-key',
@@ -64,7 +66,8 @@ function indoorClient(
       const params = new URL(url).searchParams;
       const outdoor = params.get('source') === 'outdoor';
       const check = params.get('radius') === String(OUTDOOR_CHECK_RADIUS_M);
-      const body = outdoor ? (check ? atSpot : atPoint) : found;
+      const official = check ? officialAtStreet : found;
+      const body = outdoor ? (check ? atSpot : atPoint) : official;
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     },
   });
@@ -97,6 +100,46 @@ test('an indoor panorama nearer the point gives way to an official street panora
     500,
   );
   expect(found?.panoId).toBe('road');
+});
+
+// Value: protects=a user upload never makes a round when an indoor panorama sends find to the
+// outdoor search, whatever its credit line says; fails_when=the outdoor search's answer passes on
+// a copyright naming Google and a round opens on a photo by "Consultant Google Maps";
+// why_new=the fallback kept only the copyright test; seam=none; no_claim=real Google answers.
+test('a user upload credited to a Google name never stands in for an indoor panorama', async () => {
+  const indoor = panoAt({ lat: 51.47, lng: -0.454 }, { pano_id: 'terminal' });
+  const upload = panoAt(
+    { lat: 51.471, lng: -0.452 },
+    { pano_id: 'upload', copyright: '© Consultant Google Maps' },
+  );
+  const point = { lat: 51.4705, lng: -0.453 };
+  const none = { status: 'ZERO_RESULTS' };
+  expect(await indoorClient(indoor, none, upload, none).find(point, 500)).toBeNull();
+  expect(await indoorClient(indoor, none, upload, indoor).find(point, 500)).toBeNull();
+});
+
+// Value: protects=find tells its caller which lookups never reached Google, so the place scan
+// sends them again instead of writing a miss; fails_when=a dropped connection reads as "no
+// panorama" and a flaky network pushes places under the bar; why_new=find gave null for both;
+// seam=none; no_claim=real network errors (fetch double).
+test('find reports a lookup that never reached Google, and not a miss', async () => {
+  let offline = true;
+  const client = createMetadataClient({
+    serverKey: 'test-key',
+    fetchImpl: () =>
+      offline
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(Response.json({ status: 'ZERO_RESULTS' })),
+  });
+  let unreached = 0;
+  const count = () => {
+    unreached += 1;
+  };
+  expect(await client.find({ lat: 1, lng: 2 }, 100, count)).toBeNull();
+  expect(unreached).toBe(1);
+  offline = false;
+  expect(await client.find({ lat: 1, lng: 2 }, 100, count)).toBeNull();
+  expect(unreached).toBe(1);
 });
 
 // Value: protects=an outdoor check that keeps failing ends the search with GEO_GOOGLE_UNREACHABLE

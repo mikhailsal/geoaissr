@@ -17,6 +17,8 @@ import {
   DEFAULT_ZOOM,
   FIRST_LOOKUPS,
   MAX_LOOKUPS,
+  MAX_UNREACHED,
+  checkLostLines,
   collectPlaces,
   countLinePixels,
   measurePlace,
@@ -50,8 +52,27 @@ function findWhen(hit: (n: number) => boolean): MetadataClient['find'] {
   };
 }
 
+/** A find that loses the lookups `lost(n)` names and finds a panorama for those `hit(n)` names. */
+function findLosing(
+  lost: (n: number) => boolean,
+  hit: (n: number) => boolean,
+): MetadataClient['find'] {
+  let n = 0;
+  return (pos, _radiusM, onUnreached) => {
+    n += 1;
+    if (lost(n)) {
+      onUnreached?.();
+      return Promise.resolve(null);
+    }
+    return Promise.resolve(
+      hit(n) ? { panoId: `p${n}`, lat: pos.lat, lng: pos.lng, year: 2020 } : null,
+    );
+  };
+}
+
 const TALLINN = { lat: 59.437, lng: 24.745 };
 const TARTU = { lat: 58.378, lng: 26.729 };
+const PARNU = { lat: 58.385, lng: 24.497 };
 
 // Value: protects=a place gets as many lookups as its answer needs: a short check without lines,
 // 24 lookups for lines without a panorama, one batch for a covered place, 96 near the bar;
@@ -71,6 +92,7 @@ test('a place is measured until its answer is clear', async () => {
   ).toEqual({
     lookups: BARE_CHECK_LOOKUPS,
     found: 0,
+    unreached: 0,
   });
   expect(
     await measurePlace(
@@ -82,6 +104,7 @@ test('a place is measured until its answer is clear', async () => {
   ).toEqual({
     lookups: FIRST_LOOKUPS,
     found: 0,
+    unreached: 0,
   });
   expect(
     await measurePlace(
@@ -93,6 +116,7 @@ test('a place is measured until its answer is clear', async () => {
   ).toEqual({
     lookups: 12,
     found: 12,
+    unreached: 0,
   });
   expect(
     await measurePlace(
@@ -104,6 +128,7 @@ test('a place is measured until its answer is clear', async () => {
   ).toEqual({
     lookups: MAX_LOOKUPS,
     found: 3,
+    unreached: 0,
   });
   // A place the tiles showed bare that still found a panorama gets the full measure.
   expect(
@@ -116,6 +141,7 @@ test('a place is measured until its answer is clear', async () => {
   ).toEqual({
     lookups: MAX_LOOKUPS,
     found: 1,
+    unreached: 0,
   });
 });
 
@@ -261,10 +287,11 @@ test('the scan report warns about places found without lines and counts gains', 
     places: [tallinn, beijing],
     stats: { 'airport:tallinn': [24, 10, 0], 'airport:beijing': [48, 30, 5] },
     totals: { tiles: 2, linePixels: 5, otherPixels: 1 },
+    unreached: 3,
   });
   expect(lines.find((l) => l.startsWith('WARNING'))).toContain('airport:tallinn');
   expect(lines).toContain('covered in a country the country rule drops: 1 (CN 1)');
-  expect(lines).toContain('lookups: 72');
+  expect(lines).toContain('lookups: 72 (and 3 that never reached Google, sent again)');
 });
 
 // Value: protects=the per-map line counts places the scan covers against those the country rule
@@ -279,4 +306,107 @@ test('the map report counts the measured places the scan keeps', () => {
   });
   expect(lines).toHaveLength(1);
   expect(lines[0]).toStartWith('capitals: 1 of 2 places covered (the country rule kept ');
+});
+
+// Value: protects=a lookup that never reached Google is sent again instead of counting as a miss,
+// and a place whose lookups keep getting lost stops the scan; fails_when=a flaky network pushes a
+// covered place under the bar in the tracked dataset, or a dead one loops forever;
+// why_new=find gave null for a lost lookup and the scan counted it; seam=none; no_claim=real
+// network errors (metadata double).
+test('a lookup that never reached Google is sent again, not counted as a miss', async () => {
+  const airport = place('airport:a', TALLINN);
+  const flaky = findLosing(
+    (n) => n <= 2,
+    () => false,
+  );
+  expect(await measurePlace(airport, true, flaky, seededRng(5))).toEqual({
+    lookups: FIRST_LOOKUPS,
+    found: 0,
+    unreached: 2,
+  });
+  const down = findLosing(
+    () => true,
+    () => false,
+  );
+  const stopped = await measurePlace(airport, true, down, seededRng(6)).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(String(stopped)).toContain(`${String(MAX_UNREACHED)} lookups never reached Google`);
+});
+
+// Value: protects=a scan with more than 1% of its lookups lost writes nothing; fails_when=a run on
+// a bad connection rewrites the tracked dataset; why_new=lost lookups were not counted at all;
+// seam=none; no_claim=the share a maintainer would accept.
+test('a scan that lost more than 1% of its lookups refuses to finish', async () => {
+  const run = (lost: (n: number) => boolean) =>
+    scanPlaces({
+      places: [place('airport:tallinn', TALLINN)],
+      zoom: 10,
+      readTile: tilesWithLinesAt([TALLINN, CONTROL_POINT]),
+      find: findLosing(lost, () => true),
+      rng: seededRng(7),
+    }).then(
+      (done) => done.unreached,
+      (e: unknown) => String(e),
+    );
+  expect(await run(() => false)).toBe(0);
+  expect(await run((n) => n === 1)).toContain('1 of 12 lookups never reached Google');
+});
+
+// Value: protects=a coverage layer that goes blank during the tile pass stops the scan before any
+// lookup; fails_when=tiles come back empty after the control tile passed and every place gets
+// only the short check; why_new=the control tile was read once, before the pass; seam=none;
+// no_claim=how Google fails (tile double).
+test('the control tile is read again after the tile pass', async () => {
+  let reads = 0;
+  const blankAfterFirst = () => {
+    reads += 1;
+    return Promise.resolve(reads === 1 ? { lines: [0], others: 0 } : { lines: [], others: 0 });
+  };
+  let lookups = 0;
+  const err = await scanPlaces({
+    places: [place('airport:tallinn', TALLINN)],
+    zoom: 10,
+    readTile: blankAfterFirst,
+    find: (pos) => {
+      lookups += 1;
+      return findWhen(() => true)(pos, 600);
+    },
+    rng: seededRng(8),
+  }).then(
+    () => null,
+    (e: unknown) => String(e),
+  );
+  expect(err).toContain('after the tile pass');
+  expect(lookups).toBe(0);
+});
+
+// Value: protects=a tile pass in which places that drew lines in the last scan draw none stops
+// before any lookup; fails_when=Google sends empty tiles for the places while the control tile
+// still draws, and the scan writes them as bare; why_new=only the control tile was checked;
+// seam=none; no_claim=the share of lost places a real change of coverage reaches.
+test('places that lost every line since the last scan stop the scan', () => {
+  const places = [
+    place('airport:tallinn', TALLINN),
+    place('airport:tartu', TARTU),
+    place('airport:parnu', PARNU),
+  ];
+  const last = {
+    version: 1 as const,
+    measured: '2026-12',
+    zoom: 10,
+    places: Object.fromEntries(places.map((s) => [s.placeKey, [24, 5, 7] as const])),
+  };
+  const none = new Map(places.map((s) => [s.placeKey, 0]));
+  expect(() => {
+    checkLostLines(places, none, last, 10);
+  }).toThrow('3 of 3 places');
+  expect(() => {
+    checkLostLines(places, none, { ...last, zoom: 11 }, 10);
+  }).not.toThrow();
+  const oneLost = new Map([...none].map(([key], i) => [key, i === 0 ? 0 : 4]));
+  expect(() => {
+    checkLostLines(places, oneLost, last, 10);
+  }).not.toThrow();
 });

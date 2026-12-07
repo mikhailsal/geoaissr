@@ -103,6 +103,34 @@ test('a tile request that never arrives fails without the key', async () => {
   expect(Bun.inspect(failed)).not.toContain('secret-key');
 });
 
+// Value: protects=the key and the session token stay out of a transport error whose own message
+// quotes the request URL; fails_when=a runtime writes the URL into the message and the scan prints
+// key= and session= to the terminal; why_new=only the error's path was dropped, the message
+// passed as it came; seam=none; no_claim=which runtimes quote the URL (Bun 1.4.2 does not).
+test('a transport error that quotes the request URL names neither the key nor the session', async () => {
+  const key = 'k/ey+1';
+  const quoting = (url: string) => Promise.reject(new Error(`connect failed: ${url}`));
+  const session = await openCoverageTiles({ serverKey: key, fetchImpl: quoting }).then(
+    () => '',
+    (e: unknown) => String(e),
+  );
+  const readTile = await openCoverageTiles({
+    serverKey: key,
+    fetchImpl: (url) =>
+      url.includes('createSession')
+        ? Promise.resolve(Response.json({ session: 's-77' }))
+        : quoting(url),
+  });
+  const tile = await readTile({ z: 10, x: 1, y: 2 }).then(
+    () => '',
+    (e: unknown) => String(e),
+  );
+  for (const text of [session, tile]) {
+    expect(text).toContain('connect failed');
+    for (const secret of [key, encodeURIComponent(key), 's-77']) expect(text).not.toContain(secret);
+  }
+});
+
 // Value: protects=the server key and the session token never reach the terminal when Google's
 // answer to a failed tile repeats the request URL; fails_when=the error body is printed as it
 // came, the key raw or URL-encoded and the session token in it; why_new=the error text carried

@@ -110,6 +110,41 @@ export function validateMetadataPayload(data: SvMetadataResponse): PanoFix | nul
   };
 }
 
+/** One lookup of a client: null when it never reached Google, which `onUnreached` hears of. */
+type Lookup = (
+  source: MetadataSource,
+  pos: LatLng,
+  radiusM: number,
+  onUnreached: (() => void) | undefined,
+) => Promise<SvMetadataResponse | null>;
+
+/** The `find` of a metadata client, over the client's own lookup. */
+async function findOfficialOutdoor(
+  lookup: Lookup,
+  pos: LatLng,
+  radiusM: number,
+  onUnreached?: () => void,
+): Promise<PanoFix | null> {
+  // `outdoor` alone returns the nearest outdoor panorama, often a user upload that hides an
+  // official one beside it (every lookup at the Vatican); `google` sees through those but may
+  // return an indoor panorama, which the outdoor search does not know at the same spot.
+  const raw = await lookup('google', pos, radiusM, onUnreached);
+  const fix = raw && validateMetadataPayload(raw);
+  if (!fix) return null;
+  const check = await lookup('outdoor', fix, OUTDOOR_CHECK_RADIUS_M, onUnreached);
+  if (!check) return null;
+  if (validateMetadataPayload(check)?.panoId === fix.panoId) return fix;
+  // Indoors: a street panorama of the point may still be there (an airport's terminal stands
+  // nearer than its road). The outdoor search finds it, user uploads too, and an upload's
+  // credit line may name Google: only Google's own search at its spot vouches for it.
+  const street = await lookup('outdoor', pos, radiusM, onUnreached);
+  const streetFix = street && validateMetadataPayload(street);
+  if (!streetFix) return null;
+  const official = await lookup('google', streetFix, OUTDOOR_CHECK_RADIUS_M, onUnreached);
+  if (!official) return null;
+  return validateMetadataPayload(official)?.panoId === streetFix.panoId ? streetFix : null;
+}
+
 export interface MetadataClient {
   /**
    * One raw lookup of any outdoor panorama, user uploads included (the bots walk the road with
@@ -119,11 +154,13 @@ export interface MetadataClient {
   /**
    * A lookup for the samplers: an official outdoor panorama near a point, or null when there is
    * none. It asks for Google's own panoramas, then asks for an outdoor one at the spot found, so
-   * an indoor panorama is dropped; when it is, an official outdoor panorama of the point stands
-   * in. A lookup that never reached Google also gives null, until `MAX_TRANSPORT_FAILURES` of one
-   * source in a row end the search with `GEO_GOOGLE_UNREACHABLE`.
+   * an indoor panorama is dropped; when it is, an outdoor panorama of the point stands in once
+   * Google's own search finds it at its spot. A lookup that never reached Google also gives null,
+   * until `MAX_TRANSPORT_FAILURES` of one source in a row end the search with
+   * `GEO_GOOGLE_UNREACHABLE`; `onUnreached` hears of each such lookup (the place scan sends the
+   * find again instead of counting a miss).
    */
-  find: (pos: LatLng, radiusM: number) => Promise<PanoFix | null>;
+  find: (pos: LatLng, radiusM: number, onUnreached?: () => void) => Promise<PanoFix | null>;
   /** Requests sent so far, the second try of a lookup included; for the sampling tool. */
   lookupCount: () => number;
 }
@@ -167,6 +204,7 @@ export function createMetadataClient(opts: {
     source: MetadataSource,
     pos: LatLng,
     radiusM: number,
+    onUnreached: (() => void) | undefined,
   ): Promise<SvMetadataResponse | null> {
     try {
       const raw = await request(source, pos.lat, pos.lng, radiusM);
@@ -182,25 +220,14 @@ export function createMetadataClient(opts: {
           causeDetail: err instanceof Error ? err.message : String(err),
         });
       }
+      onUnreached?.();
       return null;
     }
   }
 
-  async function find(pos: LatLng, radiusM: number): Promise<PanoFix | null> {
-    // `outdoor` alone returns the nearest outdoor panorama, often a user upload that hides an
-    // official one beside it (every lookup at the Vatican); `google` sees through those but may
-    // return an indoor panorama, which the outdoor search does not know at the same spot.
-    const raw = await lookup('google', pos, radiusM);
-    const fix = raw && validateMetadataPayload(raw);
-    if (!fix) return null;
-    const check = await lookup('outdoor', fix, OUTDOOR_CHECK_RADIUS_M);
-    if (!check) return null;
-    if (validateMetadataPayload(check)?.panoId === fix.panoId) return fix;
-    // Indoors: a street panorama of the point may still be there (an airport's terminal stands
-    // nearer than its road). The outdoor search finds it; a user upload is not official.
-    const street = await lookup('outdoor', pos, radiusM);
-    return street && validateMetadataPayload(street);
-  }
-
-  return { query, find, lookupCount: () => requests };
+  return {
+    query,
+    find: (pos, radiusM, onUnreached) => findOfficialOutdoor(lookup, pos, radiusM, onUnreached),
+    lookupCount: () => requests,
+  };
 }
