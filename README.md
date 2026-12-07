@@ -93,8 +93,6 @@ The host picks two things in **Настройки партии**: the **Карт
 
 Not every map has places everywhere: there are no cities above 2,000 m in Europe, and «Север» reaches eight countries. The lobby greys out a map that is empty in the chosen region and a region the chosen map does not reach. Scores are scaled to the region, so a guess 100 km off costs far more in a one-country match than in a world match.
 
-The same settings can be given at start, for example `bun run start -- --map capitals --region europe` or `--region country:FRA` (a country is named by its three-letter code, as in the lobby's list).
-
 The place lists are built from open data and committed to the repository; no Street View image is stored. Sources: country outlines from [Natural Earth](https://www.naturalearthdata.com/) (public domain); towns, capitals and elevations from [GeoNames](https://www.geonames.org/) (CC BY 4.0); city outlines from the [GHSL Urban Centre Database R2024A](https://human-settlement.emergency.copernicus.eu/) of the European Commission's Joint Research Centre (CC BY 4.0); airports from [OurAirports](https://ourairports.com/data/) (public domain).
 
 ---

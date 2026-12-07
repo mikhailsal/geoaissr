@@ -59,13 +59,7 @@ export function buildInitialSettings(opts: {
       'Файл settings.json от более новой версии geoaissr. Используются настройки по умолчанию без перезаписи.';
   }
 
-  if (opts.cli.roundsOverride !== undefined) settings.rounds = opts.cli.roundsOverride;
-  if (opts.cli.mapOverride !== undefined) settings.map = opts.cli.mapOverride;
-  if (opts.cli.regionOverride !== undefined) settings.region = opts.cli.regionOverride;
-  if (opts.cli.durationOverride !== undefined)
-    settings.roundDurationSec = opts.cli.durationOverride;
-  if (opts.cli.noMoveOverride !== undefined) settings.moveEnabled = !opts.cli.noMoveOverride;
-  // `--rounds` or a hand-edited file may leave the growth start past the last round.
+  // A hand-edited file may leave the growth start past the last round.
   settings.roundGrowthStartRound = Math.min(
     settings.roundGrowthStartRound,
     lastRoundGrowthStart(settings.rounds),

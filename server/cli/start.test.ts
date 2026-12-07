@@ -87,22 +87,23 @@ test('buildInitialSettings disables saved enabled slot when harness is unavailab
   }
 });
 
-// Value: protects=a shorter `--rounds` keeps a saved growth start inside the match; fails_when=the start stays past the last round, so no round grows and the lobby hint names the wrong reason; why_new=the lobby clamp runs only on a host update; seam=settings file + CLI → initial settings; no_claim=the lobby clamp (round-growth.test.ts)
-test('buildInitialSettings moves the growth start into a match shortened by --rounds', () => {
+// Value: protects=a hand-edited settings.json keeps the growth start inside the match; fails_when=the start stays past the last round, so no round grows and the lobby hint names the wrong reason; why_new=the lobby clamp runs only on a host update; seam=settings file → initial settings; no_claim=the lobby clamp (round-growth.test.ts)
+test('buildInitialSettings moves a saved growth start past the last round into the match', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'geo-init-growth-'));
   try {
     const file = path.join(root, 'settings.json');
-    saveSettings(file, { ...createDefaultSettings(), rounds: 10, roundGrowthStartRound: 5 });
-    const build = (args: string[]) =>
-      buildInitialSettings({
+    const build = (rounds: number) => {
+      saveSettings(file, { ...createDefaultSettings(), rounds, roundGrowthStartRound: 5 });
+      return buildInitialSettings({
         settingsFile: file,
-        cli: parseStartArgs(args),
+        cli: parseStartArgs([]),
         availableHarnesses: [],
         fakeMode: true,
       }).settings;
-    expect(build(['--rounds', '3'])).toMatchObject({ rounds: 3, roundGrowthStartRound: 3 });
-    expect(build(['--rounds', '1'])).toMatchObject({ rounds: 1, roundGrowthStartRound: 2 });
-    expect(build([])).toMatchObject({ rounds: 10, roundGrowthStartRound: 5 });
+    };
+    expect(build(3)).toMatchObject({ rounds: 3, roundGrowthStartRound: 3 });
+    expect(build(1)).toMatchObject({ rounds: 1, roundGrowthStartRound: 2 });
+    expect(build(10)).toMatchObject({ rounds: 10, roundGrowthStartRound: 5 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

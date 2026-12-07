@@ -1,6 +1,3 @@
-import { MAP_IDS, isMapId, type MapId } from '../../shared/maps.ts';
-import { AREA_REGION_IDS, isRegionIdShape, type RegionId } from '../../shared/region-ids.ts';
-import { isKnownRegion } from '../../shared/regions.ts';
 import { GeoError } from '../errors.ts';
 
 export interface StartCliOptions {
@@ -9,21 +6,15 @@ export interface StartCliOptions {
   noOpen: boolean;
   port: number;
   publicUrl: string | null;
-  roundsOverride?: number;
-  mapOverride?: MapId;
-  regionOverride?: RegionId;
-  durationOverride?: number;
-  noMoveOverride?: boolean;
 }
 
-const VALUE_FLAGS = new Set([
-  '--port',
-  '--public-url',
-  '--rounds',
-  '--map',
-  '--region',
-  '--duration',
-]);
+const VALUE_FLAGS = new Set(['--port', '--public-url']);
+
+/**
+ * Flags that once set match settings for one start. They leaked into settings.json on the first
+ * lobby save, and the host sets all of them in the lobby, so they are gone.
+ */
+const REMOVED_SETTING_FLAGS = new Set(['--rounds', '--map', '--region', '--duration', '--no-move']);
 
 function parsePositiveInt(val: string, flag: string, min: number, max: number): number {
   const n = Number(val);
@@ -36,23 +27,6 @@ function parsePositiveInt(val: string, flag: string, min: number, max: number): 
   return n;
 }
 
-function parseMap(val: string): MapId {
-  if (isMapId(val)) return val;
-  throw new GeoError({
-    code: 'GEO_INVALID_ARGS',
-    causeDetail: `Неизвестная карта «${val}». Доступно: ${MAP_IDS.join(', ')}`,
-  });
-}
-
-/** An area (`world`, `europe`) or one country by its three-letter code: `country:FRA`. */
-export function parseRegion(val: string): RegionId {
-  if (isRegionIdShape(val) && isKnownRegion(val)) return val;
-  throw new GeoError({
-    code: 'GEO_INVALID_ARGS',
-    causeDetail: `Неизвестный регион «${val}». Доступно: ${AREA_REGION_IDS.join(', ')} или страна вида country:FRA`,
-  });
-}
-
 function parseDefaultPort(env: Record<string, string | undefined>): number {
   const raw = env.PORT?.trim();
   if (!raw) return 5174;
@@ -62,22 +36,6 @@ function parseDefaultPort(env: Record<string, string | undefined>): number {
 function applyValueFlag(opts: StartCliOptions, arg: string, val: string): void {
   if (arg === '--port') {
     opts.port = parsePositiveInt(val, '--port', 1, 65535);
-    return;
-  }
-  if (arg === '--rounds') {
-    opts.roundsOverride = parsePositiveInt(val, '--rounds', 1, 20);
-    return;
-  }
-  if (arg === '--duration') {
-    opts.durationOverride = parsePositiveInt(val, '--duration', 30, 600);
-    return;
-  }
-  if (arg === '--map') {
-    opts.mapOverride = parseMap(val);
-    return;
-  }
-  if (arg === '--region') {
-    opts.regionOverride = parseRegion(val);
     return;
   }
   if (arg === '--public-url') {
@@ -121,8 +79,11 @@ export function parseStartArgs(
       opts.noTunnel = true;
     } else if (arg === '--no-open') {
       opts.noOpen = true;
-    } else if (arg === '--no-move') {
-      opts.noMoveOverride = true;
+    } else if (REMOVED_SETTING_FLAGS.has(arg)) {
+      throw new GeoError({
+        code: 'GEO_INVALID_ARGS',
+        causeDetail: `Флага ${arg} больше нет: раунды, карту, регион, время раунда и передвижение задаёт хост в лобби`,
+      });
     } else if (VALUE_FLAGS.has(arg)) {
       const val = argv[i + 1];
       if (!val || val.startsWith('--')) {
