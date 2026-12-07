@@ -10,6 +10,8 @@ import type { LatLng } from '../../shared/score.ts';
  * allowed in its API restrictions.
  */
 const TILES_API = 'https://tile.googleapis.com/v1';
+/** Tile requests a project may send a day unless its owner raised the quota. */
+export const TILE_DAY_QUOTA = 15_000;
 export const TILE_SIZE = 256;
 /** Web Mercator stops here; the tiles hold nothing further north or south. */
 const MAX_LAT = 85.0511;
@@ -101,8 +103,18 @@ export async function readTilePixels(png: Uint8Array): Promise<TilePixels> {
   return { lines, others };
 }
 
-async function apiError(res: Response, what: string): Promise<Error> {
-  const body = (await res.text().catch(() => '')).slice(0, 300);
+/** Text for an error message with each secret cut out, as written and as a URL carries it. */
+export function redact(text: string, secrets: readonly string[]): string {
+  let out = text;
+  for (const secret of secrets.filter(Boolean)) {
+    out = out.replaceAll(secret, '***').replaceAll(encodeURIComponent(secret), '***');
+  }
+  return out;
+}
+
+async function apiError(res: Response, what: string, secrets: readonly string[]): Promise<Error> {
+  // Cut before the cap, or a key that straddles it leaves a part behind.
+  const body = redact(await res.text().catch(() => ''), secrets).slice(0, 300);
   if (res.status === 403) {
     return new Error(
       `${what}: HTTP 403. Enable the Map Tiles API in the project of GOOGLE_MAPS_SERVER_KEY and ` +
@@ -157,13 +169,18 @@ export async function openCoverageTiles(opts: {
       imageFormat: 'png',
     }),
   });
-  if (!res.ok) throw await apiError(res, 'Map Tiles session');
+  if (!res.ok) throw await apiError(res, 'Map Tiles session', [opts.serverKey]);
   const { session } = (await res.json()) as { session?: string };
   if (!session) throw new Error('Map Tiles session: the answer holds no session token');
   return async (tile) => {
     const url = `${TILES_API}/2dtiles/${tile.z}/${tile.x}/${tile.y}?session=${session}&key=${key}`;
     const tileRes = await fetchTwice(fetchImpl, url);
-    if (!tileRes.ok) throw await apiError(tileRes, `Tile ${tile.z}/${tile.x}/${tile.y}`);
+    if (!tileRes.ok) {
+      throw await apiError(tileRes, `Tile ${tile.z}/${tile.x}/${tile.y}`, [
+        opts.serverKey,
+        session,
+      ]);
+    }
     return new Uint8Array(await tileRes.arrayBuffer());
   };
 }

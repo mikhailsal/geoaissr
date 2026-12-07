@@ -9,10 +9,12 @@ import {
 } from '../server/maps/sources.ts';
 import { runPool } from './eval-bots/pool.ts';
 import {
+  TILE_DAY_QUOTA,
   createPacer,
   openCoverageTiles,
   pixelCentre,
   readTilePixels,
+  tileOf,
   tilesAround,
   type TileId,
   type TilePixels,
@@ -37,6 +39,9 @@ export const MAX_LOOKUPS = 96;
 const PLACES_AT_ONCE = 8;
 /** Tiles read at the same time. */
 const TILES_AT_ONCE = 16;
+
+/** Central Paris: its tile draws covered streets at every zoom the scan takes. */
+export const CONTROL_POINT = { lat: 48.8566, lng: 2.3522 };
 
 /** The dataset the point maps play from; only a scan of every place rewrites it. */
 export const TRACKED_PLACE_DATASET = path.resolve(
@@ -74,6 +79,28 @@ export interface TileTotals {
   otherPixels: number;
 }
 
+/** The tiles a pass reads, each once, with the places each one serves. */
+function planTiles(
+  places: readonly RoundSource[],
+  zoom: number,
+): Map<string, { tile: TileId; boxes: PlaceBox[] }> {
+  const byTile = new Map<string, { tile: TileId; boxes: PlaceBox[] }>();
+  for (const source of places) {
+    const box = {
+      source,
+      minLat: source.centre.lat - source.reachKm / 111,
+      maxLat: source.centre.lat + source.reachKm / 111,
+    };
+    for (const tile of tilesAround(source.centre, source.reachKm, zoom)) {
+      const key = `${tile.x}/${tile.y}`;
+      const entry = byTile.get(key);
+      if (entry) entry.boxes.push(box);
+      else byTile.set(key, { tile, boxes: [box] });
+    }
+  }
+  return byTile;
+}
+
 /**
  * Counts the line pixels of the coverage layer that fall inside each place: pixels whose centre
  * the place itself would accept as a panorama of its own. Every tile is read once and dropped.
@@ -84,20 +111,7 @@ export async function countLinePixels(opts: {
   readTile: (tile: TileId) => Promise<TilePixels>;
   onTile?: (done: number, total: number) => void;
 }): Promise<{ pixels: Map<string, number>; totals: TileTotals }> {
-  const byTile = new Map<string, { tile: TileId; boxes: PlaceBox[] }>();
-  for (const source of opts.places) {
-    const box = {
-      source,
-      minLat: source.centre.lat - source.reachKm / 111,
-      maxLat: source.centre.lat + source.reachKm / 111,
-    };
-    for (const tile of tilesAround(source.centre, source.reachKm, opts.zoom)) {
-      const key = `${tile.x}/${tile.y}`;
-      const entry = byTile.get(key);
-      if (entry) entry.boxes.push(box);
-      else byTile.set(key, { tile, boxes: [box] });
-    }
-  }
+  const byTile = planTiles(opts.places, opts.zoom);
   const pixels = new Map(opts.places.map((source) => [source.placeKey, 0]));
   const totals: TileTotals = { tiles: byTile.size, linePixels: 0, otherPixels: 0 };
   let done = 0;
@@ -158,13 +172,23 @@ export async function scanPlaces(opts: {
   onTile?: (done: number, total: number) => void;
   onPlace?: (source: RoundSource, stat: PlaceCoverageStat) => void;
 }): Promise<{ stats: PlaceStats; totals: TileTotals }> {
-  const { pixels, totals } = await countLinePixels(opts);
-  if (totals.linePixels === 0 && totals.otherPixels > 0) {
+  // Counted before any tile is read: a run the quota cannot hold would stop halfway through.
+  const tiles = planTiles(opts.places, opts.zoom).size + 1;
+  if (tiles > TILE_DAY_QUOTA) {
     throw new Error(
-      'The coverage tiles draw no street in the expected colour: the layer changed its style ' +
-        '(isLinePixel in scripts/lib/coverage-tiles.ts)',
+      `The scan needs ${String(tiles)} coverage tiles, more than the ${String(TILE_DAY_QUOTA)} ` +
+        'a day allows: lower --zoom or split the run with --iso or --map',
     );
   }
+  // A blank or restyled layer shows on a tile known to draw streets, whatever the places hold.
+  const control = await opts.readTile(tileOf(CONTROL_POINT, opts.zoom));
+  if (control.lines.length === 0) {
+    throw new Error(
+      'The coverage tile of central Paris draws no street in the expected colour: the layer is ' +
+        'empty or changed its style (isLinePixel in scripts/lib/coverage-tiles.ts)',
+    );
+  }
+  const { pixels, totals } = await countLinePixels(opts);
   const stats: PlaceStats = {};
   const jobs = opts.places.map((source) => async () => {
     const linePixels = pixels.get(source.placeKey) ?? 0;

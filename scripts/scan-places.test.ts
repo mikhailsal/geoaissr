@@ -4,9 +4,16 @@ import { describeScan } from './lib/place-scan-report.ts';
 import { seededRng } from '../server/maps/rng.ts';
 import type { RoundSource } from '../server/maps/sources.ts';
 import { haversineDistanceKm, type LatLng } from '../shared/score.ts';
-import { TILE_SIZE, pixelCentre, tileOf, type TileId } from './lib/coverage-tiles.ts';
+import {
+  TILE_SIZE,
+  pixelCentre,
+  tileOf,
+  type TileId,
+  type TilePixels,
+} from './lib/coverage-tiles.ts';
 import {
   BARE_CHECK_LOOKUPS,
+  CONTROL_POINT,
   DEFAULT_ZOOM,
   FIRST_LOOKUPS,
   MAX_LOOKUPS,
@@ -142,7 +149,7 @@ function tilesWithLinesAt(points: readonly LatLng[]): (tile: TileId) => Promise<
 // seam=none; no_claim=Google's tiles (tile double).
 test('line pixels count for the place they fall in', async () => {
   const places = [place('airport:tallinn', TALLINN), place('airport:tartu', TARTU)];
-  const readTile = tilesWithLinesAt([TALLINN, { lat: 59.45, lng: 24.76 }]);
+  const readTile = tilesWithLinesAt([TALLINN, { lat: 59.45, lng: 24.76 }, CONTROL_POINT]);
   const { pixels, totals } = await countLinePixels({ places, zoom: 10, readTile });
   expect(pixels.get('airport:tallinn')).toBe(2);
   expect(pixels.get('airport:tartu')).toBe(0);
@@ -158,21 +165,64 @@ test('line pixels count for the place they fall in', async () => {
   expect(stats).toEqual({ 'airport:tallinn': [12, 12, 2], 'airport:tartu': [14, 14, 0] });
 });
 
-// Value: protects=a restyled coverage layer stops the scan instead of writing every place as
-// bare; fails_when=Google changes the line colour and the next scan empties the point maps;
-// why_new=the scan is new; seam=none; no_claim=the colours Google uses (tile double).
-test('the scan stops when the tiles draw no line of the expected colour', async () => {
-  const err = await scanPlaces({
+/** Runs a scan of Tallinn's airport over `readTile` and gives its error, or null. */
+function scanError(readTile: (tile: TileId) => Promise<TilePixels>): Promise<unknown> {
+  return scanPlaces({
     places: [place('airport:tallinn', TALLINN)],
     zoom: 10,
-    readTile: () => Promise.resolve({ lines: [], others: 500 }),
+    readTile,
     find: findWhen(() => true),
     rng: seededRng(3),
   }).then(
     () => null,
     (e: unknown) => e,
   );
-  expect(String(err)).toContain('changed its style');
+}
+
+// Value: protects=a restyled or blank coverage layer stops the scan before any lookup, and a
+// place whose tiles hold photospheres only is still measured; fails_when=Google changes the line
+// colour or sends empty tiles and the next scan writes every place as bare, or a partial scan of
+// such a place stops; why_new=the guard read the places' own tiles, which a blank layer and a
+// photosphere-only place both leave without lines; seam=none; no_claim=the colours Google uses
+// (tile double).
+test('the scan stops when the control tile draws no line of the expected colour', async () => {
+  expect(String(await scanError(() => Promise.resolve({ lines: [], others: 500 })))).toContain(
+    'changed its style',
+  );
+  expect(String(await scanError(() => Promise.resolve({ lines: [], others: 0 })))).toContain(
+    'is empty',
+  );
+  const control = tileOf(CONTROL_POINT, 10);
+  const photospheresOnly = (tile: TileId) =>
+    Promise.resolve(
+      tile.x === control.x && tile.y === control.y
+        ? { lines: [0], others: 0 }
+        : { lines: [], others: 40 },
+    );
+  expect(await scanError(photospheresOnly)).toBeNull();
+});
+
+// Value: protects=a scan the daily tile quota cannot hold stops before its first tile;
+// fails_when=--zoom 14 sends 15,000 tile requests, spends the day's quota and stops without a
+// dataset; why_new=the scan counted no tiles ahead; seam=none; no_claim=a quota the project's
+// owner raised.
+test('a scan that needs more tiles than a day allows stops before reading any', async () => {
+  let reads = 0;
+  const err = await scanPlaces({
+    places: [{ ...place('airport:wide', TALLINN), reachKm: 200 }],
+    zoom: 14,
+    readTile: () => {
+      reads += 1;
+      return Promise.resolve({ lines: [0], others: 0 });
+    },
+    find: findWhen(() => true),
+    rng: seededRng(4),
+  }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(String(err)).toContain('a day allows');
+  expect(reads).toBe(0);
 });
 
 // Value: protects=a scan of some places cannot replace the tracked dataset, and the megacities

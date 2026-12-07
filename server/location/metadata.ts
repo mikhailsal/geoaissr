@@ -117,10 +117,11 @@ export interface MetadataClient {
    */
   query: (lat: number, lng: number, radius?: number) => Promise<SvMetadataResponse | null>;
   /**
-   * A lookup for the samplers: the official outdoor panorama nearest to a point, or null when
-   * there is none. It asks for Google's own panoramas, then asks for an outdoor one at the spot
-   * found, so an indoor panorama is dropped. A lookup that never reached Google also gives null,
-   * until `MAX_TRANSPORT_FAILURES` of them in a row end the search with `GEO_GOOGLE_UNREACHABLE`.
+   * A lookup for the samplers: an official outdoor panorama near a point, or null when there is
+   * none. It asks for Google's own panoramas, then asks for an outdoor one at the spot found, so
+   * an indoor panorama is dropped; when it is, an official outdoor panorama of the point stands
+   * in. A lookup that never reached Google also gives null, until `MAX_TRANSPORT_FAILURES` of one
+   * source in a row end the search with `GEO_GOOGLE_UNREACHABLE`.
    */
   find: (pos: LatLng, radiusM: number) => Promise<PanoFix | null>;
   /** Requests sent so far, the second try of a lookup included; for the sampling tool. */
@@ -138,7 +139,8 @@ export function createMetadataClient(opts: {
     requests += 1;
     return send(u, init);
   };
-  let failuresInRow = 0;
+  // Counted per source: a search that keeps working must not hide a check that keeps failing.
+  const failuresInRow = new Map<MetadataSource, number>();
 
   function request(
     source: MetadataSource,
@@ -168,13 +170,13 @@ export function createMetadataClient(opts: {
   ): Promise<SvMetadataResponse | null> {
     try {
       const raw = await request(source, pos.lat, pos.lng, radiusM);
-      failuresInRow = 0;
+      failuresInRow.set(source, 0);
       return raw;
     } catch (err) {
       if (err instanceof GeoError) throw err;
-      failuresInRow += 1;
-      if (failuresInRow >= MAX_TRANSPORT_FAILURES) {
-        failuresInRow = 0;
+      const failures = (failuresInRow.get(source) ?? 0) + 1;
+      failuresInRow.set(source, failures >= MAX_TRANSPORT_FAILURES ? 0 : failures);
+      if (failures >= MAX_TRANSPORT_FAILURES) {
         throw new GeoError({
           code: 'GEO_GOOGLE_UNREACHABLE',
           causeDetail: err instanceof Error ? err.message : String(err),
@@ -192,8 +194,12 @@ export function createMetadataClient(opts: {
     const fix = raw && validateMetadataPayload(raw);
     if (!fix) return null;
     const check = await lookup('outdoor', fix, OUTDOOR_CHECK_RADIUS_M);
-    const outdoors = check && validateMetadataPayload(check);
-    return outdoors?.panoId === fix.panoId ? fix : null;
+    if (!check) return null;
+    if (validateMetadataPayload(check)?.panoId === fix.panoId) return fix;
+    // Indoors: a street panorama of the point may still be there (an airport's terminal stands
+    // nearer than its road). The outdoor search finds it; a user upload is not official.
+    const street = await lookup('outdoor', pos, radiusM);
+    return street && validateMetadataPayload(street);
   }
 
   return { query, find, lookupCount: () => requests };

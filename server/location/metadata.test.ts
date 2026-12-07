@@ -49,6 +49,27 @@ test('find searches official panoramas, then checks the one found outdoors at it
   ]);
 });
 
+/**
+ * A client whose search finds `found`, whose outdoor check at its spot answers `atSpot` and whose
+ * outdoor search at the point itself answers `atPoint`.
+ */
+function indoorClient(
+  found: Record<string, unknown>,
+  atSpot: Record<string, unknown>,
+  atPoint: Record<string, unknown>,
+) {
+  return createMetadataClient({
+    serverKey: 'test-key',
+    fetchImpl: (url) => {
+      const params = new URL(url).searchParams;
+      const outdoor = params.get('source') === 'outdoor';
+      const check = params.get('radius') === String(OUTDOOR_CHECK_RADIUS_M);
+      const body = outdoor ? (check ? atSpot : atPoint) : found;
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    },
+  });
+}
+
 // Value: protects=an official indoor panorama never becomes a round; fails_when=the outdoor check
 // is dropped or accepts any panorama at the spot, and a round opens inside the Taj Mahal;
 // why_new=source=google also returns indoor panoramas, which source=outdoor never did; seam=none;
@@ -56,13 +77,52 @@ test('find searches official panoramas, then checks the one found outdoors at it
 test('find drops an official panorama the outdoor search does not know at its spot', async () => {
   const indoor = panoAt({ lat: 27.175, lng: 78.042 }, { pano_id: 'inside' });
   const outside = panoAt({ lat: 27.175, lng: 78.042 }, { pano_id: 'street' });
-  expect(
-    await twoStepClient(indoor, { status: 'ZERO_RESULTS' }).client.find(
-      indoor.location as never,
-      50,
-    ),
-  ).toBeNull();
-  expect(await twoStepClient(indoor, outside).client.find(indoor.location as never, 50)).toBeNull();
+  const upload = panoAt({ lat: 27.176, lng: 78.043 }, { copyright: '© A. Tourist' });
+  const none = { status: 'ZERO_RESULTS' };
+  const at = indoor.location as never;
+  expect(await indoorClient(indoor, none, none).find(at, 50)).toBeNull();
+  expect(await indoorClient(indoor, outside, upload).find(at, 50)).toBeNull();
+});
+
+// Value: protects=an official street panorama in the search radius still makes the round when an
+// indoor one stands nearer the point; fails_when=find gives up after the outdoor check and an
+// airport whose terminal is nearer than its road loses its rounds; why_new=the search for
+// official panoramas snaps to the nearest one, indoors too; seam=none; no_claim=real Google
+// answers (fetch double).
+test('an indoor panorama nearer the point gives way to an official street panorama', async () => {
+  const indoor = panoAt({ lat: 51.47, lng: -0.454 }, { pano_id: 'terminal' });
+  const street = panoAt({ lat: 51.471, lng: -0.452 }, { pano_id: 'road' });
+  const found = await indoorClient(indoor, { status: 'ZERO_RESULTS' }, street).find(
+    { lat: 51.4705, lng: -0.453 },
+    500,
+  );
+  expect(found?.panoId).toBe('road');
+});
+
+// Value: protects=an outdoor check that keeps failing ends the search with GEO_GOOGLE_UNREACHABLE
+// while the search itself works; fails_when=each working search resets the failure count and a
+// round burns its 90 attempts, or a scan writes zero coverage for France; why_new=the outdoor
+// check is a second request whose failures the search's success hid; seam=none; no_claim=real
+// network errors (fetch double).
+test('an outdoor check that keeps failing ends the search though the search works', async () => {
+  const pano = panoAt({ lat: 48.85, lng: 2.35 });
+  const client = createMetadataClient({
+    serverKey: 'test-key',
+    fetchImpl: (url) =>
+      new URL(url).searchParams.get('source') === 'outdoor'
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(new Response(JSON.stringify(pano), { status: 200 })),
+  });
+  const outcomes: string[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    outcomes.push(
+      await client.find({ lat: 48.85, lng: 2.35 }, 100).then(
+        (fix) => (fix ? 'found' : 'miss'),
+        (err: unknown) => (err as { code?: string }).code ?? 'error',
+      ),
+    );
+  }
+  expect(outcomes).toEqual(['miss', 'miss', 'GEO_GOOGLE_UNREACHABLE']);
 });
 
 // Value: protects=a server error of the metadata service is tried again and, when it lasts, stops

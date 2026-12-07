@@ -103,6 +103,34 @@ test('a tile request that never arrives fails without the key', async () => {
   expect(Bun.inspect(failed)).not.toContain('secret-key');
 });
 
+// Value: protects=the server key and the session token never reach the terminal when Google's
+// answer to a failed tile repeats the request URL; fails_when=the error body is printed as it
+// came, the key raw or URL-encoded and the session token in it; why_new=the error text carried
+// the body unchanged; seam=none; no_claim=whether Google itself echoes URLs (a proxy on the way
+// may), nor a key cut in half by the 300-character cap.
+test('a failed tile request repeats no key or session token from the answer', async () => {
+  const serverKey = 'secret/key+1';
+  const echo = `${'x'.repeat(200)} 2dtiles/10/1/2?session=sess-token&key=${encodeURIComponent(serverKey)} raw=${serverKey}`;
+  const readTile = await openCoverageTiles({
+    serverKey,
+    fetchImpl: (url) =>
+      Promise.resolve(
+        url.includes('createSession')
+          ? new Response(JSON.stringify({ session: 'sess-token' }), { status: 200 })
+          : new Response(echo, { status: 403 }),
+      ),
+  });
+  const failed = await readTile({ z: 10, x: 1, y: 2 }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  const text = Bun.inspect(failed);
+  expect(text).toContain('HTTP 403');
+  for (const secret of ['secret', 'sess-token', encodeURIComponent(serverKey)]) {
+    expect(text).not.toContain(secret);
+  }
+});
+
 // Value: protects=the scan stays under Google's per-minute limits; fails_when=calls go out
 // all at once and the metadata service answers 429 in the middle of a scan; why_new=the pacer
 // is new; seam=none; no_claim=real time (clock double).
