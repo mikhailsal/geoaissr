@@ -1,5 +1,9 @@
 import { normalizeLongitude } from './bot-tools.ts';
-import { COUNTRY_SCORE_CAP_MAX, type RoundGrowthSettings } from './storage-schemas.ts';
+import {
+  COUNTRY_SCORE_CAP_MAX,
+  MAX_MATCH_ROUNDS,
+  type RoundGrowthSettings,
+} from './storage-schemas.ts';
 
 export const WORLD_DIAGONAL_KM = 14_916.862;
 export const PERFECT_DISTANCE_KM = 0.025;
@@ -32,10 +36,13 @@ export function calculateRoundScore(distanceKm: number, diagonalKm: number): num
   return Math.max(0, Math.min(MAX_ROUND_SCORE, raw));
 }
 
-/** How many times the round grows by the percent: 0 before the start round or with growth off. */
+/**
+ * How many times the round grows by the percent: 0 before the start round or with growth off. A
+ * round number past the longest match (a damaged archive) grows no further, so the exponent stays small.
+ */
 export function roundGrowthSteps(roundNumber: number, settings: RoundGrowthSettings): number {
   if (!settings.roundGrowthEnabled) return 0;
-  return Math.max(0, roundNumber - settings.roundGrowthStartRound + 1);
+  return Math.max(0, Math.min(MAX_MATCH_ROUNDS, roundNumber) - settings.roundGrowthStartRound + 1);
 }
 
 /** What a round's points are multiplied by, for display. Scoring uses `applyRoundGrowth`. */

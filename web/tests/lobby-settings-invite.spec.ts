@@ -137,17 +137,19 @@ test('the host can enable and tune round growth for the lobby', async ({ page, b
     await commit(percent, '10');
     await expect(guestPercent).toHaveValue('10');
     await expect(hint).toContainText(/до 5\s500 очков/);
-    const warning = page.getByTestId('round-growth-start-warning');
-    await commit(page.getByRole('spinbutton', { name: 'Раунды' }), '4');
+    const rounds = page.getByRole('spinbutton', { name: 'Раунды' });
+    const clamped = (last: number) =>
+      page.getByText(`Рост очков начнётся с раунда ${String(last)}: это последний раунд партии`, {
+        exact: true,
+      });
+    // The start may leave before the new rounds reach this page; the server moves it, not the old max.
+    await commit(rounds, '4');
     await commit(start, '7');
     await expect(start).toHaveValue('4');
-    await expect(warning).toHaveText('Рост очков начнётся с раунда 4: это последний раунд партии');
-    await commit(page.getByRole('spinbutton', { name: 'Раунды' }), '3');
+    await expect(clamped(4)).toBeVisible();
+    await commit(rounds, '3');
     await expect(guest.getByRole('spinbutton', { name: 'Начиная с раунда' })).toHaveValue('3');
-    await expect(
-      page.getByText('Рост очков начнётся с раунда 3: это последний раунд партии', { exact: true }),
-    ).toBeVisible();
-    await expect(warning).toBeHidden();
+    await expect(clamped(3)).toBeVisible();
     await commit(start, '1');
     await expect(start).toHaveValue('2');
     await expect(hint).toContainText(/до 6\s050 очков/);

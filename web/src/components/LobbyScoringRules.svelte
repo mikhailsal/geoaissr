@@ -10,7 +10,7 @@
     lastRoundGrowthStart,
   } from '$shared/storage-schemas';
   import { RU } from '../i18n/ru';
-  import { readLobbyNumber } from '../lib/lobby-number';
+  import { readGrowthStart, readLobbyNumber } from '../lib/lobby-number';
 
   interface Props {
     view: ClientViewState;
@@ -21,13 +21,6 @@
   let { view, canEdit, onUpdateLobby }: Props = $props();
 
   const lastStart = $derived(lastRoundGrowthStart(view.totalRounds));
-  /** The start the host's last entry was moved down to; the warning lasts while it still holds. */
-  let clampedStart = $state<number | null>(null);
-  const startClamped = $derived(
-    clampedStart === lastStart &&
-      view.roundGrowthStartRound === lastStart &&
-      lastStart === view.totalRounds,
-  );
 
   // Renders cells of the parent's rules grid: the country bonus and the growth of later rounds.
   function commitNumber(
@@ -40,11 +33,8 @@
   }
 
   function commitGrowthStart(input: HTMLInputElement): void {
-    const typed = Math.trunc(input.valueAsNumber);
-    const accepted = readLobbyNumber(input, view.roundGrowthStartRound, true);
-    if (accepted === null) return;
-    clampedStart = typed > accepted ? accepted : null;
-    onUpdateLobby({ roundGrowthStartRound: accepted });
+    const start = readGrowthStart(input, view.roundGrowthStartRound);
+    if (start !== null) onUpdateLobby({ roundGrowthStartRound: start });
   }
 </script>
 
@@ -136,11 +126,6 @@
       }}
     />
   </label>
-  {#if startClamped}
-    <p class="hint warning full-span" role="status" data-testid="round-growth-start-warning">
-      {RU.lobby.roundGrowthStartClamped(lastStart)}
-    </p>
-  {/if}
   <p class="hint full-span" data-testid="round-growth-hint">
     {RU.lobby.roundGrowthHint(
       view.roundGrowthPercent,
@@ -178,9 +163,5 @@
     font-size: 0.85rem;
     color: var(--paper-dim);
     margin: 0;
-  }
-
-  .hint.warning {
-    color: var(--paint);
   }
 </style>

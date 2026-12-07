@@ -9,6 +9,7 @@ import {
   haversineDistanceKm,
   rankStandings,
   roundGrowthFactor,
+  roundGrowthSteps,
 } from './score.ts';
 import { COUNTRY_SCORE_CAP_MAX, MAX_MATCH_ROUNDS } from './storage-schemas.ts';
 import { finalGuessInputSchema, parseGuessInput, personalityTextSchema } from './bot-tools.ts';
@@ -134,4 +135,16 @@ test('round growth never passes the per-round cap', () => {
   const grown = applyRoundGrowth(COUNTRY_SCORE_CAP_MAX, MAX_MATCH_ROUNDS, growth(100, 2));
   expect(grown).toBe(COUNTRY_SCORE_CAP_MAX);
   expect(Number.isSafeInteger(grown * MAX_MATCH_ROUNDS)).toBe(true);
+});
+
+// Value: protects=a damaged archive with a huge round number still renders its replay; fails_when=the round number reaches the BigInt exponent unbounded (RangeError or a hang); why_new=archived round numbers have no upper bound; seam=none; no_claim=the archive schema
+test('a round number past the longest match grows no further', () => {
+  const settings = growth(5, 2);
+  expect(roundGrowthSteps(1_000_000_000, settings)).toBe(
+    roundGrowthSteps(MAX_MATCH_ROUNDS, settings),
+  );
+  expect(applyRoundGrowth(MAX_ROUND_SCORE, 1_000_000_000, settings)).toBe(
+    applyRoundGrowth(MAX_ROUND_SCORE, MAX_MATCH_ROUNDS, settings),
+  );
+  expect(Number.isFinite(roundGrowthFactor(1_000_000_000, growth(100, 2)))).toBe(true);
 });

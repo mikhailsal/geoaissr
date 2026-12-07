@@ -81,8 +81,6 @@ export const RU = {
     roundGrowthEnabled: 'Рост очков к концу партии',
     roundGrowthPercent: 'Прирост за раунд (%)',
     roundGrowthStartRound: 'Начиная с раунда',
-    roundGrowthStartClamped: (last: number) =>
-      `Рост очков начнётся с раунда ${last}: это последний раунд партии`,
     roundGrowthHint: (percent: number, start: number, rounds: number, lastMax: number) =>
       start > rounds
         ? `В партии ${formatRoundsRu(rounds)}, а очки растут не раньше второго: прироста не будет.`
