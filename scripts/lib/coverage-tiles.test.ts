@@ -159,6 +159,48 @@ test('a failed tile request repeats no key or session token from the answer', as
   }
 });
 
+// Value: protects=the key and the session token stay out of the error when an answer's body breaks
+// off or does not parse; fails_when=the body read or the JSON parse is left to throw as it came:
+// Bun's error for a body cut on the way carries the request URL as its path, and a parse error
+// quotes the body; why_new=only the request itself was redacted, not the reading of its answer;
+// seam=none; no_claim=how often a connection drops in the middle of a tile.
+test('a tile body cut off on the way or a session answer that does not parse hides the key', async () => {
+  const serverKey = 'AIzaSecret1';
+  const brokenSession = await openCoverageTiles({
+    serverKey,
+    fetchImpl: () => Promise.resolve(new Response(`{"session": ${serverKey}`)),
+  }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  const cut = (url: string) =>
+    new Response(
+      new ReadableStream({
+        pull: (c) => {
+          c.error(Object.assign(new Error('The socket connection was closed'), { path: url }));
+        },
+      }),
+    );
+  const readTile = await openCoverageTiles({
+    serverKey,
+    fetchImpl: (url) =>
+      Promise.resolve(
+        url.includes('createSession') ? Response.json({ session: 'sess-token' }) : cut(url),
+      ),
+  });
+  const brokenTile = await readTile({ z: 10, x: 1, y: 2 }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(String(brokenSession)).toContain('Map Tiles session: JSON Parse error');
+  expect(String(brokenTile)).toContain('Tile 10/1/2: The socket connection was closed');
+  for (const failed of [brokenSession, brokenTile]) {
+    expect(failed).toBeInstanceOf(Error);
+    for (const secret of [serverKey, 'sess-token'])
+      expect(Bun.inspect(failed)).not.toContain(secret);
+  }
+});
+
 // Value: protects=the scan stays under Google's per-minute limits; fails_when=calls go out
 // all at once and the metadata service answers 429 in the middle of a scan; why_new=the pacer
 // is new; seam=none; no_claim=real time (clock double).

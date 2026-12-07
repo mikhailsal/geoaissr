@@ -153,6 +153,19 @@ async function fetchTwice(
   throw new Error(redact(message, secrets));
 }
 
+/**
+ * Reads the body of an answer. A body cut off on the way throws an error whose path is the
+ * request URL, key included, and a parse error quotes the body: only a new, redacted error leaves.
+ */
+async function readBody<T>(read: () => Promise<T>, what: string, secrets: readonly string[]) {
+  try {
+    return await read();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'the answer could not be read';
+    throw new Error(`${what}: ${redact(message, secrets)}`);
+  }
+}
+
 /** Opens a Map Tiles session with the coverage layer alone and returns a tile reader. */
 export async function openCoverageTiles(opts: {
   serverKey: string;
@@ -178,18 +191,16 @@ export async function openCoverageTiles(opts: {
     },
   );
   if (!res.ok) throw await apiError(res, 'Map Tiles session', [opts.serverKey]);
-  const { session } = (await res.json()) as { session?: string };
+  const answer: unknown = await readBody(() => res.json(), 'Map Tiles session', [opts.serverKey]);
+  const { session } = answer as { session?: string };
   if (!session) throw new Error('Map Tiles session: the answer holds no session token');
   return async (tile) => {
     const url = `${TILES_API}/2dtiles/${tile.z}/${tile.x}/${tile.y}?session=${session}&key=${key}`;
+    const what = `Tile ${tile.z}/${tile.x}/${tile.y}`;
     const tileRes = await fetchTwice(fetchImpl, url, [opts.serverKey, session]);
-    if (!tileRes.ok) {
-      throw await apiError(tileRes, `Tile ${tile.z}/${tile.x}/${tile.y}`, [
-        opts.serverKey,
-        session,
-      ]);
-    }
-    return new Uint8Array(await tileRes.arrayBuffer());
+    if (!tileRes.ok) throw await apiError(tileRes, what, [opts.serverKey, session]);
+    const body = await readBody(() => tileRes.arrayBuffer(), what, [opts.serverKey, session]);
+    return new Uint8Array(body);
   };
 }
 
