@@ -14,9 +14,12 @@ type Participant = MatchRecord['participants'][number];
 type Round = MatchRecord['rounds'][number];
 
 const PAGE_SIZE = 12;
+// `score` leaves out the points of round growth, so rounds of different matches compare fairly;
+// `growth` keeps them to check an archive against the recorded match total.
 const emptyTotals = () => ({
   rounds: 0,
   score: 0,
+  growth: 0,
   answered: 0,
   distanceKm: 0,
   countryHits: 0,
@@ -64,6 +67,7 @@ function matchSummary(record: MatchRecord, participant: Participant): Statistics
     moveEnabled: record.moveEnabled,
     plannedRounds: record.plannedRounds,
     playedRounds: record.playedRounds,
+    roundGrowth: record.roundGrowth,
     score: participant.totalScore,
     rank: participant.rank,
     participants: record.participants.map(publicParticipant),
@@ -107,8 +111,10 @@ function incompleteReplayScores(record: MatchRecord): string[] {
 }
 
 function addAnswer(totals: Totals, answer: ArchivedAnswer): void {
+  const growth = answer.growthPoints ?? 0;
   totals.rounds++;
-  totals.score += answer.roundScore;
+  totals.score += answer.roundScore - growth;
+  totals.growth += growth;
   if (answer.distanceKm !== null) {
     totals.answered++;
     totals.distanceKm += answer.distanceKm;
@@ -148,12 +154,13 @@ function matchTotals(
     record.rounds.length === record.playedRounds &&
     record.rounds.every((round) => round.answers !== undefined) &&
     totals.answered === participant.answeredRounds &&
-    totals.score === participant.totalScore;
+    totals.score + totals.growth === participant.totalScore;
   if (complete) return totals;
   return {
     ...totals,
     rounds: record.playedRounds,
-    score: participant.totalScore,
+    // The growth of rounds missing from the archive is unknown and stays in.
+    score: participant.totalScore - totals.growth,
     answered: participant.answeredRounds,
     distanceKm: participant.totalDistanceKm,
   };
@@ -162,6 +169,7 @@ function matchTotals(
 function addTotals(target: Totals, source: Totals): void {
   target.rounds += source.rounds;
   target.score += source.score;
+  target.growth += source.growth;
   target.answered += source.answered;
   target.distanceKm += source.distanceKm;
   target.countryHits += source.countryHits;
@@ -234,6 +242,7 @@ export function getStatisticsOverview(
     players,
     selectedPlayer,
     metrics: metrics(totals),
+    roundGrowthExcluded: totals.growth > 0,
     countries: [...countries].map(([country, result]) => ({ country, ...metrics(result) })),
     modes: [...modes.values()].map(({ totals: result, ...mode }) => ({
       ...mode,

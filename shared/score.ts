@@ -1,4 +1,5 @@
 import { normalizeLongitude } from './bot-tools.ts';
+import { COUNTRY_SCORE_CAP_MAX, type RoundGrowthSettings } from './storage-schemas.ts';
 
 export const WORLD_DIAGONAL_KM = 14_916.862;
 export const PERFECT_DISTANCE_KM = 0.025;
@@ -29,6 +30,34 @@ export function calculateRoundScore(distanceKm: number, diagonalKm: number): num
   const safeDiag = diagonalKm > 0 ? diagonalKm : WORLD_DIAGONAL_KM;
   const raw = Math.round(MAX_ROUND_SCORE * Math.exp((-10 * distanceKm) / safeDiag));
   return Math.max(0, Math.min(MAX_ROUND_SCORE, raw));
+}
+
+/** How many times the round grows by the percent: 0 before the start round or with growth off. */
+export function roundGrowthSteps(roundNumber: number, settings: RoundGrowthSettings): number {
+  if (!settings.roundGrowthEnabled) return 0;
+  return Math.max(0, roundNumber - settings.roundGrowthStartRound + 1);
+}
+
+/** What a round's points are multiplied by, for display. Scoring uses `applyRoundGrowth`. */
+export function roundGrowthFactor(roundNumber: number, settings: RoundGrowthSettings): number {
+  return (1 + settings.roundGrowthPercent / 100) ** roundGrowthSteps(roundNumber, settings);
+}
+
+/**
+ * Grows a round score by the percent once per step, rounding down once at the end: at 5 % the
+ * 5000 maximum becomes 5250 in the first growing round and 5512 in the next. Integer arithmetic
+ * keeps it exact; the cap keeps the sum of a whole match a safe integer.
+ */
+export function applyRoundGrowth(
+  score: number,
+  roundNumber: number,
+  settings: RoundGrowthSettings,
+): number {
+  const steps = BigInt(roundGrowthSteps(roundNumber, settings));
+  if (steps === 0n || score <= 0) return score;
+  const grown =
+    (BigInt(score) * BigInt(100 + settings.roundGrowthPercent) ** steps) / 100n ** steps;
+  return grown > BigInt(COUNTRY_SCORE_CAP_MAX) ? COUNTRY_SCORE_CAP_MAX : Number(grown);
 }
 
 export interface StandingMetrics {

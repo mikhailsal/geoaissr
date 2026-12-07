@@ -1,12 +1,16 @@
 import { expect, test } from 'bun:test';
 import {
+  MAX_ROUND_SCORE,
   WORLD_DIAGONAL_KM,
+  applyRoundGrowth,
   calculateRoundScore,
   computeHumanVsAiMatch,
   computeHumanVsAiRound,
   haversineDistanceKm,
   rankStandings,
+  roundGrowthFactor,
 } from './score.ts';
+import { COUNTRY_SCORE_CAP_MAX, MAX_MATCH_ROUNDS } from './storage-schemas.ts';
 import { finalGuessInputSchema, parseGuessInput, personalityTextSchema } from './bot-tools.ts';
 
 test('calculateRoundScore awards 5000 under 25m and decays exponentially', () => {
@@ -99,4 +103,35 @@ test('personalityTextSchema rejects newlines and >200 chars', () => {
   expect(personalityTextSchema.safeParse('hello\nworld').success).toBe(false);
   expect(personalityTextSchema.safeParse('a'.repeat(201)).success).toBe(false);
   expect(personalityTextSchema.safeParse('Говори как профессор географии').success).toBe(true);
+});
+
+const growth = (percent: number, startRound: number, enabled = true) => ({
+  roundGrowthEnabled: enabled,
+  roundGrowthPercent: percent,
+  roundGrowthStartRound: startRound,
+});
+
+// Value: protects=each growing round adds the percent to the previous round's maximum, from the
+// chosen round on; fails_when=growth starts a round early or late, compounds on round 1, or rounds
+// up (the owner's example: 5000, 5250, 5512 at 5 %); why_new=round growth is a new setting;
+// seam=none; no_claim=the room engine (round-growth.test.ts)
+test('round growth compounds the percent from the start round and rounds down', () => {
+  const maxima = (settings: ReturnType<typeof growth>) =>
+    [1, 2, 3, 4, 5, 6].map((round) => applyRoundGrowth(MAX_ROUND_SCORE, round, settings));
+  expect(maxima(growth(5, 2))).toEqual([5000, 5250, 5512, 5788, 6077, 6381]);
+  expect(maxima(growth(5, 5))).toEqual([5000, 5000, 5000, 5000, 5250, 5512]);
+  expect(maxima(growth(5, 2, false))).toEqual([5000, 5000, 5000, 5000, 5000, 5000]);
+  expect(applyRoundGrowth(1234, 3, growth(10, 2))).toBe(1493);
+  expect(applyRoundGrowth(0, 6, growth(50, 2))).toBe(0);
+  expect(roundGrowthFactor(1, growth(5, 2))).toBe(1);
+  expect(roundGrowthFactor(3, growth(10, 2))).toBeCloseTo(1.21, 12);
+});
+
+// Value: protects=the largest growth on the largest score still sums to a safe integer over a
+// whole match; fails_when=a grown round score passes the per-round cap; why_new=growth multiplies
+// scores the country cap used to bound; seam=none; no_claim=the lobby input limits
+test('round growth never passes the per-round cap', () => {
+  const grown = applyRoundGrowth(COUNTRY_SCORE_CAP_MAX, MAX_MATCH_ROUNDS, growth(100, 2));
+  expect(grown).toBe(COUNTRY_SCORE_CAP_MAX);
+  expect(Number.isSafeInteger(grown * MAX_MATCH_ROUNDS)).toBe(true);
 });

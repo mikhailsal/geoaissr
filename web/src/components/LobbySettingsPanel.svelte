@@ -9,14 +9,10 @@
     type MapId,
   } from '$shared/maps';
   import type { RegionId } from '$shared/region-ids';
-  import {
-    COUNTRY_MULTIPLIER_MIN,
-    COUNTRY_SCORE_CAP_MAX,
-    MAX_MATCH_ROUNDS,
-    PUSH_SECONDS_MAX,
-    PUSH_SECONDS_MIN,
-  } from '$shared/storage-schemas';
+  import { MAX_MATCH_ROUNDS, PUSH_SECONDS_MAX, PUSH_SECONDS_MIN } from '$shared/storage-schemas';
   import { RU } from '../i18n/ru';
+  import { readLobbyNumber } from '../lib/lobby-number';
+  import LobbyScoringRules from './LobbyScoringRules.svelte';
   import QuotaMetric from './QuotaMetric.svelte';
   import RegionPicker from './RegionPicker.svelte';
 
@@ -38,25 +34,11 @@
 
   function commitNumber(
     input: HTMLInputElement,
-    setting:
-      | 'rounds'
-      | 'roundDurationSec'
-      | 'aiWaitWindowSec'
-      | 'pushSeconds'
-      | 'countryMultiplier'
-      | 'countryScoreCap',
+    setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds',
     current: number,
   ): void {
-    const value = input.valueAsNumber;
-    if (!Number.isFinite(value)) {
-      input.value = String(current);
-      return;
-    }
-    const max = input.max === '' ? Infinity : Number(input.max);
-    const numeric = setting === 'countryMultiplier' ? value : Math.trunc(value);
-    const accepted = Math.max(Number(input.min), Math.min(max, numeric));
-    input.value = String(accepted);
-    onUpdateLobby({ [setting]: accepted });
+    const accepted = readLobbyNumber(input, current, true);
+    if (accepted !== null) onUpdateLobby({ [setting]: accepted });
   }
 </script>
 
@@ -170,49 +152,7 @@
     <summary>Дополнительные правила</summary>
     <div class="settings-grid">
       <h3 class="full-span">Очки и рейтинг</h3>
-      <label class="check-option full-span">
-        <input
-          type="checkbox"
-          checked={view.countryBonusEnabled}
-          disabled={!canEdit}
-          onchange={(e) => {
-            onUpdateLobby({ countryBonusEnabled: e.currentTarget.checked });
-          }}
-        />
-        <span>{RU.lobby.countryBonusEnabled}</span>
-      </label>
-
-      {#if view.countryBonusEnabled}
-        <label class="field">
-          <span class="lbl">{RU.lobby.countryMultiplier}</span>
-          <input
-            type="number"
-            class="field-input"
-            min={COUNTRY_MULTIPLIER_MIN}
-            step="any"
-            disabled={!canEdit}
-            value={view.countryMultiplier}
-            onchange={(e) => {
-              commitNumber(e.currentTarget, 'countryMultiplier', view.countryMultiplier);
-            }}
-          />
-        </label>
-        <label class="field">
-          <span class="lbl">{RU.lobby.countryScoreCap}</span>
-          <input
-            type="number"
-            class="field-input"
-            min={0}
-            max={COUNTRY_SCORE_CAP_MAX}
-            disabled={!canEdit}
-            value={view.countryScoreCap}
-            onchange={(e) => {
-              commitNumber(e.currentTarget, 'countryScoreCap', view.countryScoreCap);
-            }}
-          />
-        </label>
-        <p class="hint full-span">{RU.lobby.countryBonusHint}</p>
-      {/if}
+      <LobbyScoringRules {view} {canEdit} {onUpdateLobby} />
 
       <label class="check-option full-span">
         <input

@@ -216,7 +216,7 @@
     {/if}
 
     {#if fin.rounds.length > 0}
-      <FinalReplay rounds={fin.rounds} standings={replayStandings} {loadBotCard} />
+      <FinalReplay rounds={fin.rounds} standings={replayStandings} growth={view} {loadBotCard} />
     {/if}
 
     <section class="panel profile-controls" aria-label="Профиль и победы ИИ">

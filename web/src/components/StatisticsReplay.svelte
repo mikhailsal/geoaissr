@@ -13,6 +13,8 @@
   import BotCard from './BotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
   import ResultsMap from './ResultsMap.svelte';
+  import RoundGrowthTag from './RoundGrowthTag.svelte';
+  import { RU } from '../i18n/ru';
 
   let {
     match,
@@ -64,6 +66,13 @@
   const orderedEntries = $derived(orderReplayEntries(entries, roundStandings));
   const selected = $derived(pins.find((entry) => entry.id === selectedId));
   const titleId = $props.id();
+  const subtitle = $derived(
+    [
+      formatMatchDate(match.endedAt),
+      formatStatsMode(match.map, match.moveEnabled),
+      ...(match.roundGrowth ? [RU.round.growthRule(match.roundGrowth)] : []),
+    ].join(' · '),
+  );
 
   function selectRound(next: number): void {
     roundNumber = next;
@@ -82,7 +91,7 @@
 <section class="panel replay" aria-labelledby={titleId}>
   <header class="heading">
     <h2 id={titleId}>Разбор партии</h2>
-    <p>{formatMatchDate(match.endedAt)} · {formatStatsMode(match.map, match.moveEnabled)}</p>
+    <p>{subtitle}</p>
   </header>
   {#if round}
     <div class="rounds" role="group" aria-label="Раунд">
@@ -98,7 +107,10 @@
       {/each}
     </div>
     <div class="location">
-      <strong>{round.countryNameRu}</strong>
+      <span>
+        <strong>{round.countryNameRu}</strong>
+        <RoundGrowthTag roundNumber={round.roundNumber} settings={match.roundGrowth} />
+      </span>
       <a
         href={buildStreetViewUrl(round.targetLat, round.targetLng)}
         target="_blank"

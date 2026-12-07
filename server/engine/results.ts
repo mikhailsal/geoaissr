@@ -2,6 +2,7 @@ import type { RoundResultEntryView } from '../../shared/protocol.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { finalizeJournal, hasFinalGuess } from './journal.ts';
 import {
+  applyRoundGrowth,
   calculateRoundScore,
   computeHumanVsAiRound,
   haversineDistanceKm,
@@ -14,6 +15,7 @@ import {
   type ArchivedAnswer,
   type BotRoundTelemetry,
   type MatchRecord,
+  type RoundGrowthSettings,
 } from '../../shared/storage-schemas.ts';
 import { createLoadingStateForRound } from './round.ts';
 import type {
@@ -100,18 +102,21 @@ function scoreHumansForRound(
     if (!p || p.isSpectator || !hg) continue;
     const coords = hg.pin;
     const dist = coords ? haversineDistanceKm(coords, target) : null;
-    const baseScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
-    let roundScore = baseScore;
+    const distanceScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
+    let countryScore = distanceScore;
     if (
       countryBonusEnabled &&
-      baseScore > 0 &&
-      baseScore < countryScoreCap &&
+      distanceScore > 0 &&
+      distanceScore < countryScoreCap &&
       countryMultiplier > 1 &&
       coords &&
       isPinInCountry(coords, target.countryId)
     ) {
-      roundScore = Math.min(countryScoreCap, Math.round(baseScore * countryMultiplier));
+      countryScore = Math.min(countryScoreCap, Math.round(distanceScore * countryMultiplier));
     }
+    // Growing the capped score grows the country cap by the same percent as the round maximum.
+    const baseScore = applyRoundGrowth(distanceScore, active.roundNumber, state.settings);
+    const roundScore = applyRoundGrowth(countryScore, active.roundNumber, state.settings);
     const totalScore = p.totalScore + roundScore;
     nextPlayers[pid] = {
       ...p,
@@ -131,6 +136,7 @@ function scoreHumansForRound(
       distanceKm: dist,
       roundScore,
       countryBonusPoints: roundScore > baseScore ? roundScore - baseScore : undefined,
+      growthPoints: roundScore > countryScore ? roundScore - countryScore : undefined,
       totalScore,
       thumbs: [],
     });
@@ -158,7 +164,8 @@ function scoreBotsForRound(
   for (const bot of Object.values(finalizedBots)) {
     const guess = bot.guess;
     const dist = guess ? haversineDistanceKm(guess, target) : null;
-    const roundScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
+    const distanceScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
+    const roundScore = applyRoundGrowth(distanceScore, active.roundNumber, state.settings);
     const priorTotal = state.playedRounds.reduce(
       (sum, r) => sum + (r.entriesByParticipant[bot.slotId]?.roundScore ?? 0),
       0,
@@ -177,6 +184,7 @@ function scoreBotsForRound(
       lng: guess?.lng ?? null,
       distanceKm: dist,
       roundScore,
+      growthPoints: roundScore > distanceScore ? roundScore - distanceScore : undefined,
       totalScore,
       explanation: guess?.explanation,
       journal: finalizeJournal(bot),
@@ -381,6 +389,7 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     distanceKm: entry.distanceKm,
     roundScore: entry.roundScore,
     countryBonusPoints: entry.isAi ? undefined : (entry.countryBonusPoints ?? 0),
+    growthPoints: entry.growthPoints,
     correctCountry:
       entry.lat !== null && entry.lng !== null
         ? isPinInCountry({ lat: entry.lat, lng: entry.lng }, round.target.countryId)
@@ -397,6 +406,12 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
         }
       : undefined,
   }));
+}
+
+function archivedRoundGrowth(settings: RoundGrowthSettings): RoundGrowthSettings | undefined {
+  const { roundGrowthEnabled, roundGrowthPercent, roundGrowthStartRound } = settings;
+  if (!roundGrowthEnabled) return undefined;
+  return { roundGrowthEnabled, roundGrowthPercent, roundGrowthStartRound };
 }
 
 export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
@@ -425,6 +440,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     plannedRounds: state.settings.rounds,
     playedRounds: state.playedRounds.length,
     moveEnabled: state.settings.moveEnabled,
+    roundGrowth: archivedRoundGrowth(state.settings),
     participants,
     humanVsAi: {
       visible: hasHuman && hasAi && state.playedRounds.length > 0,

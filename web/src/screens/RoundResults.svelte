@@ -10,6 +10,7 @@
   import ReadyFooter from '../components/ReadyFooter.svelte';
   import ReadyMark from '../components/ReadyMark.svelte';
   import ResultsMap from '../components/ResultsMap.svelte';
+  import RoundGrowthTag from '../components/RoundGrowthTag.svelte';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
@@ -149,6 +150,7 @@
           <h1 class="display-title round-title">
             {RU.round.roundTitle(view.roundNumber, view.totalRounds)}
           </h1>
+          <RoundGrowthTag roundNumber={view.roundNumber} settings={view} />
           {#if myEntry}
             <p class="personal-line">
               Ваш результат: {formatNumberRu(myEntry.roundScore)} очков

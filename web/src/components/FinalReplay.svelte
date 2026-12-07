@@ -2,21 +2,26 @@
   import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
+  import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import { buildStreetViewUrl } from '../lib/maps-loader';
   import { orderReplayEntries, type ReplayStandings } from '../lib/replay-standings';
   import FinalBotCard from './FinalBotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
   import ResultsMap from './ResultsMap.svelte';
+  import RoundGrowthTag from './RoundGrowthTag.svelte';
 
   type FinalRoundView = NonNullable<ClientViewState['final']>['rounds'][number];
 
   let {
     rounds,
     standings,
+    growth,
     loadBotCard,
   }: {
     rounds: FinalRoundView[];
     standings: ReplayStandings;
+    /** Lobby settings cannot change before the match leaves the final screen. */
+    growth: RoundGrowthSettings;
     loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
   } = $props();
 
@@ -61,7 +66,10 @@
       {/each}
     </div>
     <div class="location">
-      <strong>{round.countryNameRu}</strong>
+      <span>
+        <strong>{round.countryNameRu}</strong>
+        <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
+      </span>
       <a
         href={buildStreetViewUrl(round.targetLat, round.targetLng)}
         target="_blank"

@@ -6,6 +6,7 @@
   import CompassTape from '../components/CompassTape.svelte';
   import PanoView from '../components/PanoView.svelte';
   import PlayerList from '../components/PlayerList.svelte';
+  import RoundChip from '../components/RoundChip.svelte';
   import TimerRing from '../components/TimerRing.svelte';
   import { attachGlobalKeys } from '../lib/keys';
   import { RU } from '../i18n/ru';
@@ -126,9 +127,7 @@
   {/if}
 
   <header class="hud-top" bind:clientHeight={hudHeight}>
-    <div class="round-chip panel">
-      <span>{RU.round.roundTitle(view.roundNumber, view.totalRounds)}</span>
-    </div>
+    <RoundChip roundNumber={view.roundNumber} totalRounds={view.totalRounds} growth={view} />
 
     <div class="hud-center">
       {#if panoId}<CompassTape {heading} />{/if}
@@ -315,12 +314,6 @@
     flex-direction: column;
     align-items: center;
     gap: var(--sp-2);
-  }
-  .round-chip {
-    padding: 0.55rem 0.9rem;
-    font-family: var(--font-display);
-    font-size: 0.88rem;
-    background-color: var(--asphalt-900);
   }
   .hud-left {
     position: absolute;

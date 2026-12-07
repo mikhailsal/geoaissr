@@ -7,7 +7,12 @@ import {
   type LobbySettingsPatch,
 } from '../../shared/protocol.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
-import type { BotSlotConfig, HarnessId, SettingsFile } from '../../shared/storage-schemas.ts';
+import {
+  lastRoundGrowthStart,
+  type BotSlotConfig,
+  type HarnessId,
+  type SettingsFile,
+} from '../../shared/storage-schemas.ts';
 import { eyesPatchInvalid, keepVisionCheck, mergeBotSlotPatch } from './bot-slot-patch.ts';
 import type { PlayerState, ReduceOutput, RoomState } from './types.ts';
 
@@ -64,6 +69,20 @@ function enforceMinRoundWithBots(settings: SettingsFile): {
   };
 }
 
+/**
+ * Keeps the growth start inside the match: a start past the last round (typed, or left behind by
+ * fewer rounds) moves to the last round, and the host reads about it when growth is on.
+ */
+function clampRoundGrowthStart(settings: SettingsFile, notices: string[]): SettingsFile {
+  const last = lastRoundGrowthStart(settings.rounds);
+  if (settings.roundGrowthStartRound <= last) return settings;
+  // With one round there is no round to grow; the lobby hint says so instead.
+  if (settings.roundGrowthEnabled && last === settings.rounds) {
+    notices.push(`Рост очков начнётся с раунда ${last}: это последний раунд партии`);
+  }
+  return { ...settings, roundGrowthStartRound: last };
+}
+
 export function handleUpdateLobby(
   state: RoomState,
   playerId: string,
@@ -88,12 +107,10 @@ export function handleUpdateLobby(
     if (isKnownRegion(patch.region)) region = patch.region;
     else notices.push('Такого региона нет в этой версии игры. Обновите страницу');
   }
-  const nextSettings: SettingsFile = {
-    ...state.settings,
-    ...patch,
-    region,
-    roundDurationSec: requestedDuration,
-  };
+  const nextSettings = clampRoundGrowthStart(
+    { ...state.settings, ...patch, region, roundDurationSec: requestedDuration },
+    notices,
+  );
   return {
     state: { ...state, settings: nextSettings, settingsNotice: notices.join('. ') || undefined },
     effects: [{ type: 'save_settings', settings: nextSettings }],

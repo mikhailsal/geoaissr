@@ -1,0 +1,33 @@
+import { z } from 'zod';
+import { MAP_IDS } from './maps.ts';
+import { regionIdSchema } from './region-ids.ts';
+import {
+  MAX_MATCH_ROUNDS,
+  countryBonusSettingsSchema,
+  pushSecondsSchema,
+  roundGrowthSettingsSchema,
+} from './storage-schemas.ts';
+
+/** The lobby settings the host may change; each field is checked as the settings file checks it. */
+export const lobbySettingsPatchSchema = z.object({
+  rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS).optional(),
+  roundDurationSec: z.number().int().min(30).max(600).optional(),
+  moveEnabled: z.boolean().optional(),
+  map: z.enum(MAP_IDS).optional(),
+  region: regionIdSchema.optional(),
+  aiWaitWindowSec: z.number().int().min(0).max(120).optional(),
+  showMatchStandings: z.boolean().optional(),
+  pushEnabled: z.boolean().optional(),
+  pushSeconds: pushSecondsSchema.optional(),
+  allowBotPush: z.boolean().optional(),
+  ...countryBonusSettingsSchema.partial().shape,
+  ...roundGrowthSettingsSchema.partial().shape,
+});
+
+export type LobbySettingsPatch = z.infer<typeof lobbySettingsPatchSchema>;
+
+export const updateLobbyMessageSchema = z.object({
+  type: z.literal('update_lobby'),
+  seq: z.number().int().nonnegative(),
+  patch: lobbySettingsPatchSchema,
+});

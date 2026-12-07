@@ -1,4 +1,7 @@
 import type { DifficultyPreset, PersonalityPreset } from '$shared/bot-tools';
+import type { RoundGrowthSettings } from '$shared/storage-schemas';
+import { MAX_ROUND_SCORE } from '../../../shared/score';
+import { formatNumberRu, formatPercentRu, formatRoundsRu } from './format';
 
 export const PRESET_LABELS: Record<DifficultyPreset, string> = {
   novice: 'Новичок',
@@ -75,6 +78,15 @@ export const RU = {
     countryScoreCap: 'Потолок умножения (очки)',
     countryBonusHint:
       'Бонус действует для людей. За метку в правильной стране очки умножаются до указанного потолка. Если базовый результат выше потолка, он сохраняется.',
+    roundGrowthEnabled: 'Рост очков к концу партии',
+    roundGrowthPercent: 'Прирост за раунд (%)',
+    roundGrowthStartRound: 'Начиная с раунда',
+    roundGrowthStartClamped: (last: number) =>
+      `Рост очков начнётся с раунда ${last}: это последний раунд партии`,
+    roundGrowthHint: (percent: number, start: number, rounds: number, lastMax: number) =>
+      start > rounds
+        ? `В партии ${formatRoundsRu(rounds)}, а очки растут не раньше второго: прироста не будет.`
+        : `С раунда ${start} каждый раунд стоит на ${percent}% больше предыдущего, потолок бонуса за страну растёт так же. В последнем раунде за расстояние можно получить до ${formatNumberRu(lastMax)} очков вместо ${formatNumberRu(MAX_ROUND_SCORE)}.`,
     pushEnabled: 'Пуш: сократить время после ответа',
     pushSecondsLabel: 'Оставить после пуша (с)',
     pushSecondsHint: 'От 1 до 60 с',
@@ -112,6 +124,12 @@ export const RU = {
   },
   round: {
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
+    /** The round's total growth over round 1: at 5 % round 3 reads «очки +10,3%». */
+    growthTag: (factor: number) => `очки +${formatPercentRu((factor - 1) * 100)}%`,
+    growthRule: (growth: RoundGrowthSettings) =>
+      `рост очков +${growth.roundGrowthPercent}% за раунд с раунда ${growth.roundGrowthStartRound}`,
+    growthTitle: (max: number) =>
+      `Очки раунда выросли: за расстояние до ${formatNumberRu(max)} вместо ${formatNumberRu(MAX_ROUND_SCORE)}`,
     loadingPano: 'Загружаем панораму…',
     loadingResults: 'Подводим итоги раунда…',
     waitingForPlayers: (names: readonly string[]) => `Ждём: ${names.join(', ')}`,

@@ -131,6 +131,9 @@ test('migration function transforms v0 schema to v1', () => {
       countryBonusEnabled: false,
       countryMultiplier: 1.3,
       countryScoreCap: 4000,
+      roundGrowthEnabled: false,
+      roundGrowthPercent: 5,
+      roundGrowthStartRound: 2,
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
