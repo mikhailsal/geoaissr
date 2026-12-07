@@ -83,6 +83,26 @@ test('the tile client asks for the coverage overlay and explains a refused key',
   expect(String(refused)).toContain('Enable the Map Tiles API');
 });
 
+// Value: protects=the server key never reaches the terminal when a tile request fails on the
+// way; fails_when=the raw fetch error is rethrown and printed with its path, the request URL
+// with key= in it; why_new=Bun's fetch errors carry the URL; seam=none; no_claim=what Google
+// writes in its own error bodies.
+test('a tile request that never arrives fails without the key', async () => {
+  const offline = Object.assign(new TypeError('Unable to connect'), {
+    path: 'https://tile.googleapis.com/v1/createSession?key=secret-key',
+  });
+  const failed: unknown = await openCoverageTiles({
+    serverKey: 'secret-key',
+    fetchImpl: () => Promise.reject(offline),
+  }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(failed).toBeInstanceOf(Error);
+  expect(Bun.inspect(failed)).toContain('Unable to connect');
+  expect(Bun.inspect(failed)).not.toContain('secret-key');
+});
+
 // Value: protects=the scan stays under Google's per-minute limits; fails_when=calls go out
 // all at once and the metadata service answers 429 in the middle of a scan; why_new=the pacer
 // is new; seam=none; no_claim=real time (clock double).

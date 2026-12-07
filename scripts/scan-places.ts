@@ -245,9 +245,16 @@ if (import.meta.main) {
   const places = collectPlaces(maps, isos);
   console.log(`Places: ${places.length} (${maps.join(', ')}), zoom ${zoom}`);
   const tile = await openCoverageTiles({ serverKey });
-  const metadata = createMetadataClient({ serverKey });
   const tilePace = createPacer(50);
   const lookupPace = createPacer(60);
+  // Paced by request, not by find: a find sends two, the search and the outdoor check.
+  const metadata = createMetadataClient({
+    serverKey,
+    fetchImpl: async (url, init) => {
+      await lookupPace();
+      return fetch(url, init);
+    },
+  });
   const { stats, totals } = await scanPlaces({
     places,
     zoom,
@@ -255,10 +262,7 @@ if (import.meta.main) {
       await tilePace();
       return readTilePixels(await tile(id));
     },
-    find: async (pos, radiusM) => {
-      await lookupPace();
-      return metadata.find(pos, radiusM);
-    },
+    find: metadata.find,
     rng: Math.random,
     onTile: progress('Tiles'),
     onPlace: (() => {

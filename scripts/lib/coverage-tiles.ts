@@ -134,7 +134,8 @@ async function fetchTwice(
       lastError = err;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  // The message alone: Bun's fetch error carries the request URL, and with it the key.
+  throw new Error(lastError instanceof Error ? lastError.message : 'Map Tiles request failed');
 }
 
 /** Opens a Map Tiles session with the coverage layer alone and returns a tile reader. */
