@@ -315,3 +315,20 @@ test('statistics average rounds without their growth and flag it', () => {
   ]);
   expect(getStatisticsOverview([plain], viewer, 'self', 0)?.roundGrowthExcluded).toBe(false);
 });
+
+// Value: protects=a partly archived grown match drops only the growth it can see from the average;
+// fails_when=the fallback subtracts nothing, or the growth is subtracted twice or from the total;
+// why_new=the complete-archive path is the only one covered; seam=match record → statistics;
+// no_claim=growth of the rounds missing from the archive (unknown, stays in by design)
+test('a partly archived grown match keeps the growth of its missing rounds', () => {
+  const base = grownRecord('15');
+  const participant = { ...player('seat', viewer.profileId), totalScore: 9000, answeredRounds: 2 };
+  const partial: MatchRecord = {
+    ...base,
+    playedRounds: 2,
+    participants: [participant],
+  };
+  const result = getStatisticsOverview([partial], viewer, 'self', 0);
+  expect(result?.metrics).toMatchObject({ rounds: 2, averageScore: 4300 });
+  expect(result?.roundGrowthExcluded).toBe(true);
+});
