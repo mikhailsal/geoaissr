@@ -151,3 +151,29 @@ test('the pacer spaces calls out evenly', async () => {
   await pace();
   expect(waits).toEqual([100, 200]);
 });
+
+// Value: protects=a spent tile quota or a refused key in the middle of a scan says what to do;
+// fails_when=a 429 or 403 on a tile after the session opened reads as a bare HTTP error;
+// why_new=the existing test covers a refused session only; seam=none; no_claim=retry timing.
+test('a tile answered 429 or 403 after the session opened explains the fix', async () => {
+  for (const [status, hint] of [
+    [429, 'Run the scan again tomorrow'],
+    [403, 'Enable the Map Tiles API'],
+  ] as const) {
+    const readTile = await openCoverageTiles({
+      serverKey: 'k',
+      fetchImpl: (url) =>
+        Promise.resolve(
+          url.includes('createSession')
+            ? Response.json({ session: 's1' })
+            : new Response('limit', { status }),
+        ),
+    });
+    const failed = await readTile({ z: 10, x: 1, y: 2 }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(String(failed)).toContain(`Tile 10/1/2: HTTP ${String(status)}`);
+    expect(String(failed)).toContain(hint);
+  }
+});

@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { MetadataClient } from '../server/location/metadata.ts';
-import { describeScan } from './lib/place-scan-report.ts';
+import { describeMaps, describeScan } from './lib/place-scan-report.ts';
 import { seededRng } from '../server/maps/rng.ts';
-import type { RoundSource } from '../server/maps/sources.ts';
+import { listMapSources, type RoundSource } from '../server/maps/sources.ts';
 import { haversineDistanceKm, type LatLng } from '../shared/score.ts';
 import {
   TILE_SIZE,
@@ -265,4 +265,18 @@ test('the scan report warns about places found without lines and counts gains', 
   expect(lines.find((l) => l.startsWith('WARNING'))).toContain('airport:tallinn');
   expect(lines).toContain('covered in a country the country rule drops: 1 (CN 1)');
   expect(lines).toContain('lookups: 72');
+});
+
+// Value: protects=the per-map line counts places the scan covers against those the country rule
+// kept, and ignores places the scan never measured; fails_when=an unmeasured place is counted or
+// a covered one is not; why_new=describeScan tests pass no maps; seam=none; no_claim=wording.
+test('the map report counts the measured places the scan keeps', () => {
+  const [first, second] = listMapSources('capitals');
+  if (!first || !second) throw new Error('capitals holds fewer than two places');
+  const lines = describeMaps(['capitals'], {
+    [first.placeKey]: [100, 50, 3],
+    [second.placeKey]: [100, 0, 0],
+  });
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toStartWith('capitals: 1 of 2 places covered (the country rule kept ');
 });
