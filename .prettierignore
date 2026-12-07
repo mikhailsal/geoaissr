@@ -16,3 +16,4 @@ server/maps/cities.data.json
 server/maps/retro.data.json
 server/maps/coverage.data.json
 shared/map-availability.data.json
+server/maps/place-coverage.data.json

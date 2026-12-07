@@ -40,6 +40,7 @@ A multiplayer geography guessing game for 1–8 people and up to 3 AI opponents 
      - `https://*.trycloudflare.com/*` (or your own domain for `--public-url`)
        And restrict **API restrictions** to **Maps JavaScript API** only.
    - `GOOGLE_MAPS_SERVER_KEY` — used **only by the host's server** (Street View Static API and Metadata API calls). Restrict it by API only (**Street View Static API**) and never share it with anyone.
+     Maintainers who run `bun run scan:places` also enable the **Map Tiles API** in the project and allow it in this key's API restrictions: the scan reads Google's Street View coverage layer (about 7,300 tiles a run, out of 15,000 a day and 100,000 a month free of charge). The game itself never requests tiles.
      The app tracks quota use by UTC day. You can override its monthly ceilings in `settings.json` using the optional `quotaCeilings` object, with positive integer values for `staticRequests`, `panoLoads`, and `mapLoads`; omitted values keep the defaults above. Changes take effect after restarting the server. API usage events are also appended on a best-effort basis to `api-usage.jsonl` in the data directory. The lobby quota widget shows usage percentages and forecasts against the configured ceilings.
 
 4. **Daily limits in Cloud Console (recommended safeguards):**
@@ -100,22 +101,23 @@ The place lists are built from open data and committed to the repository; no Str
 
 ## Commands
 
-| Command                                                  | Purpose                                                                                                  |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `bun run doctor`                                         | Checks `.env`, the Google API, `cloudflared`, the AI bot CLIs and the build (`--json` for a JSON report) |
-| `bun run start`                                          | Production start: builds the client, starts the server and a Quick Tunnel (`trycloudflare.com`)          |
-| `bun run start -- --public-url https://game.example.com` | Start behind your own reverse proxy / domain (with DNS and `/healthz` checks)                            |
-| `bun run start -- --no-tunnel`                           | Local start on the host's machine only, without a tunnel                                                 |
-| `bun run start -- --fake --no-tunnel`                    | Local test mode with simulated maps, panoramas and AI bots                                               |
-| `bun run dev`                                            | Development mode (Vite HMR on `:5173` + backend API/WS; auto-`--fake` when there is no key)              |
-| `bun run check`                                          | Full set of checks (`eslint`, `prettier`, `tsc`, `svelte-check`, file size, color tokens, `shellcheck`)  |
-| `bun run test`                                           | Unit + integration tests                                                                                 |
-| `bun run test:e2e`                                       | Browser E2E and WCAG accessibility tests in Playwright (`axe-core`)                                      |
-| `bun run test:harness -- --only claude`                  | Live smoke test of a specific AI harness through MCP                                                     |
-| `bun run test:tunnel -- --hold-sec 5`                    | Live check of the `cloudflared` Quick Tunnel and DNS readiness                                           |
-| `bun run eval:bots -- --dry --repeats 1`                 | Offline dry run of the bot evaluation ([details](docs/evals/README.md))                                  |
-| `bun run maps:sample -- --map cities --region europe`    | Rolls live rounds of a map and region and prints the mix (free metadata lookups; `--help` for flags)     |
-| `bun run scan:coverage`                                  | Measures which countries have Street View coverage and rewrites `server/maps/coverage.data.json`         |
+| Command                                                  | Purpose                                                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `bun run doctor`                                         | Checks `.env`, the Google API, `cloudflared`, the AI bot CLIs and the build (`--json` for a JSON report)     |
+| `bun run start`                                          | Production start: builds the client, starts the server and a Quick Tunnel (`trycloudflare.com`)              |
+| `bun run start -- --public-url https://game.example.com` | Start behind your own reverse proxy / domain (with DNS and `/healthz` checks)                                |
+| `bun run start -- --no-tunnel`                           | Local start on the host's machine only, without a tunnel                                                     |
+| `bun run start -- --fake --no-tunnel`                    | Local test mode with simulated maps, panoramas and AI bots                                                   |
+| `bun run dev`                                            | Development mode (Vite HMR on `:5173` + backend API/WS; auto-`--fake` when there is no key)                  |
+| `bun run check`                                          | Full set of checks (`eslint`, `prettier`, `tsc`, `svelte-check`, file size, color tokens, `shellcheck`)      |
+| `bun run test`                                           | Unit + integration tests                                                                                     |
+| `bun run test:e2e`                                       | Browser E2E and WCAG accessibility tests in Playwright (`axe-core`)                                          |
+| `bun run test:harness -- --only claude`                  | Live smoke test of a specific AI harness through MCP                                                         |
+| `bun run test:tunnel -- --hold-sec 5`                    | Live check of the `cloudflared` Quick Tunnel and DNS readiness                                               |
+| `bun run eval:bots -- --dry --repeats 1`                 | Offline dry run of the bot evaluation ([details](docs/evals/README.md))                                      |
+| `bun run maps:sample -- --map cities --region europe`    | Rolls live rounds of a map and region and prints the mix (free metadata lookups; `--help` for flags)         |
+| `bun run scan:coverage`                                  | Measures which countries have Street View coverage and rewrites `server/maps/coverage.data.json`             |
+| `bun run scan:places`                                    | Measures which places of the point maps have Street View and rewrites `server/maps/place-coverage.data.json` |
 
 ### Client assets on GitHub Pages
 

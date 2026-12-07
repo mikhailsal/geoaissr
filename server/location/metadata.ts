@@ -23,6 +23,15 @@ export interface PanoFix extends LatLng {
 /** After this many lookups in a row that never reached Google, the round is given up. */
 export const MAX_TRANSPORT_FAILURES = 3;
 
+/**
+ * `google`: official panoramas only, indoor ones too. `outdoor`: outdoor panoramas only, user
+ * uploads too. The service refuses both at once.
+ */
+type MetadataSource = 'google' | 'outdoor';
+
+/** The outdoor search at a panorama's own spot finds that panorama when it stands outdoors. */
+export const OUTDOOR_CHECK_RADIUS_M = 5;
+
 async function fetchMetadataWithRetry(
   url: string,
   fetchImpl: FetchLike,
@@ -102,12 +111,16 @@ export function validateMetadataPayload(data: SvMetadataResponse): PanoFix | nul
 }
 
 export interface MetadataClient {
-  /** One raw lookup. Throws when Google could not be reached. */
+  /**
+   * One raw lookup of any outdoor panorama, user uploads included (the bots walk the road with
+   * it). Throws when Google could not be reached.
+   */
   query: (lat: number, lng: number, radius?: number) => Promise<SvMetadataResponse | null>;
   /**
-   * A lookup for the samplers: the panorama near a point, or null when there is none. A lookup
-   * that never reached Google also gives null, until `MAX_TRANSPORT_FAILURES` of them in a row
-   * end the search with `GEO_GOOGLE_UNREACHABLE`.
+   * A lookup for the samplers: the official outdoor panorama nearest to a point, or null when
+   * there is none. It asks for Google's own panoramas, then asks for an outdoor one at the spot
+   * found, so an indoor panorama is dropped. A lookup that never reached Google also gives null,
+   * until `MAX_TRANSPORT_FAILURES` of them in a row end the search with `GEO_GOOGLE_UNREACHABLE`.
    */
   find: (pos: LatLng, radiusM: number) => Promise<PanoFix | null>;
   /** Requests sent so far, the second try of a lookup included; for the sampling tool. */
@@ -127,21 +140,36 @@ export function createMetadataClient(opts: {
   };
   let failuresInRow = 0;
 
-  async function query(lat: number, lng: number, radius = 5000): Promise<SvMetadataResponse> {
+  function request(
+    source: MetadataSource,
+    lat: number,
+    lng: number,
+    radius: number,
+  ): Promise<SvMetadataResponse> {
     const params = new URLSearchParams({
       location: `${lat.toFixed(6)},${lng.toFixed(6)}`,
       radius: String(radius),
-      source: 'outdoor',
+      source,
       key: opts.serverKey,
     });
     const url = `https://maps.googleapis.com/maps/api/streetview/metadata?${params.toString()}`;
     return fetchMetadataWithRetry(url, fetchImpl);
   }
 
-  async function find(pos: LatLng, radiusM: number): Promise<PanoFix | null> {
-    let raw: SvMetadataResponse;
+  function query(lat: number, lng: number, radius = 5000): Promise<SvMetadataResponse> {
+    return request('outdoor', lat, lng, radius);
+  }
+
+  /** A lookup that never reached Google is null, until too many of them come in a row. */
+  async function lookup(
+    source: MetadataSource,
+    pos: LatLng,
+    radiusM: number,
+  ): Promise<SvMetadataResponse | null> {
     try {
-      raw = await query(pos.lat, pos.lng, radiusM);
+      const raw = await request(source, pos.lat, pos.lng, radiusM);
+      failuresInRow = 0;
+      return raw;
     } catch (err) {
       if (err instanceof GeoError) throw err;
       failuresInRow += 1;
@@ -154,8 +182,18 @@ export function createMetadataClient(opts: {
       }
       return null;
     }
-    failuresInRow = 0;
-    return validateMetadataPayload(raw);
+  }
+
+  async function find(pos: LatLng, radiusM: number): Promise<PanoFix | null> {
+    // `outdoor` alone returns the nearest outdoor panorama, often a user upload that hides an
+    // official one beside it (every lookup at the Vatican); `google` sees through those but may
+    // return an indoor panorama, which the outdoor search does not know at the same spot.
+    const raw = await lookup('google', pos, radiusM);
+    const fix = raw && validateMetadataPayload(raw);
+    if (!fix) return null;
+    const check = await lookup('outdoor', fix, OUTDOOR_CHECK_RADIUS_M);
+    const outdoors = check && validateMetadataPayload(check);
+    return outdoors?.panoId === fix.panoId ? fix : null;
   }
 
   return { query, find, lookupCount: () => requests };

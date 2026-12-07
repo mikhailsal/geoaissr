@@ -1,0 +1,105 @@
+import { expect, test } from 'bun:test';
+import sharp from 'sharp';
+import { haversineDistanceKm } from '../../shared/score.ts';
+import {
+  TILE_SIZE,
+  createPacer,
+  isLinePixel,
+  openCoverageTiles,
+  pixelCentre,
+  readTilePixels,
+  tileOf,
+  tilesAround,
+} from './coverage-tiles.ts';
+
+// Value: protects=a pixel of a tile maps back to the place it shows, and the tiles of a place
+// are found on both sides of the 180th meridian; fails_when=the line pixels of Tallinn are
+// counted for a place kilometres away, or the airports of Fiji read half of their tiles;
+// why_new=the tile math is new; seam=none; no_claim=what Google draws (math only).
+test('tile pixels map back to their place, across the 180th meridian too', () => {
+  const tallinn = { lat: 59.437, lng: 24.745 };
+  const tile = tileOf(tallinn, 10);
+  expect(tile).toEqual({ z: 10, x: 582, y: 300 });
+  const centres = Array.from({ length: TILE_SIZE * TILE_SIZE }, (_, i) => pixelCentre(tile, i));
+  const nearest = Math.min(...centres.map((pos) => haversineDistanceKm(pos, tallinn)));
+  // A pixel of zoom 10 is 153 m wide at the equator, 78 m at Tallinn.
+  expect(nearest).toBeLessThan(0.06);
+  const fiji = tilesAround({ lat: -17.0, lng: 179.98 }, 5, 10);
+  expect(new Set(fiji.map((t) => t.x))).toEqual(new Set([1023, 0]));
+  expect(tilesAround(tallinn, 5, 10).length).toBeLessThanOrEqual(4);
+});
+
+// Value: protects=only street lines count, photospheres and faint edges do not;
+// fails_when=a user photosphere in the desert marks an airport as covered, or a restyled
+// layer is read as no coverage anywhere; why_new=the colour test is new; seam=readTilePixels;
+// no_claim=that Google keeps these colours (the scan fails when no line colour shows up).
+test('a coverage tile counts street lines, not photospheres', async () => {
+  // Colours read from real tiles of the layer: a line, its edge, a faint edge, a photosphere.
+  expect(isLinePixel(84, 159, 185, 128)).toBe(true);
+  expect(isLinePixel(84, 159, 181, 96)).toBe(true);
+  expect(isLinePixel(96, 159, 189, 8)).toBe(false);
+  expect(isLinePixel(24, 159, 175, 187)).toBe(false);
+  expect(isLinePixel(201, 239, 247, 103)).toBe(false);
+  const raw = Buffer.alloc(TILE_SIZE * TILE_SIZE * 4);
+  raw.set([84, 159, 185, 128], (3 * TILE_SIZE + 5) * 4);
+  raw.set([24, 159, 175, 187], (7 * TILE_SIZE + 9) * 4);
+  const png = await sharp(raw, { raw: { width: TILE_SIZE, height: TILE_SIZE, channels: 4 } })
+    .png()
+    .toBuffer();
+  expect(await readTilePixels(new Uint8Array(png))).toEqual({
+    lines: [3 * TILE_SIZE + 5],
+    others: 1,
+  });
+});
+
+// Value: protects=the session asks for the coverage layer alone, and a key without the Map
+// Tiles API is explained instead of reported as a bare 403; fails_when=the scan reads painted
+// road maps, or the maintainer gets "HTTP 403" without the fix; why_new=the client is new;
+// seam=none; no_claim=Google's real answers (fetch double).
+test('the tile client asks for the coverage overlay and explains a refused key', async () => {
+  const bodies: unknown[] = [];
+  const urls: string[] = [];
+  const ok = await openCoverageTiles({
+    serverKey: 'k',
+    fetchImpl: (url, init) => {
+      urls.push(url);
+      if (url.includes('createSession')) {
+        bodies.push(JSON.parse(typeof init?.body === 'string' ? init.body : ''));
+        return Promise.resolve(Response.json({ session: 's1' }));
+      }
+      return Promise.resolve(new Response(new Uint8Array([1, 2])));
+    },
+  });
+  expect(await ok({ z: 10, x: 582, y: 300 })).toEqual(new Uint8Array([1, 2]));
+  expect(bodies[0]).toMatchObject({ layerTypes: ['layerStreetview'], overlay: true });
+  expect(urls[1]).toBe('https://tile.googleapis.com/v1/2dtiles/10/582/300?session=s1&key=k');
+  const refused = await openCoverageTiles({
+    serverKey: 'k',
+    fetchImpl: () => Promise.resolve(new Response('denied', { status: 403 })),
+  }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(String(refused)).toContain('Enable the Map Tiles API');
+});
+
+// Value: protects=the scan stays under Google's per-minute limits; fails_when=calls go out
+// all at once and the metadata service answers 429 in the middle of a scan; why_new=the pacer
+// is new; seam=none; no_claim=real time (clock double).
+test('the pacer spaces calls out evenly', async () => {
+  let clock = 0;
+  const waits: number[] = [];
+  const pace = createPacer(
+    10,
+    () => clock,
+    (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    },
+  );
+  await Promise.all([pace(), pace(), pace()]);
+  expect(waits).toEqual([100, 200]);
+  clock = 1000;
+  await pace();
+  expect(waits).toEqual([100, 200]);
+});

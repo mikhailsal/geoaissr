@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createMetadataClient } from './metadata.ts';
+import { OUTDOOR_CHECK_RADIUS_M, createMetadataClient } from './metadata.ts';
 import { panoAt } from './test-helpers.ts';
 
 // Value: protects=the counter the sampling tool reads counts every request sent, the second try of a lookup included; fails_when=a lookup Google answered at the second try counts once and the tool reports less traffic than it sent;
@@ -16,7 +16,53 @@ test('a lookup that is sent twice counts as two requests', async () => {
   });
   expect(await client.find({ lat: 1, lng: 2 }, 100)).toMatchObject({ lat: 1, lng: 2 });
   expect(await client.find({ lat: 1, lng: 2 }, 100)).toMatchObject({ lat: 1, lng: 2 });
-  expect(client.lookupCount()).toBe(3);
+  // Each find is a search and an outdoor check; the first search was sent twice.
+  expect(client.lookupCount()).toBe(5);
+});
+
+/** A client whose search finds `found` and whose outdoor check at its spot answers `outdoors`. */
+function twoStepClient(found: Record<string, unknown>, outdoors: Record<string, unknown>) {
+  const sent: URLSearchParams[] = [];
+  const client = createMetadataClient({
+    serverKey: 'test-key',
+    fetchImpl: (url) => {
+      const params = new URL(url).searchParams;
+      sent.push(params);
+      const body = params.get('source') === 'outdoor' ? outdoors : found;
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    },
+  });
+  return { client, sent };
+}
+
+// Value: protects=a round searches Google's own panoramas, so a user upload beside an official
+// panorama no longer hides it; fails_when=the search goes back to source=outdoor and the Vatican
+// and Abu Dhabi find nothing again; why_new=find asked source=outdoor only; seam=none;
+// no_claim=real Google answers (fetch double).
+test('find searches official panoramas, then checks the one found outdoors at its own spot', async () => {
+  const pano = panoAt({ lat: 41.9031, lng: 12.4535 });
+  const { client, sent } = twoStepClient(pano, pano);
+  expect(await client.find({ lat: 41.903, lng: 12.454 }, 400)).toMatchObject({ lat: 41.9031 });
+  expect(sent.map((p) => [p.get('source'), p.get('location'), p.get('radius')])).toEqual([
+    ['google', '41.903000,12.454000', '400'],
+    ['outdoor', '41.903100,12.453500', String(OUTDOOR_CHECK_RADIUS_M)],
+  ]);
+});
+
+// Value: protects=an official indoor panorama never becomes a round; fails_when=the outdoor check
+// is dropped or accepts any panorama at the spot, and a round opens inside the Taj Mahal;
+// why_new=source=google also returns indoor panoramas, which source=outdoor never did; seam=none;
+// no_claim=real Google answers (fetch double).
+test('find drops an official panorama the outdoor search does not know at its spot', async () => {
+  const indoor = panoAt({ lat: 27.175, lng: 78.042 }, { pano_id: 'inside' });
+  const outside = panoAt({ lat: 27.175, lng: 78.042 }, { pano_id: 'street' });
+  expect(
+    await twoStepClient(indoor, { status: 'ZERO_RESULTS' }).client.find(
+      indoor.location as never,
+      50,
+    ),
+  ).toBeNull();
+  expect(await twoStepClient(indoor, outside).client.find(indoor.location as never, 50)).toBeNull();
 });
 
 // Value: protects=a server error of the metadata service is tried again and, when it lasts, stops
