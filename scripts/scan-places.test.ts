@@ -1,16 +1,19 @@
 import { expect, test } from 'bun:test';
 import type { MetadataClient } from '../server/location/metadata.ts';
+import { describeScan } from './lib/place-scan-report.ts';
 import { seededRng } from '../server/maps/rng.ts';
 import type { RoundSource } from '../server/maps/sources.ts';
 import { haversineDistanceKm, type LatLng } from '../shared/score.ts';
 import { TILE_SIZE, pixelCentre, tileOf, type TileId } from './lib/coverage-tiles.ts';
 import {
   BARE_CHECK_LOOKUPS,
+  DEFAULT_ZOOM,
   FIRST_LOOKUPS,
   MAX_LOOKUPS,
   collectPlaces,
   countLinePixels,
   measurePlace,
+  parseZoom,
   pickScanPlaces,
   scanPlaces,
 } from './scan-places.ts';
@@ -185,4 +188,31 @@ test('a partial place scan needs its own output file', () => {
   const cities = collectPlaces(['cities']).length;
   expect(collectPlaces(['cities', 'megacities']).length).toBe(cities);
   expect(collectPlaces(['capitals'], new Set(['EE'])).map((s) => s.iso)).toEqual(['EE']);
+});
+
+// Value: protects=--zoom accepts only integers a street survives at; fails_when=--zoom 3 or 2.5
+// reads a handful of huge tiles and writes every place as bare; why_new=the flag is new;
+// seam=none; no_claim=the zoom a scan should use.
+test('--zoom takes an integer from 8 to 14', () => {
+  expect(parseZoom(undefined)).toBe(DEFAULT_ZOOM);
+  for (const zoom of [8, 12, 14]) expect(parseZoom(String(zoom))).toBe(zoom);
+  for (const bad of ['7', '15', '2.5', 'x']) expect(() => parseZoom(bad)).toThrow('--zoom');
+});
+
+// Value: protects=the scan report flags a zoom that misses streets and counts places the scan
+// gains in a country the country rule drops; fails_when=places without lines that found a
+// panorama go unreported and a too-coarse zoom passes silently; why_new=the report is new;
+// seam=none; no_claim=the report's wording beyond these figures.
+test('the scan report warns about places found without lines and counts gains', () => {
+  const tallinn = place('airport:tallinn', TALLINN);
+  const beijing = { ...place('airport:beijing', { lat: 40.08, lng: 116.58 }), iso: 'CN' };
+  const lines = describeScan({
+    maps: [],
+    places: [tallinn, beijing],
+    stats: { 'airport:tallinn': [24, 10, 0], 'airport:beijing': [48, 30, 5] },
+    totals: { tiles: 2, linePixels: 5, otherPixels: 1 },
+  });
+  expect(lines.find((l) => l.startsWith('WARNING'))).toContain('airport:tallinn');
+  expect(lines).toContain('covered in a country the country rule drops: 1 (CN 1)');
+  expect(lines).toContain('lookups: 72');
 });

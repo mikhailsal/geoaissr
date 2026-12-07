@@ -93,3 +93,28 @@ test('a metadata server error is retried and never counts as a miss for long', a
   }
   expect(outcomes).toEqual(['miss', 'miss', 'stopped']);
 });
+
+// Value: protects=a network failure of the outdoor check is a miss, never a found panorama and
+// never a crash; fails_when=the check's null is read as "outdoors" and an unverified (maybe
+// indoor) panorama becomes a round; why_new=the check is a second request with its own failure
+// path; seam=none; no_claim=real Google answers (fetch double).
+test('find gives no panorama when the outdoor check cannot reach Google', async () => {
+  const pano = panoAt({ lat: 1, lng: 2 });
+  const client = createMetadataClient({
+    serverKey: 'test-key',
+    fetchImpl: (url) =>
+      new URL(url).searchParams.get('source') === 'outdoor'
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(new Response(JSON.stringify(pano), { status: 200 })),
+  });
+  expect(await client.find({ lat: 1, lng: 2 }, 100)).toBeNull();
+});
+
+// Value: protects=the bots' road walk still sees user uploads: query asks source=outdoor;
+// fails_when=query switches to source=google and the bots lose the uploaded streets;
+// why_new=find changed the source next to it; seam=none; no_claim=real Google answers.
+test('query keeps asking the outdoor source', async () => {
+  const { client, sent } = twoStepClient(panoAt({ lat: 1, lng: 2 }), panoAt({ lat: 1, lng: 2 }));
+  await client.query(1, 2, 300);
+  expect(sent.map((p) => p.get('source'))).toEqual(['outdoor']);
+});
