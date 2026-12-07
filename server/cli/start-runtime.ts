@@ -2,7 +2,11 @@ import path from 'node:path';
 import { sanitizeTerminalName } from '../../shared/display-name.ts';
 import { harnessProblem } from '../../shared/play-style.ts';
 import type { HarnessCatalogEntry, TunnelStatusView } from '../../shared/protocol.ts';
-import type { BotSlotConfig, SettingsFile } from '../../shared/storage-schemas.ts';
+import {
+  lastRoundGrowthStart,
+  type BotSlotConfig,
+  type SettingsFile,
+} from '../../shared/storage-schemas.ts';
 import { migrateSavedBotSlot } from '../bots/adapters/shared.ts';
 import type { BotRunner } from '../bots/runner.ts';
 import { resolveInstalledCliVersions } from '../bots/process.ts';
@@ -61,6 +65,11 @@ export function buildInitialSettings(opts: {
   if (opts.cli.durationOverride !== undefined)
     settings.roundDurationSec = opts.cli.durationOverride;
   if (opts.cli.noMoveOverride !== undefined) settings.moveEnabled = !opts.cli.noMoveOverride;
+  // `--rounds` or a hand-edited file may leave the growth start past the last round.
+  settings.roundGrowthStartRound = Math.min(
+    settings.roundGrowthStartRound,
+    lastRoundGrowthStart(settings.rounds),
+  );
 
   const prevBots = settings.bots;
   const sanitizedBots: BotSlotConfig[] = prevBots.map((stored) => {
