@@ -205,3 +205,62 @@ test('a tile answered 429 or 403 after the session opened explains the fix', asy
     expect(String(failed)).toContain(hint);
   }
 });
+
+// Value: protects=a tile that Google answers with a 5xx is asked for again once, and a lasting 5xx
+// stops the scan with its status; fails_when=a passing 5xx fails the half-hour scan, the retry is
+// dropped, or a lasting 5xx is read as a tile; why_new=the retry only has the no-answer test;
+// seam=none; no_claim=retry timing or backoff (fetch double).
+test('a tile answered 5xx is asked for again once, then the scan stops', async () => {
+  let tileCalls = 0;
+  let lasting = false;
+  const readTile = await openCoverageTiles({
+    serverKey: 'k',
+    fetchImpl: (url) => {
+      if (url.includes('createSession')) return Promise.resolve(Response.json({ session: 's1' }));
+      tileCalls += 1;
+      return Promise.resolve(
+        lasting || tileCalls === 1
+          ? new Response('busy', { status: 503 })
+          : new Response(new Uint8Array([7])),
+      );
+    },
+  });
+  expect(await readTile({ z: 10, x: 1, y: 2 })).toEqual(new Uint8Array([7]));
+  expect(tileCalls).toBe(2);
+  lasting = true;
+  const failed = await readTile({ z: 10, x: 1, y: 2 }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(String(failed)).toContain('HTTP 503');
+});
+
+// Value: protects=an answer to the session request without a token stops the scan before any tile;
+// fails_when=the tiles are asked for with session=undefined and every one fails as a bare 400;
+// why_new=the session tests cover refused keys only; seam=none; no_claim=Google's real answers.
+test('a session answer without a token stops the scan', async () => {
+  const failed = await openCoverageTiles({
+    serverKey: 'k',
+    fetchImpl: () => Promise.resolve(Response.json({})),
+  }).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(String(failed)).toContain('holds no session token');
+});
+
+// Value: protects=a place at the poles or beyond the Mercator limit reads real tiles, never a row
+// outside the grid; fails_when=a latitude of 89 gives a negative or too large row;
+// why_new=the tile tests use mid latitudes only; seam=none; no_claim=what Google draws there.
+test('tiles of a place near the poles stay inside the grid', () => {
+  expect(tileOf({ lat: 89.9, lng: 0 }, 10).y).toBe(0);
+  expect(tileOf({ lat: -89.9, lng: 0 }, 10).y).toBe(1023);
+  const around = tilesAround({ lat: 84.9, lng: -179.99 }, 50, 8);
+  expect(around.length).toBeGreaterThan(0);
+  for (const t of around) {
+    expect(t.y).toBeGreaterThanOrEqual(0);
+    expect(t.y).toBeLessThan(256);
+    expect(t.x).toBeGreaterThanOrEqual(0);
+    expect(t.x).toBeLessThan(256);
+  }
+});
