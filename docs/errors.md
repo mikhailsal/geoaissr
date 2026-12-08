@@ -4,7 +4,7 @@ Every command-line error is printed to `stderr` with a code from `server/errors.
 
 ## GEO_INVALID_ARGS
 
-Invalid arguments or incompatible flags (for example, `--public-url` together with `--no-tunnel`, or an invalid `--port`). Fix the flags and run again. `bun run eval:bots` also uses this code for unknown, duplicate or malformed flags and unknown `--spot` ids, and exits with `2` (see [docs/evals/README.md](./evals/README.md)).
+Invalid arguments or incompatible flags (for example, `--public-url` together with `--no-tunnel`, or an invalid `--port`). `bun run start` and `bun run dev` also refuse the removed flags `--rounds`, `--map`, `--region`, `--duration` and `--no-move` with this code; the host sets those in the lobby. Fix the flags and run again. `bun run eval:bots` also uses this code for unknown, duplicate or malformed flags and unknown `--spot` ids, and exits with `2` (see [docs/evals/README.md](./evals/README.md)).
 
 ## GEO_ENV_KEY_MISSING
 
