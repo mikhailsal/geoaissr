@@ -2,6 +2,22 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.7] - 2026-12-08
+
+### Added
+
+- **Let players catch up late in the match.** The host can turn on «Рост очков к концу партии» in the lobby. From the chosen round (2 by default), each round is worth the chosen percent (5 by default, 1 to 100) more than the round before it, and the country bonus cap grows the same way. Bots' scores grow too. A growing round shows its total growth over round 1, for example «очки +10,3%», next to the round number, on its results and in the final replay.
+- **See which past matches had growing scores.** The match history keeps the setting. The replay names the rule and tags each growing round, and «Прошлые игры» marks such a match «с ростом очков».
+
+### Changed
+
+- **Compare rounds fairly in statistics.** The averages, the strong and weak countries and the per-mode table leave the growth out, and the overview says when it did.
+- **Keep the growth start inside the match.** A start past the last round moves to the last round, also when the host lowers the number of rounds, and the host sees a warning.
+
+### Removed
+
+- **Set match settings only in the lobby.** The start flags `--rounds`, `--map`, `--region`, `--duration` and `--no-move` are gone; they also overwrote the settings saved in the lobby. Starting with one of them stops with a message that points to the lobby.
+
 ## [0.5.6] - 2026-12-07
 
 ### Changed
