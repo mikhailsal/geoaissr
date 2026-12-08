@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
+import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
 import { GeoError } from '../errors.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { getStatisticsOverview } from '../storage/statistics.ts';
@@ -231,17 +232,20 @@ test('the replay API only returns the signed-in player’s human trail', async (
       {},
     );
     const url = new URL(`http://localhost/api/statistics/matches/${matchId ?? ''}`);
-    for (const [profile, ownId, ownTrail, otherPoint] of [
-      [owner, 'a', ownerTrail, guestTrail[0]],
-      [guest, 'g', guestTrail, ownerTrail[0]],
+    for (const [profile, ownId, ownTrail, otherId] of [
+      [owner, 'a', ownerTrail, 'g'],
+      [guest, 'g', guestTrail, 'a'],
     ] as const) {
       const headers = { authorization: `Bearer ${profile.profileToken}` };
       const response = await handler(new Request(url, { headers }), url);
       expect(response?.status).toBe(200);
       const body = await response?.text();
       expect(body).not.toContain('privateGuessTrail');
-      expect(body).not.toContain(JSON.stringify(otherPoint));
-      expect(JSON.parse(body ?? '{}')).toMatchObject({
+      const replay = JSON.parse(body ?? '{}') as StatisticsMatchDetail;
+      const peer = replay.rounds[0]?.answers.find((answer) => answer.id === otherId);
+      expect(peer).toBeDefined();
+      expect(peer).not.toHaveProperty('guessTrail');
+      expect(replay).toMatchObject({
         rounds: [
           {
             answers: [

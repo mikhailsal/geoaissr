@@ -206,23 +206,26 @@ function drawTrail(
   const screen = trail.points.map(({ lat, lng }) =>
     projectToScreen(lat, lng, camera, width, height),
   );
-  const scale = pixelsPerDeg(width, camera.zoom);
-  const worldWidth = 360 * scale;
+  const halfWorld = 180 * pixelsPerDeg(width, camera.zoom);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.beginPath();
-  for (let i = 1; i < trail.points.length; i++) {
+  for (let i = 1; i < screen.length; i++) {
     const from = screen[i - 1];
     const to = screen[i];
-    const prev = trail.points[i - 1];
-    const next = trail.points[i];
-    if (!from || !to || !prev || !next) continue;
-    const dx = wrapLng(next.lng - prev.lng) * scale;
-    // Draw both sides if this leg crosses the longitude seam of the canvas.
-    for (const offset of [-worldWidth, 0, worldWidth]) {
-      ctx.moveTo(from.x + offset, from.y);
-      ctx.lineTo(from.x + dx + offset, to.y);
+    if (!from || !to) continue;
+    ctx.moveTo(from.x, from.y);
+    const dx = to.x - from.x;
+    if (Math.abs(dx) > halfWorld) {
+      // Split at the edge of the central world copy, even if the map shows adjacent copies.
+      const direction = -Math.sign(dx);
+      const seam = width / 2 + direction * halfWorld;
+      const wrappedDelta = dx + direction * 2 * halfWorld;
+      const y = from.y + ((seam - from.x) / wrappedDelta) * (to.y - from.y);
+      ctx.lineTo(seam, y);
+      ctx.moveTo(width - seam, y);
     }
+    ctx.lineTo(to.x, to.y);
   }
   ctx.strokeStyle = MAP_COLORS.ink;
   ctx.lineWidth = 4.5;
