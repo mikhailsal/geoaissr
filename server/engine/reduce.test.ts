@@ -412,6 +412,7 @@ test.each([
   const replay = projectView(final, 'h').final?.rounds[0];
   expect(replay?.entries.find(({ id }) => id === 'h')?.countryBonusPoints).toBe(bonus);
   const archived = matchRecordSchema.parse(buildMatchRecord(final, 18_000));
+  expect(archived.roundGrowth).toBeUndefined();
   expect(archived.rounds[0]?.answers?.find(({ id }) => id === 'h')?.countryBonusPoints).toBe(
     bonus ?? 0,
   );

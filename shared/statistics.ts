@@ -1,7 +1,7 @@
 import type { ParticipantColorId } from './colors.ts';
 import type { MapId } from './maps.ts';
 import type { RegionId } from './region-ids.ts';
-import type { ArchivedAnswer } from './storage-schemas.ts';
+import type { ArchivedAnswer, RoundGrowthSettings } from './storage-schemas.ts';
 
 export interface StatisticsPlayer {
   id: string;
@@ -38,6 +38,9 @@ export interface StatisticsMatch {
   moveEnabled: boolean;
   plannedRounds: number;
   playedRounds: number;
+  /** The match's round growth; absent when its rounds did not grow. */
+  roundGrowth?: RoundGrowthSettings;
+  /** The match total as played, growth included: the places were given by it. */
   score: number;
   rank: number;
   participants: Pick<StatisticsPlayer, 'id' | 'name' | 'isAi' | 'color'>[];
@@ -47,6 +50,8 @@ export interface StatisticsOverview {
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
   metrics: StatisticsMetrics;
+  /** Some counted rounds grew (`roundGrowth*` settings); the scores above leave that growth out. */
+  roundGrowthExcluded: boolean;
   countries: CountryStatistics[];
   modes: ModeStatistics[];
   matches: StatisticsMatch[];

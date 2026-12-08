@@ -21,6 +21,13 @@ export function formatTurnsRu(turns: number): string {
   return pluralizeRu(turns, 'ход', 'хода', 'ходов');
 }
 
+const percentFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+
+/** A percent with at most one decimal: 10.25 reads «10,3». */
+export function formatPercentRu(percent: number): string {
+  return percentFmt.format(percent);
+}
+
 export function formatNumberRu(n: number): string {
   return intFmt.format(Math.round(n));
 }

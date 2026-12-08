@@ -12,12 +12,7 @@ import { startAppHttpServer } from '../net/http.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { createWsRoomCoordinator } from '../net/ws.ts';
 import { buildQuotaMetric, createQuotaManager } from '../storage/quota.ts';
-import {
-  assertPortAvailable,
-  parseRegion,
-  parseStartArgs,
-  resolveGoogleEnvKeys,
-} from './preflight.ts';
+import { assertPortAvailable, parseStartArgs, resolveGoogleEnvKeys } from './preflight.ts';
 
 test('parseStartArgs parses defaults, PORT env, flags, and rejects conflicts', () => {
   expect(parseStartArgs([], {}).port).toBe(5174);
@@ -27,13 +22,6 @@ test('parseStartArgs parses defaults, PORT env, flags, and rejects conflicts', (
     '--fake',
     '--port',
     '7777',
-    '--rounds',
-    '3',
-    '--duration',
-    '90',
-    '--region',
-    'europe',
-    '--no-move',
     '--no-open',
     '--public-url',
     'https://geo.example.com/',
@@ -44,25 +32,14 @@ test('parseStartArgs parses defaults, PORT env, flags, and rejects conflicts', (
     noOpen: true,
     port: 7777,
     publicUrl: 'https://geo.example.com',
-    roundsOverride: 3,
-    regionOverride: 'europe',
-    durationOverride: 90,
-    noMoveOverride: true,
   });
 
   expect(() => parseStartArgs(['--public-url', 'https://a.example', '--no-tunnel'])).toThrow();
   expect(() => parseStartArgs(['--bogus'])).toThrow();
 });
 
-// Value: protects=the start command takes a map and a one-country region and refuses unknown ones with the list of what exists; fails_when=--map is not parsed, or a wrong map or country starts the server with broken settings;
-// why_new=the --map flag and country regions are new; seam=none; no_claim=that the override reaches the room (start-runtime)
-test('parseStartArgs takes a map and a one-country region and rejects unknown ones', () => {
-  const custom = parseStartArgs(['--map', 'capitals', '--region', 'country:FRA']);
-  expect(custom.mapOverride).toBe('capitals');
-  expect(custom.regionOverride).toBe('country:FRA');
-  expect(parseStartArgs([]).mapOverride).toBeUndefined();
-  expect(parseRegion('oceania')).toBe('oceania');
-
+// Value: protects=the removed match-setting flags fail with a pointer to the lobby instead of starting with settings that leak into settings.json; fails_when=a removed flag is accepted again or fails as an unknown argument; why_new=the five flags were removed; seam=none; no_claim=the lobby settings themselves
+test('parseStartArgs refuses the removed match-setting flags and points to the lobby', () => {
   const failure = (argv: string[]): string => {
     try {
       parseStartArgs(argv);
@@ -71,13 +48,17 @@ test('parseStartArgs takes a map and a one-country region and rejects unknown on
     }
     return 'no error';
   };
-  expect(failure(['--map', 'atlantis'])).toContain(
-    'GEO_INVALID_ARGS: Неизвестная карта «atlantis»',
-  );
-  expect(failure(['--map', 'atlantis'])).toContain('standard, wild, cities');
-  expect(failure(['--region', 'country:ZZZ'])).toContain('Неизвестный регион «country:ZZZ»');
-  expect(failure(['--region', 'airports'])).toContain('страна вида country:FRA');
-  expect(failure(['--map'])).not.toBe('no error');
+  for (const argv of [
+    ['--rounds', '3'],
+    ['--map', 'capitals'],
+    ['--region', 'europe'],
+    ['--duration', '90'],
+    ['--no-move'],
+  ]) {
+    expect(failure(argv)).toBe(
+      `GEO_INVALID_ARGS: Флага ${argv[0] ?? ''} больше нет: раунды, карту, регион, время раунда и передвижение задаёт хост в лобби`,
+    );
+  }
 });
 
 test('resolveGoogleEnvKeys allows empty keys in fake mode and rejects missing keys in live mode', () => {

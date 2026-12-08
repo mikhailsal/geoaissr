@@ -32,6 +32,35 @@ export const countryBonusSettingsSchema = z.object({
 });
 export type CountryBonusSettings = z.infer<typeof countryBonusSettingsSchema>;
 
+export const ROUND_GROWTH_PERCENT_MIN = 1;
+export const ROUND_GROWTH_PERCENT_MAX = 100;
+/** Round 1 is the base every later round grows from, so growth starts at round 2 at the earliest. */
+export const ROUND_GROWTH_START_MIN = 2;
+/** Later rounds are worth more, so a player who lost early points can catch up at the end. */
+export const roundGrowthSettingsSchema = z.object({
+  roundGrowthEnabled: z.boolean().default(false),
+  /** Each growing round is worth this many percent more than the round before it. */
+  roundGrowthPercent: z
+    .number()
+    .int()
+    .min(ROUND_GROWTH_PERCENT_MIN)
+    .max(ROUND_GROWTH_PERCENT_MAX)
+    .default(5),
+  /** The first round worth more than round 1. */
+  roundGrowthStartRound: z
+    .number()
+    .int()
+    .min(ROUND_GROWTH_START_MIN)
+    .max(MAX_MATCH_ROUNDS)
+    .default(2),
+});
+export type RoundGrowthSettings = z.infer<typeof roundGrowthSettingsSchema>;
+
+/** Growth can start at the last round of the match at the latest (and never before round 2). */
+export function lastRoundGrowthStart(rounds: number): number {
+  return Math.max(ROUND_GROWTH_START_MIN, rounds);
+}
+
 export const HARNESS_IDS = ['codex', 'claude', 'agy'] as const;
 export type HarnessId = (typeof HARNESS_IDS)[number];
 
@@ -108,6 +137,7 @@ export const settingsFileSchema = z.object({
   /** Absent in older settings files: bots may use pushes when the host enables them. */
   allowBotPush: z.boolean().default(true),
   ...countryBonusSettingsSchema.shape,
+  ...roundGrowthSettingsSchema.shape,
   bots: z.array(botSlotConfigSchema).max(3),
   quotaCeilings: z
     .object({
@@ -134,6 +164,7 @@ export function createDefaultSettings(): SettingsFile {
     pushSeconds: DEFAULT_PUSH_SECONDS,
     allowBotPush: true,
     ...countryBonusSettingsSchema.parse({}),
+    ...roundGrowthSettingsSchema.parse({}),
     bots: [],
   };
 }
@@ -216,6 +247,8 @@ const archivedAnswerSchema = z.object({
   distanceKm: z.number().nonnegative().nullable(),
   roundScore: z.number().int().nonnegative(),
   countryBonusPoints: z.number().int().nonnegative().optional(),
+  /** Points the round's growth added; statistics leave them out. Absent means none. */
+  growthPoints: z.number().int().nonnegative().optional(),
   correctCountry: z.boolean().optional(),
   explanation: z.string().optional(),
   usedDraft: z.boolean().optional(),
@@ -268,6 +301,8 @@ const currentMatchRecordSchema = z.object({
   plannedRounds: z.number().int().positive(),
   playedRounds: z.number().int().nonnegative(),
   moveEnabled: z.boolean(),
+  /** Present only when later rounds grew; absent in matches without growth and older ones. */
+  roundGrowth: roundGrowthSettingsSchema.optional(),
   participants: z.array(matchParticipantSummarySchema),
   humanVsAi: z.object({
     visible: z.boolean(),

@@ -87,6 +87,28 @@ test('buildInitialSettings disables saved enabled slot when harness is unavailab
   }
 });
 
+// Value: protects=a hand-edited settings.json keeps the growth start inside the match; fails_when=the start stays past the last round, so no round grows and the lobby hint names the wrong reason; why_new=the lobby clamp runs only on a host update; seam=settings file → initial settings; no_claim=the lobby clamp (round-growth.test.ts)
+test('buildInitialSettings moves a saved growth start past the last round into the match', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'geo-init-growth-'));
+  try {
+    const file = path.join(root, 'settings.json');
+    const build = (rounds: number) => {
+      saveSettings(file, { ...createDefaultSettings(), rounds, roundGrowthStartRound: 5 });
+      return buildInitialSettings({
+        settingsFile: file,
+        cli: parseStartArgs([]),
+        availableHarnesses: [],
+        fakeMode: true,
+      }).settings;
+    };
+    expect(build(3)).toMatchObject({ rounds: 3, roundGrowthStartRound: 3 });
+    expect(build(1)).toMatchObject({ rounds: 1, roundGrowthStartRound: 2 });
+    expect(build(10)).toMatchObject({ rounds: 10, roundGrowthStartRound: 5 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // Value: protects=a saved Detective whose eyes CLI is missing is disabled with a reason naming the eyes, and still starts in fake mode; fails_when=only the brain's harness is checked or the reason loses the eyes prefix; why_new=the existing case covers only a missing brain harness; seam=none; no_claim=real harness detection (catalog is hand-built).
 test('buildInitialSettings disables a saved Detective whose eyes harness is missing', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'geo-init-eyes-'));

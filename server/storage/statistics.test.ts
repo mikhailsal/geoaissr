@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
+import {
+  MATCH_RECORD_VERSION,
+  matchRecordSchema,
+  type MatchRecord,
+} from '../../shared/storage-schemas.ts';
 import { getStatisticsMatch, getStatisticsOverview } from './statistics.ts';
 
 type Participant = MatchRecord['participants'][number];
@@ -256,4 +260,75 @@ test('same seat and name remain private when profile ids differ', () => {
   expect(overview?.players.filter(({ name }) => name === 'Ира').map(({ games }) => games)).toEqual([
     1, 1,
   ]);
+});
+
+// Value: protects=a stored match keeps its round growth through the history file and the replay
+// gets it, while a match without growth gets none; fails_when=the record schema strips the field or
+// the replay detail leaves it out; why_new=the replay shows the multiplier of each round;
+// seam=match record schema → statistics detail; no_claim=the replay markup (statistics.spec.ts)
+test('the replay detail carries the round growth the match was played with', () => {
+  const roundGrowth = {
+    roundGrowthEnabled: true,
+    roundGrowthPercent: 10,
+    roundGrowthStartRound: 3,
+  };
+  const grown = matchRecordSchema.parse({
+    ...record('10', [player('seat', viewer.profileId)]),
+    roundGrowth,
+  });
+  const plain = { ...record('11', [player('seat', viewer.profileId)]), matchId: 'plain' };
+  const matches = getStatisticsOverview([grown, plain], viewer, 'self', 0)?.matches ?? [];
+  const details = matches.map(({ id }) => getStatisticsMatch([grown, plain], viewer.profileId, id));
+  expect(details.map((detail) => detail?.roundGrowth)).toEqual([undefined, roundGrowth]);
+});
+
+function grownRecord(hour: string): MatchRecord {
+  const base = record(hour, [{ ...player('seat', viewer.profileId), totalScore: 4400 }]);
+  return {
+    ...base,
+    matchId: `grown-${hour}`,
+    roundGrowth: { roundGrowthEnabled: true, roundGrowthPercent: 10, roundGrowthStartRound: 2 },
+    rounds: base.rounds.map((round) => ({
+      ...round,
+      answers: round.answers?.map((answer) => ({ ...answer, roundScore: 4400, growthPoints: 400 })),
+    })),
+  };
+}
+
+// Value: protects=averages, countries and modes leave round growth out and say so, while the match
+// list keeps the total the places were given by; fails_when=a grown round lifts a country or mode
+// average, the archive check falls back to the grown recorded total, or the overview stops flagging
+// the exclusion; why_new=the owner chose growth-free statistics; seam=match record → statistics;
+// no_claim=the note's wording (lobby-settings-invite.spec.ts)
+test('statistics average rounds without their growth and flag it', () => {
+  const plain = record('10', [player('seat', viewer.profileId)]);
+  const overview = getStatisticsOverview([plain, grownRecord('11')], viewer, 'self', 0);
+  expect(overview?.metrics.averageScore).toBe(4000);
+  expect(overview?.countries).toMatchObject([{ country: 'Франция', averageScore: 4000 }]);
+  expect(overview?.modes).toMatchObject([{ games: 2, averageScore: 4000 }]);
+  expect(overview?.roundGrowthExcluded).toBe(true);
+  expect(
+    overview?.matches.map(({ score, roundGrowth }) => [score, roundGrowth?.roundGrowthPercent]),
+  ).toEqual([
+    [4400, 10],
+    [4000, undefined],
+  ]);
+  expect(getStatisticsOverview([plain], viewer, 'self', 0)?.roundGrowthExcluded).toBe(false);
+});
+
+// Value: protects=a partly archived grown match drops only the growth it can see from the average;
+// fails_when=the fallback subtracts nothing, or the growth is subtracted twice or from the total;
+// why_new=the complete-archive path is the only one covered; seam=match record → statistics;
+// no_claim=growth of the rounds missing from the archive (unknown, stays in by design)
+test('a partly archived grown match keeps the growth of its missing rounds', () => {
+  const base = grownRecord('15');
+  const participant = { ...player('seat', viewer.profileId), totalScore: 9000, answeredRounds: 2 };
+  const partial: MatchRecord = {
+    ...base,
+    playedRounds: 2,
+    participants: [participant],
+  };
+  const result = getStatisticsOverview([partial], viewer, 'self', 0);
+  expect(result?.metrics).toMatchObject({ rounds: 2, averageScore: 4300 });
+  expect(result?.roundGrowthExcluded).toBe(true);
 });

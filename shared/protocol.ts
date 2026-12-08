@@ -33,17 +33,20 @@ export type { BotTurnThumbView } from './bot-results.ts';
 import {
   type StoredProfile,
   HARNESS_IDS,
-  MAX_MATCH_ROUNDS,
-  pushSecondsSchema,
-  countryBonusSettingsSchema,
   type CountryBonusSettings,
+  type RoundGrowthSettings,
   botSlotConfigSchema,
   type BotSlotConfig,
   type HarnessId,
   type RegionId,
 } from './storage-schemas.ts';
-import { MAP_IDS, type MapId } from './maps.ts';
-import { regionIdSchema } from './region-ids.ts';
+import type { MapId } from './maps.ts';
+import { updateLobbyMessageSchema } from './lobby-messages.ts';
+export {
+  lobbySettingsPatchSchema,
+  updateLobbyMessageSchema,
+  type LobbySettingsPatch,
+} from './lobby-messages.ts';
 import type { RoundCompletion } from './round-timing.ts';
 import type { StatisticsRound } from './statistics.ts';
 import type { FinalBotCardMessage, FinalEntryView, FinalRoundEntryView } from './final-results.ts';
@@ -90,28 +93,6 @@ export type AckResult =
 export const pingMessageSchema = z.object({
   type: z.literal('ping'),
   clientNow: z.number().finite(),
-});
-
-export const lobbySettingsPatchSchema = z.object({
-  rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS).optional(),
-  roundDurationSec: z.number().int().min(30).max(600).optional(),
-  moveEnabled: z.boolean().optional(),
-  map: z.enum(MAP_IDS).optional(),
-  region: regionIdSchema.optional(),
-  aiWaitWindowSec: z.number().int().min(0).max(120).optional(),
-  showMatchStandings: z.boolean().optional(),
-  pushEnabled: z.boolean().optional(),
-  pushSeconds: pushSecondsSchema.optional(),
-  allowBotPush: z.boolean().optional(),
-  ...countryBonusSettingsSchema.partial().shape,
-});
-
-export type LobbySettingsPatch = z.infer<typeof lobbySettingsPatchSchema>;
-
-export const updateLobbyMessageSchema = z.object({
-  type: z.literal('update_lobby'),
-  seq: z.number().int().nonnegative(),
-  patch: lobbySettingsPatchSchema,
 });
 
 export const simpleSeqMessageSchema = z.object({
@@ -271,6 +252,8 @@ export interface RoundResultEntryView extends BotReasoning, BotAccounting {
   distanceKm: number | null;
   roundScore: number;
   countryBonusPoints?: number;
+  /** Points the round's growth added (`roundGrowth*` settings); absent when it added none. */
+  growthPoints?: number;
   totalScore: number;
   explanation?: string;
   quip?: string;
@@ -321,7 +304,7 @@ export interface TunnelStatusView {
 
 export type BotSlotLobbyView = BotSlotConfig & { wins6h: number };
 
-export interface ClientViewState extends CountryBonusSettings {
+export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettings {
   matchId: string;
   gen: number;
   phase: GamePhase;

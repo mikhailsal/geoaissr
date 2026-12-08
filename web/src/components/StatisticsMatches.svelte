@@ -48,7 +48,11 @@
             <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="sm" />
           {/each}
         </span>
-        <small>{formatPointsRu(game.score)} · {game.rank}-е место</small>
+        <small
+          >{formatPointsRu(game.score)} · {game.rank}-е место{game.roundGrowth
+            ? ' · с ростом очков'
+            : ''}</small
+        >
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </button>

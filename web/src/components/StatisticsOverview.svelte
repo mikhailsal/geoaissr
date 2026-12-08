@@ -60,6 +60,12 @@
     <dd>{distance(metrics.averageDistanceKm)}</dd>
   </div>
 </dl>
+{#if overview.roundGrowthExcluded}
+  <p class="muted growth-note" data-testid="growth-excluded-note">
+    Очки за раунд здесь посчитаны без роста очков к концу партии, чтобы раунды разных партий
+    сравнивались честно. Итоги партий в «Прошлых играх» — с ростом.
+  </p>
+{/if}
 
 {#snippet countryList(title: string, rows: CountryStatistics[])}
   <section class="panel block">
@@ -92,7 +98,8 @@
     {@render countryList('Над чем поработать', weak)}
   </div>
   <p class="muted">
-    Места определяются по среднему числу очков. Для каждой страны нужно от {minimumRounds} раундов.
+    Места определяются по среднему числу очков{overview.roundGrowthExcluded ? ' без роста' : ''}.
+    Для каждой страны нужно от {minimumRounds} раундов.
   </p>
   {#if overview.countries.length}
     <details class="panel block">
@@ -198,6 +205,9 @@
   }
   .note {
     margin-block: var(--sp-2) var(--sp-3);
+  }
+  .growth-note {
+    margin: var(--sp-2) 0 0;
   }
   .block > .muted {
     margin-bottom: 0;
