@@ -77,13 +77,13 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 **Effort:** S
 **Priority:** P3
 
-### Preserve bot checkpoints across a failed camera action and a retry
+### Preserve accepted bot checkpoints in both replays
 
-**What:** Keep earlier accepted bot checkpoints when a failed camera call is retried with a different guess on the same journal step.
+**What:** Keep a bounded sequence of accepted bot checkpoints independently of the findings journal.
 
-**Why:** The retry overwrites the earlier checkpoint in the journal, so the replay can omit a leg or have no trail to show. The final pin and score are unaffected. PR #54 deferred recording a separate bounded trail of accepted bot checkpoints.
+**Why:** A camera retry can overwrite an earlier checkpoint on the same journal step. A parallel camera call can save a checkpoint without adding it to the journal at all. Either case can leave a missing leg in the replay without affecting the final pin or score. The owner deferred both cases in PR #54.
 
-**Context:** `server/bots/queue.ts`, `server/engine/journal.ts`, `shared/guess-trail.ts`.
+**Context:** `server/bots/queue.ts`, `server/bots/queue-journal.ts`, `server/engine/journal.ts`, `shared/guess-trail.ts`.
 
 **Effort:** S
 **Priority:** P3
