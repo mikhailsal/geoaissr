@@ -1,6 +1,6 @@
-import { ASPHALT_900_HEX, PAPER_HEX } from '$shared/colors';
-import { REGION_COUNTRIES } from '$shared/regions';
-import type { LatLng } from '$shared/score';
+import { ASPHALT_900_HEX, PAPER_HEX } from '../../../shared/colors';
+import { REGION_COUNTRIES } from '../../../shared/regions';
+import type { LatLng } from '../../../shared/score';
 
 export const MAP_COLORS = {
   ocean: '#DCE8EF',
@@ -96,7 +96,12 @@ function drawCountryPolygons(
   ctx.strokeStyle = MAP_COLORS.border;
   ctx.lineWidth = 1;
 
-  for (const offsetDeg of [-360, 0, 360]) {
+  // Trail fits can expose more than one wrapped world on wide, shallow maps.
+  const halfView = width / (2 * scale);
+  const firstCopy = Math.floor((camera.centerLng - halfView + 180) / 360);
+  const lastCopy = Math.floor((camera.centerLng + halfView + 180) / 360);
+  for (let copy = firstCopy; copy <= lastCopy; copy++) {
+    const offsetDeg = 360 * copy;
     for (const country of REGION_COUNTRIES) {
       for (const poly of country.polygons) {
         if (poly.ring.length < 3) continue;

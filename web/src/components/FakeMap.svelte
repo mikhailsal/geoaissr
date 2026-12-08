@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Minus, Plus } from '@lucide/svelte';
   import { untrack } from 'svelte';
-  import type { LatLng } from '$shared/score';
   import {
     clampLat,
     pixelsPerDeg,
@@ -13,6 +12,7 @@
     type FakeMapTrail,
     type MapCamera,
   } from '../lib/fake-canvas';
+  import { fitTrailCamera } from '../lib/trail-camera';
 
   interface Props {
     interactive?: boolean;
@@ -46,6 +46,7 @@
   let height = $state(300);
   let camera = $state<MapCamera>({ centerLat: 20, centerLng: 10, zoom: 1.4 });
   let lastFitKey = '';
+  let minTrailZoom = 1;
   let readyNotified = false;
 
   let dragging = false;
@@ -81,38 +82,25 @@
     };
   }
 
-  function fitCameraToTrails(points: LatLng[]): void {
-    const longitudes = points.map(({ lng }) => wrapLng(lng)).sort((a, b) => a - b);
-    const latitudes = points.map(({ lat }) => lat);
-    const minLat = Math.min(...latitudes);
-    const maxLat = Math.max(...latitudes);
-    // Fit the shortest longitude interval containing every point, including trails over ±180°.
-    let gap = 0;
-    let first = 0;
-    for (const [i, lng] of longitudes.entries()) {
-      const next = longitudes[i + 1] ?? (longitudes[0] ?? 0) + 360;
-      if (next - lng <= gap) continue;
-      gap = next - lng;
-      first = next;
-    }
-    const spanLng = 360 - gap;
-    const zoomLng = Math.log2((360 * 0.8) / Math.max(12, spanLng)) + 1;
-    const zoomLat = Math.log2((360 * 0.75 * height) / (width * Math.max(10, maxLat - minLat))) + 1;
-    camera = {
-      centerLat: clampLat((minLat + maxLat) / 2),
-      centerLng: wrapLng(first + spanLng / 2),
-      zoom: Math.max(1, Math.min(6, zoomLng, zoomLat)),
-    };
-  }
-
   $effect(() => {
-    if (fitKey && fitKey !== lastFitKey) {
-      lastFitKey = fitKey;
-      untrack(() => {
-        if (trails.length > 0) fitCameraToTrails([...markers, ...trails.flatMap((t) => t.points)]);
-        else fitCameraToMarkers(markers);
-      });
-    }
+    if (!fitKey) return;
+    const fittingTrails = trails.length > 0;
+    const layoutKey = fittingTrails ? `${fitKey}:${width}:${height}` : fitKey;
+    if (layoutKey === lastFitKey) return;
+    lastFitKey = layoutKey;
+    untrack(() => {
+      if (!fittingTrails) {
+        fitCameraToMarkers(markers);
+        return;
+      }
+      const fitted = fitTrailCamera(
+        [...markers, ...trails.flatMap((t) => t.points)],
+        width,
+        height,
+      );
+      minTrailZoom = Math.min(1, fitted.zoom);
+      camera = fitted;
+    });
   });
 
   $effect(() => {
@@ -150,7 +138,8 @@
   });
 
   function zoomBy(delta: number): void {
-    camera = { ...camera, zoom: Math.max(1, Math.min(7, camera.zoom + delta)) };
+    const minZoom = trails.length > 0 ? minTrailZoom : 1;
+    camera = { ...camera, zoom: Math.max(minZoom, Math.min(7, camera.zoom + delta)) };
   }
 
   function handlePointerDown(event: PointerEvent): void {

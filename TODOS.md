@@ -66,6 +66,28 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 **Priority:** P3
 **Depends on:** nothing
 
+### Owner-only permissions for the match archive
+
+**What:** Make `matches.jsonl` readable only by the host's local account, including existing archives before the next write.
+
+**Why:** The replay API only sends human draft pins to their owner, but on a host whose data directory is traversable other local accounts can read an archive created with umask `022`. Remote game participants do not gain filesystem access. PR #54 deferred the filesystem hardening.
+
+**Context:** Setting the creation mode alone does not restrict existing files (`server/storage/matches.ts`).
+
+**Effort:** S
+**Priority:** P3
+
+### Preserve bot checkpoints across a failed camera action and a retry
+
+**What:** Keep earlier accepted bot checkpoints when a failed camera call is retried with a different guess on the same journal step.
+
+**Why:** The retry overwrites the earlier checkpoint in the journal, so the replay can omit a leg or have no trail to show. The final pin and score are unaffected. PR #54 deferred recording a separate bounded trail of accepted bot checkpoints.
+
+**Context:** `server/bots/queue.ts`, `server/engine/journal.ts`, `shared/guess-trail.ts`.
+
+**Effort:** S
+**Priority:** P3
+
 ### Match recovery after a server restart
 
 **What:** Save the room state to disk and resume the match after a crash or restart.
