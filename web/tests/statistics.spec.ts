@@ -128,8 +128,7 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   await expect(legend).toHaveCount(0);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(legend.getByRole('listitem').filter({ hasText: /^Вы: .+ → .+/ })).toBeVisible();
-  await expect(legend).not.toContainText('Дима');
+  await expect(legend.getByRole('listitem')).toHaveText([/Клод: .+ → .+/, /Вы: .+ → .+/]);
   await toggle.click();
   await expect(legend).toHaveCount(0);
 }
