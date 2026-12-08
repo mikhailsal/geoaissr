@@ -129,7 +129,30 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 **Priority:** P2
 **Depends on:** before Stage 2 (Detective play style)
 
+## Hosting
+
+### Recover public link status after a startup timeout
+
+**Priority:** P2
+
+During a live `v0.5.2` Quick Tunnel run on 2026-12-05, the startup check reported a DNS failure after 60 seconds and stopped polling. An external request later reached `/healthz` and the WebSocket upgrade succeeded. Running the same readiness check again passed while the startup warning remained.
+
+- On a fresh tunnel, record DNS response codes and request durations for both DoH resolvers, plus the outcome of the public `/healthz` check. Distinguish a missing record from a resolver timeout or request failure. The initial cause in this run is unconfirmed.
+- After the startup deadline, retry with backoff and clear the host's warning when the same link becomes ready. Keep the game and invitation running. Check both Quick Tunnel and `--public-url`.
+- Add regression coverage for DNS becoming available after the deadline, HTTP becoming available after the deadline, and an address that remains unreachable. Verify a live tunnel with `bun run test:tunnel`.
+
+See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/cli/start-runtime.ts`](server/cli/start-runtime.ts).
+
 ## Interface
+
+### Keep the full match browser test within its time limit
+
+**What:** Find where `web/tests/game-flow.spec.ts` spends its 45 s budget and shorten the test while preserving its assertions.
+
+**Why:** On a busy local machine on 2026-12-06, the test reached the final screen in one run and timed out waiting for the guess map in round two in another. The focused final and statistics browser tests passed on the same application code.
+
+**Effort:** S
+**Priority:** P3
 
 ### Replaying a round when a panorama has not loaded
 
