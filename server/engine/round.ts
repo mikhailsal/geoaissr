@@ -1,4 +1,5 @@
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
+import { appendGuessPoint } from '../../shared/guess-trail.ts';
 import { resolvePlayStyle, roundHarnessProblem } from '../../shared/play-style.ts';
 import { COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS, ROUND_INTRO_MS } from '../../shared/protocol.ts';
 import { finishActiveRoundToResults } from './results.ts';
@@ -430,9 +431,12 @@ export function handleActivePinOrGuess(
   const shownEnd = active.endsAt ?? active.roundDeadlineAt;
   const afterShownEnd = shownEnd !== null && now >= shownEnd;
   const asPin = event.type === 'set_pin' || afterShownEnd;
-  const nextGuess = asPin
-    ? { ...guess, pin: cleanCoords }
-    : { pin: cleanCoords, confirmed: true, confirmedAt: now };
+  const nextGuess = {
+    ...guess,
+    pin: cleanCoords,
+    trail: appendGuessPoint(guess.trail ?? [], cleanCoords),
+    ...(!asPin ? { confirmed: true, confirmedAt: now } : {}),
+  };
 
   const updatedState: RoomState = {
     ...state,

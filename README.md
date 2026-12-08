@@ -166,6 +166,8 @@ Open **«Статистика»** in the lobby to see your results or select a p
 
 In **«Прошлые игры»**, select a match and round to see the same score breakdown and inspect pins or saved AI journals. The replay map draws local country outlines without loading Google Maps. Older matches still contribute saved scores and distances. When an older archive saves a human player's score, distance and country hit, the replay can recover the bonus by comparing the saved score with the base score. Gaps in the round history can leave running totals and places unavailable. The server can recover some older AI pins and journal text from its logs, while human pins missing from older records stay unavailable.
 
+In either the final or past-game replay, **«Показать ход догадок»** connects the first guess to the final pin and compares their distances to the answer. It appears when you or a bot moved a recorded pin. Your intermediate pins are visible only to you; final pins and bot trails are visible to everyone in the match. Older matches do not have human trails.
+
 Select **«Открыть снимок»** on an available AI journal frame to request the Street View image. The server makes those requests only in the lobby and caps them at 10% of the configured monthly Static Street View ceiling. It also holds enough of the remaining quota for the next match under the current lobby settings.
 
 Browser storage remains origin-specific. On a new hostname, browser, or cleared site storage, enter your permanent profile code on the homepage to restore the same identity, music and effects volumes, and mute choices from the server profile. See [Permanent profile codes](#permanent-profile-codes) for login, logout, and recovery details.

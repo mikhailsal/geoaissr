@@ -302,6 +302,12 @@ export function finishActiveRoundToResults(
     target,
     humanWaitMs,
     entriesByParticipant: Object.fromEntries(entries.map((e) => [e.id, e])),
+    humanGuessTrails: Object.fromEntries(
+      humanRes.rawEntries.flatMap(({ id }) => {
+        const trail = active.humanGuesses[id]?.trail;
+        return trail && trail.length > 1 ? [[id, trail]] : [];
+      }),
+    ),
     botTelemetry: botRes.botTelemetry,
     humansMeanScore: built.humansMean,
     aiMeanScore: built.aiMean,
@@ -390,6 +396,7 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     roundScore: entry.roundScore,
     countryBonusPoints: entry.isAi ? undefined : (entry.countryBonusPoints ?? 0),
     growthPoints: entry.growthPoints,
+    privateGuessTrail: entry.isAi ? undefined : round.humanGuessTrails?.[entry.id],
     correctCountry:
       entry.lat !== null && entry.lng !== null
         ? isPinInCountry({ lat: entry.lat, lng: entry.lng }, round.target.countryId)

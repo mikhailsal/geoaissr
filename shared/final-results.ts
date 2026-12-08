@@ -1,5 +1,6 @@
 import type { BotAccounting } from './bot-results.ts';
 import type { RoundResultEntryView } from './protocol.ts';
+import type { LatLng } from './score.ts';
 
 export interface FinalEntryView {
   id: string;
@@ -32,7 +33,7 @@ export type FinalRoundEntryView = Pick<
   | 'countryBonusPoints'
   | 'wins6h'
 > &
-  BotAccounting;
+  BotAccounting & { guessTrail?: LatLng[] };
 
 export interface FinalBotCardMessage {
   type: 'final_bot_card';

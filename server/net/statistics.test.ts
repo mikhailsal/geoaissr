@@ -190,3 +190,70 @@ test('statistics opened immediately after a match include it once the write sett
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The same match is visible to both members, but their intermediate pins are not shared.
+test('the replay API only returns the signed-in player’s human trail', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-trail-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const [owner, guest] = await Promise.all([
+      profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' }),
+      profiles.create({ nick: 'Guest', color: 'p-3', role: 'guest' }),
+    ]);
+    const record = matchRecord(owner.profileId, 'a'.repeat(32));
+    const round = record.rounds[0];
+    const participant = record.participants[0];
+    if (!round?.answers || !participant) throw new Error('Invalid replay fixture');
+    record.participants.push({ ...participant, id: 'g', profileId: guest.profileId });
+    const ownerTrail = [
+      { lat: 21, lng: 19 },
+      { lat: 1, lng: 1 },
+    ];
+    const guestTrail = [
+      { lat: 36, lng: 77 },
+      { lat: 1, lng: 1 },
+    ];
+    const score = { lat: 1, lng: 1, distanceKm: 1, roundScore: 1 };
+    round.answers.push(
+      { ...score, id: 'a', privateGuessTrail: ownerTrail },
+      { ...score, id: 'g', privateGuessTrail: guestTrail },
+    );
+    const botAnswer = round.answers[0];
+    const step = botAnswer?.bot?.journal?.steps[0];
+    if (!botAnswer || !step) throw new Error('Missing bot fixture');
+    Object.assign(botAnswer, score);
+    step.currentGuess = { lat: 44, lng: 11 };
+    const matchId = getStatisticsOverview([record], owner, 'self', 0)?.matches[0]?.id;
+    const handler = createStatisticsHandler(
+      { getMatchRecords: () => [record], flushMatchWrites: () => Promise.resolve() },
+      profiles,
+      createAuthRateLimiter('local'),
+      {},
+    );
+    const url = new URL(`http://localhost/api/statistics/matches/${matchId ?? ''}`);
+    for (const [profile, ownId, ownTrail, otherPoint] of [
+      [owner, 'a', ownerTrail, guestTrail[0]],
+      [guest, 'g', guestTrail, ownerTrail[0]],
+    ] as const) {
+      const headers = { authorization: `Bearer ${profile.profileToken}` };
+      const response = await handler(new Request(url, { headers }), url);
+      expect(response?.status).toBe(200);
+      const body = await response?.text();
+      expect(body).not.toContain('privateGuessTrail');
+      expect(body).not.toContain(JSON.stringify(otherPoint));
+      expect(JSON.parse(body ?? '{}')).toMatchObject({
+        rounds: [
+          {
+            answers: [
+              { id: 'b', guessTrail: [step.currentGuess, { lat: 1, lng: 1 }] },
+              { id: 'a', ...(ownId === 'a' ? { guessTrail: ownTrail } : {}) },
+              { id: 'g', ...(ownId === 'g' ? { guessTrail: ownTrail } : {}) },
+            ],
+          },
+        ],
+      });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

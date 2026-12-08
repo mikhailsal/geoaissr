@@ -1,3 +1,4 @@
+import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
 import { roundHarnessProblem } from '../../shared/play-style.ts';
 import {
@@ -174,7 +175,7 @@ export function projectFinalBotCard(
   return { ...forViewer(entry, viewer.isHost), wins6h: state.wins6h.byBotId[entry.id] ?? 0 };
 }
 
-function projectFinal(state: RoomState): ClientViewState['final'] {
+function projectFinal(state: RoomState, viewerId: string): ClientViewState['final'] {
   if (state.phase !== 'FINAL') return undefined;
   const ranked = computeFinalRankings(state);
   const standings = ranked.map(({ rank, item }) => ({
@@ -215,6 +216,11 @@ function projectFinal(state: RoomState): ClientViewState['final'] {
         distanceKm: entry.distanceKm,
         roundScore: entry.roundScore,
         countryBonusPoints: entry.countryBonusPoints,
+        guessTrail: entry.isAi
+          ? botGuessTrail(entry.journal, entry)
+          : entry.id === viewerId
+            ? round.humanGuessTrails?.[entry.id]
+            : undefined,
         ...accountingFields(entry),
         wins6h: entry.isAi
           ? (state.wins6h.byBotId[entry.id] ?? 0)
@@ -285,6 +291,6 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     loading: projectLoading(state),
     active: projectActive(state, viewerId),
     results: projectResults(state, viewerIsHost),
-    final: projectFinal(state),
+    final: projectFinal(state, viewerId),
   };
 }

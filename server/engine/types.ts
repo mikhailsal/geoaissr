@@ -62,6 +62,7 @@ export interface RoundTarget {
 
 export interface HumanGuessState {
   pin: LatLng | null;
+  trail?: LatLng[];
   confirmed: boolean;
   confirmedAt: number | null;
 }
@@ -144,6 +145,8 @@ export interface RoundArchiveRecord {
   target: RoundTarget;
   humanWaitMs: number | null;
   entriesByParticipant: Record<string, RoundResultEntryView>;
+  /** Private by seat, never part of the public round result entries. */
+  humanGuessTrails?: Record<string, LatLng[]>;
   botTelemetry: BotRoundTelemetry[];
   humansMeanScore: number;
   aiMeanScore: number;

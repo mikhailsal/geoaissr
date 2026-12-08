@@ -204,18 +204,6 @@ See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/
 **Effort:** S
 **Priority:** P3
 
-### Human guess versus bot pin trail on the results map
-
-**What:** On the results screen, draw the bot's pin trail (its `current_guess` after each step) next to the human's pin, so a player sees where the bot's belief moved and where their own guess sat.
-
-**Why:** The step journal shows «точка сдвинулась на N км» as text; a map overlay makes the comparison with the human guess immediate and is the strongest teaching moment.
-
-**Context:** Deferred in the CEO review of the bot step journal (2026-11-20). The trail already reaches clients as `currentGuess` on each journal step. The results map already draws pins; the trail needs a line layer and a legend.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** bot step journal card
-
 ## Deferred on 2026-11-23
 
 The owner put these aside to build the Detective play style first. Nothing here is started.
@@ -376,6 +364,10 @@ The owner put these aside to build the Detective play style first. Nothing here 
 **Priority:** P3
 
 ## Completed
+
+### Guess trails on replay maps
+
+The final and statistics replays can show the viewer's own pin changes and AI checkpoints alongside the existing final pins. Other human draft pins stay private.
 
 ### Flaky tests in CI
 

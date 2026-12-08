@@ -1,5 +1,7 @@
 <script lang="ts">
   import { Minus, Plus } from '@lucide/svelte';
+  import { untrack } from 'svelte';
+  import type { LatLng } from '$shared/score';
   import {
     clampLat,
     pixelsPerDeg,
@@ -8,6 +10,7 @@
     wrapLng,
     type FakeMapArc,
     type FakeMapMarker,
+    type FakeMapTrail,
     type MapCamera,
   } from '../lib/fake-canvas';
 
@@ -15,6 +18,7 @@
     interactive?: boolean;
     markers?: readonly FakeMapMarker[];
     arcs?: readonly FakeMapArc[];
+    trails?: readonly FakeMapTrail[];
     fitKey?: string;
     testId?: string;
     ariaLabel?: string;
@@ -27,6 +31,7 @@
     interactive = true,
     markers = [],
     arcs = [],
+    trails = [],
     fitKey = '',
     testId = 'fake-map',
     ariaLabel = 'Карта мира',
@@ -76,10 +81,37 @@
     };
   }
 
+  function fitCameraToTrails(points: LatLng[]): void {
+    const longitudes = points.map(({ lng }) => wrapLng(lng)).sort((a, b) => a - b);
+    const latitudes = points.map(({ lat }) => lat);
+    const minLat = Math.min(...latitudes);
+    const maxLat = Math.max(...latitudes);
+    // Fit the shortest longitude interval containing every point, including trails over ±180°.
+    let gap = 0;
+    let first = 0;
+    for (const [i, lng] of longitudes.entries()) {
+      const next = longitudes[i + 1] ?? (longitudes[0] ?? 0) + 360;
+      if (next - lng <= gap) continue;
+      gap = next - lng;
+      first = next;
+    }
+    const spanLng = 360 - gap;
+    const zoomLng = Math.log2((360 * 0.8) / Math.max(12, spanLng)) + 1;
+    const zoomLat = Math.log2((360 * 0.75 * height) / (width * Math.max(10, maxLat - minLat))) + 1;
+    camera = {
+      centerLat: clampLat((minLat + maxLat) / 2),
+      centerLng: wrapLng(first + spanLng / 2),
+      zoom: Math.max(1, Math.min(6, zoomLng, zoomLat)),
+    };
+  }
+
   $effect(() => {
     if (fitKey && fitKey !== lastFitKey) {
       lastFitKey = fitKey;
-      fitCameraToMarkers(markers);
+      untrack(() => {
+        if (trails.length > 0) fitCameraToTrails([...markers, ...trails.flatMap((t) => t.points)]);
+        else fitCameraToMarkers(markers);
+      });
     }
   });
 
@@ -110,7 +142,7 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderFakeMapCanvas(ctx, width, height, camera, markers, arcs);
+    renderFakeMapCanvas(ctx, width, height, camera, markers, arcs, trails);
     if (!readyNotified) {
       readyNotified = true;
       onMapReady?.();

@@ -12,9 +12,10 @@ async function join(page: Page, url: string, name: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Статистика', exact: true })).toBeVisible();
 }
 
-async function guess(page: Page, x: number, y: number): Promise<void> {
+async function guess(page: Page, x: number, y: number, move = false): Promise<void> {
   const map = page.getByTestId('fake-guess-map').locator('canvas');
   await expect(map).toBeVisible({ timeout: 12_000 });
+  if (move) await map.click({ position: { x: 205, y: 65 } });
   await map.click({ position: { x, y } });
   await page.getByRole('button', { name: 'Угадать' }).click();
 }
@@ -24,10 +25,10 @@ async function openStatistics(page: Page) {
   return page.getByRole('dialog', { name: 'Статистика', exact: true });
 }
 
-async function finishMatch(host: Page, guest: Page, rounds = 1): Promise<void> {
+async function finishMatch(host: Page, guest: Page, rounds = 1, hostMoves = false): Promise<void> {
   await host.getByRole('button', { name: 'Начать', exact: true }).click();
   for (let round = 1; round <= rounds; round++) {
-    await guess(host, 100, 100);
+    await guess(host, 100, 100, hostMoves);
     await guess(guest, 180, 125);
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
@@ -120,6 +121,19 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
   await expect(frame).toBeFocused();
 }
 
+async function showOwnTrail(replay: Locator): Promise<void> {
+  const toggle = replay.getByRole('button', { name: 'Показать ход догадок' });
+  const legend = replay.getByRole('list', { name: 'Ход догадок' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(legend).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(legend.getByRole('listitem').filter({ hasText: /^Вы: .+ → .+/ })).toBeVisible();
+  await expect(legend).not.toContainText('Дима');
+  await toggle.click();
+  await expect(legend).toHaveCount(0);
+}
+
 // Protects the path from a real completed round through disk reload to the shared replay.
 test('lobby statistics reopen a played round with human guesses and the bot explanation', async ({
   page: host,
@@ -138,7 +152,8 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await expect(host.getByRole('button', { name: 'Статистика', exact: true })).toBeFocused();
 
     await join(guest, server.guestUrl, 'Дима');
-    await finishMatch(host, guest);
+    await finishMatch(host, guest, 1, true);
+    await showOwnTrail(host.getByRole('region', { name: 'Разбор партии' }));
     await server.restart();
     await host.goto(server.hostUrl);
 
@@ -151,6 +166,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     const map = statistics.getByTestId('offline-results-map').locator('canvas');
     await expect(map).toBeVisible();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
+    await showOwnTrail(replay);
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
     await clickArchivedPin(map, 'p-2');
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');

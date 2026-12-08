@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { botGuessTrail } from '../../shared/guess-trail.ts';
 import type {
+  StatisticsAnswer,
   StatisticsMatch,
   StatisticsMatchDetail,
   StatisticsMetrics,
@@ -253,6 +255,25 @@ export function getStatisticsOverview(
   };
 }
 
+function replayAnswerForViewer(
+  answer: ArchivedAnswer,
+  participant: Participant | undefined,
+  viewerId: string,
+  recovered: ArchivedAnswer['bot'],
+): StatisticsAnswer {
+  const { privateGuessTrail, ...fields } = answer;
+  const bot = fields.bot?.journal || !recovered ? fields.bot : { ...fields.bot, ...recovered };
+  return {
+    ...fields,
+    bot,
+    guessTrail: participant?.isAi
+      ? botGuessTrail(bot?.journal, fields)
+      : participant?.id === viewerId
+        ? privateGuessTrail
+        : undefined,
+  };
+}
+
 export function getStatisticsMatch(
   records: readonly MatchRecord[],
   profileId: string,
@@ -266,6 +287,7 @@ export function getStatisticsMatch(
   if (!match) return null;
   const { record, self } = match;
   const incompleteIds = incompleteReplayScores(record);
+  const participants = new Map(record.participants.map((p) => [p.id, p]));
   return {
     ...matchSummary(record, self),
     rounds: record.rounds.map((round) => {
@@ -279,9 +301,10 @@ export function getStatisticsMatch(
         targetLng: round.targetLng,
         countryNameRu: round.countryNameRu,
         answers: answers.map((answer) => {
-          if (answer.bot?.journal) return answer;
-          const bot = recoveredJournals?.get(legacyAnswerKey(record, round.roundNumber, answer.id));
-          return bot ? { ...answer, bot: { ...answer.bot, ...bot } } : answer;
+          const recovered = answer.bot?.journal
+            ? undefined
+            : recoveredJournals?.get(legacyAnswerKey(record, round.roundNumber, answer.id));
+          return replayAnswerForViewer(answer, participants.get(answer.id), self.id, recovered);
         }),
         hasArchivedAnswers: round.answers !== undefined,
         missingScoreIds: missingScoreIds.length ? missingScoreIds : undefined,

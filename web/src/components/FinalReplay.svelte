@@ -7,7 +7,7 @@
   import { orderReplayEntries, type ReplayStandings } from '../lib/replay-standings';
   import FinalBotCard from './FinalBotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
-  import ResultsMap from './ResultsMap.svelte';
+  import ReplayMap from './ReplayMap.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
 
   type FinalRoundView = NonNullable<ClientViewState['final']>['rounds'][number];
@@ -78,23 +78,17 @@
         Панорама <ExternalLink size={14} aria-hidden="true" />
       </a>
     </div>
-    <div class="map">
-      <!-- Like the statistics replay, this map always draws local country outlines:
-           a Google map here would spend map quota that no screen reports. -->
-      <ResultsMap
-        offline
-        roundNumber={round.roundNumber}
-        targetLat={round.targetLat}
-        targetLng={round.targetLng}
-        countryNameRu={round.countryNameRu}
-        {entries}
-        selectedEntryId={selectedId}
-        revealNowCount={entries.length}
-        onSelectEntry={(id: string) => {
-          selectedId = id;
-        }}
-      />
-    </div>
+    <ReplayMap
+      roundNumber={round.roundNumber}
+      targetLat={round.targetLat}
+      targetLng={round.targetLng}
+      countryNameRu={round.countryNameRu}
+      {entries}
+      selectedEntryId={selectedId}
+      onSelectEntry={(id: string) => {
+        selectedId = id;
+      }}
+    />
     <div class="answers">
       <h3 class="score-heading">Счёт после раунда</h3>
       {#each orderedEntries as entry (entry.id)}
@@ -164,10 +158,6 @@
     gap: var(--sp-1);
     min-height: var(--control-h);
     color: var(--paper);
-  }
-  .map {
-    border-block: 1px solid var(--line);
-    height: clamp(285px, 45dvh, 480px);
   }
   .answers,
   .empty {

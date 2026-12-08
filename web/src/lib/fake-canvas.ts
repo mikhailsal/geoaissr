@@ -1,5 +1,6 @@
 import { ASPHALT_900_HEX, PAPER_HEX } from '$shared/colors';
 import { REGION_COUNTRIES } from '$shared/regions';
+import type { LatLng } from '$shared/score';
 
 export const MAP_COLORS = {
   ocean: '#DCE8EF',
@@ -30,6 +31,11 @@ export interface FakeMapArc {
   toLng: number;
   colorHex: string;
   highlighted?: boolean;
+}
+
+export interface FakeMapTrail {
+  points: readonly LatLng[];
+  colorHex: string;
 }
 
 export interface MapCamera {
@@ -185,6 +191,53 @@ function drawMarker(
   ctx.restore();
 }
 
+function drawTrail(
+  ctx: CanvasRenderingContext2D,
+  trail: FakeMapTrail,
+  camera: MapCamera,
+  width: number,
+  height: number,
+): void {
+  const screen = trail.points.map(({ lat, lng }) =>
+    projectToScreen(lat, lng, camera, width, height),
+  );
+  const scale = pixelsPerDeg(width, camera.zoom);
+  const worldWidth = 360 * scale;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 1; i < trail.points.length; i++) {
+    const from = screen[i - 1];
+    const to = screen[i];
+    const prev = trail.points[i - 1];
+    const next = trail.points[i];
+    if (!from || !to || !prev || !next) continue;
+    const dx = wrapLng(next.lng - prev.lng) * scale;
+    // Draw both sides if this leg crosses the longitude seam of the canvas.
+    for (const offset of [-worldWidth, 0, worldWidth]) {
+      ctx.moveTo(from.x + offset, from.y);
+      ctx.lineTo(from.x + dx + offset, to.y);
+    }
+  }
+  ctx.strokeStyle = MAP_COLORS.ink;
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.strokeStyle = trail.colorHex;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  // The scored point already has a full-size pin. Ring the first guess and dot the others.
+  for (const [i, { x, y }] of screen.slice(0, -1).entries()) {
+    ctx.beginPath();
+    ctx.arc(x, y, i === 0 ? 5 : 3, 0, Math.PI * 2);
+    ctx.fillStyle = i === 0 ? MAP_COLORS.paper : trail.colorHex;
+    ctx.fill();
+    ctx.strokeStyle = MAP_COLORS.ink;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function renderFakeMapCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -192,6 +245,7 @@ export function renderFakeMapCanvas(
   camera: MapCamera,
   markers: readonly FakeMapMarker[],
   arcs: readonly FakeMapArc[],
+  trails: readonly FakeMapTrail[] = [],
 ): void {
   ctx.fillStyle = MAP_COLORS.ocean;
   ctx.fillRect(0, 0, width, height);
@@ -218,6 +272,7 @@ export function renderFakeMapCanvas(
   for (const arc of arcs) {
     drawArc(ctx, arc, camera, width, height);
   }
+  for (const trail of trails) drawTrail(ctx, trail, camera, width, height);
   for (const marker of markers) {
     if (!marker.isTarget) drawMarker(ctx, marker, camera, width, height);
   }
