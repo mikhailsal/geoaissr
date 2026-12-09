@@ -834,7 +834,7 @@ function torso(parent, id, col) {
     );
     const badge = group(parent, 0, 0.48, -0.245);
     badge.rotation.y = PI;
-    ellipseLine(badge, 0, 0, 0.002, 0.125, 0.054, 0.38, pale(col, 0.29), 0.0055);
+    ellipseLine(badge, [0, 0, 0.002], [0.125, 0.054], 0.38, pale(col, 0.29), 0.0055);
     oval(badge, pale(col, 0.25), [0, 0, 0.002], [0.06, 0.06, 0.008], null, 'soft', true);
   } else if (id === 'hoodie') {
     const rows = [
