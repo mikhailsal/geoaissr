@@ -2,6 +2,16 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.9] - 2026-12-09
+
+### Fixed
+
+- **Avatars load after an update without reinstalling packages.** The game now reads the character rig straight from `vendor/orbit-rig`. Before, it used the copy that `bun install` made, so after `git pull` without `bun install` the client was built with the old rig and the lobby stayed on «Загружаем персонажей».
+
+### Added
+
+- **See at start when the client is not the published one.** For a game shared through a tunnel or `--public-url`, `bun run start` now says in its banner when GitHub Pages does not have the client build it just made, or did not answer, and the host's machine serves the game files instead. On `main` without local changes that means the installed packages are older than the lockfile, and the notice names the fix: `bun install`. The server log records the build and its state as `client_build`.
+
 ## [0.5.8] - 2026-12-08
 
 ### Added
