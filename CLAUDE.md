@@ -17,7 +17,7 @@ A single root `package.json` (no workspaces):
 - `web/` — frontend on Svelte 5 + Vite. Imports only from `shared/`, packages and, through `web/src/lib/orbit/rig.ts` alone, `vendor/orbit-rig/`.
 - `bot-tools/` — MCP stdio bridge to `127.0.0.1:BOT_PORT`. Imports only from `shared/` and packages.
 - `scripts/` — check, dataset build (`build-*.ts`, shared readers in `scripts/lib/`), map measurement (`maps-sample.ts`, `scan-retro.ts`, `scan-coverage.ts`, `scan-places.ts`), hook and eval scripts.
-- `vendor/orbit-rig/` — the Orbit Studio character rig (procedural meshes, wardrobe catalog, software rasterizer) as plain JavaScript with `.d.ts` files; its README lists what GeoAIssr changed in it. It is not an installed package: `web/src/lib/orbit/rig.ts` imports it by path, so a build always uses the files of the checkout. Its `.js` files keep the layout of their source and are outside eslint, prettier and the size limits; the `.d.ts` files are type-checked.
+- `vendor/orbit-rig/` — the Orbit Studio character rig (procedural meshes, wardrobe catalog, software rasterizer) as plain JavaScript with `.d.ts` files; its README lists what GeoAIssr changed in it. It is not an installed package: `web/src/lib/orbit/rig.ts` imports it by path, so a build always uses the files of the checkout. Its `.js` files keep the layout of their source and are outside eslint, prettier and the size limits; the `.d.ts` files give its types to the code that imports it.
 - `spikes/` — throwaway M0 spike code (subject to the same limits and checks; deleted after M1).
 - `test/` — integration tests and the fake MCP harness.
 

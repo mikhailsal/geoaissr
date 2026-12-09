@@ -10,7 +10,7 @@ Notable changes to this locally run application are recorded here. Releases are 
 
 ### Added
 
-- **See at start when the client is not the published one.** For a game shared through a tunnel or `--public-url`, `bun run start` now says in its banner when GitHub Pages does not have the client build it just made, or did not answer, and the host's machine serves the game files instead. On `main` without local changes that means the installed packages are older than the lockfile, and the notice names the fix: `bun install`. The server log records the build and its state as `client_build`.
+- **See at start when the client is not the published one.** For a game shared through a tunnel or `--public-url`, `bun run start` now says in its banner when GitHub Pages does not have the client build it just made, or did not answer, and the host's machine serves the game files instead. On an up-to-date `main` without local changes that means the installed packages are older than the lockfile, and the notice names the fix: `git pull` and `bun install`. The server log records the build and its state as `client_build`.
 
 ## [0.5.8] - 2026-12-08
 

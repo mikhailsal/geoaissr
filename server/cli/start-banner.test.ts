@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import type { TunnelStatusView } from '../../shared/protocol.ts';
 import type { PagesBuild } from '../net/pages-assets.ts';
-import { printStartupBanner } from './start-banner.ts';
+import { logClientBuild, printStartupBanner } from './start-banner.ts';
 
 const localHost = 'http://localhost:3050/#t=test-owner';
 const publicGuest = 'https://example.test/game/#t=test-guest';
@@ -55,9 +55,33 @@ test('the banner warns the host only when pages do not take the client from GitH
   expect(missing).toHaveLength(2);
   expect(missing[0]).toContain('сборки 125f014c нет на GitHub Pages');
   expect(missing[0]).not.toContain(id);
-  expect(missing[1]).toContain('`bun install`');
+  expect(missing[1]).toContain('`git pull` и `bun install`');
 
   const unreachable = about('unreachable');
   expect(unreachable).toHaveLength(1);
   expect(unreachable[0]).toContain('GitHub Pages не ответил');
+});
+
+test('a failed log write of the build report does not stop the launcher', () => {
+  const build: PagesBuild = { id: 'a'.repeat(64), state: 'missing' };
+  const written: unknown[] = [];
+  logClientBuild({ log: (event, data) => written.push([event, data]) }, build);
+  logClientBuild({ log: () => written.push('never') }, null);
+  expect(written).toEqual([['client_build', build]]);
+
+  const warned = spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const fullDisk = {
+      log: (): void => {
+        throw new Error('ENOSPC: no space left on device');
+      },
+    };
+    expect(() => {
+      logClientBuild(fullDisk, build);
+    }).not.toThrow();
+    expect(warned.mock.calls).toHaveLength(1);
+    expect(String(warned.mock.calls[0]?.[0])).toContain('ENOSPC');
+  } finally {
+    warned.mockRestore();
+  }
 });

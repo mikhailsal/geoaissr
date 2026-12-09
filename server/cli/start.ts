@@ -49,7 +49,7 @@ import {
   runViteBuild,
   startTunnelPhase,
 } from './start-runtime.ts';
-import { printStartupBanner } from './start-banner.ts';
+import { logClientBuild, printStartupBanner } from './start-banner.ts';
 import { recoverMatchReplay } from './wins-history.ts';
 
 export interface StartGeoServerDeps {
@@ -287,7 +287,7 @@ async function runStartupAwaiters(opts: {
     buildPromise.then(() => opts.pipeline.pagesAssets?.build() ?? null),
     tunnelPhase.readyPromise,
   ]);
-  if (clientBuild) opts.logger.log('client_build', { ...clientBuild });
+  logClientBuild(opts.logger, clientBuild);
   const quotaSummary = buildQuotaSummaryForState(opts.pipeline.quotaManager);
   printStartupBanner({
     hostUrl: opts.hostUrl,

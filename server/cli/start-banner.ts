@@ -1,4 +1,5 @@
 import type { HarnessCatalogEntry, TunnelStatusView } from '../../shared/protocol.ts';
+import type { ServerLogger } from '../log.ts';
 import type { PagesBuild } from '../net/pages-assets.ts';
 
 /** Only the launcher's private console receives the owner invitation. */
@@ -10,10 +11,11 @@ export function printRemoteOwnerInvite(guestUrl: string, localHostUrl: string): 
 }
 
 /**
- * What the host should know when pages do not take the client from GitHub Pages. A build of a
- * commit on `main` matches the one its Pages run published byte for byte, so a build Pages does
- * not have was made from something else: local changes, another branch, packages older than the
- * lockfile, or a commit whose Pages run has not finished.
+ * What the host should know when pages do not take the client from GitHub Pages. Pages keeps one
+ * build, the one of the newest commit on `main`, and a local build of that commit matches it byte
+ * for byte. So a build Pages does not have was made from something else: local changes, another
+ * branch, a checkout behind `origin/main`, packages older than the lockfile, or a commit whose
+ * Pages run has not finished.
  */
 export function clientBuildLines(build: PagesBuild | null | undefined): string[] {
   if (!build || build.state === 'published') return [];
@@ -24,8 +26,22 @@ export function clientBuildLines(build: PagesBuild | null | undefined): string[]
   }
   return [
     `Клиент:             Внимание: сборки ${build.id.slice(0, 8)} нет на GitHub Pages, файлы игры раздаёт этот компьютер`,
-    '                    -> на main без своих правок так быть не должно: выполните `bun install` и запустите start снова',
+    '                    -> на свежем main без своих правок так быть не должно: выполните `git pull` и `bun install`, затем запустите start снова',
   ];
+}
+
+/**
+ * Writes the build report to the server log. The report is a diagnostic: when the write fails
+ * (a full disk, a log folder that became read-only) the server that is already up keeps running.
+ */
+export function logClientBuild(logger: Pick<ServerLogger, 'log'>, build: PagesBuild | null): void {
+  if (!build) return;
+  try {
+    logger.log('client_build', { ...build });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`Журнал:             не удалось записать сведения о сборке клиента (${reason})`);
+  }
 }
 
 export function printStartupBanner(opts: {

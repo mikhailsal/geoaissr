@@ -130,11 +130,12 @@ script, stylesheet, avatar worker, or on-demand software renderer from Pages.
 Run `GEOAISSR_LOCAL_ASSETS=1 bun run start` to serve all client files from the host.
 
 `bun run start` says in its banner, on a line that starts with «Клиент:», when Pages
-does not have the build it just made or did not answer. The build of a commit on
-`main` is the same as the one published for it. So on `main` without local changes
-the notice means the installed packages are older than `bun.lock`: run `bun install`
-and start again. On another branch, with local changes, or in the minute after a
-merge while the workflow runs, the notice is expected.
+does not have the build it just made or did not answer. Pages keeps one build, the
+one of the newest commit on `main`, and a local build of that commit is the same. So
+on an up-to-date `main` without local changes the notice means the installed packages
+are older than `bun.lock`: run `git pull` and `bun install`, then start again. On a
+checkout behind `origin/main`, on another branch, with local changes, or in the minute
+after a merge while the workflow runs, the notice is expected.
 
 In the upstream repository, set **Settings → Pages → Build and deployment → Source**
 to **GitHub Actions**. The **Publish client assets** workflow publishes on pushes to
