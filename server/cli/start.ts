@@ -133,10 +133,11 @@ function createNetTransport(opts: {
     (!opts.cli.fake && !opts.cli.noTunnel && process.env.GEOAISSR_LOCAL_ASSETS !== '1'
       ? PAGES_ASSET_BASE
       : undefined);
+  const pagesAssets = pagesBase ? createPagesAssets(staticDir, pagesBase) : undefined;
   const httpServer = startAppHttpServer({
     port: opts.cli.port,
     staticDir,
-    pagesAssets: pagesBase ? createPagesAssets(staticDir, pagesBase) : undefined,
+    pagesAssets,
     shell: opts.shell,
     thumbStore: opts.thumbStore,
     wsCoordinator,
@@ -159,7 +160,7 @@ function createNetTransport(opts: {
       replay.journals,
     ),
   });
-  return { wsCoordinator, httpServer, profiles };
+  return { wsCoordinator, httpServer, profiles, pagesAssets };
 }
 
 function resolveEstimateBotCost(deps: StartGeoServerDeps, paths: AppPaths) {
@@ -235,7 +236,7 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     buildCustomLaunchSpec: deps.buildCustomLaunchSpec,
     estimateCost: resolveEstimateBotCost(deps, paths),
   });
-  const { wsCoordinator, httpServer, profiles } = createNetTransport({
+  const { wsCoordinator, httpServer, profiles, pagesAssets } = createNetTransport({
     cli,
     shell,
     thumbStore,
@@ -245,7 +246,8 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     optsInput: opts,
   });
   wsCoordRef = wsCoordinator;
-  return { availableHarnesses, quotaManager, shell, botRunner: botRunnerRef, httpServer, profiles };
+  const net = { httpServer, profiles, pagesAssets };
+  return { availableHarnesses, quotaManager, shell, botRunner: botRunnerRef, ...net };
 }
 
 async function runStartupAwaiters(opts: {
@@ -281,7 +283,11 @@ async function runStartupAwaiters(opts: {
     shell: opts.pipeline.shell,
   });
   opts.setTunnelMgr(tunnelPhase.tunnelMgr);
-  const [, resolvedTunnel] = await Promise.all([buildPromise, tunnelPhase.readyPromise]);
+  const [clientBuild, resolvedTunnel] = await Promise.all([
+    buildPromise.then(() => opts.pipeline.pagesAssets?.build() ?? null),
+    tunnelPhase.readyPromise,
+  ]);
+  if (clientBuild) opts.logger.log('client_build', { ...clientBuild });
   const quotaSummary = buildQuotaSummaryForState(opts.pipeline.quotaManager);
   printStartupBanner({
     hostUrl: opts.hostUrl,
@@ -290,6 +296,7 @@ async function runStartupAwaiters(opts: {
     quotaLine: formatQuotaUsageLine(quotaSummary),
     harnesses: opts.pipeline.availableHarnesses,
     fakeMode: opts.cli.fake,
+    clientBuild,
   });
   if (!opts.cli.noOpen) {
     if (opts.deps.openBrowserFn) opts.deps.openBrowserFn(opts.hostUrl);

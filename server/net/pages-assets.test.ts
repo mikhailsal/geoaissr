@@ -105,7 +105,37 @@ test('a redirect cannot advertise a Pages build', async () => {
   try {
     await fx.setBuild(build);
     expect(await fx.app.getBase()).toBeNull();
+    expect(await fx.app.build()).toEqual({ id: build, state: 'unreachable' });
     expect(fx.requests).toEqual(['/geoaissr/' + build + '/' + ASSET_BUILD_FILE]);
+  } finally {
+    await fx.stop();
+  }
+});
+
+test('the build report tells a published build from a missing one and from silence', async () => {
+  let answer = (): Response => new Response(build);
+  const fx = await startFixture(() => answer());
+  try {
+    expect(await fx.app.build()).toBeNull();
+    await fx.setBuild(build);
+    expect(await fx.app.build()).toEqual({ id: build, state: 'published' });
+    expect(fx.requests).toHaveLength(1);
+
+    // A new build ID starts a new lookup, so each answer below is asked for once.
+    answer = () => new Response('Not found', { status: 404 });
+    await fx.setBuild(nextBuild);
+    expect(await fx.app.build()).toEqual({ id: nextBuild, state: 'missing' });
+    expect(await fx.app.getBase()).toBeNull();
+
+    answer = () => new Response(nextBuild);
+    await fx.setBuild('c'.repeat(64));
+    expect(await fx.app.build()).toEqual({ id: 'c'.repeat(64), state: 'missing' });
+
+    answer = () => new Response('Unavailable', { status: 503 });
+    await fx.setBuild('d'.repeat(64));
+    expect(await fx.app.build()).toEqual({ id: 'd'.repeat(64), state: 'unreachable' });
+    expect(await fx.app.getBase()).toBeNull();
+    expect(fx.requests).toHaveLength(4);
   } finally {
     await fx.stop();
   }

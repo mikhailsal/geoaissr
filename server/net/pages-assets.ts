@@ -5,8 +5,21 @@ import {
   PAGES_ENTRY_BOOTSTRAP,
 } from '../../shared/build-assets.ts';
 
+/**
+ * `published`: Pages serves this very build. `missing`: Pages answered and has another build or
+ * none. `unreachable`: Pages gave no usable answer.
+ */
+export type PagesBuildState = 'published' | 'missing' | 'unreachable';
+
+export interface PagesBuild {
+  id: string;
+  state: PagesBuildState;
+}
+
 export interface PagesAssets {
   getBase(): Promise<string | null>;
+  /** The local client build and what Pages knows of it; null while there is no build marker. */
+  build(): Promise<PagesBuild | null>;
   worker(name: string): Promise<Response | null>;
 }
 
@@ -20,7 +33,7 @@ async function readBuildId(path: string): Promise<string | null> {
   return id && /^[a-f0-9]{64}$/.test(id) ? id : null;
 }
 
-async function findPublishedBuild(url: string, id: string): Promise<string | null> {
+async function findPublishedBuild(url: string, id: string): Promise<PagesBuildState> {
   try {
     const response = await fetch(url + ASSET_BUILD_FILE, {
       redirect: 'error',
@@ -28,25 +41,37 @@ async function findPublishedBuild(url: string, id: string): Promise<string | nul
     });
     if (!response.ok) {
       await response.body?.cancel();
-      return null;
+      return response.status === 404 ? 'missing' : 'unreachable';
     }
-    return (await response.text()).trim() === id ? url : null;
+    return (await response.text()).trim() === id ? 'published' : 'missing';
   } catch {
-    return null;
+    return 'unreachable';
   }
 }
 
 export function createPagesAssets(staticDir: string, pagesUrl: string): PagesAssets {
-  let cached: { id: string; until: number; lookup: Promise<string | null> } | undefined;
+  let cached:
+    { id: string; url: string; until: number; lookup: Promise<PagesBuildState> } | undefined;
 
-  async function getBase(): Promise<string | null> {
+  async function find(): Promise<{ id: string; url: string; state: PagesBuildState } | null> {
     const id = await readBuildId(join(staticDir, ASSET_BUILD_FILE));
     if (!id) return null;
     if (cached?.id !== id || cached.until <= Date.now()) {
       const url = new URL(id + '/', pagesUrl.replace(/\/?$/, '/')).href;
-      cached = { id, until: Date.now() + 60_000, lookup: findPublishedBuild(url, id) };
+      cached = { id, url, until: Date.now() + 60_000, lookup: findPublishedBuild(url, id) };
     }
-    return cached.lookup;
+    const { url, lookup } = cached;
+    return { id, url, state: await lookup };
+  }
+
+  async function getBase(): Promise<string | null> {
+    const found = await find();
+    return found?.state === 'published' ? found.url : null;
+  }
+
+  async function build(): Promise<PagesBuild | null> {
+    const found = await find();
+    return found && { id: found.id, state: found.state };
   }
 
   async function worker(name: string): Promise<Response | null> {
@@ -61,7 +86,7 @@ export function createPagesAssets(staticDir: string, pagesUrl: string): PagesAss
     return bootstrapResponse(source);
   }
 
-  return { getBase, worker };
+  return { getBase, build, worker };
 }
 
 function bootstrapResponse(source: string): Response {

@@ -16,6 +16,7 @@ const MS_PER_DAY = 86_400_000;
 export type LogEventType =
   | 'profiles_unavailable'
   | 'server_start'
+  | 'client_build'
   | 'round_start'
   | 'round_end'
   | 'player_join'
