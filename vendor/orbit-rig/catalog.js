@@ -122,28 +122,6 @@ const metalColors = palette([
   ['Ruby', '#bd485c'],
   ['Pearl', '#e6dfcb'],
 ]);
-export const gestures = [
-  { id: 'gg', name: 'Good game', duration: 2.2 },
-  { id: 'laugh', name: 'Laugh', duration: 2.3 },
-  { id: 'cheer', name: 'Celebrate', duration: 2.6 },
-  { id: 'wave', name: 'Wave', duration: 2.5 },
-  { id: 'think', name: 'Think', duration: 2.7 },
-  { id: 'joy', name: 'Happy tears', duration: 2.5 },
-  { id: 'cool', name: 'Cool', duration: 2.4 },
-];
-export const categories = [
-  { id: 'outfit', name: 'Clothes', icon: 'outfit', fields: ['outfit', 'bottom', 'shoe'] },
-  { id: 'hair', name: 'Hair', icon: 'hair', fields: ['hair', 'dye'] },
-  {
-    id: 'face',
-    name: 'Face',
-    icon: 'face',
-    fields: ['eyeStyle', 'brow', 'nose', 'freckles', 'mark'],
-  },
-  { id: 'groom', name: 'Facial hair', icon: 'mustache', fields: ['mustache', 'beard'] },
-  { id: 'gear', name: 'Gear', icon: 'gear', fields: ['gear', 'eyewear', 'earrings', 'neckwear'] },
-  { id: 'skin', name: 'Body', icon: 'body', fields: ['skin', 'faceShape', 'build'] },
-];
 function field(name, items, colorField = null, colorName = null, colors = null, linked = false) {
   return { name, items, colorField, colorName, colors, linked };
 }
@@ -229,60 +207,4 @@ export function validLook(value) {
 }
 export function pigment(look, key) {
   return look[key] === 'match' ? look.hairColor : look[key];
-}
-export function chooseStyle(look, id, choice) {
-  if (id === 'skin') return { ...look, skin: choice };
-  const slot = slots[id],
-    item = slot.items.find((i) => i.id === choice);
-  if (!item) return look;
-  const next = { ...look, [id]: choice };
-  const prev = slot.items.find((i) => i.id === look[id]);
-  if (
-    item.color &&
-    slot.colorField &&
-    !slot.linked &&
-    id !== 'eyeStyle' &&
-    id !== 'dye' &&
-    (look[slot.colorField] === prev?.color ||
-      (prev?.id === 'none' && look[slot.colorField] === defaultLook[slot.colorField]))
-  ) {
-    next[slot.colorField] = item.color;
-  }
-  return next;
-}
-const sample = (list, random) => list[Math.floor(random() * list.length)];
-export function randomLook(current, random = Math.random) {
-  const next = { ...defaultLook, name: current.name };
-  const optional = {
-    gear: 0.47,
-    eyewear: 0.44,
-    earrings: 0.46,
-    neckwear: 0.38,
-    mustache: 0.47,
-    beard: 0.42,
-    mark: 0.43,
-  };
-  for (const [id, s] of Object.entries(slots)) {
-    const pick =
-      optional[id] !== undefined
-        ? random() < optional[id]
-          ? sample(
-              s.items.filter((i) => i.id !== 'none'),
-              random,
-            )
-          : s.items.find((i) => i.id === 'none')
-        : sample(s.items, random);
-    next[id] = pick.id;
-    if (s.colorField) {
-      next[s.colorField] =
-        s.linked && random() < 0.82
-          ? 'match'
-          : pick.color && random() < 0.67
-            ? pick.color
-            : sample(s.colors, random).color;
-      if (id === 'eyeStyle') next.eyeColor = sample(eyeColors, random).color;
-    }
-  }
-  if (random() < 0.65) next.dye = 'solid';
-  return validLook(next);
 }

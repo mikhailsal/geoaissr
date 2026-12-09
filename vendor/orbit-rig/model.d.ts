@@ -50,8 +50,6 @@ export interface OrbitBindings {
 export interface OrbitRig {
   root: Group;
   bindings: OrbitBindings;
-  /** The Studio animator. GeoAIssr poses the joints itself and does not call it. */
-  update(seconds: number, pose: { gazeX?: number; gazeY?: number }): void;
   dispose(): void;
 }
 

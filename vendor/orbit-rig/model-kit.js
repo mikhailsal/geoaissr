@@ -4,7 +4,6 @@ const PI = Math.PI;
 const TAU = PI * 2;
 const INK = '#272533';
 const CREAM = '#ffedcb';
-const ORANGE = '#ed812e';
 const sphereGeometry = new THREE.SphereGeometry(1, 22, 15);
 const detailGeometry = new THREE.SphereGeometry(1, 12, 8);
 const commonGeometry = new Set([sphereGeometry, detailGeometry]);
@@ -412,7 +411,6 @@ export {
   TAU,
   INK,
   CREAM,
-  ORANGE,
   commonGeometry,
   group,
   mesh,

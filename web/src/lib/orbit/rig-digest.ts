@@ -1,4 +1,3 @@
-import { createHash, type Hash } from 'node:crypto';
 import type { BufferAttribute, InterleavedBufferAttribute, Material, Mesh, Object3D } from 'three';
 import { avatarChoices, type AvatarSlot } from '../../../../shared/avatar-catalog';
 import { defaultAvatar, type AvatarAppearance } from '../../../../shared/avatar';
@@ -11,6 +10,11 @@ import { createAvatar } from './rig';
  */
 
 type Attribute = BufferAttribute | InterleavedBufferAttribute;
+
+/** What takes the bytes: the test passes a SHA-256 hasher. */
+export interface Hash {
+  update(data: string | Uint8Array): unknown;
+}
 
 export interface DigestOptions {
   /** Units per 1.0 that values are rounded to before hashing. */
@@ -121,8 +125,8 @@ for (let x = -0.6; x <= 0.6; x += 0.15) {
   for (let y = 0; y <= 1.25; y += 0.125) FACE_SAMPLES.push([x, y]);
 }
 
-export function digestLook(look: AvatarAppearance, options: DigestOptions): string {
-  const hash = createHash('sha256');
+/** Feeds everything the rig builds for `look` to `hash`. */
+export function digestLook(look: AvatarAppearance, options: DigestOptions, hash: Hash): void {
   const face: number[] = [];
   let decorated: Object3D | null = null;
   const rig = createAvatar(look, (head, faceZ) => {
@@ -136,7 +140,6 @@ export function digestLook(look: AvatarAppearance, options: DigestOptions): stri
     addBound(hash, { decorated, bindings: rig.bindings }, ids, options.precision);
     const skirt: unknown = rig.bindings.skirt?.userData.skirt;
     addBound(hash, skirt, ids, options.precision);
-    return hash.digest('hex').slice(0, 20);
   } finally {
     rig.dispose();
   }

@@ -4,7 +4,6 @@ import {
   TAU,
   INK,
   CREAM,
-  ORANGE,
   commonGeometry,
   group,
   mesh,
@@ -1283,11 +1282,6 @@ function boxingGlove(parent, s, col = '#d9433c') {
   parent.visible = false;
 }
 
-const smooth = (n) => {
-  n = Math.max(0, Math.min(1, n));
-  return n * n * (3 - 2 * n);
-};
-const approach = (a, b, k) => a + (b - a) * k;
 
 function rigArm(parent, s, cfg, articulated) {
   const upper = group(parent, s * 0.37, 0.725, 0, articulated);
@@ -1369,392 +1363,59 @@ export function createAvatar(config = {}, decorateHead) {
   });
 }
 
-export function bindAvatar(root, bindings) {
-  const {
-    movement,
-    chest,
-    head,
-    eyes,
-    brows,
-    smile,
-    mouth,
-    performanceShades,
-    arms,
-    pelvis,
-    legs,
-  } = bindings;
-  let lastT = null,
-    gazeH = 0,
-    gazeV = 0,
-    expression = 0;
-  const update = (t, state = {}) => {
-    const { gesture = null, progress = 0, gazeX = 0, gazeY = 0 } = state;
-    const p = Math.max(0, Math.min(1, progress));
-    const blend = gesture === 'spin' ? 1 : gesture ? smooth(p / 0.15) * smooth((1 - p) / 0.19) : 0;
-    const { spinWindup = 0, spinDrive = 0 } = state;
-    const k =
-      lastT === null || Math.abs(t - lastT) > 0.35 ? 1 : 1 - Math.exp(-Math.max(0, t - lastT) * 29);
-    lastT = t;
-    const breath = Math.sin(t * 1.74 + 0.52),
-      sway = Math.sin(t * 0.88),
-      nod = Math.sin(t * 1.14 + 0.16);
-    gazeH = approach(gazeH, THREE.MathUtils.clamp(gazeX, -1, 1), k * 0.7);
-    gazeV = approach(gazeV, THREE.MathUtils.clamp(gazeY, -1, 1), k * 0.7);
-    const wave = Math.sin(p * PI * 8),
-      bounce = Math.sin(p * PI * 6);
-    let rise = 0,
-      bodyLean = 0,
-      bodyPitch = 0,
-      bodyYaw = 0,
-      headRoll = 0,
-      headYaw = 0,
-      headPitch = 0;
-    let happy = 0,
-      squint = 0,
-      raised = 0;
-    switch (gesture) {
-      case 'spin':
-        rise = -0.096 * spinWindup + 0.038 * spinDrive;
-        bodyPitch = 0.13 * spinWindup - 0.035 * spinDrive;
-        bodyYaw = -0.48 * spinWindup + 0.15 * spinDrive;
-        bodyLean = 0.055 * spinWindup - 0.06 * spinDrive;
-        headYaw = 0.2 * spinWindup + 0.24 * spinDrive;
-        headRoll = -0.045 * spinDrive;
-        break;
-      case 'gg':
-        headPitch = 0.05 - 0.098 * bounce;
-        bodyPitch = -0.031;
-        headRoll = -0.05;
-        happy = 0.16;
-        raised = 0.013;
-        break;
-      case 'laugh':
-        bodyPitch = 0.08 + bounce * 0.077;
-        headPitch = -0.107 + bounce * 0.043;
-        headRoll = 0.067;
-        rise = 0.027 * (1 + bounce);
-        happy = 0.91;
-        squint = 0.7;
-        break;
-      case 'cheer':
-        rise = 0.235 * Math.abs(Math.sin(p * PI * 2.45));
-        bodyLean = 0.029 * Math.sin(p * PI * 5);
-        headPitch = -0.105;
-        happy = 0.79;
-        squint = 0.13;
-        raised = 0.02;
-        break;
-      case 'wave':
-        bodyLean = 0.056;
-        bodyYaw = -0.081;
-        headRoll = -0.082;
-        headYaw = 0.072;
-        happy = 0.2;
-        raised = 0.014;
-        break;
-      case 'think':
-        bodyLean = -0.037;
-        headRoll = 0.103;
-        headYaw = -0.12;
-        headPitch = -0.046;
-        raised = 0.018;
-        break;
-      case 'joy':
-        rise = 0.051 * Math.abs(bounce);
-        headRoll = -0.078 + 0.06 * bounce;
-        bodyLean = -0.047 + 0.031 * bounce;
-        headPitch = -0.063;
-        happy = 1;
-        squint = 0.87;
-        break;
-      case 'cool':
-        bodyLean = -0.06;
-        bodyYaw = 0.153;
-        headYaw = -0.105;
-        headRoll = 0.089;
-        headPitch = 0.056 + 0.071 * bounce;
-        raised = 0.01;
-        break;
-    }
-    movement.position.y = approach(movement.position.y, rise * blend, k);
-    chest.position.x = approach(chest.position.x, 0.009 * sway, k);
-    chest.position.y = approach(chest.position.y, 0.916 + 0.006 * breath, k);
-    chest.rotation.set(
-      approach(chest.rotation.x, 0.004 * breath + bodyPitch * blend, k),
-      approach(chest.rotation.y, -0.027 + 0.023 * nod + bodyYaw * blend, k),
-      approach(chest.rotation.z, -0.013 + 0.01 * sway + bodyLean * blend, k),
+// The pose a new character stands in until the stage animator takes over.
+function restPose(bindings) {
+  const { movement, chest, head, eyes, brows, smile, mouth, performanceShades, arms, pelvis, legs } =
+    bindings;
+  const breath = Math.sin(0.52),
+    nod = Math.sin(0.16);
+  movement.position.y = 0;
+  chest.position.x = 0;
+  chest.position.y = 0.916 + 0.006 * breath;
+  chest.rotation.set(0.004 * breath, -0.027 + 0.023 * nod, -0.013);
+  chest.scale.y = 1 + 0.0045 * breath;
+  head.rotation.set(0.009 * breath, 0.047 + 0.024 * nod, 0.027 + 0.012 * Math.sin(0.32));
+  const glance = 0.013 * Math.tanh(Math.sin(0.69) * 4.8),
+    lookUp = 0.005 * Math.tanh(Math.sin(0.26) * 4.8);
+  eyes.forEach(({ s, eye, x, y, z }, i) => {
+    eye.position.set(x + glance, y + lookUp, z - s * 0.22 * glance);
+    eye.scale.y = 1;
+    brows[i].position.y = 0;
+  });
+  mouth.visible = false;
+  mouth.scale.set(0.72, 0.04, 1);
+  smile.visible = true;
+  if (performanceShades) {
+    performanceShades.visible = false;
+    performanceShades.position.y = 0.17;
+    performanceShades.position.z = 0.1;
+    performanceShades.scale.setScalar(0.86);
+  }
+  for (const { s, upper, lower, wrist, fingers, thumb } of arms) {
+    const onHip = s > 0,
+      fist = onHip ? 0.19 : 0.14;
+    upper.rotation.set(
+      (onHip ? -0.091 : -0.068) + 0.018 * Math.sin(s),
+      onHip ? -1.07 : 0.035,
+      onHip ? 0.778 + 0.01 * breath : -0.179 - 0.018 * breath,
+      'ZXY',
     );
-    chest.scale.y = 1 + 0.0045 * breath;
-    head.rotation.set(
-      approach(head.rotation.x, 0.009 * breath - 0.1 * gazeV + headPitch * blend, k),
-      approach(head.rotation.y, 0.047 + 0.024 * nod + 0.24 * gazeH + headYaw * blend, k),
-      approach(head.rotation.z, 0.027 + 0.012 * Math.sin(t * 0.79 + 0.32) + headRoll * blend, k),
-    );
-    const eyelid = (x, center, width) => Math.exp(-Math.pow((x - center) / width, 2));
-    const tick = (t + 1.22) % 8.67;
-    const blink = Math.max(
-      eyelid(tick, 2.29, 0.074),
-      eyelid(tick, 6.25, 0.079),
-      eyelid(tick, 6.55, 0.064),
-    );
-    const gazeDrift =
-      0.013 * Math.tanh(Math.sin(t * 0.94 + 0.69) * 4.8) + 0.008 * Math.sin(t * 0.55);
-    const lookUp =
-      0.005 * Math.tanh(Math.sin(t * 0.76 + 0.26) * 4.8) +
-      0.011 * gazeV +
-      (gesture === 'think' ? 0.031 * blend : 0);
-    for (let i = 0; i < eyes.length; i++) {
-      const { s, eye, x, y, z } = eyes[i];
-      const glance = gazeDrift + 0.021 * gazeH + (gesture === 'think' ? -0.027 * blend : 0);
-      eye.position.set(x + glance, y + lookUp, z - s * 0.22 * glance);
-      const eyeHeight = Math.max(0.055, (1 - 0.94 * blink) * (1 - squint * blend));
-      eye.scale.y = approach(eye.scale.y, eyeHeight, k);
-      brows[i].position.y = approach(
-        brows[i].position.y,
-        raised * blend + (gesture === 'think' && s > 0 ? -0.034 * blend : 0),
-        k,
-      );
-    }
-    expression = approach(expression, happy * blend, k);
-    mouth.visible = expression > 0.23;
-    mouth.scale.set(0.72 + 0.35 * expression, Math.max(0.04, expression), 1);
-    smile.visible = expression < 0.44;
-    if (performanceShades) {
-      performanceShades.visible = gesture === 'cool' && blend > 0.06;
-      performanceShades.position.y = (1 - blend) * 0.17;
-      performanceShades.position.z = (1 - blend) * 0.1;
-      performanceShades.scale.setScalar(0.86 + 0.14 * blend);
-    }
-
-    for (const arm of arms) {
-      const { s, upper, lower, wrist, fingers, thumb } = arm;
-      const handOnHip = s > 0;
-      let ax = (handOnHip ? -0.091 : -0.068) + 0.018 * Math.sin(1.28 * t + s);
-      let ay = handOnHip ? -1.07 : 0.035,
-        az = handOnHip ? 0.778 + 0.01 * breath : -0.179 - 0.018 * breath;
-      let ex = handOnHip ? -1.27 : -0.205,
-        ez = handOnHip ? 0 : -0.029,
-        ey = 0;
-      let wx = handOnHip ? 0.08 : -0.036,
-        wy = handOnHip ? 0.18 : -0.105,
-        wz = handOnHip ? -0.13 : 0.05;
-      let fist = handOnHip ? 0.19 : 0.14,
-        thumbAngle = 0;
-      const target = (a, b) => a + (b - a) * blend;
-      switch (gesture) {
-        case 'spin':
-          // Open the arms to wind up, then draw them across the chest for the pivot.
-          ax -= 0.35 * spinWindup + 0.51 * spinDrive;
-          ay += s * (0.55 * spinWindup + 0.85 * spinDrive);
-          az += s * (1.12 * spinWindup + 0.16 * spinDrive);
-          ex -= 0.15 * spinWindup + 1.08 * spinDrive;
-          wy += s * 0.3 * spinDrive;
-          fist += 0.28 * spinDrive;
-          break;
-        case 'gg':
-          ax = target(ax, -0.27);
-          ay = target(ay, -s * 0.114);
-          az = target(az, s * 0.374);
-          ex = target(ex, -2.011);
-          ez = target(ez, 0);
-          wy = target(wy, s * 0.38);
-          wz = target(wz, -s * 0.05);
-          fist = target(fist, 0.87);
-          thumbAngle = target(0, -0.82);
-          break;
-        case 'laugh':
-          ax = target(ax, -0.249);
-          ay = target(ay, -s * 0.92);
-          az = target(az, s * (0.434 + 0.028 * bounce));
-          ex = target(ex, -1.841);
-          ez = target(ez, 0);
-          wy = target(wy, s * 0.35);
-          break;
-        case 'cheer':
-          ax = target(ax, -0.13);
-          ay = target(ay, -s * 0.03);
-          az = target(az, s * (2.26 + 0.14 * bounce));
-          ex = target(ex, -0.28);
-          ez = target(ez, s * 0.39);
-          wz = target(wz, s * 0.1 * bounce);
-          fist = target(fist, 0.2);
-          break;
-        case 'wave':
-          if (s > 0) {
-            ax = target(ax, -0.18);
-            ay = target(ay, -0.03);
-            az = target(az, 1.99 + 0.055 * wave);
-            ex = target(ex, -0.32);
-            ez = target(ez, 0.8 + 0.2 * wave);
-            wy = target(wy, 0.05);
-            wx = target(wx, -0.1);
-            wz = target(wz, 0.23 * wave);
-            fist = target(fist, 0);
-          } else {
-            az = target(az, -0.2);
-            ex = target(ex, -0.29);
-          }
-          break;
-        case 'think':
-          if (s > 0) {
-            ax = target(ax, -1.298);
-            ay = target(ay, 1.527);
-            az = target(az, 2.363);
-            ex = target(ex, -1.445);
-            ez = target(ez, 0);
-            wy = target(wy, 0.16);
-            wx = target(wx, 0.18);
-            fist = target(fist, 0.49);
-          } else {
-            ax = target(ax, -0.43);
-            ay = target(ay, 1.371);
-            az = target(az, 0.521);
-            ex = target(ex, -1.263);
-            ez = target(ez, 0);
-            wy = target(wy, -0.15);
-          }
-          break;
-        case 'joy':
-          ax = target(ax, -0.786 + 0.035 * bounce);
-          ay = target(ay, s * 1.72);
-          az = target(az, s * 2.587);
-          ex = target(ex, -0.793);
-          ez = target(ez, 0);
-          wy = target(wy, s * 0.4);
-          wx = target(wx, -0.08);
-          fist = target(fist, 0.32);
-          break;
-        case 'cool':
-          if (s < 0) {
-            ax = target(ax, -0.51);
-            ay = target(ay, -1.366);
-            az = target(az, -2.247);
-            ex = target(ex, -1.067);
-            ez = target(ez, 0);
-            wx = target(wx, 0.11);
-            wy = target(wy, -0.2);
-            fist = target(fist, 0.36);
-          } else {
-            ax = target(ax, -0.415);
-            ay = target(ay, -1.25);
-            az = target(az, -0.358);
-            ex = target(ex, -1.112);
-            ez = target(ez, 0);
-            wy = target(wy, 0.24);
-          }
-          break;
-      }
-      upper.rotation.set(
-        approach(upper.rotation.x, ax, k),
-        approach(upper.rotation.y, ay, k),
-        approach(upper.rotation.z, az, k),
-        'ZXY',
-      );
-      lower.rotation.set(
-        approach(lower.rotation.x, ex, k),
-        approach(lower.rotation.y, ey, k),
-        approach(lower.rotation.z, ez, k),
-        'ZXY',
-      );
-      wrist.rotation.set(
-        approach(wrist.rotation.x, wx, k),
-        approach(wrist.rotation.y, wy, k),
-        approach(wrist.rotation.z, wz, k),
-        'ZXY',
-      );
-      fingers.scale.y = approach(fingers.scale.y, 1 - fist * 0.57, k);
-      fingers.rotation.x = approach(fingers.rotation.x, -fist * 0.66, k);
-      thumb.rotation.x = approach(thumb.rotation.x, thumbAngle, k);
-    }
-    pelvis.rotation.y =
-      0.009 * nod + (gesture === 'spin' ? -0.17 * spinWindup + 0.08 * spinDrive : 0);
-    for (const { s, upper, knee, ankle } of legs) {
-      let legX = s < 0 ? -0.055 : 0.024,
-        legZ = s * 0.058,
-        kneeX = s < 0 ? 0.082 : -0.029,
-        footX = s < 0 ? -0.024 : 0;
-      if (gesture === 'spin') {
-        // Push off the bent knees and lift one foot while the other carries the turn.
-        legX -= 0.39 * spinWindup + (s < 0 ? 0.48 : 0.035) * spinDrive;
-        kneeX += 0.77 * spinWindup + (s < 0 ? 0.95 : 0.12) * spinDrive;
-        footX -= 0.34 * spinWindup + 0.18 * spinDrive;
-        legZ += s * (0.12 * spinWindup - 0.055 * spinDrive);
-      } else if (gesture === 'cheer') {
-        const kick = Math.abs(Math.sin(p * PI * 2.45)) * blend;
-        legX -= kick * (s > 0 ? 0.29 : 0.12);
-        kneeX += kick * (s > 0 ? 0.71 : 0.49);
-        legZ += s * kick * 0.1;
-        footX -= kick * 0.2;
-      } else if (gesture === 'joy' && s < 0) {
-        legX -= 0.2 * blend;
-        kneeX += 0.51 * blend;
-        footX -= 0.12 * blend;
-      }
-      upper.rotation.set(
-        approach(upper.rotation.x, legX, k),
-        s * 0.023,
-        approach(upper.rotation.z, legZ, k),
-      );
-      knee.rotation.x = approach(knee.rotation.x, kneeX, k);
-      ankle.rotation.set(approach(ankle.rotation.x, footX, k), s * 0.105, -legZ * 0.78);
-    }
-  };
-  update(0);
-  return { root, bindings, update, dispose: () => disposeObject(root) };
+    lower.rotation.set(onHip ? -1.27 : -0.205, 0, onHip ? 0 : -0.029, 'ZXY');
+    wrist.rotation.set(onHip ? 0.08 : -0.036, onHip ? 0.18 : -0.105, onHip ? -0.13 : 0.05, 'ZXY');
+    fingers.scale.y = 1 - fist * 0.57;
+    fingers.rotation.x = -fist * 0.66;
+    thumb.rotation.x = 0;
+  }
+  pelvis.rotation.y = 0.009 * nod;
+  for (const { s, upper, knee, ankle } of legs) {
+    const legZ = s * 0.058;
+    upper.rotation.set(s < 0 ? -0.055 : 0.024, s * 0.023, legZ);
+    knee.rotation.x = s < 0 ? 0.082 : -0.029;
+    ankle.rotation.set(s < 0 ? -0.024 : 0, s * 0.105, -legZ * 0.78);
+  }
 }
 
-// Catalog and saved portraits share the same meshes as the live character.
-export function createItem(kind, id, color, appearance = {}) {
-  if (kind === 'outfits' || kind === 'clothing') kind = 'outfit';
-  if (kind === 'hairstyle') kind = 'hair';
-  if (kind === 'accessory') kind = 'gear';
-  if (kind === 'gear' && id === 'shades') kind = 'eyewear';
-  const slot = slots[kind];
-  const values = { ...defaultLook, ...appearance, [kind]: id };
-  if (slot?.colorField && color) values[slot.colorField] = color;
-  const cfg = validLook(values),
-    model = group(null);
-  let headShape = null;
-  if (kind === 'build') {
-    const rig = createAvatar(cfg);
-    rig.update(2.05, {});
-    rig.root.userData.dispose = rig.dispose;
-    return rig.root;
-  }
-  if (kind === 'outfit') {
-    top(model, cfg);
-    for (const s of [-1, 1]) rigArm(model, s, cfg, false);
-  } else if (kind === 'bottom') {
-    drawWaist(model, id, cfg.bottomColor, cfg.skin);
-    for (const s of [-1, 1]) {
-      const upper = group(model, s * 0.181, 0, 0),
-        knee = group(upper, 0, -0.351, 0);
-      upper.rotation.z = s * 0.04;
-      drawLeg(upper, knee, s, id, cfg.bottomColor, cfg.skin);
-    }
-  } else if (kind === 'shoe') {
-    for (const s of [-1, 1]) {
-      const foot = group(model, s * 0.2, 0, s * 0.075);
-      foot.rotation.y = s * 0.12;
-      drawShoe(foot, s, id, cfg.shoeColor, cfg.color, cfg.skin);
-    }
-  } else if (kind === 'gear') headwear(model, cfg);
-  else if (kind === 'eyewear') glasses(model, cfg);
-  else if (kind === 'earrings') {
-    drawEarrings(model, id, cfg.earringColor);
-    for (const ear of model.children) ear.position.x *= 0.2;
-  } else if (kind === 'neckwear') drawNeckwear(model, id, cfg.neckColor);
-  else {
-    const { mouth } = face(model, cfg);
-    mouth.visible = false;
-    if (kind === 'hair' || kind === 'dye') fitHair(model, cfg);
-    if (kind === 'mustache') drawMustache(model, id, pigment(cfg, 'mustacheColor'));
-    if (kind === 'beard') drawBeard(model, id, pigment(cfg, 'beardColor'), cfg.skin);
-    if (kind === 'faceShape') headShape = id;
-  }
-  combine(model);
-  if (headShape) shapeHead(model, headShape);
-  model.name = kind + ' ' + id;
-  model.userData.dispose = () => disposeObject(model);
-  return model;
+function bindAvatar(root, bindings) {
+  restPose(bindings);
+  return { root, bindings, dispose: () => disposeObject(root) };
 }

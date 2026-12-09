@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'bun:test';
 import { digestLook, goldenLooks } from './rig-digest';
@@ -29,7 +30,9 @@ for (let part = 0; part < PARTS; part++) {
     for (let i = part; i < looks.length; i += PARTS) {
       const look = looks[i];
       if (!look) continue;
-      const digest = digestLook(look, OPTIONS);
+      const hash = createHash('sha256');
+      digestLook(look, OPTIONS, hash);
+      const digest = hash.digest('hex').slice(0, 20);
       written[i] = digest;
       if (!writing && digest !== golden[i]) {
         throw new Error(`Look ${String(i)} builds other geometry: ${JSON.stringify(look)}`);

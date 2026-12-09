@@ -357,23 +357,6 @@ function diamond(s, x, y, w, h, col, side = 1, lift = 0.018) {
     { side, lift },
   );
 }
-function flash(s, x, y, size, col, side = 1) {
-  const coords = [
-    [-0.12, 0.53],
-    [0.45, 0.53],
-    [0.05, 0.09],
-    [0.37, 0.09],
-    [-0.37, -0.56],
-    [-0.14, -0.07],
-    [-0.46, -0.07],
-  ];
-  inset(
-    s,
-    coords.map(([u, v]) => [x + u * size, y + v * size]),
-    col,
-    { side, lift: 0.024 },
-  );
-}
 function bow(s, col, y = 0.721) {
   for (const side of [-1, 1]) {
     const pts = [
