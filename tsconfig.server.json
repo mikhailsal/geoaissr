@@ -54,6 +54,7 @@
     "web/src/lib/orbit/pose.ts",
     "web/src/lib/orbit/reach.ts",
     "web/src/lib/orbit/rig.ts",
+    "web/src/lib/orbit/rig-digest.ts",
     "web/src/lib/orbit/routines.ts",
     "web/src/lib/orbit/skeleton.ts",
     "web/src/lib/orbit/skirt.ts",
