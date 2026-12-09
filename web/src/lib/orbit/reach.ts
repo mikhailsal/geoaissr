@@ -1,5 +1,5 @@
 import { Euler, Matrix4, Mesh, Quaternion, Vector3, type Group, type Object3D } from 'three';
-import type { OrbitArm, OrbitBindings } from '@geoaissr/orbit-rig';
+import type { OrbitArm, OrbitBindings } from './rig';
 import type { ArmPose } from './skeleton';
 
 const BANDS = 30;

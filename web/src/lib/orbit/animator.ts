@@ -1,5 +1,5 @@
 import { Box3, Vector3, type Mesh } from 'three';
-import type { OrbitBindings, OrbitRig } from '@geoaissr/orbit-rig';
+import type { OrbitBindings, OrbitRig } from './rig';
 import { composePose, composeRoot } from './choreography';
 import { hullsUnder } from './hull';
 import { Reach } from './reach';

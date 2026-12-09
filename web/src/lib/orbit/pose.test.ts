@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createAvatar, type OrbitRig } from '@geoaissr/orbit-rig';
+import { createAvatar, type OrbitRig } from './rig';
 import { Box3, Vector3, type Object3D } from 'three';
 import { defaultAvatar, type AvatarGesture } from '../../../../shared/avatar';
 import { poseRig } from './pose';

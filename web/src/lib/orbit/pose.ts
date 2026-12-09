@@ -1,4 +1,4 @@
-import type { OrbitRig } from '@geoaissr/orbit-rig';
+import type { OrbitRig } from './rig';
 import { Animator, type Framing, type Performance } from './animator';
 
 const animators = new WeakMap<OrbitRig, Animator>();

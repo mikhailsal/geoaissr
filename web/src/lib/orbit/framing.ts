@@ -1,5 +1,5 @@
 import { Box3, Vector3, type Mesh, type OrthographicCamera } from 'three';
-import type { OrbitRig } from '@geoaissr/orbit-rig';
+import type { OrbitRig } from './rig';
 import { AVATAR_GESTURES, type AvatarGesture } from '../../../../shared/avatar';
 import type { Framing } from './animator';
 import { hullsUnder, isMesh } from './hull';

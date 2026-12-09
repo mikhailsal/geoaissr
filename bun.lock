@@ -7,7 +7,6 @@
       "dependencies": {
         "@fontsource-variable/onest": "^5.2.0",
         "@fontsource-variable/unbounded": "^5.2.0",
-        "@geoaissr/orbit-rig": "file:vendor/orbit-rig",
         "@googlemaps/js-api-loader": "^1.16.8",
         "@lucide/svelte": "^0.511.0",
         "@modelcontextprotocol/sdk": "^1.12.0",
@@ -118,8 +117,6 @@
     "@fontsource-variable/onest": ["@fontsource-variable/onest@5.3.1", "", {}, "sha512-xaaw6G4HDB2/RczsWLD/2bnib4ykmQlTlBUN3GOEOiyErilZukQWVJG95h9zwAy0i8KY+QzDa+COPfqhI72Acw=="],
 
     "@fontsource-variable/unbounded": ["@fontsource-variable/unbounded@5.3.0", "", {}, "sha512-ea565Ncn4r7gPdBEHcmaF31V11hDfkL7b/JCklLobQbMfbu2ZZQrVWNgdeEFWFLqNh36yhieZWOgxdAnMTzrLg=="],
-
-    "@geoaissr/orbit-rig": ["@geoaissr/orbit-rig@file:vendor/orbit-rig", { "peerDependencies": { "three": "0.160.x" } }],
 
     "@googlemaps/js-api-loader": ["@googlemaps/js-api-loader@1.16.10", "", {}, "sha512-c2erv2k7P2ilYzMmtYcMgAR21AULosQuUHJbStnrvRk2dG93k5cqptDrh9A8p+ZNlyhiqEOgHW7N9PAizdUM7Q=="],
 

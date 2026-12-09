@@ -14,9 +14,10 @@ A single root `package.json` (no workspaces):
   - `server/maps/` — the places of each map: datasets (`*.data.json`, generated, not edited by hand) and the code that turns them into round sources. Which countries and places have Street View: `coverage.data.json` (`scan:coverage`) and `place-coverage.data.json` (`scan:places`). `server/location/` — the round search over the Street View metadata service (`service.ts`, the per-map rolls in `rolls.ts`) and the `--fake` location service.
   - `server/bots/prompts/` — the bots' start prompts as plain text files (`intuit.txt`, `detective-brain.txt`, `detective-eyes.txt`), read at every bot launch. Change prompt wording there, not in code; the tag syntax is in that folder's `README.md`. `bun run test` renders every file for every setting.
   - `server/bots/detective/` — the Detective play style: two processes per bot (brain and eyes) and the session between them. Rules and tools: [docs/bot-tools.md](./docs/bot-tools.md).
-- `web/` — frontend on Svelte 5 + Vite. Imports only from `shared/` and packages.
+- `web/` — frontend on Svelte 5 + Vite. Imports only from `shared/`, packages and, through `web/src/lib/orbit/rig.ts` alone, `vendor/orbit-rig/`.
 - `bot-tools/` — MCP stdio bridge to `127.0.0.1:BOT_PORT`. Imports only from `shared/` and packages.
 - `scripts/` — check, dataset build (`build-*.ts`, shared readers in `scripts/lib/`), map measurement (`maps-sample.ts`, `scan-retro.ts`, `scan-coverage.ts`, `scan-places.ts`), hook and eval scripts.
+- `vendor/orbit-rig/` — the Orbit Studio character rig (procedural meshes, wardrobe catalog, software rasterizer) as plain JavaScript with `.d.ts` files; its README lists what GeoAIssr changed in it. It is not an installed package: `web/src/lib/orbit/rig.ts` imports it by path, so a build always uses the files of the checkout. Its `.js` files keep the layout of their source and are outside eslint, prettier and the size limits; the `.d.ts` files are type-checked.
 - `spikes/` — throwaway M0 spike code (subject to the same limits and checks; deleted after M1).
 - `test/` — integration tests and the fake MCP harness.
 
