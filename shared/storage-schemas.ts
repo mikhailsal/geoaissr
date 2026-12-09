@@ -11,6 +11,7 @@ import {
   personalityTextSchema,
 } from './bot-tools.ts';
 import { PARTICIPANT_COLOR_IDS } from './colors.ts';
+import { privateGuessTrailSchema } from './guess-trail.ts';
 import { MAP_IDS } from './maps.ts';
 import { PLAY_STYLES } from './play-style.ts';
 import { regionIdSchema } from './region-ids.ts';
@@ -253,6 +254,8 @@ const archivedAnswerSchema = z.object({
   explanation: z.string().optional(),
   usedDraft: z.boolean().optional(),
   bot: archivedBotDetailsSchema.optional(),
+  /** A human draft history; only this answer’s profile can read it through statistics. */
+  privateGuessTrail: privateGuessTrailSchema.optional(),
 });
 
 export type ArchivedAnswer = z.infer<typeof archivedAnswerSchema>;

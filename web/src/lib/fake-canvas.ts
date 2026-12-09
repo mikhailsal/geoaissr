@@ -1,5 +1,6 @@
-import { ASPHALT_900_HEX, PAPER_HEX } from '$shared/colors';
-import { REGION_COUNTRIES } from '$shared/regions';
+import { ASPHALT_900_HEX, PAPER_HEX } from '../../../shared/colors';
+import { REGION_COUNTRIES } from '../../../shared/regions';
+import type { LatLng } from '../../../shared/score';
 
 export const MAP_COLORS = {
   ocean: '#DCE8EF',
@@ -30,6 +31,11 @@ export interface FakeMapArc {
   toLng: number;
   colorHex: string;
   highlighted?: boolean;
+}
+
+export interface FakeMapTrail {
+  points: readonly LatLng[];
+  colorHex: string;
 }
 
 export interface MapCamera {
@@ -90,7 +96,12 @@ function drawCountryPolygons(
   ctx.strokeStyle = MAP_COLORS.border;
   ctx.lineWidth = 1;
 
-  for (const offsetDeg of [-360, 0, 360]) {
+  // Trail fits can expose more than one wrapped world on wide, shallow maps.
+  const halfView = width / (2 * scale);
+  const firstCopy = Math.floor((camera.centerLng - halfView + 180) / 360);
+  const lastCopy = Math.floor((camera.centerLng + halfView + 180) / 360);
+  for (let copy = firstCopy; copy <= lastCopy; copy++) {
+    const offsetDeg = 360 * copy;
     for (const country of REGION_COUNTRIES) {
       for (const poly of country.polygons) {
         if (poly.ring.length < 3) continue;
@@ -185,6 +196,56 @@ function drawMarker(
   ctx.restore();
 }
 
+function drawTrail(
+  ctx: CanvasRenderingContext2D,
+  trail: FakeMapTrail,
+  camera: MapCamera,
+  width: number,
+  height: number,
+): void {
+  const screen = trail.points.map(({ lat, lng }) =>
+    projectToScreen(lat, lng, camera, width, height),
+  );
+  const halfWorld = 180 * pixelsPerDeg(width, camera.zoom);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 1; i < screen.length; i++) {
+    const from = screen[i - 1];
+    const to = screen[i];
+    if (!from || !to) continue;
+    ctx.moveTo(from.x, from.y);
+    const dx = to.x - from.x;
+    if (Math.abs(dx) > halfWorld) {
+      // Split at the edge of the central world copy, even if the map shows adjacent copies.
+      const direction = -Math.sign(dx);
+      const seam = width / 2 + direction * halfWorld;
+      const wrappedDelta = dx + direction * 2 * halfWorld;
+      const y = from.y + ((seam - from.x) / wrappedDelta) * (to.y - from.y);
+      ctx.lineTo(seam, y);
+      ctx.moveTo(width - seam, y);
+    }
+    ctx.lineTo(to.x, to.y);
+  }
+  ctx.strokeStyle = MAP_COLORS.ink;
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.strokeStyle = trail.colorHex;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  // The scored point already has a full-size pin. Ring the first guess and dot the others.
+  for (const [i, { x, y }] of screen.slice(0, -1).entries()) {
+    ctx.beginPath();
+    ctx.arc(x, y, i === 0 ? 5 : 3, 0, Math.PI * 2);
+    ctx.fillStyle = i === 0 ? MAP_COLORS.paper : trail.colorHex;
+    ctx.fill();
+    ctx.strokeStyle = MAP_COLORS.ink;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function renderFakeMapCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -192,6 +253,7 @@ export function renderFakeMapCanvas(
   camera: MapCamera,
   markers: readonly FakeMapMarker[],
   arcs: readonly FakeMapArc[],
+  trails: readonly FakeMapTrail[] = [],
 ): void {
   ctx.fillStyle = MAP_COLORS.ocean;
   ctx.fillRect(0, 0, width, height);
@@ -218,6 +280,7 @@ export function renderFakeMapCanvas(
   for (const arc of arcs) {
     drawArc(ctx, arc, camera, width, height);
   }
+  for (const trail of trails) drawTrail(ctx, trail, camera, width, height);
   for (const marker of markers) {
     if (!marker.isTarget) drawMarker(ctx, marker, camera, width, height);
   }

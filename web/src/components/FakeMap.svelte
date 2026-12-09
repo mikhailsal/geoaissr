@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Minus, Plus } from '@lucide/svelte';
+  import { untrack } from 'svelte';
   import {
     clampLat,
     pixelsPerDeg,
@@ -8,13 +9,16 @@
     wrapLng,
     type FakeMapArc,
     type FakeMapMarker,
+    type FakeMapTrail,
     type MapCamera,
   } from '../lib/fake-canvas';
+  import { fitTrailCamera } from '../lib/trail-camera';
 
   interface Props {
     interactive?: boolean;
     markers?: readonly FakeMapMarker[];
     arcs?: readonly FakeMapArc[];
+    trails?: readonly FakeMapTrail[];
     fitKey?: string;
     testId?: string;
     ariaLabel?: string;
@@ -27,6 +31,7 @@
     interactive = true,
     markers = [],
     arcs = [],
+    trails = [],
     fitKey = '',
     testId = 'fake-map',
     ariaLabel = 'Карта мира',
@@ -41,6 +46,7 @@
   let height = $state(300);
   let camera = $state<MapCamera>({ centerLat: 20, centerLng: 10, zoom: 1.4 });
   let lastFitKey = '';
+  let minTrailZoom = 1;
   let readyNotified = false;
 
   let dragging = false;
@@ -77,10 +83,24 @@
   }
 
   $effect(() => {
-    if (fitKey && fitKey !== lastFitKey) {
-      lastFitKey = fitKey;
-      fitCameraToMarkers(markers);
-    }
+    if (!fitKey) return;
+    const fittingTrails = trails.length > 0;
+    const layoutKey = fittingTrails ? `${fitKey}:${width}:${height}` : fitKey;
+    if (layoutKey === lastFitKey) return;
+    lastFitKey = layoutKey;
+    untrack(() => {
+      if (!fittingTrails) {
+        fitCameraToMarkers(markers);
+        return;
+      }
+      const fitted = fitTrailCamera(
+        [...markers, ...trails.flatMap((t) => t.points)],
+        width,
+        height,
+      );
+      minTrailZoom = Math.min(1, fitted.zoom);
+      camera = fitted;
+    });
   });
 
   $effect(() => {
@@ -110,7 +130,7 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderFakeMapCanvas(ctx, width, height, camera, markers, arcs);
+    renderFakeMapCanvas(ctx, width, height, camera, markers, arcs, trails);
     if (!readyNotified) {
       readyNotified = true;
       onMapReady?.();
@@ -118,7 +138,8 @@
   });
 
   function zoomBy(delta: number): void {
-    camera = { ...camera, zoom: Math.max(1, Math.min(7, camera.zoom + delta)) };
+    const minZoom = trails.length > 0 ? minTrailZoom : 1;
+    camera = { ...camera, zoom: Math.max(minZoom, Math.min(7, camera.zoom + delta)) };
   }
 
   function handlePointerDown(event: PointerEvent): void {

@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.8] - 2026-12-08
+
+### Added
+
+- **See how your guesses changed.** In the final round-by-round replay or «Прошлые игры» within «Статистика», choose «Показать ход догадок» to see how you moved your pin and compare it with the bots' guesses. The map shows how far the first and final pins were from the answer. Other players still see only your final pin in the replay. Older matches do not have human trails.
+
 ## [0.5.7] - 2026-12-08
 
 ### Added

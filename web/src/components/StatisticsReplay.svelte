@@ -12,7 +12,7 @@
   } from '../lib/statistics';
   import BotCard from './BotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
-  import ResultsMap from './ResultsMap.svelte';
+  import ReplayMap from './ReplayMap.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
   import { RU } from '../i18n/ru';
 
@@ -119,21 +119,17 @@
         Панорама <ExternalLink size={14} aria-hidden="true" />
       </a>
     </div>
-    <div class="map">
-      <ResultsMap
-        offline
-        roundNumber={round.roundNumber}
-        targetLat={round.targetLat}
-        targetLng={round.targetLng}
-        countryNameRu={round.countryNameRu}
-        entries={pins}
-        selectedEntryId={selectedId}
-        revealNowCount={pins.length}
-        onSelectEntry={(id: string) => {
-          selectedId = id;
-        }}
-      />
-    </div>
+    <ReplayMap
+      roundNumber={round.roundNumber}
+      targetLat={round.targetLat}
+      targetLng={round.targetLng}
+      countryNameRu={round.countryNameRu}
+      entries={pins}
+      selectedEntryId={selectedId}
+      onSelectEntry={(id: string) => {
+        selectedId = id;
+      }}
+    />
     <div class="answers">
       <h3 class="score-heading">Счёт после раунда</h3>
       {#if !round.hasArchivedAnswers || round.missingScoreIds?.length}
@@ -233,10 +229,6 @@
     gap: var(--sp-1);
     min-height: var(--control-h);
     color: var(--paper);
-  }
-  .map {
-    border-block: 1px solid var(--line);
-    height: clamp(285px, 45dvh, 480px);
   }
   .answers,
   .empty {

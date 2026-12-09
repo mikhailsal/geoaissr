@@ -66,6 +66,28 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 **Priority:** P3
 **Depends on:** nothing
 
+### Owner-only permissions for the match archive
+
+**What:** Make `matches.jsonl` readable only by the host's local account, including existing archives before the next write.
+
+**Why:** The replay API only sends human draft pins to their owner, but on a host whose data directory is traversable other local accounts can read an archive created with umask `022`. Remote game participants do not gain filesystem access. PR #54 deferred the filesystem hardening.
+
+**Context:** Setting the creation mode alone does not restrict existing files (`server/storage/matches.ts`).
+
+**Effort:** S
+**Priority:** P3
+
+### Preserve accepted bot checkpoints in both replays
+
+**What:** Keep a bounded sequence of accepted bot checkpoints independently of the findings journal.
+
+**Why:** A camera retry can overwrite an earlier checkpoint on the same journal step. A parallel camera call can save a checkpoint without adding it to the journal at all. Either case can leave a missing leg in the replay without affecting the final pin or score. The owner deferred both cases in PR #54.
+
+**Context:** `server/bots/queue.ts`, `server/bots/queue-journal.ts`, `server/engine/journal.ts`, `shared/guess-trail.ts`.
+
+**Effort:** S
+**Priority:** P3
+
 ### Match recovery after a server restart
 
 **What:** Save the room state to disk and resume the match after a crash or restart.
@@ -203,18 +225,6 @@ See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/
 
 **Effort:** S
 **Priority:** P3
-
-### Human guess versus bot pin trail on the results map
-
-**What:** On the results screen, draw the bot's pin trail (its `current_guess` after each step) next to the human's pin, so a player sees where the bot's belief moved and where their own guess sat.
-
-**Why:** The step journal shows «точка сдвинулась на N км» as text; a map overlay makes the comparison with the human guess immediate and is the strongest teaching moment.
-
-**Context:** Deferred in the CEO review of the bot step journal (2026-11-20). The trail already reaches clients as `currentGuess` on each journal step. The results map already draws pins; the trail needs a line layer and a legend.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** bot step journal card
 
 ## Deferred on 2026-11-23
 
@@ -376,6 +386,10 @@ The owner put these aside to build the Detective play style first. Nothing here 
 **Priority:** P3
 
 ## Completed
+
+### Guess trails on replay maps
+
+The final and statistics replays can show the viewer's own pin changes and AI checkpoints alongside the existing final pins. Other human draft pins stay private.
 
 ### Flaky tests in CI
 

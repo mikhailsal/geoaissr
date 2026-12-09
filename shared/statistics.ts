@@ -1,6 +1,7 @@
 import type { ParticipantColorId } from './colors.ts';
 import type { MapId } from './maps.ts';
 import type { RegionId } from './region-ids.ts';
+import type { LatLng } from './score.ts';
 import type { ArchivedAnswer, RoundGrowthSettings } from './storage-schemas.ts';
 
 export interface StatisticsPlayer {
@@ -58,12 +59,16 @@ export interface StatisticsOverview {
   nextOffset: number | null;
 }
 
+export type StatisticsAnswer = Omit<ArchivedAnswer, 'privateGuessTrail'> & {
+  guessTrail?: LatLng[];
+};
+
 export interface StatisticsRound {
   roundNumber: number;
   targetLat: number;
   targetLng: number;
   countryNameRu: string;
-  answers: ArchivedAnswer[];
+  answers: StatisticsAnswer[];
   hasArchivedAnswers: boolean;
   missingScoreIds?: string[];
 }

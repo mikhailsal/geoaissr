@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getParticipantColor } from '$shared/colors';
   import type { RoundResultEntryView } from '$shared/protocol';
-  import type { FakeMapArc, FakeMapMarker } from '../lib/fake-canvas';
+  import type { FakeMapArc, FakeMapMarker, FakeMapTrail } from '../lib/fake-canvas';
   import { prefersReducedMotion } from '../lib/keys';
   import {
     buildStreetViewUrl,
@@ -24,6 +24,7 @@
     entries: readonly MapEntry[];
     selectedEntryId: string | null;
     revealNowCount: number;
+    trails?: readonly FakeMapTrail[];
     onSelectEntry: (id: string) => void;
     onMapLoaded?: () => void;
     onClientError?: (source: 'maps_js' | 'map', code: string, message: string) => void;
@@ -39,6 +40,7 @@
     entries,
     selectedEntryId,
     revealNowCount,
+    trails = [],
     onSelectEntry,
     onMapLoaded,
     onClientError,
@@ -63,7 +65,7 @@
       : Math.min(revealNowCount, withCoordsWorstFirst.length),
   );
   const visibleEntries = $derived(withCoordsWorstFirst.slice(0, visibleCount));
-  const fitKey = $derived(`res-${roundNumber}-${targetLat}-${targetLng}`);
+  const fitKey = $derived(`res-${roundNumber}-${targetLat}-${targetLng}-${trails.length > 0}`);
 
   const fakeMarkers = $derived.by<FakeMapMarker[]>(() => {
     const out: FakeMapMarker[] = visibleEntries.map((entry) => {
@@ -178,6 +180,7 @@
       interactive={true}
       markers={fakeMarkers}
       arcs={fakeArcs}
+      {trails}
       {fitKey}
       testId="offline-results-map"
       ariaLabel="Карта результатов раунда"

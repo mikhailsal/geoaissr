@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
-import { createDefaultSettings } from '../../shared/storage-schemas.ts';
+import { createDefaultSettings, matchRecordSchema } from '../../shared/storage-schemas.ts';
 import { buildQuotaMetric } from '../storage/quota.ts';
 import { reduce } from './reduce.ts';
+import { buildMatchRecord } from './results.ts';
 import { createRoomShell } from './shell.ts';
 import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
 
@@ -100,7 +101,20 @@ test('a pin sent in the last second of a round still counts', async () => {
     const entry = shell.getView('guest').results?.entries.find((e) => e.id === 'guest');
     expect(entry?.lat).toBe(10);
     expect(entry?.lng).toBe(20);
+    expect(entry).not.toHaveProperty('guessTrail');
     expect(shell.dispatch({ ...early, lat: 30, lng: 30 })).toBe('round_over');
+    expect(shell.dispatch({ type: 'end_match', playerId: 'host' })).toBe('ok');
+    const expectedTrail = [
+      { lat: 50, lng: 50 },
+      { lat: 10, lng: 20 },
+    ];
+    const replayEntry = (viewer: string) =>
+      shell.getView(viewer).final?.rounds[0]?.entries.find((e) => e.id === 'guest');
+    expect(replayEntry('guest')?.guessTrail).toEqual(expectedTrail);
+    expect(replayEntry('host')?.guessTrail).toBeUndefined();
+    const record = matchRecordSchema.parse(buildMatchRecord(shell.getState(), Date.now()));
+    const answer = record.rounds[0]?.answers?.find((a) => a.id === 'guest');
+    expect(answer?.privateGuessTrail).toEqual(expectedTrail);
   } finally {
     shell.dispose();
   }
