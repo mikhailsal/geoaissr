@@ -2,6 +2,7 @@ import type { BufferAttribute, InterleavedBufferAttribute, Material, Mesh, Objec
 import { avatarChoices, type AvatarSlot } from '../../../../shared/avatar-catalog';
 import { defaultAvatar, type AvatarAppearance } from '../../../../shared/avatar';
 import { createAvatar } from './rig';
+import type { HeadDecorator } from './rig/types';
 
 /**
  * Test support: a digest of everything `createAvatar` builds for a look (the joint tree, the
@@ -125,13 +126,22 @@ for (let x = -0.6; x <= 0.6; x += 0.15) {
   for (let y = 0; y <= 1.25; y += 0.125) FACE_SAMPLES.push([x, y]);
 }
 
-/** Feeds everything the rig builds for `look` to `hash`. */
-export function digestLook(look: AvatarAppearance, options: DigestOptions, hash: Hash): void {
+/**
+ * Feeds everything the rig builds for `look` to `hash`. Without `decorate` the head gets a
+ * stand-in that adds no parts; a caller passes the real one (the robot's) to pin its parts.
+ */
+export function digestLook(
+  look: AvatarAppearance,
+  options: DigestOptions,
+  hash: Hash,
+  decorate?: HeadDecorator,
+): void {
   const face: number[] = [];
   let decorated: Object3D | null = null;
   const rig = createAvatar(look, (head, faceZ) => {
     decorated = head;
     for (const [x, y] of FACE_SAMPLES) face.push(faceZ(x, y));
+    decorate?.(head, faceZ);
   });
   try {
     const ids = new Map<Object3D, number>();

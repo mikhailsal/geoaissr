@@ -1,3 +1,5 @@
+// Value: protects=validLook rejects a 3-digit or named colour, keeps match off unlinked fields, lower-cases skin; fails_when=isColor loosens or match leaks to unlinked colours;
+// why_new=existing cases cover only 'red' and gearColor match; seam=none; no_claim=catalog contents (uses the default figure as fallback)
 import { expect, test } from 'bun:test';
 import { defaultAvatar } from '../../../../../shared/avatar';
 import { pigment, validLook } from './look';
@@ -35,4 +37,11 @@ test('only brows and facial hair may follow the hair colour', () => {
   expect(pigment(look, 'browColor')).toBe('#397d84');
   expect(pigment(look, 'beardColor')).toBe('#d3a467');
   expect(look.gearColor).toBe(standard.gearColor);
+});
+
+test('a short hex colour is not a colour, and match is refused on a field with its own colour', () => {
+  const look = validLook({ ...standard, color: '#abc', hairColor: 'match', eyeColor: 'match' });
+  expect(look.color).toBe(standard.color);
+  expect(look.hairColor).toBe(standard.hairColor);
+  expect(look.eyeColor).toBe(standard.eyeColor);
 });
