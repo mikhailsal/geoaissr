@@ -1,4 +1,4 @@
-// Value: protects=validLook rejects a 3-digit or named colour, keeps match off unlinked fields, lower-cases skin; fails_when=isColor loosens or match leaks to unlinked colours;
+// Value: protects=validLook rejects a 3-digit or named colour and a value that is not text, keeps match off unlinked fields, lower-cases skin; fails_when=isColor loosens or match leaks to unlinked colours;
 // why_new=existing cases cover only 'red' and gearColor match; seam=none; no_claim=catalog contents (uses the default figure as fallback)
 import { expect, test } from 'bun:test';
 import { defaultAvatar } from '../../../../../shared/avatar';
@@ -44,4 +44,11 @@ test('a short hex colour is not a colour, and match is refused on a field with i
   expect(look.color).toBe(standard.color);
   expect(look.hairColor).toBe(standard.hairColor);
   expect(look.eyeColor).toBe(standard.eyeColor);
+});
+
+test('a value that is not text is not a colour', () => {
+  const stray = { ...standard, gearColor: ['#112233'], skin: 7 } as unknown;
+  const look = validLook(stray as Parameters<typeof validLook>[0]);
+  expect(look.gearColor).toBe(standard.gearColor);
+  expect(look.skin).toBe(standard.skin);
 });

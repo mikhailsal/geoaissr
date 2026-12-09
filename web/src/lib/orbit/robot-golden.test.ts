@@ -26,16 +26,17 @@ const LOOKS: AvatarAppearance[] = [
 
 const writing = process.env.ROBOT_GOLDEN === 'write';
 
-function digestOf(look: AvatarAppearance): string {
+/** The digest of a look's figure with the robot parts painted from `paint`. */
+function digestOf(look: AvatarAppearance, paint = look): string {
   const hash = createHash('sha256');
   digestLook(look, OPTIONS, hash, (head, faceZ) => {
-    addRobotDetails(head, look, faceZ);
+    addRobotDetails(head, paint, faceZ);
   });
   return hash.digest('hex').slice(0, 20);
 }
 
 test('the robot head builds the pinned geometry', () => {
-  const digests = LOOKS.map(digestOf);
+  const digests = LOOKS.map((look) => digestOf(look));
   if (writing) {
     writeFileSync(FIXTURE, `${JSON.stringify(digests, null, 2)}\n`);
     return;
@@ -47,6 +48,6 @@ test('the robot parts change the digest, and the skin and eye colour reach them'
   const plain = createHash('sha256');
   digestLook(robot, OPTIONS, plain);
   expect(digestOf(robot)).not.toBe(plain.digest('hex').slice(0, 20));
-  const [first, second] = LOOKS.map(digestOf);
-  expect(first).not.toBe(second);
+  // The same figure under the parts, so only their own colours differ.
+  expect(digestOf(robot, LOOKS[1])).not.toBe(digestOf(robot));
 });

@@ -27,7 +27,8 @@ const SLOT_COLORS: readonly (readonly [AvatarSlot, ColorField, linked?: boolean]
   ['neckwear', 'neckColor'],
 ];
 
-const isColor = (v: string): boolean => /^#[\da-f]{6}$/i.test(v);
+/** An appearance arrives as data, so a field may hold something that is not text. */
+const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[\da-f]{6}$/i.test(v);
 const SLOTS = Object.keys(avatarChoices) as AvatarSlot[];
 
 /**
