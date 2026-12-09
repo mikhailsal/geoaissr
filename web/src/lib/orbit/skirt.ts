@@ -1,5 +1,5 @@
 import { Vector3, type BufferAttribute, type Group, type Mesh, type Object3D } from 'three';
-import type { OrbitBindings } from '@geoaissr/orbit-rig';
+import type { OrbitBindings } from './rig';
 import { isMesh } from './hull';
 
 /** A rib of the skirt runs from the waist to the hem as a chain of this many straight links. */

@@ -1,11 +1,16 @@
 import { expect, spyOn, test } from 'bun:test';
 import type { TunnelStatusView } from '../../shared/protocol.ts';
-import { printStartupBanner } from './start-banner.ts';
+import type { PagesBuild } from '../net/pages-assets.ts';
+import { logClientBuild, printStartupBanner } from './start-banner.ts';
 
 const localHost = 'http://localhost:3050/#t=test-owner';
 const publicGuest = 'https://example.test/game/#t=test-guest';
 
-function banner(mode: TunnelStatusView['mode'], status: TunnelStatusView['status']): string[] {
+function banner(
+  mode: TunnelStatusView['mode'],
+  status: TunnelStatusView['status'],
+  clientBuild?: PagesBuild,
+): string[] {
   const output = spyOn(console, 'log').mockImplementation(() => {});
   try {
     printStartupBanner({
@@ -15,6 +20,7 @@ function banner(mode: TunnelStatusView['mode'], status: TunnelStatusView['status
       quotaLine: '',
       harnesses: [],
       fakeMode: false,
+      clientBuild,
     });
     return output.mock.calls.map(([line]) => String(line));
   } finally {
@@ -34,4 +40,48 @@ test('the private launch console prints distinct remote owner and guest links on
     expect(banner(mode, 'error').some((line) => line.includes('entry=owner'))).toBe(false);
   }
   expect(banner('local', 'local').some((line) => line.includes('entry=owner'))).toBe(false);
+});
+
+test('the banner warns the host only when pages do not take the client from GitHub Pages', () => {
+  const id = '125f014c' + '0'.repeat(56);
+  const about = (state: PagesBuild['state']) =>
+    banner('tunnel', 'ready', { id, state }).filter(
+      (line) => line.startsWith('Клиент:') || line.includes('bun install'),
+    );
+  expect(banner('tunnel', 'ready').some((line) => line.startsWith('Клиент:'))).toBe(false);
+  expect(about('published')).toEqual([]);
+
+  const missing = about('missing');
+  expect(missing).toHaveLength(2);
+  expect(missing[0]).toContain('сборки 125f014c нет на GitHub Pages');
+  expect(missing[0]).not.toContain(id);
+  expect(missing[1]).toContain('`git pull` и `bun install`');
+
+  const unreachable = about('unreachable');
+  expect(unreachable).toHaveLength(1);
+  expect(unreachable[0]).toContain('GitHub Pages не ответил');
+});
+
+test('a failed log write of the build report does not stop the launcher', () => {
+  const build: PagesBuild = { id: 'a'.repeat(64), state: 'missing' };
+  const written: unknown[] = [];
+  logClientBuild({ log: (event, data) => written.push([event, data]) }, build);
+  logClientBuild({ log: () => written.push('never') }, null);
+  expect(written).toEqual([['client_build', build]]);
+
+  const warned = spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const fullDisk = {
+      log: (): void => {
+        throw new Error('ENOSPC: no space left on device');
+      },
+    };
+    expect(() => {
+      logClientBuild(fullDisk, build);
+    }).not.toThrow();
+    expect(warned.mock.calls).toHaveLength(1);
+    expect(String(warned.mock.calls[0]?.[0])).toContain('ENOSPC');
+  } finally {
+    warned.mockRestore();
+  }
 });

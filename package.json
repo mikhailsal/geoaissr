@@ -1,6 +1,6 @@
 {
   "name": "geoaissr",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "private": true,
   "type": "module",
   "engines": {
@@ -33,7 +33,6 @@
   "dependencies": {
     "@fontsource-variable/onest": "^5.2.0",
     "@fontsource-variable/unbounded": "^5.2.0",
-    "@geoaissr/orbit-rig": "file:vendor/orbit-rig",
     "@googlemaps/js-api-loader": "^1.16.8",
     "@lucide/svelte": "^0.511.0",
     "@modelcontextprotocol/sdk": "^1.12.0",

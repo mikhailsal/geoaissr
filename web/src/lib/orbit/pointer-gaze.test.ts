@@ -1,4 +1,4 @@
-import { createAvatar } from '@geoaissr/orbit-rig';
+import { createAvatar } from './rig';
 import { expect, test } from 'bun:test';
 import type { Group } from 'three';
 import { defaultAvatar } from '../../../../shared/avatar';

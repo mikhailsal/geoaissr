@@ -22,6 +22,10 @@ const NO_BOT_TOOLS = [
 const NO_SCRIPTS = ['scripts/**', './scripts/**', '../scripts/**', '../../scripts/**'];
 const NO_SPIKES = ['spikes/**', './spikes/**', '../spikes/**', '../../spikes/**'];
 const NO_TEST = ['test/**', './test/**', '../test/**', '../../test/**'];
+const WEB_FOREIGN = {
+  group: [...NO_SERVER, ...NO_BOT_TOOLS, ...NO_SCRIPTS, ...NO_SPIKES],
+  message: 'web/ may only import from shared/ and packages.',
+};
 
 export default tseslint.config(
   {
@@ -103,14 +107,21 @@ export default tseslint.config(
   },
   {
     files: ['web/**/*.ts', 'web/**/*.svelte'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [WEB_FOREIGN] }] },
+  },
+  {
+    // One module reads the vendored rig by path; everything else goes through it.
+    files: ['web/**/*.ts', 'web/**/*.svelte'],
+    ignores: ['web/src/lib/orbit/rig.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
+            WEB_FOREIGN,
             {
-              group: [...NO_SERVER, ...NO_BOT_TOOLS, ...NO_SCRIPTS, ...NO_SPIKES],
-              message: 'web/ may only import from shared/ and packages.',
+              group: ['**/vendor/**'],
+              message: 'Import the character rig through web/src/lib/orbit/rig.ts.',
             },
           ],
         },

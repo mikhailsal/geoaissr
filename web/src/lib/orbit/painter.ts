@@ -1,5 +1,4 @@
-import { createAvatar, type OrbitRig } from '@geoaissr/orbit-rig';
-import { Rasterizer } from '@geoaissr/orbit-rig/raster';
+import { createAvatar, Rasterizer, type OrbitRig } from './rig';
 import {
   ACESFilmicToneMapping,
   DirectionalLight,

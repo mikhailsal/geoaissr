@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createAvatar } from '@geoaissr/orbit-rig';
-import { Rasterizer } from '@geoaissr/orbit-rig/raster';
+import { createAvatar, Rasterizer } from './rig';
 import { OrthographicCamera } from 'three';
 import { defaultAvatar, type AvatarGesture } from '../../../../shared/avatar';
 import presets from '../../../../shared/avatar-presets.json';
