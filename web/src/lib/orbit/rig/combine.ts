@@ -6,19 +6,18 @@ import {
   Mesh,
   MeshStandardMaterial,
   Vector3,
-  type InterleavedBufferAttribute,
   type Material,
   type Object3D,
 } from 'three';
-import { commonGeometry, isJoint, isPart, type Part, type Surface } from './kit';
-
-type Attribute = BufferAttribute | InterleavedBufferAttribute;
-
-function attribute(geometry: BufferGeometry, name: string): Attribute {
-  const found = geometry.getAttribute(name) as Attribute | undefined;
-  if (!found) throw new Error(`A rig part has no ${name} attribute`);
-  return found;
-}
+import {
+  attribute,
+  commonGeometry,
+  isJoint,
+  isPart,
+  type Attribute,
+  type Part,
+  type Surface,
+} from './kit';
 
 function surfaceMaterial(key: Surface): MeshStandardMaterial {
   return new MeshStandardMaterial({

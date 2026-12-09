@@ -7,8 +7,10 @@ import {
   Shape,
   SphereGeometry,
   Vector3,
+  type BufferAttribute,
   type BufferGeometry,
   type ColorRepresentation,
+  type InterleavedBufferAttribute,
   type Object3D,
 } from 'three';
 
@@ -53,6 +55,15 @@ export function at<T>(items: readonly T[], i: number): T {
   const item = items[i];
   if (item === undefined) throw new Error(`The rig table has no item ${i}`);
   return item;
+}
+
+export type Attribute = BufferAttribute | InterleavedBufferAttribute;
+
+/** A vertex attribute every rig geometry has. */
+export function attribute(geometry: BufferGeometry, name: string): Attribute {
+  const found = geometry.getAttribute(name) as Attribute | undefined;
+  if (!found) throw new Error(`A rig part has no ${name} attribute`);
+  return found;
 }
 
 export const vector = (v: Vec3): Vector3 => new Vector3(...v);
