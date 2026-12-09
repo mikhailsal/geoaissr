@@ -68,7 +68,6 @@
     "web/src/lib/map-load-reports.ts",
     "web/src/lib/maps-loader.ts",
     "web/src/lib/fake-canvas.ts",
-    "web/src/lib/trail-camera.ts",
-    "vendor/orbit-rig/*.d.ts"
+    "web/src/lib/trail-camera.ts"
   ]
 }

@@ -6,6 +6,11 @@ import { geometryGrid, signedPow, splineValue, strand } from '../shapes';
 /** The four hairstyles that existed before the hair catalogue. */
 export type ClassicHairStyle = 'swoop' | 'curls' | 'bob' | 'buns';
 
+const CLASSIC_HAIR: readonly string[] = ['swoop', 'curls', 'bob', 'buns'];
+export function isClassicHair(id: string): id is ClassicHairStyle {
+  return CLASSIC_HAIR.includes(id);
+}
+
 /** The point the locks of a head lie around. */
 export const HEAD_CENTER: Vec3 = [0, 0.65, -0.026];
 

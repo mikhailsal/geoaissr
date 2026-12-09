@@ -36,6 +36,7 @@ export interface OrbitBindings {
   brows: Group[];
   smile: Group;
   mouth: Group;
+  /** Sunglasses for the "cool" gesture of a figure that wears no eyewear. */
   performanceShades: Group | null;
   arms: OrbitArm[];
   pelvis: Group;
@@ -53,7 +54,5 @@ export interface OrbitRig {
   dispose(): void;
 }
 
-export function createAvatar(
-  appearance: Record<string, string>,
-  decorateHead?: (head: Group, faceZ: (x: number, y: number) => number) => void,
-): OrbitRig;
+/** Adds details to a head before its parts are merged; `faceZ` is the face surface. */
+export type HeadDecorator = (head: Group, faceZ: (x: number, y: number) => number) => void;

@@ -8,6 +8,11 @@ import { drawVest } from './top-vest';
 /** The four tops that existed before the wardrobe catalogue. */
 export type ClassicTopId = 'bomber' | 'hoodie' | 'vest' | 'tech';
 
+const CLASSIC_TOPS: readonly string[] = ['bomber', 'hoodie', 'vest', 'tech'];
+export function isClassicTop(id: string): id is ClassicTopId {
+  return CLASSIC_TOPS.includes(id);
+}
+
 /** One of the original tops; any other id draws the tech jacket, as it always did. */
 export function drawClassicTop(parent: Object3D, id: ClassicTopId, col: Paint): void {
   if (id === 'bomber') drawBomber(parent, col);

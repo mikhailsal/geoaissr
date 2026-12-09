@@ -9,34 +9,6 @@ export { applyHairDye } from './dye';
 
 type DrawHair = (parent: Object3D, color: Paint) => void;
 
-/** The hairstyles the catalog adds to the four it defines itself. */
-export const extraHairs: readonly { id: string }[] = [
-  { id: 'pixie' },
-  { id: 'cornrows' },
-  { id: 'longwaves' },
-  { id: 'afro' },
-  { id: 'curtains' },
-  { id: 'ponytail' },
-  { id: 'buzz' },
-  { id: 'twinbraids' },
-  { id: 'mohawk' },
-  { id: 'hime' },
-  { id: 'locs' },
-  { id: 'puffs' },
-  { id: 'quiff' },
-  { id: 'crown' },
-  { id: 'shag' },
-  { id: 'bubble' },
-  { id: 'crop' },
-  { id: 'coils' },
-  { id: 'pigtails' },
-  { id: 'mullet' },
-  { id: 'topknot' },
-  { id: 'victory' },
-  { id: 'chignon' },
-  { id: 'bald' },
-];
-
 const styles = new Map<string, DrawHair>([
   ['bald', () => undefined],
   ['buzz', buzz],

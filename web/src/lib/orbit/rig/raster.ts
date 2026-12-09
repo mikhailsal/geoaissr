@@ -18,6 +18,10 @@ type Lit = MeshStandardMaterial | MeshBasicMaterial;
 type Elements3 = readonly [number, number, number, number, number, number, number, number, number];
 type Elements4 = readonly [...Elements3, number, number, number, number, number, number, number];
 
+// three types the elements of a matrix as `number[]`; a matrix always has all of them.
+const elements3 = (m: Matrix3): Elements3 => m.elements as unknown as Elements3;
+const elements4 = (m: Matrix4): Elements4 => m.elements as unknown as Elements4;
+
 const sRGB = Uint8ClampedArray.from({ length: 4096 }, (_, i) => {
   const linear = i / 2048;
   const toned = linear > 0.83 ? 0.83 + 0.17 * (1 - Math.exp(-(linear - 0.83) / 0.17)) : linear;
@@ -76,15 +80,15 @@ function project(
   const p = plain(geometry.getAttribute('position')),
     n = plain(geometry.getAttribute('normal'));
   if (!p || !n) return;
-  const e = m.elements as unknown as Elements4,
-    normal = normalMatrix.getNormalMatrix(mesh.matrixWorld).elements as unknown as Elements3;
+  const e = elements4(m),
+    normal = elements3(normalMatrix.getNormalMatrix(mesh.matrixWorld));
   const pos = p.array,
     normals = n.array,
     colors = plain(geometry.getAttribute('color'))?.array;
   const base = material.color,
     basic = material instanceof MeshBasicMaterial,
     highlights = !basic && material.roughness < 0.45 ? glossHighlight : softHighlight;
-  const uniform = evenScale(mesh.matrixWorld.elements as unknown as Elements4);
+  const uniform = evenScale(elements4(mesh.matrixWorld));
   for (let i = 0, at = 0, src = 0; i < p.count; i++, at += STRIDE, src += 3) {
     const x = pos[src] ?? 0,
       y = pos[src + 1] ?? 0,

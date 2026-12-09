@@ -1,6 +1,18 @@
 import { Color, Matrix4, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { attribute, commonGeometry, isPart, type Part } from '../kit';
 
+/** The height under which each hat tucks the hair. A hat that is not listed leaves it alone. */
+export const HAT_BRIMS: ReadonlyMap<string, number> = new Map([
+  ['beanie', 0.798],
+  ['club-cap', 0.85],
+  ['bucket', 0.84],
+  ['trail-hat', 0.86],
+  ['beret', 0.85],
+  ['spellhat', 0.86],
+  ['toadstool', 0.85],
+  ['aviator-cap', 0.83],
+]);
+
 // The crown is fitted in head space, which also covers styles made of nested or mirrored pieces.
 // Every piece of the hair is cut at the brim of the hat and the cut edge is pulled in to the
 // head's outline, so no hair pokes through the hat.

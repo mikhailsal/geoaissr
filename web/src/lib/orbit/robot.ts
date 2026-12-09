@@ -1,5 +1,6 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, SphereGeometry } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, SphereGeometry, type Group } from 'three';
 import type { AvatarAppearance } from '$shared/avatar';
+import { mesh } from './rig/kit';
 
 // These parts go through the same vertex-color batching and head-shape deformation as the face.
 function shell(
@@ -11,13 +12,10 @@ function shell(
   scale: [number, number, number],
   tilt = 0,
 ) {
-  const part = new Mesh(new SphereGeometry(1, 18, 12));
-  part.userData.paint = new Color(color);
-  part.userData.surface = 'metal';
+  const part = mesh(head, new SphereGeometry(1, 18, 12), color, 'metal');
   part.position.set(x, y, z);
   part.scale.set(...scale);
   part.rotation.z = tilt;
-  head.add(part);
 }
 
 type FaceDepth = (x: number, y: number) => number;
@@ -45,10 +43,7 @@ function faceplate(head: Group, faceZ: FaceDepth, shade: string): void {
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
   geometry.setIndex(triangles);
   geometry.computeVertexNormals();
-  const part = new Mesh(geometry);
-  part.userData.paint = new Color(shade);
-  part.userData.surface = 'gloss';
-  head.add(part);
+  mesh(head, geometry, shade, 'gloss');
 }
 
 export function addRobotDetails(head: Group, look: AvatarAppearance, faceZ: FaceDepth): void {

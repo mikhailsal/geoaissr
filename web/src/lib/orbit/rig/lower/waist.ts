@@ -2,7 +2,7 @@ import type { Object3D } from 'three';
 import { CREAM, dark, oval, pale, type Paint } from '../kit';
 import { cord, profile } from '../shapes';
 import { belt, drawstring, waistband } from './belts';
-import { CARGO, GOLD, METAL, SKIN, fine, isSkirt } from './constants';
+import { CARGO, GOLD, METAL, fine, isSkirt } from './constants';
 import { drawSkirt } from './skirt';
 
 /** The button and the fly seam of jeans. */
@@ -59,7 +59,7 @@ function waistTrim(pelvis: Object3D, id: string, col: string): void {
   }
 }
 
-export function drawWaist(pelvis: Object3D, id: string, col = CARGO, _skin = SKIN): void {
+export function drawWaist(pelvis: Object3D, id: string, col = CARGO): void {
   profile(
     pelvis,
     [
