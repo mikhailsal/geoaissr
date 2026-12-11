@@ -50,6 +50,7 @@
     "web/src/lib/orbit/curves.ts",
     "web/src/lib/orbit/emotes.ts",
     "web/src/lib/orbit/figure-size.ts",
+    "web/src/lib/orbit/frame-meter.ts",
     "web/src/lib/orbit/framing.ts",
     "web/src/lib/orbit/hull.ts",
     "web/src/lib/orbit/idle-frames.ts",
