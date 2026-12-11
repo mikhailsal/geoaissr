@@ -83,6 +83,7 @@ export class StageEngine {
     // Fresh looks take priority. On the main-thread fallback, round-robin the remainder
     // so a slow raster cannot hold input handling for an entire lineup.
     actors.sort((a, b) => Number(b.dirty) - Number(a.dirty) || a.paintedAt - b.paintedAt);
+    this.painter.fit(actors.map((actor) => actor.state));
     let built = false;
     let painted = false;
     let again = false;
