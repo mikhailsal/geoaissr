@@ -44,6 +44,12 @@ function lighting(scene: Scene): void {
   }
 }
 
+/** What the painter asks of the WebGL renderer. A test passes its own in place of a GPU. */
+export type StageRenderer = Pick<
+  WebGLRenderer,
+  'setSize' | 'render' | 'dispose' | 'forceContextLoss'
+>;
+
 function makeWebGL(surface: Surface): WebGLRenderer | null {
   try {
     const attributes: WebGLContextAttributes = {
@@ -98,9 +104,12 @@ export class Painter {
   private readonly renderer;
   readonly mode;
 
-  constructor(private readonly makeSurface: () => Surface) {
+  constructor(
+    private readonly makeSurface: () => Surface,
+    makeRenderer: (surface: Surface) => StageRenderer | null = makeWebGL,
+  ) {
     this.surface = this.makeSurface();
-    this.renderer = makeWebGL(this.surface);
+    this.renderer = makeRenderer(this.surface);
     this.mode = this.renderer ? 'webgl' : 'software';
     lighting(this.scene);
   }
