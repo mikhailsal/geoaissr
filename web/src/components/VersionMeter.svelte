@@ -7,10 +7,15 @@
   const reading = $derived(frameMeter.reading);
 </script>
 
-<!-- The version doubles as the switch of the frame meter: a check for slow avatars. -->
+<!--
+  The version doubles as the switch of the frame meter: a check for slow avatars.
+  data-diagnostic keeps the focus off it when the lobby opens: StageLoading hands the focus
+  to the first lobby control, and this switch stands before all of them.
+-->
 <button
   type="button"
   class="version"
+  data-diagnostic
   title="Версия игры"
   aria-pressed={frameMeter.enabled}
   aria-describedby="frame-meter-hint"
