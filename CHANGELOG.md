@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.11] - 2026-12-12
+
+### Fixed
+
+- **Lobby avatars move smoothly again on computers with a graphics card.** With several players in the lobby the figures could drop to a few frames per second and stutter while the rest of the page stayed fast. All figures are drawn on one shared canvas, and that canvas was resized for every figure of every frame whenever the figures differed in size. The canvas now takes one size per frame that fits every figure. In a lobby of four in Chrome on a virtual machine's graphics card the figures went from 4-8 to 51-59 frames per second.
+
 ## [0.5.10] - 2026-12-09
 
 ### Changed
