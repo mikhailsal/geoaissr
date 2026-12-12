@@ -30,6 +30,8 @@ export class AudioPlayer implements AudioOutput {
   private sequence: MusicSequence | null = null;
   private effectsWarmup: ReturnType<typeof setTimeout> | null = null;
 
+  constructor(private readonly pagesBase?: string) {}
+
   async unlock(): Promise<void> {
     if (this.destroyed || typeof AudioContext === 'undefined') return;
     try {
@@ -139,17 +141,29 @@ export class AudioPlayer implements AudioOutput {
     if (cached) return cached;
     const context = this.context;
     if (!context) return Promise.reject(new Error('Audio has not been activated'));
-    const promise = fetch(audioUrl(id), { signal: this.abort.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Audio HTTP ${response.status}`);
-        return context.decodeAudioData(await response.arrayBuffer());
-      })
-      .catch((error: unknown) => {
-        this.buffers.delete(id);
-        throw error;
-      });
+    const promise = this.loadBuffer(audioUrl(id), context).catch((error: unknown) => {
+      this.buffers.delete(id);
+      throw error;
+    });
     this.buffers.set(id, promise);
     return promise;
+  }
+
+  private async loadBuffer(path: string, context: AudioContext): Promise<AudioBuffer> {
+    if (this.pagesBase) {
+      try {
+        return await this.fetchBuffer(new URL(path.slice(1), this.pagesBase).href, context);
+      } catch {
+        this.abort.signal.throwIfAborted();
+      }
+    }
+    return this.fetchBuffer(path, context);
+  }
+
+  private async fetchBuffer(url: string, context: AudioContext): Promise<AudioBuffer> {
+    const response = await fetch(url, { signal: this.abort.signal });
+    if (!response.ok) throw new Error(`Audio HTTP ${response.status}`);
+    return context.decodeAudioData(await response.arrayBuffer());
   }
 
   private start(

@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.13] - 2026-12-12
+
+### Changed
+
+- **See the frame rate throughout a match.** Click the version on any game screen to toggle the page's frame rate. The lobby also shows the slowest moving avatar's frame rate.
+- **Download audio directly from GitHub Pages.** Music and sound effects use the same published client build as the other static assets. If an audio file cannot load or decode from Pages, the browser uses the host's bundled copy.
+
 ## [0.5.12] - 2026-12-12
 
 ### Added

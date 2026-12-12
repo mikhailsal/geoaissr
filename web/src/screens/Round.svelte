@@ -8,6 +8,7 @@
   import PlayerList from '../components/PlayerList.svelte';
   import RoundChip from '../components/RoundChip.svelte';
   import TimerRing from '../components/TimerRing.svelte';
+  import VersionMeter from '../components/VersionMeter.svelte';
   import { attachGlobalKeys } from '../lib/keys';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
@@ -153,11 +154,12 @@
     />
   </header>
 
-  {#if view.phase === 'ROUND_ACTIVE' && view.active}
-    <div class="hud-left">
+  <div class="hud-left">
+    <div class="panel round-meter"><VersionMeter /></div>
+    {#if view.phase === 'ROUND_ACTIVE' && view.active}
       <PlayerList players={view.players} botProgress={view.active.botProgress} />
-    </div>
-  {/if}
+    {/if}
+  </div>
 
   {#if mapsJsFatalError}
     <div class="fatal-maps panel" role="alert">{mapsJsFatalError}</div>
@@ -319,7 +321,13 @@
     position: absolute;
     left: var(--sp-3);
     top: 4.5rem;
-    z-index: 20;
+    z-index: 25;
+    display: grid;
+    justify-items: start;
+    gap: var(--sp-2);
+  }
+  .round-meter {
+    padding: 0 var(--sp-2);
   }
   .fatal-maps {
     position: absolute;

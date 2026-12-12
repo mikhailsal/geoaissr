@@ -11,6 +11,7 @@
   import ReadyMark from '../components/ReadyMark.svelte';
   import ResultsMap from '../components/ResultsMap.svelte';
   import RoundGrowthTag from '../components/RoundGrowthTag.svelte';
+  import VersionMeter from '../components/VersionMeter.svelte';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
@@ -159,6 +160,7 @@
               {/if}
             </p>
           {/if}
+          <VersionMeter />
         </div>
 
         {#if res.humanVsAi.visible}

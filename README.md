@@ -120,13 +120,13 @@ The place lists are built from open data and committed to the repository; no Str
 ### Client assets on GitHub Pages
 
 For a game shared through a Quick Tunnel or `--public-url`, the browser can load
-JavaScript, CSS, fonts, and the stage background from the project's GitHub Pages
+JavaScript, CSS, fonts, the stage background, music, and sound effects from the project's GitHub Pages
 site. The game trusts that site to serve JavaScript that runs in the game page.
 The host's machine serves the game HTML, APIs, and WebSocket.
 
 If the matching client build is unavailable on Pages, the game serves its bundled
 files. The browser also falls back to bundled files if it cannot load the entry
-script, stylesheet, avatar worker, or on-demand software renderer from Pages.
+script, stylesheet, avatar worker, on-demand software renderer, or audio from Pages.
 Run `GEOAISSR_LOCAL_ASSETS=1 bun run start` to serve all client files from the host.
 
 `bun run start` says in its banner, on a line that starts with «Клиент:», when Pages

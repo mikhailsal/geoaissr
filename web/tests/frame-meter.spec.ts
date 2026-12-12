@@ -61,6 +61,51 @@ test('the version switches the frame meter, and the browser remembers the choice
   await expect(meter).toHaveCount(0);
 });
 
+test('the page rate stays visible through a match and can be switched off at the final', async ({
+  page,
+}) => {
+  const room = await startIsolatedFakeServer({ rounds: 1 });
+  try {
+    await page.goto(room.hostUrl);
+    const version = page.getByTitle('Версия игры');
+    const meter = page.getByTitle('Кадров в секунду: страница', { exact: true });
+    const reading = /^[1-9]\d*\s+к\/с$/u;
+    await expect(version).toBeVisible();
+    await page.getByLabel('Ваше имя').fill('Хост');
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await enterLobby(page);
+    await version.click();
+
+    await page.getByRole('button', { name: 'Начать', exact: true }).click();
+    await expect(meter).toBeInViewport();
+    await expect(meter).toHaveText(reading);
+    const canvas = page.getByTestId('fake-guess-map').locator('canvas');
+    await expect(canvas).toBeVisible({ timeout: 12_000 });
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(meter).toBeInViewport({ ratio: 1 });
+    await assertNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await canvas.click({ position: { x: 100, y: 100 } });
+    await page.getByRole('button', { name: 'Угадать', exact: true }).click();
+    const final = page.getByRole('button', { name: 'К итогам', exact: true });
+    await expect(final).toBeVisible({ timeout: 12_000 });
+    await expect(meter).toHaveText(reading);
+    await final.click();
+    const back = page.getByRole('button', { name: 'В лобби', exact: true });
+    await expect(back).toBeVisible();
+    await expect(meter).toHaveText(reading);
+    await expect(version).toHaveAttribute('aria-pressed', 'true');
+    await version.click();
+    await expect(meter).toHaveCount(0);
+    await back.click();
+    await enterLobby(page);
+    await expect(version).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    await room.stop();
+  }
+});
+
 // Value: protects=figure rate reads no figure while reduced motion holds every figure still;
 // fails_when=movingViews counts views held still, so a still lobby reads 0 instead of a dash;
 // why_new=the test above only runs with motion, so the reduced filter in movingViews is unseen;

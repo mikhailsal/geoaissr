@@ -11,9 +11,11 @@
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
   import GameAudio from './components/GameAudio.svelte';
+  import VersionMeter from './components/VersionMeter.svelte';
   import { RU } from './i18n/ru';
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { GameStore } from './lib/game-store.svelte';
+  import { frameMeter, watchFrames } from './lib/orbit/frame-meter.svelte';
   import Final from './screens/Final.svelte';
   import Join from './screens/Join.svelte';
   import Lobby from './screens/Lobby.svelte';
@@ -22,6 +24,9 @@
 
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
+  });
+  $effect(() => {
+    if (frameMeter.enabled) return watchFrames();
   });
   let editingProfile = $state(false);
   let profileTrigger: HTMLElement | null = null;
@@ -284,7 +289,10 @@
     </Lobby>
   {:else if view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
     <main class="round-closing">
-      <p role="status">{RU.round.loadingResults}</p>
+      <div>
+        <p role="status">{RU.round.loadingResults}</p>
+        <VersionMeter />
+      </div>
     </main>
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
     <Round
@@ -377,6 +385,7 @@
     display: grid;
     min-height: 100dvh;
     place-items: center;
+    text-align: center;
   }
 
   .global-banner {

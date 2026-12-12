@@ -6,6 +6,7 @@
   import type { AuthScreenError } from '../lib/game-store.svelte';
   import type { SavedUserProfile } from '../lib/profile';
   import InlineState from '../components/InlineState.svelte';
+  import VersionMeter from '../components/VersionMeter.svelte';
   import { formatRoundsRu } from '../i18n/format';
   import { normalizeProfileToken } from '../lib/profile';
   import { RU } from '../i18n/ru';
@@ -111,7 +112,10 @@
 <main class="join-page">
   <section class="join-card panel" aria-labelledby="join-title">
     <header class="brand-head">
-      <h1 id="join-title" class="display-title brand">{RU.appName}</h1>
+      <div>
+        <h1 id="join-title" class="display-title brand">{RU.appName}</h1>
+        <VersionMeter />
+      </div>
       {#if fakeMode}
         <span class="fake-tag">{RU.fakeModeBadge}</span>
       {/if}

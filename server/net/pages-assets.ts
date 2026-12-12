@@ -118,7 +118,9 @@ export function usePagesAssets(response: Response, base: string): Response {
   return new HTMLRewriter()
     .on('head', {
       element(head) {
-        head.prepend('<meta name="' + ASSET_CDN_META + '">', { html: true });
+        head.prepend(`<meta name="${ASSET_CDN_META}" content="${Bun.escapeHTML(base)}">`, {
+          html: true,
+        });
       },
     })
     .on('script[type="module"][src^="/assets/"]', {
