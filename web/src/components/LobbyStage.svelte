@@ -316,6 +316,7 @@
     flex: none;
   }
   .brand {
+    position: relative;
     display: flex;
     align-items: baseline;
     gap: var(--sp-2);

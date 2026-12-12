@@ -58,7 +58,12 @@
       color: var(--paper);
     }
   }
+  /* Below the wordmark, outside the header row: the reading must not push the lobby controls. */
   .frames {
+    position: absolute;
+    z-index: 1;
+    top: 100%;
+    left: 0;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
@@ -69,7 +74,11 @@
   .frames b.slow {
     color: var(--signal);
   }
-  @media (max-width: 700px) {
+  /* An upright phone has the stage pager there, and room beside the version. */
+  @media (max-width: 700px) and (orientation: portrait) {
+    .frames {
+      position: static;
+    }
     .label {
       display: none;
     }

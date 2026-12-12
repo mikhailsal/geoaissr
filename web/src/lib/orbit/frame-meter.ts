@@ -13,36 +13,46 @@ const FIGURE_RATE = 60;
 const SLOW_SHARE = 0.75;
 /** One slow sample is a look being built or a tab waking up; this many in a row is a problem. */
 const SLOW_SAMPLES = 3;
+/** The display's rate is the page's best of this many samples: the window may move to another one. */
+const DISPLAY_SAMPLES = 10;
+/** No display is expected to run below this rate; a slower page is slow itself. */
+const SLOWEST_DISPLAY = 30;
 
 /**
- * Counts the frames each figure and the page show between two samples. The page's best rate
- * stands for the display: a figure on a 30 Hz screen is not slow at 30 frames per second.
+ * Counts the frames each figure and the page show between two samples. The page's best recent
+ * rate stands for the display: a figure on a 30 Hz screen is not slow at 30 frames per second.
  */
 export class FrameMeter {
   private readonly shown = new Map<number, number>();
+  /** The figures redrawn since the last page frame. The page shows only their last picture. */
+  private readonly redrawn = new Set<number>();
+  private readonly pageRates: number[] = [];
   private pageFrames = 0;
-  private display = 0;
   private slowRun = 0;
 
   constructor(private since: number) {}
 
   figure(id: number): void {
-    this.shown.set(id, (this.shown.get(id) ?? 0) + 1);
+    this.redrawn.add(id);
   }
 
   page(): void {
     this.pageFrames++;
+    for (const id of this.redrawn) this.shown.set(id, (this.shown.get(id) ?? 0) + 1);
+    this.redrawn.clear();
   }
 
   /** Closes the window opened by the previous sample. `moving` lists the figures that animate. */
   sample(now: number, moving: readonly number[]): FrameReading {
     const seconds = Math.max(0.001, (now - this.since) / 1000);
     const page = Math.round(this.pageFrames / seconds);
-    this.display = Math.max(this.display, page);
+    if (page && this.pageRates.push(page) > DISPLAY_SAMPLES) this.pageRates.shift();
     const rates = moving.map((id) => (this.shown.get(id) ?? 0) / seconds);
     const figures = rates.length ? Math.round(Math.min(...rates)) : null;
-    const reachable = Math.min(FIGURE_RATE, this.display);
-    this.slowRun = figures !== null && figures < reachable * SLOW_SHARE ? this.slowRun + 1 : 0;
+    const reachable = Math.min(FIGURE_RATE, Math.max(SLOWEST_DISPLAY, ...this.pageRates));
+    // A page without frames is a tab in the background, which says nothing about the figures.
+    const low = page > 0 && figures !== null && figures < reachable * SLOW_SHARE;
+    this.slowRun = low ? this.slowRun + 1 : 0;
     this.shown.clear();
     this.pageFrames = 0;
     this.since = now;

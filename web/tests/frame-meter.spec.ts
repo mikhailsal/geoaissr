@@ -33,7 +33,8 @@ test('the version switches the frame meter, and the browser remembers the choice
   const stage = page.getByRole('region', { name: 'Сцена лобби' });
   const version = stage.getByTitle('Версия игры');
   const meter = stage.getByTitle(/^Кадров в секунду/u);
-  const reading = /фигуры\s+\d+\s*\/\s*страница\s+\d+\s+к\/с/u;
+  // Both rates above zero: the figures' frames reach the meter, not only the page's.
+  const reading = /фигуры\s+[1-9]\d*\s*\/\s*страница\s+[1-9]\d*\s+к\/с/u;
 
   await expect(version).toHaveAttribute('aria-pressed', 'false');
   await expect(meter).toHaveCount(0);
@@ -119,4 +120,70 @@ test('a browser that refuses storage still shows the meter until the page reload
   await enterLobby(page);
   await expect(version).toHaveAttribute('aria-pressed', 'false');
   await expect(meter).toHaveCount(0);
+});
+
+/** Where the lobby controls of the header stand, in page pixels. */
+function headerControls(page: Page): Promise<number[][]> {
+  return page
+    .getByRole('region', { name: 'Сцена лобби' })
+    .locator('header')
+    .evaluate((header) =>
+      [...header.querySelectorAll('nav button, .utilities button')].map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      }),
+    );
+}
+
+// Value: protects=the stage pager and the other header controls keep their places and stay
+// clickable while the meter is shown;
+// fails_when=the reading takes width in the header row: at 720 px it covered the next-page button;
+// why_new=the tests above have one stage page, so no pager shares the row with the reading;
+// seam=none; no_claim=upright phones under 390 px, where the controls may wrap to a second row
+test('the meter leaves the header controls of a lobby with two stage pages in place', async ({
+  browser,
+}) => {
+  const room = await startIsolatedFakeServer({ seedBot: true });
+  const pages = await Promise.all(
+    Array.from({ length: 4 }, () => browser.newPage({ reducedMotion: 'reduce' })),
+  );
+  const [host, ...guests] = pages as [Page, ...Page[]];
+  const join = async (page: Page, invitation: string, name: string): Promise<void> => {
+    await page.goto(invitation);
+    await page.getByLabel('Ваше имя').fill(name);
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await enterLobby(page);
+  };
+  try {
+    await join(host, room.hostUrl, 'Хост');
+    await Promise.all(guests.map((page, i) => join(page, room.guestUrl, `Гость ${i + 1}`)));
+    const add = host.getByRole('button', { name: 'Добавить ИИ' });
+    await add.click();
+    await add.click();
+    const pager = host.getByRole('navigation', { name: 'Страницы сцены' });
+    await expect(pager).toContainText('2 / 2');
+    await pager.getByRole('button', { name: 'Предыдущие участники' }).click();
+    const next = pager.getByRole('button', { name: 'Следующие участники' });
+    const version = host.getByTitle('Версия игры');
+    const meter = host.getByTitle(/^Кадров в секунду/u);
+    for (const [width, height] of [
+      [390, 740],
+      [568, 320],
+      [653, 280],
+      [720, 400],
+      [1280, 720],
+    ] as const) {
+      await host.setViewportSize({ width, height });
+      const before = await headerControls(host);
+      await version.click();
+      await expect(meter).toBeInViewport({ ratio: 1 });
+      expect(await headerControls(host), `Header controls at ${width}×${height}`).toEqual(before);
+      await next.click({ trial: true });
+      await version.click();
+      await expect(meter).toHaveCount(0);
+    }
+  } finally {
+    await Promise.all(pages.map((page) => page.close()));
+    await room.stop();
+  }
 });
