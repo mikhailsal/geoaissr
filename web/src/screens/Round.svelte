@@ -305,7 +305,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--sp-2);
-    z-index: 25;
+    z-index: 26;
     pointer-events: none;
   }
   .hud-top > :global(*),

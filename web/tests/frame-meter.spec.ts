@@ -97,6 +97,13 @@ test('the page rate stays visible through a match and can be switched off at the
     await page.setViewportSize({ width: 375, height: 667 });
     await expect(meter).toBeInViewport({ ratio: 1 });
     await assertNoHorizontalOverflow(page);
+    const menu = page.getByRole('button', { name: 'Меню хоста' });
+    await menu.click();
+    // The meter overlaps the menu's left edge at this viewport width.
+    await page
+      .getByRole('menuitem', { name: 'Завершить партию' })
+      .click({ position: { x: 3, y: 10 }, trial: true });
+    await menu.click();
     await page.setViewportSize({ width: 1280, height: 720 });
 
     await canvas.click({ position: { x: 100, y: 100 } });
