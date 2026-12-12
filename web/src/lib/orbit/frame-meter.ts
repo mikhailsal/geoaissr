@@ -1,5 +1,5 @@
 export interface FrameReading {
-  /** Frames per second of the slowest moving figure, or null while no figure moves. */
+  /** Frames per second of the slowest figure that moved for the whole sample, or null without one. */
   figures: number | null;
   /** Frames per second of the page itself. */
   page: number;
@@ -30,16 +30,30 @@ export class FrameMeter {
   private pageFrames = 0;
   private slowRun = 0;
 
-  constructor(private since: number) {}
+  /** `steady` holds the figures that have moved in every page frame since the window opened. */
+  constructor(
+    private since: number,
+    private steady: readonly number[],
+  ) {}
 
   figure(id: number): void {
     this.redrawn.add(id);
   }
 
-  page(): void {
+  /** A page frame. `moving` lists the figures that animate in it. */
+  page(moving: readonly number[]): void {
     this.pageFrames++;
+    this.keep(moving);
     for (const id of this.redrawn) this.shown.set(id, (this.shown.get(id) ?? 0) + 1);
     this.redrawn.clear();
+  }
+
+  /**
+   * A figure that appeared or left during the window says nothing about its rate, and a tab in
+   * the background has no moving figures at all.
+   */
+  private keep(moving: readonly number[]): void {
+    this.steady = this.steady.filter((id) => moving.includes(id));
   }
 
   /** Closes the window opened by the previous sample. `moving` lists the figures that animate. */
@@ -47,13 +61,14 @@ export class FrameMeter {
     const seconds = Math.max(0.001, (now - this.since) / 1000);
     const page = Math.round(this.pageFrames / seconds);
     if (this.pageFrames && this.pageRates.push(page) > DISPLAY_SAMPLES) this.pageRates.shift();
-    const rates = moving.map((id) => (this.shown.get(id) ?? 0) / seconds);
+    this.keep(moving);
+    const rates = this.steady.map((id) => (this.shown.get(id) ?? 0) / seconds);
     const figures = rates.length ? Math.round(Math.min(...rates)) : null;
     const reachable = Math.min(FIGURE_RATE, Math.max(SLOWEST_DISPLAY, ...this.pageRates));
-    // A page without frames is a tab in the background, which says nothing about the figures.
-    const low = this.pageFrames > 0 && figures !== null && figures < reachable * SLOW_SHARE;
+    const low = figures !== null && figures < reachable * SLOW_SHARE;
     this.slowRun = low ? this.slowRun + 1 : 0;
     this.shown.clear();
+    this.steady = moving;
     this.pageFrames = 0;
     this.since = now;
     return { figures, page, slow: this.slowRun >= SLOW_SAMPLES };

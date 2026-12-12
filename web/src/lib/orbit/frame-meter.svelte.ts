@@ -31,12 +31,12 @@ export const frameMeter = new FrameMeterSwitch();
 
 /** Counts frames and publishes a reading every second. Returns the function that stops it. */
 export function watchFrames(): () => void {
-  const meter = new FrameMeter(performance.now());
+  const meter = new FrameMeter(performance.now(), movingViews());
   frameTap.call = (id) => {
     meter.figure(id);
   };
   let frame = requestAnimationFrame(function tick() {
-    meter.page();
+    meter.page(movingViews());
     frame = requestAnimationFrame(tick);
   });
   const timer = setInterval(() => {
