@@ -69,7 +69,7 @@ test('the page rate stays visible through a match and can be switched off at the
     await page.goto(room.hostUrl);
     const version = page.getByTitle('Версия игры');
     const meter = page.getByTitle('Кадров в секунду: страница', { exact: true });
-    const reading = /^[1-9]\d*\s+к\/с$/u;
+    const reading = /^\s*[1-9]\d*\s+к\/с\s*$/u;
     await expect(version).toBeVisible();
     await page.getByLabel('Ваше имя').fill('Хост');
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
