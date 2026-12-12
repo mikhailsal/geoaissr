@@ -8,12 +8,23 @@ set -euo pipefail
 zero='0000000000000000000000000000000000000000'
 found=0
 
+find_env_files() {
+  local file
+  while IFS= read -r -d '' file; do
+    case "${file##*/}" in
+      .env.example) ;;
+      .env | .env.*) printf '%s ' "$file" ;;
+    esac
+  done
+}
+
 while read -r _local_ref local_sha _remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue
-  if [ "$remote_sha" = "$zero" ]; then
-    range=("$local_sha" --not --remotes)
-  else
+  if [ "$remote_sha" != "$zero" ]; then
     range=("$remote_sha..$local_sha")
+  else
+    # A new ref has no advertised remote tip. Tracking refs can outlive remote refs.
+    range=("$local_sha")
   fi
   # A remote tip missing locally (the branch moved since the last fetch) makes the range
   # unreadable; refuse the push rather than check nothing.
@@ -23,8 +34,10 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   fi
   for commit in $commits; do
     # NUL-separated names: Git quotes non-ASCII paths in line output.
-    hits=$(git ls-tree -r -z --name-only "$commit" |
-      grep -zE '(^|/)\.env(\.[^/]*)?$' | grep -zvE '(^|/)\.env\.example$' | tr '\0' ' ' || true)
+    if ! hits=$(git ls-tree -r -z --name-only "$commit" | find_env_files); then
+      echo "push rejected: cannot inspect files in commit $commit" >&2
+      exit 1
+    fi
     if [ -n "$hits" ]; then
       echo "push rejected: commit $commit contains: ${hits% }" >&2
       found=1

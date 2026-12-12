@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.15] - 2026-12-13
+
+### Changed
+
+- **Push changes without waiting for local lint.** GitHub runs the full quality check before changes can merge. The local hook still checks outgoing commits for private environment files and stops if it cannot complete the scan.
+
 ## [0.5.14] - 2026-12-13
 
 ### Added

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Reads the pushed refs from stdin; must run before anything else consumes it.
+# Read the pushed refs from stdin to check outgoing commits for .env files.
 scripts/check-pushed-env.sh
-bun run check

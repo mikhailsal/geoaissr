@@ -23,7 +23,9 @@ A single root `package.json` (no workspaces):
 
 ## Quality gates and limits
 
-`bun run check` runs the gates below. It runs in two places: the CI job `check` (`.github/workflows/ci.yml`) and the pre-push hook `.githooks/pre-push`. There is no pre-commit hook: commits stay fast, the gate runs once per push. Steps 1-2 run first; the rest run in parallel, and a failing step prints its output and the command to repeat it. Locally eslint and prettier keep a content cache in `node_modules/.cache/geoaissr-check/`; CI starts from a clean checkout and runs them uncached. Before `bun run check`, the pre-push hook runs `scripts/check-pushed-env.sh`, which rejects the push if any outgoing commit contains a `.env` file (even one untracked later).
+The GitHub Actions job `check` (`.github/workflows/ci.yml`) runs `bun run check` on pull requests and pushes to `main`. Merging into `main` requires a pull request and a passing `check`. The pre-push hook runs `scripts/check-pushed-env.sh` to reject outgoing commits that contain a `.env` file, including files that were untracked in later commits. For a new remote ref, the hook scans the full reachable history.
+
+Steps 1–2 run first and the rest run in parallel. A failing step prints its output and the command to rerun it. Run `bun run check` locally on demand. Local ESLint and Prettier runs keep a content cache in `node_modules/.cache/geoaissr-check/`. CI starts from a clean checkout and runs both without a prior cache.
 
 1. `.env` is not tracked by git.
 2. `shellcheck` for shell scripts (`.githooks/*`, `scripts/*.sh`).
@@ -58,9 +60,9 @@ A single root `package.json` (no workspaces):
 ## Testing
 
 - Where each suite runs:
-  - `bun run check` and `bun run test` run locally (pre-push runs `check`) and in CI.
+  - CI runs the full quality gate and the unit and integration tests. Run focused checks or tests locally for debugging.
   - `bun run test:e2e` runs in CI, in 3 shards with 2 workers each. Locally run it on demand: the E2E files of the area you changed, or the whole suite when a change touches shared client code.
-- `/ship` lanes are `bun run check` and `bun run test`; do not run the full E2E suite in `/ship`, CI runs it on the same tree.
+- For `/ship`, run focused local verification and use the GitHub Actions results for the complete check, test, and E2E suites.
 - Push early: open the pull request (a draft is fine) right after the first push, so CI runs while the review goes on. CI runs only for pull requests and for `main`.
 - Playwright runs with `retries: 0`. A flaky test is fixed (test or code), not retried; until it is fixed it is listed in TODOS.md.
 - Tests must not wait real production timeouts when a shorter injected one proves the same behavior.
