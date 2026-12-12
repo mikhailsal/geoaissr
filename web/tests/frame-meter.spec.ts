@@ -42,12 +42,9 @@ test('the version switches the frame meter, and the browser remembers the choice
   await expect(version).toHaveAttribute('aria-pressed', 'true');
   await expect(meter).toHaveText(reading);
   await assertAxeClean(page, 'lobby with the frame meter');
-  if (process.env.METER_SHOT) await page.screenshot({ path: process.env.METER_SHOT });
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(meter).toBeInViewport({ ratio: 1 });
   await assertNoHorizontalOverflow(page);
-  if (process.env.METER_SHOT)
-    await page.screenshot({ path: process.env.METER_SHOT.replace('.png', '-narrow.png') });
   await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.reload();

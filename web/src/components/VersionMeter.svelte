@@ -53,6 +53,11 @@
     position: absolute;
     inset: calc((1em - var(--control-h)) / 2) calc(-1 * var(--sp-2));
   }
+  @media (hover: hover) {
+    .version:hover {
+      color: var(--paper);
+    }
+  }
   .frames {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
