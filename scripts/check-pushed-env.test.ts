@@ -26,7 +26,6 @@ function repo(): string {
   git(dir, 'config', 'user.email', 'test@example.invalid');
   git(dir, 'config', 'user.name', 'test');
   git(dir, 'config', 'commit.gpgsign', 'false');
-  git(dir, 'remote', 'add', 'origin', ORIGIN);
   // Exercise the installed entry point with the real executable guard it invokes.
   mkdirSync(path.join(dir, '.githooks'), { recursive: true });
   mkdirSync(path.join(dir, 'scripts'), { recursive: true });
@@ -48,13 +47,8 @@ function commit(dir: string, message: string, files: Record<string, string | nul
   return git(dir, 'rev-parse', 'HEAD');
 }
 
-function prePush(
-  dir: string,
-  localSha: string,
-  remoteSha: string,
-  pushUrl = ORIGIN,
-): { code: number; err: string } {
-  const res = Bun.spawnSync([path.join(dir, '.githooks', 'pre-push'), 'origin', pushUrl], {
+function prePush(dir: string, localSha: string, remoteSha: string): { code: number; err: string } {
+  const res = Bun.spawnSync([path.join(dir, '.githooks', 'pre-push'), 'origin', ORIGIN], {
     cwd: dir,
     stdin: Buffer.from(`refs/heads/main ${localSha} refs/heads/main ${remoteSha}\n`),
   });
@@ -114,25 +108,18 @@ test('a .env under a non-ASCII folder is found, and an unreadable range rejects 
   expect(unknown.err).toContain('cannot list the outgoing commits');
 });
 
-// Value: protects=outgoing history is checked for the destination; fails_when=unrelated
-// tracking refs suppress the scan; why_new=tracks the real pre-push destination;
-// seam=none; no_claim=references on a remote are refreshed by this hook.
-test('a new branch excludes only history already known at the push destination', () => {
+// Value: protects=a new remote ref checks its complete ancestry;
+// fails_when=stale tracking refs are treated as advertised tips;
+// why_new=covers a new ref when old tracking knowledge is still local; seam=none.
+test('a new remote ref checks its history even when a tracking ref contains it', () => {
   const dir = repo();
   const withEnv = commit(dir, 'old env', { '.env': 'KEY=fixture' });
   const untracked = commit(dir, 'untrack', { '.env': null });
-  git(dir, 'remote', 'add', 'other', 'https://example.invalid/other.git');
-  git(dir, 'update-ref', 'refs/remotes/other/main', untracked);
+  git(dir, 'update-ref', 'refs/remotes/origin/deleted-branch', untracked);
 
-  const otherRemote = prePush(dir, untracked, ZERO);
-  expect(otherRemote.code).toBe(1);
-  expect(otherRemote.err).toContain(`commit ${withEnv} contains: .env`);
-
-  git(dir, 'update-ref', 'refs/remotes/origin/main', untracked);
-  expect(prePush(dir, untracked, ZERO).code).toBe(0);
-
-  const differentDestination = prePush(dir, untracked, ZERO, 'https://example.invalid/publish.git');
-  expect(differentDestination.code).toBe(1);
+  const rejected = prePush(dir, untracked, ZERO);
+  expect(rejected.code).toBe(1);
+  expect(rejected.err).toContain(`commit ${withEnv} contains: .env`);
 });
 
 // Value: protects=an uninspectable outgoing commit rejects the push;

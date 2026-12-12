@@ -7,16 +7,6 @@ set -euo pipefail
 
 zero='0000000000000000000000000000000000000000'
 found=0
-remote_name=${1:-}
-push_url=${2:-}
-published_remote=''
-
-# Only reuse tracking refs when they refer to the destination of this push.
-if [ -n "$remote_name" ] && [ -n "$push_url" ] &&
-  fetch_url=$(git remote get-url -- "$remote_name" 2>/dev/null) &&
-  [ "$fetch_url" = "$push_url" ]; then
-  published_remote=$remote_name
-fi
 
 find_env_files() {
   local file
@@ -32,9 +22,8 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue
   if [ "$remote_sha" != "$zero" ]; then
     range=("$remote_sha..$local_sha")
-  elif [ -n "$published_remote" ]; then
-    range=("$local_sha" --not "--remotes=$published_remote")
   else
+    # A new ref has no advertised remote tip. Tracking refs can outlive remote refs.
     range=("$local_sha")
   fi
   # A remote tip missing locally (the branch moved since the last fetch) makes the range

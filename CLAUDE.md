@@ -23,7 +23,7 @@ A single root `package.json` (no workspaces):
 
 ## Quality gates and limits
 
-The GitHub Actions job `check` (`.github/workflows/ci.yml`) runs `bun run check` on pull requests and pushes to `main`. Merging into `main` requires a pull request and a passing `check`. The pre-push hook runs `scripts/check-pushed-env.sh` to reject outgoing commits that contain a `.env` file, including files that were untracked in later commits.
+The GitHub Actions job `check` (`.github/workflows/ci.yml`) runs `bun run check` on pull requests and pushes to `main`. Merging into `main` requires a pull request and a passing `check`. The pre-push hook runs `scripts/check-pushed-env.sh` to reject outgoing commits that contain a `.env` file, including files that were untracked in later commits. For a new remote ref, the hook scans the full reachable history.
 
 Steps 1–2 run first and the rest run in parallel. A failing step prints its output and the command to rerun it. Run `bun run check` locally on demand. Local ESLint and Prettier runs keep a content cache in `node_modules/.cache/geoaissr-check/`. CI starts from a clean checkout and runs both without a prior cache.
 
