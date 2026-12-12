@@ -175,13 +175,16 @@ test('the meter leaves the header controls of a lobby with two stage pages in pl
       [1280, 720],
     ] as const) {
       await host.setViewportSize({ width, height });
-      const before = await headerControls(host);
       await version.click();
       await expect(meter).toBeInViewport({ ratio: 1 });
-      expect(await headerControls(host), `Header controls at ${width}×${height}`).toEqual(before);
       await next.click({ trial: true });
+      // Read after the clicks: right after a resize the header may still have its old layout.
+      const shown = await headerControls(host);
       await version.click();
       await expect(meter).toHaveCount(0);
+      await expect
+        .poll(() => headerControls(host), { message: `Header controls at ${width}×${height}` })
+        .toEqual(shown);
     }
   } finally {
     await Promise.all(pages.map((page) => page.close()));
