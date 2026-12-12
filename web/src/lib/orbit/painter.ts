@@ -7,11 +7,16 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three';
+import { figureSize, sharedSize } from './figure-size';
 import { addRobotDetails } from './robot';
 import { IdleFrames } from './idle-frames';
 import { poseRig } from './pose';
 import { frameCamera, measureRig, measureStunts } from './framing';
 import type { StageState, Surface } from './types';
+
+/** The longer side of a figure, in pixels: WebGL draws at full size, the CPU rasterizer smaller. */
+const webglLimit = 960;
+const softwareLimit = 320;
 
 export function buildRig(state: StageState) {
   const look = state.appearance;
@@ -38,6 +43,12 @@ function lighting(scene: Scene): void {
     scene.add(light);
   }
 }
+
+/** What the painter asks of the WebGL renderer. A test passes its own in place of a GPU. */
+export type StageRenderer = Pick<
+  WebGLRenderer,
+  'setSize' | 'render' | 'dispose' | 'forceContextLoss'
+>;
 
 function makeWebGL(surface: Surface): WebGLRenderer | null {
   try {
@@ -93,13 +104,28 @@ export class Painter {
   private readonly renderer;
   readonly mode;
 
-  constructor(private readonly makeSurface: () => Surface) {
+  constructor(
+    private readonly makeSurface: () => Surface,
+    makeRenderer: (surface: Surface) => StageRenderer | null = makeWebGL,
+  ) {
     this.surface = this.makeSurface();
-    this.renderer = makeWebGL(this.surface);
+    this.renderer = makeRenderer(this.surface);
     this.mode = this.renderer ? 'webgl' : 'software';
     lighting(this.scene);
   }
 
+  /**
+   * Sizes the WebGL canvas for the figures of one frame. All of them share that canvas, and
+   * resizing it reallocates its buffers, which costs far more than drawing a figure. So the
+   * canvas takes one size that holds every figure, and changes only when the views do.
+   */
+  fit(views: readonly StageState[]): void {
+    if (!this.renderer || !views.length) return;
+    const { w, h } = sharedSize(views, webglLimit);
+    if (this.surface.width !== w || this.surface.height !== h) this.renderer.setSize(w, h, false);
+  }
+
+  /** Draws one figure. With WebGL, `fit` must have sized the canvas for this frame's figures. */
   paint(
     model: ReturnType<typeof buildRig>,
     state: StageState,
@@ -107,14 +133,13 @@ export class Painter {
     seconds: number,
     idleInterval: number,
   ): Surface {
-    const scale = Math.min(1, (this.renderer ? 960 : 320) / Math.max(state.width, state.height));
-    const w = Math.max(1, Math.round(state.width * scale));
-    const h = Math.max(1, Math.round(state.height * scale));
+    const { w, h } = figureSize(state, this.renderer ? webglLimit : softwareLimit);
     const aspect = w / h;
     measureStunts(model.rig, model, state.gesture);
     if (this.renderer) {
+      // The camera keeps the view's own proportions and fills the shared canvas. The page
+      // stretches the picture back into the view, so a smaller view is only drawn finer.
       frameCamera(this.camera, model, aspect, poseRig(model.rig, state, now, seconds));
-      if (this.surface.width !== w || this.surface.height !== h) this.renderer.setSize(w, h, false);
       this.scene.add(model.rig.root);
       this.renderer.render(this.scene, this.camera);
       this.scene.remove(model.rig.root);
