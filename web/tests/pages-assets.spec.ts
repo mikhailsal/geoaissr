@@ -8,12 +8,14 @@ import {
   ASSET_CDN_META,
   ORBIT_WORKER_BOOTSTRAP,
 } from '../../shared/build-assets';
+import { observeAudio, trace } from './audio-observer';
 import { startIsolatedFakeServer } from './helpers';
 
 const site = path.resolve(import.meta.dirname, '../../dist/pages');
 const types: Record<string, string> = {
   '.css': 'text/css',
   '.js': 'text/javascript',
+  '.ogg': 'audio/ogg',
   '.txt': 'text/plain',
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
@@ -80,7 +82,15 @@ test('loads the Pages build and starts its avatar worker from the game origin', 
   const pages = await startPages(() => false);
   const game = await startIsolatedFakeServer({ pagesAssetBase: pages.baseUrl });
   try {
+    await observeAudio(page);
     await joinLobby(page, game.guestUrl);
+    const base = await page.locator(`meta[name="${ASSET_CDN_META}"]`).getAttribute('content');
+    expect(base).toMatch(/\/[a-f0-9]{64}\/$/);
+    expect(base?.startsWith(pages.baseUrl + '/')).toBe(true);
+    await expect
+      .poll(async () => (await trace(page)).starts.map((source) => source.url))
+      .toContain(`${base}audio/round-loop-suspense.ogg`);
+    await expect.poll(async () => (await trace(page)).decoded).toContain(`${base}audio/swoosh.ogg`);
     expect(
       page
         .workers()
@@ -95,6 +105,31 @@ test('loads the Pages build and starts its avatar worker from the game origin', 
         expect.stringMatching(/\/orbit-stage\/lunar-drift\.webp$/),
       ]),
     );
+  } finally {
+    await game.stop();
+    await pages.stop();
+  }
+});
+
+test('plays bundled audio when the published music is missing or an effect cannot decode', async ({
+  page,
+}) => {
+  const music = '/audio/round-loop-suspense.ogg';
+  const effect = '/audio/swoosh.ogg';
+  const pages = await startPages((asset) => asset.endsWith(music));
+  const game = await startIsolatedFakeServer({ pagesAssetBase: pages.baseUrl });
+  try {
+    await observeAudio(page);
+    await page.route(
+      (url) => url.href.startsWith(pages.baseUrl + '/') && url.pathname.endsWith(effect),
+      (route) => route.fulfill({ contentType: 'audio/ogg', body: 'Not an audio recording.' }),
+    );
+    await joinLobby(page, game.guestUrl);
+    await expect
+      .poll(async () => (await trace(page)).starts.map((source) => source.url))
+      .toContain(game.baseUrl + music);
+    await expect.poll(async () => (await trace(page)).decoded).toContain(game.baseUrl + effect);
+    expect(pages.requests.some((asset) => asset.endsWith(music))).toBe(true);
   } finally {
     await game.stop();
     await pages.stop();

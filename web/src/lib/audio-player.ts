@@ -10,6 +10,8 @@ import {
   type SoundId,
 } from './audio-catalog';
 
+const PAGES_AUDIO_TIMEOUT_MS = 8_000;
+
 interface Playing {
   id: SoundId;
   key: string;
@@ -29,6 +31,8 @@ export class AudioPlayer implements AudioOutput {
   private destroyed = false;
   private sequence: MusicSequence | null = null;
   private effectsWarmup: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private readonly pagesBase?: string) {}
 
   async unlock(): Promise<void> {
     if (this.destroyed || typeof AudioContext === 'undefined') return;
@@ -139,17 +143,45 @@ export class AudioPlayer implements AudioOutput {
     if (cached) return cached;
     const context = this.context;
     if (!context) return Promise.reject(new Error('Audio has not been activated'));
-    const promise = fetch(audioUrl(id), { signal: this.abort.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Audio HTTP ${response.status}`);
-        return context.decodeAudioData(await response.arrayBuffer());
-      })
-      .catch((error: unknown) => {
-        this.buffers.delete(id);
-        throw error;
-      });
+    const promise = this.loadBuffer(audioUrl(id), context).catch((error: unknown) => {
+      this.buffers.delete(id);
+      throw error;
+    });
     this.buffers.set(id, promise);
     return promise;
+  }
+
+  private async loadBuffer(path: string, context: AudioContext): Promise<AudioBuffer> {
+    if (this.pagesBase) {
+      const lifecycle = this.abort.signal;
+      const request = new AbortController();
+      const cancel = (): void => {
+        request.abort();
+      };
+      lifecycle.addEventListener('abort', cancel, { once: true });
+      const timer = setTimeout(cancel, PAGES_AUDIO_TIMEOUT_MS);
+      try {
+        if (lifecycle.aborted) cancel();
+        const url = new URL(path.slice(1), this.pagesBase).href;
+        return await this.fetchBuffer(url, context, request.signal);
+      } catch (error) {
+        if (lifecycle.aborted) throw error;
+      } finally {
+        clearTimeout(timer);
+        lifecycle.removeEventListener('abort', cancel);
+      }
+    }
+    return this.fetchBuffer(path, context);
+  }
+
+  private async fetchBuffer(
+    url: string,
+    context: AudioContext,
+    signal = this.abort.signal,
+  ): Promise<AudioBuffer> {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`Audio HTTP ${response.status}`);
+    return context.decodeAudioData(await response.arrayBuffer());
   }
 
   private start(

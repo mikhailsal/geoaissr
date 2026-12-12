@@ -155,7 +155,7 @@
   <header inert={covered}>
     <div class="brand">
       <h1>{RU.appName}</h1>
-      <VersionMeter />
+      <VersionMeter showFigures />
     </div>
     {#if pages > 1}
       <div class="stage-pages">

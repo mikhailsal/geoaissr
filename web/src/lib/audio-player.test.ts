@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { AUDIO, audioUrl, DEFAULT_AUDIO_PREFERENCES, MUSIC_PLAYLIST } from './audio-catalog';
 import { AudioPlayer } from './audio-player';
 
@@ -153,6 +153,77 @@ test('does not construct a context or fetch before unlock; missing AudioContext 
   player.destroy();
   expect(requests).toBe(0);
 });
+
+// Value: protects=an expired Pages download falls back and player teardown cancels the load;
+// fails_when=there is no deadline or teardown starts a fallback; why_new=404 and corrupt files reject immediately;
+// seam=none; no_claim=the test triggers expiration directly and uses a fake audio graph.
+test.each(['deadline', 'teardown'] as const)(
+  'a stalled Pages music download after %s',
+  async (ending) => {
+    const schedule = globalThis.setTimeout;
+    let expire: (() => void) | undefined;
+    const withManualDeadline = Object.assign(
+      (...args: Parameters<typeof setTimeout>) => {
+        const [callback, delay] = args;
+        if (delay === 8_000) {
+          expire = () => {
+            callback();
+          };
+        }
+        return schedule(...args);
+      },
+      { __promisify__: schedule.__promisify__ },
+    );
+    const timeout = spyOn(globalThis, 'setTimeout').mockImplementation(
+      withManualDeadline as typeof setTimeout,
+    );
+    const newerAbortApi = spyOn(AbortSignal, 'any').mockImplementation(() => {
+      throw new TypeError('AbortSignal.any is unavailable');
+    });
+    const requests: string[] = [];
+    let canceled = false;
+    const local = audioUrl('music');
+    const base = 'https://pages.example/geoaissr/build/';
+    const remote = new URL(local.slice(1), base).href;
+    globalThis.fetch = Object.assign(
+      (input: string | URL | Request, init?: RequestInit) => {
+        const url = requestUrl(input);
+        requests.push(url);
+        if (url !== remote) return Promise.resolve(response(url));
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            canceled = true;
+            reject(new Error('Download aborted'));
+          });
+        });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    const player = new AudioPlayer(base);
+    try {
+      player.configure({ ...enabled, effects: false }, true);
+      await player.unlock();
+      player.music('lobby:match', true);
+      expect(requests).toEqual([remote]);
+      if (ending === 'deadline') required(expire)();
+      else player.destroy();
+      await settle();
+      expect(canceled).toBe(true);
+      const context = required(FakeContext.instances[0]);
+      if (ending === 'deadline') {
+        expect(requests).toEqual([remote, local]);
+        expect(sourceName(context, required(context.sources[0]))).toBe(local);
+      } else {
+        expect(requests).toEqual([remote]);
+        expect(context.sources).toHaveLength(0);
+      }
+    } finally {
+      player.destroy();
+      timeout.mockRestore();
+      newerAbortApi.mockRestore();
+    }
+  },
+);
 
 test('cold lobby prioritizes its music over effects and leaves other music on demand', async () => {
   const pending = deferred<Response>();

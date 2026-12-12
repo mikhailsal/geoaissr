@@ -10,6 +10,7 @@
   import ReadyMark from '../components/ReadyMark.svelte';
   import ReplayPlace from '../components/ReplayPlace.svelte';
   import ReplayScore from '../components/ReplayScore.svelte';
+  import VersionMeter from '../components/VersionMeter.svelte';
   import { formatNumberRu } from '../i18n/format';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
@@ -108,7 +109,10 @@
 {#if fin}
   <main class="final-page">
     <header class="top-bar">
-      <h1 class="display-title brand">{RU.appName}</h1>
+      <div>
+        <h1 class="display-title brand">{RU.appName}</h1>
+        <VersionMeter />
+      </div>
       <HostMenu
         onOpenProfile={onEditProfile}
         fakeMode={view.fakeMode}

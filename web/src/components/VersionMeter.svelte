@@ -1,20 +1,17 @@
 <script lang="ts">
-  import { frameMeter, watchFrames } from '../lib/orbit/frame-meter.svelte';
+  import { frameMeter } from '../lib/orbit/frame-meter.svelte';
 
-  $effect(() => {
-    if (frameMeter.enabled) return watchFrames();
-  });
+  let { showFigures = false }: { showFigures?: boolean } = $props();
   const reading = $derived(frameMeter.reading);
 </script>
 
 <!--
-  The version doubles as the switch of the frame meter: a check for slow avatars.
-  data-diagnostic keeps the focus off it when the lobby opens: StageLoading hands the focus
-  to the first lobby control, and this switch stands before all of them.
+  data-diagnostic lets StageLoading move focus to the first lobby control after the version.
 -->
 <button
   type="button"
   class="version"
+  class:figures={showFigures}
   data-diagnostic
   title="Версия игры"
   aria-pressed={frameMeter.enabled}
@@ -25,11 +22,19 @@
 >
 <span id="frame-meter-hint" hidden>Показать или скрыть счётчик кадров</span>
 {#if frameMeter.enabled}
-  <small class="frames" title="Кадров в секунду: самая медленная фигура и страница">
-    <span class="label">фигуры</span>
-    <b class:slow={reading?.slow}>{reading?.figures ?? '—'}</b>
-    <span aria-hidden="true">/</span>
-    <span class="label">страница</span>
+  <small
+    class="frames"
+    class:figures={showFigures}
+    title={showFigures
+      ? 'Кадров в секунду: самая медленная фигура и страница'
+      : 'Кадров в секунду: страница'}
+  >
+    {#if showFigures}
+      <span class="label">фигуры</span>
+      <b class:slow={reading?.slow}>{reading?.figures ?? '—'}</b>
+      <span aria-hidden="true">/</span>
+      <span class="label">страница</span>
+    {/if}
     <b>{reading?.page ?? '—'}</b> к/с
   </small>
 {/if}
@@ -48,24 +53,33 @@
     font-family: inherit;
   }
   /* The label stays text-sized; the touch target around it is a full control. */
-  .version::after {
+  .version.figures::after {
     content: '';
     position: absolute;
     inset: calc((1em - var(--control-h)) / 2) calc(-1 * var(--sp-2));
+  }
+  .version:not(.figures) {
+    min-height: var(--control-h);
+    min-width: 24px;
   }
   @media (hover: hover) {
     .version:hover {
       color: var(--paper);
     }
   }
-  /* Below the wordmark, outside the header row: the reading must not push the lobby controls. */
   .frames {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .frames:not(.figures) {
+    margin-inline-start: var(--sp-2);
+  }
+  /* Below the wordmark, outside the header row: the reading must not push the lobby controls. */
+  .frames.figures {
     position: absolute;
     z-index: 1;
     top: 100%;
     left: 0;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
   }
   .frames b {
     color: var(--paper);
@@ -76,7 +90,7 @@
   }
   /* An upright phone has the stage pager there, and room beside the version. */
   @media (max-width: 700px) and (orientation: portrait) {
-    .frames {
+    .frames.figures {
       position: static;
     }
     .label {

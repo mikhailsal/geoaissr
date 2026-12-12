@@ -1,3 +1,4 @@
+import { ASSET_CDN_META } from '$shared/build-assets';
 import { DEFAULT_AUDIO_PREFERENCES, type AudioKind, type AudioPreferences } from './audio-catalog';
 import { normalizeAudioPreferences, withAudioToggled, withAudioVolume } from './audio-preferences';
 import { AudioProfileSync, type AudioCache, type AudioSender } from './audio-profile-sync';
@@ -42,7 +43,10 @@ function loadCache(): AudioCache {
 const initial = loadCache();
 export const audioPreferences = $state(initial.preferences);
 export const audioPreferenceSync = $state<{ error: string | null }>({ error: null });
-export const audioPlayer = new AudioPlayer();
+const pagesBase = document.querySelector<HTMLMetaElement>(
+  `meta[name="${ASSET_CDN_META}"]`,
+)?.content;
+export const audioPlayer = new AudioPlayer(pagesBase);
 const sync = new AudioProfileSync(initial, (state) => {
   Object.assign(audioPreferences, state.preferences);
   audioPreferenceSync.error = state.error;
