@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Expand, Map as MapIcon, Pin, PinOff, Shrink, X } from '@lucide/svelte';
+  import { ArrowDownRight, ArrowUpLeft, Map as MapIcon, Pin, PinOff, X } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
@@ -18,6 +18,7 @@
   let hoverSize = $state<MapSize>('medium');
   let previewSize = $state<MapSize | null>(null);
   let mobileMapOpen = $state(false);
+  let dock: HTMLElement;
   const desktopSize = $derived(pinnedSize ?? previewSize ?? (mapHovered ? hoverSize : 'small'));
 
   function changeSize(step: -1 | 1): void {
@@ -37,6 +38,13 @@
     if (pinnedSize) hoverSize = pinnedSize === 'large' ? 'large' : 'medium';
     pinnedSize = pinnedSize ? null : size;
     previewSize = null;
+  }
+
+  function clearPreviewOnMouseMove(event: MouseEvent): void {
+    // A resize can move the toolbar out from under the pointer without a mouse move.
+    if (previewSize && event.target instanceof Node && !dock.contains(event.target)) {
+      previewSize = null;
+    }
   }
 
   $effect(() => {
@@ -62,6 +70,13 @@
   });
 </script>
 
+<svelte:window
+  onmousemove={clearPreviewOnMouseMove}
+  onmouseout={(event: MouseEvent) => {
+    if (event.relatedTarget === null) previewSize = null;
+  }}
+/>
+
 <button
   type="button"
   class="btn btn-primary mobile-map-fab"
@@ -75,90 +90,90 @@
 </button>
 
 <section
-  class="map-dock panel"
+  class="map-dock"
   class:expanded={desktopSize !== 'small'}
   class:large={desktopSize === 'large'}
   class:mobile-open={mobileMapOpen}
   aria-label="Карта догадки"
-  onmouseenter={() => (mapHovered = true)}
-  onmouseleave={() => {
-    mapHovered = false;
-    previewSize = null;
-  }}
+  bind:this={dock}
+  onmouseleave={() => (mapHovered = false)}
 >
-  <div class="mobile-sheet-head">
-    <span>Карта (M)</span>
+  <div
+    class="size-controls"
+    role="group"
+    aria-label={RU.round.mapSize}
+    onfocusout={(event) => {
+      const next = event.relatedTarget;
+      if (!mapHovered && !(next instanceof Node && event.currentTarget.contains(next))) {
+        previewSize = null;
+      }
+    }}
+  >
     <button
       type="button"
-      class="btn"
+      class="size-button"
+      aria-label={RU.round.enlargeMap}
+      aria-disabled={desktopSize === 'large'}
+      title={RU.round.enlargeMap}
       onclick={() => {
-        audioPlayer.cue('click');
-        mobileMapOpen = false;
+        changeSize(1);
       }}
     >
-      <X size={16} />
-      <span>{RU.round.closeMapBtn}</span>
+      <span class="size-icon"><ArrowUpLeft size={15} /></span>
+    </button>
+    <button
+      type="button"
+      class="size-button"
+      aria-label={RU.round.shrinkMap}
+      aria-disabled={desktopSize === 'small'}
+      title={RU.round.shrinkMap}
+      onclick={() => {
+        changeSize(-1);
+      }}
+    >
+      <span class="size-icon"><ArrowDownRight size={15} /></span>
+    </button>
+    <button
+      type="button"
+      class="size-button"
+      aria-label={RU.round.pinMapSize}
+      aria-pressed={pinnedSize !== null}
+      title={pinnedSize ? RU.round.unpinMapSize : RU.round.pinMapSize}
+      onclick={() => {
+        togglePin(desktopSize);
+      }}
+    >
+      <span class="size-icon">
+        {#if pinnedSize}
+          <PinOff size={15} />
+        {:else}
+          <Pin size={15} />
+        {/if}
+      </span>
     </button>
   </div>
 
-  <div class="map-frame">
-    <div
-      class="size-controls"
-      role="group"
-      aria-label={RU.round.mapSize}
-      onfocusout={(event) => {
-        const next = event.relatedTarget;
-        if (!mapHovered && !(next instanceof Node && event.currentTarget.contains(next))) {
-          previewSize = null;
-        }
-      }}
-    >
+  <div class="map-panel panel" role="group" onmouseenter={() => (mapHovered = true)}>
+    <div class="mobile-sheet-head">
+      <span>Карта (M)</span>
       <button
         type="button"
         class="btn"
-        aria-label={RU.round.shrinkMap}
-        aria-disabled={desktopSize === 'small'}
-        title={RU.round.shrinkMap}
         onclick={() => {
-          changeSize(-1);
+          audioPlayer.cue('click');
+          mobileMapOpen = false;
         }}
       >
-        <Shrink size={18} />
-      </button>
-      <button
-        type="button"
-        class="btn"
-        aria-label={RU.round.enlargeMap}
-        aria-disabled={desktopSize === 'large'}
-        title={RU.round.enlargeMap}
-        onclick={() => {
-          changeSize(1);
-        }}
-      >
-        <Expand size={18} />
-      </button>
-      <button
-        type="button"
-        class="btn"
-        class:btn-primary={pinnedSize !== null}
-        aria-label={RU.round.pinMapSize}
-        aria-pressed={pinnedSize !== null}
-        title={pinnedSize ? RU.round.unpinMapSize : RU.round.pinMapSize}
-        onclick={() => {
-          togglePin(desktopSize);
-        }}
-      >
-        {#if pinnedSize}
-          <PinOff size={18} />
-        {:else}
-          <Pin size={18} />
-        {/if}
+        <X size={16} />
+        <span>{RU.round.closeMapBtn}</span>
       </button>
     </div>
-    {@render children()}
-  </div>
 
-  {@render answer()}
+    <div class="map-frame">
+      {@render children()}
+    </div>
+    {@render answer()}
+  </div>
 </section>
 
 <style>
@@ -168,11 +183,8 @@
     bottom: 2.2rem;
     width: 340px;
     height: min(290px, 55dvh);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    max-height: calc(100dvh - 2.2rem - var(--control-h));
     z-index: 25;
-    background-color: var(--asphalt-900);
     opacity: 0.8;
     transition:
       opacity var(--dur-fast) var(--ease),
@@ -193,24 +205,58 @@
     width: min(760px, 68vw);
     height: min(570px, 76dvh);
   }
+  .map-panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: var(--asphalt-900);
+  }
   .map-frame {
-    position: relative;
     flex: 1;
     min-height: 0;
   }
   .size-controls {
     position: absolute;
-    right: var(--sp-12);
-    bottom: var(--sp-6);
-    z-index: 6;
+    left: 0;
+    bottom: 100%;
     display: flex;
-    gap: var(--sp-1);
   }
-  .size-controls .btn {
-    width: var(--control-h);
-    padding: 0;
+  .size-button {
+    display: grid;
+    place-items: end center;
+    width: var(--sp-8);
+    min-height: var(--control-h);
+    padding: 0 0 var(--sp-1);
+    border: 0;
+    background: transparent;
+    color: var(--paper);
   }
-  .size-controls [aria-disabled='true'] {
+  .size-icon {
+    display: grid;
+    place-items: center;
+    width: var(--sp-6);
+    height: var(--sp-6);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background-color: var(--asphalt-900);
+  }
+  .size-button:hover:not([aria-disabled='true']) .size-icon {
+    border-color: var(--paper-dim);
+  }
+  .size-button:focus-visible {
+    outline: none;
+  }
+  .size-button:focus-visible .size-icon {
+    outline: 2px solid var(--paint);
+    outline-offset: 2px;
+  }
+  .size-button[aria-pressed='true'] .size-icon {
+    border-color: var(--paper);
+    background-color: var(--paper);
+    color: var(--asphalt-900);
+  }
+  .size-button[aria-disabled='true'] {
     color: var(--paper-dim);
     cursor: not-allowed;
   }
@@ -233,12 +279,16 @@
     }
 
     .map-dock.mobile-open {
-      display: flex;
+      display: block;
       inset: 0;
       width: 100%;
       height: 100%;
-      border-radius: 0;
+      max-height: none;
       z-index: 45;
+    }
+
+    .map-panel {
+      border-radius: 0;
     }
 
     .mobile-sheet-head {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import type { ServerMessage } from '../../shared/protocol';
@@ -30,6 +30,13 @@ async function startRound(page: Page, url: string): Promise<void> {
   await expect(page.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
 }
 
+async function expectControlsAboveMap(dock: Locator, controls: Locator): Promise<void> {
+  const [map, toolbar] = await Promise.all([dock.boundingBox(), controls.boundingBox()]);
+  if (!map || !toolbar) throw new Error('The desktop map and its toolbar must both be visible');
+  expect(toolbar.x).toBe(map.x);
+  expect(toolbar.y + toolbar.height).toBeLessThanOrEqual(map.y);
+}
+
 test('all three minimap sizes can be pinned without changing automatic hover expansion', async ({
   page,
 }) => {
@@ -46,6 +53,11 @@ test('all three minimap sizes can be pinned without changing automatic hover exp
 
     await page.mouse.move(0, 0);
     await expect(dock).toHaveCSS('width', '340px');
+    await expectControlsAboveMap(dock, sizes);
+    await pin.click();
+    await dock.hover();
+    await expect(dock).toHaveCSS('width', '340px');
+    await pin.click();
     await dock.hover();
     await expect(dock).toHaveCSS('width', '560px');
     await page.mouse.move(0, 0);
@@ -55,6 +67,7 @@ test('all three minimap sizes can be pinned without changing automatic hover exp
     await enlarge.click();
     await expect(dock).toHaveCSS('width', '760px');
     await expect(dock).toHaveCSS('height', '570px');
+    await expectControlsAboveMap(dock, sizes);
     await expect(enlarge).toBeDisabled();
     await page.mouse.move(0, 0);
     await expect(dock).toHaveCSS('width', '340px');

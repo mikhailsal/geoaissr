@@ -164,10 +164,6 @@
     overflow: hidden;
   }
 
-  .guess-map-box {
-    isolation: isolate;
-  }
-
   .map-err {
     position: absolute;
     inset: 0;
