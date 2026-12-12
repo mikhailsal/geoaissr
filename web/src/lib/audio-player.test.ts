@@ -160,8 +160,26 @@ test('does not construct a context or fetch before unlock; missing AudioContext 
 test.each(['deadline', 'teardown'] as const)(
   'a stalled Pages music download after %s',
   async (ending) => {
-    const expire = new AbortController();
-    const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(expire.signal);
+    const schedule = globalThis.setTimeout;
+    let expire: (() => void) | undefined;
+    const withManualDeadline = Object.assign(
+      (...args: Parameters<typeof setTimeout>) => {
+        const [callback, delay] = args;
+        if (delay === 8_000) {
+          expire = () => {
+            callback();
+          };
+        }
+        return schedule(...args);
+      },
+      { __promisify__: schedule.__promisify__ },
+    );
+    const timeout = spyOn(globalThis, 'setTimeout').mockImplementation(
+      withManualDeadline as typeof setTimeout,
+    );
+    const newerAbortApi = spyOn(AbortSignal, 'any').mockImplementation(() => {
+      throw new TypeError('AbortSignal.any is unavailable');
+    });
     const requests: string[] = [];
     let canceled = false;
     const local = audioUrl('music');
@@ -187,7 +205,7 @@ test.each(['deadline', 'teardown'] as const)(
       await player.unlock();
       player.music('lobby:match', true);
       expect(requests).toEqual([remote]);
-      if (ending === 'deadline') expire.abort();
+      if (ending === 'deadline') required(expire)();
       else player.destroy();
       await settle();
       expect(canceled).toBe(true);
@@ -202,6 +220,7 @@ test.each(['deadline', 'teardown'] as const)(
     } finally {
       player.destroy();
       timeout.mockRestore();
+      newerAbortApi.mockRestore();
     }
   },
 );

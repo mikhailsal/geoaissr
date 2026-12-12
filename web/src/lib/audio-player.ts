@@ -153,14 +153,22 @@ export class AudioPlayer implements AudioOutput {
 
   private async loadBuffer(path: string, context: AudioContext): Promise<AudioBuffer> {
     if (this.pagesBase) {
+      const lifecycle = this.abort.signal;
+      const request = new AbortController();
+      const cancel = (): void => {
+        request.abort();
+      };
+      lifecycle.addEventListener('abort', cancel, { once: true });
+      const timer = setTimeout(cancel, PAGES_AUDIO_TIMEOUT_MS);
       try {
-        const signal = AbortSignal.any([
-          this.abort.signal,
-          AbortSignal.timeout(PAGES_AUDIO_TIMEOUT_MS),
-        ]);
-        return await this.fetchBuffer(new URL(path.slice(1), this.pagesBase).href, context, signal);
-      } catch {
-        this.abort.signal.throwIfAborted();
+        if (lifecycle.aborted) cancel();
+        const url = new URL(path.slice(1), this.pagesBase).href;
+        return await this.fetchBuffer(url, context, request.signal);
+      } catch (error) {
+        if (lifecycle.aborted) throw error;
+      } finally {
+        clearTimeout(timer);
+        lifecycle.removeEventListener('abort', cancel);
       }
     }
     return this.fetchBuffer(path, context);

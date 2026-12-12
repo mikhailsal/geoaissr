@@ -309,7 +309,7 @@
     pointer-events: none;
   }
   .hud-top > :global(*),
-  .round-meter {
+  .hud-left > :global(*) {
     pointer-events: auto;
   }
   .hud-center {
