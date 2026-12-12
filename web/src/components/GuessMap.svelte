@@ -12,7 +12,6 @@
     playerColor: ParticipantColorId;
     pin: { lat: number; lng: number } | null;
     locked: boolean;
-    expanded: boolean;
     onPick: (lat: number, lng: number) => void;
     onMapLoaded: () => void;
     onClientError: (source: 'maps_js' | 'map', code: string, message: string) => void;
@@ -25,7 +24,6 @@
     playerColor,
     pin,
     locked,
-    expanded,
     onPick,
     onMapLoaded,
     onClientError,
@@ -35,7 +33,6 @@
   let controller = $state<GoogleGuessMapController | null>(null);
   let mapErr = $state<string | null>(null);
   let lastResetRound = -1;
-  let lastExpanded = false;
   let hadMapError = false;
 
   const colorMeta = $derived(getParticipantColor(playerColor));
@@ -122,10 +119,18 @@
   });
 
   $effect(() => {
-    if (!fakeMode && controller && expanded !== lastExpanded) {
-      lastExpanded = expanded;
-      controller.triggerResize();
-    }
+    const host = googleHost;
+    const map = controller;
+    if (!host || !map) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+        map.triggerResize();
+      }
+    });
+    observer.observe(host);
+    return () => {
+      observer.disconnect();
+    };
   });
 </script>
 
@@ -157,6 +162,10 @@
     height: 100%;
     position: relative;
     overflow: hidden;
+  }
+
+  .guess-map-box {
+    isolation: isolate;
   }
 
   .map-err {

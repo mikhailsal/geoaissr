@@ -30,6 +30,79 @@ async function startRound(page: Page, url: string): Promise<void> {
   await expect(page.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
 }
 
+test('all three minimap sizes can be pinned without changing automatic hover expansion', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1568, height: 900 });
+    await startRound(page, server.hostUrl);
+    const dock = page.getByRole('region', { name: 'Карта догадки' });
+    const sizes = dock.getByRole('group', { name: 'Размер карты' });
+    const shrink = sizes.getByRole('button', { name: 'Уменьшить размер карты' });
+    const enlarge = sizes.getByRole('button', { name: 'Увеличить размер карты' });
+    const pin = sizes.getByRole('button', { name: 'Зафиксировать размер карты' });
+
+    await page.mouse.move(0, 0);
+    await expect(dock).toHaveCSS('width', '340px');
+    await dock.hover();
+    await expect(dock).toHaveCSS('width', '560px');
+    await page.mouse.move(0, 0);
+    await expect(dock).toHaveCSS('width', '340px');
+
+    await dock.hover();
+    await enlarge.click();
+    await expect(dock).toHaveCSS('width', '760px');
+    await expect(dock).toHaveCSS('height', '570px');
+    await expect(enlarge).toBeDisabled();
+    await page.mouse.move(0, 0);
+    await expect(dock).toHaveCSS('width', '340px');
+    await dock.hover();
+    await expect(dock).toHaveCSS('width', '760px');
+    await pin.click();
+    await expect(pin).toHaveAttribute('aria-pressed', 'true');
+    await page.mouse.move(0, 0);
+    await expect(dock).toHaveCSS('width', '760px');
+
+    await shrink.click();
+    await page.mouse.move(0, 0);
+    await expect(dock).toHaveCSS('width', '560px');
+    await shrink.click();
+    await page.mouse.move(0, 0);
+    await expect(dock).toHaveCSS('width', '340px');
+    await dock.hover();
+    await expect(dock).toHaveCSS('width', '340px');
+    await expect(shrink).toBeDisabled();
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.keyboard.press('m');
+    await expect(dock).toHaveCSS('width', '375px');
+    await expect(dock).toHaveCSS('height', '800px');
+    await expect(sizes).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(dock).toBeHidden();
+    await page.setViewportSize({ width: 1568, height: 900 });
+
+    await page
+      .getByTestId('fake-guess-map')
+      .locator('canvas')
+      .click({ position: { x: 100, y: 100 } });
+    await page.getByRole('button', { name: 'Угадать' }).click();
+    await page.getByRole('button', { name: 'Дальше', exact: true }).click();
+    await expect(pin).toHaveAttribute('aria-pressed', 'true', { timeout: 12_000 });
+    await dock.hover();
+    await expect(dock).toHaveCSS('width', '340px');
+    await pin.press('Enter');
+    await expect(pin).toHaveAttribute('aria-pressed', 'false');
+    await expect(dock).toHaveCSS('width', '560px');
+    await page.mouse.move(0, 0);
+    await expect(dock).toHaveCSS('width', '340px');
+  } finally {
+    await server.stop();
+  }
+});
+
 async function assertComparableMapMarkers(page: Page, bundle: string): Promise<void> {
   const fakeCanvasBundle = readFileSync('.gstack/tmp/fake-canvas-test.js', 'utf8');
   const markerBounds = await page.evaluate(
