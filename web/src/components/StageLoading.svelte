@@ -24,7 +24,7 @@
           const target =
             previous instanceof HTMLElement && previous !== document.body && previous.isConnected
               ? previous
-              : scene.querySelector<HTMLElement>('button:enabled');
+              : scene.querySelector<HTMLElement>('button:enabled:not([data-diagnostic])');
           target?.focus({ preventScroll: true });
         });
       },

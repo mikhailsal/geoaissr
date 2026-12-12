@@ -14,6 +14,7 @@
   import StageLoading from './StageLoading.svelte';
   import LobbyGestures from './LobbyGestures.svelte';
   import LobbyPerformer from './LobbyPerformer.svelte';
+  import VersionMeter from './VersionMeter.svelte';
   let {
     view,
     avatars,
@@ -154,7 +155,7 @@
   <header inert={covered}>
     <div class="brand">
       <h1>{RU.appName}</h1>
-      <small class="room-meta" title="Версия игры">v{import.meta.env.APP_VERSION}</small>
+      <VersionMeter />
     </div>
     {#if pages > 1}
       <div class="stage-pages">
@@ -315,6 +316,7 @@
     flex: none;
   }
   .brand {
+    position: relative;
     display: flex;
     align-items: baseline;
     gap: var(--sp-2);
@@ -323,9 +325,6 @@
     margin: 0;
     font: italic 850 clamp(1.15rem, 4vw, 2.25rem)/1.1 var(--font-display);
     letter-spacing: -0.06em;
-  }
-  .brand small {
-    font-size: 0.75rem;
   }
   .count {
     margin: 0;

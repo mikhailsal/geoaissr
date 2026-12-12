@@ -28,6 +28,15 @@ let workerLimit = 0;
 let engine: StageEngine | null = null;
 let generation = 0;
 let fallbackLoading = false;
+/** Set while the frame meter is shown: it is called for every frame a view presents. */
+export const frameTap: { call: ((id: number) => void) | null } = { call: null };
+
+/** The views whose figures animate: on screen and not held still by reduced motion. */
+export function movingViews(): number[] {
+  return [...views]
+    .filter(([, view]) => view.state?.visible && !view.state.reduced)
+    .map(([id]) => id);
+}
 
 function present(
   id: number,
@@ -57,6 +66,7 @@ function present(
     view.target.drawImage(image, 0, 0);
   }
   if (canvas.dataset.avatarRenderer !== renderer) canvas.dataset.avatarRenderer = renderer;
+  frameTap.call?.(id);
 }
 
 function stopWorkers(): void {
