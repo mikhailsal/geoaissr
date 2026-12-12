@@ -81,6 +81,19 @@ test('the page rate stays visible through a match and can be switched off at the
     await expect(meter).toHaveText(reading);
     const canvas = page.getByTestId('fake-guess-map').locator('canvas');
     await expect(canvas).toBeVisible({ timeout: 12_000 });
+    const versionBox = await version.boundingBox();
+    const playersBox = await page
+      .getByRole('complementary', { name: 'Участники раунда' })
+      .boundingBox();
+    if (!versionBox || !playersBox) throw new Error('Round HUD did not render');
+    // Value: protects=the gap above the player list lets the panorama receive input;
+    // fails_when=the meter and list wrapper intercepts the gap; why_new=visibility alone misses hit targets;
+    // seam=none; no_claim=hit testing uses the fake panorama.
+    const hitPanorama = await page.evaluate(
+      ([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-fake-pano="true"]'),
+      [versionBox.x + 2, playersBox.y - 2] as const,
+    );
+    expect(hitPanorama).toBe(true);
     await page.setViewportSize({ width: 375, height: 667 });
     await expect(meter).toBeInViewport({ ratio: 1 });
     await assertNoHorizontalOverflow(page);

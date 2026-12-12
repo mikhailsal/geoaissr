@@ -137,7 +137,8 @@ Each new match starts its own queue from suspense.
 `audio-player.ts` fetches and decodes the OGG files through Web Audio only after
 browser activation. When the matching client build is published on GitHub Pages,
 the browser loads the audio from Pages and uses the bundled copy if a download
-or decode fails. With music enabled, the initial Suspense load gets priority: enabled effects
+fails, takes longer than eight seconds, or cannot be decoded. With music enabled,
+the initial Suspense load gets priority: enabled effects
 are preloaded when it settles or after one second, whichever comes first. The playlist loads its current and next tracks;
 later tracks load as needed, rather than fetching all seven at activation. If a
 successor loads slowly, the current track keeps looping as described above.

@@ -10,6 +10,8 @@ import {
   type SoundId,
 } from './audio-catalog';
 
+const PAGES_AUDIO_TIMEOUT_MS = 8_000;
+
 interface Playing {
   id: SoundId;
   key: string;
@@ -152,7 +154,11 @@ export class AudioPlayer implements AudioOutput {
   private async loadBuffer(path: string, context: AudioContext): Promise<AudioBuffer> {
     if (this.pagesBase) {
       try {
-        return await this.fetchBuffer(new URL(path.slice(1), this.pagesBase).href, context);
+        const signal = AbortSignal.any([
+          this.abort.signal,
+          AbortSignal.timeout(PAGES_AUDIO_TIMEOUT_MS),
+        ]);
+        return await this.fetchBuffer(new URL(path.slice(1), this.pagesBase).href, context, signal);
       } catch {
         this.abort.signal.throwIfAborted();
       }
@@ -160,8 +166,12 @@ export class AudioPlayer implements AudioOutput {
     return this.fetchBuffer(path, context);
   }
 
-  private async fetchBuffer(url: string, context: AudioContext): Promise<AudioBuffer> {
-    const response = await fetch(url, { signal: this.abort.signal });
+  private async fetchBuffer(
+    url: string,
+    context: AudioContext,
+    signal = this.abort.signal,
+  ): Promise<AudioBuffer> {
+    const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`Audio HTTP ${response.status}`);
     return context.decodeAudioData(await response.arrayBuffer());
   }

@@ -59,7 +59,7 @@
     inset: calc((1em - var(--control-h)) / 2) calc(-1 * var(--sp-2));
   }
   .version:not(.figures) {
-    min-height: 24px;
+    min-height: var(--control-h);
     min-width: 24px;
   }
   @media (hover: hover) {

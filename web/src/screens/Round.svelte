@@ -308,7 +308,8 @@
     z-index: 25;
     pointer-events: none;
   }
-  .hud-top > :global(*) {
+  .hud-top > :global(*),
+  .round-meter {
     pointer-events: auto;
   }
   .hud-center {
@@ -325,6 +326,7 @@
     display: grid;
     justify-items: start;
     gap: var(--sp-2);
+    pointer-events: none;
   }
   .round-meter {
     padding: 0 var(--sp-2);
@@ -457,7 +459,6 @@
     justify-content: center;
     gap: var(--sp-2);
   }
-
   @media (max-width: 899px) {
     .hud-top {
       flex-wrap: wrap;
