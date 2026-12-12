@@ -1,5 +1,5 @@
 import { Vector3, type BufferAttribute, type Group, type Mesh, type Object3D } from 'three';
-import type { OrbitBindings } from './rig';
+import { skirtData, type OrbitBindings } from './rig';
 import { isMesh } from './hull';
 
 /** A rib of the skirt runs from the waist to the hem as a chain of this many straight links. */
@@ -62,7 +62,7 @@ interface Floor {
 
 const mix = (from: number, to: number, share: number): number => from + (to - from) * share;
 
-function ribsOf(lines: [Point, Point][]): Rib[] {
+function ribsOf(lines: readonly (readonly [Readonly<Point>, Readonly<Point>])[]): Rib[] {
   return lines.map(([waist, hem]) => {
     const out = Math.hypot(hem[0] - waist[0], hem[2] - waist[2]);
     const drop = waist[1] - hem[1];
@@ -112,8 +112,7 @@ export class Skirt {
     part: Group,
   ) {
     this.part = part;
-    const { ribs } = part.userData.skirt as { ribs: [Point, Point][] };
-    this.ribs = ribsOf(ribs);
+    this.ribs = ribsOf(skirtData(part).ribs);
     const count = this.ribs.length;
     this.nodes = new Float32Array(count * NODES * 3);
     this.turns = new Float32Array(count * LINKS);

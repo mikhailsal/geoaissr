@@ -1,20 +1,18 @@
-import { createAvatar } from './rig';
 import { expect, test } from 'bun:test';
-import type { Group } from 'three';
 import { defaultAvatar } from '../../../../shared/avatar';
+import { poseRig } from './pose';
+import { createAvatar } from './rig';
 
 test('gaze turns the neck toward the pointer while the body keeps its chosen yaw', () => {
   function neck(gazeX: number, gazeY: number) {
-    const joints: { head?: Group } = {};
-    const rig = createAvatar(defaultAvatar(false), (head) => {
-      joints.head = head;
-    });
+    const rig = createAvatar(defaultAvatar(false));
     try {
-      rig.root.rotation.y = 1.2;
-      for (let frame = 0; frame < 40; frame++) rig.update(frame / 60, { gazeX, gazeY });
+      const state = { gesture: null, yaw: 1.2, reduced: false, gazeX, gazeY };
+      for (let frame = 0; frame < 40; frame++) {
+        poseRig(rig, state, (frame * 1000) / 60, frame / 60);
+      }
       expect(rig.root.rotation.y).toBe(1.2);
-      if (!joints.head) throw new Error('Avatar has no head joint');
-      const { x, y } = joints.head.rotation;
+      const { x, y } = rig.bindings.head.rotation;
       return { x, y };
     } finally {
       rig.dispose();

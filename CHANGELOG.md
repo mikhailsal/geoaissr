@@ -2,6 +2,16 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.10] - 2026-12-09
+
+### Changed
+
+- **Avatars are drawn by code that passes the same checks as the rest of the game.** The character rig moved from untyped JavaScript in `vendor/orbit-rig` to typed TypeScript modules in `web/src/lib/orbit/rig`. The folder's exemptions from linting, formatting, type checking and the size limits are gone, and no file or function of the rig is over a limit. Players see the same figures. Tests compare the geometry of 56 looks, which together wear every option of every slot twice, and of the robot head with what the old rig built.
+
+### Removed
+
+- **Rig code the game never ran.** The prototype's own animator, item preview, camera fit and random look picker are deleted. The game poses the figures with its own animator and takes the choices from its own catalog.
+
 ## [0.5.9] - 2026-12-09
 
 ### Fixed

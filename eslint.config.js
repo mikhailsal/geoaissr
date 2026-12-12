@@ -31,7 +31,6 @@ export default tseslint.config(
   {
     ignores: [
       'node_modules/**',
-      'vendor/orbit-rig/*.js',
       'web/dist/**',
       'dist/**',
       '.geoaissr-dev/**',
@@ -108,25 +107,6 @@ export default tseslint.config(
   {
     files: ['web/**/*.ts', 'web/**/*.svelte'],
     rules: { 'no-restricted-imports': ['error', { patterns: [WEB_FOREIGN] }] },
-  },
-  {
-    // One module reads the vendored rig by path; everything else goes through it.
-    files: ['web/**/*.ts', 'web/**/*.svelte'],
-    ignores: ['web/src/lib/orbit/rig.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            WEB_FOREIGN,
-            {
-              group: ['**/vendor/**'],
-              message: 'Import the character rig through web/src/lib/orbit/rig.ts.',
-            },
-          ],
-        },
-      ],
-    },
   },
   {
     files: ['bot-tools/**/*.ts'],

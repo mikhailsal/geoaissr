@@ -53,7 +53,10 @@
     "web/src/lib/orbit/hull.ts",
     "web/src/lib/orbit/pose.ts",
     "web/src/lib/orbit/reach.ts",
+    "web/src/lib/orbit/robot.ts",
     "web/src/lib/orbit/rig.ts",
+    "web/src/lib/orbit/rig-digest.ts",
+    "web/src/lib/orbit/rig/**/*.ts",
     "web/src/lib/orbit/routines.ts",
     "web/src/lib/orbit/skeleton.ts",
     "web/src/lib/orbit/skirt.ts",
@@ -66,7 +69,6 @@
     "web/src/lib/map-load-reports.ts",
     "web/src/lib/maps-loader.ts",
     "web/src/lib/fake-canvas.ts",
-    "web/src/lib/trail-camera.ts",
-    "vendor/orbit-rig/*.d.ts"
+    "web/src/lib/trail-camera.ts"
   ]
 }

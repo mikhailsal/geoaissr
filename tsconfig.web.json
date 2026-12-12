@@ -20,11 +20,6 @@
       "$shared/*": ["./shared/*"]
     }
   },
-  "include": [
-    "web/src/**/*.ts",
-    "web/src/**/*.svelte",
-    "shared/**/*.ts",
-    "vendor/orbit-rig/*.d.ts"
-  ],
+  "include": ["web/src/**/*.ts", "web/src/**/*.svelte", "shared/**/*.ts"],
   "exclude": ["**/*.test.ts"]
 }
