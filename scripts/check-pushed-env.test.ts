@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const SCRIPT = path.join(import.meta.dir, 'check-pushed-env.sh');
+const HOOK = path.join(import.meta.dir, '..', '.githooks', 'pre-push');
+const GUARD = path.join(import.meta.dir, 'check-pushed-env.sh');
 const ZERO = '0'.repeat(40);
+const ORIGIN = 'https://example.invalid/geoaissr.git';
 const dirs: string[] = [];
 
 afterEach(() => {
@@ -24,6 +26,12 @@ function repo(): string {
   git(dir, 'config', 'user.email', 'test@example.invalid');
   git(dir, 'config', 'user.name', 'test');
   git(dir, 'config', 'commit.gpgsign', 'false');
+  git(dir, 'remote', 'add', 'origin', ORIGIN);
+  // Exercise the installed entry point with the real executable guard it invokes.
+  mkdirSync(path.join(dir, '.githooks'), { recursive: true });
+  mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  copyFileSync(HOOK, path.join(dir, '.githooks', 'pre-push'));
+  copyFileSync(GUARD, path.join(dir, 'scripts', 'check-pushed-env.sh'));
   return dir;
 }
 
@@ -40,8 +48,13 @@ function commit(dir: string, message: string, files: Record<string, string | nul
   return git(dir, 'rev-parse', 'HEAD');
 }
 
-function prePush(dir: string, localSha: string, remoteSha: string): { code: number; err: string } {
-  const res = Bun.spawnSync([SCRIPT], {
+function prePush(
+  dir: string,
+  localSha: string,
+  remoteSha: string,
+  pushUrl = ORIGIN,
+): { code: number; err: string } {
+  const res = Bun.spawnSync([path.join(dir, '.githooks', 'pre-push'), 'origin', pushUrl], {
     cwd: dir,
     stdin: Buffer.from(`refs/heads/main ${localSha} refs/heads/main ${remoteSha}\n`),
   });
@@ -99,4 +112,40 @@ test('a .env under a non-ASCII folder is found, and an unreadable range rejects 
   const unknown = prePush(dir, head, 'f'.repeat(40));
   expect(unknown.code).toBe(1);
   expect(unknown.err).toContain('cannot list the outgoing commits');
+});
+
+// Value: protects=outgoing history is checked for the destination; fails_when=unrelated
+// tracking refs suppress the scan; why_new=tracks the real pre-push destination;
+// seam=none; no_claim=references on a remote are refreshed by this hook.
+test('a new branch excludes only history already known at the push destination', () => {
+  const dir = repo();
+  const withEnv = commit(dir, 'old env', { '.env': 'KEY=fixture' });
+  const untracked = commit(dir, 'untrack', { '.env': null });
+  git(dir, 'remote', 'add', 'other', 'https://example.invalid/other.git');
+  git(dir, 'update-ref', 'refs/remotes/other/main', untracked);
+
+  const otherRemote = prePush(dir, untracked, ZERO);
+  expect(otherRemote.code).toBe(1);
+  expect(otherRemote.err).toContain(`commit ${withEnv} contains: .env`);
+
+  git(dir, 'update-ref', 'refs/remotes/origin/main', untracked);
+  expect(prePush(dir, untracked, ZERO).code).toBe(0);
+
+  const differentDestination = prePush(dir, untracked, ZERO, 'https://example.invalid/publish.git');
+  expect(differentDestination.code).toBe(1);
+});
+
+// Value: protects=an uninspectable outgoing commit rejects the push;
+// fails_when=tree read errors are treated as no matches; why_new=the pre-push
+// scan is the local check; seam=none; no_claim=the hook repairs corrupt objects.
+test('a push is rejected when an outgoing commit tree cannot be read', () => {
+  const dir = repo();
+  const head = commit(dir, 'base', { 'README.md': 'x' });
+  const tree = git(dir, 'rev-parse', 'HEAD^{tree}');
+  const object = path.join(dir, '.git', 'objects', tree.slice(0, 2), tree.slice(2));
+  renameSync(object, path.join(dir, 'fixture-unavailable-tree'));
+
+  const rejected = prePush(dir, head, ZERO);
+  expect(rejected.code).toBe(1);
+  expect(rejected.err).toContain(`cannot inspect files in commit ${head}`);
 });

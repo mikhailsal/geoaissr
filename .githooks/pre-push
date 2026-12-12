@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Read the pushed refs from stdin to check outgoing commits for .env files.
-scripts/check-pushed-env.sh
+# Forward the destination arguments and read the pushed refs from stdin.
+scripts/check-pushed-env.sh "$@"
