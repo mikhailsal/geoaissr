@@ -16,6 +16,7 @@
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { GameStore } from './lib/game-store.svelte';
   import { frameMeter, watchFrames } from './lib/orbit/frame-meter.svelte';
+  import type { MapSize } from './lib/round-map-size';
   import Final from './screens/Final.svelte';
   import Join from './screens/Join.svelte';
   import Lobby from './screens/Lobby.svelte';
@@ -29,6 +30,7 @@
     if (frameMeter.enabled) return watchFrames();
   });
   let editingProfile = $state(false);
+  let pinnedMapSize = $state<MapSize | null>(null);
   let profileTrigger: HTMLElement | null = null;
   let lobby = $state<{ openProfile: (event: MouseEvent) => void }>();
   let afterProfileSave: (() => void) | undefined;
@@ -305,6 +307,7 @@
       mapsJsFatalError={store.mapsJsFatalError}
       remainingMs={roundRemainingMs}
       {countdownSeconds}
+      bind:pinnedMapSize
       onPanoLoaded={handlePanoLoaded}
       onMapLoaded={handleGuessMapLoaded}
       onClientError={handleClientError}

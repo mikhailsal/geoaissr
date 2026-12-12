@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.14] - 2026-12-13
+
+### Added
+
+- **Choose and pin the guessing map size.** On desktop, the map expands when you hover over it. Use the controls above the map to choose a small, medium, or large size, and pin any of them across rounds.
+
 ## [0.5.13] - 2026-12-12
 
 ### Changed
