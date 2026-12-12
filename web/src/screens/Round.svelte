@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Map as MapIcon, X } from '@lucide/svelte';
   import type { ClientViewState } from '$shared/protocol';
   import GuessMap from '../components/GuessMap.svelte';
   import HostMenu from '../components/HostMenu.svelte';
@@ -7,11 +6,11 @@
   import PanoView from '../components/PanoView.svelte';
   import PlayerList from '../components/PlayerList.svelte';
   import RoundChip from '../components/RoundChip.svelte';
+  import RoundMapDock from '../components/RoundMapDock.svelte';
   import TimerRing from '../components/TimerRing.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
-  import { attachGlobalKeys } from '../lib/keys';
   import { RU } from '../i18n/ru';
-  import { audioPlayer } from '../lib/audio-settings.svelte';
+  import type { MapSize } from '../lib/round-map-size';
 
   interface Props {
     onEditProfile: (event: MouseEvent) => void;
@@ -23,6 +22,7 @@
     mapsJsFatalError: string | null;
     remainingMs: number;
     countdownSeconds: number | null;
+    pinnedMapSize: MapSize | null;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onMapLoaded: () => void;
     onClientError: (source: 'maps_js' | 'pano' | 'map', code: string, message: string) => void;
@@ -42,6 +42,7 @@
     mapsJsFatalError,
     remainingMs,
     countdownSeconds,
+    pinnedMapSize = $bindable(),
     onPanoLoaded,
     onMapLoaded,
     onClientError,
@@ -51,12 +52,7 @@
     onEndMatch,
   }: Props = $props();
 
-  // Keep keyboard pinning separate from hover while the dock resizes.
   let heading = $state(0);
-  let mapPinned = $state(false);
-  let mapHovered = $state(false);
-  const desktopExpanded = $derived(mapPinned || mapHovered);
-  let mobileMapOpen = $state(false);
   let hudHeight = $state(0);
 
   const myColor = $derived(view.players.find((p) => p.id === view.viewerId)?.color ?? 'p-1');
@@ -84,32 +80,6 @@
     if (view.viewerIsSpectator || view.active.myConfirmed || !currentPin || submittingGuess) return;
     onSubmitGuess(view.roundNumber, currentPin.lat, currentPin.lng);
   }
-
-  let lastResetRound = -1;
-
-  $effect(() => {
-    if (lastResetRound !== view.roundNumber) {
-      lastResetRound = view.roundNumber;
-      mapPinned = false;
-      mobileMapOpen = false;
-    }
-  });
-
-  $effect(() => {
-    return attachGlobalKeys(() => ({
-      onEnter: submitCurrentPin,
-      onToggleMap: () => {
-        audioPlayer.cue('click');
-        mapPinned = !mapPinned;
-        mobileMapOpen = !mobileMapOpen;
-      },
-      onEscape: () => {
-        mapPinned = false;
-        mapHovered = false;
-        mobileMapOpen = false;
-      },
-    }));
-  });
 </script>
 
 <main class="round-stage" style:--hud-height={`${hudHeight}px`}>
@@ -166,88 +136,54 @@
   {/if}
 
   {#if view.phase === 'ROUND_ACTIVE' && view.active}
-    <button
-      type="button"
-      class="btn btn-primary mobile-map-fab"
-      onclick={() => {
-        audioPlayer.cue('click');
-        mobileMapOpen = true;
-      }}
-    >
-      <MapIcon size={18} />
-      <span>{RU.round.openMapBtn}</span>
-    </button>
+    {@const active = view.active}
+    <RoundMapDock bind:pinnedSize={pinnedMapSize} onSubmitGuess={submitCurrentPin}>
+      <GuessMap
+        fakeMode={view.fakeMode}
+        {browserMapsKey}
+        roundNumber={view.roundNumber}
+        playerColor={myColor}
+        pin={currentPin}
+        locked={view.viewerIsSpectator || active.myConfirmed}
+        onPick={(lat: number, lng: number) => {
+          onSetPin(view.roundNumber, lat, lng);
+        }}
+        {onMapLoaded}
+        {onClientError}
+      />
 
-    <section
-      class="map-dock panel"
-      class:expanded={desktopExpanded}
-      class:mobile-open={mobileMapOpen}
-      aria-label="Карта догадки"
-      onmouseenter={() => (mapHovered = true)}
-      onmouseleave={() => (mapHovered = false)}
-    >
-      <div class="mobile-sheet-head">
-        <span>Карта (M)</span>
-        <button
-          type="button"
-          class="btn"
-          onclick={() => {
-            audioPlayer.cue('click');
-            mobileMapOpen = false;
-          }}
-        >
-          <X size={16} />
-          <span>{RU.round.closeMapBtn}</span>
-        </button>
-      </div>
-
-      <div class="map-frame">
-        <GuessMap
-          fakeMode={view.fakeMode}
-          {browserMapsKey}
-          roundNumber={view.roundNumber}
-          playerColor={myColor}
-          pin={currentPin}
-          locked={view.viewerIsSpectator || view.active.myConfirmed}
-          expanded={desktopExpanded || mobileMapOpen}
-          onPick={(lat: number, lng: number) => {
-            onSetPin(view.roundNumber, lat, lng);
-          }}
-          {onMapLoaded}
-          {onClientError}
-        />
-      </div>
-
-      <div class="answer-bar">
-        {#if view.viewerIsSpectator}
-          <p class="status-text" role="status">
-            {isFinalRound ? RU.round.spectatorFinalRound : RU.round.spectatorRound}
-          </p>
-        {:else if view.active.myConfirmed}
-          <p class="status-text accepted" role="status">
-            {RU.round.answerAccepted(view.active.confirmedCount, view.active.playingHumanCount)}
-          </p>
-        {:else}
-          <p class="status-text" class:warn={offlinePinWarning} role="status">
-            {#if offlinePinWarning}
-              {RU.round.offlineNoChanges}
-            {:else if currentPin}
-              {RU.round.pinSaved}
-            {:else}
-              {RU.round.placePinPrompt}
-            {/if}
-          </p>
-          <button
-            type="button"
-            class="btn btn-primary guess-btn"
-            disabled={!currentPin || submittingGuess}
-            onclick={submitCurrentPin}
-          >
-            {submittingGuess ? RU.round.submittingBtn : RU.round.guessBtn}
-          </button>
-        {/if}
-      </div>
-    </section>
+      {#snippet answer()}
+        <div class="answer-bar">
+          {#if view.viewerIsSpectator}
+            <p class="status-text" role="status">
+              {isFinalRound ? RU.round.spectatorFinalRound : RU.round.spectatorRound}
+            </p>
+          {:else if active.myConfirmed}
+            <p class="status-text accepted" role="status">
+              {RU.round.answerAccepted(active.confirmedCount, active.playingHumanCount)}
+            </p>
+          {:else}
+            <p class="status-text" class:warn={offlinePinWarning} role="status">
+              {#if offlinePinWarning}
+                {RU.round.offlineNoChanges}
+              {:else if currentPin}
+                {RU.round.pinSaved}
+              {:else}
+                {RU.round.placePinPrompt}
+              {/if}
+            </p>
+            <button
+              type="button"
+              class="btn btn-primary guess-btn"
+              disabled={!currentPin || submittingGuess}
+              onclick={submitCurrentPin}
+            >
+              {submittingGuess ? RU.round.submittingBtn : RU.round.guessBtn}
+            </button>
+          {/if}
+        </div>
+      {/snippet}
+    </RoundMapDock>
   {/if}
 
   {#if view.phase === 'ROUND_LOADING' && view.loading}
@@ -340,43 +276,6 @@
     border-color: var(--signal);
     z-index: 40;
   }
-  .map-dock {
-    position: absolute;
-    right: var(--sp-3);
-    bottom: 2.2rem;
-    width: 340px;
-    height: 290px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    z-index: 25;
-    background-color: var(--asphalt-900);
-    opacity: 0.8;
-    transition:
-      opacity var(--dur-fast) var(--ease),
-      width var(--dur-fast) var(--ease),
-      height var(--dur-fast) var(--ease);
-  }
-  .map-dock:hover,
-  .map-dock:focus-within,
-  .map-dock.expanded,
-  .map-dock.mobile-open {
-    opacity: 1;
-  }
-  .map-dock.expanded {
-    width: min(560px, 52vw);
-    height: min(440px, 65vh);
-  }
-  .mobile-sheet-head,
-  .mobile-map-fab {
-    display: none;
-  }
-
-  .map-frame {
-    flex: 1;
-    min-height: 0;
-  }
-
   .answer-bar {
     padding: var(--sp-2) var(--sp-3);
     display: flex;
@@ -465,35 +364,6 @@
     }
     .hud-left {
       top: calc(var(--hud-height) + 2 * var(--sp-3));
-    }
-
-    .mobile-map-fab {
-      display: inline-flex;
-      position: absolute;
-      right: var(--sp-3);
-      bottom: 2.2rem;
-      z-index: 25;
-    }
-
-    .map-dock {
-      display: none;
-    }
-
-    .map-dock.mobile-open {
-      display: flex;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border-radius: 0;
-      z-index: 45;
-    }
-
-    .mobile-sheet-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: var(--sp-2) var(--sp-3);
-      border-bottom: 1px solid var(--line);
     }
   }
 </style>

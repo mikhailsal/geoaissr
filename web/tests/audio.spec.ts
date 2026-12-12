@@ -103,6 +103,23 @@ function audibleStarts(events: AudioTrace): AudioStart[] {
 function matchMusic(starts: AudioStart[], lobby: AudioStart): AudioStart[] {
   return starts.filter((source) => source.id > lobby.id && source.loop);
 }
+async function muteWhileTrackIsQueued(mute: Locator, lobbyId: number): Promise<void> {
+  await expect(mute).toBeVisible();
+  // Observe the audio clock and click in the same browser task, before the next track starts.
+  await expect
+    .poll(() =>
+      mute.evaluate((button, afterId) => {
+        const { now, starts } = window.audioSourceTrace();
+        const queued = starts.some(
+          (source) => source.id > afterId && source.loop && source.at > now + 0.05,
+        );
+        if (!queued || !(button instanceof HTMLButtonElement)) return false;
+        button.click();
+        return true;
+      }, lobbyId),
+    )
+    .toBe(true);
+}
 async function verifyPackagedAudio(page: Page): Promise<void> {
   const assets = Object.values(AUDIO).map(([file]) => `/audio/${file}.ogg`);
   const durations = await page.evaluate(async (urls) => {
@@ -359,7 +376,7 @@ test('native lobby music loops and the match playlist wraps and cancels queued m
       expect(playback.ended[source.id]).toBeGreaterThanOrEqual(next.at - playback.quantum);
     }
 
-    await musicControls.mute.click();
+    await muteWhileTrackIsQueued(musicControls.mute, lobby.id);
     const muted = await trace(page);
     const scheduled = matchMusic(muted.starts, lobby);
     const cancelled = scheduled.filter((source) =>
