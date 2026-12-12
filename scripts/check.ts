@@ -78,7 +78,7 @@ const STEPS: Step[] = [
     name: 'eslint',
     // gstack-shortcut(dec-5a8d2e7c-940d-4ffe-bd04-38db264480b5): the content cache can keep a
     // stale pass for file B after a type change in file A; CI runs uncached and is the
-    // authority. Upgrade (drop --cache here) when CI catches a lint error a green pre-push missed.
+    // authority. Drop --cache here if CI catches a lint error a cached local check missed.
     cmd: [
       'bunx',
       'eslint',
