@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.12] - 2026-12-12
+
+### Added
+
+- **See at a glance whether the avatars stutter.** Click the version number in the lobby header to show two frame rates: that of the slowest moving figure and that of the page. The first number turns red when the figures stay well below the rate they could run at for three seconds. Click the version again to hide the numbers. They are off by default, and the browser remembers the choice.
+
 ## [0.5.11] - 2026-12-12
 
 ### Fixed
