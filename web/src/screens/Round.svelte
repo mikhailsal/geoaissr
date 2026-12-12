@@ -463,7 +463,6 @@
     .hud-top {
       flex-wrap: wrap;
     }
-
     .hud-left {
       top: calc(var(--hud-height) + 2 * var(--sp-3));
     }

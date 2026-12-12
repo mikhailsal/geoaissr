@@ -163,6 +163,7 @@ test.each(['deadline', 'teardown'] as const)(
     const expire = new AbortController();
     const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(expire.signal);
     const requests: string[] = [];
+    let canceled = false;
     const local = audioUrl('music');
     const base = 'https://pages.example/geoaissr/build/';
     const remote = new URL(local.slice(1), base).href;
@@ -172,7 +173,10 @@ test.each(['deadline', 'teardown'] as const)(
         requests.push(url);
         if (url !== remote) return Promise.resolve(response(url));
         return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(new Error('Download aborted')));
+          init?.signal?.addEventListener('abort', () => {
+            canceled = true;
+            reject(new Error('Download aborted'));
+          });
         });
       },
       { preconnect: originalFetch.preconnect },
@@ -186,6 +190,7 @@ test.each(['deadline', 'teardown'] as const)(
       if (ending === 'deadline') expire.abort();
       else player.destroy();
       await settle();
+      expect(canceled).toBe(true);
       const context = required(FakeContext.instances[0]);
       if (ending === 'deadline') {
         expect(requests).toEqual([remote, local]);
