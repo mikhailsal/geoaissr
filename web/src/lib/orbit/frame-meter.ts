@@ -46,12 +46,12 @@ export class FrameMeter {
   sample(now: number, moving: readonly number[]): FrameReading {
     const seconds = Math.max(0.001, (now - this.since) / 1000);
     const page = Math.round(this.pageFrames / seconds);
-    if (page && this.pageRates.push(page) > DISPLAY_SAMPLES) this.pageRates.shift();
+    if (this.pageFrames && this.pageRates.push(page) > DISPLAY_SAMPLES) this.pageRates.shift();
     const rates = moving.map((id) => (this.shown.get(id) ?? 0) / seconds);
     const figures = rates.length ? Math.round(Math.min(...rates)) : null;
     const reachable = Math.min(FIGURE_RATE, Math.max(SLOWEST_DISPLAY, ...this.pageRates));
     // A page without frames is a tab in the background, which says nothing about the figures.
-    const low = page > 0 && figures !== null && figures < reachable * SLOW_SHARE;
+    const low = this.pageFrames > 0 && figures !== null && figures < reachable * SLOW_SHARE;
     this.slowRun = low ? this.slowRun + 1 : 0;
     this.shown.clear();
     this.pageFrames = 0;

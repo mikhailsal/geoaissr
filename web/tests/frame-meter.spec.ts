@@ -159,6 +159,7 @@ test('the meter leaves the header controls of a lobby with two stage pages in pl
     await Promise.all(guests.map((page, i) => join(page, room.guestUrl, `Гость ${i + 1}`)));
     const add = host.getByRole('button', { name: 'Добавить ИИ' });
     await add.click();
+    await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
     await add.click();
     const pager = host.getByRole('navigation', { name: 'Страницы сцены' });
     await expect(pager).toContainText('2 / 2');

@@ -109,3 +109,13 @@ test('figures stay slow when the page is as slow as they are', () => {
   for (let at = 1; at <= 14; at++) second(meter, at * 1000, 8, { 1: 8 });
   expect(second(meter, 15_000, 8, { 1: 8 }).slow).toBe(true);
 });
+
+test('a page that barely moves is slow, not in the background', () => {
+  const meter = new FrameMeter(0);
+  let slow = false;
+  for (let at = 1; at <= 4; at++) {
+    draw(meter, 1, { 1: 1 });
+    slow = meter.sample(at * 2500, [1]).slow;
+  }
+  expect(slow).toBe(true);
+});
