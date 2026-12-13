@@ -200,6 +200,22 @@ See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/
 **Effort:** S
 **Priority:** P3
 
+### Round screen: follow-ups of the design review
+
+**What:** Four things the round screen redesign left open.
+
+1. The results screen still lays five controls (sound, music, «Профиль», the invitation, the host menu) over its map. Give it the round's one menu button (`collapsed` on `HostMenu`).
+2. The live guess map has no keyboard way to put the pin, and on a phone its full-screen sheet opens without a label or focus handling. Add a keyboard pin action, name the sheet as a dialog, move the focus into it and back.
+3. The player list and the timer use sizes below the 14 px minimum of `DESIGN.md` (statuses 0.75rem, the timer caption 0.78rem). Raise them together with the lobby captions above.
+4. The round's components break at different widths (599, 899 and 1279px here; 600 and 700px elsewhere). Agree on one set and name it in `DESIGN.md`.
+
+**Why:** The round screen was cleared and got its shutter; these are the remaining findings of the same review and of its two outside readings.
+
+**Context:** Design review of 2026-12-13 (branch `design/round-screen`). The results entrance has no motion yet either: a fade of the whole screen would make the contrast check of the browser tests read half-transparent text.
+
+**Effort:** M
+**Priority:** P3
+
 ### A stunt pressed during an emotion drops the raised arm in about 0.1 s
 
 **What:** Let the arms of an emotion ease out over the 240 ms cross-fade when a stunt, a split, a squat dance or boxing starts during it.
