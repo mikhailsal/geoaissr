@@ -98,7 +98,9 @@
         {/if}
       {:else if countdownSeconds !== null}
         {#key countdownSeconds}
-          <p class="countdown display-title">{countdownSeconds}</p>
+          <p class="countdown display-title" class:last={countdownSeconds === 0}>
+            {countdownSeconds}
+          </p>
         {/key}
       {:else}
         <p class="loading-label">{RU.round.loadingPano}</p>
@@ -217,8 +219,17 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /*
+   * A numeral lands on its beep at once, at full strength, and recedes until the next one. An
+   * entrance that eases in would trail the beep, which has no attack.
+   */
   .countdown {
-    animation: beat var(--dur-panel) var(--ease);
+    animation: recede 1000ms cubic-bezier(0.3, 0.1, 0.5, 1) forwards;
+  }
+
+  /* The 0 stays at full strength: the shutter parts on it. */
+  .countdown.last {
+    animation: land var(--dur-fast) var(--ease);
   }
 
   /* This 0 stands where the count stood and takes its place when the leaves part. */
@@ -265,10 +276,20 @@
     }
   }
 
-  @keyframes beat {
+  @keyframes recede {
     from {
-      opacity: 0;
-      transform: scale(0.85);
+      opacity: 1;
+      transform: scale(1.08);
+    }
+    to {
+      opacity: 0.3;
+      transform: scale(0.7);
+    }
+  }
+
+  @keyframes land {
+    from {
+      transform: scale(1.08);
     }
   }
 
@@ -279,7 +300,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .road-line {
+    .road-line,
+    .countdown {
       animation: none;
     }
   }
