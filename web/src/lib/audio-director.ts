@@ -1,6 +1,13 @@
 import { COUNTDOWN_MS, type ClientViewState } from '../../../shared/protocol';
 import type { AudioOutput } from './audio-catalog';
 
+/**
+ * The count sound goes to the output this long before the count, to start on its first sample.
+ * The director hears the clock four times a second; a start after the count began would cut into
+ * the first beep and leave it behind the numeral on the screen.
+ */
+const COUNT_LEAD_MS = 500;
+
 function roundKey(view: ClientViewState): string {
   return `${view.matchId}:${view.roundNumber}`;
 }
@@ -129,16 +136,15 @@ export class AudioDirector {
       this.output.stop('loading');
       this.output.stop('countdown');
     } else if (startsAt !== null && startsAt !== undefined) {
-      if (now < startsAt) {
-        if (announce) this.loadingPhrase(view, now);
-        return;
-      }
+      if (now < startsAt && announce) this.loadingPhrase(view, now);
+      if (now < startsAt - COUNT_LEAD_MS) return;
       if (now < startsAt + COUNTDOWN_MS) {
+        // Before the count the offset is negative: the output starts the sound that much later.
         this.output.track(
           'countdown',
           'countdown',
           `${roundKey(view)}:${startsAt}`,
-          Math.max(0, now - startsAt) / 1000,
+          (now - startsAt) / 1000,
         );
       }
     } else if (announce) {
