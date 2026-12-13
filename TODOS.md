@@ -4,17 +4,16 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 ## Game
 
-### Match history screen and hall of fame
+### All-time wins table
 
-**What:** A screen with a list of past matches and a summary table of human and AI wins.
+**What:** A summary table of wins by people and by AI models over all saved matches.
 
 **Why:** Friends are curious who wins more often in a month and which model is stronger.
 
-**Context:** The data is already written to `~/.local/share/geoaissr/matches.jsonl` (section 4.6 of `PLAN.md`). Only a reading screen and an aggregating function are needed. The match record format should be fixed by a schema in `shared/` already in the first version, so that old matches stay readable.
+**Context:** The list of past matches and the averages shipped in 0.4.6 («Статистика», «Прошлые игры»). Wins are counted only over the last six hours (`server/engine/wins.ts`). Each match in `shared/statistics.ts` already carries the final rank.
 
-**Effort:** M
+**Effort:** S
 **Priority:** P3
-**Depends on:** milestone M1
 
 ### Custom location lists
 
@@ -126,7 +125,6 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** bot step journal (Stage 1)
 
 ### The fake-harness MCP bridge test times out under parallel load
 
@@ -143,13 +141,12 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 **What:** Pass the queue's abort signal into the Street View fetches of `look` and `move`, so an aborted round stops downloading frames.
 
-**Why:** Today a late fetch finishes and its result is dropped (no journal, thumb or checkpoint event), but the request still spends quota and time. Stage 2 (Detective) doubles the processes per bot, so the waste grows.
+**Why:** Today a late fetch finishes and its result is dropped (no journal, thumb or checkpoint event), but the request still spends quota and time. A Detective bot runs two processes, so it can waste more.
 
 **Context:** Raised in the eng review of the bot step journal (2026-11-20). `runner-handlers.ts` already receives the signal and checks it after the fetch; `server/images/bot-image-service.ts` does not accept one yet.
 
 **Effort:** S
 **Priority:** P2
-**Depends on:** before Stage 2 (Detective play style)
 
 ## Hosting
 
@@ -172,6 +169,17 @@ See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/
 **What:** Find where `web/tests/game-flow.spec.ts` spends its 45 s budget and shorten the test while preserving its assertions.
 
 **Why:** On a busy local machine on 2026-12-06, the test reached the final screen in one run and timed out waiting for the guess map in round two in another. The focused final and statistics browser tests passed on the same application code.
+
+**Effort:** S
+**Priority:** P3
+
+### The lobby viewport test runs close to its time limit
+
+**What:** Make `web/tests/lobby-viewport.spec.ts` finish well inside the 45 s test limit on a busy machine.
+
+**Why:** It walks six viewports with six avatars and three dialogs each in one test. Alone it takes about 25 s. In a run of all lobby files on a machine with a load average of 17 it reached 45 s once and timed out at the last viewport (2026-12-04), on the same code that passed when run alone.
+
+**Context:** The costly part is the setup (a host, two guests, two bots), so splitting the test by viewport repeats it. Options: share one seeded room across tests of the file, or open each dialog once instead of at every viewport.
 
 **Effort:** S
 **Priority:** P3
@@ -228,7 +236,7 @@ See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/
 
 ## Deferred on 2026-11-23
 
-The owner put these aside to build the Detective play style first. Nothing here is started.
+The owner put these aside to build the Detective play style first. It shipped in 0.3.3, and the Detective items below are its follow-ups.
 
 ### Fake-mode time scale for E2E rounds
 
@@ -367,14 +375,6 @@ The owner put these aside to build the Detective play style first. Nothing here 
 
 **Priority:** P3
 
-### Spike reports of PR #24
-
-**What:** Decide whether to merge PR #24 (Detective spikes 1 to 3: `spikes/detective/` and three reports in `docs/evals/`). If it is merged, add two limits to the spike 3 report: movement was off for both bots, and the set has few roads and rural scenes.
-
-**Context:** The Detective play style in `server/bots/detective/` was built from main and does not depend on that branch.
-
-**Priority:** P3
-
 ### Release tooling
 
 **What:** Two optional settings.
@@ -387,9 +387,21 @@ The owner put these aside to build the Detective play style first. Nothing here 
 
 ## Completed
 
+### Match history screen
+
+Past matches, round replays and averages for people and AI opponents are in «Статистика». The wins table is still open, see "All-time wins table".
+
+**Completed:** v0.4.6 (2026-11-30)
+
+### Spike reports of PR #24
+
+The owner closed PR #24 without merging it on 2026-12-07. The reports of Detective spikes 1 to 3 stay in that pull request.
+
 ### Guess trails on replay maps
 
 The final and statistics replays can show the viewer's own pin changes and AI checkpoints alongside the existing final pins. Other human draft pins stay private.
+
+**Completed:** v0.5.8 (2026-12-08)
 
 ### Flaky tests in CI
 
@@ -397,16 +409,7 @@ The final and statistics replays can show the viewer's own pin changes and AI ch
 
 **Done (2026-11-28):** the spawn test already waited for the pid on `main`. `audio.spec.ts` (GitHub issue #21) read `ended` at the start of a render quantum and expected the next track exactly one loop later; it now allows one quantum and a whole number of loops. The AI tabs test compares settled frames over two viewports. The avatar drag test waits until every drag packet has reached the server before it pauses delivery. The rapid-click test no longer counts receipts or times their spread. `restart()` in `web/tests/helpers.ts` retries a port another worker took.
 
-### The lobby viewport test runs close to its time limit
-
-**What:** Make `web/tests/lobby-viewport.spec.ts` finish well inside the 45 s test limit on a busy machine.
-
-**Why:** It walks six viewports with six avatars and three dialogs each in one test. Alone it takes about 25 s. In a run of all lobby files on a machine with a load average of 17 it reached 45 s once and timed out at the last viewport (2026-12-04), on the same code that passed when run alone.
-
-**Context:** The costly part is the setup (a host, two guests, two bots), so splitting the test by viewport repeats it. Options: share one seeded room across tests of the file, or open each dialog once instead of at every viewport.
-
-**Effort:** S
-**Priority:** P3
+**Follow-up (2026-12-12):** the playlist test of issue #21 failed once more, on another check: the mute click came after the queued track had started. Since PR #60 the test clicks while a track is queued.
 
 ### Sounds
 
