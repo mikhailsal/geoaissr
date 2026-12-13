@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
-  import { buildStreetViewUrl } from '../lib/maps-loader';
   import { orderReplayEntries, type ReplayStandings } from '../lib/replay-standings';
   import FinalBotCard from './FinalBotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
+  import ReplayLocationLinks from './ReplayLocationLinks.svelte';
   import ReplayMap from './ReplayMap.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
 
@@ -70,13 +69,7 @@
         <strong>{round.countryNameRu}</strong>
         <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
       </span>
-      <a
-        href={buildStreetViewUrl(round.targetLat, round.targetLng)}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Панорама <ExternalLink size={14} aria-hidden="true" />
-      </a>
+      <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
     </div>
     <ReplayMap
       roundNumber={round.roundNumber}
@@ -151,13 +144,6 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     padding: 0 var(--sp-4);
-  }
-  .location a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    min-height: var(--control-h);
-    color: var(--paper);
   }
   .answers,
   .empty {
