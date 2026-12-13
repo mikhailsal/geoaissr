@@ -10,8 +10,8 @@
   /**
    * The closed shutter before a round: two asphalt leaves that meet on a yellow road line. The
    * upper leaf names the round and its rules, the lower one shows the loading state and then the
-   * count. When the round starts the leaves part and uncover the panorama, and the zero of the
-   * count stays over it for a moment: the count sound has four beeps, the last one at the start.
+   * count: 3, 2, 1 and, on the fourth beep of the count sound, 0. A beat later the leaves part
+   * and uncover the panorama, and the 0 fades where it stood.
    */
   interface Props {
     view: ClientViewState;
@@ -48,14 +48,14 @@
     };
   }
 
-  /** The zero holds for the first 240ms, then fades; it grows a little unless motion is reduced. */
+  /** The 0 fades where it stood; it grows a little unless motion is reduced. */
   function flash(node: HTMLElement): TransitionConfig {
     markParting(node);
     const grow = prefersReducedMotion() ? 0 : 0.25;
     return {
-      duration: 600,
+      duration: 400,
       css: (t, u) =>
-        `opacity: ${String(Math.min(1, t / 0.6))}; transform: scale(${String(1 + grow * expoOut(u))})`,
+        `opacity: ${String(Math.min(1, t / 0.75))}; transform: scale(${String(1 + grow * expoOut(u))})`,
     };
   }
 </script>
@@ -221,7 +221,7 @@
     animation: beat var(--dur-panel) var(--ease);
   }
 
-  /* The zero stands where the count stood and takes its place when the leaves part. */
+  /* This 0 stands where the count stood and takes its place when the leaves part. */
   .zero {
     position: absolute;
     top: calc(50% + var(--sp-8));

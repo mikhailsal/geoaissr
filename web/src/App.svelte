@@ -2,11 +2,7 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
-  import {
-    COUNTDOWN_MS,
-    type LobbySettingsPatch,
-    type RoundResultEntryView,
-  } from '$shared/protocol';
+  import { type LobbySettingsPatch, type RoundResultEntryView } from '$shared/protocol';
   import ProfileModal from './components/ProfileModal.svelte';
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
@@ -14,6 +10,7 @@
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { GameStore } from './lib/game-store.svelte';
   import { frameMeter, watchFrames } from './lib/orbit/frame-meter.svelte';
+  import { roundCount } from './lib/round-count.svelte';
   import type { MapSize } from './lib/round-map-size';
   import Final from './screens/Final.svelte';
   import Join from './screens/Join.svelte';
@@ -63,13 +60,10 @@
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
   const roundRemainingMs = $derived(view?.active ? store.remainingMs(view.active.endsAt) : 0);
-  const countdownStartsAt = $derived(view?.loading?.countdownStartsAt ?? null);
-  const countdownSeconds = $derived.by(() => {
-    if (countdownStartsAt === null) return null;
-    const elapsedMs = store.serverNow() - countdownStartsAt;
-    if (elapsedMs < 0) return null;
-    return Math.max(1, Math.ceil((COUNTDOWN_MS - elapsedMs) / 1000));
-  });
+  const count = roundCount(
+    () => view,
+    () => store.serverNow(),
+  );
 
   const handleRetryConnect = (): void => {
     store.retryConnect();
@@ -298,7 +292,8 @@
       offlinePinWarning={store.offlinePinWarning}
       mapsJsFatalError={store.mapsJsFatalError}
       remainingMs={roundRemainingMs}
-      {countdownSeconds}
+      countdownSeconds={count.numeral}
+      shutterHeld={count.held}
       bind:pinnedMapSize
       onPanoLoaded={handlePanoLoaded}
       onMapLoaded={handleGuessMapLoaded}

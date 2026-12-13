@@ -26,6 +26,8 @@
     mapsJsFatalError: string | null;
     remainingMs: number;
     countdownSeconds: number | null;
+    /** The round has arrived and the shutter still shows the 0 of the count. */
+    shutterHeld: boolean;
     /** The round is over and the results are on their way: the last frame stays, the map goes. */
     closing?: boolean;
     pinnedMapSize: MapSize | null;
@@ -48,6 +50,7 @@
     mapsJsFatalError,
     remainingMs,
     countdownSeconds,
+    shutterHeld,
     closing = false,
     pinnedMapSize = $bindable(),
     onPanoLoaded,
@@ -203,7 +206,7 @@
     </RoundMapDock>
   {/if}
 
-  {#if view.phase === 'ROUND_LOADING' && view.loading}
+  {#if (view.phase === 'ROUND_LOADING' && view.loading) || shutterHeld}
     <RoundShutter {view} {countdownSeconds} {mapTitle} {onRetryRound} {onEndMatch} />
   {/if}
 </main>
