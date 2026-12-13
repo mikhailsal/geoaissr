@@ -30,6 +30,16 @@
     open = null;
     if (restoreFocus) trigger?.focus();
   }
+  // The panel is placed once. When the page or a menu that holds the buttons scrolls, it closes.
+  $effect(() => {
+    const scrolled = (event: Event): void => {
+      if (event.target instanceof Node && event.target.contains(root)) close();
+    };
+    window.addEventListener('scroll', scrolled, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('scroll', scrolled, { capture: true });
+    };
+  });
   function positionPanel(node: HTMLDivElement): void {
     if (!trigger || !node.matches(':popover-open')) return;
     const anchor = trigger.getBoundingClientRect();
@@ -170,9 +180,6 @@
 <svelte:document onpointerdown={outside} onkeydown={keyDown} />
 <svelte:window
   onpagehide={flushAudioPreferences}
-  onscroll={() => {
-    close();
-  }}
   onresize={() => {
     close();
   }}

@@ -71,10 +71,21 @@
     confirmEnd = false;
   }
 
+  /** Whether something lies over the menu button, as the full-screen map of a narrow round does. */
+  function covered(): boolean {
+    const trigger = root?.querySelector('.menu-trigger');
+    if (!root || !trigger) return false;
+    const box = trigger.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return top !== null && !root.contains(top);
+  }
+
   function handleWindowKeyDown(event: KeyboardEvent): void {
     if (event.code !== 'Escape' || !menuOpen) return;
     // A dialog opened from the menu closes first and hands the focus back to its button here.
     if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
+    // What lies over the menu closes first, with its own Escape.
+    if (covered()) return;
     // One Escape closes one thing: the screen's own shortcuts skip a key that is already taken.
     event.preventDefault();
     menuOpen = false;
@@ -82,9 +93,9 @@
     if (collapsed) root?.querySelector<HTMLButtonElement>('.menu-trigger')?.focus();
   }
 
-  /** On a short screen the confirmation opens below the edge of the menu, which scrolls to it. */
+  /** On a short screen the confirmation opens below the edge of the round menu, which scrolls to it. */
   function reveal(node: HTMLElement): void {
-    node.scrollIntoView({ block: 'nearest' });
+    if (collapsed) node.scrollIntoView({ block: 'nearest' });
   }
 </script>
 

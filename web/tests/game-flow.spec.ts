@@ -119,6 +119,7 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   // The guest's screen is narrow: it hides the names, and the mark alone says who has answered.
   const guestRail = guestPage.getByRole('complementary', { name: 'Участники раунда' });
   await expect(guestRail.locator('.row', { hasText: 'Оля' }).locator('.mark')).toBeVisible();
+  await expect(guestRail.locator('.row', { hasText: 'Дима' })).toHaveCount(1);
   await expect(guestRail.locator('.row', { hasText: 'Дима' }).locator('.mark')).toHaveCount(0);
 
   await placePinOnFakeMap(guestPage, 160, 120);
@@ -151,9 +152,16 @@ async function assertRoundMenuEdges(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await expect(pin).toHaveAttribute('aria-pressed', 'false');
 
-  // A phone held sideways: the menu scrolls inside the screen, down to the confirmation.
+  // A phone held sideways: the map opened over the menu closes first, and the menu stays.
   await page.setViewportSize({ width: 667, height: 331 });
+  const dock = page.locator('.map-dock');
   await openRoundMenu(page);
+  await page.keyboard.press('KeyM');
+  await expect(dock).toHaveClass(/mobile-open/);
+  await page.keyboard.press('Escape');
+  await expect(dock).not.toHaveClass(/mobile-open/);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  // The menu scrolls inside the screen, down to the confirmation.
   await page.getByRole('menuitem', { name: 'Завершить партию' }).click();
   await expect(page.getByRole('button', { name: 'Завершить', exact: true })).toBeInViewport({
     ratio: 1,
