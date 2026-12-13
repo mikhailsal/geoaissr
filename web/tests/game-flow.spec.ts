@@ -115,6 +115,10 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await placePinOnFakeMap(hostPage, 140, 110);
   await hostPage.keyboard.press('Enter');
   await expect(hostPage.getByText(/Ответ принят/)).toBeVisible();
+  // The guest's screen is narrow: it hides the names, and the mark alone says who has answered.
+  const guestRail = guestPage.getByRole('complementary', { name: 'Участники раунда' });
+  await expect(guestRail.locator('.row', { hasText: 'Оля' }).locator('.mark')).toBeVisible();
+  await expect(guestRail.locator('.row', { hasText: 'Дима' }).locator('.mark')).toHaveCount(0);
 
   await placePinOnFakeMap(guestPage, 160, 120);
   await guestPage.getByRole('button', { name: 'Угадать' }).click();

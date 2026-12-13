@@ -191,13 +191,19 @@ test('round minimap opacity and real pin geometry', async ({ page }) => {
   try {
     await startRound(page, server.hostUrl);
     const dock = page.locator('.map-dock');
+    // The size buttons show only while the pointer or the focus is on the map.
+    const sizeControls = dock.locator('.size-controls');
     await page.mouse.move(0, 0);
     await expect(dock).toHaveCSS('opacity', '0.8');
+    await expect(sizeControls).toHaveCSS('opacity', '0');
     await dock.hover();
     await expect(dock).toHaveCSS('opacity', '1');
+    await expect(sizeControls).toHaveCSS('opacity', '1');
     await page.mouse.move(0, 0);
+    await expect(sizeControls).toHaveCSS('opacity', '0');
     await dock.getByRole('button', { name: 'Приблизить карту' }).focus();
     await expect(dock).toHaveCSS('opacity', '1');
+    await expect(sizeControls).toHaveCSS('opacity', '1');
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await page.keyboard.press('m');
     await expect(dock).toHaveCSS('opacity', '1');
