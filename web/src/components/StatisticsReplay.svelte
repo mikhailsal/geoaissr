@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
-  import { buildStreetViewUrl } from '../lib/maps-loader';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
   import {
     archivedCountryBonusPoints,
@@ -12,6 +10,7 @@
   } from '../lib/statistics';
   import BotCard from './BotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
+  import ReplayLocationLinks from './ReplayLocationLinks.svelte';
   import ReplayMap from './ReplayMap.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
   import { RU } from '../i18n/ru';
@@ -111,13 +110,7 @@
         <strong>{round.countryNameRu}</strong>
         <RoundGrowthTag roundNumber={round.roundNumber} settings={match.roundGrowth} />
       </span>
-      <a
-        href={buildStreetViewUrl(round.targetLat, round.targetLng)}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Панорама <ExternalLink size={14} aria-hidden="true" />
-      </a>
+      <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
     </div>
     <ReplayMap
       roundNumber={round.roundNumber}
@@ -222,13 +215,6 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     padding: 0 var(--sp-4);
-  }
-  .location a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    min-height: var(--control-h);
-    color: var(--paper);
   }
   .answers,
   .empty {

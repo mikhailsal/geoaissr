@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.16] - 2026-12-13
+
+### Added
+
+- **Explore where a round was played.** Select a round in the final or past-game replay to open its location in Google Earth, view contour lines in Mapy.com, or see a pin amid the forests and cropland on Esri's Sentinel-2 land cover map. The links sit alongside the Street View panorama.
+
 ## [0.5.15] - 2026-12-13
 
 ### Changed
