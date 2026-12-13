@@ -92,6 +92,9 @@ export function buildLightMapOptions(
 export function buildGuessMapOptions(): google.maps.MapOptions {
   return {
     ...buildLightMapOptions(),
+    // The small map is zoomed by the wheel, a pinch or a double click; Google's camera pad
+    // would cover a sixth of it.
+    cameraControl: false,
     draggableCursor: 'crosshair',
     draggingCursor: 'grabbing',
   };

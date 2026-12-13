@@ -184,7 +184,8 @@
     width: 340px;
     height: min(290px, 55dvh);
     max-height: calc(100dvh - 2.2rem - var(--control-h));
-    z-index: 25;
+    /* Under the round shutter (24), which uncovers the map. */
+    z-index: 23;
     opacity: 0.8;
     transition:
       opacity var(--dur-fast) var(--ease),
@@ -216,11 +217,19 @@
     flex: 1;
     min-height: 0;
   }
+  /* The size buttons belong to the map: they show while the pointer or the focus is on it. */
   .size-controls {
     position: absolute;
     left: 0;
     bottom: 100%;
     display: flex;
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  .map-dock:hover .size-controls,
+  .map-dock:focus-within .size-controls,
+  .map-dock.expanded .size-controls {
+    opacity: 1;
   }
   .size-button {
     display: grid;
@@ -270,7 +279,7 @@
       position: absolute;
       right: var(--sp-3);
       bottom: 2.2rem;
-      z-index: 25;
+      z-index: 23;
     }
 
     .map-dock,
