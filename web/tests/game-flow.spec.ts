@@ -111,6 +111,7 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await assertInviteViewports(hostPage);
   await closeRoundMenu(hostPage);
   await closeRoundMenu(guestPage);
+  await assertRoundMenuEdges(hostPage);
 
   await placePinOnFakeMap(hostPage, 140, 110);
   await hostPage.keyboard.press('Enter');
@@ -134,6 +135,33 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await assertInviteViewports(hostPage);
 
   await assertBotCardInteractions(hostPage);
+}
+
+/** The round menu beside a pinned map and on a phone held sideways. */
+async function assertRoundMenuEdges(page: Page): Promise<void> {
+  const trigger = page.locator('.host-menu-bar.collapsed .menu-trigger');
+  const pin = page.locator('.map-dock button[aria-pressed]');
+  // Escape closes the menu alone: the map keeps its pinned size until the next Escape.
+  await page.keyboard.press('KeyM');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await openRoundMenu(page);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+
+  // A phone held sideways: the menu scrolls inside the screen, down to the confirmation.
+  await page.setViewportSize({ width: 667, height: 331 });
+  await openRoundMenu(page);
+  await page.getByRole('menuitem', { name: 'Завершить партию' }).click();
+  await expect(page.getByRole('button', { name: 'Завершить', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await page.locator('.round-stage').evaluate((stage) => stage.scrollTop)).toBe(0);
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await closeRoundMenu(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
 }
 
 async function assertBotCardInteractions(hostPage: Page): Promise<void> {

@@ -75,9 +75,16 @@
     if (event.code !== 'Escape' || !menuOpen) return;
     // A dialog opened from the menu closes first and hands the focus back to its button here.
     if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
+    // One Escape closes one thing: the screen's own shortcuts skip a key that is already taken.
+    event.preventDefault();
     menuOpen = false;
     confirmEnd = false;
     if (collapsed) root?.querySelector<HTMLButtonElement>('.menu-trigger')?.focus();
+  }
+
+  /** On a short screen the confirmation opens below the edge of the menu, which scrolls to it. */
+  function reveal(node: HTMLElement): void {
+    node.scrollIntoView({ block: 'nearest' });
   }
 </script>
 
@@ -155,7 +162,7 @@
       {RU.lobby.endMatchMenu}
     </button>
   {:else}
-    <div class="confirm-box">
+    <div class="confirm-box" use:reveal>
       <p class="confirm-text">
         {RU.lobby.endMatchConfirm(playedBeforeEnd, totalRounds)}
       </p>
@@ -359,9 +366,14 @@
     flex-wrap: nowrap;
   }
 
+  /* The sheet hangs under its button in the top corner of the round. On a phone held sideways it
+     is taller than the screen, and it scrolls instead of running past the lower edge. */
   .sheet {
     width: min(18rem, calc(100vw - 2 * var(--sp-3)));
     gap: var(--sp-2);
+    max-height: calc(100dvh - var(--control-h) - 2 * var(--sp-3) - 6px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .sheet > :global(.btn) {

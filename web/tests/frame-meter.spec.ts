@@ -81,6 +81,8 @@ test('the page rate stays visible through a match and can be switched off at the
     await expect(meter).toHaveText(reading);
     const canvas = page.getByTestId('fake-guess-map').locator('canvas');
     await expect(canvas).toBeVisible({ timeout: 12_000 });
+    // The map is mounted while the shutter still holds on the 0 and takes every pointer.
+    await expect(page.locator('.loading-veil')).toHaveCount(0);
     const versionBox = await version.boundingBox();
     const playersBox = await page
       .getByRole('complementary', { name: 'Участники раунда' })

@@ -115,10 +115,19 @@
 
 <style>
   .loading-veil {
+    /* How far the title and the count stand from the line where the leaves meet. */
+    --leaf-gap: var(--sp-8);
     position: absolute;
     inset: 0;
     z-index: 24;
     overflow: hidden;
+  }
+
+  /* A phone held sideways: half of the screen is barely as tall as an error with its buttons. */
+  @media (max-height: 420px) {
+    .loading-veil {
+      --leaf-gap: var(--sp-3);
+    }
   }
 
   /* The uncovered panorama takes the pointer at once. */
@@ -160,11 +169,21 @@
   }
 
   .title-block {
-    padding-bottom: var(--sp-8);
+    padding-bottom: var(--leaf-gap);
   }
 
   .state-block {
-    padding-top: var(--sp-8);
+    padding-top: var(--leaf-gap);
+  }
+
+  /* An error that is still taller than its leaf scrolls, so that the host reaches the buttons. */
+  .lower:has(.err-line) {
+    overflow-y: auto;
+  }
+
+  .lower:has(.err-line) .state-block {
+    flex-shrink: 0;
+    padding-bottom: var(--sp-3);
   }
 
   .round-title,
@@ -235,7 +254,7 @@
   /* This 0 stands where the count stood and takes its place when the leaves part. */
   .zero {
     position: absolute;
-    top: calc(50% + var(--sp-8));
+    top: calc(50% + var(--leaf-gap));
     left: 0;
     right: 0;
     text-align: center;
