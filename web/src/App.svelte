@@ -11,8 +11,6 @@
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
   import GameAudio from './components/GameAudio.svelte';
-  import VersionMeter from './components/VersionMeter.svelte';
-  import { RU } from './i18n/ru';
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { GameStore } from './lib/game-store.svelte';
   import { frameMeter, watchFrames } from './lib/orbit/frame-meter.svelte';
@@ -289,16 +287,10 @@
           />{/if}
       {/snippet}
     </Lobby>
-  {:else if view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
-    <main class="round-closing">
-      <div>
-        <p role="status">{RU.round.loadingResults}</p>
-        <VersionMeter />
-      </div>
-    </main>
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
     <Round
       {view}
+      closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
       onEditProfile={openProfile}
       browserMapsKey={store.browserMapsKey}
       localPin={store.localPin}
@@ -384,13 +376,6 @@
     min-height: 100dvh;
     position: relative;
   }
-  .round-closing {
-    display: grid;
-    min-height: 100dvh;
-    place-items: center;
-    text-align: center;
-  }
-
   .global-banner {
     position: fixed;
     top: var(--sp-2);
