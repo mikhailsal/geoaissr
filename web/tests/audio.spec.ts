@@ -10,7 +10,7 @@ import {
   type AudioPreferences,
 } from '../src/lib/audio-catalog';
 import { observeAudio, trace, type AudioStart, type AudioTrace } from './audio-observer';
-import { assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
+import { assertNoHorizontalOverflow, openRoundMenu, startIsolatedFakeServer } from './helpers';
 
 // Value: protects=packaged audio decodes and follows actual game and browser lifecycle; fails_when=files fail to decode or events/mutes/reconnect route incorrect sources; why_new=existing browser tests had no audio assertions; seam=none; no_claim=native headless graphs cannot judge subjective loudness; visibility events are synthetic boundary events.
 
@@ -36,6 +36,7 @@ function audioControls(page: Page, kind: AudioKind) {
         else await modalChannel.click();
         return;
       }
+      await openRoundMenu(page);
       await trigger.click();
       if (kind === 'music' && (await lobbyTrigger.count())) await modalChannel.click();
     },

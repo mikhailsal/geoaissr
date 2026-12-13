@@ -4,6 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   assertAxeClean,
   assertNoHorizontalOverflow,
+  closeRoundMenu,
+  openRoundMenu,
   startIsolatedFakeServer,
   trackMapLoadedMessages,
   type StartedFakeApp,
@@ -98,10 +100,17 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await assertAxeClean(hostPage, 'Round');
   await assertNoHorizontalOverflow(hostPage);
   await assertNoHorizontalOverflow(guestPage);
+  // A round keeps the invitation and the host's actions behind one menu button.
+  await openRoundMenu(hostPage);
+  await openRoundMenu(guestPage);
   await assertInviteHeader(hostPage);
   await assertInviteHeader(guestPage);
-  await assertHostMenu(hostPage);
+  await expect(hostPage.getByRole('menuitem')).toHaveCount(1);
+  await expect(hostPage.getByRole('menuitem', { name: 'Завершить партию' })).toBeVisible();
+  await expect(guestPage.getByRole('menuitem')).toHaveCount(0);
   await assertInviteViewports(hostPage);
+  await closeRoundMenu(hostPage);
+  await closeRoundMenu(guestPage);
 
   await placePinOnFakeMap(hostPage, 140, 110);
   await hostPage.keyboard.press('Enter');

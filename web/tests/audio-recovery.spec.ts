@@ -3,7 +3,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { COUNTDOWN_MS, type ClientMessage, type ServerMessage } from '../../shared/protocol';
 import { audioUrl } from '../src/lib/audio-catalog';
 import { observeAudio, trace } from './audio-observer';
-import { startIsolatedFakeServer } from './helpers';
+import { openRoundMenu, startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -184,6 +184,7 @@ test('sound controls stay clickable above the pinned round map', async ({ page }
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
 
+    await openRoundMenu(page);
     const musicToggle = page.getByRole('button', { name: 'Фоновая музыка', exact: true });
     const music = page.getByRole('region', { name: 'Громкость музыки' });
     await musicToggle.click();

@@ -258,6 +258,18 @@ export async function assertAxeClean(page: Page, screenLabel: string): Promise<v
   expect(severe, `${screenLabel} axe violations: ${JSON.stringify(severe)}`).toHaveLength(0);
 }
 
+/** A round keeps sound, profile and invitation behind one menu button; other screens show them. */
+export async function openRoundMenu(page: Page): Promise<void> {
+  const trigger = page.locator('.host-menu-bar.collapsed .menu-trigger');
+  if ((await trigger.count()) === 0) return;
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+}
+
+export async function closeRoundMenu(page: Page): Promise<void> {
+  const trigger = page.locator('.host-menu-bar.collapsed .menu-trigger');
+  if ((await trigger.getAttribute('aria-expanded')) === 'true') await trigger.click();
+}
+
 export async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const ok = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(ok).toBe(true);

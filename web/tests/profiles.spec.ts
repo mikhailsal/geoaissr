@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ParticipantColorId } from '../../shared/colors';
 import type { BotSlotConfig, MatchRecord } from '../../shared/storage-schemas';
-import { assertAxeClean, startIsolatedFakeServer } from './helpers';
+import { assertAxeClean, openRoundMenu, startIsolatedFakeServer } from './helpers';
 
 const PROFILE_ID = 'a676dfca-4d53-4b64-83c4-aaf373546aa9';
 type Profile = {
@@ -54,18 +54,17 @@ async function assertGuessHitTargets(page: Page): Promise<void> {
     await canvas.click({ position: { x: 140, y: 110 } });
     const submit = page.getByRole('button', { name: 'Угадать', exact: true });
     await expect(submit).toBeEnabled();
-    const profileRect = await page
-      .getByRole('button', { name: 'Профиль', exact: true })
-      .boundingBox();
+    // «Профиль» is behind the round menu button: that button must not lie on «Угадать».
+    const menuRect = await page.locator('.host-menu-bar.collapsed .menu-trigger').boundingBox();
     const submitRect = await submit.boundingBox();
-    expect(profileRect).not.toBeNull();
+    expect(menuRect).not.toBeNull();
     expect(submitRect).not.toBeNull();
-    if (!profileRect || !submitRect) throw new Error('Missing profile or guess hit target');
+    if (!menuRect || !submitRect) throw new Error('Missing menu or guess hit target');
     expect(
-      profileRect.x < submitRect.x + submitRect.width &&
-        profileRect.x + profileRect.width > submitRect.x &&
-        profileRect.y < submitRect.y + submitRect.height &&
-        profileRect.y + profileRect.height > submitRect.y,
+      menuRect.x < submitRect.x + submitRect.width &&
+        menuRect.x + menuRect.width > submitRect.x &&
+        menuRect.y < submitRect.y + submitRect.height &&
+        menuRect.y + menuRect.height > submitRect.y,
     ).toBe(false);
     await submit.click({ trial: true });
   }
@@ -395,6 +394,7 @@ test('profile edits accept occupied values and code remains visible during a mat
     await expect(host.getByRole('article', { name: 'Общее', exact: true })).toHaveCount(2);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     await expect(guest.locator('.loading-veil')).toBeVisible();
+    await openRoundMenu(guest);
     const loadingHit = await guest
       .getByRole('button', { name: 'Профиль', exact: true })
       .evaluate((el) => {
