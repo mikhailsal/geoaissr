@@ -9,11 +9,11 @@
     { label: 'Google Earth', href: `https://earth.google.com/web/search/${lat},${lng}/` },
     {
       label: 'Топокарта',
-      href: `https://mapy.com/fnc/v1/showmap?mapset=outdoor&center=${lng},${lat}&zoom=14&marker=true`,
+      href: `https://mapy.com/fnc/v1/showmap?mapset=outdoor&center=${lng},${lat}&zoom=12&marker=true`,
     },
     {
       label: 'Растительность',
-      href: `https://livingatlas.arcgis.com/landcoverexplorer/#mapCenter=${encodeURIComponent(`${lng},${lat},13`)}`,
+      href: `https://livingatlas.arcgis.com/landcoverexplorer/#mapCenter=${encodeURIComponent(`${lng},${lat},11`)}`,
     },
   ]);
 </script>

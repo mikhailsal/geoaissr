@@ -44,8 +44,8 @@ async function assertReplayLocationLinks(replay: Locator, lat: number, lng: numb
   const destinations = {
     Панорама: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`,
     'Google Earth': `https://earth.google.com/web/search/${lat},${lng}/`,
-    Топокарта: `https://mapy.com/fnc/v1/showmap?mapset=outdoor&center=${lng},${lat}&zoom=14&marker=true`,
-    Растительность: `https://livingatlas.arcgis.com/landcoverexplorer/#mapCenter=${lng}%2C${lat}%2C13`,
+    Топокарта: `https://mapy.com/fnc/v1/showmap?mapset=outdoor&center=${lng},${lat}&zoom=12&marker=true`,
+    Растительность: `https://livingatlas.arcgis.com/landcoverexplorer/#mapCenter=${lng}%2C${lat}%2C11`,
   };
   for (const [name, href] of Object.entries(destinations)) {
     const link = replay.getByRole('link', { name, exact: true });
@@ -215,7 +215,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
 });
 
 // Value: protects=round location links in the final and archived replays;
-// fails_when=a link is missing, uses the wrong coordinates, or stays on the first round;
+// fails_when=a link is missing, uses the wrong coordinates or zoom, or stays on the first round;
 // why_new=the score checks did not exercise external links; seam=none;
 // no_claim=the browser checks local links, not the external map services.
 test('the final screen shows the country bonus and the replay recovers it from older records', async ({
