@@ -3,19 +3,28 @@
   import { buildStreetViewUrl } from '../lib/maps-loader';
 
   let { lat, lng }: { lat: number; lng: number } = $props();
+
+  const links = $derived([
+    { label: 'Панорама', href: buildStreetViewUrl(lat, lng) },
+    { label: 'Google Earth', href: `https://earth.google.com/web/search/${lat},${lng}/` },
+    {
+      label: 'Топокарта',
+      href: `https://mapy.com/fnc/v1/showmap?mapset=outdoor&center=${lng},${lat}&zoom=14&marker=true`,
+    },
+    {
+      label: 'Растительность',
+      href: `https://livingatlas.arcgis.com/landcoverexplorer/#mapCenter=${encodeURIComponent(`${lng},${lat},13`)}`,
+    },
+  ]);
 </script>
 
 <div class="links">
-  <a href={buildStreetViewUrl(lat, lng)} target="_blank" rel="noopener noreferrer">
-    Панорама <ExternalLink size={14} aria-hidden="true" />
-  </a>
-  <a
-    href={`https://earth.google.com/web/search/${lat},${lng}/`}
-    target="_blank"
-    rel="noopener noreferrer"
-  >
-    Google Earth <ExternalLink size={14} aria-hidden="true" />
-  </a>
+  {#each links as { label, href } (label)}
+    <a {href} target="_blank" rel="noopener noreferrer">
+      {label}
+      <ExternalLink size={14} aria-hidden="true" />
+    </a>
+  {/each}
 </div>
 
 <style>
