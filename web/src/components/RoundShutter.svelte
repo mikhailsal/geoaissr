@@ -10,7 +10,8 @@
   /**
    * The closed shutter before a round: two asphalt leaves that meet on a yellow road line. The
    * upper leaf names the round and its rules, the lower one shows the loading state and then the
-   * count. When the round starts the leaves part and uncover the panorama.
+   * count. When the round starts the leaves part and uncover the panorama, and the zero of the
+   * count stays over it for a moment: the count sound has four beeps, the last one at the start.
    */
   interface Props {
     view: ClientViewState;
@@ -33,13 +34,28 @@
     ].filter((rule): rule is string => !!rule),
   );
 
+  /** Marks the shutter as opening: the styles below hand the pointer over and swap the count. */
+  function markParting(node: HTMLElement): void {
+    node.parentElement?.classList.add('parting');
+  }
+
   function part(node: HTMLElement, { direction }: { direction: -1 | 1 }): TransitionConfig {
-    // The uncovered panorama takes the pointer at once.
-    if (node.parentElement) node.parentElement.style.pointerEvents = 'none';
+    markParting(node);
     return {
       duration: prefersReducedMotion() ? 0 : 400,
       easing: expoOut,
       css: (_t, u) => `transform: translateY(${String(direction * u * 100)}%)`,
+    };
+  }
+
+  /** The zero holds for the first 240ms, then fades; it grows a little unless motion is reduced. */
+  function flash(node: HTMLElement): TransitionConfig {
+    markParting(node);
+    const grow = prefersReducedMotion() ? 0 : 0.25;
+    return {
+      duration: 600,
+      css: (t, u) =>
+        `opacity: ${String(Math.min(1, t / 0.6))}; transform: scale(${String(1 + grow * expoOut(u))})`,
     };
   }
 </script>
@@ -92,6 +108,7 @@
       {/if}
     </div>
   </div>
+  <p class="zero display-title" aria-hidden="true" out:flash>0</p>
 </div>
 
 <style>
@@ -100,6 +117,11 @@
     inset: 0;
     z-index: 24;
     overflow: hidden;
+  }
+
+  /* The uncovered panorama takes the pointer at once. */
+  .loading-veil:global(.parting) {
+    pointer-events: none;
   }
 
   .leaf {
@@ -147,6 +169,7 @@
   .rules,
   .loading-label,
   .countdown,
+  .zero,
   .muted,
   .err-line {
     margin: 0;
@@ -186,12 +209,37 @@
     font-size: var(--text-lg);
   }
 
-  .countdown {
+  .countdown,
+  .zero {
     font-size: clamp(var(--text-3xl), 22dvh, 180px);
     line-height: 1;
     color: var(--paint);
     font-variant-numeric: tabular-nums;
+  }
+
+  .countdown {
     animation: beat var(--dur-panel) var(--ease);
+  }
+
+  /* The zero stands where the count stood and takes its place when the leaves part. */
+  .zero {
+    position: absolute;
+    top: calc(50% + var(--sp-8));
+    left: 0;
+    right: 0;
+    text-align: center;
+    visibility: hidden;
+    pointer-events: none;
+    -webkit-text-stroke: 6px var(--asphalt-900);
+    paint-order: stroke fill;
+  }
+
+  .loading-veil:global(.parting) .zero {
+    visibility: visible;
+  }
+
+  .loading-veil:global(.parting) .countdown {
+    visibility: hidden;
   }
 
   .err-line {

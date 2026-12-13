@@ -66,6 +66,7 @@ Curve: `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
 - `400ms` — table row reordering
 - `800ms` — results map fly-over (`flyTo`)
 - `400ms` — the round shutter parts
+- `600ms` — the zero of the round count holds and fades
 - With `prefers-reduced-motion: reduce`, motion and animations are turned off, leaving an instant change of states.
 
 ## Round screen
@@ -76,7 +77,7 @@ The panorama is the screen; the interface keeps to its edges and shows only what
 - **Top centre:** the compass tape and the timer, on the centre line of the screen. Below `600px` they move to a second row.
 - **Top right:** one menu button. Sound and music, «Профиль», the invitation, the build version and, for the host, «Завершить партию» open from it. Nothing else is added to this corner. The frame meter, once switched on from the menu, stands above the player list and is switched off there.
 - **Bottom right:** the guess map with «Угадать». Its size buttons show while the pointer or the focus is on the map. Google's own Street View and map buttons (pan, zoom, motion tracking, camera pad) are off: they would lie under the guess map. The wheel, a pinch, a drag and the keyboard move both cameras.
-- **Round shutter:** before a round two asphalt leaves close the screen and meet on a dashed `--paint` road line that runs while the round is prepared. The upper leaf names the round, the map and region and the time limit; the lower leaf shows the loading state and then the count, the largest numeral in the game (`clamp(64px, 22dvh, 180px)`, the one size outside the scale). At the start the leaves part in `400ms` and uncover the panorama together with the HUD, which lies under them; only the menu button stays above the shutter. With reduced motion the road line stands still and the shutter disappears at once.
+- **Round shutter:** before a round two asphalt leaves close the screen and meet on a dashed `--paint` road line that runs while the round is prepared. The upper leaf names the round, the map and region and the time limit; the lower leaf shows the loading state and then the count, the largest numeral in the game (`clamp(64px, 22dvh, 180px)`, the one size outside the scale). The count sound has four beeps, so the count has four numerals: 3, 2 and 1 on the lower leaf, and 0 at the start. At the start the leaves part in `400ms` and uncover the panorama together with the HUD, which lies under them; only the menu button stays above the shutter. The 0 stands where the count stood, outlined in `--asphalt-900` so it reads over any panorama; it holds for `240ms`, then fades while growing by a quarter, `600ms` in all. With reduced motion the road line stands still, the shutter disappears at once and the 0 fades without growing.
 - **End of a round:** the last frame of the panorama stays under a «Подводим итоги раунда…» panel until the results arrive.
 
 ## Avatars, markers and states
