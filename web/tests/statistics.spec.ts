@@ -45,7 +45,7 @@ async function assertReplayLocationLinks(replay: Locator, lat: number, lng: numb
     Панорама: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`,
     'Google Earth': `https://earth.google.com/web/search/${lat},${lng}/`,
     Топокарта: `https://mapy.com/fnc/v1/showmap?mapset=outdoor&center=${lng},${lat}&zoom=4&marker=true`,
-    Растительность: `https://livingatlas.arcgis.com/landcoverexplorer/#mapCenter=${lng}%2C${lat}%2C4`,
+    Растительность: `https://www.arcgis.com/apps/mapviewer/index.html?layers=cfcb7609de5f478eb7666240902d4d3d&center=${lng},${lat}&level=4&marker=${lng},${lat}`,
   };
   for (const [name, href] of Object.entries(destinations)) {
     const link = replay.getByRole('link', { name, exact: true });
