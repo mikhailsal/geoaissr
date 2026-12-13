@@ -343,8 +343,12 @@ export async function mountReusableStreetView(
     showRoadLabels: false,
     enableCloseButton: false,
     fullscreenControl: false,
-    panControl: true,
-    zoomControl: true,
+    // The round HUD has its own compass, and the guess map sits where Google puts these controls.
+    // The wheel, a pinch, a drag and the keyboard still turn and zoom the camera.
+    panControl: false,
+    zoomControl: false,
+    motionTracking: false,
+    motionTrackingControl: false,
     ...movementOptions,
   });
   cachedPano = { host, pano, moveEnabled };
