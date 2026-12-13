@@ -4,17 +4,6 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 ## Game
 
-### All-time wins table
-
-**What:** A summary table of wins by people and by AI models over all saved matches.
-
-**Why:** Friends are curious who wins more often in a month and which model is stronger.
-
-**Context:** The list of past matches and the averages shipped in 0.4.6 («Статистика», «Прошлые игры»). Wins are counted only over the last six hours (`server/engine/wins.ts`). Each match in `shared/statistics.ts` already carries the final rank.
-
-**Effort:** S
-**Priority:** P3
-
 ### Custom location lists
 
 **What:** A match based on a predefined file of locations (coordinates or `pano_id`) instead of a random selection.
@@ -384,7 +373,7 @@ The owner played Detective rounds with a real model and is satisfied with how th
 
 ### Match history screen
 
-Past matches, round replays and averages for people and AI opponents are in «Статистика». The wins table is still open, see "All-time wins table".
+Past matches, round replays and averages for people and AI opponents are in «Статистика». The all-time wins table is tracked in issue #69.
 
 **Completed:** v0.4.6 (2026-11-30)
 
