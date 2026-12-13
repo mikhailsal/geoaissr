@@ -4,18 +4,6 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 ## Game
 
-### Custom location lists
-
-**What:** A match based on a predefined file of locations (coordinates or `pano_id`) instead of a random selection.
-
-**Why:** Themed matches (one city, familiar places) and repeatable bot tests.
-
-**Context:** In the plan, `LocationService` picks locations randomly by country polygons (section 6 of `PLAN.md`). A location list can be made a second source behind the same interface. Verify each location with a free metadata request when the list is loaded.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** milestone M1
-
 ### Maps: follow-ups after the maps and regions release
 
 **What:** Items left open when the maps and the «Карта» and «Регион» split shipped in 0.4.0.
