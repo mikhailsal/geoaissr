@@ -262,17 +262,6 @@ The owner put these aside to build the Detective play style first. It shipped in
 **Effort:** S
 **Priority:** P2
 
-### Detective: first rounds with a real model
-
-**What:** Play a few Detective rounds with a real model and read the logs: does the brain wait for the report, how many requests fit into a round, do the eyes obey the report format, does a drive finish inside 45 seconds.
-
-**Why:** The owner has played one match with a Detective on `claude`, and `bun run test:harness --detective` has played one round on fake images on each of `claude`, `codex` and `agy` and one mixed pair (2026-11-24). Nobody has read the logs of those rounds against the prompts yet. The timings in the prompts («отчёт приходит на 20–30-й секунде», «один запрос занимает около 10 с») come from the spike on still photos, not from the game.
-
-**Context:** Prompts are in `server/bots/prompts/`. `bot_tool_call` records in the daily log carry the `role`. A paid run needs the owner's approval.
-
-**Effort:** S
-**Priority:** P1
-
 ### Token usage of `agy` in long rounds
 
 **What:** Read the usage counters of a long `agy` session correctly. In a 110-second Detective round the eyes on `agy` reported `input_tokens` 63 803, `cache_read_tokens` 452 978 and `total_tokens` 65 161. The parser expects the cache reads to be part of the input, as in a one-turn session, refuses the record as `invalid`, and the badge shows «н/д».
@@ -386,6 +375,12 @@ The owner put these aside to build the Detective play style first. It shipped in
 **Priority:** P3
 
 ## Completed
+
+### Detective: first rounds with a real model
+
+The owner played Detective rounds with a real model and is satisfied with how they went. The timings written by hand in the prompts stay open under "Detective: notes from the pre-landing review".
+
+**Completed:** 2026-12-13
 
 ### Match history screen
 
