@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { BotRoundProgressView, PlayerView } from '$shared/protocol';
+  import { Check } from '@lucide/svelte';
   import Avatar from './Avatar.svelte';
   import { RU } from '../i18n/ru';
 
@@ -16,8 +17,11 @@
 <aside class="rail panel" aria-label="Участники раунда">
   <ul class="list">
     {#each visibleHumans as p (p.id)}
-      <li class="row">
+      <li class="row" class:answered={p.confirmed}>
         <Avatar wins6h={p.wins6h} name={p.name} colorId={p.color} size="sm" dimmed={!p.connected} />
+        {#if p.confirmed}<span class="mark" aria-hidden="true"
+            ><Check size={10} strokeWidth={3.5} /></span
+          >{/if}
         <div class="meta">
           <span class="name">{p.name}</span>
           <span class="status" class:done={p.confirmed} class:offline={!p.connected}>
@@ -36,16 +40,16 @@
     {/each}
 
     {#each botProgress as bot (bot.id)}
-      <li class="row">
+      {@const botDone = bot.status === 'done' || bot.answered}
+      <li class="row" class:answered={botDone}>
         <Avatar wins6h={bot.wins6h} name={bot.name} colorId={bot.color} isAi={true} size="sm" />
+        {#if botDone}<span class="mark" aria-hidden="true"
+            ><Check size={10} strokeWidth={3.5} /></span
+          >{/if}
         <div class="meta">
           <span class="name">{bot.name}</span>
-          <span
-            class="status"
-            class:done={bot.status === 'done' || bot.answered}
-            class:aborted={bot.status === 'aborted'}
-          >
-            {#if bot.status === 'done' || bot.answered}
+          <span class="status" class:done={botDone} class:aborted={bot.status === 'aborted'}>
+            {#if botDone}
               {RU.round.answeredTag}
             {:else if bot.status === 'aborted'}
               {RU.round.abortedTag}
@@ -73,13 +77,29 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: var(--sp-2);
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: var(--sp-2);
+  }
+
+  /* The names are hidden on a narrow screen: the mark alone says who has answered. */
+  .mark {
+    display: none;
+    position: absolute;
+    left: 18px;
+    top: -3px;
+    width: 14px;
+    height: 14px;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--asphalt-900);
+    background-color: var(--ok);
+    color: var(--asphalt-900);
   }
 
   .meta {
@@ -112,7 +132,22 @@
 
   @media (max-width: 1279px) {
     .meta {
-      display: none;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .mark {
+      display: grid;
+    }
+
+    /* A full room folds into a second column and leaves the lower half of the panorama free. */
+    .list {
+      flex-wrap: wrap;
+      max-height: min(45dvh, 280px);
     }
 
     .rail {

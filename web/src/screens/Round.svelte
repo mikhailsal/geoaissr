@@ -7,9 +7,13 @@
   import PlayerList from '../components/PlayerList.svelte';
   import RoundChip from '../components/RoundChip.svelte';
   import RoundMapDock from '../components/RoundMapDock.svelte';
+  import RoundShutter from '../components/RoundShutter.svelte';
   import TimerRing from '../components/TimerRing.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
   import { RU } from '../i18n/ru';
+  import { MAP_LABELS_RU } from '$shared/maps';
+  import { frameMeter } from '../lib/orbit/frame-meter.svelte';
+  import { getRegionLabelRu } from '$shared/regions';
   import type { MapSize } from '../lib/round-map-size';
 
   interface Props {
@@ -22,6 +26,10 @@
     mapsJsFatalError: string | null;
     remainingMs: number;
     countdownSeconds: number | null;
+    /** The round has arrived and the shutter still shows the 0 of the count. */
+    shutterHeld: boolean;
+    /** The round is over and the results are on their way: the last frame stays, the map goes. */
+    closing?: boolean;
     pinnedMapSize: MapSize | null;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onMapLoaded: () => void;
@@ -42,6 +50,8 @@
     mapsJsFatalError,
     remainingMs,
     countdownSeconds,
+    shutterHeld,
+    closing = false,
     pinnedMapSize = $bindable(),
     onPanoLoaded,
     onMapLoaded,
@@ -74,6 +84,8 @@
       : undefined,
   );
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
+  const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
+  const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
 
   function submitCurrentPin(): void {
     if (view.phase !== 'ROUND_ACTIVE' || !view.active) return;
@@ -97,12 +109,17 @@
     />
   {/if}
 
+  <!-- Before the round starts the shutter names the round; only the menu stays on top of it. -->
   <header class="hud-top" bind:clientHeight={hudHeight}>
-    <RoundChip roundNumber={view.roundNumber} totalRounds={view.totalRounds} growth={view} />
+    <div class="hud-chip">
+      {#if playing}
+        <RoundChip roundNumber={view.roundNumber} totalRounds={view.totalRounds} growth={view} />
+      {/if}
+    </div>
 
     <div class="hud-center">
-      {#if panoId}<CompassTape {heading} />{/if}
-      {#if view.phase === 'ROUND_ACTIVE' && view.active}
+      {#if playing}
+        <CompassTape {heading} />
         <TimerRing
           {remainingMs}
           totalMs={view.roundDurationSec * 1000}
@@ -113,6 +130,7 @@
     </div>
 
     <HostMenu
+      collapsed
       onOpenProfile={onEditProfile}
       fakeMode={view.fakeMode}
       viewerIsHost={view.viewerIsHost}
@@ -120,12 +138,13 @@
       inviteUrl={view.tunnel.inviteUrl}
       roundNumber={view.roundNumber}
       totalRounds={view.totalRounds}
+      endLocked={closing}
       {onEndMatch}
     />
   </header>
 
-  <div class="hud-left">
-    <div class="panel round-meter"><VersionMeter /></div>
+  <div class="hud-left" class:metered={frameMeter.enabled}>
+    {#if frameMeter.enabled}<div class="panel round-meter"><VersionMeter /></div>{/if}
     {#if view.phase === 'ROUND_ACTIVE' && view.active}
       <PlayerList players={view.players} botProgress={view.active.botProgress} />
     {/if}
@@ -135,9 +154,15 @@
     <div class="fatal-maps panel" role="alert">{mapsJsFatalError}</div>
   {/if}
 
-  {#if view.phase === 'ROUND_ACTIVE' && view.active}
+  {#if closing}
+    <p class="closing panel" role="status">{RU.round.loadingResults}</p>
+  {:else if view.phase === 'ROUND_ACTIVE' && view.active}
     {@const active = view.active}
-    <RoundMapDock bind:pinnedSize={pinnedMapSize} onSubmitGuess={submitCurrentPin}>
+    <RoundMapDock
+      bind:pinnedSize={pinnedMapSize}
+      covered={shutterHeld}
+      onSubmitGuess={submitCurrentPin}
+    >
       <GuessMap
         fakeMode={view.fakeMode}
         {browserMapsKey}
@@ -186,41 +211,8 @@
     </RoundMapDock>
   {/if}
 
-  {#if view.phase === 'ROUND_LOADING' && view.loading}
-    <div class="loading-veil" role="status" aria-live="polite">
-      <div class="loading-box panel">
-        <p class="loading-round">{RU.round.roundTitle(view.roundNumber, view.totalRounds)}</p>
-        {#if view.loading.prepError}
-          <p class="err-line">
-            {view.viewerIsHost ? RU.round.prepFailedHost : RU.round.prepFailedGuest}
-          </p>
-          <p class="muted">{view.loading.prepError}</p>
-          {#if view.viewerIsHost}
-            <div class="err-actions">
-              <button
-                type="button"
-                class="btn btn-primary"
-                onclick={() => {
-                  onRetryRound(view.gen);
-                }}
-              >
-                {RU.join.retry}
-              </button>
-              <button type="button" class="btn btn-danger" onclick={onEndMatch}>
-                {RU.lobby.endMatchMenu}
-              </button>
-            </div>
-          {/if}
-        {:else if countdownSeconds !== null}
-          <p class="countdown display-title">{countdownSeconds}</p>
-        {:else}
-          <p class="loading-label">{RU.round.loadingPano}</p>
-          {#if view.loading.waitingFor.length > 0}
-            <p class="muted">{RU.round.waitingForPlayers(view.loading.waitingFor)}</p>
-          {/if}
-        {/if}
-      </div>
-    </div>
+  {#if (view.phase === 'ROUND_LOADING' && view.loading) || shutterHeld}
+    <RoundShutter {view} {countdownSeconds} {mapTitle} {onRetryRound} {onEndMatch} />
   {/if}
 </main>
 
@@ -232,21 +224,36 @@
     overflow: hidden;
     background-color: var(--asphalt-900);
   }
+  /* The compass and the timer stay on the centre line of the screen, whatever stands beside. */
   .hud-top {
     position: absolute;
     top: var(--sp-3);
     left: var(--sp-3);
     right: var(--sp-3);
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
     gap: var(--sp-2);
-    z-index: 26;
     pointer-events: none;
   }
-  .hud-top > :global(*),
+  .hud-top > :global(*) > :global(*),
+  .hud-top > :global(.host-menu-bar),
   .hud-left > :global(*) {
     pointer-events: auto;
+  }
+  /* The round HUD lies under the shutter (24), which uncovers it; the menu stays above. */
+  .hud-chip,
+  .hud-center {
+    position: relative;
+    z-index: 23;
+  }
+  .hud-top > :global(.host-menu-bar) {
+    justify-self: end;
+    z-index: 28;
+  }
+  .hud-chip {
+    display: flex;
+    min-width: 0;
   }
   .hud-center {
     display: flex;
@@ -257,14 +264,30 @@
   .hud-left {
     position: absolute;
     left: var(--sp-3);
-    top: 4.5rem;
-    z-index: 25;
+    top: calc(var(--sp-3) + var(--control-h) + var(--sp-2));
     display: grid;
     justify-items: start;
     gap: var(--sp-2);
     pointer-events: none;
   }
+  .closing {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    margin: 0;
+    padding: var(--sp-4) var(--sp-6);
+    background-color: var(--asphalt-900);
+    z-index: 25;
+  }
+  .hud-left > :global(.rail) {
+    position: relative;
+    z-index: 23;
+  }
+  /* Once switched on, the frame meter is read through the whole match, the shutter included. */
   .round-meter {
+    position: relative;
+    z-index: 28;
     padding: 0 var(--sp-2);
   }
   .fatal-maps {
@@ -305,64 +328,16 @@
     flex-shrink: 0;
   }
 
-  .loading-veil {
-    position: absolute;
-    inset: 0;
-    background-color: var(--asphalt-900);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--sp-4);
-    z-index: 24;
-  }
-
-  .loading-box {
-    width: 100%;
-    max-width: 420px;
-    padding: 2rem;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-  }
-
-  .loading-round,
-  .loading-label,
-  .muted,
-  .err-line {
-    margin: 0;
-  }
-
-  .loading-round {
-    font-family: var(--font-display);
-    color: var(--paint);
-  }
-
-  .countdown {
-    font-size: 4.2rem;
-    color: var(--paper);
-  }
-
-  .err-line {
-    color: var(--signal);
-    font-weight: 700;
-  }
-
-  .muted {
-    color: var(--paper-dim);
-    font-size: 0.88rem;
-  }
-
-  .err-actions {
-    display: flex;
-    justify-content: center;
-    gap: var(--sp-2);
-  }
-  @media (max-width: 899px) {
+  @media (max-width: 599px) {
     .hud-top {
-      flex-wrap: wrap;
+      grid-template-columns: minmax(0, 1fr) auto;
     }
-    .hud-left {
+    .hud-center {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+    /* The avatars fit beside the compass; the wider frame meter goes below it. */
+    .hud-left.metered {
       top: calc(var(--hud-height) + 2 * var(--sp-3));
     }
   }

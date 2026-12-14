@@ -4,6 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   assertAxeClean,
   assertNoHorizontalOverflow,
+  closeRoundMenu,
+  openRoundMenu,
+  roundMapReady,
   startIsolatedFakeServer,
   trackMapLoadedMessages,
   type StartedFakeApp,
@@ -98,14 +101,27 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await assertAxeClean(hostPage, 'Round');
   await assertNoHorizontalOverflow(hostPage);
   await assertNoHorizontalOverflow(guestPage);
+  // A round keeps the invitation and the host's actions behind one menu button.
+  await openRoundMenu(hostPage);
+  await openRoundMenu(guestPage);
   await assertInviteHeader(hostPage);
   await assertInviteHeader(guestPage);
-  await assertHostMenu(hostPage);
+  await expect(hostPage.getByRole('menuitem')).toHaveCount(1);
+  await expect(hostPage.getByRole('menuitem', { name: 'Завершить партию' })).toBeVisible();
+  await expect(guestPage.getByRole('menuitem')).toHaveCount(0);
   await assertInviteViewports(hostPage);
+  await closeRoundMenu(hostPage);
+  await closeRoundMenu(guestPage);
+  await assertRoundMenuEdges(hostPage);
 
   await placePinOnFakeMap(hostPage, 140, 110);
   await hostPage.keyboard.press('Enter');
   await expect(hostPage.getByText(/Ответ принят/)).toBeVisible();
+  // The guest's screen is narrow: it hides the names, and the mark alone says who has answered.
+  const guestRail = guestPage.getByRole('complementary', { name: 'Участники раунда' });
+  await expect(guestRail.locator('.row', { hasText: 'Оля' }).locator('.mark')).toBeVisible();
+  await expect(guestRail.locator('.row', { hasText: 'Дима' })).toHaveCount(1);
+  await expect(guestRail.locator('.row', { hasText: 'Дима' }).locator('.mark')).toHaveCount(0);
 
   await placePinOnFakeMap(guestPage, 160, 120);
   await guestPage.getByRole('button', { name: 'Угадать' }).click();
@@ -121,6 +137,40 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await assertInviteViewports(hostPage);
 
   await assertBotCardInteractions(hostPage);
+}
+
+/** The round menu beside a pinned map and on a phone held sideways. */
+async function assertRoundMenuEdges(page: Page): Promise<void> {
+  const trigger = page.locator('.host-menu-bar.collapsed .menu-trigger');
+  const pin = page.locator('.map-dock button[aria-pressed]');
+  // Escape closes the menu alone: the map keeps its pinned size until the next Escape.
+  await page.keyboard.press('KeyM');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await openRoundMenu(page);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+
+  // A phone held sideways: the map opened over the menu closes first, and the menu stays.
+  await page.setViewportSize({ width: 667, height: 331 });
+  const dock = page.locator('.map-dock');
+  await openRoundMenu(page);
+  await page.keyboard.press('KeyM');
+  await expect(dock).toHaveClass(/mobile-open/);
+  await page.keyboard.press('Escape');
+  await expect(dock).not.toHaveClass(/mobile-open/);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  // The menu scrolls inside the screen, down to the confirmation.
+  await page.getByRole('menuitem', { name: 'Завершить партию' }).click();
+  await expect(page.getByRole('button', { name: 'Завершить', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await page.locator('.round-stage').evaluate((stage) => stage.scrollTop)).toBe(0);
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await closeRoundMenu(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
 }
 
 async function assertBotCardInteractions(hostPage: Page): Promise<void> {
@@ -175,6 +225,7 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await expect(hostPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
   await expect(guestPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
 
+  await roundMapReady(hostPage);
   await hostPage.keyboard.press('KeyM');
   await placePinOnFakeMap(hostPage, 140, 120);
   await hostPage.getByRole('button', { name: 'Угадать' }).click();

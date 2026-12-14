@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { Check, Copy, MoreVertical } from '@lucide/svelte';
+  import { Check, Copy, Menu, MoreVertical } from '@lucide/svelte';
   import type { GamePhase } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import SoundControls from './SoundControls.svelte';
+  import VersionMeter from './VersionMeter.svelte';
   import { audioPlayer } from '../lib/audio-settings.svelte';
   import { dismissOnBackdrop } from '../lib/dialog';
+  import { frameMeter } from '../lib/orbit/frame-meter.svelte';
 
   interface Props {
     fakeMode: boolean;
@@ -14,7 +16,11 @@
     roundNumber: number;
     totalRounds: number;
     onEndMatch: () => void;
+    /** The results of a round are on their way: ending the match now would drop that round. */
+    endLocked?: boolean;
     onOpenProfile?: (event: MouseEvent) => void;
+    /** One button that opens every control: a round keeps the panorama clear. */
+    collapsed?: boolean;
   }
 
   let {
@@ -25,7 +31,9 @@
     roundNumber,
     totalRounds,
     onEndMatch,
+    endLocked = false,
     onOpenProfile,
+    collapsed = false,
   }: Props = $props();
 
   let copied = $state(false);
@@ -34,8 +42,11 @@
   let inviteButton = $state<HTMLButtonElement>();
   let inviteDialog = $state<HTMLDialogElement>();
   let inviteField = $state<HTMLInputElement>();
+  let root = $state<HTMLDivElement>();
 
-  const canEndEarly = $derived(viewerIsHost && phase !== 'LOBBY' && phase !== 'FINAL');
+  const canEndEarly = $derived(
+    viewerIsHost && !endLocked && phase !== 'LOBBY' && phase !== 'FINAL',
+  );
   const playedBeforeEnd = $derived(
     phase === 'ROUND_RESULTS' ? roundNumber : Math.max(0, roundNumber - 1),
   );
@@ -53,26 +64,50 @@
       inviteDialog?.showModal();
       inviteField?.select();
     }
+    // The collapsed menu stays open so that «Скопировано» is seen on the button.
+    if (!collapsed) menuOpen = false;
+  }
+
+  function closeOnOutsidePointer(event: PointerEvent): void {
+    if (!collapsed || !menuOpen || !(event.target instanceof Element)) return;
+    // A dialog or a volume panel opened from the menu belongs to it.
+    if (root?.contains(event.target) || event.target.closest('dialog[open], [popover]')) return;
     menuOpen = false;
+    confirmEnd = false;
+  }
+
+  /** Whether something lies over the menu button, as the full-screen map of a narrow round does. */
+  function covered(): boolean {
+    const trigger = root?.querySelector('.menu-trigger');
+    if (!root || !trigger) return false;
+    const box = trigger.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return top !== null && !root.contains(top);
   }
 
   function handleWindowKeyDown(event: KeyboardEvent): void {
-    if (event.code === 'Escape' && menuOpen) {
-      menuOpen = false;
-      confirmEnd = false;
-    }
+    if (event.code !== 'Escape' || !menuOpen) return;
+    // A dialog opened from the menu closes first and hands the focus back to its button here.
+    if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
+    // What lies over the menu closes first, with its own Escape.
+    if (covered()) return;
+    // One Escape closes one thing: the screen's own shortcuts skip a key that is already taken.
+    event.preventDefault();
+    menuOpen = false;
+    confirmEnd = false;
+    if (collapsed) root?.querySelector<HTMLButtonElement>('.menu-trigger')?.focus();
+  }
+
+  /** On a short screen the confirmation opens below the edge of the round menu, which scrolls to it. */
+  function reveal(node: HTMLElement): void {
+    if (collapsed) node.scrollIntoView({ block: 'nearest' });
   }
 </script>
 
 <svelte:window onkeydown={handleWindowKeyDown} />
+<svelte:document onpointerdown={closeOnOutsidePointer} />
 
-<div class="host-menu-bar" class:lobby={phase === 'LOBBY'}>
-  <SoundControls modal={phase === 'LOBBY'} />
-  {#if onOpenProfile}<button type="button" class="btn" onclick={onOpenProfile}>Профиль</button>{/if}
-  {#if fakeMode && phase !== 'LOBBY'}
-    <span class="fake-pill">{RU.fakeModeBadge}</span>
-  {/if}
-
+{#snippet invite()}
   {#if inviteUrl}
     <button
       type="button"
@@ -128,70 +163,116 @@
       >
     </dialog>
   {/if}
+{/snippet}
 
-  {#if viewerIsHost && canEndEarly}
+{#snippet endMatch()}
+  {#if !confirmEnd}
+    <button
+      type="button"
+      class="menu-item danger-item"
+      role="menuitem"
+      onclick={() => {
+        confirmEnd = true;
+      }}
+    >
+      {RU.lobby.endMatchMenu}
+    </button>
+  {:else}
+    <div class="confirm-box" use:reveal>
+      <p class="confirm-text">
+        {RU.lobby.endMatchConfirm(playedBeforeEnd, totalRounds)}
+      </p>
+      <div class="confirm-actions">
+        <button
+          type="button"
+          class="btn btn-danger"
+          onclick={() => {
+            menuOpen = false;
+            confirmEnd = false;
+            onEndMatch();
+          }}
+        >
+          {RU.lobby.confirmEndBtn}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          onclick={() => {
+            confirmEnd = false;
+          }}
+        >
+          {RU.lobby.cancelBtn}
+        </button>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet trigger(label: string)}
+  <button
+    type="button"
+    class="btn menu-trigger"
+    aria-label={label}
+    title={collapsed ? label : undefined}
+    aria-expanded={menuOpen}
+    onclick={() => {
+      audioPlayer.cue('click');
+      menuOpen = !menuOpen;
+      confirmEnd = false;
+    }}
+  >
+    {#if collapsed}<Menu size={18} />{:else}<MoreVertical size={18} />{/if}
+  </button>
+{/snippet}
+
+<div class="host-menu-bar" class:lobby={phase === 'LOBBY'} class:collapsed bind:this={root}>
+  {#if collapsed}
+    {#if fakeMode}<span class="fake-pill">{RU.fakeModeBadge}</span>{/if}
     <div class="dropdown-wrap">
-      <button
-        type="button"
-        class="btn menu-trigger"
-        aria-label="Меню хоста"
-        aria-expanded={menuOpen}
-        onclick={() => {
-          audioPlayer.cue('click');
-          menuOpen = !menuOpen;
-          confirmEnd = false;
-        }}
-      >
-        <MoreVertical size={18} />
-      </button>
-
+      {@render trigger(viewerIsHost ? 'Меню хоста' : 'Меню')}
       {#if menuOpen}
-        <div class="menu-popover panel" role="menu">
+        <div class="menu-popover panel sheet">
+          <div class="sheet-row">
+            <span class="sheet-label">Звук и музыка</span>
+            <SoundControls />
+          </div>
+          {#if onOpenProfile}<button type="button" class="btn" onclick={onOpenProfile}
+              >Профиль</button
+            >{/if}
+          {@render invite()}
+          <!-- Once switched on, the meter shows on the screen itself and is switched off there. -->
+          {#if !frameMeter.enabled}
+            <div class="sheet-row">
+              <span class="sheet-label">Версия и счётчик кадров</span>
+              <VersionMeter />
+            </div>
+          {/if}
           {#if canEndEarly}
-            {#if !confirmEnd}
-              <button
-                type="button"
-                class="menu-item danger-item"
-                role="menuitem"
-                onclick={() => {
-                  confirmEnd = true;
-                }}
-              >
-                {RU.lobby.endMatchMenu}
-              </button>
-            {:else}
-              <div class="confirm-box">
-                <p class="confirm-text">
-                  {RU.lobby.endMatchConfirm(playedBeforeEnd, totalRounds)}
-                </p>
-                <div class="confirm-actions">
-                  <button
-                    type="button"
-                    class="btn btn-danger"
-                    onclick={() => {
-                      menuOpen = false;
-                      confirmEnd = false;
-                      onEndMatch();
-                    }}
-                  >
-                    {RU.lobby.confirmEndBtn}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn"
-                    onclick={() => {
-                      confirmEnd = false;
-                    }}
-                  >
-                    {RU.lobby.cancelBtn}
-                  </button>
-                </div>
-              </div>
-            {/if}
+            <div class="host-actions" role="menu" aria-label="Действия хоста">
+              {@render endMatch()}
+            </div>
           {/if}
         </div>
       {/if}
     </div>
+  {:else}
+    <SoundControls modal={phase === 'LOBBY'} />
+    {#if onOpenProfile}<button type="button" class="btn" onclick={onOpenProfile}>Профиль</button
+      >{/if}
+    {#if fakeMode && phase !== 'LOBBY'}
+      <span class="fake-pill">{RU.fakeModeBadge}</span>
+    {/if}
+    {@render invite()}
+    {#if viewerIsHost && canEndEarly}
+      <div class="dropdown-wrap">
+        {@render trigger('Меню хоста')}
+        {#if menuOpen}
+          <div class="menu-popover panel" role="menu">
+            {@render endMatch()}
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -295,6 +376,43 @@
 
   .danger-item {
     color: var(--signal);
+  }
+
+  .collapsed {
+    flex-wrap: nowrap;
+  }
+
+  /* The sheet hangs under its button in the top corner of the round. On a phone held sideways it
+     is taller than the screen, and it scrolls instead of running past the lower edge. */
+  .sheet {
+    width: min(18rem, calc(100vw - 2 * var(--sp-3)));
+    gap: var(--sp-2);
+    max-height: calc(100dvh - var(--control-h) - 2 * var(--sp-3) - 6px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sheet > :global(.btn) {
+    justify-content: flex-start;
+  }
+
+  .sheet-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    min-height: var(--control-h);
+    padding-left: var(--sp-1);
+  }
+
+  .sheet-label {
+    color: var(--paper-dim);
+    font-size: var(--text-xs);
+  }
+
+  .host-actions {
+    border-top: 1px solid var(--line);
+    padding-top: var(--sp-2);
   }
 
   .confirm-box {

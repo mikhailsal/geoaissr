@@ -87,6 +87,7 @@ test('gives the guess map a crosshair pointer and keeps places of interest', () 
   expect(guess.draggableCursor).toBe('crosshair');
   expect(guess.draggingCursor).toBe('grabbing');
   expect(guess.clickableIcons).toBe(false);
+  expect(guess.cameraControl).toBe(false);
   expect(guess.styles).toBeUndefined();
   expect(buildLightMapOptions().draggableCursor).toBeUndefined();
 });

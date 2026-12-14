@@ -4,29 +4,6 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 ## Game
 
-### All-time wins table
-
-**What:** A summary table of wins by people and by AI models over all saved matches.
-
-**Why:** Friends are curious who wins more often in a month and which model is stronger.
-
-**Context:** The list of past matches and the averages shipped in 0.4.6 («Статистика», «Прошлые игры»). Wins are counted only over the last six hours (`server/engine/wins.ts`). Each match in `shared/statistics.ts` already carries the final rank.
-
-**Effort:** S
-**Priority:** P3
-
-### Custom location lists
-
-**What:** A match based on a predefined file of locations (coordinates or `pano_id`) instead of a random selection.
-
-**Why:** Themed matches (one city, familiar places) and repeatable bot tests.
-
-**Context:** In the plan, `LocationService` picks locations randomly by country polygons (section 6 of `PLAN.md`). A location list can be made a second source behind the same interface. Verify each location with a free metadata request when the list is loaded.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** milestone M1
-
 ### Maps: follow-ups after the maps and regions release
 
 **What:** Items left open when the maps and the «Карта» and «Регион» split shipped in 0.4.0.
@@ -223,6 +200,22 @@ See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/
 **Effort:** S
 **Priority:** P3
 
+### Round screen: follow-ups of the design review
+
+**What:** Four things the round screen redesign left open.
+
+1. The results screen still lays five controls (sound, music, «Профиль», the invitation, the host menu) over its map. Give it the round's one menu button (`collapsed` on `HostMenu`).
+2. The live guess map has no keyboard way to put the pin, and on a phone its full-screen sheet opens without a label or focus handling. Add a keyboard pin action, name the sheet as a dialog, move the focus into it and back.
+3. The player list and the timer use sizes below the 14 px minimum of `DESIGN.md` (statuses 0.75rem, the timer caption 0.78rem). Raise them together with the lobby captions above.
+4. The round's components break at different widths (599, 899 and 1279px here; 600 and 700px elsewhere). Agree on one set and name it in `DESIGN.md`.
+
+**Why:** The round screen was cleared and got its shutter; these are the remaining findings of the same review and of its two outside readings.
+
+**Context:** Design review of 2026-12-13 (branch `design/round-screen`). The results entrance has no motion yet either: a fade of the whole screen would make the contrast check of the browser tests read half-transparent text.
+
+**Effort:** M
+**Priority:** P3
+
 ### A stunt pressed during an emotion drops the raised arm in about 0.1 s
 
 **What:** Let the arms of an emotion ease out over the 240 ms cross-fade when a stunt, a split, a squat dance or boxing starts during it.
@@ -261,17 +254,6 @@ The owner put these aside to build the Detective play style first. It shipped in
 
 **Effort:** S
 **Priority:** P2
-
-### Detective: first rounds with a real model
-
-**What:** Play a few Detective rounds with a real model and read the logs: does the brain wait for the report, how many requests fit into a round, do the eyes obey the report format, does a drive finish inside 45 seconds.
-
-**Why:** The owner has played one match with a Detective on `claude`, and `bun run test:harness --detective` has played one round on fake images on each of `claude`, `codex` and `agy` and one mixed pair (2026-11-24). Nobody has read the logs of those rounds against the prompts yet. The timings in the prompts («отчёт приходит на 20–30-й секунде», «один запрос занимает около 10 с») come from the spike on still photos, not from the game.
-
-**Context:** Prompts are in `server/bots/prompts/`. `bot_tool_call` records in the daily log carry the `role`. A paid run needs the owner's approval.
-
-**Effort:** S
-**Priority:** P1
 
 ### Token usage of `agy` in long rounds
 
@@ -387,9 +369,15 @@ The owner put these aside to build the Detective play style first. It shipped in
 
 ## Completed
 
+### Detective: first rounds with a real model
+
+The owner played Detective rounds with a real model and is satisfied with how they went. The timings written by hand in the prompts stay open under "Detective: notes from the pre-landing review".
+
+**Completed:** 2026-12-13
+
 ### Match history screen
 
-Past matches, round replays and averages for people and AI opponents are in «Статистика». The wins table is still open, see "All-time wins table".
+Past matches, round replays and averages for people and AI opponents are in «Статистика». The all-time wins table is tracked in issue #69.
 
 **Completed:** v0.4.6 (2026-11-30)
 

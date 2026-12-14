@@ -414,6 +414,23 @@ test('loops with wrapped offset and gain, deduplicates keys, and plays one-shots
   player.destroy();
 });
 
+// Value: protects=a track asked for ahead of time starts on its first sample at that time; fails_when=a negative offset starts at once or seeks into the sound; why_new=the count sound is now requested before the count; seam=none; no_claim=fake audio objects do not prove browser scheduling.
+test('a track with a negative offset starts later from its beginning', async () => {
+  const player = new AudioPlayer();
+  player.configure(enabled, true);
+  await player.unlock();
+  await settle();
+  const context = required(FakeContext.instances[0]);
+  context.advance(5, false);
+  player.track('countdown', 'countdown', 'round', -0.4);
+  await settle();
+  const source = required(context.sources[0]);
+  expect(source.starts).toEqual([0]);
+  expect(source.startsAt).toBeGreaterThan(5.2);
+  expect(source.startsAt).toBeLessThanOrEqual(5.4);
+  player.destroy();
+});
+
 test('all seven variants use the independent music preference', async () => {
   const player = new AudioPlayer();
   player.configure(enabled, true);

@@ -241,6 +241,20 @@ test('a scheduled countdown lets the loading phrase finish and keeps its go tail
   expect(output.tracks.has('countdown')).toBe(true);
 });
 
+// Value: protects=the count sound starts on its first beep, with the first numeral; fails_when=the sound is requested only after the count began, a clock tick late and cut short; why_new=the numerals now change on the second while the director hears the clock four times a second; seam=none; no_claim=the output fake does not schedule native audio.
+test('the count sound is handed over shortly before the count with the time left to wait', () => {
+  const output = new FakeOutput();
+  const director = new AudioDirector(output);
+  director.update(view({ phase: 'LOBBY', active: undefined }), 0, true);
+  director.update(loading(7_800), 7_200, true);
+  expect(output.tracks.has('countdown')).toBe(false);
+  director.update(loading(7_800), 7_450, true);
+  expect(output.tracks.get('countdown')).toMatchObject({ offset: -0.35 });
+  expect(output.tracks.has('loading')).toBe(true);
+  director.update(loading(7_800), 7_700, true);
+  expect(output.starts.filter((track) => track.id === 'countdown')).toHaveLength(1);
+});
+
 test('a coalesced first loading snapshot starts the phrase at the server-aligned offset', () => {
   const output = new FakeOutput();
   const director = new AudioDirector(output);

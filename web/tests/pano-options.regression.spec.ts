@@ -153,8 +153,9 @@ testPanorama(
 
     expect(JSON.parse((await pano.getAttribute('data-constructor-options')) ?? '{}')).toMatchObject(
       {
-        panControl: true,
-        zoomControl: true,
+        panControl: false,
+        zoomControl: false,
+        motionTrackingControl: false,
         linksControl: true,
         clickToGo: true,
       },
@@ -189,8 +190,9 @@ testPanorama(
     await expect(pano).toHaveAttribute('data-pano', '1');
     expect(JSON.parse((await pano.getAttribute('data-constructor-options')) ?? '{}')).toMatchObject(
       {
-        panControl: true,
-        zoomControl: true,
+        panControl: false,
+        zoomControl: false,
+        motionTrackingControl: false,
         linksControl: false,
         clickToGo: false,
       },

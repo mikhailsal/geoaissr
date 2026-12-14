@@ -238,7 +238,9 @@ export class AudioPlayer implements AudioOutput {
       gain.disconnect();
       if (this.playing.get(channel) === playing) this.playing.delete(channel);
     };
-    source.start(0, loop ? offset % buffer.duration : Math.max(0, offset));
+    // A negative offset is a start in the future, on the sample.
+    if (offset < 0) source.start(context.currentTime - offset, 0);
+    else source.start(0, loop ? offset % buffer.duration : offset);
     if (playing.previous) {
       this.disconnect(playing.previous);
       playing.previous = undefined;

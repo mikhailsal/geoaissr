@@ -3,17 +3,25 @@
   import type { Snippet } from 'svelte';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
-  import { attachGlobalKeys } from '../lib/keys';
+  import { attachGlobalKeys, type GlobalKeyHandlers } from '../lib/keys';
   import { MAP_SIZES, type MapSize } from '../lib/round-map-size';
 
   interface Props {
     pinnedSize: MapSize | null;
     onSubmitGuess: () => void;
+    /** The round shutter still hides the map: it is mounted, and no key or focus reaches it. */
+    covered?: boolean;
     children: Snippet;
     answer: Snippet;
   }
 
-  let { pinnedSize = $bindable(), onSubmitGuess, children, answer }: Props = $props();
+  let {
+    pinnedSize = $bindable(),
+    onSubmitGuess,
+    covered = false,
+    children,
+    answer,
+  }: Props = $props();
   let mapHovered = $state(false);
   let hoverSize = $state<MapSize>('medium');
   let previewSize = $state<MapSize | null>(null);
@@ -49,7 +57,11 @@
 
   $effect(() => {
     const narrowScreen = matchMedia('(max-width: 899px)');
-    return attachGlobalKeys(() => ({
+    return attachGlobalKeys(() => (covered ? {} : mapKeys(narrowScreen)));
+  });
+
+  function mapKeys(narrowScreen: MediaQueryList): GlobalKeyHandlers {
+    return {
       onEnter: onSubmitGuess,
       onToggleMap: () => {
         if (narrowScreen.matches) {
@@ -66,8 +78,8 @@
         previewSize = null;
         mapHovered = false;
       },
-    }));
-  });
+    };
+  }
 </script>
 
 <svelte:window
@@ -80,6 +92,7 @@
 <button
   type="button"
   class="btn btn-primary mobile-map-fab"
+  inert={covered}
   onclick={() => {
     audioPlayer.cue('click');
     mobileMapOpen = true;
@@ -94,6 +107,7 @@
   class:expanded={desktopSize !== 'small'}
   class:large={desktopSize === 'large'}
   class:mobile-open={mobileMapOpen}
+  inert={covered}
   aria-label="Карта догадки"
   bind:this={dock}
   onmouseleave={() => (mapHovered = false)}
@@ -184,7 +198,9 @@
     width: 340px;
     height: min(290px, 55dvh);
     max-height: calc(100dvh - 2.2rem - var(--control-h));
-    z-index: 25;
+    /* Under the round shutter (24), which uncovers the map, and under the timer (23), which a
+       map pinned at its large size reaches in a low window. */
+    z-index: 22;
     opacity: 0.8;
     transition:
       opacity var(--dur-fast) var(--ease),
@@ -216,11 +232,19 @@
     flex: 1;
     min-height: 0;
   }
+  /* The size buttons belong to the map: they show while the pointer or the focus is on it. */
   .size-controls {
     position: absolute;
     left: 0;
     bottom: 100%;
     display: flex;
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  .map-dock:hover .size-controls,
+  .map-dock:focus-within .size-controls,
+  .map-dock.expanded .size-controls {
+    opacity: 1;
   }
   .size-button {
     display: grid;
@@ -270,7 +294,7 @@
       position: absolute;
       right: var(--sp-3);
       bottom: 2.2rem;
-      z-index: 25;
+      z-index: 23;
     }
 
     .map-dock,

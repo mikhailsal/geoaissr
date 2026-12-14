@@ -3,7 +3,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { COUNTDOWN_MS, type ClientMessage, type ServerMessage } from '../../shared/protocol';
 import { audioUrl } from '../src/lib/audio-catalog';
 import { observeAudio, trace } from './audio-observer';
-import { startIsolatedFakeServer } from './helpers';
+import { openRoundMenu, roundMapReady, startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -116,8 +116,8 @@ test('reconnect waits for the fresh phase before resuming music', async ({ brows
   }
 });
 
-// Value: protects=the final count stays on screen until the authoritative active state arrives; fails_when=the loading label returns after countdown expiry; why_new=normal server delivery usually hides the gap; seam=none; no_claim=server round timing stays real and unchanged.
-test('countdown holds at one until the active phase arrives', async ({ page }) => {
+// Value: protects=the count ends on zero, which stays on screen until the authoritative active state arrives; fails_when=the loading label returns after countdown expiry or the count stops at one; why_new=normal server delivery usually hides the gap; seam=none; no_claim=server round timing stays real and unchanged.
+test('countdown holds at zero until the active phase arrives', async ({ page }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
   try {
     let revealActive: (() => void) | undefined;
@@ -143,10 +143,10 @@ test('countdown holds at one until the active phase arrives', async ({ page }) =
     const loading = page.getByText('Загружаем панораму…');
     const countdown = page.locator('.loading-veil .countdown');
     await expect(loading).toBeVisible();
-    await expect(countdown).toHaveText('1', { timeout: 12_000 });
+    await expect(countdown).toBeVisible({ timeout: 12_000 });
     await expect.poll(() => Boolean(revealActive)).toBe(true);
     await page.clock.fastForward(COUNTDOWN_MS);
-    await expect(countdown).toHaveText('1');
+    await expect(countdown).toHaveText('0');
     await expect(loading).toHaveCount(0);
 
     if (!revealActive) throw new Error('Missing active round frame');
@@ -178,12 +178,14 @@ test('sound controls stay clickable above the pinned round map', async ({ page }
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
     await expect(guessMap(page)).toBeVisible({ timeout: 12_000 });
     const dock = page.getByRole('region', { name: 'Карта догадки' });
+    await roundMapReady(page);
     await page.keyboard.press('m');
     await expect(dock).toHaveClass(/\bexpanded\b/);
     await dock.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
 
+    await openRoundMenu(page);
     const musicToggle = page.getByRole('button', { name: 'Фоновая музыка', exact: true });
     const music = page.getByRole('region', { name: 'Громкость музыки' });
     await musicToggle.click();

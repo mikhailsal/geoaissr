@@ -20,11 +20,14 @@ export async function expectLobbyPlayers(page: Page, count: number): Promise<voi
 export async function openOwnProfile(page: Page): Promise<void> {
   const character = page.getByRole('button', { name: /^Мой персонаж: /u });
   const profile = { name: 'Профиль', exact: true };
-  await character.or(page.getByRole('button', profile)).first().waitFor();
+  // A round keeps «Профиль» behind its menu button.
+  const roundMenu = page.locator('.host-menu-bar.collapsed .menu-trigger');
+  await character.or(page.getByRole('button', profile)).or(roundMenu).first().waitFor();
   if (await character.isVisible()) {
     await character.click();
     await page.getByRole('dialog').getByRole('button', profile).click();
   } else {
+    if (!(await page.getByRole('button', profile).isVisible())) await roundMenu.click();
     await page.getByRole('button', profile).click();
   }
 }
