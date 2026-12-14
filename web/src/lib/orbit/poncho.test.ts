@@ -25,6 +25,8 @@ function rings(joint: Group) {
 function sleeveDepth(joint: Group, chest: Group, cloth: BufferAttribute) {
   const rows = rings(joint);
   expect(rows.length).toBeGreaterThan(1);
+  const low = rows.at(0)?.y ?? 0;
+  const high = rows.at(-1)?.y ?? 0;
   const inverse = new Matrix4();
   const local = new Vector3();
   return () => {
@@ -32,6 +34,7 @@ function sleeveDepth(joint: Group, chest: Group, cloth: BufferAttribute) {
     let deepest = 0;
     for (let j = 0; j < cloth.count; j++) {
       const { x, y, z } = local.fromBufferAttribute(cloth, j).applyMatrix4(inverse);
+      if (y < low || y > high) continue;
       for (let i = 1; i < rows.length; i++) {
         const a = rows[i - 1];
         const b = rows[i];
@@ -81,3 +84,22 @@ for (const build of avatarChoices.build) {
     }
   });
 }
+
+test('the poncho recovers its resting shape after a cross-body gesture', () => {
+  const rig = createAvatar({ ...defaultAvatar(true), outfit: 'poncho' });
+  try {
+    const mesh = rig.bindings.poncho?.children.find(isMesh);
+    if (!mesh) throw new Error('Missing poncho cloth');
+    const cloth = mesh.geometry.getAttribute('position');
+    const animator = new Animator(rig);
+    const rest = { gesture: null, yaw: 0, reduced: true, gazeX: 0, gazeY: 0 };
+    animator.pose(rest, 0, 0);
+    const initial = cloth.array.slice();
+    animator.pose({ ...rest, gesture: { kind: 'think', at: 0 } }, 100, 0.1);
+    expect(cloth.array).not.toEqual(initial);
+    animator.pose(rest, 2000, 2);
+    expect(cloth.array).toEqual(initial);
+  } finally {
+    rig.dispose();
+  }
+});

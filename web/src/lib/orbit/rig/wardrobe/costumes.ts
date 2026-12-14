@@ -135,13 +135,14 @@ export function wrap(root: Object3D, col: Paint): void {
 }
 
 /** The outer cloth stays on its own joint when the chest meshes are merged. */
-export function ponchoOf(chest: Group): Group | undefined {
+export function ponchoOf(chest: Group): Group | null {
   const layer = chest.children.find((child) => child.userData.poncho === true);
-  return layer instanceof Group ? layer : undefined;
+  return layer instanceof Group ? layer : null;
 }
 
 export function poncho(root: Object3D, col: Paint): void {
-  cloth(root, tight, '#584a55');
+  // Match the lining where an arm presses the outer cloth against the torso.
+  cloth(root, tight, col);
   const layer = group(root, 0, 0, 0, true);
   layer.userData.poncho = true;
   // Cut up to the shoulder at the sides, keeping the two long points. Sample the

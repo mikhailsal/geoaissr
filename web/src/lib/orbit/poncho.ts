@@ -10,6 +10,7 @@ const lower = [0.121, 0.121, 0.118, 0.112, 0.107, 0.098];
 export class Poncho {
   private readonly position: BufferAttribute;
   private readonly cut: Float32Array;
+  private readonly radial: Float32Array;
   private readonly scale: Float32Array;
   private readonly elbow = new Vector3();
   private readonly wrist = new Vector3();
@@ -21,6 +22,10 @@ export class Poncho {
     this.position = mesh.geometry.getAttribute('position') as BufferAttribute;
     this.cut = new Float32Array(this.position.array);
     this.scale = new Float32Array(this.position.count);
+    this.radial = new Float32Array(this.position.count);
+    for (let i = 0; i < this.position.count; i++) {
+      this.radial[i] = Math.hypot(this.position.getX(i), this.position.getZ(i));
+    }
   }
 
   drape(arms: OrbitArm[]): void {
@@ -43,10 +48,10 @@ export class Poncho {
   }
 
   private sleeve(from: Vector3, to: Vector3, radii: number[]): void {
-    radii.forEach((radius, i) => {
+    for (const [i, radius] of radii.entries()) {
       this.center.lerpVectors(from, to, i / (radii.length - 1));
       this.press(this.center, radius);
-    });
+    }
   }
 
   /**
@@ -58,14 +63,14 @@ export class Poncho {
   private press(center: Vector3, radius: number): void {
     const distance = Math.hypot(center.x, center.z);
     const near = distance - radius;
-    const { cut, scale } = this;
+    const { cut, scale, radial } = this;
     for (let i = 0; i < scale.length; i++) {
       const dy = (cut[3 * i + 1] ?? 0) - center.y;
       if (Math.abs(dy) > 2 * radius) continue;
+      const r = radial[i] ?? 0;
+      if (r <= near || !r) continue;
       const x = cut[3 * i] ?? 0;
       const z = cut[3 * i + 2] ?? 0;
-      const r = Math.sqrt(x * x + z * z);
-      if (r <= near) continue;
       const dot = (x * center.x + z * center.z) / r;
       const limit = near + (dy * dy + 2 * near * (distance - dot)) / (2 * radius);
       scale[i] = Math.min(scale[i] ?? 1, Math.max(0, limit / r));
