@@ -453,14 +453,14 @@
     padding: var(--sp-2) 0;
   }
 
-  @media (max-height: 360px) {
+  @media (max-height: 480px) {
     .map-pane {
       align-self: start;
       grid-template-rows: auto max(160px, 55dvh);
     }
   }
 
-  @media (max-width: 899px), (max-height: 360px) {
+  @media (max-width: 899px), (max-height: 480px) {
     .results-layout {
       height: auto;
       min-height: 100dvh;

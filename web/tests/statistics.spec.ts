@@ -90,8 +90,9 @@ async function submitAt(
     socket.onMessage((message) => {
       const command = JSON.parse(message.toString()) as { type: string; roundNumber: number };
       const point = points[command.roundNumber - 1];
+      // The first pin and its confirmation are the same guess at the fixed coordinates.
       server.send(
-        command.type === 'submit_guess' && point
+        (command.type === 'set_pin' || command.type === 'submit_guess') && point
           ? JSON.stringify({ ...command, ...point })
           : message,
       );

@@ -124,7 +124,21 @@ async function assertResultsMenuClear(page: Page, width: number, height: number)
   await menu.click();
 }
 
+async function assertShortResultsConfirmation(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 900, height: 361 });
+  const mapPane = page.getByRole('region', { name: 'Карта результатов' });
+  const menu = mapPane.getByRole('button', { name: 'Меню хоста' });
+  await menu.click();
+  await mapPane.getByRole('menuitem', { name: 'Завершить партию' }).click();
+  const canvas = await mapPane.locator('canvas').boundingBox();
+  if (!canvas) throw new Error('The results map is missing during confirmation');
+  expect(canvas.height).toBeGreaterThanOrEqual(160);
+  await mapPane.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await menu.click();
+}
+
 async function assertMobileResultLinks(page: Page): Promise<void> {
+  await assertShortResultsConfirmation(page);
   await assertResultsMenuClear(page, 932, 430);
   await assertResultsMenuClear(page, 375, 667);
   const canvas = page.getByTestId('offline-results-map').locator('canvas');
