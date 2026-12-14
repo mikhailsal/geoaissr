@@ -265,6 +265,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
 
     const replay = host.getByRole('region', { name: 'Разбор партии' });
     await assertLocationLinks(replay, 55.7558, 37.6173);
+    await expect(replay.getByRole('button', { name: 'Показать ход догадок' })).toHaveCount(0);
     await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Оля/);
     const answer = replay.getByRole('button', { name: /Дима/ });
     await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();

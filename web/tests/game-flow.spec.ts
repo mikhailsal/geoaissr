@@ -100,10 +100,10 @@ async function placePinOnFakeMap(page: Page, offsetX: number, offsetY: number): 
 }
 
 // protects=round results links, open host menu and target marker on a phone; fails_when=links overlap the menu or map, or the marker stops opening the answer panorama; why_new=the earlier journey only checked the invite and menu; seam=none; no_claim=the popup response is local, not a live panorama check
-async function assertMobileResultLinks(page: Page): Promise<void> {
+async function assertResultsMenuClear(page: Page, width: number, height: number): Promise<void> {
   const mapPane = page.getByRole('region', { name: 'Карта результатов' });
   const canvas = mapPane.getByTestId('offline-results-map').locator('canvas');
-  await page.setViewportSize({ width: 375, height: 667 });
+  await page.setViewportSize({ width, height });
   await assertLocationLinks(mapPane, 55.7558, 37.6173);
   const menu = mapPane.getByRole('button', { name: 'Меню хоста' });
   await menu.click();
@@ -117,11 +117,17 @@ async function assertMobileResultLinks(page: Page): Promise<void> {
     if (!box) throw new Error('A location link is missing');
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(375);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y + box.height).toBeLessThanOrEqual(mapBox.y);
     expect(box.y).toBeGreaterThanOrEqual(menuBox.y + menuBox.height);
   }
   await menu.click();
+}
+
+async function assertMobileResultLinks(page: Page): Promise<void> {
+  await assertResultsMenuClear(page, 932, 430);
+  await assertResultsMenuClear(page, 375, 667);
+  const canvas = page.getByTestId('offline-results-map').locator('canvas');
   const panorama = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.7558,37.6173';
   await page.context().route(panorama, (route) => route.fulfill({ body: 'Panorama' }));
   const [popup] = await Promise.all([page.waitForEvent('popup'), clickAnswerMarker(canvas)]);
@@ -178,6 +184,11 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await assertInviteViewports(hostPage);
 
   await assertMobileResultLinks(hostPage);
+  await assertLocationLinks(
+    guestPage.getByRole('region', { name: 'Карта результатов' }),
+    55.7558,
+    37.6173,
+  );
   await assertBotCardInteractions(hostPage);
 }
 

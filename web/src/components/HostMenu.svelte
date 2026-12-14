@@ -365,17 +365,16 @@
     z-index: 60;
   }
 
-  @media (max-width: 899px), (max-height: 360px) {
-    .results .dropdown-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-    }
+  .results .dropdown-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
 
-    .results .menu-popover {
-      position: static;
-      margin-top: var(--sp-2);
-    }
+  /* The answer links follow this menu; opening it must never cover them. */
+  .results .menu-popover {
+    position: static;
+    margin-top: var(--sp-2);
   }
 
   .menu-item {
