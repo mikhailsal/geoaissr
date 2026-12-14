@@ -136,22 +136,25 @@ export function wrap(root: Object3D, col: Paint): void {
 
 export function poncho(root: Object3D, col: Paint): void {
   cloth(root, tight, '#584a55');
+  // Cut up to the shoulder at the sides, keeping the two long points. Sample the
+  // width at the actual height so the raised hem follows the chest, not the waist.
   const drape: Section[] = [
-    [0, 0.581, 0.292],
-    [0.055, 0.574, 0.29],
-    [0.42, 0.516, 0.27],
-    [0.71, 0.415, 0.234],
-    [0.88, 0.327, 0.188],
-    [1, 0.182, 0.139],
+    [0.038, 0.467, 0.292],
+    [0.38, 0.434, 0.268],
+    [0.6, 0.407, 0.25],
+    [0.71, 0.374, 0.229],
+    [0.805, 0.282, 0.187],
+    [0.861, 0.182, 0.139],
   ];
   const point = (u: number, t: number, lift = 0): Vec3 => {
     const a = TAU * u,
       cs = Math.cos(a),
-      sn = Math.sin(a),
-      [, rx, rz] = section(drape, t);
-    const edge = 0.269 - 0.231 * Math.pow(Math.abs(cs), 1.5);
+      sn = Math.sin(a);
+    const edge = 0.827 - 0.789 * Math.pow(Math.abs(cs), 3);
+    const y = edge + (0.861 - edge) * t;
+    const [, rx, rz] = section(drape, y);
     const fold = Math.cos(10 * a) * 0.012 * (1 - t);
-    return [(rx + fold + lift) * sn, edge + (0.861 - edge) * t, (rz + fold * 0.63 + lift) * cs];
+    return [(rx + fold + lift) * sn, y, (rz + fold * 0.63 + lift) * cs];
   };
   mesh(
     root,
@@ -171,9 +174,12 @@ export function poncho(root: Object3D, col: Paint): void {
   band(0.224, 0.017, ivory, 0.024);
   band(0.723, 0.026, pale(col, 0.35));
   band(0.772, 0.031, '#74545f');
-  for (let i = 0; i < 23; i++) {
-    const p = point((i + 0.5) / 23, 0),
-      a = (TAU * (i + 0.5)) / 23;
+  for (let i = 0; i < 32; i++) {
+    const u = (i + 0.5) / 32;
+    const a = TAU * u;
+    // Leave the arm openings free of tassels.
+    if (Math.abs(Math.cos(a)) < 0.55) continue;
+    const p = point(u, 0);
     cord(
       root,
       [

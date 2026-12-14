@@ -485,3 +485,23 @@ test('quick successive clicks on all eighteen gestures reach the other player in
     await server.stop();
   }
 });
+
+test('the robot wears the poncho in the wardrobe preview and on stage', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ seedBot: true });
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await join(page, server.hostUrl, hostName);
+    await openBotWardrobe(page, botName);
+    const dialog = page.getByRole('dialog');
+    const preview = dialog.getByRole('img', { name: `Предпросмотр: ${botName}` });
+    await dialog.getByRole('button', { name: 'Хранитель леса', exact: true }).click();
+    await expect(preview).toHaveAttribute('data-avatar-outfit', 'poncho');
+    await expect(preview.locator('canvas[data-avatar-renderer]')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Сохранить образ', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(avatar(page, botName)).toHaveAttribute('data-avatar-outfit', 'poncho');
+    await paintedAvatar(page, botName);
+  } finally {
+    await server.stop();
+  }
+});
