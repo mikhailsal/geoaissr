@@ -4,7 +4,8 @@ import type { OrbitArm } from './rig';
 
 /** Overlapping balls along a sleeve, including room for the trim between mesh rows. */
 const upper = [0.142, 0.142, 0.138, 0.134, 0.127, 0.121];
-const lower = [0.121, 0.121, 0.118, 0.112, 0.107, 0.098];
+// Longer triangles across the forearm need extra clearance between their corners.
+const lower = [0.129, 0.129, 0.126, 0.12, 0.115, 0.106];
 
 /** Press the cloth inward where a sleeve rests against it, without changing the pose. */
 export class Poncho {

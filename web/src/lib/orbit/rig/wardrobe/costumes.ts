@@ -140,31 +140,7 @@ export function ponchoOf(chest: Group): Group | null {
   return layer instanceof Group ? layer : null;
 }
 
-export function poncho(root: Object3D, col: Paint): void {
-  // Match the lining where an arm presses the outer cloth against the torso.
-  cloth(root, tight, col);
-  const layer = group(root, 0, 0, 0, true);
-  layer.userData.poncho = true;
-  // Cut up to the shoulder at the sides, keeping the two long points. Sample the
-  // width at the actual height so the raised hem follows the chest, not the waist.
-  const drape: Section[] = [
-    [0.038, 0.517, 0.292],
-    [0.38, 0.459, 0.268],
-    [0.6, 0.407, 0.25],
-    [0.71, 0.374, 0.229],
-    [0.805, 0.282, 0.187],
-    [0.861, 0.182, 0.139],
-  ];
-  const point = (u: number, t: number): Vec3 => {
-    const a = TAU * u,
-      cs = Math.cos(a),
-      sn = Math.sin(a);
-    const edge = 0.038 + 0.09 * sn ** 2 + 0.699 * sn ** 10;
-    const y = edge + (0.861 - edge) * t;
-    const [, rx, rz] = section(drape, y);
-    const fold = Math.cos(10 * a) * 0.012 * (1 - t);
-    return [(rx + fold) * sn, y, (rz + fold * 0.63) * cs];
-  };
+function patternedCloth(layer: Group, col: Paint, point: (u: number, t: number) => Vec3): void {
   // Dye the grid itself so pressing the fabric cannot bury a stripe under it.
   const rows: [number, Paint, number][] = [[0, col, 0]];
   function band(t: number, h: number, paint: Paint, zig = 0): void {
@@ -194,6 +170,34 @@ export function poncho(root: Object3D, col: Paint): void {
   });
   fabric.setAttribute('color', new BufferAttribute(colors, 3));
   mesh(layer, fabric, col);
+}
+
+export function poncho(root: Object3D, col: Paint): void {
+  // Match the lining where an arm presses the outer cloth against the torso.
+  cloth(root, tight, col);
+  const layer = group(root, 0, 0, 0, true);
+  layer.userData.poncho = true;
+  // Cut up to the shoulder at the sides, keeping the two long points. Sample the
+  // width at the actual height so the raised hem follows the chest, not the waist.
+  const drape: Section[] = [
+    [0.038, 0.517, 0.292],
+    [0.38, 0.459, 0.268],
+    [0.6, 0.407, 0.25],
+    [0.71, 0.374, 0.229],
+    [0.805, 0.282, 0.187],
+    [0.861, 0.182, 0.139],
+  ];
+  const point = (u: number, t: number): Vec3 => {
+    const a = TAU * u,
+      cs = Math.cos(a),
+      sn = Math.sin(a);
+    const edge = 0.038 + 0.09 * sn ** 2 + 0.699 * sn ** 10;
+    const y = edge + (0.861 - edge) * t;
+    const [, rx, rz] = section(drape, y);
+    const fold = Math.cos(10 * a) * 0.012 * (1 - t);
+    return [(rx + fold) * sn, y, (rz + fold * 0.63) * cs];
+  };
+  patternedCloth(layer, col, point);
   for (let i = 0; i < 32; i++) {
     const u = (i + 0.5) / 32;
     const a = TAU * u;
