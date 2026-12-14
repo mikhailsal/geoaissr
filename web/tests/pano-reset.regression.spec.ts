@@ -476,6 +476,20 @@ test('restores the Round camera at one and hands browser input over only after h
   expect(await turnsTaken(page)).toEqual([0, 60, 120, 180, 240, 0, 45]);
 });
 
+// Value: protects immediate camera restoration if the countdown skips one; fails when the held zero displays the swept heading or a queued turn survives; seam=mock Street View and browser clock.
+test('restores the Round camera when a sweep jumps from two to held zero', async ({ page }) => {
+  await mountRound(page);
+  await countDownTo(page, 2);
+  await emitReady(page);
+  await page.clock.runFor(300);
+  expect(await turnsTaken(page)).toEqual([0, 60]);
+
+  await activateWithHeldZero(page);
+  expect(await cameraState(page)).toEqual({ pano: 'first', heading: 0, pitch: 0, zoom: 0 });
+  await page.clock.runFor(300);
+  expect(await turnsTaken(page)).toEqual([0, 60, 0]);
+});
+
 // Value: protects=the starting view when readiness first arrives in the last second or repeats at active held zero; fails_when=either phase starts an unconsumed sweep; why_new=cancelling an earlier sweep cannot catch a late start because that sweep already used the one-shot key; seam=none; no_claim=live SDK event timing.
 test('counts late readiness without starting a sweep at one or active held zero', async ({
   page,
