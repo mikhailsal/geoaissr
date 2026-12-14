@@ -24,11 +24,11 @@ class Outline {
   private readonly low: number;
   private readonly step: number;
 
-  constructor(part: Group) {
+  constructor(part: Group, layer?: Group) {
     const points: number[] = [];
     let low = Infinity;
     let high = -Infinity;
-    for (const child of part.children) {
+    for (const child of layer ? [...part.children, ...layer.children] : part.children) {
       if (!isMesh(child)) continue;
       const position = child.geometry.getAttribute('position');
       for (let i = 0; i < position.count; i++) {
@@ -109,7 +109,7 @@ export class Reach {
 
   constructor(private readonly joints: OrbitBindings) {
     this.head = new Outline(joints.head);
-    this.chest = new Outline(joints.chest);
+    this.chest = new Outline(joints.chest, joints.poncho);
   }
 
   /** Call once per frame after the head has been posed. */

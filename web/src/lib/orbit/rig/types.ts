@@ -31,6 +31,8 @@ export interface OrbitEye {
 export interface OrbitBindings {
   movement: Group;
   chest: Group;
+  /** Outer cloth in chest space, separate from the shirt. */
+  poncho?: Group;
   head: Group;
   eyes: OrbitEye[];
   brows: Group[];

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Matrix4, Vector3, type Group } from 'three';
+import { Matrix4, Vector3, type BufferAttribute, type Group } from 'three';
 import { AVATAR_GESTURES, defaultAvatar } from '../../../../shared/avatar';
 import { avatarChoices } from '../../../../shared/avatar-catalog';
 import { Animator } from './animator';
@@ -7,22 +7,7 @@ import { isMesh } from './hull';
 import { createAvatar } from './rig';
 import { gestureDuration } from './types';
 
-/** Mark the outer cloth red to distinguish it from the fitted shirt sewn to the sleeves. */
-function fabric(chest: Group): Vector3[] {
-  const cloth: Vector3[] = [];
-  for (const mesh of chest.children) {
-    if (!isMesh(mesh)) continue;
-    const color = mesh.geometry.getAttribute('color');
-    const position = mesh.geometry.getAttribute('position');
-    for (let i = 0; i < position.count; i++) {
-      if (color.getX(i) === 1 && color.getY(i) === 0 && color.getZ(i) === 0)
-        cloth.push(new Vector3().fromBufferAttribute(position, i));
-    }
-  }
-  return cloth;
-}
-
-/** The narrowest radius of each ring of the actual sleeve, in joint space. */
+/** The outer radius of each ring of the actual sleeve, in joint space. */
 function rings(joint: Group) {
   const radii = new Map<number, number>();
   for (const mesh of joint.children) {
@@ -31,13 +16,13 @@ function rings(joint: Group) {
     for (let i = 0; i < position.count; i++) {
       const y = position.getY(i);
       const radius = Math.hypot(position.getX(i), position.getZ(i));
-      radii.set(y, Math.min(radius, radii.get(y) ?? Infinity));
+      radii.set(y, Math.max(radius, radii.get(y) ?? 0));
     }
   }
   return Array.from(radii, ([y, r]) => ({ y, r })).sort((a, b) => a.y - b.y);
 }
 
-function sleeveDepth(joint: Group, chest: Group, cloth: Vector3[]) {
+function sleeveDepth(joint: Group, chest: Group, cloth: BufferAttribute) {
   const rows = rings(joint);
   expect(rows.length).toBeGreaterThan(1);
   const inverse = new Matrix4();
@@ -45,8 +30,8 @@ function sleeveDepth(joint: Group, chest: Group, cloth: Vector3[]) {
   return () => {
     inverse.copy(joint.matrixWorld).invert().multiply(chest.matrixWorld);
     let deepest = 0;
-    for (const vertex of cloth) {
-      const { x, y, z } = local.copy(vertex).applyMatrix4(inverse);
+    for (let j = 0; j < cloth.count; j++) {
+      const { x, y, z } = local.fromBufferAttribute(cloth, j).applyMatrix4(inverse);
       for (let i = 1; i < rows.length; i++) {
         const a = rows[i - 1];
         const b = rows[i];
@@ -62,11 +47,13 @@ function sleeveDepth(joint: Group, chest: Group, cloth: Vector3[]) {
 
 for (const build of avatarChoices.build) {
   test(`the ${build} poncho clears both sleeves at rest and through every gesture`, () => {
-    const rig = createAvatar({ ...defaultAvatar(true), build, outfit: 'poncho', color: '#ff0000' });
+    const rig = createAvatar({ ...defaultAvatar(true), build, outfit: 'poncho' });
     try {
       const { chest, arms } = rig.bindings;
-      const cloth = fabric(chest);
-      expect(cloth.length).toBeGreaterThan(0);
+      const mesh = rig.bindings.poncho?.children.find(isMesh);
+      if (!mesh) throw new Error('Missing poncho cloth');
+      const cloth = mesh.geometry.getAttribute('position') as BufferAttribute;
+      expect(cloth.count).toBeGreaterThan(0);
       const sleeves = arms.flatMap(({ upper, lower }) => [
         sleeveDepth(upper, chest, cloth),
         sleeveDepth(lower, chest, cloth),

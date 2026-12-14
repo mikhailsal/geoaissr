@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import { Group, type Object3D } from 'three';
 import { TAU, dark, pale, tint, group, mesh, oval, type Paint, type Part, type Vec3 } from '../kit';
 import { cord, profile, geometryGrid, type Section } from '../shapes';
 import { cloth, section, seam, stripe, surfacePoint, type Point2, type TopArtist } from './garment';
@@ -134,8 +134,16 @@ export function wrap(root: Object3D, col: Paint): void {
   oval(root, brass, [0, y, z - 0.025], [0.035, 0.038, 0.025], null, 'soft', true);
 }
 
+/** The outer cloth stays on its own joint when the chest meshes are merged. */
+export function ponchoOf(chest: Group): Group | undefined {
+  const layer = chest.children.find((child) => child.userData.poncho === true);
+  return layer instanceof Group ? layer : undefined;
+}
+
 export function poncho(root: Object3D, col: Paint): void {
   cloth(root, tight, '#584a55');
+  const layer = group(root, 0, 0, 0, true);
+  layer.userData.poncho = true;
   // Cut up to the shoulder at the sides, keeping the two long points. Sample the
   // width at the actual height so the raised hem follows the chest, not the waist.
   const drape: Section[] = [
@@ -157,13 +165,13 @@ export function poncho(root: Object3D, col: Paint): void {
     return [(rx + fold + lift) * sn, y, (rz + fold * 0.63 + lift) * cs];
   };
   mesh(
-    root,
+    layer,
     geometryGrid(64, 14, (u, t) => point(u, t)),
     col,
   );
   const band = (t: number, h: number, c: Paint, zig = 0): Part =>
     mesh(
-      root,
+      layer,
       geometryGrid(80, 2, (u, v) =>
         point(u, t + h * v + zig * (1 - Math.abs(((u * 12) % 1) * 2 - 1)), 0.007),
       ),
@@ -181,7 +189,7 @@ export function poncho(root: Object3D, col: Paint): void {
     if (Math.abs(Math.cos(a)) < 0.55) continue;
     const p = point(u, 0);
     cord(
-      root,
+      layer,
       [
         p,
         [p[0] + 0.007 * Math.sin(a), p[1] - 0.037, p[2] + 0.003 * Math.cos(a)],

@@ -22,8 +22,8 @@ import { pigment, validLook, type Look } from './look';
 import { drawLeg, drawShoe, drawWaist, skirtOf } from './lower';
 import { shapeBody, shapeHead } from './proportions';
 import { profile } from './shapes';
-import type { HeadDecorator, OrbitArm, OrbitLeg, OrbitRig } from './types';
-import { drawSleeves, drawTop } from './wardrobe';
+import type { HeadDecorator, OrbitArm, OrbitBindings, OrbitLeg, OrbitRig } from './types';
+import { drawSleeves, drawTop, ponchoOf } from './wardrobe';
 
 /** The hair, dyed, and cut where a hat covers it. */
 function drawHair(head: Group, look: Look): void {
@@ -124,7 +124,19 @@ export function createAvatar(
   combine(root);
   shapeHead(head, look.faceShape);
   shapeBody(movement, head, look.build);
-  const bindings = { movement, chest, head, ...face, performanceShades, arms, pelvis, skirt, legs };
+  const bindings: OrbitBindings = {
+    movement,
+    chest,
+    head,
+    ...face,
+    performanceShades,
+    arms,
+    pelvis,
+    skirt,
+    legs,
+  };
+  const poncho = ponchoOf(chest);
+  if (poncho) bindings.poncho = poncho;
   restPose(bindings);
   return {
     root,
