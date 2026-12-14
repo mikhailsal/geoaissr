@@ -455,7 +455,8 @@
 
   @media (max-height: 360px) {
     .map-pane {
-      grid-template-rows: auto minmax(160px, 1fr);
+      align-self: start;
+      grid-template-rows: auto max(160px, 55dvh);
     }
   }
 

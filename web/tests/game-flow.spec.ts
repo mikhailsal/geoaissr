@@ -127,6 +127,12 @@ async function assertMobileResultLinks(page: Page): Promise<void> {
   const [popup] = await Promise.all([page.waitForEvent('popup'), clickAnswerMarker(canvas)]);
   await expect(popup).toHaveURL(panorama);
   await popup.close();
+  // A short, wide results screen keeps a usable map independent of the score table height.
+  await page.setViewportSize({ width: 1000, height: 300 });
+  const shortMap = await canvas.boundingBox();
+  if (!shortMap) throw new Error('The short results map is missing');
+  expect(shortMap.height).toBeGreaterThanOrEqual(160);
+  expect(shortMap.height).toBeLessThanOrEqual(200);
   await page.setViewportSize({ width: 1280, height: 720 });
 }
 
@@ -295,9 +301,11 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   const second = replay.getByRole('button', { name: /Раунд 2/ });
   await expect(first).toBeVisible();
   await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await hostPage.emulateMedia({ reducedMotion: 'reduce' });
   await second.hover();
   const hoverColor = await second.evaluate((node) => getComputedStyle(node).backgroundColor);
   await expect(first).not.toHaveCSS('background-color', hoverColor);
+  await hostPage.emulateMedia({ reducedMotion: null });
   const header = replay.locator('header');
   const headerBox = await header.boundingBox();
   if (!headerBox) throw new Error('The replay header is missing');

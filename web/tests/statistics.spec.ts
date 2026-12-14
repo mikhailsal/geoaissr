@@ -130,10 +130,12 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   const legend = replay.getByRole('list', { name: 'Ход догадок' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(legend).toHaveCount(0);
+  await replay.page().emulateMedia({ reducedMotion: 'reduce' });
   await toggle.hover();
   const hoverColor = await toggle.evaluate((node) => getComputedStyle(node).backgroundColor);
   await toggle.click();
   await expect(toggle).not.toHaveCSS('background-color', hoverColor);
+  await replay.page().emulateMedia({ reducedMotion: null });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(legend.getByRole('listitem')).toHaveText([/Клод: .+ → .+/, /Вы: .+ → .+/]);
   await toggle.click();
