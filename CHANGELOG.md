@@ -2,7 +2,7 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
-## [0.6.0] - 2026-12-14
+## [0.5.18] - 2026-12-14
 
 ### Changed
 

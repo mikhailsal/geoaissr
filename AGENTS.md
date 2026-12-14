@@ -22,7 +22,7 @@ Use the Freehand CLI from the repository root when a workflow calls for a subage
 freehand --effort low -p - < "$prompt_file" > "$result_file" 2> "$activity_log"
 ```
 
-Choose the effort the workflow requests. Wait for the process to exit, then check its exit status and read the result file (including any required final JSON line). Treat a timeout or invalid result as incomplete. Give reviewers read-only scope; only the parent agent may commit, push, or advance release gates. Subagents follow the same CI-only verification rule.
+For a gstack subagent, prefix the command with `GSTACK_SESSION_KIND=spawned` so its preamble recognizes the child session. Choose the effort the workflow requests. Wait for the process to exit, then check its exit status and read the result file (including any required final JSON line). Treat a timeout or invalid result as incomplete. Give reviewers read-only scope; only the parent agent may commit, push, or advance release gates. Subagents follow the same CI-only verification rule.
 
 <!-- thc:begin -->
 
