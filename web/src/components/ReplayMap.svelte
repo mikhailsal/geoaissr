@@ -153,6 +153,7 @@
     row-gap: var(--sp-2);
   }
   .heading {
+    flex: 1 1 12rem;
     min-width: 0;
   }
   h2 {

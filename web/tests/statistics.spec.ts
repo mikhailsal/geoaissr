@@ -3,7 +3,7 @@ import type { StatisticsMatchDetail } from '../../shared/statistics';
 import { formatNumberRu } from '../src/i18n/format';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { assertLocationLinks } from './location-links';
-import { assertReplayMobileControls } from './replay-layout';
+import { assertReplayDesktopHeader, assertReplayMobileControls } from './replay-layout';
 import { clickArchivedPin } from './statistics-map';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
@@ -130,9 +130,10 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   const legend = replay.getByRole('list', { name: 'Ход догадок' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(legend).toHaveCount(0);
-  const offColor = await toggle.evaluate((node) => getComputedStyle(node).backgroundColor);
+  await toggle.hover();
+  const hoverColor = await toggle.evaluate((node) => getComputedStyle(node).backgroundColor);
   await toggle.click();
-  await expect(toggle).not.toHaveCSS('background-color', offColor);
+  await expect(toggle).not.toHaveCSS('background-color', hoverColor);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(legend.getByRole('listitem')).toHaveText([/Клод: .+ → .+/, /Вы: .+ → .+/]);
   await toggle.click();
@@ -140,6 +141,7 @@ async function showOwnTrail(replay: Locator): Promise<void> {
 }
 
 // Protects the path from a real completed round through disk reload to the shared replay.
+// protects=archived replay row alignment, touch targets and distinct trail toggle; fails_when=the header spreads out or the pressed style matches hover; why_new=the existing replay checks only exercised trail data; seam=none; no_claim=no live map provider checks
 test('lobby statistics reopen a played round with human guesses and the bot explanation', async ({
   page: host,
   browser,
@@ -171,6 +173,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     const map = statistics.getByTestId('offline-results-map').locator('canvas');
     await expect(map).toBeVisible();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
+    await assertReplayDesktopHeader(replay);
     await showOwnTrail(replay);
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
     await clickArchivedPin(map, 'p-2');

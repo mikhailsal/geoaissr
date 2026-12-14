@@ -13,7 +13,7 @@ import {
 } from './helpers';
 
 import { assertLocationLinks } from './location-links';
-import { assertReplayMobileControls } from './replay-layout';
+import { assertReplayDesktopHeader, assertReplayMobileControls } from './replay-layout';
 import { clickAnswerMarker } from './statistics-map';
 
 let server: StartedFakeApp | undefined;
@@ -99,11 +99,17 @@ async function placePinOnFakeMap(page: Page, offsetX: number, offsetY: number): 
   await expect(page.getByRole('button', { name: 'Угадать' })).toBeEnabled();
 }
 
+// protects=round results links, open host menu and target marker on a phone; fails_when=links overlap the menu or map, or the marker stops opening the answer panorama; why_new=the earlier journey only checked the invite and menu; seam=none; no_claim=the popup response is local, not a live panorama check
 async function assertMobileResultLinks(page: Page): Promise<void> {
   const mapPane = page.getByRole('region', { name: 'Карта результатов' });
   const canvas = mapPane.getByTestId('offline-results-map').locator('canvas');
   await page.setViewportSize({ width: 375, height: 667 });
   await assertLocationLinks(mapPane, 55.7558, 37.6173);
+  const menu = mapPane.getByRole('button', { name: 'Меню хоста' });
+  await menu.click();
+  await expect(mapPane.getByRole('menuitem', { name: 'Завершить партию' })).toBeVisible();
+  const menuBox = await mapPane.getByRole('menu').boundingBox();
+  if (!menuBox) throw new Error('The results menu is missing');
   const mapBox = await canvas.boundingBox();
   if (!mapBox) throw new Error('The results map is missing');
   for (const link of await mapPane.getByRole('link').all()) {
@@ -113,13 +119,12 @@ async function assertMobileResultLinks(page: Page): Promise<void> {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(375);
     expect(box.y + box.height).toBeLessThanOrEqual(mapBox.y);
+    expect(box.y).toBeGreaterThanOrEqual(menuBox.y + menuBox.height);
   }
-  await assertHostMenu(page);
+  await menu.click();
   const panorama = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.7558,37.6173';
   await page.context().route(panorama, (route) => route.fulfill({ body: 'Panorama' }));
-  const opened = page.waitForEvent('popup');
-  await clickAnswerMarker(canvas);
-  const popup = await opened;
+  const [popup] = await Promise.all([page.waitForEvent('popup'), clickAnswerMarker(canvas)]);
   await expect(popup).toHaveURL(panorama);
   await popup.close();
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -297,6 +302,7 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   const headerBox = await header.boundingBox();
   if (!headerBox) throw new Error('The replay header is missing');
   expect(headerBox.height).toBeLessThanOrEqual(120);
+  await assertReplayDesktopHeader(replay);
   await second.click();
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(first).toHaveAttribute('aria-pressed', 'false');

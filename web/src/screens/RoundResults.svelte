@@ -4,14 +4,13 @@
   import Avatar from '../components/Avatar.svelte';
   import BotCard from '../components/BotCard.svelte';
   import CountryBonus from '../components/CountryBonus.svelte';
-  import HostMenu from '../components/HostMenu.svelte';
   import ResultsTabs from '../components/ResultsTabs.svelte';
   import MatchStandings from '../components/MatchStandings.svelte';
   import ReadyFooter from '../components/ReadyFooter.svelte';
   import ReadyMark from '../components/ReadyMark.svelte';
-  import ReplayLocationLinks from '../components/ReplayLocationLinks.svelte';
   import ResultsMap from '../components/ResultsMap.svelte';
   import RoundGrowthTag from '../components/RoundGrowthTag.svelte';
+  import RoundResultsMapToolbar from '../components/RoundResultsMapToolbar.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
@@ -110,22 +109,7 @@
 {#if res}
   <main class="results-layout">
     <section class="map-pane" aria-label="Карта результатов">
-      <header class="map-toolbar">
-        <div class="map-top-bar">
-          <strong class="country">{RU.results.correctCountry(res.countryNameRu)}</strong>
-          <HostMenu
-            onOpenProfile={onEditProfile}
-            fakeMode={view.fakeMode}
-            viewerIsHost={view.viewerIsHost}
-            phase={view.phase}
-            inviteUrl={view.tunnel.inviteUrl}
-            roundNumber={view.roundNumber}
-            totalRounds={view.totalRounds}
-            {onEndMatch}
-          />
-        </div>
-        <ReplayLocationLinks lat={res.targetLat} lng={res.targetLng} />
-      </header>
+      <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} />
 
       <ResultsMap
         offline={view.fakeMode}
@@ -330,30 +314,6 @@
     min-height: 0;
   }
 
-  .map-toolbar {
-    position: relative;
-    z-index: 20;
-    padding: var(--sp-2) var(--sp-3) 0;
-    border-bottom: 1px solid var(--line);
-    background-color: var(--asphalt-800);
-  }
-
-  .map-top-bar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-
-  .map-top-bar > :global(.host-menu-bar) {
-    margin-inline-start: auto;
-    justify-content: flex-end;
-  }
-
-  .country {
-    overflow-wrap: anywhere;
-  }
-
   .table-pane {
     min-width: 0;
     border-radius: 0;
@@ -493,16 +453,27 @@
     padding: var(--sp-2) 0;
   }
 
-  @media (max-width: 899px) {
+  @media (max-height: 360px) {
+    .map-pane {
+      grid-template-rows: auto minmax(160px, 1fr);
+    }
+  }
+
+  @media (max-width: 899px), (max-height: 360px) {
     .results-layout {
-      grid-template-columns: minmax(0, 1fr);
       height: auto;
       min-height: 100dvh;
       overflow: visible;
     }
+  }
+
+  @media (max-width: 899px) {
+    .results-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
 
     .map-pane {
-      grid-template-rows: auto 42dvh;
+      grid-template-rows: auto max(160px, 42dvh);
     }
   }
 </style>

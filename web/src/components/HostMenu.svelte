@@ -225,7 +225,13 @@
   </button>
 {/snippet}
 
-<div class="host-menu-bar" class:lobby={phase === 'LOBBY'} class:collapsed bind:this={root}>
+<div
+  class="host-menu-bar"
+  class:lobby={phase === 'LOBBY'}
+  class:results={phase === 'ROUND_RESULTS'}
+  class:collapsed
+  bind:this={root}
+>
   {#if collapsed}
     {#if fakeMode}<span class="fake-pill">{RU.fakeModeBadge}</span>{/if}
     <div class="dropdown-wrap">
@@ -357,6 +363,19 @@
     flex-direction: column;
     gap: 4px;
     z-index: 60;
+  }
+
+  @media (max-width: 899px), (max-height: 360px) {
+    .results .dropdown-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+
+    .results .menu-popover {
+      position: static;
+      margin-top: var(--sp-2);
+    }
   }
 
   .menu-item {
