@@ -2,7 +2,14 @@ import { expect, type Locator } from '@playwright/test';
 import { getParticipantColor, type ParticipantColorId } from '../../shared/colors';
 
 export async function clickArchivedPin(canvas: Locator, color: ParticipantColorId): Promise<void> {
-  const hex = getParticipantColor(color).hex;
+  await clickPaintedPin(canvas, getParticipantColor(color).hex, 'archived pin');
+}
+
+export async function clickAnswerMarker(canvas: Locator): Promise<void> {
+  await clickPaintedPin(canvas, '#FFD23F', 'answer marker');
+}
+
+async function clickPaintedPin(canvas: Locator, hex: string, label: string): Promise<void> {
   async function findPin() {
     return canvas.evaluate((node: HTMLCanvasElement, fill) => {
       const context = node.getContext('2d');
@@ -39,7 +46,7 @@ export async function clickArchivedPin(canvas: Locator, color: ParticipantColorI
     }, hex);
   }
   await expect
-    .poll(findPin, { message: 'The archived pin should be painted on the map' })
+    .poll(findPin, { message: `The ${label} should be painted on the map` })
     .not.toBeNull();
   const position = await findPin();
   if (!position) throw new Error('The painted pin disappeared');

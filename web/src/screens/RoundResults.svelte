@@ -9,6 +9,7 @@
   import MatchStandings from '../components/MatchStandings.svelte';
   import ReadyFooter from '../components/ReadyFooter.svelte';
   import ReadyMark from '../components/ReadyMark.svelte';
+  import ReplayLocationLinks from '../components/ReplayLocationLinks.svelte';
   import ResultsMap from '../components/ResultsMap.svelte';
   import RoundGrowthTag from '../components/RoundGrowthTag.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
@@ -109,19 +110,22 @@
 {#if res}
   <main class="results-layout">
     <section class="map-pane" aria-label="Карта результатов">
-      <div class="map-top-bar">
-        <span class="country-pill panel">{RU.results.correctCountry(res.countryNameRu)}</span>
-        <HostMenu
-          onOpenProfile={onEditProfile}
-          fakeMode={view.fakeMode}
-          viewerIsHost={view.viewerIsHost}
-          phase={view.phase}
-          inviteUrl={view.tunnel.inviteUrl}
-          roundNumber={view.roundNumber}
-          totalRounds={view.totalRounds}
-          {onEndMatch}
-        />
-      </div>
+      <header class="map-toolbar">
+        <div class="map-top-bar">
+          <strong class="country">{RU.results.correctCountry(res.countryNameRu)}</strong>
+          <HostMenu
+            onOpenProfile={onEditProfile}
+            fakeMode={view.fakeMode}
+            viewerIsHost={view.viewerIsHost}
+            phase={view.phase}
+            inviteUrl={view.tunnel.inviteUrl}
+            roundNumber={view.roundNumber}
+            totalRounds={view.totalRounds}
+            {onEndMatch}
+          />
+        </div>
+        <ReplayLocationLinks lat={res.targetLat} lng={res.targetLng} />
+      </header>
 
       <ResultsMap
         offline={view.fakeMode}
@@ -320,25 +324,34 @@
   }
 
   .map-pane {
-    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-width: 0;
     min-height: 0;
   }
 
-  .map-top-bar {
-    position: absolute;
-    top: var(--sp-3);
-    left: var(--sp-3);
-    right: var(--sp-3);
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--sp-2);
+  .map-toolbar {
+    position: relative;
     z-index: 20;
-    pointer-events: none;
+    padding: var(--sp-2) var(--sp-3) 0;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--asphalt-800);
   }
 
-  .map-top-bar > :global(*) {
-    pointer-events: auto;
+  .map-top-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  .map-top-bar > :global(.host-menu-bar) {
+    margin-inline-start: auto;
+    justify-content: flex-end;
+  }
+
+  .country {
+    overflow-wrap: anywhere;
   }
 
   .table-pane {
@@ -352,12 +365,6 @@
     flex-direction: column;
     gap: var(--sp-3);
     min-height: 0;
-  }
-
-  .country-pill {
-    padding: 0.55rem 0.9rem;
-    font-weight: 700;
-    background-color: var(--asphalt-900);
   }
 
   .summary-head {
@@ -489,10 +496,13 @@
   @media (max-width: 899px) {
     .results-layout {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 42dvh auto;
       height: auto;
       min-height: 100dvh;
       overflow: visible;
+    }
+
+    .map-pane {
+      grid-template-rows: auto 42dvh;
     }
   }
 </style>

@@ -10,9 +10,7 @@
   } from '../lib/statistics';
   import BotCard from './BotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
-  import ReplayLocationLinks from './ReplayLocationLinks.svelte';
   import ReplayMap from './ReplayMap.svelte';
-  import RoundGrowthTag from './RoundGrowthTag.svelte';
   import { RU } from '../i18n/ru';
 
   let {
@@ -88,41 +86,20 @@
 </script>
 
 <section class="panel replay" aria-labelledby={titleId}>
-  <header class="heading">
-    <h2 id={titleId}>Разбор партии</h2>
-    <p>{subtitle}</p>
-  </header>
+  <ReplayMap
+    {titleId}
+    {round}
+    {subtitle}
+    rounds={match.rounds}
+    growth={match.roundGrowth}
+    entries={pins}
+    selectedEntryId={selectedId}
+    onSelectRound={selectRound}
+    onSelectEntry={(id: string) => {
+      selectedId = id;
+    }}
+  />
   {#if round}
-    <div class="rounds" role="group" aria-label="Раунд">
-      {#each match.rounds as item (item.roundNumber)}
-        <button
-          class="btn"
-          aria-label={`Раунд ${item.roundNumber} · ${item.countryNameRu}`}
-          aria-pressed={round.roundNumber === item.roundNumber}
-          onclick={() => {
-            selectRound(item.roundNumber);
-          }}>{item.roundNumber}</button
-        >
-      {/each}
-    </div>
-    <div class="location">
-      <span>
-        <strong>{round.countryNameRu}</strong>
-        <RoundGrowthTag roundNumber={round.roundNumber} settings={match.roundGrowth} />
-      </span>
-      <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
-    </div>
-    <ReplayMap
-      roundNumber={round.roundNumber}
-      targetLat={round.targetLat}
-      targetLng={round.targetLng}
-      countryNameRu={round.countryNameRu}
-      entries={pins}
-      selectedEntryId={selectedId}
-      onSelectEntry={(id: string) => {
-        selectedId = id;
-      }}
-    />
     <div class="answers">
       <h3 class="score-heading">Счёт после раунда</h3>
       {#if !round.hasArchivedAnswers || round.missingScoreIds?.length}
@@ -177,44 +154,11 @@
     min-width: 0;
     overflow: hidden;
   }
-  .heading {
-    padding: var(--sp-4);
-  }
-  h2 {
-    font: 650 var(--text-lg) / 1.3 var(--font-display);
-    margin: 0;
-  }
   p {
     margin: var(--sp-1) 0 0;
   }
-  .heading p {
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
-  }
   .muted {
     color: var(--paper-dim);
-  }
-  .rounds {
-    display: flex;
-    gap: var(--sp-2);
-    flex-wrap: wrap;
-    padding: 0 var(--sp-4) var(--sp-2);
-  }
-  .rounds .btn {
-    min-width: var(--control-h);
-    padding-inline: var(--sp-2);
-  }
-  [aria-pressed='true'] {
-    border-color: var(--paper-dim);
-    background: var(--asphalt-700);
-  }
-  .location {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-    padding: 0 var(--sp-4);
   }
   .answers,
   .empty {
