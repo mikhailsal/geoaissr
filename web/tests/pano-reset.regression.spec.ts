@@ -2,32 +2,174 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import type { ClientViewState, QuotaMetricView } from '../../shared/protocol';
+
+const metric: QuotaMetricView = {
+  used: 0,
+  ceiling: 100,
+  percent: 0,
+  dailyAvg: null,
+  projectedMonth: null,
+  status: 'ok',
+};
+const loadingView: ClientViewState = {
+  matchId: 'mock-match',
+  gen: 1,
+  phase: 'ROUND_LOADING',
+  viewerId: 'host',
+  viewerIsHost: true,
+  viewerIsSpectator: false,
+  hostConnected: true,
+  fakeMode: false,
+  roundNumber: 1,
+  totalRounds: 2,
+  roundDurationSec: 60,
+  moveEnabled: true,
+  map: 'standard',
+  region: 'world',
+  aiWaitWindowSec: 0,
+  showMatchStandings: false,
+  pushEnabled: false,
+  pushSeconds: 15,
+  allowBotPush: false,
+  countryBonusEnabled: false,
+  countryMultiplier: 1.3,
+  countryScoreCap: 4000,
+  roundGrowthEnabled: false,
+  roundGrowthPercent: 5,
+  roundGrowthStartRound: 2,
+  startBlockedReasons: [],
+  tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
+  quota: {
+    metrics: { static: metric, pano: metric, map: metric },
+    staticUsed: 0,
+    staticCeiling: 100,
+    staticWorstCase: 0,
+    panoUsed: 0,
+    panoCeiling: 100,
+    panoWorstCase: 0,
+    mapUsed: 0,
+    mapCeiling: 100,
+    mapWorstCase: 0,
+    needsResetConfirm: false,
+    sufficient: true,
+  },
+  players: [
+    {
+      id: 'host',
+      name: 'Хост',
+      color: 'p-1',
+      wins6h: 0,
+      isHost: true,
+      isSpectator: false,
+      connected: true,
+      panoLoaded: false,
+      hasPin: false,
+      confirmed: false,
+      totalScore: 0,
+      answeredRounds: 0,
+      totalDistanceKm: 0,
+    },
+  ],
+  bots: [],
+  availableHarnesses: [],
+  loading: {
+    waitingFor: [],
+    startedLoadingAt: 60_000,
+    countdownStartsAt: null,
+    countdownSeconds: null,
+    panoId: 'first',
+    fakeSceneIndex: 0,
+  },
+};
+const activeRound: NonNullable<ClientViewState['active']> = {
+  panoId: 'first',
+  fakeSceneIndex: 0,
+  endsAt: 125_000,
+  allHumansConfirmed: false,
+  myPin: null,
+  myConfirmed: false,
+  confirmedCount: 0,
+  playingHumanCount: 1,
+  botProgress: [],
+};
 
 const fixture = `<script>
   import { tick } from 'svelte';
   import PanoView from '${path.resolve('web/src/components/PanoView.svelte')}';
   let round = $state(1);
   let move = $state(true);
-  const startsCovered = new URLSearchParams(location.search).has('covered');
+  const params = new URLSearchParams(location.search);
+  const startsCovered = params.has('covered');
+  const roundScreen = params.has('round-screen');
   let covered = $state(startsCovered);
   let preloadAllowed = $state(startsCovered);
   let heading = $state(0);
+  let view = $state(${JSON.stringify(loadingView)});
+  let countdownSeconds = $state(null);
+  let shutterHeld = $state(false);
+  const noop = () => {};
+  const roundComponent = roundScreen ? Promise.all([
+    import('${path.resolve('web/src/screens/Round.svelte')}'),
+    import('${path.resolve('web/src/styles/global.css')}'),
+  ]).then(([module]) => module.default) : null;
+  window.countDownTo = async (seconds) => { countdownSeconds = seconds; await tick(); };
+  window.activateRound = async () => {
+    view = { ...view, phase: 'ROUND_ACTIVE', loading: undefined, active: ${JSON.stringify(activeRound)} };
+    shutterHeld = true;
+    countdownSeconds = 0;
+    await tick();
+  };
+  window.revealRound = async () => { shutterHeld = false; countdownSeconds = null; await tick(); };
   window.reports = [];
+  window.panoErrors = [];
+  const report = (round, counted) => { window.reports.push([round, counted]); };
+  const reportError = (source, code, message) => { window.panoErrors.push([source, code, message]); };
   window.stopPreload = async () => { preloadAllowed = false; await tick(); };
   window.openShutter = async () => { covered = false; preloadAllowed = false; await tick(); };
   window.nextRound = () => { round = 2; };
   window.updateRound = async () => { move = !move; await tick(); };
 </script>
-<PanoView fakeMode={false} browserMapsKey="test" panoId={round === 1 ? 'first' : 'second'} fakeSceneIndex={0} roundNumber={round} moveEnabled={move} {covered} {preloadAllowed} bind:heading onPanoLoaded={(round, counted) => window.reports.push([round, counted])} onClientError={() => {}} />
-<output data-testid="compass-heading">{heading}</output>`;
+{#if roundScreen}
+  {#await roundComponent then Round}
+    <Round {view} browserMapsKey="test" localPin={null} submittingGuess={false}
+      offlinePinWarning={false} mapsJsFatalError={null} remainingMs={60_000} {countdownSeconds}
+      {shutterHeld} pinnedMapSize={null} onPanoLoaded={report} onClientError={reportError}
+      onEditProfile={noop} onMapLoaded={noop} onSetPin={noop} onSubmitGuess={noop}
+      onRetryRound={noop} onEndMatch={noop} />
+  {/await}
+{:else}
+  <PanoView fakeMode={false} browserMapsKey="test" panoId={round === 1 ? 'first' : 'second'} fakeSceneIndex={0} roundNumber={round} moveEnabled={move} {covered} {preloadAllowed} bind:heading onPanoLoaded={report} onClientError={reportError} />
+  <output data-testid="compass-heading">{heading}</output>
+{/if}`;
 const mapsMock = `
-const camera = window.camera = { pano: '', heading: 0, pitch: 0, zoom: 0 };
+const params = new URLSearchParams(location.search);
+const camera = window.camera = { pano: params.has('cached') ? 'first' : '', heading: 0, pitch: 0, zoom: 0 };
+let status = 'OK';
 window.turns = [];
 const listeners = new Map();
 function emit(event) { listeners.get(event)?.forEach(callback => callback()); }
 window.panoReady = () => emit('status_changed');
+window.setPanoStatus = (next) => { status = next; emit('status_changed'); };
+window.listenerCounts = () => ({
+  status: listeners.get('status_changed')?.size ?? 0,
+  pov: listeners.get('pov_changed')?.size ?? 0,
+});
+window.pointerClicks = 0;
+const control = document.createElement('button');
+control.type = 'button';
+control.dataset.testid = 'street-view-control';
+control.textContent = 'Street View camera';
+control.style.cssText = 'position: absolute; left: 25%; top: 45%';
+control.addEventListener('click', () => { window.pointerClicks += 1; });
+control.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    pano.setPov({ heading: camera.heading + 45, pitch: camera.pitch });
+  }
+});
 const pano = {
- getStatus: () => 'OK', getPano: () => camera.pano,
+ getStatus: () => status, getPano: () => camera.pano,
  getPov: () => ({heading: camera.heading, pitch: camera.pitch}),
  addListener(event, callback) {
    if (!listeners.has(event)) listeners.set(event, new Set());
@@ -43,7 +185,10 @@ const pano = {
  },
  setZoom(zoom) { camera.zoom = zoom; }
 };
-export async function mountReusableStreetView() { return pano; }
+export async function mountReusableStreetView(_key, host) {
+  if (params.has('round-screen')) host.append(control);
+  return pano;
+}
 `;
 
 let temp: string | undefined;
@@ -121,13 +266,29 @@ test('resets the reused panorama camera once per round', async ({ page }) => {
     .toEqual({ pano: 'second', heading: 0, pitch: 0, zoom: 0 });
 });
 
+interface Camera {
+  pano: string;
+  heading: number;
+  pitch: number;
+  zoom: number;
+}
+
 interface MockPanoWindow {
-  camera: { pano: string; heading: number; pitch: number; zoom: number };
+  camera: Camera;
   turns: number[];
   reports: [number, boolean][];
   panoReady: () => void;
   stopPreload: () => Promise<void>;
   openShutter: () => Promise<void>;
+  countDownTo: (seconds: number) => Promise<void>;
+  activateRound: () => Promise<void>;
+  revealRound: () => Promise<void>;
+  pointerClicks: number;
+  panoErrors: [string, string, string][];
+  setPanoStatus: (status: string) => void;
+  listenerCounts: () => { status: number; pov: number };
+  updateRound: () => Promise<void>;
+  nextRound: () => void;
 }
 
 async function loadCoveredPano(page: Page, panoUrl: string): Promise<void> {
@@ -205,4 +366,222 @@ test('skips the sweep when the panorama becomes ready after the shutter opens', 
   });
   await page.clock.runFor(1_800);
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).turns)).toEqual([0]);
+});
+
+async function mountRound(page: Page): Promise<void> {
+  const origin = new URL(panoUrl).origin;
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) {
+      await route.abort();
+    } else if (url.pathname === '/src/lib/maps-loader.ts') {
+      // Leave GuessMap mounted but replace its external provider. PanoView uses the Vite mock.
+      await route.fulfill({
+        contentType: 'text/javascript',
+        body: `export async function mountReusableGuessMap() {
+          return { setClickHandler() {}, resetView() {}, setPin() {}, triggerResize() {} };
+        }`,
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await page.goto(`${panoUrl}?round-screen`);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Partial<MockPanoWindow>).camera?.pano))
+    .toBe('first');
+}
+
+async function cameraState(page: Page): Promise<Camera> {
+  return page.evaluate(() => (window as unknown as MockPanoWindow).camera);
+}
+
+async function turnsTaken(page: Page): Promise<number[]> {
+  return page.evaluate(() => (window as unknown as MockPanoWindow).turns);
+}
+
+async function emitReady(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as MockPanoWindow).panoReady();
+  });
+}
+
+async function countDownTo(page: Page, seconds: number): Promise<void> {
+  await page.evaluate((value) => (window as unknown as MockPanoWindow).countDownTo(value), seconds);
+  await expect(page.locator('.loading-veil .countdown')).toHaveText(String(seconds));
+}
+
+async function activateWithHeldZero(page: Page): Promise<void> {
+  await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
+  await expect(page.locator('.loading-veil .countdown')).toHaveText('0');
+  // The HUD is mounted only in the active phase, even while the shutter still covers it.
+  await expect(page.locator('.compass-tape')).toHaveAccessibleName('Направление: N, 0°');
+}
+
+async function clickStreetViewAtItsCoordinates(page: Page): Promise<void> {
+  const box = await page.getByTestId('street-view-control').boundingBox();
+  if (!box) throw new Error('Missing mock provider control');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+async function expectCoveredControlsInert(page: Page): Promise<void> {
+  const control = page.getByTestId('street-view-control');
+  await control.evaluate((button) => {
+    button.focus();
+  });
+  await expect(control).not.toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await clickStreetViewAtItsCoordinates(page);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).pointerClicks)).toBe(0);
+}
+
+// Value: protects=the loading-to-active shutter handoff of the camera, compass and browser controls; fails_when=healthy loading cannot sweep, the sweep runs into the last second, or focus and pointer input go to the wrong surface; why_new=the standalone panorama fixture cannot prove countdown or input wiring; seam=none; no_claim=live tile warming or native Google keyboard behavior.
+test('restores the Round camera at one and hands browser input over only after held zero', async ({
+  page,
+}) => {
+  await mountRound(page);
+  const start = { pano: 'first', heading: 0, pitch: 0, zoom: 0 };
+  await expect(page.locator('.loading-veil .loading-label')).toHaveText('Загружаем панораму…');
+  await expectCoveredControlsInert(page);
+  expect(await turnsTaken(page)).toEqual([0]);
+  await emitReady(page);
+  await page.clock.runFor(300);
+  expect(await cameraState(page)).toEqual({ ...start, heading: 60 });
+  await countDownTo(page, 2);
+  await page.clock.runFor(1_000);
+  expect(await cameraState(page)).toEqual({ ...start, heading: 240 });
+
+  await countDownTo(page, 1);
+  expect(await cameraState(page)).toEqual(start);
+  await page.clock.runFor(1_000);
+  expect(await turnsTaken(page)).toEqual([0, 60, 120, 180, 240, 0]);
+  await activateWithHeldZero(page);
+  await expectCoveredControlsInert(page);
+  expect(await turnsTaken(page)).toEqual([0, 60, 120, 180, 240, 0]);
+
+  await page.evaluate(() => (window as unknown as MockPanoWindow).revealRound());
+  await page.clock.runFor(500);
+  await expect(page.locator('.loading-veil')).toHaveCount(0);
+  const control = page.getByTestId('street-view-control');
+  await control.focus();
+  await expect(control).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await clickStreetViewAtItsCoordinates(page);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).pointerClicks)).toBe(1);
+  await expect(page.locator('.compass-tape')).toHaveAccessibleName('Направление: NE, 45°');
+  await page.clock.runFor(1_800);
+  expect(await cameraState(page)).toEqual({ ...start, heading: 45 });
+  expect(await turnsTaken(page)).toEqual([0, 60, 120, 180, 240, 0, 45]);
+});
+
+// Value: protects=the starting view when readiness first arrives in the last second or repeats at active held zero; fails_when=either phase starts an unconsumed sweep; why_new=cancelling an earlier sweep cannot catch a late start because that sweep already used the one-shot key; seam=none; no_claim=live SDK event timing.
+test('counts late readiness without starting a sweep at one or active held zero', async ({
+  page,
+}) => {
+  await mountRound(page);
+  await countDownTo(page, 1);
+  await emitReady(page);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).reports)).toEqual([
+    [1, true],
+  ]);
+  await page.clock.runFor(350);
+  expect(await turnsTaken(page)).toEqual([0]);
+
+  await activateWithHeldZero(page);
+  await emitReady(page);
+  await page.clock.runFor(350);
+  expect(await turnsTaken(page)).toEqual([0]);
+});
+
+// Value: protects=the starting camera and visible error when Street View fails during a sweep; fails_when=the sweep keeps turning, the camera is not restored, or the provider error is dropped; why_new=existing cancellation only toggles permission and the provider previously always reported OK; seam=none; no_claim=real provider failure and recovery rates.
+test('restores and reports a non-OK provider status mid-sweep', async ({ page }) => {
+  await loadCoveredPano(page, panoUrl);
+  await emitReady(page);
+  await page.clock.runFor(300);
+  await expect(page.getByTestId('compass-heading')).toHaveText('60');
+  await page.evaluate(() => {
+    (window as unknown as MockPanoWindow).setPanoStatus('ZERO_RESULTS');
+  });
+  await expectStartingView(page);
+  await expect(page.getByRole('alert', { includeHidden: true })).toHaveText(
+    'Панорама не загрузилась',
+  );
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).panoErrors)).toEqual([
+    ['pano', 'ZERO_RESULTS', 'StreetView status: ZERO_RESULTS'],
+  ]);
+  await page.clock.runFor(1_800);
+  expect(await turnsTaken(page)).toEqual([0, 60, 0]);
+});
+
+// Value: protects=the replacement panorama when readiness or a queued turn belongs to a different ID; fails_when=the old sweep starts on or resets the replacement camera; why_new=existing tests never change provider identity while the same sweep is eligible; seam=none; no_claim=which identity changes the live SDK emits.
+test('leaves a different panorama alone at readiness and at the next sweep step', async ({
+  page,
+}) => {
+  await loadCoveredPano(page, panoUrl);
+  const replacement = { pano: 'replacement', heading: 80, pitch: 30, zoom: 3 };
+  await page.evaluate((camera) => {
+    Object.assign((window as unknown as MockPanoWindow).camera, camera);
+  }, replacement);
+  await emitReady(page);
+  await page.clock.runFor(300);
+  expect(await cameraState(page)).toEqual(replacement);
+  expect(await turnsTaken(page)).toEqual([0]);
+
+  await page.evaluate(() => {
+    Object.assign((window as unknown as MockPanoWindow).camera, {
+      pano: 'first',
+      heading: 0,
+      pitch: 0,
+      zoom: 0,
+    });
+  });
+  await emitReady(page);
+  await page.clock.runFor(300);
+  expect(await cameraState(page)).toMatchObject({ pano: 'first', heading: 60 });
+  await page.evaluate((camera) => {
+    Object.assign((window as unknown as MockPanoWindow).camera, camera);
+  }, replacement);
+  await page.clock.runFor(1_800);
+  expect(await cameraState(page)).toEqual(replacement);
+  expect(await turnsTaken(page)).toEqual([0, 60]);
+});
+
+// Value: protects=a cached panorama sweeping without a new status event and a provider rebind retiring the old sweep and subscriptions; fails_when=cached readiness is ignored or the old sweep writes through to the rebound provider; why_new=other sweeps manually emit readiness and the existing rebind has no live sweep; seam=none; no_claim=Google cache residency or event ordering.
+test('sweeps a cached panorama and retires its pending turn on rebind', async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await page.goto(`${panoUrl}?covered&cached`);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Partial<MockPanoWindow>).reports))
+    .toEqual([[1, true]]);
+  await page.clock.runFor(300);
+  await expect(page.getByTestId('compass-heading')).toHaveText('60');
+
+  // An options rebind keeps the same ID, so identity alone cannot stop a leaked timer.
+  await page.evaluate(() => (window as unknown as MockPanoWindow).updateRound());
+  await expectStartingView(page);
+  await page.clock.runFor(300);
+  expect(await turnsTaken(page)).toEqual([0, 60, 0]);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
+    {
+      status: 1,
+      pov: 1,
+    },
+  );
+
+  await page.evaluate(() => {
+    (window as unknown as MockPanoWindow).nextRound();
+  });
+  await expect
+    .poll(() => cameraState(page))
+    .toEqual({ pano: 'second', heading: 0, pitch: 0, zoom: 0 });
+  await emitReady(page);
+  await page.clock.runFor(300);
+  expect(await turnsTaken(page)).toEqual([0, 60, 0, 0, 60]);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).reports)).toEqual([
+    [1, true],
+    [2, true],
+  ]);
 });
