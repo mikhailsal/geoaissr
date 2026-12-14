@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.19] - 2026-12-14
+
+### Fixed
+
+- **Poncho sleeves stay outside the fabric.** The poncho now makes room for both arms at rest and folds under the sleeves during gestures. Its stripes follow the folds in the lobby and wardrobe preview.
+
 ## [0.5.18] - 2026-12-14
 
 ### Changed
