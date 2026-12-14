@@ -17,18 +17,19 @@ const clamp = (value: number, low: number, high: number): number =>
 /**
  * The surface of a body part as its radius at each height and direction around its axis.
  * The rig bakes everything a joint carries into meshes in the joint's own frame, so the
- * vertices of its direct children are the whole surface.
+ * vertices of its direct children give its surface. Include the uncompressed poncho,
+ * which has a separate mesh in chest space and only moves inward.
  */
 class Outline {
   private readonly radius = new Float32Array(BANDS * SECTORS);
   private readonly low: number;
   private readonly step: number;
 
-  constructor(part: Group) {
+  constructor(part: Group, layer?: Group) {
     const points: number[] = [];
     let low = Infinity;
     let high = -Infinity;
-    for (const child of part.children) {
+    for (const child of layer ? [...part.children, ...layer.children] : part.children) {
       if (!isMesh(child)) continue;
       const position = child.geometry.getAttribute('position');
       for (let i = 0; i < position.count; i++) {
@@ -109,7 +110,7 @@ export class Reach {
 
   constructor(private readonly joints: OrbitBindings) {
     this.head = new Outline(joints.head);
-    this.chest = new Outline(joints.chest);
+    this.chest = new Outline(joints.chest, joints.poncho);
   }
 
   /** Call once per frame after the head has been posed. */

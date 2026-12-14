@@ -1,5 +1,5 @@
-import type { Object3D } from 'three';
-import { TAU, dark, pale, tint, group, mesh, oval, type Paint, type Part, type Vec3 } from '../kit';
+import { BufferAttribute, Color, Group, type Object3D } from 'three';
+import { TAU, dark, pale, tint, group, mesh, oval, type Paint, type Vec3 } from '../kit';
 import { cord, profile, geometryGrid, type Section } from '../shapes';
 import { cloth, section, seam, stripe, surfacePoint, type Point2, type TopArtist } from './garment';
 import { inset, mirrored, star, diamond } from './inset';
@@ -134,48 +134,84 @@ export function wrap(root: Object3D, col: Paint): void {
   oval(root, brass, [0, y, z - 0.025], [0.035, 0.038, 0.025], null, 'soft', true);
 }
 
-export function poncho(root: Object3D, col: Paint): void {
-  cloth(root, tight, '#584a55');
-  const drape: Section[] = [
-    [0, 0.581, 0.292],
-    [0.055, 0.574, 0.29],
-    [0.42, 0.516, 0.27],
-    [0.71, 0.415, 0.234],
-    [0.88, 0.327, 0.188],
-    [1, 0.182, 0.139],
-  ];
-  const point = (u: number, t: number, lift = 0): Vec3 => {
-    const a = TAU * u,
-      cs = Math.cos(a),
-      sn = Math.sin(a),
-      [, rx, rz] = section(drape, t);
-    const edge = 0.269 - 0.231 * Math.pow(Math.abs(cs), 1.5);
-    const fold = Math.cos(10 * a) * 0.012 * (1 - t);
-    return [(rx + fold + lift) * sn, edge + (0.861 - edge) * t, (rz + fold * 0.63 + lift) * cs];
-  };
-  mesh(
-    root,
-    geometryGrid(64, 14, (u, t) => point(u, t)),
-    col,
-  );
-  const band = (t: number, h: number, c: Paint, zig = 0): Part =>
-    mesh(
-      root,
-      geometryGrid(80, 2, (u, v) =>
-        point(u, t + h * v + zig * (1 - Math.abs(((u * 12) % 1) * 2 - 1)), 0.007),
-      ),
-      c,
+/** The outer cloth stays on its own joint when the chest meshes are merged. */
+export function ponchoOf(chest: Group): Group | null {
+  const layer = chest.children.find((child) => child.userData.poncho === true);
+  return layer instanceof Group ? layer : null;
+}
+
+function patternedCloth(layer: Group, col: Paint, point: (u: number, t: number) => Vec3): void {
+  // Dye the grid itself so pressing the fabric cannot bury a stripe under it.
+  const rows: [number, Paint, number][] = [[0, col, 0]];
+  function band(t: number, h: number, paint: Paint, zig = 0): void {
+    rows.push(
+      [t - 0.004, col, zig],
+      [t, paint, zig],
+      [t + h, paint, zig],
+      [t + h + 0.004, col, zig],
     );
+  }
   band(0.033, 0.027, ivory);
   band(0.109, 0.075, '#684d58', 0.038);
   band(0.224, 0.017, ivory, 0.024);
+  for (let i = 3; i <= 7; i++) rows.push([i / 10, col, 0]);
   band(0.723, 0.026, pale(col, 0.35));
   band(0.772, 0.031, '#74545f');
-  for (let i = 0; i < 23; i++) {
-    const p = point((i + 0.5) / 23, 0),
-      a = (TAU * (i + 0.5)) / 23;
+  rows.push([0.87, col, 0], [0.94, col, 0], [1, col, 0]);
+  const sides = 96;
+  const colors = new Float32Array(3 * (sides + 1) * rows.length);
+  rows.forEach(([, paint], j) => {
+    const color = new Color(paint);
+    for (let i = 0; i <= sides; i++) color.toArray(colors, 3 * (j * (sides + 1) + i));
+  });
+  const fabric = geometryGrid(sides, rows.length - 1, (u, _, j) => {
+    const [t, , zig] = rows[j] ?? [0, col, 0];
+    return point(u, t + zig * (1 - Math.abs(((u * 12) % 1) * 2 - 1)));
+  });
+  fabric.setAttribute('color', new BufferAttribute(colors, 3));
+  mesh(layer, fabric, col);
+}
+
+export function poncho(root: Object3D, col: Paint): void {
+  // Match the lining where an arm presses the outer cloth against the torso.
+  // Taper the lining below the shoulder bands where a raised sleeve dents them.
+  const lining: Section[] = tight.map(([y, x, z]) => [
+    y,
+    y >= 0.71 ? x * 0.76 : x,
+    y >= 0.71 ? z * 0.79 : z,
+  ]);
+  cloth(root, lining, col);
+  const layer = group(root, 0, 0, 0, true);
+  layer.userData.poncho = true;
+  // Cut up to the shoulder at the sides, keeping the two long points. Sample the
+  // width at the actual height so the raised hem follows the chest, not the waist.
+  const drape: Section[] = [
+    [0.038, 0.517, 0.292],
+    [0.38, 0.459, 0.268],
+    [0.6, 0.407, 0.25],
+    [0.71, 0.374, 0.229],
+    [0.805, 0.282, 0.187],
+    [0.861, 0.182, 0.139],
+  ];
+  const point = (u: number, t: number): Vec3 => {
+    const a = TAU * u,
+      cs = Math.cos(a),
+      sn = Math.sin(a);
+    const edge = 0.038 + 0.09 * sn ** 2 + 0.699 * sn ** 10;
+    const y = edge + (0.861 - edge) * t;
+    const [, rx, rz] = section(drape, y);
+    const fold = Math.cos(10 * a) * 0.012 * (1 - t);
+    return [(rx + fold) * sn, y, (rz + fold * 0.63) * cs];
+  };
+  patternedCloth(layer, col, point);
+  for (let i = 0; i < 32; i++) {
+    const u = (i + 0.5) / 32;
+    const a = TAU * u;
+    // Leave the arm openings free of tassels.
+    if (Math.abs(Math.cos(a)) < 0.55) continue;
+    const p = point(u, 0);
     cord(
-      root,
+      layer,
       [
         p,
         [p[0] + 0.007 * Math.sin(a), p[1] - 0.037, p[2] + 0.003 * Math.cos(a)],

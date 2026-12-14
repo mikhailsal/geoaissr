@@ -2,6 +2,7 @@ import { Box3, Vector3, type Mesh } from 'three';
 import type { OrbitBindings, OrbitRig } from './rig';
 import { composePose, composeRoot } from './choreography';
 import { hullsUnder } from './hull';
+import { Poncho } from './poncho';
 import { Reach } from './reach';
 import { mixPose, restPose, SIDES, type Pose } from './skeleton';
 import { Skirt } from './skirt';
@@ -54,6 +55,7 @@ export class Animator {
   private legs: Map<Mesh, Float32Array> | null = null;
   /** Where each ankle stands at rest, for the foot a stunt keeps planted. */
   private readonly homes: Vector3[];
+  private readonly poncho: Poncho | null;
   private readonly skirt: Skirt | null;
   private smoothed: Pose = restPose(0);
   private last: number | null = null;
@@ -78,6 +80,7 @@ export class Animator {
     const hips = pelvis.position.y * movement.scale.y;
     this.build = { scaleY: movement.scale.y, sway: Math.atan2(this.stance, hips) };
     this.reach = reach ? new Reach(rig.bindings) : null;
+    this.poncho = this.joints.poncho ? new Poncho(this.joints.poncho) : null;
     this.skirt = skirt ? new Skirt(rig.bindings, skirt) : null;
     this.applyLegs(this.smoothed);
     rig.root.updateMatrixWorld(true);
@@ -114,6 +117,7 @@ export class Animator {
     this.applyBody(t, target, root);
     this.applyFace(t, target, k);
     this.applyArms();
+    this.poncho?.drape(this.joints.arms);
     this.applyLegs(target);
     this.stand(target.body, root);
     this.skirt?.drape(this.rig.root.position.y);
