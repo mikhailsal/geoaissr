@@ -138,6 +138,7 @@
       inviteUrl={view.tunnel.inviteUrl}
       roundNumber={view.roundNumber}
       totalRounds={view.totalRounds}
+      endLocked={closing}
       {onEndMatch}
     />
   </header>
@@ -157,7 +158,11 @@
     <p class="closing panel" role="status">{RU.round.loadingResults}</p>
   {:else if view.phase === 'ROUND_ACTIVE' && view.active}
     {@const active = view.active}
-    <RoundMapDock bind:pinnedSize={pinnedMapSize} onSubmitGuess={submitCurrentPin}>
+    <RoundMapDock
+      bind:pinnedSize={pinnedMapSize}
+      covered={shutterHeld}
+      onSubmitGuess={submitCurrentPin}
+    >
       <GuessMap
         fakeMode={view.fakeMode}
         {browserMapsKey}

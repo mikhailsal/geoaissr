@@ -1,7 +1,7 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { observeAudio, trace } from './audio-observer';
-import { startIsolatedFakeServer } from './helpers';
+import { closeRoundMenu, openRoundMenu, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
@@ -156,6 +156,13 @@ test('the final pin stays editable until the round screen changes and is scored'
     await expect(guest.getByText('Подводим итоги раунда…')).toBeVisible();
     await expect(guestMap).toHaveCount(0);
     await expect(host.getByText(/Правильный ответ:/)).toHaveCount(0);
+    // The round is played: while its results are collected the host cannot end the match
+    // and leave this round out of the history.
+    await expect(host.getByText('Подводим итоги раунда…')).toBeVisible();
+    await openRoundMenu(host);
+    await expect(host.locator('.menu-trigger')).toHaveAttribute('aria-expanded', 'true');
+    await expect(host.getByRole('menuitem', { name: 'Завершить партию' })).toHaveCount(0);
+    await closeRoundMenu(host);
     await expect.poll(wire.pinsSent).toBe(true);
     wire.deliverPins();
 

@@ -16,6 +16,8 @@
     roundNumber: number;
     totalRounds: number;
     onEndMatch: () => void;
+    /** The results of a round are on their way: ending the match now would drop that round. */
+    endLocked?: boolean;
     onOpenProfile?: (event: MouseEvent) => void;
     /** One button that opens every control: a round keeps the panorama clear. */
     collapsed?: boolean;
@@ -29,6 +31,7 @@
     roundNumber,
     totalRounds,
     onEndMatch,
+    endLocked = false,
     onOpenProfile,
     collapsed = false,
   }: Props = $props();
@@ -41,7 +44,9 @@
   let inviteField = $state<HTMLInputElement>();
   let root = $state<HTMLDivElement>();
 
-  const canEndEarly = $derived(viewerIsHost && phase !== 'LOBBY' && phase !== 'FINAL');
+  const canEndEarly = $derived(
+    viewerIsHost && !endLocked && phase !== 'LOBBY' && phase !== 'FINAL',
+  );
   const playedBeforeEnd = $derived(
     phase === 'ROUND_RESULTS' ? roundNumber : Math.max(0, roundNumber - 1),
   );
