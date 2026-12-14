@@ -22,7 +22,7 @@ import { pigment, validLook, type Look } from './look';
 import { drawLeg, drawShoe, drawWaist, skirtOf } from './lower';
 import { shapeBody, shapeHead } from './proportions';
 import { profile } from './shapes';
-import type { HeadDecorator, OrbitArm, OrbitLeg, OrbitRig } from './types';
+import type { HeadDecorator, OrbitArm, OrbitBindings, OrbitLeg, OrbitRig } from './types';
 import { drawSleeves, drawTop, ponchoOf } from './wardrobe';
 
 /** The hair, dyed, and cut where a hat covers it. */
@@ -124,8 +124,7 @@ export function createAvatar(
   combine(root);
   shapeHead(head, look.faceShape);
   shapeBody(movement, head, look.build);
-  const poncho = ponchoOf(chest);
-  const bindings = {
+  const bindings: OrbitBindings = {
     movement,
     chest,
     head,
@@ -135,8 +134,9 @@ export function createAvatar(
     pelvis,
     skirt,
     legs,
-    poncho,
   };
+  const poncho = ponchoOf(chest);
+  if (poncho) bindings.poncho = poncho;
   restPose(bindings);
   return {
     root,

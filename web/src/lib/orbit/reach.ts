@@ -25,7 +25,7 @@ class Outline {
   private readonly low: number;
   private readonly step: number;
 
-  constructor(part: Group, layer: Group | null = null) {
+  constructor(part: Group, layer?: Group) {
     const points: number[] = [];
     let low = Infinity;
     let high = -Infinity;
