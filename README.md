@@ -40,7 +40,7 @@ A multiplayer geography guessing game for 1–8 people and up to 3 AI opponents 
      - `https://*.trycloudflare.com/*` (or your own domain for `--public-url`)
        And restrict **API restrictions** to **Maps JavaScript API** only.
    - `GOOGLE_MAPS_SERVER_KEY` — used **only by the host's server** (Street View Static API and Metadata API calls). Restrict it by API only (**Street View Static API**) and never share it with anyone.
-     Maintainers who run `bun run scan:places` also enable the **Map Tiles API** in the project and allow it in this key's API restrictions: the scan reads Google's Street View coverage layer (about 7,300 tiles a run, out of 15,000 a day and 100,000 a month free of charge). The game itself never requests tiles.
+     Maintainers who run `bun run scan:places` also enable the **Map Tiles API** in the project and allow it in this key's API restrictions: the scan reads Google's Street View coverage layer (about 7,300 tiles a run, out of 15,000 a day and 100,000 a month free of charge). Gameplay does not call the Map Tiles API; the browser displays Street View through the Maps JavaScript API.
      The app tracks quota use by UTC day. You can override its monthly ceilings in `settings.json` using the optional `quotaCeilings` object, with positive integer values for `staticRequests`, `panoLoads`, and `mapLoads`; omitted values keep the defaults above. Changes take effect after restarting the server. API usage events are also appended on a best-effort basis to `api-usage.jsonl` in the data directory. The lobby quota widget shows usage percentages and forecasts against the configured ceilings.
 
 4. **Daily limits in Cloud Console (recommended safeguards):**
