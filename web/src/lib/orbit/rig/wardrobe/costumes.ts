@@ -147,8 +147,8 @@ export function poncho(root: Object3D, col: Paint): void {
   // Cut up to the shoulder at the sides, keeping the two long points. Sample the
   // width at the actual height so the raised hem follows the chest, not the waist.
   const drape: Section[] = [
-    [0.038, 0.467, 0.292],
-    [0.38, 0.434, 0.268],
+    [0.038, 0.517, 0.292],
+    [0.38, 0.459, 0.268],
     [0.6, 0.407, 0.25],
     [0.71, 0.374, 0.229],
     [0.805, 0.282, 0.187],
@@ -158,7 +158,7 @@ export function poncho(root: Object3D, col: Paint): void {
     const a = TAU * u,
       cs = Math.cos(a),
       sn = Math.sin(a);
-    const edge = 0.827 - 0.789 * Math.pow(Math.abs(cs), 3);
+    const edge = 0.038 + 0.09 * sn ** 2 + 0.699 * sn ** 10;
     const y = edge + (0.861 - edge) * t;
     const [, rx, rz] = section(drape, y);
     const fold = Math.cos(10 * a) * 0.012 * (1 - t);
