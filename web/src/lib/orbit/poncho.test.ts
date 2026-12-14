@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { BufferAttribute, Group, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, Group, Matrix4, Raycaster, Vector3 } from 'three';
 import { AVATAR_GESTURES, defaultAvatar } from '../../../../shared/avatar';
 import { avatarChoices } from '../../../../shared/avatar-catalog';
 import { Animator } from './animator';
@@ -175,6 +175,41 @@ test('the palm clears the outer poncho rather than resting against the shirt', (
       displacement = Math.max(displacement, radius(arm.wrist) - withoutLayer);
     }
     expect(displacement).toBeGreaterThan(0.02);
+  } finally {
+    rig.dispose();
+  }
+});
+
+// Value: protects=shoulder stripe visibility; fails_when=the lining covers the band;
+// why_new=sleeve clearance cannot detect hidden trim; seam=none; no_claim=full occlusion testing.
+test('the raised arm leaves the front shoulder band outside the lining', () => {
+  const rig = createAvatar({ ...defaultAvatar(true), outfit: 'poncho' });
+  try {
+    const { chest, poncho } = rig.bindings;
+    const cloth = poncho?.children.find(isMesh);
+    const shirt = chest.children.find(isMesh);
+    if (!cloth || !shirt) throw new Error('Missing poncho or lining');
+    const state = {
+      gesture: { kind: 'wave' as const, at: 0 },
+      yaw: 0,
+      reduced: false,
+      gazeX: 0,
+      gazeY: 0,
+    };
+    new Animator(rig).pose(state, gestureDuration.wave * 0.4, 1);
+    // Probe the leading edge of the first shoulder stripe, 60 degrees from the front.
+    const p = new Vector3().fromBufferAttribute(
+      cloth.geometry.getAttribute('position'),
+      19 * 97 + 16,
+    );
+    const outside = p.clone().addScaledVector(new Vector3(p.x, 0, p.z).normalize(), 0.2);
+    rig.root.updateMatrixWorld(true);
+    chest.localToWorld(outside);
+    chest.localToWorld(p);
+    const ray = new Raycaster(outside, p.clone().sub(outside).normalize());
+    const hit = ray.intersectObject(shirt, false)[0];
+    if (!hit) throw new Error('The shoulder probe missed the lining');
+    expect(hit.distance).toBeGreaterThan(outside.distanceTo(p));
   } finally {
     rig.dispose();
   }

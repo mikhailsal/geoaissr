@@ -174,7 +174,9 @@ function patternedCloth(layer: Group, col: Paint, point: (u: number, t: number) 
 
 export function poncho(root: Object3D, col: Paint): void {
   // Match the lining where an arm presses the outer cloth against the torso.
-  cloth(root, tight, col);
+  // Taper the lining below the shoulder bands where a raised sleeve dents them.
+  const lining: Section[] = tight.map(([y, x, z]) => [y, y >= 0.71 ? x * 0.76 : x, z]);
+  cloth(root, lining, col);
   const layer = group(root, 0, 0, 0, true);
   layer.userData.poncho = true;
   // Cut up to the shoulder at the sides, keeping the two long points. Sample the
