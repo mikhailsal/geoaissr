@@ -486,11 +486,15 @@ test('quick successive clicks on all eighteen gestures reach the other player in
   }
 });
 
+// Value: protects=the stage repaint; fails_when=only outfit metadata changes;
+// why_new=the renderer can keep the previous frame; seam=none; no_claim=per-pixel fidelity.
 test('the robot wears the poncho in the wardrobe preview and on stage', async ({ page }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
   try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await join(page, server.hostUrl, hostName);
+    const original = await paintedAvatar(page, botName);
+    const previous = await avatar(page, botName).getAttribute('data-avatar-outfit');
     await openBotWardrobe(page, botName);
     const dialog = page.getByRole('dialog');
     const preview = dialog.getByRole('img', { name: `Предпросмотр: ${botName}` });
@@ -501,6 +505,9 @@ test('the robot wears the poncho in the wardrobe preview and on stage', async ({
     await expect(dialog).toBeHidden();
     await expect(avatar(page, botName)).toHaveAttribute('data-avatar-outfit', 'poncho');
     await paintedAvatar(page, botName);
+    if (previous !== 'poncho') {
+      await expect.poll(() => paintedAvatar(page, botName)).not.toBe(original);
+    }
   } finally {
     await server.stop();
   }

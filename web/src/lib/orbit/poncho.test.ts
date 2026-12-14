@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
-import { Matrix4, Vector3, type BufferAttribute, type Group } from 'three';
+import { Matrix4, Vector3, type BufferAttribute, Group } from 'three';
 import { AVATAR_GESTURES, defaultAvatar } from '../../../../shared/avatar';
 import { avatarChoices } from '../../../../shared/avatar-catalog';
 import { Animator } from './animator';
 import { isMesh } from './hull';
+import { Poncho } from './poncho';
+import { PALM, Reach } from './reach';
 import { createAvatar } from './rig';
 import { gestureDuration } from './types';
 
@@ -99,6 +101,46 @@ test('the poncho recovers its resting shape after a cross-body gesture', () => {
     expect(cloth.array).not.toEqual(initial);
     animator.pose(rest, 2000, 2);
     expect(cloth.array).toEqual(initial);
+  } finally {
+    rig.dispose();
+  }
+});
+
+// Value: protects=missing cloth diagnostics; fails_when=an empty layer is silently accepted;
+// why_new=normal rigs always supply a mesh; seam=none; no_claim=other malformed geometry.
+test('an empty poncho layer reports the missing cloth', () => {
+  expect(() => new Poncho(new Group())).toThrow('Missing poncho cloth');
+});
+
+// Value: protects=palm clearance at the hem; fails_when=only the fitted shirt guides the palm;
+// why_new=sleeve checks stop at the wrist; seam=none; no_claim=all possible hand positions.
+test('the palm clears the outer poncho rather than resting against the shirt', () => {
+  const rig = createAvatar({ ...defaultAvatar(true), outfit: 'poncho' });
+  try {
+    const { poncho, ...shirt } = rig.bindings;
+    const arm = shirt.arms.find(({ s }) => s > 0);
+    if (!arm || !poncho) throw new Error('Missing arm or poncho');
+    const pose = {
+      ax: 0.29,
+      ay: 0,
+      az: -0.16,
+      ex: -1.31,
+      ey: 0,
+      ez: 0,
+      wx: 0,
+      wy: 0,
+      wz: 0,
+      fist: 0,
+      thumb: 0,
+    };
+    function radius(wrist: Group): number {
+      const palm = shirt.chest.worldToLocal(wrist.localToWorld(PALM.clone()));
+      return Math.hypot(palm.x, palm.z);
+    }
+    new Reach(shirt).place(arm, pose);
+    const withoutLayer = radius(arm.wrist);
+    new Reach(rig.bindings).place(arm, pose);
+    expect(radius(arm.wrist)).toBeGreaterThan(withoutLayer + 0.02);
   } finally {
     rig.dispose();
   }
