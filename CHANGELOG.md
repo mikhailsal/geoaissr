@@ -2,6 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.17] - 2026-12-14
+
+### Changed
+
+- **Start each round behind a shutter with a 3-2-1-0 count.** The panorama loads behind a closed shutter. The count shows 3, 2, 1 and 0, each on its own beep, and the shutter opens on the round-start sound. The guessing map takes no keys until the shutter starts to open.
+- **Play a round on a clearer screen.** Sound, your profile, the invitation and the early end of the match sit behind one menu button, and Escape closes the topmost thing first. Google's Street View buttons no longer show through the guessing map. The map's size buttons appear when you hover over the map or focus it. On a narrow screen the player list shows avatars, with a green check on each player who has answered.
+
+### Fixed
+
+- **Hear the count from its first beep.** The count sound used to start up to a quarter of a second late, which cut its first beep short. It now starts on time.
+
 ## [0.5.16] - 2026-12-13
 
 ### Added
