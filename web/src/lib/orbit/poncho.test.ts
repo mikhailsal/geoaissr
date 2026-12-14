@@ -121,10 +121,10 @@ test('the palm clears the outer poncho rather than resting against the shirt', (
     const arm = shirt.arms.find(({ s }) => s > 0);
     if (!arm || !poncho) throw new Error('Missing arm or poncho');
     const pose = {
-      ax: 0.29,
+      ax: 0.235,
       ay: 0,
-      az: -0.16,
-      ex: -1.31,
+      az: -0.32,
+      ex: -1.1,
       ey: 0,
       ez: 0,
       wx: 0,
