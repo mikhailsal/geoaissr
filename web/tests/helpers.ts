@@ -258,12 +258,12 @@ export async function assertAxeClean(page: Page, screenLabel: string): Promise<v
   expect(severe, `${screenLabel} axe violations: ${JSON.stringify(severe)}`).toHaveLength(0);
 }
 
-/** A round keeps sound, profile and invitation behind one menu button; other screens show them. */
 /** Waits until the round shutter starts to open: only then the guess map takes keys and focus. */
 export async function roundMapReady(page: Page): Promise<void> {
   await expect(page.locator('.map-dock:not([inert])')).toHaveCount(1, { timeout: 12_000 });
 }
 
+/** A round keeps sound, profile and invitation behind one menu button; other screens show them. */
 export async function openRoundMenu(page: Page): Promise<void> {
   const trigger = page.locator('.host-menu-bar.collapsed .menu-trigger');
   if ((await trigger.count()) === 0) return;
