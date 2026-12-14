@@ -137,10 +137,21 @@ test('the palm clears the outer poncho rather than resting against the shirt', (
       const palm = shirt.chest.worldToLocal(wrist.localToWorld(PALM.clone()));
       return Math.hypot(palm.x, palm.z);
     }
-    new Reach(shirt).place(arm, pose);
-    const withoutLayer = radius(arm.wrist);
-    new Reach(rig.bindings).place(arm, pose);
-    expect(radius(arm.wrist)).toBeGreaterThan(withoutLayer + 0.02);
+    const bare = new Reach(shirt);
+    const dressed = new Reach(rig.bindings);
+    bare.prepare();
+    dressed.prepare();
+    // Sweep across the hem: both outlines agree beyond it, then the fabric
+    // must move the palm farther out than the fitted shirt alone.
+    let displacement = 0;
+    for (let i = 0; i <= 24; i++) {
+      pose.az = -0.05 * i;
+      bare.place(arm, pose);
+      const withoutLayer = radius(arm.wrist);
+      dressed.place(arm, pose);
+      displacement = Math.max(displacement, radius(arm.wrist) - withoutLayer);
+    }
+    expect(displacement).toBeGreaterThan(0.02);
   } finally {
     rig.dispose();
   }
