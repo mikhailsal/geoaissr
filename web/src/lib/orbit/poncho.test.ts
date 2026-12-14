@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Matrix4, Vector3, type BufferAttribute, Group } from 'three';
+import { BufferAttribute, Group, Matrix4, Vector3 } from 'three';
 import { AVATAR_GESTURES, defaultAvatar } from '../../../../shared/avatar';
 import { avatarChoices } from '../../../../shared/avatar-catalog';
 import { Animator } from './animator';
@@ -59,9 +59,16 @@ for (const build of avatarChoices.build) {
       if (!mesh) throw new Error('Missing poncho cloth');
       const cloth = mesh.geometry.getAttribute('position') as BufferAttribute;
       expect(cloth.count).toBeGreaterThan(0);
+      const index = mesh.geometry.index;
+      if (!index) throw new Error('Missing poncho triangles');
+      const centers = new BufferAttribute(new Float32Array(index.count), 3);
       const sleeves = arms.flatMap(({ upper, lower }) => [
         sleeveDepth(upper, chest, cloth),
         sleeveDepth(lower, chest, cloth),
+      ]);
+      const interiors = arms.flatMap(({ upper, lower }) => [
+        sleeveDepth(upper, chest, centers),
+        sleeveDepth(lower, chest, centers),
       ]);
       const animator = new Animator(rig);
       const crossings: Record<string, number[]> = {};
@@ -74,8 +81,20 @@ for (const build of avatarChoices.build) {
           const state = { gesture, yaw: 0, reduced: false, gazeX: 0, gazeY: 0 };
           animator.pose(state, now, 1 + now / 1000);
           rig.root.updateMatrixWorld(true);
+          // Triangle centers can cut through a sleeve even when every vertex clears it.
+          for (let k = 0; k < index.count; k += 3) {
+            const a = index.getX(k),
+              b = index.getX(k + 1),
+              c = index.getX(k + 2);
+            centers.setXYZ(
+              k / 3,
+              (cloth.getX(a) + cloth.getX(b) + cloth.getX(c)) / 3,
+              (cloth.getY(a) + cloth.getY(b) + cloth.getY(c)) / 3,
+              (cloth.getZ(a) + cloth.getZ(b) + cloth.getZ(c)) / 3,
+            );
+          }
           sleeves.forEach((measure, index) => {
-            worst[index] = Math.max(worst[index] ?? 0, measure());
+            worst[index] = Math.max(worst[index] ?? 0, measure(), interiors[index]?.() ?? 0);
           });
         }
         if (worst.some((depth) => depth > 0)) crossings[kind ?? 'idle'] = worst;
@@ -96,11 +115,15 @@ test('the poncho recovers its resting shape after a cross-body gesture', () => {
     const animator = new Animator(rig);
     const rest = { gesture: null, yaw: 0, reduced: true, gazeX: 0, gazeY: 0 };
     animator.pose(rest, 0, 0);
+    const normals = mesh.geometry.getAttribute('normal');
+    const initialNormals = normals.array.slice();
     const initial = cloth.array.slice();
     animator.pose({ ...rest, gesture: { kind: 'think', at: 0 } }, 100, 0.1);
     expect(cloth.array).not.toEqual(initial);
+    expect(normals.array).not.toEqual(initialNormals);
     animator.pose(rest, 2000, 2);
     expect(cloth.array).toEqual(initial);
+    expect(normals.array).toEqual(initialNormals);
   } finally {
     rig.dispose();
   }

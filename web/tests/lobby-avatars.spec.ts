@@ -498,9 +498,15 @@ test('the robot wears the poncho in the wardrobe preview and on stage', async ({
     await openBotWardrobe(page, botName);
     const dialog = page.getByRole('dialog');
     const preview = dialog.getByRole('img', { name: `Предпросмотр: ${botName}` });
+    await dialog.getByRole('button', { name: 'Солнечное родео', exact: true }).click();
+    await expect(preview).toHaveAttribute('data-avatar-outfit', 'western');
+    const canvas = preview.locator('canvas[data-avatar-renderer]');
+    const frame = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    const western = await frame();
     await dialog.getByRole('button', { name: 'Хранитель леса', exact: true }).click();
     await expect(preview).toHaveAttribute('data-avatar-outfit', 'poncho');
     await expect(preview.locator('canvas[data-avatar-renderer]')).toBeVisible();
+    await expect.poll(frame).not.toBe(western);
     await dialog.getByRole('button', { name: 'Сохранить образ', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(avatar(page, botName)).toHaveAttribute('data-avatar-outfit', 'poncho');

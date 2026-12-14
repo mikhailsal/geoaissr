@@ -1,5 +1,5 @@
-import { Group, type Object3D } from 'three';
-import { TAU, dark, pale, tint, group, mesh, oval, type Paint, type Part, type Vec3 } from '../kit';
+import { BufferAttribute, Color, Group, type Object3D } from 'three';
+import { TAU, dark, pale, tint, group, mesh, oval, type Paint, type Vec3 } from '../kit';
 import { cord, profile, geometryGrid, type Section } from '../shapes';
 import { cloth, section, seam, stripe, surfacePoint, type Point2, type TopArtist } from './garment';
 import { inset, mirrored, star, diamond } from './inset';
@@ -155,7 +155,7 @@ export function poncho(root: Object3D, col: Paint): void {
     [0.805, 0.282, 0.187],
     [0.861, 0.182, 0.139],
   ];
-  const point = (u: number, t: number, lift = 0): Vec3 => {
+  const point = (u: number, t: number): Vec3 => {
     const a = TAU * u,
       cs = Math.cos(a),
       sn = Math.sin(a);
@@ -163,26 +163,37 @@ export function poncho(root: Object3D, col: Paint): void {
     const y = edge + (0.861 - edge) * t;
     const [, rx, rz] = section(drape, y);
     const fold = Math.cos(10 * a) * 0.012 * (1 - t);
-    return [(rx + fold + lift) * sn, y, (rz + fold * 0.63 + lift) * cs];
+    return [(rx + fold) * sn, y, (rz + fold * 0.63) * cs];
   };
-  mesh(
-    layer,
-    geometryGrid(64, 14, (u, t) => point(u, t)),
-    col,
-  );
-  const band = (t: number, h: number, c: Paint, zig = 0): Part =>
-    mesh(
-      layer,
-      geometryGrid(80, 2, (u, v) =>
-        point(u, t + h * v + zig * (1 - Math.abs(((u * 12) % 1) * 2 - 1)), 0.007),
-      ),
-      c,
+  // Dye the grid itself so pressing the fabric cannot bury a stripe under it.
+  const rows: [number, Paint, number][] = [[0, col, 0]];
+  function band(t: number, h: number, paint: Paint, zig = 0): void {
+    rows.push(
+      [t - 0.004, col, zig],
+      [t, paint, zig],
+      [t + h, paint, zig],
+      [t + h + 0.004, col, zig],
     );
+  }
   band(0.033, 0.027, ivory);
   band(0.109, 0.075, '#684d58', 0.038);
   band(0.224, 0.017, ivory, 0.024);
+  for (let i = 3; i <= 7; i++) rows.push([i / 10, col, 0]);
   band(0.723, 0.026, pale(col, 0.35));
   band(0.772, 0.031, '#74545f');
+  rows.push([0.87, col, 0], [0.94, col, 0], [1, col, 0]);
+  const sides = 96;
+  const colors = new Float32Array(3 * (sides + 1) * rows.length);
+  rows.forEach(([, paint], j) => {
+    const color = new Color(paint);
+    for (let i = 0; i <= sides; i++) color.toArray(colors, 3 * (j * (sides + 1) + i));
+  });
+  const fabric = geometryGrid(sides, rows.length - 1, (u, _, j) => {
+    const [t, , zig] = rows[j] ?? [0, col, 0];
+    return point(u, t + zig * (1 - Math.abs(((u * 12) % 1) * 2 - 1)));
+  });
+  fabric.setAttribute('color', new BufferAttribute(colors, 3));
+  mesh(layer, fabric, col);
   for (let i = 0; i < 32; i++) {
     const u = (i + 0.5) / 32;
     const a = TAU * u;

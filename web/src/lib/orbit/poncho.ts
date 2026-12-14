@@ -1,4 +1,4 @@
-import { Vector3, type BufferAttribute, type Group } from 'three';
+import { Vector3, type BufferAttribute, type BufferGeometry, type Group } from 'three';
 import { isMesh } from './hull';
 import type { OrbitArm } from './rig';
 
@@ -8,6 +8,8 @@ const lower = [0.121, 0.121, 0.118, 0.112, 0.107, 0.098];
 
 /** Press the cloth inward where a sleeve rests against it, without changing the pose. */
 export class Poncho {
+  private readonly geometry: BufferGeometry;
+  private readonly seams: [number, number][] = [];
   private readonly position: BufferAttribute;
   private readonly cut: Float32Array;
   private readonly radial: Float32Array;
@@ -19,11 +21,22 @@ export class Poncho {
   constructor(layer: Group) {
     const mesh = layer.children.find(isMesh);
     if (!mesh) throw new Error('Missing poncho cloth');
+    this.geometry = mesh.geometry;
     this.position = mesh.geometry.getAttribute('position') as BufferAttribute;
     this.cut = new Float32Array(this.position.array);
     this.scale = new Float32Array(this.position.count);
     this.radial = new Float32Array(this.position.count);
+    const first = new Map<string, number>();
     for (let i = 0; i < this.position.count; i++) {
+      // Wrapped grid rows share a position but not an index across the seam.
+      const key = new Vector3()
+        .fromBufferAttribute(this.position, i)
+        .toArray()
+        .map((v) => Math.round(v * 1e6))
+        .join(',');
+      const other = first.get(key);
+      if (other === undefined) first.set(key, i);
+      else this.seams.push([other, i]);
       this.radial[i] = Math.hypot(this.position.getX(i), this.position.getZ(i));
     }
   }
@@ -45,6 +58,16 @@ export class Poncho {
       position.setZ(i, (cut[3 * i + 2] ?? 0) * k);
     }
     position.needsUpdate = true;
+    this.geometry.computeVertexNormals();
+    const normal = this.geometry.getAttribute('normal');
+    for (const [a, b] of this.seams) {
+      const n = this.center
+        .fromBufferAttribute(normal, a)
+        .add(this.elbow.fromBufferAttribute(normal, b))
+        .normalize();
+      normal.setXYZ(a, n.x, n.y, n.z);
+      normal.setXYZ(b, n.x, n.y, n.z);
+    }
   }
 
   private sleeve(from: Vector3, to: Vector3, radii: number[]): void {
