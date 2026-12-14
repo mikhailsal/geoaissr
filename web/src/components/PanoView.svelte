@@ -240,9 +240,9 @@
   }
 </script>
 
-<div class="pano-root" inert={covered} data-fake-pano={fakeMode ? 'true' : 'false'}>
+<div class="pano-root" data-fake-pano={fakeMode ? 'true' : 'false'}>
   {#if fakeMode}
-    <div class="fake-pano-wrap" bind:this={fakeWrap}>
+    <div class="fake-pano-wrap" bind:this={fakeWrap} inert={covered}>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         class="pano-focus-layer"
@@ -284,7 +284,7 @@
       {/if}
     </div>
   {:else}
-    <div class="google-pano-host" bind:this={googleHost} data-map-surface></div>
+    <div class="google-pano-host" bind:this={googleHost} inert={covered} data-map-surface></div>
   {/if}
 
   {#if panoErr}

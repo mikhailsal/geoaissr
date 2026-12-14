@@ -505,9 +505,7 @@ test('restores and reports a non-OK provider status mid-sweep', async ({ page })
     (window as unknown as MockPanoWindow).setPanoStatus('ZERO_RESULTS');
   });
   await expectStartingView(page);
-  await expect(page.getByRole('alert', { includeHidden: true })).toHaveText(
-    'Панорама не загрузилась',
-  );
+  await expect(page.getByRole('alert')).toHaveText('Панорама не загрузилась');
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).panoErrors)).toEqual([
     ['pano', 'ZERO_RESULTS', 'StreetView status: ZERO_RESULTS'],
   ]);
