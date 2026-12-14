@@ -135,7 +135,7 @@ async function loadCoveredPano(page: Page, panoUrl: string): Promise<void> {
   await page.clock.pauseAt(60_000);
   await page.goto(`${panoUrl}?covered`);
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as MockPanoWindow).camera?.pano))
+    .poll(() => page.evaluate(() => (window as unknown as Partial<MockPanoWindow>).camera?.pano))
     .toBe('first');
 }
 
@@ -152,9 +152,13 @@ async function expectStartingView(page: Page): Promise<void> {
 // protects=one full hidden sweep with the original load accounting; fails_when=a heading is skipped, the start is not restored or readiness restarts the sweep; seam=mock Street View; no_claim=tile caching or billing.
 test('preloads the full circle once and restores the starting view', async ({ page }) => {
   await loadCoveredPano(page, panoUrl);
-  await page.evaluate(() => (window as unknown as MockPanoWindow).panoReady());
+  await page.evaluate(() => {
+    (window as unknown as MockPanoWindow).panoReady();
+  });
   await page.clock.runFor(1_800);
-  await page.evaluate(() => (window as unknown as MockPanoWindow).panoReady());
+  await page.evaluate(() => {
+    (window as unknown as MockPanoWindow).panoReady();
+  });
   await page.clock.runFor(1_800);
   await expectStartingView(page);
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).turns)).toEqual([
@@ -168,7 +172,9 @@ test('preloads the full circle once and restores the starting view', async ({ pa
 // protects=the handoff while a sweep is in flight; fails_when=a stale timer overwrites the player's own view; seam=mock Street View and browser clock; no_claim=Google render timing.
 test('cancels the sweep under the shutter before handing over the camera', async ({ page }) => {
   await loadCoveredPano(page, panoUrl);
-  await page.evaluate(() => (window as unknown as MockPanoWindow).panoReady());
+  await page.evaluate(() => {
+    (window as unknown as MockPanoWindow).panoReady();
+  });
   await page.clock.runFor(300);
   await expect(page.getByTestId('compass-heading')).toHaveText('60');
   await page.evaluate(() => (window as unknown as MockPanoWindow).stopPreload());

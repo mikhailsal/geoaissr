@@ -5,6 +5,8 @@
   import { mountReusableStreetView } from '../lib/maps-loader';
   import { RU } from '../i18n/ru';
 
+  type StreetView = Awaited<ReturnType<typeof mountReusableStreetView>>;
+
   interface Props {
     fakeMode: boolean;
     browserMapsKey: string | null;
@@ -52,14 +54,18 @@
   let dragging = false;
   let lastX = 0;
 
-  function resetCamera(pano: google.maps.StreetViewPanorama): void {
+  function resetCamera(pano: StreetView): void {
     pano.setPov({ heading: 0, pitch: 0 });
     pano.setZoom(0);
     heading = 0;
   }
 
-  function preload(pano: google.maps.StreetViewPanorama, id: string, key: string): void {
-    if (!covered || !preloadAllowed || preloadedKey === key || pano.getPano() !== id) return;
+  function canPreload(): boolean {
+    return covered && preloadAllowed;
+  }
+
+  function preload(pano: StreetView, id: string, key: string): void {
+    if (!canPreload() || preloadedKey === key || pano.getPano() !== id) return;
     preloadedKey = key;
     const headings = [60, 120, 180, 240, 300];
     const pauseMs = 300;
@@ -73,7 +79,7 @@
     stopPreload = stop;
     const advance = (): void => {
       const next = headings[index];
-      if (!covered || !preloadAllowed || pano.getPano() !== id || next === undefined) {
+      if (!canPreload() || pano.getPano() !== id || next === undefined) {
         stop();
         return;
       }
@@ -87,7 +93,7 @@
 
   $effect.pre(() => {
     // Restore the compass and camera before the update that gives control to the player.
-    if (!covered || !preloadAllowed) stopPreload?.();
+    if (!canPreload()) stopPreload?.();
   });
 
   $effect(() => {
