@@ -3,7 +3,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { COUNTDOWN_MS, type ClientMessage, type ServerMessage } from '../../shared/protocol';
 import { audioUrl } from '../src/lib/audio-catalog';
 import { observeAudio, trace } from './audio-observer';
-import { openRoundMenu, startIsolatedFakeServer } from './helpers';
+import { openRoundMenu, roundMapReady, startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -178,6 +178,7 @@ test('sound controls stay clickable above the pinned round map', async ({ page }
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
     await expect(guessMap(page)).toBeVisible({ timeout: 12_000 });
     const dock = page.getByRole('region', { name: 'Карта догадки' });
+    await roundMapReady(page);
     await page.keyboard.press('m');
     await expect(dock).toHaveClass(/\bexpanded\b/);
     await dock.evaluate(async (element) => {

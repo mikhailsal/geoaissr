@@ -66,6 +66,17 @@ test('a confirmed human push uses the configured cap on both clocks, cues the ot
   }
 });
 
+/** Turns the push rule on in the lobby: a confirmed answer leaves the others `seconds`. */
+async function enablePush(host: Page, seconds: number): Promise<void> {
+  const settings = await openLobbyDialog(host, 'Настройки партии');
+  await settings.getByText('Дополнительные правила', { exact: true }).click();
+  await settings.getByRole('checkbox', { name: 'Пуш: сократить время после ответа' }).check();
+  const pushSeconds = settings.getByRole('spinbutton', { name: 'Оставить после пуша (с)' });
+  await pushSeconds.fill(String(seconds));
+  await pushSeconds.press('Tab');
+  await closeLobbyDialog(settings);
+}
+
 async function delayRoundClose(page: Page) {
   let closing: (() => void) | undefined;
   let server: WebSocketRoute | undefined;
@@ -126,13 +137,7 @@ test('the final pin stays editable until the round screen changes and is scored'
   try {
     const wire = await delayRoundClose(guest);
     await Promise.all([join(host, app.hostUrl, 'Оля'), join(guest, app.guestUrl, 'Дима')]);
-    const settings = await openLobbyDialog(host, 'Настройки партии');
-    await settings.getByText('Дополнительные правила', { exact: true }).click();
-    await settings.getByRole('checkbox', { name: 'Пуш: сократить время после ответа' }).check();
-    const pushSeconds = settings.getByRole('spinbutton', { name: 'Оставить после пуша (с)' });
-    await pushSeconds.fill('3');
-    await pushSeconds.press('Tab');
-    await closeLobbyDialog(settings);
+    await enablePush(host, 3);
 
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     const hostMap = host.getByTestId('fake-guess-map').locator('canvas');
@@ -156,13 +161,6 @@ test('the final pin stays editable until the round screen changes and is scored'
     await expect(guest.getByText('Подводим итоги раунда…')).toBeVisible();
     await expect(guestMap).toHaveCount(0);
     await expect(host.getByText(/Правильный ответ:/)).toHaveCount(0);
-    // The round is played: while its results are collected the host cannot end the match
-    // and leave this round out of the history.
-    await expect(host.getByText('Подводим итоги раунда…')).toBeVisible();
-    await openRoundMenu(host);
-    await expect(host.locator('.menu-trigger')).toHaveAttribute('aria-expanded', 'true');
-    await expect(host.getByRole('menuitem', { name: 'Завершить партию' })).toHaveCount(0);
-    await closeRoundMenu(host);
     await expect.poll(wire.pinsSent).toBe(true);
     wire.deliverPins();
 
@@ -171,6 +169,77 @@ test('the final pin stays editable until the round screen changes and is scored'
     if (!latest || !scored) throw new Error('The last pin or the guest result is missing');
     expect(scored.lat).toBeCloseTo(latest.lat);
     expect(scored.lng).toBeCloseTo(latest.lng);
+  } finally {
+    await guest.close();
+    await app.stop();
+  }
+});
+
+/** Lets the close of a round reach the page, then holds what the server sends until released. */
+async function holdResultsAfterClose(page: Page) {
+  const held: string[] = [];
+  let closed = false;
+  let deliver: ((message: string) => void) | undefined;
+  await page.routeWebSocket('**/*', (socket) => {
+    const upstream = socket.connectToServer();
+    deliver = (message) => {
+      socket.send(message);
+    };
+    upstream.onMessage((message) => {
+      if (typeof message === 'string' && closed) {
+        held.push(message);
+        return;
+      }
+      if (typeof message === 'string') {
+        closed = (JSON.parse(message) as ServerMessage).type === 'round_closing';
+      }
+      socket.send(message);
+    });
+    socket.onMessage((message) => {
+      upstream.send(message);
+    });
+  });
+  return {
+    release: () => {
+      for (const message of held.splice(0)) deliver?.(message);
+    },
+  };
+}
+
+// Value: protects=a played round stays in the history when the host opens the menu while its
+// results are collected; fails_when=the round menu offers the early end during that wait;
+// why_new=the round screen keeps its menu while results are collected; seam=WebSocket delivery.
+test('the host cannot end the match while the results of a round are collected', async ({
+  page: host,
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ rounds: 1 });
+  const guest = await browser.newPage();
+  try {
+    const wire = await holdResultsAfterClose(host);
+    await Promise.all([join(host, app.hostUrl, 'Оля'), join(guest, app.guestUrl, 'Дима')]);
+    await enablePush(host, 3);
+    await host.getByRole('button', { name: 'Начать', exact: true }).click();
+    const hostMap = host.getByTestId('fake-guess-map').locator('canvas');
+    const guestMap = guest.getByTestId('fake-guess-map').locator('canvas');
+    await expect(hostMap).toBeVisible({ timeout: 12_000 });
+    await hostMap.click({ position: { x: 100, y: 90 } });
+    const endMatch = host.getByRole('menuitem', { name: 'Завершить партию' });
+    await openRoundMenu(host);
+    await expect(endMatch).toBeVisible();
+    await closeRoundMenu(host);
+
+    // The guest answers, the push runs out and the server asks the host for its last pin.
+    await guestMap.click({ position: { x: 140, y: 110 } });
+    await guest.getByRole('button', { name: 'Угадать', exact: true }).click();
+    await expect(host.getByText('Подводим итоги раунда…')).toBeVisible({ timeout: 10_000 });
+    await openRoundMenu(host);
+    await expect(host.locator('.menu-trigger')).toHaveAttribute('aria-expanded', 'true');
+    await expect(endMatch).toHaveCount(0);
+    await closeRoundMenu(host);
+
+    wire.release();
+    await expect(host.getByText(/Правильный ответ:/)).toBeVisible();
   } finally {
     await guest.close();
     await app.stop();

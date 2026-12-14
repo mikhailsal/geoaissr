@@ -6,6 +6,7 @@ import {
   assertNoHorizontalOverflow,
   closeRoundMenu,
   openRoundMenu,
+  roundMapReady,
   startIsolatedFakeServer,
   trackMapLoadedMessages,
   type StartedFakeApp,
@@ -224,6 +225,7 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await expect(hostPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
   await expect(guestPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
 
+  await roundMapReady(hostPage);
   await hostPage.keyboard.press('KeyM');
   await placePinOnFakeMap(hostPage, 140, 120);
   await hostPage.getByRole('button', { name: 'Угадать' }).click();
