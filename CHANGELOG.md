@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.18] - 2026-12-14
+
+### Changed
+
+- **Warm up the starting panorama under the shutter.** Street View looks around in steps before the countdown ends, then goes back to the starting view. A slow panorama never delays the round for the sweep, and the camera only takes player input once the shutter opens.
+
 ## [0.5.17] - 2026-12-14
 
 ### Changed

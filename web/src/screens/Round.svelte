@@ -85,6 +85,12 @@
   );
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
+  const loading = $derived(view.phase === 'ROUND_LOADING' ? view.loading : null);
+  const covered = $derived(!!loading || shutterHeld);
+  // Reserve the last second for Street View to render the restored starting view.
+  const preloadAllowed = $derived(
+    !!loading && !loading.prepError && (countdownSeconds === null || countdownSeconds > 1),
+  );
   const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
 
   function submitCurrentPin(): void {
@@ -103,6 +109,8 @@
       {fakeSceneIndex}
       roundNumber={view.roundNumber}
       moveEnabled={view.moveEnabled}
+      {covered}
+      {preloadAllowed}
       {onPanoLoaded}
       bind:heading
       {onClientError}
@@ -211,7 +219,7 @@
     </RoundMapDock>
   {/if}
 
-  {#if (view.phase === 'ROUND_LOADING' && view.loading) || shutterHeld}
+  {#if covered}
     <RoundShutter {view} {countdownSeconds} {mapTitle} {onRetryRound} {onEndMatch} />
   {/if}
 </main>
