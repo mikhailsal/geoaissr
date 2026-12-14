@@ -12,6 +12,8 @@
     fakeSceneIndex: number;
     roundNumber: number;
     moveEnabled: boolean;
+    covered: boolean;
+    preloadAllowed: boolean;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onClientError: (source: 'maps_js' | 'pano', code: string, message: string) => void;
     /** Camera heading in degrees, for the compass tape. */
@@ -25,6 +27,8 @@
     fakeSceneIndex,
     roundNumber,
     moveEnabled,
+    covered,
+    preloadAllowed,
     onPanoLoaded,
     onClientError,
     heading = $bindable(0),
@@ -41,10 +45,50 @@
   let resetForRound = -1;
   let hadPanoError = false;
   let shownPanoKey = '';
+  let preloadedKey = '';
+  let stopPreload: (() => void) | undefined;
 
   const loadedRounds = new SvelteSet<string>();
   let dragging = false;
   let lastX = 0;
+
+  function resetCamera(pano: google.maps.StreetViewPanorama): void {
+    pano.setPov({ heading: 0, pitch: 0 });
+    pano.setZoom(0);
+    heading = 0;
+  }
+
+  function preload(pano: google.maps.StreetViewPanorama, id: string, key: string): void {
+    if (!covered || !preloadAllowed || preloadedKey === key || pano.getPano() !== id) return;
+    preloadedKey = key;
+    const headings = [60, 120, 180, 240, 300];
+    const pauseMs = 300;
+    let index = 0;
+    let timer: number;
+    const stop = (): void => {
+      window.clearTimeout(timer);
+      stopPreload = undefined;
+      if (index !== 0 && pano.getPano() === id) resetCamera(pano);
+    };
+    stopPreload = stop;
+    const advance = (): void => {
+      const next = headings[index];
+      if (!covered || !preloadAllowed || pano.getPano() !== id || next === undefined) {
+        stop();
+        return;
+      }
+      index += 1;
+      pano.setPov({ heading: next, pitch: 0 });
+      timer = window.setTimeout(advance, pauseMs);
+    };
+    // Street View has no tile-ready event. Give each view, including the initial one, time to load.
+    timer = window.setTimeout(advance, pauseMs);
+  }
+
+  $effect.pre(() => {
+    // Restore the compass and camera before the update that gives control to the player.
+    if (!covered || !preloadAllowed) stopPreload?.();
+  });
 
   $effect(() => {
     if (resetForRound !== roundNumber) {
@@ -99,7 +143,8 @@
     let cancelled = false;
     let statusListener: { remove: () => void } | null = null;
     let povListener: { remove: () => void } | null = null;
-    const loadKey = `${roundNumber}:${panoId}`;
+    const id = panoId;
+    const loadKey = `${roundNumber}:${id}`;
     void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled)
       .then((pano) => {
         if (cancelled) return;
@@ -116,13 +161,15 @@
               loadedRounds.add(loadKey);
               onPanoLoaded(roundNumber, true);
             }
+            preload(pano, id, loadKey);
           } else {
+            stopPreload?.();
             panoErr = RU.round.panoError;
             hadPanoError = true;
             onClientError('pano', status, `StreetView status: ${status}`);
           }
         };
-        const alreadyLoaded = pano.getPano() === panoId && pano.getStatus() === 'OK';
+        const alreadyLoaded = pano.getPano() === id && pano.getStatus() === 'OK';
         statusListener = pano.addListener('status_changed', notifyStatus);
         povListener = pano.addListener('pov_changed', () => {
           heading = pano.getPov().heading;
@@ -130,9 +177,8 @@
         // Keep the player's camera when options change within the same round.
         if (shownPanoKey !== loadKey) {
           shownPanoKey = loadKey;
-          pano.setPano(panoId);
-          pano.setPov({ heading: 0, pitch: 0 });
-          pano.setZoom(0);
+          pano.setPano(id);
+          resetCamera(pano);
         }
         heading = pano.getPov().heading;
         if (alreadyLoaded) {
@@ -148,6 +194,7 @@
       });
     return () => {
       cancelled = true;
+      stopPreload?.();
       statusListener?.remove();
       statusListener = null;
       povListener?.remove();
@@ -187,7 +234,7 @@
   }
 </script>
 
-<div class="pano-root" data-fake-pano={fakeMode ? 'true' : 'false'}>
+<div class="pano-root" inert={covered} data-fake-pano={fakeMode ? 'true' : 'false'}>
   {#if fakeMode}
     <div class="fake-pano-wrap" bind:this={fakeWrap}>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
