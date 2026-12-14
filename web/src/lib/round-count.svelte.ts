@@ -61,7 +61,9 @@ export function roundCount(
   $effect(() => {
     if (!held || !due) return;
     const round = due.round;
-    const waitMs = due.at + ZERO_HOLD_MS - untrack(serverNow);
+    // Never longer than the hold itself: a clock corrected backwards as the round arrives would
+    // otherwise keep the shutter closed, and the map under it idle, for as long as the correction.
+    const waitMs = Math.min(ZERO_HOLD_MS, due.at + ZERO_HOLD_MS - untrack(serverNow));
     const timer = setTimeout(
       () => {
         released = round;
