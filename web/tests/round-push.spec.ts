@@ -179,6 +179,7 @@ test('the final pin stays editable until the round screen changes and is scored'
 async function holdResultsAfterClose(page: Page) {
   const held: string[] = [];
   let closed = false;
+  let released = false;
   let deliver: ((message: string) => void) | undefined;
   await page.routeWebSocket('**/*', (socket) => {
     const upstream = socket.connectToServer();
@@ -186,11 +187,11 @@ async function holdResultsAfterClose(page: Page) {
       socket.send(message);
     };
     upstream.onMessage((message) => {
-      if (typeof message === 'string' && closed) {
+      if (typeof message === 'string' && closed && !released) {
         held.push(message);
         return;
       }
-      if (typeof message === 'string') {
+      if (typeof message === 'string' && !closed) {
         closed = (JSON.parse(message) as ServerMessage).type === 'round_closing';
       }
       socket.send(message);
@@ -201,6 +202,7 @@ async function holdResultsAfterClose(page: Page) {
   });
   return {
     release: () => {
+      released = true;
       for (const message of held.splice(0)) deliver?.(message);
     },
   };
