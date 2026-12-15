@@ -214,6 +214,11 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
 // fails_when=a link is missing, uses the wrong coordinates or zoom, or stays on the first round;
 // why_new=the score checks did not exercise external links; seam=none;
 // no_claim=the browser checks local links, not the external map services.
+async function returnToLobby(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'В лобби', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
+}
+
 test('the final screen shows the country bonus and the replay recovers it from older records', async ({
   page: host,
   browser,
@@ -284,11 +289,8 @@ test('the final screen shows the country bonus and the replay recovers it from o
       formatNumberRu(total),
     );
 
-    await guest.getByRole('button', { name: 'В лобби', exact: true }).click();
-    await expect(
-      guest.getByRole('button', { name: 'Настройки партии', exact: true }),
-    ).toBeVisible();
-    await host.getByRole('button', { name: 'В лобби', exact: true }).click();
+    await returnToLobby(guest);
+    await returnToLobby(host);
     await omitSavedArchiveBonus(host);
     await assertArchiveRunningScores(host, firstScore, secondScore);
   } finally {
