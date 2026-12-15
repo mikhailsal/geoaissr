@@ -446,12 +446,14 @@ async function checkReplayThumbLifetime(
 ): Promise<void> {
   const returned = (m: ServerMessage): boolean =>
     m.type === 'state' && m.view.phase === 'LOBBY' && m.view.gen > gen;
-  host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
+  // Old hosts sent only force; old guests sent readiness with the final generation.
+  host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, force: true }));
   await host.waitFor(returned);
-  if (savedThumbUrl) expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(200);
-  guest.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
+  expect(savedThumbUrl).not.toBe('');
+  expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(200);
+  guest.ws.send(JSON.stringify({ type: 'ready_lobby', seq: 999, gen }));
   await guest.waitFor(returned);
-  if (savedThumbUrl) expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(404);
+  expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(404);
 }
 
 test('full 2-round fake match via WebSocket writes redacted logs, serves/clears thumbs, and supports play_again', async () => {

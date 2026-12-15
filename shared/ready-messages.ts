@@ -13,14 +13,28 @@ export const nextRoundMessageSchema = z.object({
 export const leaveFinalMessageSchema = z.object({
   type: z.literal('play_again'),
   seq: z.number().int().nonnegative(),
-  /** A click on an earlier final screen is dropped. */
+  /** Older hosts did not send a generation. */
+  gen: z.number().int().nonnegative().optional(),
+});
+
+/** Older guests used this button instead of «В лобби». */
+export const legacyReadyLobbyMessageSchema = z.object({
+  type: z.literal('ready_lobby'),
+  seq: z.number().int().nonnegative(),
   gen: z.number().int().nonnegative(),
 });
+
+const confirmedReadersSchema = z.object({
+  gen: z.number().int().nonnegative(),
+  playerIds: z.array(z.string().min(1).max(64)).max(8),
+});
+
+export type ConfirmedReaders = z.infer<typeof confirmedReadersSchema>;
 
 export const startMatchMessageSchema = z.object({
   type: z.literal('start_match'),
   seq: z.number().int().nonnegative(),
-  force: z.boolean().optional(),
+  confirmedReaders: confirmedReadersSchema.optional(),
 });
 
 export const getFinalBotCardMessageSchema = z.object({

@@ -231,3 +231,45 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
     await app.stop();
   }
 });
+
+// Value: protects=the retained replay and a fresh confirmation after the named roster changes;
+// fails_when=one guest leaving evicts another or confirmation stays checked for a new roster;
+// why_new=the two-player flow only empties the list; seam=none; no_claim=no live-network guarantee.
+test('a checked lobby prompt resets when one of two readers returns', async ({ browser }) => {
+  const app = await startIsolatedFakeServer({ rounds: 1 });
+  const host = await browser.newPage();
+  const first = await browser.newPage();
+  const other = await browser.newPage();
+  try {
+    await join(host, app.hostUrl, 'Оля');
+    await join(first, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Лена');
+    const start = host.getByRole('button', { name: 'Начать', exact: true });
+    await start.click();
+    for (const page of [host, first, other]) await guess(page);
+    for (const page of [first, other]) {
+      await page.getByRole('button', { name: 'Готов', exact: true }).click({ timeout: 12_000 });
+    }
+    await host.getByRole('button', { name: 'К итогам' }).click();
+    const back = { name: 'В лобби', exact: true };
+    await host.getByRole('button', back).click();
+    await start.click();
+    const warning = host.getByRole('dialog', { name: 'Не все готовы' });
+    await expect(warning).toContainText('Дима');
+    await expect(warning).toContainText('Лена');
+    const confirmed = warning.getByRole('checkbox', { name: 'Я уверен' });
+    const proceed = warning.getByRole('button', { name: 'Начать', exact: true });
+    await confirmed.check();
+    await expect(proceed).toBeEnabled();
+
+    await first.getByRole('button', back).click();
+    await expect(warning).toContainText('Лена ещё смотрит итоги партии.');
+    await expect(warning).not.toContainText('Дима');
+    await expect(other.locator('.rounds-matrix')).toBeVisible();
+    await expect(confirmed).not.toBeChecked();
+    await expect(proceed).toBeDisabled();
+  } finally {
+    await Promise.all([host.close(), first.close(), other.close()]);
+    await app.stop();
+  }
+});

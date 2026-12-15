@@ -261,7 +261,10 @@ export function dispatchEngineClientMessage(
     case 'confirm_quota_reset':
       return shell.dispatch({ type: 'confirm_quota_reset', playerId }) ?? 'ok';
     case 'start_match':
-      return shell.dispatch({ type: 'start_match', playerId, force: msg.force }) ?? 'ok';
+      return (
+        shell.dispatch({ type: 'start_match', playerId, confirmedReaders: msg.confirmedReaders }) ??
+        'ok'
+      );
     case 'retry_round':
       return shell.dispatch({ type: 'retry_round', playerId, gen: msg.gen }) ?? 'ok';
     case 'client_error':
@@ -300,7 +303,12 @@ export function dispatchEngineClientMessage(
     case 'end_match':
       return shell.dispatch({ type: 'end_match', playerId }) ?? 'ok';
     case 'play_again':
-      return shell.dispatch({ type: msg.type, playerId, gen: msg.gen }) ?? 'ok';
+    case 'ready_lobby': {
+      const state = shell.getState();
+      if (msg.gen === undefined && !state.players[playerId]?.isHost) return 'invalid';
+      const gen = msg.gen ?? state.previousFinal?.gen ?? state.gen;
+      return shell.dispatch({ type: 'play_again', playerId, gen }) ?? 'ok';
+    }
     default:
       return 'invalid';
   }

@@ -91,7 +91,7 @@ function handleReleaseGuestSeat(
 
 function handleStartMatch(
   state: RoomState,
-  { playerId, force }: Extract<EngineEvent, { type: 'start_match' }>,
+  { playerId, confirmedReaders }: Extract<EngineEvent, { type: 'start_match' }>,
   now: number,
 ): ReduceOutput {
   const host = state.players[playerId];
@@ -100,7 +100,13 @@ function handleStartMatch(
   if (computeStartBlockedReasons(state).length > 0) {
     return { state, effects: [], ack: 'invalid' };
   }
-  if (!force && Object.values(state.players).some((p) => p.connected && p.finalViewerId)) {
+  if (confirmedReaders && confirmedReaders.gen !== state.gen) {
+    return { state, effects: [], ack: 'invalid' };
+  }
+  const unconfirmed = Object.values(state.players).some(
+    (p) => p.connected && p.finalViewerId && !confirmedReaders?.playerIds.includes(p.id),
+  );
+  if (unconfirmed) {
     return { state, effects: [], ack: 'forbidden' };
   }
   const freshState: RoomState = {
@@ -346,8 +352,7 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
     case 'match_write_result':
       if (
         event.ok ||
-        (state.phase !== 'FINAL' && !state.previousFinal) ||
-        state.matchId !== event.matchId
+        (state.phase === 'FINAL' ? state.gen : state.previousFinal?.gen) !== event.finalGen
       ) {
         return { state, effects: [] };
       }

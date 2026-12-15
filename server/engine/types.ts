@@ -1,3 +1,4 @@
+import type { ConfirmedReaders } from '../../shared/protocol.ts';
 import type {
   BotTurnThumbView,
   ClientViewState,
@@ -256,7 +257,7 @@ export type EngineEvent =
   | { type: 'confirm_quota_reset'; playerId: string }
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
-  | { type: 'start_match'; playerId: string; force?: boolean }
+  | { type: 'start_match'; playerId: string; confirmedReaders?: ConfirmedReaders }
   | {
       type: 'round_prepared';
       matchId: string;
@@ -367,7 +368,7 @@ export type EngineEvent =
   | { type: 'play_again'; playerId: string; gen: number }
   | { type: 'bot_wins_reset_result'; botId: string; at: string; ok: boolean }
   | { type: 'match_write_result'; ok: true; record: MatchRecord }
-  | { type: 'match_write_result'; ok: false; matchId: string; error: string };
+  | { type: 'match_write_result'; ok: false; finalGen: number; error: string };
 
 export type EngineEffect =
   | { type: 'save_settings'; settings: SettingsFile }

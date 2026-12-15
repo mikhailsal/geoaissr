@@ -23,6 +23,7 @@ import { DIFFICULTY_PRESETS } from './bot-tools.ts';
 import {
   getFinalBotCardMessageSchema,
   leaveFinalMessageSchema,
+  legacyReadyLobbyMessageSchema,
   nextRoundMessageSchema,
   startMatchMessageSchema,
 } from './ready-messages.ts';
@@ -80,6 +81,8 @@ export const MAX_PENDING_AUTH_CONNECTIONS = 8;
 export const UNAUTH_TIMEOUT_MS = 5_000;
 /** Lobby seats held for a briefly disconnected guest are never retained indefinitely. */
 export const DISCONNECTED_GUEST_GRACE_MS = 10 * 60 * 1_000;
+
+export type { ConfirmedReaders } from './ready-messages.ts';
 
 export type GamePhase = 'LOBBY' | 'ROUND_LOADING' | 'ROUND_ACTIVE' | 'ROUND_RESULTS' | 'FINAL';
 export type AckResult =
@@ -177,6 +180,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   submitGuessMessageSchema,
   nextRoundMessageSchema,
   leaveFinalMessageSchema,
+  legacyReadyLobbyMessageSchema,
   getFinalBotCardMessageSchema,
   retryRoundMessageSchema,
   roundPinsSentMessageSchema,

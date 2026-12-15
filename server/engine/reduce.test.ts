@@ -728,12 +728,13 @@ test('a confirmed start includes readers in the next match but never requires an
   ).state;
   const lobby = reduce(final, { type: 'play_again', playerId: 'h', gen: final.gen }, 7100).state;
   expect(projectView(lobby, 'g').final?.playedRounds).toBe(1);
-  expect(reduce(lobby, { type: 'start_match', playerId: 'g', force: true }, 7200).ack).toBe(
+  const confirmedReaders = { gen: lobby.gen, playerIds: ['g'] };
+  expect(reduce(lobby, { type: 'start_match', playerId: 'g', confirmedReaders }, 7200).ack).toBe(
     'forbidden',
   );
   const start = { type: 'start_match', playerId: 'h' } as const;
   expect(reduce(lobby, start, 7200).state).toBe(lobby);
-  const next = reduce(lobby, { ...start, force: true }, 7200);
+  const next = reduce(lobby, { ...start, confirmedReaders }, 7200);
   expect(next.ack).toBe('ok');
   expect(next.state.previousFinal).toBeUndefined();
   expect(next.effects).toContainEqual({ type: 'clear_thumbs' });
@@ -752,6 +753,75 @@ test('a confirmed start includes readers in the next match but never requires an
   ).state;
   expect(projectView(reconnected, 'g')).toMatchObject({ phase: 'FINAL', gen: final.gen });
   expect(reduce(reconnected, start, 7600).ack).toBe('forbidden');
+});
+
+// Value: protects=confirmation covers only the readers shown on the current lobby;
+// fails_when=a guest reconnecting after confirmation is pulled into the game unseen;
+// why_new=the ordinary reconnect test only covers unconfirmed starts; seam=none;
+// no_claim=transport delivery timing.
+test('a newly connected reader must be included in the host’s confirmation', () => {
+  const results = resultsRoomWithGuest();
+  const final = reduce(results, { type: 'end_match', playerId: 'h' }, 7000).state;
+  let state = reduce(
+    final,
+    {
+      type: 'player_join',
+      playerId: 'g2',
+      secret: 's3',
+      name: 'Лена',
+      color: 'p-3',
+      isHost: false,
+    },
+    7100,
+  ).state;
+  state = reduce(state, { type: 'player_disconnect', playerId: 'g2' }, 7200).state;
+  const lobby = reduce(state, { type: 'play_again', playerId: 'h', gen: final.gen }, 7300).state;
+  const start = { type: 'start_match', playerId: 'h' } as const;
+  expect(
+    reduce(lobby, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['g'] } }, 7400).ack,
+  ).toBe('ok');
+  state = reduce(lobby, { type: 'player_reconnect', playerId: 'g2', isHost: false }, 7400).state;
+  expect(
+    reduce(state, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['g'] } }, 7500),
+  ).toMatchObject({ ack: 'forbidden', state });
+  expect(
+    reduce(
+      state,
+      { ...start, confirmedReaders: { gen: lobby.gen - 1, playerIds: ['g', 'g2'] } },
+      7500,
+    ).ack,
+  ).toBe('invalid');
+  expect(
+    reduce(state, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['g', 'g2'] } }, 7500)
+      .ack,
+  ).toBe('ok');
+});
+
+// Value: protects=only the matching archived game receives a late save failure, and readers
+// keep its settings; fails_when=lobby edits or another write change old results; why_new=the
+// final write test never opens a split lobby; seam=none; no_claim=no real filesystem errors.
+test('readers retain match settings and only see an archive error for that final', () => {
+  const final = reduce(resultsRoomWithGuest(), { type: 'end_match', playerId: 'h' }, 7000).state;
+  const lobby = reduce(final, { type: 'play_again', playerId: 'h', gen: final.gen }, 7100).state;
+  const rounds = final.settings.rounds + 1;
+  const edited = reduce(
+    lobby,
+    { type: 'update_lobby', playerId: 'h', patch: { rounds } },
+    7200,
+  ).state;
+  expect(projectView(edited, 'h').totalRounds).toBe(rounds);
+  expect(projectView(edited, 'g').totalRounds).toBe(final.settings.rounds);
+  expect(projectView(edited, 'g').final).toEqual(projectView(final, 'g').final);
+  const failure = {
+    type: 'match_write_result',
+    ok: false,
+    finalGen: final.gen,
+    error: 'disk failure',
+  } as const;
+  const unrelated = reduce(edited, { ...failure, finalGen: final.gen - 1 }, 7300);
+  expect(unrelated.state).toBe(edited);
+  const failed = reduce(edited, failure, 7300).state;
+  expect(projectView(failed, 'g').matchWriteError).toBe(failure.error);
 });
 
 test('last human disconnecting in ROUND_LOADING holds countdown and mapsError resets cleanly', () => {
