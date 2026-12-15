@@ -163,7 +163,7 @@
             </thead>
             <tbody>
               {#each fin.standings as row (row.id)}
-                <tr class:ready-row={readyIds.includes(row.id)}>
+                <tr>
                   <td class="sticky-col">
                     <div class="who">
                       <span class="rk">#{row.rank}</span>
@@ -255,8 +255,9 @@
         class="btn btn-primary"
         disabled={!connected || pending}
         aria-busy={pending}
-        onclick={() => onPlayAgain(view.gen)}
-        >{pending ? RU.final.lobbyPending : RU.final.backToLobby}</button
+        onclick={() => {
+          onPlayAgain(view.gen);
+        }}>{pending ? RU.final.lobbyPending : RU.final.backToLobby}</button
       >
     </footer>
   </main>
@@ -432,10 +433,6 @@
 
   .cell-btn:hover {
     border-color: var(--paint);
-  }
-
-  .ready-row .sticky-col {
-    box-shadow: inset 3px 0 0 var(--ok);
   }
 
   @media (max-width: 420px) {

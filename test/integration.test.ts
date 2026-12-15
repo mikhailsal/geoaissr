@@ -437,6 +437,23 @@ function seedTwoRoundBotSettings(configDir: string): void {
   realSaveSettings(path.join(configDir, 'settings.json'), settings);
 }
 
+async function checkReplayThumbLifetime(
+  host: WsHarnessClient,
+  guest: WsHarnessClient,
+  baseUrl: string,
+  gen: number,
+  savedThumbUrl: string,
+): Promise<void> {
+  const returned = (m: ServerMessage): boolean =>
+    m.type === 'state' && m.view.phase === 'LOBBY' && m.view.gen > gen;
+  host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
+  await host.waitFor(returned);
+  if (savedThumbUrl) expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(200);
+  guest.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
+  await guest.waitFor(returned);
+  if (savedThumbUrl) expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(404);
+}
+
 test('full 2-round fake match via WebSocket writes redacted logs, serves/clears thumbs, and supports play_again', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'geo-e2e-ws-'));
   const configDir = path.join(root, 'config');
@@ -489,12 +506,7 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     expect(finalMsg.view.final?.playedRounds).toBe(2);
     const { gen } = finalMsg.view;
 
-    host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
-    await host.waitFor((m) => m.type === 'state' && m.view.phase === 'LOBBY' && m.view.gen > gen);
-    if (savedThumbUrl) expect((await fetch(`${srv.baseUrl}${savedThumbUrl}`)).status).toBe(200);
-    guest.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
-    await guest.waitFor((m) => m.type === 'state' && m.view.phase === 'LOBBY' && m.view.gen > gen);
-    if (savedThumbUrl) expect((await fetch(`${srv.baseUrl}${savedThumbUrl}`)).status).toBe(404);
+    await checkReplayThumbLifetime(host, guest, srv.baseUrl, gen, savedThumbUrl);
 
     const logFiles = readdirSync(path.join(dataDir, 'logs')).filter((f) => f.endsWith('.jsonl'));
     expect(logFiles.length).toBeGreaterThan(0);

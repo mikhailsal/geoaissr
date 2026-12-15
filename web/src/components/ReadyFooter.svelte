@@ -104,7 +104,9 @@
     {question}
     goLabel={goAnywayLabel}
     onCancel={() => (confirmOpen = false)}
-    onContinue={() => go(true)}
+    onContinue={() => {
+      go(true);
+    }}
   />
 {/if}
 
