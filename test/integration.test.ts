@@ -485,11 +485,15 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     }
 
     const finalMsg = await host.waitFor((m) => m.type === 'state' && m.view.phase === 'FINAL');
-    if (finalMsg.type === 'state') expect(finalMsg.view.final?.playedRounds).toBe(2);
+    if (finalMsg.type !== 'state') throw new Error('Expected final view');
+    expect(finalMsg.view.final?.playedRounds).toBe(2);
+    const { gen } = finalMsg.view;
 
-    // The guest has not pressed «Готов»: the host goes back without them.
-    host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, force: true }));
-    await host.waitFor((m) => m.type === 'state' && m.view.phase === 'LOBBY');
+    host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
+    await host.waitFor((m) => m.type === 'state' && m.view.phase === 'LOBBY' && m.view.gen > gen);
+    if (savedThumbUrl) expect((await fetch(`${srv.baseUrl}${savedThumbUrl}`)).status).toBe(200);
+    guest.ws.send(JSON.stringify({ type: 'play_again', seq: 999, gen }));
+    await guest.waitFor((m) => m.type === 'state' && m.view.phase === 'LOBBY' && m.view.gen > gen);
     if (savedThumbUrl) expect((await fetch(`${srv.baseUrl}${savedThumbUrl}`)).status).toBe(404);
 
     const logFiles = readdirSync(path.join(dataDir, 'logs')).filter((f) => f.endsWith('.jsonl'));

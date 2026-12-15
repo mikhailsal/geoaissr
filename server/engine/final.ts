@@ -1,13 +1,30 @@
 import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
-import type { EngineEffect, EngineEvent, ReduceOutput, RoomState } from './types.ts';
+import type {
+  EngineEffect,
+  EngineEvent,
+  FinalMatchState,
+  ReduceOutput,
+  RoomState,
+} from './types.ts';
 
-type LeaveFinalEvent = Extract<EngineEvent, { type: 'play_again' | 'ready_lobby' }>;
+export function finalForViewer(state: RoomState, viewerId: string): FinalMatchState | undefined {
+  if (state.phase === 'FINAL') return state;
+  if (state.phase === 'LOBBY' && state.players[viewerId]?.finalViewerId !== undefined) {
+    return state.previousFinal;
+  }
+  return undefined;
+}
 
-/** A connected guest has not pressed «Готов». The host never marks themselves ready. */
-export function someoneNotReady(state: RoomState, readyIds: readonly string[]): boolean {
-  return Object.values(state.players).some(
-    (p) => !p.isHost && p.connected && !readyIds.includes(p.id),
-  );
+/** Drop the replay and its images when there is nobody left who can see it. */
+export function releaseUnreadFinal(out: ReduceOutput): ReduceOutput {
+  if (!out.state.previousFinal || Object.values(out.state.players).some((p) => p.finalViewerId)) {
+    return out;
+  }
+  return {
+    ...out,
+    state: { ...out.state, previousFinal: undefined },
+    effects: [...out.effects, { type: 'clear_thumbs' }],
+  };
 }
 
 export function handleEndMatch(state: RoomState, playerId: string, now: number): ReduceOutput {
@@ -32,40 +49,37 @@ export function handleEndMatch(state: RoomState, playerId: string, now: number):
       phase: 'FINAL',
       loadingOrActive: null,
       results: null,
-      finalReadyIds: [],
     },
     effects,
     ack: 'ok',
   };
 }
 
-/** «Готов» on the final screen only tells the host who has finished reading; it never leaves it. */
-export function handleReadyLobby(state: RoomState, event: LeaveFinalEvent): ReduceOutput {
-  if (state.phase !== 'FINAL') return { state, effects: [], ack: 'invalid' };
-  const player = state.players[event.playerId];
-  if (!player || player.isHost) return { state, effects: [], ack: 'forbidden' };
-  // A click on an earlier final screen that arrives late is dropped.
-  if (event.gen !== state.gen) return { state, effects: [], ack: 'invalid' };
-  const readyIds = state.finalReadyIds ?? [];
-  if (readyIds.includes(player.id)) return { state, effects: [], ack: 'ok' };
-  return { state: { ...state, finalReadyIds: [...readyIds, player.id] }, effects: [], ack: 'ok' };
-}
-
 export function handlePlayAgain(
   state: RoomState,
-  event: LeaveFinalEvent,
+  event: Extract<EngineEvent, { type: 'play_again' }>,
   now: number,
 ): ReduceOutput {
-  if (!state.players[event.playerId]?.isHost) return { state, effects: [], ack: 'forbidden' };
-  if (state.phase !== 'FINAL') return { state, effects: [], ack: 'invalid' };
-  // As on the results screen: without `force` the host's click waits for the guests' «Готов».
-  if (!event.force && someoneNotReady(state, state.finalReadyIds ?? [])) {
-    return { state, effects: [], ack: 'forbidden' };
-  }
+  const player = state.players[event.playerId];
+  if (!player?.connected) return { state, effects: [], ack: 'forbidden' };
+  const final = finalForViewer(state, player.id);
+  if (!final || event.gen !== final.gen) return { state, effects: [], ack: 'invalid' };
+  if (state.phase === 'FINAL') return openLobby(state, player.id, now);
 
+  return releaseUnreadFinal({
+    state: {
+      ...state,
+      players: { ...state.players, [player.id]: { ...player, finalViewerId: undefined } },
+    },
+    effects: [],
+    ack: 'ok',
+  });
+}
+
+function openLobby(state: RoomState, returningPlayerId: string, now: number): ReduceOutput {
   const resetPlayers: RoomState['players'] = {};
   const resetPlayerOrder: string[] = [];
-  const seatEffects: EngineEffect[] = [{ type: 'clear_thumbs' }];
+  const seatEffects: EngineEffect[] = [];
   for (const id of state.playerOrder) {
     const p = state.players[id];
     if (!p) continue;
@@ -77,6 +91,7 @@ export function handlePlayAgain(
     resetPlayerOrder.push(id);
     resetPlayers[id] = {
       ...p,
+      finalViewerId: id === returningPlayerId ? undefined : id,
       isSpectator: false,
       panoLoaded: false,
       mapsError: undefined,
@@ -86,9 +101,19 @@ export function handlePlayAgain(
     };
   }
 
-  return {
+  const { gen, settings, players, playerOrder, roundNumber, playedRounds, humanVsAiTotal } = state;
+  return releaseUnreadFinal({
     state: {
       ...state,
+      previousFinal: {
+        gen,
+        settings,
+        players,
+        playerOrder,
+        roundNumber,
+        playedRounds,
+        humanVsAiTotal,
+      },
       gen: state.gen + 1,
       matchStartedAt: null,
       phase: 'LOBBY',
@@ -98,12 +123,10 @@ export function handlePlayAgain(
       roundNumber: 0,
       loadingOrActive: null,
       results: null,
-      finalReadyIds: [],
       playedRounds: [],
       humanVsAiTotal: { humans: 0, ai: 0 },
-      matchWriteError: undefined,
     },
     effects: seatEffects,
     ack: 'ok',
-  };
+  });
 }

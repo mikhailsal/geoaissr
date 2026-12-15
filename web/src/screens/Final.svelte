@@ -6,8 +6,6 @@
   import FinalReplay from '../components/FinalReplay.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import Leaderboard from '../components/Leaderboard.svelte';
-  import ReadyFooter from '../components/ReadyFooter.svelte';
-  import ReadyMark from '../components/ReadyMark.svelte';
   import ReplayPlace from '../components/ReplayPlace.svelte';
   import ReplayScore from '../components/ReplayScore.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
@@ -24,10 +22,7 @@
     onEditProfile: (e: MouseEvent) => void;
     onResetBotWins: (id: string) => void;
     loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
-    /** `force`: the host has been asked about the players who are not ready. */
-    onPlayAgain: (force: boolean) => void;
-    /** `gen`: the final screen the guest pressed «Готов» on. */
-    onReady: (gen: number) => void;
+    onPlayAgain: (gen: number) => void;
     onEndMatch: () => void;
   }
 
@@ -36,7 +31,6 @@
     connected,
     actionState,
     onPlayAgain,
-    onReady,
     onEndMatch,
     onEditProfile,
     onResetBotWins,
@@ -48,7 +42,7 @@
   let confettiPlayed = false;
 
   const fin = $derived(view.final);
-  const readyIds = $derived(fin?.readyIds ?? []);
+  const pending = $derived(actionState === 'pending');
   const inspectedEntry = $derived(
     fin?.rounds
       .find((round) => round.roundNumber === inspectedCard?.roundNumber)
@@ -181,7 +175,6 @@
                         size="sm"
                       />
                       <span class="participant-name">{row.name}</span>
-                      {#if readyIds.includes(row.id)}<ReadyMark />{/if}
                     </div>
                   </td>
                   {#each roundNums as rn (rn)}
@@ -252,25 +245,40 @@
       </section>
     {/if}
 
-    <ReadyFooter
-      {view}
-      {readyIds}
-      waitText={RU.final.waitHostLobby}
-      goLabel={RU.final.backToLobby}
-      goPendingLabel={RU.final.lobbyPending}
-      {connected}
-      {actionState}
-      goAnywayLabel={RU.final.backToLobby}
-      question={RU.final.notReadyBody}
-      onGo={onPlayAgain}
-      onReady={() => {
-        onReady(view.gen);
-      }}
-    />
+    <footer class="final-footer">
+      <span class="failure" role="status">
+        {#if actionState === 'failed'}{RU.results.actionFailed}{/if}
+        {#if pending}<span class="sr-only">{RU.final.lobbyPending}</span>{/if}
+      </span>
+      <button
+        type="button"
+        class="btn btn-primary"
+        disabled={!connected || pending}
+        aria-busy={pending}
+        onclick={() => onPlayAgain(view.gen)}
+        >{pending ? RU.final.lobbyPending : RU.final.backToLobby}</button
+      >
+    </footer>
   </main>
 {/if}
 
 <style>
+  .final-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--line);
+  }
+  .final-footer button[aria-busy='true'] {
+    cursor: progress;
+    opacity: 1;
+  }
+  .failure {
+    color: var(--signal);
+  }
+
   .final-page {
     max-width: 1080px;
     margin: 0 auto;

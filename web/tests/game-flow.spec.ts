@@ -307,6 +307,7 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   );
   // The guest has not pressed «Готов»: the host is asked first and may go on anyway.
   await hostPage.getByRole('button', { name: 'К итогам' }).click();
+  await hostPage.getByRole('dialog').getByRole('checkbox', { name: 'Я уверен' }).check();
   await hostPage.getByRole('dialog').getByRole('button', { name: 'Запускать' }).click();
 
   await expect(hostPage.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible({
@@ -393,6 +394,7 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
     await playRoundOne(hostPage, guestPage);
 
     await hostPage.getByRole('button', { name: 'Дальше' }).click();
+    await hostPage.getByRole('dialog').getByRole('checkbox', { name: 'Я уверен' }).check();
     await hostPage.getByRole('dialog').getByRole('button', { name: 'Запускать' }).click();
     await playRoundTwoAndFinal(hostPage, guestPage);
 
@@ -400,13 +402,22 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
     expect(guestMaps.getCount()).toBeLessThanOrEqual(2);
 
     await hostPage.getByRole('button', { name: 'В лобби', exact: true }).click();
-    await hostPage.getByRole('dialog').getByRole('button', { name: 'В лобби' }).click();
     await expect(
       hostPage.getByRole('button', { name: 'Настройки партии', exact: true }),
     ).toBeVisible({
       timeout: 10_000,
     });
     await expectLobbyPlayers(hostPage, 2);
+    await hostPage.getByRole('button', { name: 'Начать', exact: true }).click();
+    const warning = hostPage.getByRole('dialog', { name: 'Не все готовы' });
+    const start = warning.getByRole('button', { name: 'Начать', exact: true });
+    await expect(start).toBeDisabled();
+    await warning.getByRole('checkbox', { name: 'Я уверен' }).check();
+    await expect(start).toBeEnabled();
+    await start.click();
+    await expect(guestPage.locator('header').getByText('раунд 1 из 2')).toBeVisible({
+      timeout: 12_000,
+    });
   } finally {
     await hostCtx.close();
     await guestCtx.close();

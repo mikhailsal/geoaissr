@@ -436,9 +436,9 @@ export class GameStore extends GameCommands {
     }
   }
 
-  startMatch(): void {
+  startMatch(force: boolean): void {
     this.startMatchPending = true;
-    const res = this.wsClient.sendSequencedWithSeq('start_match');
+    const res = this.wsClient.sendSequencedWithSeq('start_match', { force });
     this.startMatchSeq = res.seq;
     if (!res.sent) {
       this.startMatchPending = false;

@@ -480,23 +480,9 @@ test('results do not replay the viewer, heard confirmations or restored confirma
   expect(output.cues).toEqual(beforeDisconnect);
 });
 
-function finalReady(readyIds: string[]): ClientViewState {
-  const final = {
-    playedRounds: 1,
-    plannedRounds: 1,
-    rounds: [],
-    standings: [],
-    humanVsAi: { visible: false, humansTotal: 0, aiTotal: 0 },
-    readyIds,
-  };
-  return view({ phase: 'FINAL', gen: 3, active: undefined, final });
-}
-
-// Value: protects=«Готов» is heard on the results and final screens: someone else's click plays
-// the opponent sound, the viewer's own the locked sound, each once; fails_when=a ready click is
-// silent, replays on a repeated view, or a restored snapshot announces old clicks; why_new=the
-// button had no sound; seam=none; no_claim=actual audio output.
-test('ready clicks on the results and final screens are announced once each', () => {
+// Value: protects=only fresh «Готов» clicks between rounds play cues, not repeated or restored
+// snapshots; fails_when=the viewer or opponent loses the cue, or snapshots replay old ones.
+test('ready clicks on round results are announced once each', () => {
   const output = new FakeOutput();
   const director = new AudioDirector(output);
   const results = (ids: string[]) => ({
@@ -513,12 +499,10 @@ test('ready clicks on the results and final screens are announced once each', ()
   director.update(results(['g', 'me']), 1_300, true);
   expect(output.cues).toEqual(['opponent', 'locked']);
 
-  director.update(finalReady([]), 2_000, true);
   output.cues = [];
-  director.update(finalReady(['g']), 2_100, true);
   director.update(null, 2_200, false);
-  director.update(finalReady(['g', 'h2']), 2_300, true);
+  director.update(results(['g', 'me', 'h2']), 2_300, true);
+  expect(output.cues).toEqual([]);
+  director.update(results(['g', 'me', 'h2', 'h3']), 2_400, true);
   expect(output.cues).toEqual(['opponent']);
-  director.update(finalReady(['g', 'h2', 'me']), 2_400, true);
-  expect(output.cues).toEqual(['opponent', 'locked']);
 });

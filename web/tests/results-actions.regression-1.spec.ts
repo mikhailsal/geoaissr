@@ -69,37 +69,37 @@ test('final actions acknowledge clicks before the server can respond', async ({ 
   try {
     await guest.clock.install();
     const hostRequests = await holdAction(host, 'next_round', 'play_again');
-    const guestRequests = await holdAction(guest, 'ready_lobby');
+    const guestRequests = await holdAction(guest, 'play_again');
     await reachResults(app, host, guest);
     await finishRound(host, guest, hostRequests);
 
     await host.getByRole('button', { name: 'В лобби', exact: true }).click();
-    const confirm = host.getByRole('dialog', { name: 'Не все готовы' });
-    await confirm.getByRole('button', { name: 'В лобби', exact: true }).click();
     await expect.poll(() => hostRequests.count('play_again')).toBe(1);
-    await expectPending(host.locator('.ready-footer button'), 'Возвращаемся в лобби…');
+    await expectPending(host.locator('.final-footer button'), 'Возвращаемся в лобби…');
 
-    const guestReady = guest.getByRole('button', { name: 'Готов', exact: true });
+    const guestBack = guest.getByRole('button', { name: 'В лобби', exact: true });
     const failure = guest.getByRole('status').filter({ hasText: 'Попробуйте ещё раз.' });
-    await guestReady.click();
-    await expect.poll(() => guestRequests.count('ready_lobby')).toBe(1);
-    await expectPending(guest.locator('.ready-footer button'), 'Отправляем…');
-    guestRequests.release('ready_lobby', 'invalid');
+    await guestBack.click();
+    await expect.poll(() => guestRequests.count('play_again')).toBe(1);
+    await expectPending(guest.locator('.final-footer button'), 'Возвращаемся в лобби…');
+    guestRequests.release('play_again', 'invalid');
     await expect(failure).toBeVisible();
-    await expect(guestReady).toBeEnabled();
+    await expect(guestBack).toBeEnabled();
 
-    await guestReady.click();
-    await expect.poll(() => guestRequests.count('ready_lobby')).toBe(1);
-    guestRequests.release('ready_lobby', 'drop');
+    await guestBack.click();
+    await expect.poll(() => guestRequests.count('play_again')).toBe(1);
+    guestRequests.release('play_again', 'drop');
     await guest.clock.fastForward(11_000);
     await expect(failure).toBeVisible();
-    await expect(guestReady).toBeEnabled();
+    await expect(guestBack).toBeEnabled();
 
-    await guestReady.click();
-    await expect.poll(() => guestRequests.count('ready_lobby')).toBe(1);
-    guestRequests.release('ready_lobby');
-    await expect(guest.getByRole('button', { name: 'Вы готовы', exact: true })).toBeDisabled();
-    await expect(host.getByText('Готовы: 1 из 1', { exact: true })).toBeVisible();
+    await guestBack.click();
+    await expect.poll(() => guestRequests.count('play_again')).toBe(1);
+    guestRequests.release('play_again');
+    await expect(
+      guest.getByRole('button', { name: 'Настройки партии', exact: true }),
+    ).toBeVisible();
+    await expectPending(host.locator('.final-footer button'), 'Возвращаемся в лобби…');
 
     hostRequests.release('play_again');
     await expect(host.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();

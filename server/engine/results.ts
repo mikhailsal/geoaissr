@@ -350,7 +350,9 @@ interface AggregatedParticipant {
   totalAnsweredDistanceKm: number;
 }
 
-export function computeFinalRankings(state: RoomState) {
+export function computeFinalRankings(
+  state: Pick<RoomState, 'playerOrder' | 'players' | 'playedRounds'>,
+) {
   const agg = new Map<string, AggregatedParticipant>();
   for (const id of state.playerOrder) {
     const p = state.players[id];
@@ -474,7 +476,7 @@ export function advanceFromResults(state: RoomState, now: number): ReduceOutput 
       effects.push({ type: 'append_match_record', match: state, endedAt: now });
     }
     return {
-      state: { ...state, gen: state.gen + 1, phase: 'FINAL', results: null, finalReadyIds: [] },
+      state: { ...state, gen: state.gen + 1, phase: 'FINAL', results: null },
       effects,
     };
   }

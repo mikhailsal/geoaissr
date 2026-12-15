@@ -1,0 +1,68 @@
+<script lang="ts">
+  import type { PlayerView } from '$shared/protocol';
+  import { RU } from '../i18n/ru';
+  import LobbyDialog from './LobbyDialog.svelte';
+
+  let {
+    waiting,
+    connected,
+    question,
+    goLabel,
+    onCancel,
+    onContinue,
+  }: {
+    waiting: PlayerView[];
+    connected: boolean;
+    question: (names: string[]) => string;
+    goLabel: string;
+    onCancel: () => void;
+    onContinue: () => void;
+  } = $props();
+
+  let confirmed = $state(false);
+  const roster = $derived(JSON.stringify(waiting.map((p) => p.id)));
+  $effect(() => {
+    // A confirmation is for the players listed when the host checked the box.
+    if (roster) confirmed = false;
+  });
+</script>
+
+<LobbyDialog title={RU.results.notReadyTitle} onClose={onCancel}>
+  <p class="question">{question(waiting.map((p) => p.name))}</p>
+  <label class="confirm">
+    <input type="checkbox" bind:checked={confirmed} />
+    {RU.results.notReadyConfirm}
+  </label>
+  <div class="actions">
+    <!-- svelte-ignore a11y_autofocus (Focus the safe action when the user opens this dialog.) -->
+    <button type="button" class="btn" autofocus onclick={onCancel}
+      >{RU.results.notReadyCancel}</button
+    >
+    <button
+      type="button"
+      class="btn btn-primary"
+      disabled={!connected || !confirmed}
+      onclick={onContinue}>{goLabel}</button
+    >
+  </div>
+</LobbyDialog>
+
+<style>
+  .question {
+    margin: 0 0 var(--sp-3);
+  }
+  .confirm {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: fit-content;
+    min-height: var(--control-h);
+    cursor: pointer;
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    margin-top: var(--sp-2);
+  }
+</style>

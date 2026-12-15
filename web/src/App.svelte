@@ -101,8 +101,8 @@
   const handleConfirmQuotaReset = (): void => {
     store.confirmQuotaReset();
   };
-  const handleStartMatch = (): void => {
-    store.startMatch();
+  const handleStartMatch = (force: boolean): void => {
+    store.startMatch(force);
   };
   const handleEndMatch = (): void => {
     store.endMatch();
@@ -149,11 +149,8 @@
   const handleReadyNext = (rn: number, matchId: string): void => {
     store.readyNext(rn, matchId);
   };
-  const handlePlayAgain = (force: boolean): void => {
-    store.playAgain(force);
-  };
-  const handleReadyLobby = (gen: number): void => {
-    store.readyLobby(gen);
+  const handlePlayAgain = (gen: number): void => {
+    store.playAgain(gen);
   };
 </script>
 
@@ -326,7 +323,6 @@
         connected={store.connectionState === 'connected'}
         actionState={store.resultsAction}
         onPlayAgain={handlePlayAgain}
-        onReady={handleReadyLobby}
         loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
         onEndMatch={handleEndMatch}
         onEditProfile={openProfile}

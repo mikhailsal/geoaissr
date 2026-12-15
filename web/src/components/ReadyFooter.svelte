@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { ClientViewState } from '$shared/protocol';
   import { RU } from '../i18n/ru';
-  import LobbyDialog from './LobbyDialog.svelte';
+  import ForceAdvanceDialog from './ForceAdvanceDialog.svelte';
 
-  /** The footer of a screen the host leaves for everyone: round results and the final screen. */
+  /** The footer of a screen the host leaves for everyone: the round results. */
   interface Props {
     view: ClientViewState;
     /** Humans who pressed «Готов» on this screen. */
@@ -97,36 +97,15 @@
   {/if}
 </footer>
 
-{#if confirmOpen}
-  <LobbyDialog
-    title={RU.results.notReadyTitle}
-    onClose={() => {
-      confirmOpen = false;
-    }}
-  >
-    <p class="question">{question(notReady.map((p) => p.name))}</p>
-    <div class="actions">
-      <button
-        type="button"
-        class="btn"
-        onclick={() => {
-          confirmOpen = false;
-        }}
-      >
-        {RU.results.notReadyCancel}
-      </button>
-      <button
-        type="button"
-        class="btn btn-primary"
-        disabled={!connected}
-        onclick={() => {
-          go(true);
-        }}
-      >
-        {goAnywayLabel}
-      </button>
-    </div>
-  </LobbyDialog>
+{#if confirmOpen && notReady.length > 0}
+  <ForceAdvanceDialog
+    waiting={notReady}
+    {connected}
+    {question}
+    goLabel={goAnywayLabel}
+    onCancel={() => (confirmOpen = false)}
+    onContinue={() => go(true)}
+  />
 {/if}
 
 <style>
@@ -151,15 +130,5 @@
   .failure {
     display: block;
     color: var(--signal);
-  }
-
-  .question {
-    margin: 0 0 var(--sp-3);
-  }
-
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--sp-2);
   }
 </style>

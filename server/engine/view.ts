@@ -10,7 +10,8 @@ import {
 import { getRegionLabelRu } from '../../shared/regions.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { computeFinalRankings } from './results.ts';
-import type { RoomState } from './types.ts';
+import { finalForViewer } from './final.ts';
+import type { FinalMatchState, RoomState } from './types.ts';
 
 export function computeStartBlockedReasons(state: RoomState): string[] {
   const reasons: string[] = [];
@@ -54,6 +55,7 @@ function projectPlayers(state: RoomState): PlayerView[] {
       avatar: p.avatar,
       isHost: p.isHost,
       connected: p.connected,
+      viewingFinal: p.finalViewerId ? true : undefined,
       isSpectator: p.isSpectator,
       mapsError: p.mapsError,
       panoLoaded: p.panoLoaded,
@@ -168,20 +170,24 @@ export function projectFinalBotCard(
   botId: string,
 ): RoundResultEntryView | null {
   const viewer = state.players[viewerId];
-  if (!viewer || state.phase !== 'FINAL' || state.gen !== gen) return null;
-  const round = state.playedRounds.find((r) => r.roundNumber === roundNumber);
+  const final = finalForViewer(state, viewerId);
+  if (!viewer || !final || final.gen !== gen) return null;
+  const round = final.playedRounds.find((r) => r.roundNumber === roundNumber);
   const entry = round?.entriesByParticipant[botId];
   if (!entry?.isAi) return null;
   return { ...forViewer(entry, viewer.isHost), wins6h: state.wins6h.byBotId[entry.id] ?? 0 };
 }
 
-function projectFinal(state: RoomState, viewerId: string): ClientViewState['final'] {
-  if (state.phase !== 'FINAL') return undefined;
+function projectFinal(
+  state: FinalMatchState,
+  viewerId: string,
+  wins6h: RoomState['wins6h'],
+): ClientViewState['final'] {
   const ranked = computeFinalRankings(state);
   const standings = ranked.map(({ rank, item }) => ({
     wins6h: item.isAi
-      ? (state.wins6h.byBotId[item.id] ?? 0)
-      : (state.wins6h.byProfileId[state.players[item.id]?.profileId ?? ''] ?? 0),
+      ? (wins6h.byBotId[item.id] ?? 0)
+      : (wins6h.byProfileId[state.players[item.id]?.profileId ?? ''] ?? 0),
     id: item.id,
     name: item.name,
     color: item.color,
@@ -223,8 +229,8 @@ function projectFinal(state: RoomState, viewerId: string): ClientViewState['fina
             : undefined,
         ...accountingFields(entry),
         wins6h: entry.isAi
-          ? (state.wins6h.byBotId[entry.id] ?? 0)
-          : (state.wins6h.byProfileId[state.players[entry.id]?.profileId ?? ''] ?? 0),
+          ? (wins6h.byBotId[entry.id] ?? 0)
+          : (wins6h.byProfileId[state.players[entry.id]?.profileId ?? ''] ?? 0),
       }))
       .sort((a, b) => a.rank - b.rank),
   }));
@@ -240,13 +246,15 @@ function projectFinal(state: RoomState, viewerId: string): ClientViewState['fina
       humansTotal: state.humanVsAiTotal.humans,
       aiTotal: state.humanVsAiTotal.ai,
     },
-    readyIds: state.finalReadyIds ?? [],
   };
 }
 
 export function projectView(state: RoomState, viewerId: string): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
+  const final = finalForViewer(state, viewerId);
+  const match = final ?? state;
+  const settings = match.settings;
   const hostConnected = state.playerOrder.some((id) => {
     const p = state.players[id];
     return Boolean(p?.isHost && p.connected);
@@ -254,30 +262,30 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
 
   return {
     matchId: state.matchId,
-    gen: state.gen,
-    phase: state.phase,
+    gen: match.gen,
+    phase: final ? 'FINAL' : state.phase,
     viewerId,
     viewerIsHost,
     viewerIsSpectator: Boolean(viewer?.isSpectator),
     hostConnected,
     fakeMode: state.fakeMode,
-    roundNumber: state.roundNumber,
-    totalRounds: state.settings.rounds,
-    roundDurationSec: state.settings.roundDurationSec,
-    moveEnabled: state.settings.moveEnabled,
-    map: state.settings.map,
-    region: state.settings.region,
-    aiWaitWindowSec: state.settings.aiWaitWindowSec,
-    showMatchStandings: state.settings.showMatchStandings,
-    pushEnabled: state.settings.pushEnabled,
-    pushSeconds: state.settings.pushSeconds,
-    allowBotPush: state.settings.allowBotPush,
-    countryBonusEnabled: state.settings.countryBonusEnabled,
-    countryMultiplier: state.settings.countryMultiplier,
-    countryScoreCap: state.settings.countryScoreCap,
-    roundGrowthEnabled: state.settings.roundGrowthEnabled,
-    roundGrowthPercent: state.settings.roundGrowthPercent,
-    roundGrowthStartRound: state.settings.roundGrowthStartRound,
+    roundNumber: match.roundNumber,
+    totalRounds: settings.rounds,
+    roundDurationSec: settings.roundDurationSec,
+    moveEnabled: settings.moveEnabled,
+    map: settings.map,
+    region: settings.region,
+    aiWaitWindowSec: settings.aiWaitWindowSec,
+    showMatchStandings: settings.showMatchStandings,
+    pushEnabled: settings.pushEnabled,
+    pushSeconds: settings.pushSeconds,
+    allowBotPush: settings.allowBotPush,
+    countryBonusEnabled: settings.countryBonusEnabled,
+    countryMultiplier: settings.countryMultiplier,
+    countryScoreCap: settings.countryScoreCap,
+    roundGrowthEnabled: settings.roundGrowthEnabled,
+    roundGrowthPercent: settings.roundGrowthPercent,
+    roundGrowthStartRound: settings.roundGrowthStartRound,
     startBlockedReasons: computeStartBlockedReasons(state),
     settingsNotice: state.settingsNotice,
     quotaWarning: state.quotaWarning,
@@ -286,11 +294,11 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     tunnel: state.tunnel,
     quota: state.quotaSummary,
     players: projectPlayers(state),
-    bots: state.settings.bots.map((b) => ({ ...b, wins6h: state.wins6h.byBotId[b.id] ?? 0 })),
+    bots: settings.bots.map((b) => ({ ...b, wins6h: state.wins6h.byBotId[b.id] ?? 0 })),
     availableHarnesses: state.availableHarnesses,
     loading: projectLoading(state),
     active: projectActive(state, viewerId),
     results: projectResults(state, viewerIsHost),
-    final: projectFinal(state, viewerId),
+    final: final ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h) : undefined,
   };
 }
