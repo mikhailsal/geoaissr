@@ -1,7 +1,7 @@
-import type { ConfirmedReaders } from '../../shared/protocol.ts';
 import type {
   BotTurnThumbView,
   ClientViewState,
+  ConfirmedReaders,
   HarnessCatalogEntry,
   LobbySettingsPatch,
   LobbySummary,

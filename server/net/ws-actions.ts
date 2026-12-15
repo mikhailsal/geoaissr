@@ -225,6 +225,17 @@ function leaveResultsEvent(
   return { type, playerId, roundNumber, force, matchId };
 }
 
+function leaveFinal(
+  shell: RoomShell,
+  playerId: string,
+  msg: Extract<ClientMessage, { type: 'play_again' | 'ready_lobby' }>,
+): AckResult {
+  const state = shell.getState();
+  if (msg.gen === undefined && !state.players[playerId]?.isHost) return 'invalid';
+  const gen = msg.gen ?? state.previousFinal?.gen ?? state.gen;
+  return shell.dispatch({ type: 'play_again', playerId, gen }) ?? 'ok';
+}
+
 /** Map authenticated gameplay/lobby client messages onto RoomShell events. */
 export function dispatchEngineClientMessage(
   shell: RoomShell,
@@ -261,12 +272,8 @@ export function dispatchEngineClientMessage(
     case 'confirm_quota_reset':
       return shell.dispatch({ type: 'confirm_quota_reset', playerId }) ?? 'ok';
     case 'start_match':
-      return (
-        shell.dispatch({ type: 'start_match', playerId, confirmedReaders: msg.confirmedReaders }) ??
-        'ok'
-      );
     case 'retry_round':
-      return shell.dispatch({ type: 'retry_round', playerId, gen: msg.gen }) ?? 'ok';
+      return shell.dispatch({ ...msg, playerId }) ?? 'ok';
     case 'client_error':
       return (
         shell.dispatch({
@@ -303,12 +310,8 @@ export function dispatchEngineClientMessage(
     case 'end_match':
       return shell.dispatch({ type: 'end_match', playerId }) ?? 'ok';
     case 'play_again':
-    case 'ready_lobby': {
-      const state = shell.getState();
-      if (msg.gen === undefined && !state.players[playerId]?.isHost) return 'invalid';
-      const gen = msg.gen ?? state.previousFinal?.gen ?? state.gen;
-      return shell.dispatch({ type: 'play_again', playerId, gen }) ?? 'ok';
-    }
+    case 'ready_lobby':
+      return leaveFinal(shell, playerId, msg);
     default:
       return 'invalid';
   }
