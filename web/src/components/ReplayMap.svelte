@@ -2,39 +2,49 @@
   import { getParticipantColor } from '$shared/colors';
   import type { FinalRoundEntryView } from '$shared/final-results';
   import { haversineDistanceKm } from '$shared/score';
+  import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import { formatDistanceRu } from '../i18n/format';
+  import ReplayLocationLinks from './ReplayLocationLinks.svelte';
   import ResultsMap from './ResultsMap.svelte';
+  import RoundGrowthTag from './RoundGrowthTag.svelte';
 
   type Entry = Pick<
     FinalRoundEntryView,
     'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'guessTrail'
   >;
+  type RoundLabel = { roundNumber: number; countryNameRu: string };
+  type RoundLocation = RoundLabel & { targetLat: number; targetLng: number };
 
   let {
-    roundNumber,
-    targetLat,
-    targetLng,
-    countryNameRu,
+    titleId,
+    subtitle,
+    rounds,
+    round,
+    growth,
     entries,
     selectedEntryId,
+    onSelectRound,
     onSelectEntry,
   }: {
-    roundNumber: number;
-    targetLat: number;
-    targetLng: number;
-    countryNameRu: string;
+    titleId: string;
+    subtitle?: string;
+    rounds: readonly RoundLabel[];
+    round: RoundLocation | undefined;
+    growth?: RoundGrowthSettings;
     entries: readonly Entry[];
     selectedEntryId: string | null;
+    onSelectRound: (roundNumber: number) => void;
     onSelectEntry: (id: string) => void;
   } = $props();
 
   let showTrails = $state(false);
-  const availableTrails = $derived(
-    entries.flatMap(({ id, name, isAi, color, guessTrail }) => {
+  const availableTrails = $derived.by(() => {
+    if (!round) return [];
+    const target = { lat: round.targetLat, lng: round.targetLng };
+    return entries.flatMap(({ id, name, isAi, color, guessTrail }) => {
       const first = guessTrail?.[0];
       const last = guessTrail?.at(-1);
       if (!guessTrail || guessTrail.length < 2 || !first || !last) return [];
-      const target = { lat: targetLat, lng: targetLng };
       return [
         {
           id,
@@ -45,72 +55,159 @@
           lastDistance: formatDistanceRu(haversineDistanceKm(last, target)),
         },
       ];
-    }),
-  );
+    });
+  });
 </script>
 
-{#if availableTrails.length > 0}
-  <div class="trail-controls">
-    <button
-      type="button"
-      class="btn"
-      aria-pressed={showTrails}
-      onclick={() => (showTrails = !showTrails)}
-    >
-      Показать ход догадок
-    </button>
-    {#if showTrails}
-      <div class="legend">
-        <p>Расстояние до ответа: от первой метки (кружок) до итоговой.</p>
-        <ul aria-label="Ход догадок">
-          {#each availableTrails as trail (trail.id)}
-            <li>
-              <span class="swatch" aria-hidden="true" style:background-color={trail.colorHex}
-              ></span>
-              {trail.name}: {trail.firstDistance} → {trail.lastDistance}
-            </li>
+<header class="replay-header">
+  <div class="heading-row">
+    <div class="heading">
+      <h2 id={titleId}>Разбор партии</h2>
+      {#if subtitle}<p>{subtitle}</p>{/if}
+    </div>
+    {#if round}
+      <div class="controls">
+        <div class="rounds" role="group" aria-label="Раунд">
+          {#each rounds as item (item.roundNumber)}
+            <button
+              type="button"
+              class="btn"
+              aria-label={`Раунд ${item.roundNumber} · ${item.countryNameRu}`}
+              aria-pressed={round.roundNumber === item.roundNumber}
+              onclick={() => {
+                onSelectRound(item.roundNumber);
+              }}>{item.roundNumber}</button
+            >
           {/each}
-        </ul>
+        </div>
+        {#if availableTrails.length > 0}
+          <button
+            type="button"
+            class="btn trail-toggle"
+            aria-pressed={showTrails}
+            onclick={() => (showTrails = !showTrails)}
+          >
+            Показать ход догадок
+          </button>
+        {/if}
       </div>
     {/if}
   </div>
+  {#if round}
+    <div class="location">
+      <div class="answer-location">
+        <strong>{round.countryNameRu}</strong>
+        <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
+      </div>
+      <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
+    </div>
+  {/if}
+</header>
+{#if round}
+  <div class="map">
+    <!-- Replays draw local country outlines without spending map quota. -->
+    <ResultsMap
+      offline
+      roundNumber={round.roundNumber}
+      targetLat={round.targetLat}
+      targetLng={round.targetLng}
+      countryNameRu={round.countryNameRu}
+      {entries}
+      {selectedEntryId}
+      {onSelectEntry}
+      revealNowCount={entries.length}
+      trails={showTrails ? availableTrails : []}
+    />
+  </div>
+  {#if showTrails && availableTrails.length > 0}
+    <div class="legend">
+      <p>Расстояние до ответа: от первой метки (кружок) до итоговой.</p>
+      <ul aria-label="Ход догадок">
+        {#each availableTrails as trail (trail.id)}
+          <li>
+            <span class="swatch" aria-hidden="true" style:background-color={trail.colorHex}></span>
+            {trail.name}: {trail.firstDistance} → {trail.lastDistance}
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 {/if}
-<div class="map">
-  <!-- Replays draw local country outlines without spending map quota. -->
-  <ResultsMap
-    offline
-    {roundNumber}
-    {targetLat}
-    {targetLng}
-    {countryNameRu}
-    {entries}
-    {selectedEntryId}
-    {onSelectEntry}
-    revealNowCount={entries.length}
-    trails={showTrails ? availableTrails : []}
-  />
-</div>
 
 <style>
+  .replay-header {
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-4);
+  }
+  .heading-row,
+  .location {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0 var(--sp-3);
+    min-width: 0;
+  }
+  .heading-row {
+    row-gap: var(--sp-2);
+  }
+  .heading {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+  h2 {
+    font: 650 var(--text-lg) / 1.3 var(--font-display);
+    margin: 0;
+  }
+  .heading p {
+    color: var(--paper-dim);
+    font-size: var(--text-xs);
+    margin: var(--sp-1) 0 0;
+  }
+  .controls,
+  .rounds {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .rounds .btn {
+    min-width: var(--control-h);
+    padding-inline: var(--sp-2);
+  }
+  .trail-toggle {
+    padding-inline: var(--sp-3);
+    font-size: var(--text-xs);
+  }
+  .replay-header .btn[aria-pressed='true'] {
+    background-color: var(--paper);
+    border-color: var(--paper);
+    color: var(--asphalt-900);
+  }
+  .answer-location {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--sp-2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .answer-location strong {
+    font-size: var(--text-lg);
+  }
   .map {
     border-block: 1px solid var(--line);
     height: clamp(285px, 45dvh, 480px);
   }
-  .trail-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--sp-2) var(--sp-4);
-    padding: var(--sp-2) var(--sp-4);
-  }
-  [aria-pressed='true'] {
-    border-color: var(--paper-dim);
-    background: var(--asphalt-700);
-  }
   .legend {
+    padding: var(--sp-2) var(--sp-4);
+    border-bottom: 1px solid var(--line);
     font-size: var(--text-xs);
+    overflow-wrap: anywhere;
   }
-  p {
+  .legend p {
     margin: 0;
     color: var(--paper-dim);
   }

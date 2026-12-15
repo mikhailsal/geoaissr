@@ -2,6 +2,16 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.20] - 2026-12-14
+
+### Added
+
+- **Explore the answer after every round.** Open the panorama, Google Earth, a topographic map, or the vegetation layer without waiting for the match to end.
+
+### Changed
+
+- **Get to the replay map faster.** The final screen and Statistics share a two-row header on wide screens. The answer country stands out, and the selected round and guess trail controls remain visibly selected.
+
 ## [0.5.19] - 2026-12-14
 
 ### Fixed

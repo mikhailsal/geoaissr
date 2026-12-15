@@ -12,6 +12,10 @@ import {
   type StartedFakeApp,
 } from './helpers';
 
+import { assertLocationLinks } from './location-links';
+import { assertReplayDesktopHeader, assertReplayMobileControls } from './replay-layout';
+import { clickAnswerMarker } from './statistics-map';
+
 let server: StartedFakeApp | undefined;
 
 function getServer(): StartedFakeApp {
@@ -95,6 +99,63 @@ async function placePinOnFakeMap(page: Page, offsetX: number, offsetY: number): 
   await expect(page.getByRole('button', { name: 'Угадать' })).toBeEnabled();
 }
 
+// protects=round results links, open host menu and target marker on a phone; fails_when=links overlap the menu or map, or the marker stops opening the answer panorama; why_new=the earlier journey only checked the invite and menu; seam=none; no_claim=the popup response is local, not a live panorama check
+async function assertResultsMenuClear(page: Page, width: number, height: number): Promise<void> {
+  const mapPane = page.getByRole('region', { name: 'Карта результатов' });
+  const canvas = mapPane.getByTestId('offline-results-map').locator('canvas');
+  await page.setViewportSize({ width, height });
+  await assertLocationLinks(mapPane, 55.7558, 37.6173);
+  const menu = mapPane.getByRole('button', { name: 'Меню хоста' });
+  await menu.click();
+  await expect(mapPane.getByRole('menuitem', { name: 'Завершить партию' })).toBeVisible();
+  const menuBox = await mapPane.getByRole('menu').boundingBox();
+  if (!menuBox) throw new Error('The results menu is missing');
+  const mapBox = await canvas.boundingBox();
+  if (!mapBox) throw new Error('The results map is missing');
+  for (const link of await mapPane.getByRole('link').all()) {
+    const box = await link.boundingBox();
+    if (!box) throw new Error('A location link is missing');
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(mapBox.y);
+    expect(box.y).toBeGreaterThanOrEqual(menuBox.y + menuBox.height);
+  }
+  await menu.click();
+}
+
+async function assertShortResultsConfirmation(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 900, height: 361 });
+  const mapPane = page.getByRole('region', { name: 'Карта результатов' });
+  const menu = mapPane.getByRole('button', { name: 'Меню хоста' });
+  await menu.click();
+  await mapPane.getByRole('menuitem', { name: 'Завершить партию' }).click();
+  const canvas = await mapPane.locator('canvas').boundingBox();
+  if (!canvas) throw new Error('The results map is missing during confirmation');
+  expect(canvas.height).toBeGreaterThanOrEqual(160);
+  await mapPane.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await menu.click();
+}
+
+async function assertMobileResultLinks(page: Page): Promise<void> {
+  await assertShortResultsConfirmation(page);
+  await assertResultsMenuClear(page, 932, 430);
+  await assertResultsMenuClear(page, 375, 667);
+  const canvas = page.getByTestId('offline-results-map').locator('canvas');
+  const panorama = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.7558,37.6173';
+  await page.context().route(panorama, (route) => route.fulfill({ body: 'Panorama' }));
+  const [popup] = await Promise.all([page.waitForEvent('popup'), clickAnswerMarker(canvas)]);
+  await expect(popup).toHaveURL(panorama);
+  await popup.close();
+  // A short, wide results screen keeps a usable map independent of the score table height.
+  await page.setViewportSize({ width: 1000, height: 300 });
+  const shortMap = await canvas.boundingBox();
+  if (!shortMap) throw new Error('The short results map is missing');
+  expect(shortMap.height).toBeGreaterThanOrEqual(160);
+  expect(shortMap.height).toBeLessThanOrEqual(200);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
 async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await expect(hostPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
   await expect(guestPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
@@ -136,6 +197,12 @@ async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await assertHostMenu(hostPage);
   await assertInviteViewports(hostPage);
 
+  await assertMobileResultLinks(hostPage);
+  await assertLocationLinks(
+    guestPage.getByRole('region', { name: 'Карта результатов' }),
+    55.7558,
+    37.6173,
+  );
   await assertBotCardInteractions(hostPage);
 }
 
@@ -233,6 +300,11 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await guestPage.getByRole('button', { name: 'Угадать' }).click();
 
   await expect(hostPage.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
+  await assertLocationLinks(
+    hostPage.getByRole('region', { name: 'Карта результатов' }),
+    48.8566,
+    2.3522,
+  );
   // The guest has not pressed «Готов»: the host is asked first and may go on anyway.
   await hostPage.getByRole('button', { name: 'К итогам' }).click();
   await hostPage.getByRole('dialog').getByRole('button', { name: 'Запускать' }).click();
@@ -250,8 +322,28 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   const replay = hostPage.getByRole('region', { name: 'Разбор партии' });
   await expect(replay).toBeVisible();
   await expect(replay.getByTestId('offline-results-map')).toBeVisible();
-  await expect(replay.getByRole('button', { name: /Раунд 1/ })).toBeVisible();
-  await replay.getByRole('button', { name: /Раунд 2/ }).click();
+  const first = replay.getByRole('button', { name: /Раунд 1/ });
+  const second = replay.getByRole('button', { name: /Раунд 2/ });
+  await expect(first).toBeVisible();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await hostPage.emulateMedia({ reducedMotion: 'reduce' });
+  await second.hover();
+  const hoverColor = await second.evaluate((node) => getComputedStyle(node).backgroundColor);
+  await expect(first).not.toHaveCSS('background-color', hoverColor);
+  await hostPage.emulateMedia({ reducedMotion: null });
+  const header = replay.locator('header');
+  const headerBox = await header.boundingBox();
+  if (!headerBox) throw new Error('The replay header is missing');
+  expect(headerBox.height).toBeLessThanOrEqual(120);
+  await assertReplayDesktopHeader(replay);
+  await second.click();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await expect(header.getByText('Франция', { exact: true })).toBeVisible();
+  await assertLocationLinks(replay, 48.8566, 2.3522);
+  await hostPage.setViewportSize({ width: 375, height: 667 });
+  await assertReplayMobileControls(replay, 375);
+  await hostPage.setViewportSize({ width: 1280, height: 720 });
   const answer = replay.getByRole('button', { name: /Дима/ });
   await answer.click();
   await expect(answer).toHaveAttribute('aria-pressed', 'true');

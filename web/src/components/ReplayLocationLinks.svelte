@@ -39,6 +39,11 @@
     align-items: center;
     gap: var(--sp-1);
     min-height: var(--control-h);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
+    text-underline-offset: 0.2em;
+  }
+  a:hover {
     color: var(--paper);
   }
 </style>
