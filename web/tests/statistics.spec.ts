@@ -284,8 +284,10 @@ test('the final screen shows the country bonus and the replay recovers it from o
       formatNumberRu(total),
     );
 
-    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
-    await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
+    await guest.getByRole('button', { name: 'В лобби', exact: true }).click();
+    await expect(
+      guest.getByRole('button', { name: 'Настройки партии', exact: true }),
+    ).toBeVisible();
     await host.getByRole('button', { name: 'В лобби', exact: true }).click();
     await omitSavedArchiveBonus(host);
     await assertArchiveRunningScores(host, firstScore, secondScore);
