@@ -250,6 +250,7 @@ test('a checked lobby prompt resets when one of two readers returns', async ({ b
     for (const page of [first, other]) {
       await page.getByRole('button', { name: 'Готов', exact: true }).click({ timeout: 12_000 });
     }
+    await expect(host.getByText('Готовы: 2 из 2')).toBeVisible();
     await host.getByRole('button', { name: 'К итогам' }).click();
     const back = { name: 'В лобби', exact: true };
     await host.getByRole('button', back).click();

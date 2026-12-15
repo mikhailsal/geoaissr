@@ -1,5 +1,7 @@
 # Playtest #1 — Run checklist
 
+> Historical checklist for the first playtest. Some controls have changed; see the [current gameplay guide](../README.md) for the independent return to the lobby.
+
 Fill in this template during the first live game with friends (3–4 participants + at least 1 AI bot) through `cloudflared` or `--public-url`.
 
 - **Date and version:** YYYY-MM-DD, version `0.1.0`
