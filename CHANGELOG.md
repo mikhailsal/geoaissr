@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.21] - 2026-12-15
+
+### Changed
+
+- **Return to the lobby when you’re done reading the results.** Each player leaves the final screen independently. In the lobby, the avatars of players still reading are translucent.
+- **Decide before moving on without everyone.** Starting a match while someone is still reading, or advancing when not everyone is ready between rounds, requires a checkbox. Cancel has focus by default.
+
 ## [0.5.20] - 2026-12-14
 
 ### Added
