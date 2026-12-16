@@ -113,6 +113,7 @@
   );
   const blocked = $derived(view.startBlockedReasons[0]);
   const formatId = $props.id();
+  const canChooseActor = $derived(view.viewerIsHost && view.bots.length > 0);
   const canAddBot = $derived(view.viewerIsHost && view.bots.length < MAX_BOTS);
   let addingAfter = $state<string[] | null>(null);
   function addBot(): void {
@@ -230,7 +231,7 @@
             ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
           >
         {/if}
-        {#if view.bots.length > 0}
+        {#if canChooseActor}
           <select
             class="field-select actor"
             aria-label="Жесты персонажа"
