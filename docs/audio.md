@@ -64,7 +64,9 @@ panoramas are ready or the panorama wait times out, with a minimum of 6.8 second
 from round loading so the drum phrase can finish. If a live loading update
 arrives late, the phrase starts at the elapsed loading time. The displayed 3–2–1
 and `soft-countdown` share the scheduled countdown timestamp. The go tone's tail
-can overlap the first moments of the active round.
+can overlap the first moments of the active round. With automatic pacing, if
+everyone leaves during loading, the server cancels the pending countdown and
+the client stops its cue. The next countdown starts with a new cue.
 
 The warning is omitted for spectators and players who have already answered. If
 the server shortens the deadline, for example while waiting for the remaining
@@ -77,7 +79,7 @@ the IDs of confirmed humans and successfully finished bots. This lets the client
 play a final opponent cue if that answer arrives with the results and stop the
 warning if the round ended before the deadline.
 
-On the round results screen, a «Готов» press plays the same cues. A newly
+In the lobby and at manual results pauses, a «Готов» press plays the same cues. A newly
 ready player other than the viewer produces one opponent cue per snapshot; the
 viewer's own press plays the locked cue. Phase changes, initial snapshots and
 reconnect restoration stay silent.
