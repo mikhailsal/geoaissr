@@ -629,8 +629,9 @@ test('an automatic countdown pauses if the last player leaves and restarts on a 
     { type: 'player_reconnect', playerId: 'guest', isHost: false },
     19000,
   );
-  const timer = present(resumed.effects.find(({ type }) => type === 'schedule_countdown'));
+  const timer = resumed.effects.find(({ type }) => type === 'schedule_countdown');
+  if (timer?.type !== 'schedule_countdown') throw new Error('Expected a restarted countdown');
   const started = reduce(resumed.state, done, timer.atMs);
-  expect(started.effects).toContainEqual(expect.objectContaining({ type: 'release_bot_observe' }));
+  expect(started.effects.some(({ type }) => type === 'release_bot_observe')).toBe(true);
   expect(started.state.phase).toBe('ROUND_ACTIVE');
 });
