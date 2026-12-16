@@ -619,7 +619,9 @@ test('an automatic countdown pauses if the last player leaves and restarts on a 
     loading,
   );
   const waiting = reduce(empty, done, 4201);
-  expect(waiting.effects).toEqual([]);
+  expect(waiting.effects).toEqual([
+    { type: 'schedule_pano_timeout', matchId: loading.matchId, gen: loading.gen, atMs: 6100 },
+  ]);
   expect(waiting.state).toMatchObject({
     phase: 'ROUND_LOADING',
     loadingOrActive: { countdownStartsAt: null },
@@ -634,4 +636,30 @@ test('an automatic countdown pauses if the last player leaves and restarts on a 
   const started = reduce(resumed.state, done, timer.atMs);
   expect(started.effects.some(({ type }) => type === 'release_bot_observe')).toBe(true);
   expect(started.state.phase).toBe('ROUND_ACTIVE');
+  expect(started.effects.slice(0, 2).map(({ type }) => type)).toEqual([
+    'start_bot_processes',
+    'release_bot_observe',
+  ]);
+
+  const joined = reduce(
+    waiting.state,
+    {
+      type: 'player_join',
+      playerId: 'new',
+      secret: 'test',
+      name: 'Новый',
+      color: 'p-3',
+      isHost: false,
+    },
+    4800,
+  );
+  expect(joined.state.players.new?.isSpectator).toBe(false);
+  expect(joined.state.loadingOrActive?.humanGuesses.new).toMatchObject({
+    pin: null,
+    confirmed: false,
+  });
+  const fallback = reduce(joined.state, { ...done, type: 'pano_load_timeout' }, 6100);
+  expect(fallback.effects.map(({ type }) => type)).toEqual(['schedule_countdown']);
+  const next = reduce(fallback.state, done, 9800);
+  expect(next.state.phase).toBe('ROUND_ACTIVE');
 });

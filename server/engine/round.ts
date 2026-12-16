@@ -12,6 +12,8 @@ import type {
   RoomState,
 } from './types.ts';
 
+import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-attendance.ts';
+
 export { COUNTDOWN_MS };
 
 function buildInitialBotsForRound(state: RoomState): {
@@ -118,18 +120,13 @@ export function createLoadingStateForRound(
   };
 }
 
-function getPlayingConnected(state: RoomState): Array<RoomState['players'][string]> {
-  return state.playerOrder
-    .map((id) => state.players[id])
-    .filter((p): p is RoomState['players'][string] => Boolean(p && p.connected && !p.isSpectator));
-}
-
 function areAllPlayingHumansPanoReady(state: RoomState): boolean {
   const playingConnected = getPlayingConnected(state);
   return playingConnected.length > 0 && playingConnected.every((p) => p.panoLoaded);
 }
 
-function maybeStartCountdown(state: RoomState, now: number, forceTimeout: boolean): ReduceOutput {
+function maybeStartCountdown(room: RoomState, now: number, forceTimeout: boolean): ReduceOutput {
+  const state = seatSpectatorsInEmptyLoadingRound(room);
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_LOADING' || !active || !active.target || active.prepError) {
     return { state, effects: [] };
@@ -191,22 +188,6 @@ export function handleRoundPrepared(
     prepError: undefined,
   };
 
-  const activeBotIds = Object.keys(nextActive.bots);
-  const enabledSlots = state.settings.bots.filter((b) => activeBotIds.includes(b.id));
-  const botStartEffect: EngineEffect[] =
-    enabledSlots.length > 0
-      ? [
-          {
-            type: 'start_bot_processes',
-            matchId: state.matchId,
-            gen: state.gen,
-            roundNumber: state.roundNumber,
-            bots: enabledSlots,
-            moveEnabled: state.settings.moveEnabled,
-          },
-        ]
-      : [];
-
   const updatedState: RoomState = {
     ...state,
     usedCountryIds: nextUsed,
@@ -216,7 +197,7 @@ export function handleRoundPrepared(
   return {
     state: countdownOut.state,
     effects: [
-      ...botStartEffect,
+      ...(state.settings.pauseEveryRounds === 1 ? startRoundBots(state, nextActive) : []),
       {
         type: 'schedule_pano_timeout',
         matchId: state.matchId,
@@ -254,6 +235,40 @@ export function handlePanoLoadedInRound(
   return { state, effects: [], ack: 'ok' };
 }
 
+function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffect[] {
+  const bots = state.settings.bots.filter((bot) => active.bots[bot.id] !== undefined);
+  if (!bots.length) return [];
+  const { matchId, gen, roundNumber } = state;
+  return [
+    {
+      type: 'start_bot_processes',
+      matchId,
+      gen,
+      roundNumber,
+      bots,
+      moveEnabled: state.settings.moveEnabled,
+    },
+  ];
+}
+
+function pauseAutomaticCountdown(
+  state: RoomState,
+  active: ActiveRoundState,
+  now: number,
+): ReduceOutput {
+  const waiting = maybeStartCountdown(
+    { ...state, loadingOrActive: { ...active, countdownStartsAt: null } },
+    now,
+    false,
+  );
+  const atMs = (active.startImagesReadyAt ?? now) + PANO_LOAD_TIMEOUT_MS;
+  if (waiting.effects.length || now >= atMs) return waiting;
+  return {
+    state: waiting.state,
+    effects: [{ type: 'schedule_pano_timeout', matchId: state.matchId, gen: state.gen, atMs }],
+  };
+}
+
 export function handleCountdownDone(
   state: RoomState,
   event: Extract<EngineEvent, { type: 'countdown_done' }>,
@@ -269,15 +284,13 @@ export function handleCountdownDone(
   }
   const active = state.loadingOrActive;
   if (state.settings.pauseEveryRounds !== 1 && getPlayingConnected(state).length === 0) {
-    return {
-      state: { ...state, loadingOrActive: { ...active, countdownStartsAt: null } },
-      effects: [],
-    };
+    return pauseAutomaticCountdown(state, active, now);
   }
   const roundDeadlineAt = now + state.settings.roundDurationSec * 1000;
 
   const updatedBots: Record<string, BotRoundState> = {};
   const effects: EngineEffect[] = [
+    ...(state.settings.pauseEveryRounds === 1 ? [] : startRoundBots(state, active)),
     {
       type: 'release_bot_observe',
       matchId: state.matchId,

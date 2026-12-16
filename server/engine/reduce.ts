@@ -267,16 +267,10 @@ function handleDeadlineTick(
   };
 }
 
-function handlePlayerReconnectWithWake(
-  state: RoomState,
-  event: Extract<EngineEvent, { type: 'player_reconnect' }>,
-  now: number,
-): ReduceOutput {
-  const joined = handlePlayerJoinOrReclaim(state, { kind: 'reconnect', ...event });
-  if (joined.state.phase === 'ROUND_LOADING') {
-    return maybeStartCountdown(joined.state, now, false);
-  }
-  return resumeAutomaticResults(joined, now);
+function wakeOnArrival(joined: ReduceOutput, now: number): ReduceOutput {
+  if (joined.state.phase !== 'ROUND_LOADING') return resumeAutomaticResults(joined, now);
+  const next = maybeStartCountdown(joined.state, now, false);
+  return { ...joined, state: next.state, effects: [...joined.effects, ...next.effects] };
 }
 
 function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutput | null {
@@ -405,17 +399,11 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
     case 'reset_bot_wins':
       return handleProfileAction(state, event, now);
     case 'player_join':
-      return resumeAutomaticResults(
-        handlePlayerJoinOrReclaim(state, { kind: 'join', ...event }),
-        now,
-      );
+      return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'join', ...event }), now);
     case 'player_reconnect':
-      return handlePlayerReconnectWithWake(state, event, now);
+      return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'reconnect', ...event }), now);
     case 'player_reclaim_nick':
-      return resumeAutomaticResults(
-        handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event }),
-        now,
-      );
+      return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event }), now);
     case 'player_disconnect':
       return handlePlayerDisconnect(state, event.playerId, now);
     case 'expire_disconnected_guest':
