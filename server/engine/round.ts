@@ -125,8 +125,12 @@ function areAllPlayingHumansPanoReady(state: RoomState): boolean {
   return playingConnected.length > 0 && playingConnected.every((p) => p.panoLoaded);
 }
 
+function schedulePanoTimeout(state: RoomState, atMs: number): EngineEffect {
+  return { type: 'schedule_pano_timeout', matchId: state.matchId, gen: state.gen, atMs };
+}
+
 function maybeStartCountdown(room: RoomState, now: number, forceTimeout: boolean): ReduceOutput {
-  const state = seatSpectatorsInEmptyLoadingRound(room);
+  const state = seatSpectatorsInEmptyLoadingRound(room, now);
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_LOADING' || !active || !active.target || active.prepError) {
     return { state, effects: [] };
@@ -139,7 +143,9 @@ function maybeStartCountdown(room: RoomState, now: number, forceTimeout: boolean
   }
   const timedOut = forceTimeout || now - (active.startImagesReadyAt ?? now) >= PANO_LOAD_TIMEOUT_MS;
   if (!areAllPlayingHumansPanoReady(state) && !timedOut) {
-    return { state, effects: [] };
+    const effects: EngineEffect[] =
+      state === room ? [] : [schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS)];
+    return { state, effects };
   }
   const countdownStartsAt = Math.max(
     now,
@@ -198,12 +204,7 @@ export function handleRoundPrepared(
     state: countdownOut.state,
     effects: [
       ...(state.settings.pauseEveryRounds === 1 ? startRoundBots(state, nextActive) : []),
-      {
-        type: 'schedule_pano_timeout',
-        matchId: state.matchId,
-        gen: state.gen,
-        atMs: now + PANO_LOAD_TIMEOUT_MS,
-      },
+      schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS),
       ...countdownOut.effects,
     ],
   };
@@ -265,7 +266,7 @@ function pauseAutomaticCountdown(
   if (waiting.effects.length || now >= atMs) return waiting;
   return {
     state: waiting.state,
-    effects: [{ type: 'schedule_pano_timeout', matchId: state.matchId, gen: state.gen, atMs }],
+    effects: [schedulePanoTimeout(state, atMs)],
   };
 }
 

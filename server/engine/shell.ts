@@ -238,6 +238,7 @@ function runScheduleEffect(ctx: EffectContext, effect: ScheduleEffect): void {
     return;
   }
   if (effect.type === 'schedule_pano_timeout') {
+    timers.countdown = clearTimer(timers.countdown);
     timers.panoTimeout = clearTimer(timers.panoTimeout);
     timers.panoTimeout = scheduleDelay(ctx, effect.atMs, () => {
       ctx.dispatch({ type: 'pano_load_timeout', matchId: effect.matchId, gen: effect.gen });

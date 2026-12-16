@@ -641,25 +641,34 @@ test('an automatic countdown pauses if the last player leaves and restarts on a 
     'release_bot_observe',
   ]);
 
-  const joined = reduce(
-    waiting.state,
-    {
-      type: 'player_join',
-      playerId: 'new',
-      secret: 'test',
-      name: 'Новый',
-      color: 'p-3',
-      isHost: false,
-    },
-    4800,
-  );
+  const replacement = {
+    type: 'player_join',
+    playerId: 'new',
+    secret: 'test',
+    name: 'Новый',
+    color: 'p-3',
+    isHost: false,
+  } as const;
+  verifyReplacementCountdown(waiting.state, replacement, done);
+  verifyReplacementCountdown(empty, replacement, done);
+});
+
+function verifyReplacementCountdown(
+  loading: RoomState,
+  replacement: Extract<Parameters<typeof reduce>[1], { type: 'player_join' }>,
+  done: Extract<Parameters<typeof reduce>[1], { type: 'countdown_done' }>,
+): void {
+  const joined = reduce(loading, replacement, 4800);
   expect(joined.state.players.new?.isSpectator).toBe(false);
   expect(joined.state.loadingOrActive?.humanGuesses.new).toMatchObject({
     pin: null,
     confirmed: false,
   });
-  const fallback = reduce(joined.state, { ...done, type: 'pano_load_timeout' }, 6100);
-  expect(fallback.effects.map(({ type }) => type)).toEqual(['schedule_countdown']);
-  const next = reduce(fallback.state, done, 9800);
-  expect(next.state.phase).toBe('ROUND_ACTIVE');
-});
+  expect(joined.state.loadingOrActive?.countdownStartsAt).toBeNull();
+  expect(joined.effects).toEqual([{ ...done, type: 'schedule_pano_timeout', atMs: 9800 }]);
+  const fallback = reduce(joined.state, { ...done, type: 'pano_load_timeout' }, 9800);
+  const timer = fallback.effects[0];
+  if (timer?.type !== 'schedule_countdown') throw new Error('Expected a fresh countdown');
+  expect(timer.atMs).toBeGreaterThan(9800);
+  expect(reduce(fallback.state, done, timer.atMs).state.phase).toBe('ROUND_ACTIVE');
+}

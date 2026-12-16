@@ -7,7 +7,7 @@ export function getPlayingConnected(state: RoomState): Array<RoomState['players'
 }
 
 /** An automatic round with nobody playing can seat guests before the timer starts. */
-export function seatSpectatorsInEmptyLoadingRound(state: RoomState): RoomState {
+export function seatSpectatorsInEmptyLoadingRound(state: RoomState, now: number): RoomState {
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_LOADING' || state.settings.pauseEveryRounds === 1 || !active)
     return state;
@@ -23,5 +23,14 @@ export function seatSpectatorsInEmptyLoadingRound(state: RoomState): RoomState {
     players[player.id] = { ...player, isSpectator: false };
     humanGuesses[player.id] = { pin: null, confirmed: false, confirmedAt: null };
   }
-  return { ...state, players, loadingOrActive: { ...active, humanGuesses } };
+  return {
+    ...state,
+    players,
+    loadingOrActive: {
+      ...active,
+      humanGuesses,
+      countdownStartsAt: null,
+      startImagesReadyAt: active.target ? now : active.startImagesReadyAt,
+    },
+  };
 }
