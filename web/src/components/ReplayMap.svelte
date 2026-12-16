@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PinFeedback from './PinFeedback.svelte';
   import { getParticipantColor } from '$shared/colors';
   import type { FinalRoundEntryView } from '$shared/final-results';
   import { haversineDistanceKm } from '$shared/score';
@@ -10,13 +11,14 @@
 
   type Entry = Pick<
     FinalRoundEntryView,
-    'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'guessTrail'
+    'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'guessTrail' | 'pinFeedback'
   >;
   type RoundLabel = { roundNumber: number; countryNameRu: string };
   type RoundLocation = RoundLabel & { targetLat: number; targetLng: number };
 
   let {
     titleId,
+    title = 'Разбор партии',
     subtitle,
     rounds,
     round,
@@ -27,6 +29,7 @@
     onSelectEntry,
   }: {
     titleId: string;
+    title?: string;
     subtitle?: string;
     rounds: readonly RoundLabel[];
     round: RoundLocation | undefined;
@@ -37,6 +40,9 @@
     onSelectEntry: (id: string) => void;
   } = $props();
 
+  const bestEarlierGain = $derived(
+    entries.find((entry) => entry.pinFeedback)?.pinFeedback?.bestEarlierGain ?? 0,
+  );
   let showTrails = $state(false);
   const availableTrails = $derived.by(() => {
     if (!round) return [];
@@ -62,7 +68,7 @@
 <header class="replay-header">
   <div class="heading-row">
     <div class="heading">
-      <h2 id={titleId}>Разбор партии</h2>
+      <h2 id={titleId}>{title}</h2>
       {#if subtitle}<p>{subtitle}</p>{/if}
     </div>
     {#if round}
@@ -119,6 +125,9 @@
       trails={showTrails ? availableTrails : []}
     />
   </div>
+  {#if bestEarlierGain > 0}
+    <div class="legend"><PinFeedback gain={bestEarlierGain} /></div>
+  {/if}
   {#if showTrails && availableTrails.length > 0}
     <div class="legend">
       <p>Расстояние до ответа: от первой метки (кружок) до итоговой.</p>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BlockResults from '../components/BlockResults.svelte';
+  import PinFeedback from '../components/PinFeedback.svelte';
   import { untrack } from 'svelte';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
@@ -106,7 +108,29 @@
   });
 </script>
 
-{#if res}
+{#snippet readyFooter()}
+  <ReadyFooter
+    {view}
+    {readyIds}
+    waitText={isFinalRound ? RU.results.waitHostFinal : RU.results.waitHostNext}
+    goLabel={isFinalRound ? RU.results.finalBtn : RU.results.nextBtn}
+    goPendingLabel={isFinalRound ? RU.results.finalPending : RU.results.nextPending}
+    {connected}
+    {actionState}
+    goAnywayLabel={RU.results.notReadyGo}
+    question={RU.results.notReadyBody}
+    onGo={(force: boolean) => {
+      onNextRound(view.roundNumber, force);
+    }}
+    onReady={() => {
+      onReady(view.roundNumber, view.matchId);
+    }}
+  />
+{/snippet}
+
+{#if res?.block}
+  <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} />
+{:else if res}
   <main class="results-layout">
     <section class="map-pane" aria-label="Карта результатов">
       <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} />
@@ -147,6 +171,9 @@
                 · {formatDistanceRu(myEntry.distanceKm)}
               {/if}
             </p>
+          {/if}
+          {#if res.myPinFeedback && res.myPinFeedback.bestEarlierGain > 0}
+            <PinFeedback gain={res.myPinFeedback.bestEarlierGain} />
           {/if}
           <VersionMeter />
         </div>
@@ -278,23 +305,13 @@
         </div>
       {/if}
 
-      <ReadyFooter
-        {view}
-        {readyIds}
-        waitText={isFinalRound ? RU.results.waitHostFinal : RU.results.waitHostNext}
-        goLabel={isFinalRound ? RU.results.finalBtn : RU.results.nextBtn}
-        goPendingLabel={isFinalRound ? RU.results.finalPending : RU.results.nextPending}
-        {connected}
-        {actionState}
-        goAnywayLabel={RU.results.notReadyGo}
-        question={RU.results.notReadyBody}
-        onGo={(force: boolean) => {
-          onNextRound(view.roundNumber, force);
-        }}
-        onReady={() => {
-          onReady(view.roundNumber, view.matchId);
-        }}
-      />
+      {#if res.autoAdvanceAt !== undefined}
+        <p class="muted" role="status">
+          {isFinalRound ? 'Скоро — итоги партии' : 'Скоро начнётся следующий раунд'}
+        </p>
+      {:else}
+        {@render readyFooter()}
+      {/if}
     </section>
   </main>
 {/if}

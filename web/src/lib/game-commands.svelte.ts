@@ -39,7 +39,7 @@ export abstract class GameCommands {
       this.clearPendingCards();
     }
     if (this.resultsAction === 'idle') return;
-    const readyIds = view.results?.readyIds;
+    const readyIds = view.lobbyReadyIds ?? view.results?.readyIds;
     if (
       prev?.phase !== view.phase ||
       prev.roundNumber !== view.roundNumber ||
@@ -87,7 +87,7 @@ export abstract class GameCommands {
   }
 
   private sendResultsAction(
-    type: 'next_round' | 'ready_next' | 'play_again',
+    type: 'next_round' | 'ready_next' | 'play_again' | 'lobby_ready',
     fields: Record<string, unknown>,
   ): void {
     if (this.resultsAction === 'pending') return;
@@ -161,6 +161,10 @@ export abstract class GameCommands {
   /** `force`: the host has been asked about the players who are not ready. */
   nextRound(roundNumber: number, force: boolean): void {
     this.sendResultsAction('next_round', { roundNumber, force });
+  }
+
+  lobbyReady(gen: number): void {
+    this.sendResultsAction('lobby_ready', { gen });
   }
 
   readyNext(roundNumber: number, matchId: string): void {

@@ -495,7 +495,13 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     guest.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Гость', color: 'p-2' }));
     await host.waitFor((m) => m.type === 'join_ok');
     await guest.waitFor((m) => m.type === 'join_ok');
-    host.ws.send(JSON.stringify({ type: 'start_match', seq: 2 }));
+    const lobby = await host.waitFor((m) => m.type === 'state' && m.view.players.length === 2);
+    if (lobby.type !== 'state') throw new Error('Expected joined lobby');
+    const confirmedReaders = {
+      gen: lobby.view.gen,
+      playerIds: lobby.view.players.filter((p) => !p.isHost).map((p) => p.id),
+    };
+    host.ws.send(JSON.stringify({ type: 'start_match', seq: 2, confirmedReaders }));
 
     let savedThumbUrl = '';
     for (let r = 1; r <= 2; r += 1) {

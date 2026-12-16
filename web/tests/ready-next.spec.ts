@@ -1,3 +1,4 @@
+import { readyInLobby } from './lobby-navigation';
 // Protects readiness between rounds, the safe default of its confirmation dialog, and the
 // rating setting that hides the between-round standings without hiding the final podium.
 import { expect, test, type Page } from '@playwright/test';
@@ -129,6 +130,7 @@ async function returnWhileGuestReads(host: Page, guest: Page): Promise<void> {
   await guest.getByRole('button', back).click();
   await expect(guest.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
   await expect(guestFigure).toHaveCSS('opacity', '1');
+  await readyInLobby(host, guest);
   await expect(question).toHaveCount(0);
 }
 
@@ -144,6 +146,7 @@ test('the host is asked before starting without a guest who is still reading', a
     await join(host, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
     await hideMatchStandings(host, guest);
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать' }).click();
     await guess(host);
     await guess(guest);
@@ -198,6 +201,7 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
   try {
     await join(host, app.hostUrl, 'Оля');
     await join(guest, app.guestUrl, 'Дима');
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать' }).click();
     await guess(host);
     await guess(guest);
@@ -244,6 +248,7 @@ test('a checked lobby prompt resets when one of two readers returns', async ({ b
     await join(host, app.hostUrl, 'Оля');
     await join(first, app.guestUrl, 'Дима');
     await join(other, app.guestUrl, 'Лена');
+    await readyInLobby(host, first, other);
     const start = host.getByRole('button', { name: 'Начать', exact: true });
     await start.click();
     for (const page of [host, first, other]) await guess(page);
@@ -264,6 +269,7 @@ test('a checked lobby prompt resets when one of two readers returns', async ({ b
     await expect(proceed).toBeEnabled();
 
     await first.getByRole('button', back).click();
+    await first.getByRole('button', { name: 'Готов', exact: true }).click();
     await expect(warning).toContainText('Лена ещё смотрит итоги партии.');
     await expect(warning).not.toContainText('Дима');
     await expect(other.locator('.rounds-matrix')).toBeVisible();

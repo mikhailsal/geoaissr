@@ -3,7 +3,7 @@
   import { RU } from '../i18n/ru';
   import ForceAdvanceDialog from './ForceAdvanceDialog.svelte';
 
-  /** The footer of a screen the host leaves for everyone: the round results. */
+  /** Readiness and confirmation for a screen the host leaves for everyone. */
   interface Props {
     view: ClientViewState;
     /** Humans who pressed «Готов» on this screen. */
@@ -18,7 +18,8 @@
     goAnywayLabel: string;
     question: (names: string[]) => string;
     /** `force`: the host has seen the question. The server refuses an unforced leave while it waits. */
-    onGo: (force: boolean) => void;
+    onGo: (force: boolean, notReadyIds: string[]) => void;
+    compact?: boolean;
     onReady: () => void;
   }
 
@@ -34,6 +35,7 @@
     question,
     onGo,
     onReady,
+    compact = false,
   }: Props = $props();
 
   let confirmOpen = $state(false);
@@ -52,11 +54,11 @@
 
   function go(force: boolean): void {
     confirmOpen = false;
-    onGo(force);
+    onGo(force, force ? notReady.map((p) => p.id) : []);
   }
 </script>
 
-<footer class="ready-footer">
+<div class="ready-footer" class:compact>
   <span class="muted" role="status">
     {#if !view.viewerIsHost}
       {waitText}
@@ -95,7 +97,7 @@
       {iAmReady ? RU.results.readyDone : pending ? pendingLabel : RU.results.readyBtn}
     </button>
   {/if}
-</footer>
+</div>
 
 {#if confirmOpen && notReady.length > 0}
   <ForceAdvanceDialog
@@ -118,6 +120,12 @@
     gap: var(--sp-3);
     padding-top: var(--sp-2);
     border-top: 1px solid var(--line);
+  }
+
+  .compact {
+    border-top: 0;
+    padding-top: 0;
+    font-size: var(--text-xs);
   }
 
   .ready-footer button[aria-busy='true'] {

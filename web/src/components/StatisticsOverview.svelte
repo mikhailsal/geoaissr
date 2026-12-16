@@ -6,6 +6,7 @@
     StatisticsOverview,
   } from '$shared/statistics';
   import { formatDistanceRu, formatNumberRu, formatPointsRu, formatRoundsRu } from '../i18n/format';
+  import PinStatistics from './PinStatistics.svelte';
   import { formatStatsMode } from '../lib/statistics';
 
   let { overview }: { overview: StatisticsOverview } = $props();
@@ -65,6 +66,10 @@
     Очки за раунд здесь посчитаны без роста очков к концу партии, чтобы раунды разных партий
     сравнивались честно. Итоги партий в «Прошлых играх» — с ростом.
   </p>
+{/if}
+
+{#if overview.pinChanges}
+  <PinStatistics changes={overview.pinChanges} />
 {/if}
 
 {#snippet countryList(title: string, rows: CountryStatistics[])}

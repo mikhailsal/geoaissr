@@ -1,0 +1,75 @@
+import { expect, test, type Page } from '@playwright/test';
+import { startIsolatedFakeServer } from './helpers';
+import { closeLobbyDialog, expectLobbyPlayers, openLobbyDialog } from './lobby-navigation';
+
+async function join(page: Page, url: string, nick: string): Promise<void> {
+  await page.goto(url);
+  await page.getByLabel('Ваше имя').fill(nick);
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+}
+
+async function guess(page: Page): Promise<void> {
+  const map = page.getByTestId('fake-guess-map').locator('canvas');
+  await expect(map).toBeVisible({ timeout: 12_000 });
+  await map.click({ position: { x: 80, y: 80 } });
+  await page.getByRole('button', { name: 'Угадать', exact: true }).click();
+}
+
+test('block mode previews a round, pauses for replay, and finishes a short last block automatically', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 3 });
+  try {
+    await join(page, server.hostUrl, 'Оля');
+    const settings = await openLobbyDialog(page, 'Настройки партии');
+    await settings.getByLabel('Пауза между раундами').selectOption('2');
+    await expect(settings.getByLabel('Раундов в блоке')).toHaveValue('2');
+    await closeLobbyDialog(settings);
+    await page.getByRole('button', { name: 'Начать', exact: true }).click();
+    await guess(page);
+    await expect(page.getByText('Скоро начнётся следующий раунд')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Дальше', exact: true })).toHaveCount(0);
+    await guess(page);
+    await expect(page.getByRole('heading', { name: 'Итоги блока' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Места и очки за блок' })).toContainText('Оля');
+    const replay = page.getByRole('region', { name: 'Разбор блока' });
+    const first = replay.getByRole('button', { name: /^Раунд 1 ·/ });
+    await first.click();
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Дальше', exact: true }).click();
+    await guess(page);
+    await expect(page.getByText('Скоро — итоги партии')).toBeVisible();
+    await expect(page.locator('.rounds-matrix')).toBeVisible({ timeout: 12_000 });
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a connected guest can cancel the host start question by marking ready', async ({
+  browser,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 1 });
+  const host = await browser.newPage();
+  const guest = await browser.newPage();
+  try {
+    await join(host, server.hostUrl, 'Оля');
+    await join(guest, server.guestUrl, 'Дима');
+    await expectLobbyPlayers(host, 2);
+    const start = host.getByRole('button', { name: 'Начать', exact: true });
+    await start.click();
+    const question = host.getByRole('dialog', { name: 'Не все готовы' });
+    await expect(question).toContainText('Дима');
+    await expect(question.getByRole('button', { name: 'Начать', exact: true })).toBeDisabled();
+    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+    await expect(question).toHaveCount(0);
+    await expect(host.getByRole('article', { name: 'Дима' }).locator('.ready-mark')).toBeVisible();
+    await start.click();
+    await guess(host);
+    await guess(guest);
+    await expect(host.getByText(/Правильный ответ:/)).toBeVisible();
+  } finally {
+    await Promise.all([host.close(), guest.close()]);
+    await server.stop();
+  }
+});

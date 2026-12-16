@@ -332,3 +332,45 @@ test('a partly archived grown match keeps the growth of its missing rounds', () 
   expect(result?.metrics).toMatchObject({ rounds: 2, averageScore: 4300 });
   expect(result?.roundGrowthExcluded).toBe(true);
 });
+
+test('pin statistics are private and count legacy trails for distance only', () => {
+  const roster = [player('own', viewer.profileId), player('peer', 'peer-profile', 'Паша')];
+  const old = record('10', roster);
+  const current = record('11', roster);
+  const round = current.rounds[0];
+  const self = round?.answers?.[0];
+  const peer = round?.answers?.[1];
+  const historical = old.rounds[0]?.answers?.[0];
+  if (!round || !self || !peer || !historical) throw new Error('Missing answers');
+  const trail = [
+    { lat: 0, lng: 0 },
+    { lat: round.targetLat, lng: round.targetLng },
+  ];
+  self.privateGuessTrail = trail;
+  historical.privateGuessTrail = [...trail].reverse();
+  self.privatePinFeedback = { pointsChange: 20, bestEarlierGain: 5 };
+  peer.privateGuessTrail = trail;
+  peer.privatePinFeedback = { pointsChange: -100, bestEarlierGain: 110 };
+  const records = [
+    matchRecordSchema.parse(current),
+    matchRecordSchema.parse(old),
+    record('09', roster),
+  ];
+  const overview = getStatisticsOverview(records, viewer, 'self', 0);
+  expect(overview?.pinChanges).toEqual({
+    rounds: 2,
+    pointRounds: 1,
+    averageDistanceChangeKm: 0,
+    averagePointsChange: 20,
+    pointsImproved: 1,
+  });
+  const peerKey = overview?.players.find(({ name }) => name === 'Паша')?.id;
+  const match = overview?.matches[0];
+  if (!peerKey || !match) throw new Error('Missing peer or match');
+  expect(getStatisticsOverview(records, viewer, peerKey, 0)?.pinChanges).toBeUndefined();
+  const detail = getStatisticsMatch(records, viewer.profileId, match.id);
+  const answers = detail?.rounds[0]?.answers;
+  expect(answers?.find(({ id }) => id === self.id)?.pinFeedback).toEqual(self.privatePinFeedback);
+  expect(answers?.find(({ id }) => id === peer.id)?.pinFeedback).toBeUndefined();
+  expect(JSON.stringify(detail)).not.toContain('privatePinFeedback');
+});

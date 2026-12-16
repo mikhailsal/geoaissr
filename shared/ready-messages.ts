@@ -24,6 +24,12 @@ export const legacyReadyLobbyMessageSchema = z.object({
   gen: z.number().int().nonnegative(),
 });
 
+export const lobbyReadyMessageSchema = z.object({
+  type: z.literal('lobby_ready'),
+  seq: z.number().int().nonnegative(),
+  gen: z.number().int().nonnegative(),
+});
+
 const confirmedReadersSchema = z.object({
   gen: z.number().int().nonnegative(),
   playerIds: z.array(z.string().min(1).max(64)).max(8),

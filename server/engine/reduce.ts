@@ -1,3 +1,4 @@
+import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
 import { handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts';
@@ -9,7 +10,8 @@ import {
   handleUpdateBot,
   handleUpdateLobby,
 } from './lobby.ts';
-import { advanceFromResults, closeThinkingBot, finishActiveRoundToResults } from './results.ts';
+import { handleNextRound, handleResultsDeadline } from './pacing.ts';
+import { closeThinkingBot, finishActiveRoundToResults } from './results.ts';
 import {
   checkAllHumansConfirmedAndBotsState,
   createLoadingStateForRound,
@@ -104,7 +106,11 @@ function handleStartMatch(
     return { state, effects: [], ack: 'invalid' };
   }
   const unconfirmed = Object.values(state.players).some(
-    (p) => p.connected && p.finalViewerId && !confirmedReaders?.playerIds.includes(p.id),
+    (p) =>
+      !p.isHost &&
+      p.connected &&
+      (p.finalViewerId || !state.lobbyReadyIds?.includes(p.id)) &&
+      !confirmedReaders?.playerIds.includes(p.id),
   );
   if (unconfirmed) {
     return { state, effects: [], ack: 'forbidden' };
@@ -112,6 +118,7 @@ function handleStartMatch(
   const freshState: RoomState = {
     ...state,
     previousFinal: undefined,
+    lobbyReadyIds: undefined,
     players: state.previousFinal
       ? Object.fromEntries(
           Object.entries(state.players).map(([id, p]) => [id, { ...p, finalViewerId: undefined }]),
@@ -214,14 +221,9 @@ function handleDeadlineTick(
   event: Extract<EngineEvent, { type: 'deadline_tick' }>,
   now: number,
 ): ReduceOutput {
-  if (
-    event.matchId !== state.matchId ||
-    event.gen !== state.gen ||
-    state.phase !== 'ROUND_ACTIVE' ||
-    !state.loadingOrActive
-  ) {
-    return { state, effects: [] };
-  }
+  if (event.matchId !== state.matchId || event.gen !== state.gen) return { state, effects: [] };
+  if (event.kind === 'results') return handleResultsDeadline(state, now);
+  if (state.phase !== 'ROUND_ACTIVE' || !state.loadingOrActive) return { state, effects: [] };
   if (event.kind === 'round') {
     return finishActiveRoundToResults(state, now, 'истекло время раунда');
   }
@@ -258,39 +260,6 @@ function handleDeadlineTick(
       ...checked.effects,
     ],
   };
-}
-
-/** Results stay on screen until the host moves on; there is no auto-advance timer. */
-function handleNextRound(
-  state: RoomState,
-  event: Extract<EngineEvent, { type: 'next_round' | 'ready_next' }>,
-  now: number,
-): ReduceOutput {
-  if (state.phase !== 'ROUND_RESULTS' || !state.results) {
-    return { state, effects: [], ack: 'round_over' };
-  }
-  if (event.roundNumber !== state.roundNumber) return { state, effects: [], ack: 'round_over' };
-  const player = state.players[event.playerId];
-  const { readyIds } = state.results;
-  if (event.type === 'ready_next') {
-    // «Готов» only tells the host who has finished reading; it never moves the match on.
-    if (!player || player.isHost) return { state, effects: [], ack: 'forbidden' };
-    // A new match starts its round numbers at 1 again.
-    if (event.matchId !== state.matchId) return { state, effects: [], ack: 'round_over' };
-    if (readyIds.includes(player.id)) return { state, effects: [], ack: 'ok' };
-    const results = { ...state.results, readyIds: [...readyIds, player.id] };
-    return { state: { ...state, results }, effects: [], ack: 'ok' };
-  }
-  if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
-  // The host's screen can be behind: a guest may come back between its last view and the click.
-  // Without `force` the click is refused, and the next one meets the question about that guest.
-  const notReady = Object.values(state.players).some(
-    (p) => !p.isHost && p.connected && !readyIds.includes(p.id),
-  );
-  if (!event.force && notReady) {
-    return { state, effects: [], ack: 'forbidden' };
-  }
-  return { ...advanceFromResults(state, now), ack: 'ok' };
 }
 
 function handlePlayerReconnectWithWake(
@@ -452,6 +421,8 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
       return handleUpdateBot(state, event.playerId, event.botId, event.patch);
     case 'apply_bot_preset':
       return handleApplyBotPreset(state, event.playerId, event.botId, event.preset);
+    case 'lobby_ready':
+      return handleLobbyReady(state, event);
     case 'start_match':
       return handleStartMatch(state, event, now);
     case 'set_pin':

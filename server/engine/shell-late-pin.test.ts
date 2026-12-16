@@ -52,6 +52,7 @@ function activeRoundOfTwo(now: number): RoomState {
   };
   join('host', true, 'p-1');
   join('guest', false, 'p-2');
+  s = reduce(s, { type: 'lobby_ready', playerId: 'guest', gen: s.gen }, now).state;
   s = reduce(s, { type: 'start_match', playerId: 'host' }, now).state;
   const round = { matchId: s.matchId, gen: s.gen };
   s = reduce(s, { type: 'round_prepared', ...round, roundNumber: 1, target: TARGET }, now).state;

@@ -81,6 +81,7 @@ function activeRoom(): RoomState {
     101,
   ).state;
   state = reduce(state, { type: 'add_bot', playerId: 'host' }, 102).state;
+  state = reduce(state, { type: 'lobby_ready', playerId: 'guest', gen: state.gen }, 1000).state;
   state = reduce(state, { type: 'start_match', playerId: 'host' }, 1000).state;
   state = reduce(
     state,
@@ -326,4 +327,28 @@ test('legacy engine guess events are treated as final', () => {
   }).state;
   expect(botResult(finish(final)).usedDraft).toBe(false);
   expect(guess(final, { lat: 0, lng: 0, explanation: 'late draft' })).toBe(final);
+});
+
+test('a worse final pin produces feedback only for the player who moved it', () => {
+  let state = activeRoom();
+  const step = (event: Parameters<typeof reduce>[1], now: number) => {
+    state = reduce(state, event, now).state;
+  };
+  step(
+    { type: 'set_pin', playerId: 'host', roundNumber: 1, lat: TARGET.lat, lng: TARGET.lng },
+    7_000,
+  );
+  step({ type: 'submit_guess', playerId: 'host', roundNumber: 1, lat: 0, lng: 0 }, 7_100);
+  step({ type: 'deadline_tick', matchId: state.matchId, gen: state.gen, kind: 'round' }, 140_000);
+  const feedback = projectView(state, 'host').results?.myPinFeedback;
+  expect(feedback?.bestEarlierGain).toBeGreaterThan(0);
+  expect(feedback?.pointsChange).toBe(-(feedback?.bestEarlierGain ?? 0));
+  expect(projectView(state, 'guest').results?.myPinFeedback).toBeUndefined();
+  step({ type: 'end_match', playerId: 'host' }, 141_000);
+  const own = projectView(state, 'host').final?.rounds[0]?.entries.find(({ id }) => id === 'host');
+  const other = projectView(state, 'guest').final?.rounds[0]?.entries.find(
+    ({ id }) => id === 'host',
+  );
+  expect(own?.pinFeedback).toEqual(feedback);
+  expect(other?.pinFeedback).toBeUndefined();
 });

@@ -1,4 +1,4 @@
-import { expectLobbyPlayers } from './lobby-navigation';
+import { readyInLobby, expectLobbyPlayers } from './lobby-navigation';
 // Value: protects=bot card zoom preview loads fullUrl with responsive CSS limits and broken thumb suppresses zoom; fails_when=zoomed preview ignores fullUrl or CSS sizing regresses or broken thumb still renders button; why_new=game-flow verified thumb presence but omitted CSS constraints, full-res naturalWidth, and broken thumb fallback; seam=none; no_claim=does not assert visual image canvas pixels or network disconnection timing
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -390,6 +390,7 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
     await expectLobbyPlayers(hostPage, 2);
     await assertInviteHeader(guestPage);
 
+    await readyInLobby(hostPage, guestPage);
     await hostPage.getByRole('button', { name: 'Начать' }).click();
     await playRoundOne(hostPage, guestPage);
 

@@ -1,4 +1,6 @@
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
+import { resultsAutoAdvanceAt } from '../../shared/round-pacing.ts';
+import { humanPinScorer, scorePinChanges } from './pin-scoring.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { finalizeJournal, hasFinalGuess } from './journal.ts';
 import {
@@ -17,11 +19,9 @@ import {
   type MatchRecord,
   type RoundGrowthSettings,
 } from '../../shared/storage-schemas.ts';
-import { createLoadingStateForRound } from './round.ts';
 import type {
   ActiveRoundState,
   BotRoundState,
-  EngineEffect,
   ReduceOutput,
   RoomState,
   RoundArchiveRecord,
@@ -94,29 +94,15 @@ function scoreHumansForRound(
   const nextPlayers = { ...state.players };
   const rawEntries: UnrankedEntry[] = [];
   const answeredNames: string[] = [];
-  const { countryBonusEnabled, countryMultiplier, countryScoreCap } = state.settings;
+  const scorePin = humanPinScorer(target, diagonalKm, active.roundNumber, state.settings);
 
   for (const pid of state.playerOrder) {
     const p = nextPlayers[pid];
     const hg = active.humanGuesses[pid];
     if (!p || p.isSpectator || !hg) continue;
     const coords = hg.pin;
-    const dist = coords ? haversineDistanceKm(coords, target) : null;
-    const distanceScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
-    let countryScore = distanceScore;
-    if (
-      countryBonusEnabled &&
-      distanceScore > 0 &&
-      distanceScore < countryScoreCap &&
-      countryMultiplier > 1 &&
-      coords &&
-      isPinInCountry(coords, target.countryId)
-    ) {
-      countryScore = Math.min(countryScoreCap, Math.round(distanceScore * countryMultiplier));
-    }
-    // Growing the capped score grows the country cap by the same percent as the round maximum.
-    const baseScore = applyRoundGrowth(distanceScore, active.roundNumber, state.settings);
-    const roundScore = applyRoundGrowth(countryScore, active.roundNumber, state.settings);
+    const score = coords ? scorePin(coords) : { distanceKm: null, roundScore: 0 };
+    const { distanceKm: dist, roundScore } = score;
     const totalScore = p.totalScore + roundScore;
     nextPlayers[pid] = {
       ...p,
@@ -133,10 +119,7 @@ function scoreHumansForRound(
       isAi: false,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
-      distanceKm: dist,
-      roundScore,
-      countryBonusPoints: roundScore > baseScore ? roundScore - baseScore : undefined,
-      growthPoints: roundScore > countryScore ? roundScore - countryScore : undefined,
+      ...score,
       totalScore,
       thumbs: [],
     });
@@ -275,6 +258,27 @@ function buildResultsState(
   return { results, humansMean, aiMean, humansTotal, aiTotal };
 }
 
+function collectPinHistory(
+  active: ActiveRoundState,
+  entries: RoundResultEntryView[],
+  scorePin: ReturnType<typeof humanPinScorer>,
+): Pick<RoundArchiveRecord, 'humanGuessTrails' | 'humanPinFeedback'> {
+  return {
+    humanGuessTrails: Object.fromEntries(
+      entries.flatMap(({ id }) => {
+        const trail = active.humanGuesses[id]?.trail;
+        return trail && trail.length > 1 ? [[id, trail]] : [];
+      }),
+    ),
+    humanPinFeedback: Object.fromEntries(
+      entries.flatMap(({ id, roundScore }) => {
+        const feedback = scorePinChanges(active.humanGuesses[id]?.trail, roundScore, scorePin);
+        return feedback ? [[id, feedback]] : [];
+      }),
+    ),
+  };
+}
+
 export function finishActiveRoundToResults(
   state: RoomState,
   now: number,
@@ -296,24 +300,25 @@ export function finishActiveRoundToResults(
       ? Math.max(0, now - active.allHumansConfirmedAt)
       : null;
 
+  const scorePin = humanPinScorer(target, diagonalKm, active.roundNumber, state.settings);
   const archive: RoundArchiveRecord = {
     gen: state.gen,
     roundNumber: active.roundNumber,
     target,
     humanWaitMs,
     entriesByParticipant: Object.fromEntries(entries.map((e) => [e.id, e])),
-    humanGuessTrails: Object.fromEntries(
-      humanRes.rawEntries.flatMap(({ id }) => {
-        const trail = active.humanGuesses[id]?.trail;
-        return trail && trail.length > 1 ? [[id, trail]] : [];
-      }),
-    ),
+    ...collectPinHistory(active, humanRes.rawEntries, scorePin),
     botTelemetry: botRes.botTelemetry,
     humansMeanScore: built.humansMean,
     aiMeanScore: built.aiMean,
   };
 
   const nextGen = state.gen + 1;
+  const autoAdvanceAt = resultsAutoAdvanceAt(
+    state.settings.pauseEveryRounds,
+    state.roundNumber,
+    now,
+  );
   return {
     state: {
       ...state,
@@ -321,13 +326,24 @@ export function finishActiveRoundToResults(
       phase: 'ROUND_RESULTS',
       players: humanRes.nextPlayers,
       loadingOrActive: null,
-      results: built.results,
+      results: { ...built.results, autoAdvanceAt },
       playedRounds: [...state.playedRounds, archive],
       humanVsAiTotal: { humans: built.humansTotal, ai: built.aiTotal },
     },
     effects: [
       { type: 'stop_all_bots', reason: timeoutReason },
       { type: 'clear_round_images' },
+      ...(autoAdvanceAt === undefined
+        ? []
+        : [
+            {
+              type: 'schedule_deadline' as const,
+              matchId: state.matchId,
+              gen: nextGen,
+              kind: 'results' as const,
+              atMs: autoAdvanceAt,
+            },
+          ]),
       {
         type: 'log_round_end',
         roundNumber: active.roundNumber,
@@ -399,6 +415,7 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     countryBonusPoints: entry.isAi ? undefined : (entry.countryBonusPoints ?? 0),
     growthPoints: entry.growthPoints,
     privateGuessTrail: entry.isAi ? undefined : round.humanGuessTrails?.[entry.id],
+    privatePinFeedback: entry.isAi ? undefined : round.humanPinFeedback?.[entry.id],
     correctCountry:
       entry.lat !== null && entry.lng !== null
         ? isPinInCountry({ lat: entry.lat, lng: entry.lng }, round.target.countryId)
@@ -465,25 +482,5 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
       bots: r.botTelemetry,
       answers: archiveAnswers(r),
     })),
-  };
-}
-
-export function advanceFromResults(state: RoomState, now: number): ReduceOutput {
-  if (state.phase !== 'ROUND_RESULTS' || !state.results) return { state, effects: [] };
-  if (state.roundNumber >= state.settings.rounds) {
-    const effects: EngineEffect[] = [];
-    if (state.playedRounds.length > 0) {
-      effects.push({ type: 'append_match_record', match: state, endedAt: now });
-    }
-    return {
-      state: { ...state, gen: state.gen + 1, phase: 'FINAL', results: null },
-      effects,
-    };
-  }
-
-  const next = createLoadingStateForRound(state, state.roundNumber + 1, now);
-  return {
-    state: next.nextState,
-    effects: next.effects,
   };
 }

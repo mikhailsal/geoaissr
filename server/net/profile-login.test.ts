@@ -802,7 +802,8 @@ test('a guest can drag a lobby participant, release immediately, and then boost 
     expect((await afterRemoval.c.next('avatar_turn')).participantId).toBe(participantId);
     afterRemoval.c.send({ type: 'ping', clientNow: 10 });
     await afterRemoval.c.next('pong', 'avatar_turn');
-    host.c.send({ type: 'start_match', seq: 5 });
+    const { gen, playerOrder } = f.shell.getState();
+    host.c.send({ type: 'start_match', seq: 5, confirmedReaders: { gen, playerIds: playerOrder } });
     expect((await host.c.next('ack')).result).toBe('ok');
     guest.c.send({ type: 'avatar_turn', seq: 8, participantId, yaw: 0 });
     expect((await guest.c.next('ack')).result).toBe('invalid');

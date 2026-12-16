@@ -9,6 +9,7 @@ import type {
   RoundResultEntryView,
   TunnelStatusView,
 } from '../../shared/protocol.ts';
+import type { PinPointFeedback } from '../../shared/guess-trail.ts';
 import type { AvatarAppearance } from '../../shared/avatar.ts';
 import type { RoundCompletion } from '../../shared/round-timing.ts';
 import type { LatLng } from '../../shared/score.ts';
@@ -128,6 +129,7 @@ export interface ActiveRoundState {
 
 export interface RoundResultsState {
   completion: RoundCompletion;
+  autoAdvanceAt?: number;
   /** Humans who pressed «Готов» on this results screen. */
   readyIds: string[];
   roundNumber: number;
@@ -150,12 +152,14 @@ export interface RoundArchiveRecord {
   entriesByParticipant: Record<string, RoundResultEntryView>;
   /** Private by seat, never part of the public round result entries. */
   humanGuessTrails?: Record<string, LatLng[]>;
+  humanPinFeedback?: Record<string, PinPointFeedback>;
   botTelemetry: BotRoundTelemetry[];
   humansMeanScore: number;
   aiMeanScore: number;
 }
 
 export interface RoomState {
+  lobbyReadyIds?: string[];
   wins6h: { byProfileId: Record<string, number>; byBotId: Record<string, number> };
   matchId: string;
   gen: number;
@@ -257,6 +261,7 @@ export type EngineEvent =
   | { type: 'confirm_quota_reset'; playerId: string }
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
+  | { type: 'lobby_ready'; playerId: string; gen: number }
   | { type: 'start_match'; playerId: string; confirmedReaders?: ConfirmedReaders }
   | {
       type: 'round_prepared';
@@ -354,7 +359,7 @@ export type EngineEvent =
       type: 'deadline_tick';
       matchId: string;
       gen: number;
-      kind: 'round' | 'wait' | 'bot_budget';
+      kind: 'round' | 'wait' | 'bot_budget' | 'results';
       botId?: string;
     }
   | {
@@ -409,7 +414,7 @@ export type EngineEffect =
       type: 'schedule_deadline';
       matchId: string;
       gen: number;
-      kind: 'round' | 'wait' | 'bot_budget';
+      kind: 'round' | 'wait' | 'bot_budget' | 'results';
       atMs: number;
       botId?: string;
     }

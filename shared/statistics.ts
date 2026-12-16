@@ -1,4 +1,5 @@
 import type { ParticipantColorId } from './colors.ts';
+import type { PinPointFeedback } from './guess-trail.ts';
 import type { MapId } from './maps.ts';
 import type { RegionId } from './region-ids.ts';
 import type { LatLng } from './score.ts';
@@ -47,10 +48,19 @@ export interface StatisticsMatch {
   participants: Pick<StatisticsPlayer, 'id' | 'name' | 'isAi' | 'color'>[];
 }
 
+export interface PinStatistics {
+  rounds: number;
+  pointRounds: number;
+  averageDistanceChangeKm: number | null;
+  averagePointsChange: number | null;
+  pointsImproved: number;
+}
+
 export interface StatisticsOverview {
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
   metrics: StatisticsMetrics;
+  pinChanges?: PinStatistics;
   /** Some counted rounds grew (`roundGrowth*` settings); the scores above leave that growth out. */
   roundGrowthExcluded: boolean;
   countries: CountryStatistics[];
@@ -59,7 +69,8 @@ export interface StatisticsOverview {
   nextOffset: number | null;
 }
 
-export type StatisticsAnswer = Omit<ArchivedAnswer, 'privateGuessTrail'> & {
+export type StatisticsAnswer = Omit<ArchivedAnswer, 'privateGuessTrail' | 'privatePinFeedback'> & {
+  pinFeedback?: PinPointFeedback;
   guessTrail?: LatLng[];
 };
 

@@ -6,6 +6,7 @@
   import { RU } from '../i18n/ru';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
   import type { OrbitGesture } from '../lib/orbit/types';
+  import ReadyMark from './ReadyMark.svelte';
   import GestureIcon from './GestureIcon.svelte';
   import TurnableAvatar from './TurnableAvatar.svelte';
 
@@ -34,6 +35,7 @@
     paused,
     onEdit,
     editable,
+    ready,
   }: {
     member: Member;
     position: number;
@@ -47,6 +49,7 @@
     paused: boolean;
     onEdit: (event: MouseEvent) => void;
     editable: boolean;
+    ready: boolean;
   } = $props();
   const name = $derived(member.slotLabel ?? member.name);
   const action = $derived(
@@ -136,6 +139,7 @@
     {:else if editable}<Shirt size={16} aria-hidden="true" />
     {:else}<Eye size={16} aria-hidden="true" />{/if}
     <span>{caption}</span>
+    {#if ready}<ReadyMark />{/if}
   </button>
   {#if status || member.note}
     <span id={noteId} class="sr-only">{[status, member.note].filter(Boolean).join('. ')}</span>

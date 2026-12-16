@@ -101,6 +101,7 @@ test('active view leaks neither target coordinates nor other players pins or bot
     101,
   ).state;
   s = reduce(s, { type: 'add_bot', playerId: 'h' }, 102).state;
+  s = reduce(s, { type: 'lobby_ready', playerId: 'g', gen: s.gen }, 1000).state;
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
   s = reduce(
     s,
@@ -367,6 +368,9 @@ test('timeout results carry only confirmed humans and done bots despite scoring 
   for (const player of players) s = reduce(s, { type: 'player_join', ...player }, 100).state;
   for (let i = 0; i < 3; i++) s = reduce(s, { type: 'add_bot', playerId: 'h' }, 102).state;
   const startedLoadingAt = 1_000;
+  for (const { playerId } of players.filter((player) => !player.isHost)) {
+    s = reduce(s, { type: 'lobby_ready', playerId, gen: s.gen }, startedLoadingAt).state;
+  }
   s = reduce(s, { type: 'start_match', playerId: 'h' }, startedLoadingAt).state;
   const round = { matchId: s.matchId, gen: s.gen, roundNumber: 1 };
   s = reduce(s, { type: 'round_prepared', ...round, target: TARGET }, 1_100).state;
@@ -445,6 +449,7 @@ function makeResultsRoomWithFailedBot(): RoomState {
     101,
   ).state;
   s = reduce(s, { type: 'add_bot', playerId: 'h' }, 102).state;
+  s = reduce(s, { type: 'lobby_ready', playerId: 'g', gen: s.gen }, 1000).state;
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
   s = reduce(
     s,

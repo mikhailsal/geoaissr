@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { StartedFakeApp } from './helpers';
-import { expectLobbyPlayers } from './lobby-navigation';
+import { readyInLobby, expectLobbyPlayers } from './lobby-navigation';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -13,6 +13,7 @@ export async function reachResults(app: StartedFakeApp, host: Page, guest: Page)
   await join(host, app.hostUrl, 'Оля');
   await join(guest, app.guestUrl, 'Дима');
   await expectLobbyPlayers(host, 2);
+  await readyInLobby(host, guest);
   await host.getByRole('button', { name: 'Начать', exact: true }).click();
   for (const [page, x] of [
     [host, 65],

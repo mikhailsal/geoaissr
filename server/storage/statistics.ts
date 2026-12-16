@@ -12,6 +12,8 @@ import type { ArchivedAnswer, MatchRecord } from '../../shared/storage-schemas.t
 import { legacyAnswerKey, type LegacyAnswers } from './legacy-answers.ts';
 import type { LegacyJournals } from './legacy-journals.ts';
 
+import { getPinStatistics } from './pin-statistics.ts';
+
 type Participant = MatchRecord['participants'][number];
 type Round = MatchRecord['rounds'][number];
 
@@ -244,6 +246,7 @@ export function getStatisticsOverview(
     players,
     selectedPlayer,
     metrics: metrics(totals),
+    pinChanges: playerId === 'self' ? getPinStatistics(games) : undefined,
     roundGrowthExcluded: totals.growth > 0,
     countries: [...countries].map(([country, result]) => ({ country, ...metrics(result) })),
     modes: [...modes.values()].map(({ totals: result, ...mode }) => ({
@@ -261,11 +264,12 @@ function replayAnswerForViewer(
   viewerId: string,
   recovered: ArchivedAnswer['bot'],
 ): StatisticsAnswer {
-  const { privateGuessTrail, ...fields } = answer;
+  const { privateGuessTrail, privatePinFeedback, ...fields } = answer;
   const bot = fields.bot?.journal || !recovered ? fields.bot : { ...fields.bot, ...recovered };
   return {
     ...fields,
     bot,
+    pinFeedback: participant?.id === viewerId && !participant.isAi ? privatePinFeedback : undefined,
     guessTrail: participant?.isAi
       ? botGuessTrail(bot?.journal, fields)
       : participant?.id === viewerId

@@ -1,3 +1,4 @@
+import { readyInLobby } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { StatisticsMatchDetail } from '../../shared/statistics';
 import { formatNumberRu } from '../src/i18n/format';
@@ -28,6 +29,7 @@ async function openStatistics(page: Page) {
 }
 
 async function finishMatch(host: Page, guest: Page, rounds = 1, hostMoves = false): Promise<void> {
+  await readyInLobby(host, guest);
   await host.getByRole('button', { name: 'Начать', exact: true }).click();
   for (let round = 1; round <= rounds; round++) {
     await guess(host, 100, 100, hostMoves);
