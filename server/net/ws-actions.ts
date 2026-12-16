@@ -239,6 +239,21 @@ function leaveFinal(
   return shell.dispatch({ type: 'play_again', playerId, gen }) ?? 'ok';
 }
 
+function startMatchOverSocket(
+  shell: RoomShell,
+  playerId: string,
+  { confirmedReaders, lobbyReady }: Extract<ClientMessage, { type: 'start_match' }>,
+): AckResult {
+  return (
+    shell.dispatch({
+      type: 'start_match',
+      playerId,
+      confirmedReaders,
+      legacyLobby: lobbyReady ? undefined : true,
+    }) ?? 'ok'
+  );
+}
+
 /** Map authenticated gameplay/lobby client messages onto RoomShell events. */
 export function dispatchEngineClientMessage(
   shell: RoomShell,
@@ -274,17 +289,8 @@ export function dispatchEngineClientMessage(
       );
     case 'confirm_quota_reset':
       return shell.dispatch({ type: 'confirm_quota_reset', playerId }) ?? 'ok';
-    case 'start_match': {
-      const { confirmedReaders, lobbyReady } = msg;
-      return (
-        shell.dispatch({
-          type: 'start_match',
-          playerId,
-          confirmedReaders,
-          legacyLobby: lobbyReady ? undefined : true,
-        }) ?? 'ok'
-      );
-    }
+    case 'start_match':
+      return startMatchOverSocket(shell, playerId, msg);
     case 'lobby_ready':
     case 'retry_round':
       return shell.dispatch({ ...msg, playerId }) ?? 'ok';
@@ -299,25 +305,10 @@ export function dispatchEngineClientMessage(
         }) ?? 'ok'
       );
     case 'set_pin':
-      return (
-        shell.dispatch({
-          type: 'set_pin',
-          playerId,
-          roundNumber: msg.roundNumber,
-          lat: msg.lat,
-          lng: msg.lng,
-        }) ?? 'ok'
-      );
-    case 'submit_guess':
-      return (
-        shell.dispatch({
-          type: 'submit_guess',
-          playerId,
-          roundNumber: msg.roundNumber,
-          lat: msg.lat,
-          lng: msg.lng,
-        }) ?? 'ok'
-      );
+    case 'submit_guess': {
+      const { type, roundNumber, lat, lng } = msg;
+      return shell.dispatch({ type, playerId, roundNumber, lat, lng }) ?? 'ok';
+    }
     case 'next_round':
     case 'ready_next':
       return shell.dispatch(leaveResultsEvent(msg, playerId)) ?? 'ok';

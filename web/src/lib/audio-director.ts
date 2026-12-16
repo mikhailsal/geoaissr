@@ -147,8 +147,9 @@ export class AudioDirector {
           (now - startsAt) / 1000,
         );
       }
-    } else if (announce) {
-      this.loadingPhrase(view, now);
+    } else {
+      this.output.stop('countdown');
+      if (announce) this.loadingPhrase(view, now);
     }
   }
 

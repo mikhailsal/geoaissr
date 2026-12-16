@@ -524,3 +524,18 @@ test('lobby readiness is announced once and restored snapshots stay quiet', () =
   director.update(restored, 1500, true);
   expect(output.cues).toEqual(['opponent', 'locked']);
 });
+
+// Value: protects=canceling a loading countdown stops audio and allows the new countdown to play;
+// fails_when=the screen waits for panorama while the old sound is still playing;
+// why_new=other tests leave loading or keep the same countdown; seam=none.
+test('a canceled countdown stops and can restart in the same loading round', () => {
+  const output = new FakeOutput();
+  const director = new AudioDirector(output);
+  director.update(loading(7800), 7800, true);
+  expect(output.tracks.has('countdown')).toBe(true);
+  director.update(loading(null), 7900, true);
+  expect(output.tracks.has('countdown')).toBe(false);
+  director.update(loading(13000), 13000, true);
+  expect(output.tracks.get('countdown')).toMatchObject({ offset: 0 });
+  expect(output.starts.filter(({ id }) => id === 'countdown')).toHaveLength(2);
+});
