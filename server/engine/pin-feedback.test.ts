@@ -34,3 +34,20 @@ test('an intermediate pin can be best by points even if it is farther than the f
   });
   expect(scorePinChanges([last], scorePin(last).roundScore, scorePin)).toBeUndefined();
 });
+
+// Value: protects=improving or tied pins never trigger a misleading loss notice;
+// fails_when=zero gains are mistaken for a worse final pin or the sign of improvements reverses;
+// why_new=existing scoring coverage has a strictly better earlier pin; seam=none;
+// no_claim=the browser's rendering is covered separately.
+test('a better or tied final pin has no earlier gain', () => {
+  const target = { lat: 0, lng: 0, countryId: 'FRA' };
+  const score = humanPinScorer(target, getRegionDiagonalKm('world'), 1, createDefaultSettings());
+  expect(scorePinChanges([{ lat: 0, lng: 180 }, target], 5000, score)).toEqual({
+    pointsChange: 5000,
+    bestEarlierGain: 0,
+  });
+  expect(scorePinChanges([{ lat: 0, lng: 0.00001 }, target], 5000, score)).toEqual({
+    pointsChange: 0,
+    bestEarlierGain: 0,
+  });
+});

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { haversineDistanceKm } from '../../shared/score.ts';
 import {
   MATCH_RECORD_VERSION,
   matchRecordSchema,
@@ -373,4 +374,45 @@ test('pin statistics are private and count legacy trails for distance only', () 
   expect(answers?.find(({ id }) => id === self.id)?.pinFeedback).toEqual(self.privatePinFeedback);
   expect(answers?.find(({ id }) => id === peer.id)?.pinFeedback).toBeUndefined();
   expect(JSON.stringify(detail)).not.toContain('privatePinFeedback');
+});
+
+// Value: protects=statistics include ties and losses in the mean and denominator without counting them as gains;
+// fails_when=only improvements are averaged, distance is signed backwards, or empty stats show zero instead of no data;
+// why_new=the legacy test mixes a positive delta with missing points, not measured losses and ties; seam=none;
+// no_claim=does not render the statistics panel.
+test('pin statistics distinguish no data, gains, losses, and ties', () => {
+  const participants = [player('own', viewer.profileId)];
+  const empty = record('08', participants);
+  expect(getStatisticsOverview([empty], viewer, 'self', 0)?.pinChanges).toEqual({
+    rounds: 0,
+    pointRounds: 0,
+    averageDistanceChangeKm: null,
+    averagePointsChange: null,
+    pointsImproved: 0,
+  });
+  const records = [50, -20, 0].map((pointsChange, index) => {
+    const match = record(`1${index}`, participants);
+    const round = match.rounds[0];
+    const answer = round?.answers?.[0];
+    if (!round || !answer) throw new Error('Missing answer');
+    const target = { lat: round.targetLat, lng: round.targetLng };
+    const first = index === 1 ? target : { lat: 0, lng: 0 };
+    const final = index === 1 ? { lat: 0, lng: 1 } : target;
+    answer.privateGuessTrail = [first, final];
+    answer.privatePinFeedback = { pointsChange, bestEarlierGain: Math.max(0, -pointsChange) };
+    return match;
+  });
+  const changes = getStatisticsOverview(records, viewer, 'self', 0)?.pinChanges;
+  expect(changes).toMatchObject({
+    rounds: 3,
+    pointRounds: 3,
+    averagePointsChange: 10,
+    pointsImproved: 1,
+  });
+  const target = { lat: 48.86, lng: 2.35 };
+  expect(changes?.averageDistanceChangeKm).toBeCloseTo(
+    (haversineDistanceKm({ lat: 0, lng: 1 }, target) -
+      2 * haversineDistanceKm({ lat: 0, lng: 0 }, target)) /
+      3,
+  );
 });

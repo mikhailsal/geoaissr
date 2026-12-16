@@ -2,7 +2,7 @@
   import BlockResults from '../components/BlockResults.svelte';
   import PinFeedback from '../components/PinFeedback.svelte';
   import { untrack } from 'svelte';
-  import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
+  import type { ClientViewState, PlayerView, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
   import BotCard from '../components/BotCard.svelte';
   import CountryBonus from '../components/CountryBonus.svelte';
@@ -118,7 +118,7 @@
     {connected}
     {actionState}
     goAnywayLabel={RU.results.notReadyGo}
-    question={(players) => RU.results.notReadyBody(players.map(({ name }) => name))}
+    question={(players: PlayerView[]) => RU.results.notReadyBody(players.map(({ name }) => name))}
     onGo={(force: boolean) => {
       onNextRound(view.roundNumber, force);
     }}

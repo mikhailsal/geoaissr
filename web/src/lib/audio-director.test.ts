@@ -506,3 +506,21 @@ test('ready clicks on round results are announced once each', () => {
   director.update(results(['g', 'me', 'h2', 'h3']), 2_400, true);
   expect(output.cues).toEqual(['opponent']);
 });
+
+// Value: protects=lobby ready sounds are live cues, not snapshot or reconnect cues;
+// fails_when=the lobby drops its cues or plays them again for an unchanged roster;
+// why_new=the existing ready-audio test only supplies round-result readiness; seam=none;
+// no_claim=the fake output does not decode or play sound in a browser.
+test('lobby readiness is announced once and restored snapshots stay quiet', () => {
+  const output = new FakeOutput();
+  const director = new AudioDirector(output);
+  const lobby = (ids: string[]) => view({ phase: 'LOBBY', active: undefined, lobbyReadyIds: ids });
+  director.update(lobby([]), 1000, true);
+  director.update(lobby(['other']), 1100, true);
+  director.update(lobby(['other', 'me']), 1200, true);
+  director.update(null, 1300, false);
+  const restored = lobby(['other', 'me', 'offline']);
+  director.update(restored, 1400, true);
+  director.update(restored, 1500, true);
+  expect(output.cues).toEqual(['opponent', 'locked']);
+});

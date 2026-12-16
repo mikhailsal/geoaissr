@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { createDefaultSettings } from '../../shared/storage-schemas.ts';
+import { lobbySettingsPatchSchema } from '../../shared/lobby-messages.ts';
+import {
+  createDefaultSettings,
+  MAX_MATCH_ROUNDS,
+  settingsFileSchema,
+} from '../../shared/storage-schemas.ts';
 import type { BotAccounting } from '../../shared/bot-results.ts';
 import type { QuotaSummaryView } from '../../shared/protocol.ts';
 import { buildQuotaMetric } from '../storage/quota.ts';
@@ -45,7 +50,7 @@ function quota(): QuotaSummaryView {
   };
 }
 
-function activeRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
+function lobbyRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
   let state = createInitialRoomState({
     matchId: 'transparency-match',
     fakeMode: true,
@@ -80,7 +85,11 @@ function activeRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
     },
     101,
   ).state;
-  state = reduce(state, { type: 'add_bot', playerId: 'host' }, 102).state;
+  return reduce(state, { type: 'add_bot', playerId: 'host' }, 102).state;
+}
+
+function activeRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
+  let state = lobbyRoom(pauseEveryRounds, rounds);
   state = reduce(state, { type: 'lobby_ready', playerId: 'guest', gen: state.gen }, 1000).state;
   state = reduce(state, { type: 'start_match', playerId: 'host' }, 1000).state;
   state = reduce(
@@ -444,4 +453,52 @@ test('the second block shows its own rounds and scores and the change in overall
       .flatMap(({ entries }) => entries)
       .every(({ pinFeedback }) => pinFeedback === undefined),
   ).toBe(true);
+});
+
+// Value: protects=old settings stay manual and only the host can save a valid pacing interval;
+// fails_when=legacy defaults change, invalid increments parse, or shrinking the match keeps an impossible block;
+// why_new=the browser selects a preset but never shrinks the lobby or reloads a legacy file; seam=none;
+// no_claim=does not exercise the settings dialog or filesystem.
+test('legacy pacing is manual and the host block interval cannot outlive a shorter match', () => {
+  const legacy: Partial<ReturnType<typeof createDefaultSettings>> = createDefaultSettings();
+  delete legacy.pauseEveryRounds;
+  expect(settingsFileSchema.parse(legacy).pauseEveryRounds).toBe(1);
+  for (const invalid of [-1, 1.5, MAX_MATCH_ROUNDS + 1]) {
+    expect(lobbySettingsPatchSchema.safeParse({ pauseEveryRounds: invalid }).success).toBe(false);
+  }
+  const state = lobbyRoom(4, 5);
+  const update = { type: 'update_lobby', playerId: 'guest', patch: { rounds: 2 } } as const;
+  expect(reduce(state, update, 500)).toMatchObject({ state, effects: [], ack: 'forbidden' });
+  const shorter = reduce(state, { ...update, playerId: 'host' }, 500);
+  expect(shorter.state.settings).toMatchObject({ rounds: 2, pauseEveryRounds: 2 });
+  expect(shorter.effects).toContainEqual({
+    type: 'save_settings',
+    settings: shorter.state.settings,
+  });
+});
+
+// Value: protects=ready marks belong to the connected guest and are reset for the next lobby;
+// fails_when=stale or disconnected clicks set a mark, duplicates append, or old marks unblock a new match;
+// why_new=browser tests exercise only the success transition and host prompt; seam=none;
+// no_claim=does not exercise delivery or acknowledgement retries over the socket.
+test('lobby ready is scoped to the current lobby, connected guest, and generation', () => {
+  const lobby = lobbyRoom();
+  const ready = { type: 'lobby_ready', playerId: 'guest', gen: lobby.gen } as const;
+  expect(reduce(lobby, { ...ready, gen: ready.gen + 1 }, 500).ack).toBe('invalid');
+  expect(reduce(lobby, { ...ready, playerId: 'host' }, 500).ack).toBe('forbidden');
+  const disconnected = reduce(lobby, { type: 'player_disconnect', playerId: 'guest' }, 500).state;
+  expect(reduce(disconnected, ready, 600).ack).toBe('forbidden');
+  const marked = reduce(lobby, ready, 500);
+  expect(projectView(marked.state, 'host').lobbyReadyIds).toEqual(['guest']);
+  expect(reduce(marked.state, ready, 501).state).toBe(marked.state);
+  const active = activeRoom();
+  expect(reduce(active, { ...ready, gen: active.gen }, 7000).ack).toBe('invalid');
+  const final = reduce(finish(active), { type: 'end_match', playerId: 'host' }, 151_000).state;
+  const next = reduce(
+    final,
+    { type: 'play_again', playerId: 'host', gen: final.gen },
+    152_000,
+  ).state;
+  expect(projectView(next, 'host').lobbyReadyIds).toBeUndefined();
+  expect(reduce(next, { ...ready, gen: next.gen }, 153_000).ack).toBe('forbidden');
 });
