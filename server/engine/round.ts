@@ -268,6 +268,12 @@ export function handleCountdownDone(
     return { state, effects: [] };
   }
   const active = state.loadingOrActive;
+  if (state.settings.pauseEveryRounds !== 1 && getPlayingConnected(state).length === 0) {
+    return {
+      state: { ...state, loadingOrActive: { ...active, countdownStartsAt: null } },
+      effects: [],
+    };
+  }
   const roundDeadlineAt = now + state.settings.roundDurationSec * 1000;
 
   const updatedBots: Record<string, BotRoundState> = {};

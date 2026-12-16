@@ -88,7 +88,7 @@ function lobbyRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
   return reduce(state, { type: 'add_bot', playerId: 'host' }, 102).state;
 }
 
-function activeRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
+function loadingRoom(pauseEveryRounds: number, rounds: number): RoomState {
   let state = lobbyRoom(pauseEveryRounds, rounds);
   state = reduce(state, { type: 'lobby_ready', playerId: 'guest', gen: state.gen }, 1000).state;
   state = reduce(state, { type: 'start_match', playerId: 'host' }, 1000).state;
@@ -105,6 +105,11 @@ function activeRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
   ).state;
   state = reduce(state, { type: 'pano_loaded', playerId: 'host', roundNumber: 1 }, 1200).state;
   state = reduce(state, { type: 'pano_loaded', playerId: 'guest', roundNumber: 1 }, 1201).state;
+  return state;
+}
+
+function activeRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
+  const state = loadingRoom(pauseEveryRounds, rounds);
   return reduce(state, { type: 'countdown_done', matchId: state.matchId, gen: state.gen }, 4201)
     .state;
 }
@@ -600,4 +605,32 @@ test('block bot cards are scoped to the completed block and viewer', () => {
   expect(
     projectFinalBotCard({ ...block, phase: 'ROUND_ACTIVE' }, 'guest', block.gen, 3, bot),
   ).toBeNull();
+});
+
+// Value: protects=an automatic countdown cannot score an unplayed round before anyone returns;
+// fails_when=disconnecting during the countdown starts scoring or a returning player cannot restart it;
+// why_new=the empty-room results test only covers the stage before preparation; seam=none.
+test('an automatic countdown pauses if the last player leaves and restarts on a return', () => {
+  const loading = loadingRoom(0, 2);
+  const done = { type: 'countdown_done', matchId: loading.matchId, gen: loading.gen } as const;
+  expect(typeof loading.loadingOrActive?.countdownStartsAt).toBe('number');
+  const empty = ['host', 'guest'].reduce(
+    (state, playerId) => reduce(state, { type: 'player_disconnect', playerId }, 2700).state,
+    loading,
+  );
+  const waiting = reduce(empty, done, 4201);
+  expect(waiting.effects).toEqual([]);
+  expect(waiting.state).toMatchObject({
+    phase: 'ROUND_LOADING',
+    loadingOrActive: { countdownStartsAt: null },
+  });
+  const resumed = reduce(
+    waiting.state,
+    { type: 'player_reconnect', playerId: 'guest', isHost: false },
+    19000,
+  );
+  const timer = present(resumed.effects.find(({ type }) => type === 'schedule_countdown'));
+  const started = reduce(resumed.state, done, timer.atMs);
+  expect(started.effects).toContainEqual(expect.objectContaining({ type: 'release_bot_observe' }));
+  expect(started.state.phase).toBe('ROUND_ACTIVE');
 });
