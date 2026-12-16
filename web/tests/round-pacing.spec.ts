@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { formatNumberRu } from '../src/i18n/format';
+import { submitAt } from './results-fixture';
 import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, expectLobbyPlayers, openLobbyDialog } from './lobby-navigation';
 
@@ -16,11 +18,19 @@ async function guess(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Угадать', exact: true }).click();
 }
 
+// Value: protects=the visible block table renders block totals and places;
+// fails_when=the table omits, swaps or shows per-round scores instead of block scores;
+// why_new=the original assertion checked the player's name only; seam=none;
+// no_claim=does not exercise displayed overall movement in later blocks.
 test('block mode previews a round, pauses for replay, and finishes a short last block automatically', async ({
   page,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 3 });
   try {
+    await submitAt(page, [
+      { lat: 55.7558, lng: 37.6173 },
+      { lat: 48.8566, lng: 2.3522 },
+    ]);
     await join(page, server.hostUrl, 'Оля');
     const settings = await openLobbyDialog(page, 'Настройки партии');
     await settings.getByLabel('Пауза между раундами').selectOption('2');
@@ -34,7 +44,13 @@ test('block mode previews a round, pauses for replay, and finishes a short last 
     await expect(preview).toBeHidden({ timeout: 8_000 });
     await guess(page);
     await expect(page.getByRole('heading', { name: 'Итоги блока' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Места и очки за блок' })).toContainText('Оля');
+    const table = page.getByRole('table', { name: 'Места и очки за блок' });
+    await expect(table).toContainText('Оля');
+    await expect(table.getByRole('cell')).toHaveText([
+      '1',
+      formatNumberRu(10_000),
+      '1 (первый блок или новый участник)',
+    ]);
     const replay = page.getByRole('region', { name: 'Разбор блока' });
     const first = replay.getByRole('button', { name: /^Раунд 1 ·/ });
     await first.click();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ClientViewState } from '$shared/protocol';
+  import type { ClientViewState, PlayerView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import ForceAdvanceDialog from './ForceAdvanceDialog.svelte';
 
@@ -16,7 +16,7 @@
     connected: boolean;
     /** The question's button that leaves without those who are not ready. */
     goAnywayLabel: string;
-    question: (names: string[]) => string;
+    question: (players: PlayerView[]) => string;
     /** `force`: the host has seen the question. The server refuses an unforced leave while it waits. */
     onGo: (force: boolean, notReadyIds: string[]) => void;
     compact?: boolean;

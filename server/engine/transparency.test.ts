@@ -45,11 +45,11 @@ function quota(): QuotaSummaryView {
   };
 }
 
-function activeRoom(pauseEveryRounds = 1): RoomState {
+function activeRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
   let state = createInitialRoomState({
     matchId: 'transparency-match',
     fakeMode: true,
-    settings: { ...createDefaultSettings(), rounds: 2, pauseEveryRounds },
+    settings: { ...createDefaultSettings(), rounds, pauseEveryRounds },
     quotaSummary: quota(),
     tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
     availableHarnesses: [
@@ -379,4 +379,69 @@ test('automatic results advance with a disconnected guest, but ignore early and 
   const next = reduce(completed.state, tick, 145_000).state;
   expect(next.phase).toBe('ROUND_LOADING');
   expect(next.roundNumber).toBe(2);
+});
+
+// Value: protects=the final automatic preview writes exactly one match;
+// fails_when=a manual command bypasses the preview or a repeated deadline writes again;
+// why_new=the intermediate-round test never writes an archive; seam=none;
+// no_claim=does not exercise the file writer or wall-clock timer.
+test('the final automatic preview cannot be bypassed and archives once', () => {
+  const results = finish(activeRoom(0, 1));
+  const { matchId, gen } = results;
+  const tick = { type: 'deadline_tick', matchId, gen, kind: 'results' } as const;
+  expect(
+    reduce(results, { type: 'next_round', playerId: 'host', roundNumber: 1, force: true }, 153_000)
+      .ack,
+  ).toBe('forbidden');
+  expect(
+    reduce(results, { type: 'ready_next', playerId: 'guest', roundNumber: 1, matchId }, 153_000)
+      .ack,
+  ).toBe('forbidden');
+  expect(reduce(results, tick, 154_999).effects).toEqual([]);
+  const final = reduce(results, tick, 155_000);
+  expect(final.state.phase).toBe('FINAL');
+  expect(final.effects).toEqual([
+    { type: 'append_match_record', match: results, endedAt: 155_000 },
+  ]);
+  expect(reduce(final.state, tick, 155_100)).toMatchObject({ state: final.state, effects: [] });
+});
+
+// Value: protects=exact block totals, cumulative rank changes and owner-only replay data;
+// fails_when=block ranks include the wrong rounds, use block totals as overall totals, or expose peer feedback;
+// why_new=the browser flow only saw the first block; seam=none;
+// no_claim=does not check browser rendering of rank changes.
+test('the second block shows its own rounds and scores and the change in overall places', () => {
+  const state = finish(activeRoom(2, 4));
+  const base = present(state.playedRounds[0]);
+  const host = present(base.entriesByParticipant.host);
+  const guest = present(base.entriesByParticipant.guest);
+  const feedback = { pointsChange: -60, bestEarlierGain: 60 };
+  const playedRounds = [
+    [1200, 600],
+    [800, 400],
+    [500, 1200],
+    [500, 1300],
+  ].map(([h, g], index) => ({
+    ...base,
+    roundNumber: index + 1,
+    entriesByParticipant: {
+      host: { ...host, roundScore: present(h) },
+      guest: { ...guest, roundScore: present(g) },
+    },
+    humanPinFeedback: { host: feedback },
+  }));
+  const current = { ...state, roundNumber: 4, playedRounds };
+  const block = present(projectView(current, 'host').results?.block);
+  expect(block.rounds.map(({ roundNumber }) => roundNumber)).toEqual([3, 4]);
+  expect(block.standings).toEqual([
+    { id: 'guest', name: 'Гость', blockScore: 2500, blockRank: 1, overallRank: 1, previousRank: 2 },
+    { id: 'host', name: 'Хост', blockScore: 1000, blockRank: 2, overallRank: 2, previousRank: 1 },
+  ]);
+  expect(block.rounds[0]?.entries.find(({ id }) => id === 'host')?.pinFeedback).toEqual(feedback);
+  const guestReplay = present(projectView(current, 'guest').results?.block);
+  expect(
+    guestReplay.rounds
+      .flatMap(({ entries }) => entries)
+      .every(({ pinFeedback }) => pinFeedback === undefined),
+  ).toBe(true);
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ClientViewState, ConfirmedReaders } from '$shared/protocol';
+  import type { ClientViewState, ConfirmedReaders, PlayerView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import ReadyFooter from './ReadyFooter.svelte';
 
@@ -19,10 +19,13 @@
     onReady: () => void;
   } = $props();
 
-  function question(names: string[]): string {
-    return names.every((name) => view.players.some((p) => p.name === name && p.viewingFinal))
-      ? RU.lobby.notReadyBody(names)
-      : RU.results.notReadyBody(names);
+  const host = $derived(view.players.find((player) => player.isHost));
+
+  function question(players: PlayerView[]): string {
+    const readers = players.filter((player) => player.viewingFinal).map(({ name }) => name);
+    const unready = players.filter((player) => !player.viewingFinal).map(({ name }) => name);
+    if (!readers.length) return RU.results.notReadyBody(unready);
+    return RU.lobby.notReadyBody(readers, unready);
   }
 
   function start(force: boolean, playerIds: string[]): void {
@@ -35,7 +38,7 @@
   readyIds={view.lobbyReadyIds ?? []}
   compact
   {connected}
-  waitText="Ждём хоста"
+  waitText={host ? RU.lobby.waitForHost(host.name) : RU.lobby.waitForHost()}
   goLabel={RU.lobby.startBtn}
   goPendingLabel={RU.lobby.preparingFirstRound}
   actionState={starting ? 'pending' : readyAction}

@@ -33,3 +33,27 @@ export async function showFinal(host: Page, guest: Page): Promise<void> {
   await expect(host.getByText('Готовы: 1 из 1', { exact: true })).toBeVisible();
   await host.getByRole('button', { name: 'К итогам', exact: true }).click();
 }
+
+export async function submitAt(
+  page: Page,
+  points: readonly { lat: number; lng: number }[],
+  firstPin?: { lat: number; lng: number },
+): Promise<void> {
+  await page.routeWebSocket('**/ws', (socket) => {
+    let first = true;
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const command = JSON.parse(message.toString()) as { type: string; roundNumber: number };
+      const point =
+        first && command.type === 'set_pin' && firstPin
+          ? firstPin
+          : points[command.roundNumber - 1];
+      if (command.type === 'set_pin') first = false;
+      server.send(
+        (command.type === 'set_pin' || command.type === 'submit_guess') && point
+          ? JSON.stringify({ ...command, ...point })
+          : message,
+      );
+    });
+  });
+}

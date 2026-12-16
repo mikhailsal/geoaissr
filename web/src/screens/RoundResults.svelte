@@ -118,7 +118,7 @@
     {connected}
     {actionState}
     goAnywayLabel={RU.results.notReadyGo}
-    question={RU.results.notReadyBody}
+    question={(players) => RU.results.notReadyBody(players.map(({ name }) => name))}
     onGo={(force: boolean) => {
       onNextRound(view.roundNumber, force);
     }}

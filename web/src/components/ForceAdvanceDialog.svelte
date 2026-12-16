@@ -13,14 +13,16 @@
   }: {
     waiting: PlayerView[];
     connected: boolean;
-    question: (names: string[]) => string;
+    question: (players: PlayerView[]) => string;
     goLabel: string;
     onCancel: () => void;
     onContinue: () => void;
   } = $props();
 
   let confirmed = $state(false);
-  const roster = $derived(JSON.stringify(waiting.map((p) => p.id)));
+  const roster = $derived(
+    JSON.stringify(waiting.map(({ id, viewingFinal }) => [id, viewingFinal])),
+  );
   $effect(() => {
     // A confirmation is for the players listed when the host checked the box.
     if (roster) confirmed = false;
@@ -28,7 +30,7 @@
 </script>
 
 <LobbyDialog title={RU.results.notReadyTitle} onClose={onCancel}>
-  <p class="question">{question(waiting.map((p) => p.name))}</p>
+  <p class="question">{question(waiting)}</p>
   <label class="confirm">
     <input type="checkbox" bind:checked={confirmed} />
     {RU.results.notReadyConfirm}
