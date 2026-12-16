@@ -10,7 +10,7 @@ import {
   handleUpdateBot,
   handleUpdateLobby,
 } from './lobby.ts';
-import { handleNextRound, handleResultsDeadline } from './pacing.ts';
+import { handleNextRound, handleResultsDeadline, resumeAutomaticResults } from './pacing.ts';
 import { closeThinkingBot, finishActiveRoundToResults } from './results.ts';
 import {
   checkAllHumansConfirmedAndBotsState,
@@ -276,7 +276,7 @@ function handlePlayerReconnectWithWake(
   if (joined.state.phase === 'ROUND_LOADING') {
     return maybeStartCountdown(joined.state, now, false);
   }
-  return joined;
+  return resumeAutomaticResults(joined, now);
 }
 
 function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutput | null {
@@ -409,7 +409,10 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
     case 'player_reconnect':
       return handlePlayerReconnectWithWake(state, event, now);
     case 'player_reclaim_nick':
-      return handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event });
+      return resumeAutomaticResults(
+        handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event }),
+        now,
+      );
     case 'player_disconnect':
       return handlePlayerDisconnect(state, event.playerId, now);
     case 'expire_disconnected_guest':

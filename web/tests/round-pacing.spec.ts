@@ -99,3 +99,48 @@ test('a connected guest can cancel the host start question by marking ready', as
     await server.stop();
   }
 });
+
+// Value: protects=block replays keep per-round bot explanations available without revealing hidden standings;
+// fails_when=aggregate scores appear mid-match, round one's bot journal cannot be opened, or closing loses focus;
+// why_new=the existing block fixture has no bot and keeps standings enabled; seam=none;
+// no_claim=exercises fake bot observations, not a live model or map provider.
+test('a block without standings still lets players read and close an earlier bot journal', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 2, seedBot: true });
+  try {
+    await join(page, server.hostUrl, 'Оля');
+    const settings = await openLobbyDialog(page, 'Настройки партии');
+    await settings.getByLabel('Пауза между раундами').selectOption('2');
+    await settings.getByText('Дополнительные правила', { exact: true }).click();
+    const showStandings = settings.getByRole('checkbox', {
+      name: 'Показывать рейтинг между раундами',
+    });
+    await showStandings.uncheck();
+    await expect(showStandings).not.toBeChecked();
+    await closeLobbyDialog(settings);
+    await page.getByRole('button', { name: 'Начать', exact: true }).click();
+    await guess(page);
+    const preview = page.getByText('Скоро начнётся следующий раунд');
+    await expect(preview).toBeVisible({ timeout: 12_000 });
+    await expect(preview).toBeHidden({ timeout: 8_000 });
+    await guess(page);
+    const replay = page.getByRole('region', { name: 'Разбор блока' });
+    await expect(replay).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByRole('table', { name: 'Места и очки за блок' })).toHaveCount(0);
+    await replay.getByRole('button', { name: /^Раунд 1 ·/ }).click();
+    const results = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
+    const why = results.getByRole('button', { name: 'почему?', exact: true });
+    await why.click();
+    const journal = replay.getByRole('article', { name: 'Мысли Клод' });
+    await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
+    await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
+    await journal.getByRole('button', { name: 'свернуть', exact: true }).click();
+    await expect(journal).toHaveCount(0);
+    await expect(why).toBeFocused();
+    await page.getByRole('button', { name: 'К итогам', exact: true }).click();
+    await expect(page.locator('.rounds-matrix')).toBeVisible({ timeout: 12_000 });
+  } finally {
+    await server.stop();
+  }
+});

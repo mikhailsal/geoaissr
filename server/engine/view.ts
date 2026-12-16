@@ -153,6 +153,7 @@ function projectResults(
   return {
     completion: res.completion,
     autoAdvance: res.autoAdvance,
+    awaitingPlayers: res.awaitingPlayers,
     block: projectBlock(state, viewerId),
     myPinFeedback: state.playedRounds.at(-1)?.humanPinFeedback?.[viewerId],
     readyIds: res.readyIds,
@@ -178,9 +179,10 @@ export function projectFinalBotCard(
   botId: string,
 ): RoundResultEntryView | null {
   const viewer = state.players[viewerId];
+  if (!viewer) return null;
   const final = finalForViewer(state, viewerId);
-  if (!viewer || !final || final.gen !== gen) return null;
-  const round = final.playedRounds.find((r) => r.roundNumber === roundNumber);
+  const rounds = final?.gen === gen ? final.playedRounds : blockReplayRounds(state, gen);
+  const round = rounds?.find((r) => r.roundNumber === roundNumber);
   const entry = round?.entriesByParticipant[botId];
   if (!entry?.isAi) return null;
   return { ...forViewer(entry, viewer.isHost), wins6h: state.wins6h.byBotId[entry.id] ?? 0 };
@@ -267,30 +269,34 @@ function projectArchivedRounds(
   }));
 }
 
+function blockReplayRounds(state: RoomState, gen: number): RoomState['playedRounds'] | undefined {
+  if (state.phase !== 'ROUND_RESULTS' || state.gen !== gen || !state.results) return;
+  const size = blockSizeAtResults(state.settings.pauseEveryRounds, state.roundNumber);
+  if (size) return state.playedRounds.slice(-size);
+}
+
 function projectBlock(
   state: RoomState,
   viewerId: string,
 ): NonNullable<ClientViewState['results']>['block'] {
-  const size = blockSizeAtResults(state.settings.pauseEveryRounds, state.roundNumber);
-  if (!size) return undefined;
-  const playedRounds = state.playedRounds.slice(-size);
+  const playedRounds = blockReplayRounds(state, state.gen);
+  if (!playedRounds) return undefined;
+  const rounds = projectArchivedRounds({ ...state, playedRounds }, viewerId, state.wins6h);
+  if (!state.settings.showMatchStandings) return { rounds };
   const ranks = (rounds: typeof playedRounds) =>
     computeFinalRankings({ ...state, playerOrder: [], playedRounds: rounds });
-  const previous = state.settings.showMatchStandings
-    ? new Map(ranks(state.playedRounds.slice(0, -size)).map(({ item, rank }) => [item.id, rank]))
-    : undefined;
-  const overall = state.settings.showMatchStandings
-    ? new Map(computeFinalRankings(state).map(({ item, rank }) => [item.id, rank]))
-    : undefined;
+  const before = state.playedRounds.slice(0, -playedRounds.length);
+  const previous = new Map(ranks(before).map(({ item, rank }) => [item.id, rank]));
+  const overall = new Map(computeFinalRankings(state).map(({ item, rank }) => [item.id, rank]));
   return {
-    rounds: projectArchivedRounds({ ...state, playedRounds }, viewerId, state.wins6h),
+    rounds,
     standings: ranks(playedRounds).map(({ item, rank }) => ({
       id: item.id,
       name: item.name,
       blockRank: rank,
       blockScore: item.totalScore,
-      overallRank: overall?.get(item.id),
-      previousRank: previous?.get(item.id),
+      overallRank: overall.get(item.id) ?? rank,
+      previousRank: previous.get(item.id),
     })),
   };
 }

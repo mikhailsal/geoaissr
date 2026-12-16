@@ -27,6 +27,7 @@
     activeBotCard: { roundNumber: number; entry: RoundResultEntryView } | null;
     onSelectBotCard: (roundNumber: number, entry: RoundResultEntryView) => void;
     onCloseBotCard: () => void;
+    loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
     onNextRound: (roundNumber: number, force: boolean) => void;
     onReady: (roundNumber: number, matchId: string) => void;
     onEndMatch: () => void;
@@ -43,6 +44,7 @@
     activeBotCard,
     onSelectBotCard,
     onCloseBotCard,
+    loadBotCard,
     onNextRound,
     onReady,
     onEndMatch,
@@ -54,7 +56,6 @@
   let activeTab = $state<'round' | 'standings'>('round');
   let revealCount = $state(0);
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
-
   const res = $derived(view.results);
   const roundKey = $derived(res ? `${view.matchId}:${view.roundNumber}` : '');
   const myEntry = $derived(res?.entries.find((e) => e.id === view.viewerId));
@@ -62,7 +63,6 @@
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
   const matchStandings = $derived(res?.matchStandings ?? []);
   const readyIds = $derived(res?.readyIds ?? []);
-
   $effect(() => {
     if (!roundKey) return;
     const count = untrack(() => res?.entries.length ?? 0);
@@ -95,7 +95,6 @@
     activeTab = tab;
     if (tab === 'standings') onCloseBotCard();
   }
-
   $effect(() => {
     return attachGlobalKeys(() => ({
       onSpace: () => {
@@ -130,7 +129,7 @@
 
 {#if res?.block}
   <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} showLocation={false} />
-  <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} />
+  <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
 {:else if res}
   <main class="results-layout">
     <section class="map-pane" aria-label="Карта результатов">
@@ -306,7 +305,9 @@
         </div>
       {/if}
 
-      {#if res.autoAdvance}
+      {#if res.awaitingPlayers}
+        <p class="muted" role="status">Ждём возвращения игроков</p>
+      {:else if res.autoAdvance}
         <p class="muted" role="status">
           {isFinalRound ? 'Скоро — итоги партии' : 'Скоро начнётся следующий раунд'}
         </p>

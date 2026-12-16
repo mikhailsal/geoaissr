@@ -391,7 +391,7 @@ test('automatic results advance with a disconnected guest but ignore stale timer
 // why_new=the intermediate-round test never writes an archive; seam=none;
 // no_claim=does not exercise the file writer or wall-clock timer.
 test('the final automatic preview cannot be bypassed and archives once', () => {
-  const results = finish(activeRoom(0, 1));
+  const results = disconnectBoth(finish(activeRoom(0, 1)));
   const { matchId, gen } = results;
   const tick = { type: 'deadline_tick', matchId, gen, kind: 'results' } as const;
   expect(
@@ -448,18 +448,8 @@ test('the second block shows its own rounds and scores and the change in overall
   );
   const hiddenBlock = present(hidden.results?.block);
   expect(hidden.results?.matchStandings).toBeUndefined();
-  expect(
-    hiddenBlock.standings.map(({ id, blockRank, blockScore, overallRank, previousRank }) => [
-      id,
-      blockRank,
-      blockScore,
-      overallRank,
-      previousRank,
-    ]),
-  ).toEqual([
-    ['guest', 1, 2500, undefined, undefined],
-    ['host', 2, 1000, undefined, undefined],
-  ]);
+  expect(hiddenBlock.standings).toBeUndefined();
+  expect(hiddenBlock.rounds.map(({ roundNumber }) => roundNumber)).toEqual([3, 4]);
   const guestReplay = present(projectView(current, 'guest').results?.block);
   expect(
     guestReplay.rounds
@@ -514,4 +504,96 @@ test('lobby ready is scoped to the current lobby, connected guest, and generatio
   ).state;
   expect(projectView(next, 'host').lobbyReadyIds).toBeUndefined();
   expect(reduce(next, { ...ready, gen: next.gen }, 153_000).ack).toBe('forbidden');
+});
+
+function disconnectBoth(state: RoomState): RoomState {
+  return ['host', 'guest'].reduce(
+    (current, playerId) => reduce(current, { type: 'player_disconnect', playerId }, 151_000).state,
+    state,
+  );
+}
+
+// Value: protects=an empty room never prepares an automatic round and wakes when a seated player returns;
+// fails_when=an empty or spectator-only room starts preparing or returning players stay stuck on results;
+// why_new=the existing disconnect test leaves the host connected; seam=none;
+// no_claim=asserts engine effects, not live quota usage.
+test('automatic pacing defers preparation until a playing human returns', () => {
+  const results = disconnectBoth(finish(activeRoom(0)));
+  const tick = {
+    type: 'deadline_tick',
+    matchId: results.matchId,
+    gen: results.gen,
+    kind: 'results',
+  } as const;
+  const waiting = reduce(results, tick, 155_000);
+  expect(waiting.effects).toEqual([]);
+  expect(waiting.state).toMatchObject({
+    phase: 'ROUND_RESULTS',
+    results: { autoAdvance: true, awaitingPlayers: true },
+  });
+  const spectator = reduce(
+    waiting.state,
+    {
+      type: 'player_join',
+      playerId: 'spectator',
+      secret: 'test',
+      name: 'Зритель',
+      color: 'p-3',
+      isHost: false,
+    },
+    156_000,
+  );
+  expect(spectator.state.phase).toBe('ROUND_RESULTS');
+  expect(reduce(spectator.state, tick, 156_500).effects).toEqual([]);
+  expect(projectView(spectator.state, 'spectator').results?.awaitingPlayers).toBe(true);
+  const returnGuest = { type: 'player_reconnect', playerId: 'guest', isHost: false } as const;
+  expect(reduce(results, returnGuest, 154_000).state.phase).toBe('ROUND_RESULTS');
+  const next = reduce(spectator.state, returnGuest, 157_000);
+  expect(next.state).toMatchObject({ phase: 'ROUND_LOADING', roundNumber: 2, results: null });
+  expect(next.effects.filter(({ type }) => type === 'prepare_round')).toHaveLength(1);
+  expect(next.effects).toContainEqual({ type: 'cancel_guest_seat_expiry', playerId: 'guest' });
+  expect(reduce(next.state, tick, 158_000).effects).toEqual([]);
+});
+
+// Value: protects=private diagnostics and bot explanations are available only from the authorized block and generation;
+// fails_when=an old, active, unrelated, or unjoined request yields a card or a guest sees host diagnostics;
+// why_new=the final lookup tests do not open cards at an intermediate block boundary; seam=none;
+// no_claim=the separate browser test covers the request and focus interaction.
+test('block bot cards are scoped to the completed block and viewer', () => {
+  const results = finish(
+    guess(
+      activeRoom(2, 4),
+      { lat: TARGET.lat, lng: TARGET.lng, explanation: 'block answer' },
+      true,
+    ),
+  );
+  const bot = botId(results);
+  const original = present(results.playedRounds[0]);
+  const entry = {
+    ...present(original.entriesByParticipant[bot]),
+    diagnosticsTail: 'host diagnostics',
+  };
+  const round = {
+    ...original,
+    entriesByParticipant: { ...original.entriesByParticipant, [bot]: entry },
+  };
+  const block = {
+    ...results,
+    roundNumber: 4,
+    playedRounds: [1, 2, 3, 4].map((roundNumber) => ({ ...round, roundNumber })),
+  };
+  expect(projectFinalBotCard(block, 'host', block.gen, 3, bot)).toMatchObject({
+    explanation: 'block answer',
+    diagnosticsTail: 'host diagnostics',
+  });
+  const guest = projectFinalBotCard(block, 'guest', block.gen, 3, bot);
+  expect(guest?.explanation).toBe('block answer');
+  expect(guest?.diagnosticsTail).toBeUndefined();
+  expect(projectFinalBotCard(block, 'guest', block.gen, 2, bot)).toBeNull();
+  expect(projectFinalBotCard(block, 'guest', block.gen - 1, 3, bot)).toBeNull();
+  expect(projectFinalBotCard(block, 'missing', block.gen, 3, bot)).toBeNull();
+  expect(projectFinalBotCard(block, 'guest', block.gen, 3, 'host')).toBeNull();
+  expect(
+    projectFinalBotCard({ ...block, phase: 'ROUND_ACTIVE' }, 'guest', block.gen, 3, bot),
+  ).toBeNull();
 });

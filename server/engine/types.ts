@@ -130,6 +130,7 @@ export interface ActiveRoundState {
 export interface RoundResultsState {
   completion: RoundCompletion;
   autoAdvance?: boolean;
+  awaitingPlayers?: boolean;
   /** Humans who pressed «Готов» on this results screen. */
   readyIds: string[];
   roundNumber: number;

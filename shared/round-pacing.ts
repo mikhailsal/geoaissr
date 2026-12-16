@@ -15,12 +15,12 @@ export interface RoundBlockView {
   rounds: Array<
     Omit<StatisticsRound, 'answers' | 'hasArchivedAnswers'> & { entries: FinalRoundEntryView[] }
   >;
-  standings: Array<{
+  standings?: Array<{
     id: string;
     name: string;
     blockRank: number;
     blockScore: number;
-    overallRank?: number;
+    overallRank: number;
     previousRank?: number;
   }>;
 }

@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { RoundBlockView } from '$shared/round-pacing';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
-  import type { Snippet } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
+  import type { RoundResultEntryView } from '$shared/protocol';
+  import { RU } from '../i18n/ru';
+  import FinalBotCard from './FinalBotCard.svelte';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import ReadyMark from './ReadyMark.svelte';
   import ReplayMap from './ReplayMap.svelte';
@@ -11,11 +14,13 @@
     growth,
     readyIds,
     footer,
+    loadBotCard,
   }: {
     block: RoundBlockView;
     growth: RoundGrowthSettings;
     readyIds: readonly string[];
     footer: Snippet;
+    loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
   } = $props();
   let selectedRound = $state<number | null>(null);
   let selectedEntryId = $state<string | null>(null);
@@ -23,9 +28,24 @@
     block.rounds.find((item) => item.roundNumber === selectedRound) ?? block.rounds.at(-1),
   );
   const titleId = $props.id();
-  const showOverall = $derived(
-    block.standings.some(({ overallRank }) => overallRank !== undefined),
-  );
+  let openBotId = $state<string | null>(null);
+  let cardTrigger: HTMLButtonElement | null = null;
+  const openBot = $derived(round?.entries.find((entry) => entry.id === openBotId && entry.isAi));
+
+  function openBotCard(event: MouseEvent, id: string): void {
+    if (!(event.currentTarget instanceof HTMLButtonElement)) return;
+    cardTrigger = event.currentTarget;
+    selectedEntryId = id;
+    openBotId = id;
+  }
+
+  async function closeBotCard(): Promise<void> {
+    openBotId = null;
+    const trigger = cardTrigger;
+    cardTrigger = null;
+    await tick();
+    if (!openBotId) trigger?.focus();
+  }
 
   function rankLabel(rank: number, previous: number | undefined): string {
     if (previous === undefined) return `${rank} (первый блок или новый участник)`;
@@ -38,35 +58,31 @@
   <section class="panel summary">
     <h1 class="display-title">Итоги блока</h1>
     <p class="muted">Раунды {block.rounds[0]?.roundNumber}–{block.rounds.at(-1)?.roundNumber}</p>
-    <div class="scroll">
-      <table aria-label="Места и очки за блок">
-        <thead>
-          <tr>
-            <th>Место в блоке</th><th>Участник</th><th>Очки за блок</th>
-            {#if showOverall}<th>Место в партии</th>{/if}
-          </tr>
-        </thead>
-        <tbody>
-          {#each block.standings as row (row.id)}
+    {#if block.standings}
+      <div class="scroll">
+        <table aria-label="Места и очки за блок">
+          <thead>
             <tr>
-              <td>{row.blockRank}</td>
-              <th scope="row"
-                >{row.name}
-                {#if readyIds.includes(row.id)}<ReadyMark />{/if}</th
-              >
-              <td>{formatNumberRu(row.blockScore)}</td>
-              {#if showOverall}
-                <td
-                  >{row.overallRank === undefined
-                    ? '—'
-                    : rankLabel(row.overallRank, row.previousRank)}</td
-                >
-              {/if}
+              <th>Место в блоке</th><th>Участник</th><th>Очки за блок</th>
+              <th>Место в партии</th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {#each block.standings as row (row.id)}
+              <tr>
+                <td>{row.blockRank}</td>
+                <th scope="row"
+                  >{row.name}
+                  {#if readyIds.includes(row.id)}<ReadyMark />{/if}</th
+                >
+                <td>{formatNumberRu(row.blockScore)}</td>
+                <td>{rankLabel(row.overallRank, row.previousRank)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
     {@render footer()}
   </section>
   <section class="panel replay" aria-labelledby={titleId}>
@@ -81,6 +97,8 @@
       onSelectRound={(number: number) => {
         selectedRound = number;
         selectedEntryId = null;
+        openBotId = null;
+        cardTrigger = null;
       }}
       onSelectEntry={(id: string | null) => {
         selectedEntryId = id;
@@ -98,7 +116,19 @@
           <tbody>
             {#each round.entries as entry (entry.id)}
               <tr>
-                <th scope="row">{entry.name}</th>
+                <th scope="row">
+                  {entry.name}
+                  {#if entry.isAi}
+                    <button
+                      type="button"
+                      class="btn"
+                      aria-expanded={openBotId === entry.id}
+                      onclick={(event) => {
+                        openBotCard(event, entry.id);
+                      }}>{RU.results.whyBtn}</button
+                    >
+                  {/if}
+                </th>
                 <td>{formatNumberRu(entry.roundScore)}</td>
                 <td>{entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}</td>
                 <td
@@ -111,6 +141,16 @@
           </tbody>
         </table>
       </div>
+      {#if openBot}
+        <div class="card-details">
+          <FinalBotCard
+            entry={openBot}
+            roundNumber={round.roundNumber}
+            {loadBotCard}
+            onClose={closeBotCard}
+          />
+        </div>
+      {/if}
     {/if}
   </section>
 </main>
@@ -130,6 +170,9 @@
   }
   .replay {
     overflow: hidden;
+  }
+  .card-details {
+    padding: var(--sp-3);
   }
   .scroll {
     overflow-x: auto;
