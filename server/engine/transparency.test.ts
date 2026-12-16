@@ -693,6 +693,7 @@ test('a co-host still reading results must be confirmed before starting', () => 
   const lobby = reduce(cohost, { ...leave, playerId: 'host' }, 151100).state;
   const start = { type: 'start_match', playerId: 'host' } as const;
   expect(projectView(lobby, 'guest').phase).toBe('FINAL');
+  expect(reduce(lobby, { ...start, legacyLobby: true }, 151200).ack).toBe('forbidden');
   expect(reduce(lobby, start, 151200)).toMatchObject({ state: lobby, ack: 'forbidden' });
   expect(
     reduce(lobby, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['guest'] } }, 151200)
@@ -791,4 +792,17 @@ test('an offline unconfirmed player does not start the shorter wait for bots', (
     allHumansConfirmedAt: null,
     endsAt: state.loadingOrActive?.roundDeadlineAt,
   });
+});
+
+// Value: protects=the start command from a legacy host does not require the new lobby ready toggle;
+// fails_when=the legacy start is rejected or a modern unconfirmed start succeeds; seam=none;
+// why_new=the existing confirmation case covers a previous-match reader, not an ordinary guest.
+test('legacy host commands preserve the previous start rule for ordinary lobby guests', () => {
+  const state = lobbyRoom();
+  const start = { type: 'start_match', playerId: 'host' } as const;
+  expect(reduce(state, start, 1000).ack).toBe('forbidden');
+  expect(reduce(state, { ...start, legacyLobby: true }, 1000).ack).toBe('ok');
+  expect(reduce(state, { ...start, playerId: 'guest', legacyLobby: true }, 1000).ack).toBe(
+    'forbidden',
+  );
 });

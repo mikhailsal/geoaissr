@@ -41,6 +41,8 @@ export const startMatchMessageSchema = z.object({
   type: z.literal('start_match'),
   seq: z.number().int().nonnegative(),
   confirmedReaders: confirmedReadersSchema.optional(),
+  /** Older host tabs only know how to confirm players reading final results. */
+  lobbyReady: z.literal(true).optional(),
 });
 
 export const getFinalBotCardMessageSchema = z.object({

@@ -316,7 +316,7 @@ async function startJoinedMatch(host: WsHarnessClient, guest: WsHarnessClient): 
   if (lobby.type !== 'state') throw new Error('Expected joined lobby');
   guest.ws.send(JSON.stringify({ type: 'lobby_ready', seq: 2, gen: lobby.view.gen }));
   await host.waitFor((m) => m.type === 'state' && m.view.lobbyReadyIds?.length === 1);
-  host.ws.send(JSON.stringify({ type: 'start_match', seq: 2 }));
+  host.ws.send(JSON.stringify({ type: 'start_match', seq: 2, lobbyReady: true }));
 }
 
 test('test harness guard rejects real owner directories', () => {

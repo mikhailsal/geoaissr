@@ -31,7 +31,6 @@ import type {
   RegionId,
   SettingsFile,
 } from '../../shared/storage-schemas.ts';
-
 export interface PlayerState {
   avatar?: AvatarAppearance;
   profileId?: string;
@@ -52,7 +51,6 @@ export interface PlayerState {
   answeredRounds: number;
   totalDistanceKm: number;
 }
-
 export interface RoundTarget {
   panoId: string;
   lat: number;
@@ -63,14 +61,12 @@ export interface RoundTarget {
   region: RegionId;
   fakeSceneIndex: number;
 }
-
 export interface HumanGuessState {
   pin: LatLng | null;
   trail?: LatLng[];
   confirmed: boolean;
   confirmedAt: number | null;
 }
-
 export interface BotGuessData {
   lat: number;
   lng: number;
@@ -83,7 +79,6 @@ export interface BotGuessData {
   confidence?: GuessConfidence;
   clue?: string;
 }
-
 export interface BotRoundState extends BotAccounting {
   guessFinalized?: boolean;
   /** The style this bot really plays in this round, after the fallback rules. */
@@ -110,7 +105,6 @@ export interface BotRoundState extends BotAccounting {
   startedAt: number | null;
   finishedAt: number | null;
 }
-
 export interface ActiveRoundState {
   roundNumber: number;
   startedLoadingAt: number;
@@ -263,7 +257,12 @@ export type EngineEvent =
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
   | { type: 'lobby_ready'; playerId: string; gen: number }
-  | { type: 'start_match'; playerId: string; confirmedReaders?: ConfirmedReaders }
+  | {
+      type: 'start_match';
+      playerId: string;
+      confirmedReaders?: ConfirmedReaders;
+      legacyLobby?: true;
+    }
   | {
       type: 'round_prepared';
       matchId: string;

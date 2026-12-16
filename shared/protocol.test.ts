@@ -71,6 +71,7 @@ test('final commands accept current and legacy clients; start confirmation names
     { type: 'play_again', seq: 1 },
     { type: 'ready_lobby', seq: 1, gen: 7 },
     { type: 'start_match', seq: 1 },
+    { type: 'start_match', seq: 1, lobbyReady: true },
     { type: 'start_match', seq: 1, confirmedReaders: { gen: 8, playerIds: ['guest'] } },
   ]) {
     expect(clientMessageSchema.parse(message)).toMatchObject(message);

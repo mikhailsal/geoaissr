@@ -274,8 +274,18 @@ export function dispatchEngineClientMessage(
       );
     case 'confirm_quota_reset':
       return shell.dispatch({ type: 'confirm_quota_reset', playerId }) ?? 'ok';
+    case 'start_match': {
+      const { confirmedReaders, lobbyReady } = msg;
+      return (
+        shell.dispatch({
+          type: 'start_match',
+          playerId,
+          confirmedReaders,
+          legacyLobby: lobbyReady ? undefined : true,
+        }) ?? 'ok'
+      );
+    }
     case 'lobby_ready':
-    case 'start_match':
     case 'retry_round':
       return shell.dispatch({ ...msg, playerId }) ?? 'ok';
     case 'client_error':

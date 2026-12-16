@@ -103,7 +103,7 @@ function handleReleaseGuestSeat(
 
 function handleStartMatch(
   state: RoomState,
-  { playerId, confirmedReaders }: Extract<EngineEvent, { type: 'start_match' }>,
+  { playerId, confirmedReaders, legacyLobby }: Extract<EngineEvent, { type: 'start_match' }>,
   now: number,
 ): ReduceOutput {
   const host = state.players[playerId];
@@ -118,7 +118,7 @@ function handleStartMatch(
   const unconfirmed = Object.values(state.players).some(
     (p) =>
       p.connected &&
-      (p.finalViewerId || (!p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
+      (p.finalViewerId || (!legacyLobby && !p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
       !confirmedReaders?.playerIds.includes(p.id),
   );
   if (unconfirmed) {
