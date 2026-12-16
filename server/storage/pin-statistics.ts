@@ -19,7 +19,7 @@ export function getPinStatistics(
       const target = { lat: round.targetLat, lng: round.targetLng };
       rounds++;
       distanceChange += haversineDistanceKm(last, target) - haversineDistanceKm(first, target);
-      const delta = answer?.privatePinFeedback?.pointsChange;
+      const delta = answer.privatePinFeedback?.pointsChange;
       if (delta !== undefined) {
         pointRounds++;
         pointChange += delta;

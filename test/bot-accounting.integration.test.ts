@@ -85,6 +85,10 @@ function resultWithCost(message: ServerMessage, cost: number | null): boolean {
   return entry?.costUsd === cost && entry.tokenUsage?.totalTokens === 175;
 }
 async function playRound(host: TestClient, guest: TestClient): Promise<void> {
+  const lobby = await waitFor(host, (m) => m.type === 'state' && m.view.players.length === 2);
+  if (lobby.type !== 'state') throw new Error('Expected joined lobby');
+  guest.ws.send(JSON.stringify({ type: 'lobby_ready', seq: 2, gen: lobby.view.gen }));
+  await waitFor(host, (m) => m.type === 'state' && m.view.lobbyReadyIds?.length === 1);
   host.ws.send(JSON.stringify({ type: 'start_match', seq: 2 }));
   await waitFor(host, (m) => m.type === 'state' && m.view.phase === 'ROUND_LOADING');
   for (const client of [host, guest])

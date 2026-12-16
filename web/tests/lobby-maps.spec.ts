@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
-import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
+import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -58,6 +58,7 @@ test('the host picks a map and a country and the round is played there', async (
     );
     await closeLobbyDialog(settings);
 
+    await readyInLobby(page, guest);
     await page.getByRole('button', { name: 'Начать' }).click();
     await guess(page);
     await guess(guest);

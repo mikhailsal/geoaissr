@@ -45,11 +45,11 @@ function quota(): QuotaSummaryView {
   };
 }
 
-function activeRoom(): RoomState {
+function activeRoom(pauseEveryRounds = 1): RoomState {
   let state = createInitialRoomState({
     matchId: 'transparency-match',
     fakeMode: true,
-    settings: { ...createDefaultSettings(), rounds: 2 },
+    settings: { ...createDefaultSettings(), rounds: 2, pauseEveryRounds },
     quotaSummary: quota(),
     tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
     availableHarnesses: [
@@ -351,4 +351,32 @@ test('a worse final pin produces feedback only for the player who moved it', () 
   );
   expect(own?.pinFeedback).toEqual(feedback);
   expect(other?.pinFeedback).toBeUndefined();
+});
+
+test('automatic results advance with a disconnected guest, but ignore early and stale timers', () => {
+  let state = activeRoom(0);
+  state = reduce(state, { type: 'player_disconnect', playerId: 'guest' }, 7_000).state;
+  const completed = reduce(
+    state,
+    { type: 'deadline_tick', matchId: state.matchId, gen: state.gen, kind: 'round' },
+    140_000,
+  );
+  const { matchId, gen } = completed.state;
+  const tick = { type: 'deadline_tick', matchId, gen, kind: 'results' } as const;
+  expect(completed.state.results?.autoAdvanceAt).toBe(145_000);
+  expect(completed.effects).toContainEqual({
+    type: 'schedule_deadline',
+    matchId,
+    gen,
+    kind: 'results',
+    atMs: 145_000,
+  });
+  expect(reduce(completed.state, tick, 144_999).state).toBe(completed.state);
+  expect(reduce(completed.state, { ...tick, gen: gen - 1 }, 145_000).state).toBe(completed.state);
+  expect(
+    reduce(completed.state, { type: 'next_round', playerId: 'host', roundNumber: 1 }, 144_999).ack,
+  ).toBe('forbidden');
+  const next = reduce(completed.state, tick, 145_000).state;
+  expect(next.phase).toBe('ROUND_LOADING');
+  expect(next.roundNumber).toBe(2);
 });

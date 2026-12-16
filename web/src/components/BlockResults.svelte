@@ -68,11 +68,11 @@
       {growth}
       entries={round?.entries ?? []}
       {selectedEntryId}
-      onSelectRound={(number) => {
+      onSelectRound={(number: number) => {
         selectedRound = number;
         selectedEntryId = null;
       }}
-      onSelectEntry={(id) => {
+      onSelectEntry={(id: string | null) => {
         selectedEntryId = id;
       }}
     />

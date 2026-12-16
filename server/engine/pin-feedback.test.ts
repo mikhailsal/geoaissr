@@ -5,7 +5,7 @@ import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { humanPinScorer, scorePinChanges } from './pin-scoring.ts';
 
 test('an intermediate pin can be best by points even if it is farther than the final pin', () => {
-  const target = { lat: 48.57, lng: 7.75, countryId: '250' }; // Strasbourg, near the border.
+  const target = { lat: 48.57, lng: 7.75, countryId: 'FRA' }; // Strasbourg, near the border.
   const first = { lat: 0, lng: 0 };
   const earlier = { lat: 48.08, lng: 7.36 }; // Colmar, in France.
   const last = { lat: 48.57, lng: 7.83 }; // Kehl, in Germany.

@@ -260,7 +260,7 @@ function buildResultsState(
 
 function collectPinHistory(
   active: ActiveRoundState,
-  entries: RoundResultEntryView[],
+  entries: readonly Pick<UnrankedEntry, 'id' | 'roundScore'>[],
   scorePin: ReturnType<typeof humanPinScorer>,
 ): Pick<RoundArchiveRecord, 'humanGuessTrails' | 'humanPinFeedback'> {
   return {

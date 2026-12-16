@@ -12,10 +12,9 @@
   import { getRegionLabelRu } from '$shared/regions';
   import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
   import { fallbackNote, styleSuffix } from '../lib/play-style';
-  import { lobbyStartQuestion } from '../lib/lobby-readiness';
   import { RU } from '../i18n/ru';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
-  import ReadyFooter from './ReadyFooter.svelte';
+  import LobbyReadyFooter from './LobbyReadyFooter.svelte';
   import OffstageGestures from './OffstageGestures.svelte';
   import StagePager from './StagePager.svelte';
   import StageLoading from './StageLoading.svelte';
@@ -113,9 +112,7 @@
     `${formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
   );
   const blocked = $derived(view.startBlockedReasons[0]);
-  const uid = $props.id();
-  const formatId = `${uid}-format`;
-  const canChooseActor = $derived(view.viewerIsHost && view.bots.length > 0);
+  const formatId = $props.id();
   const canAddBot = $derived(view.viewerIsHost && view.bots.length < MAX_BOTS);
   let addingAfter = $state<string[] | null>(null);
   function addBot(): void {
@@ -233,7 +230,7 @@
             ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
           >
         {/if}
-        {#if canChooseActor}
+        {#if view.bots.length > 0}
           <select
             class="field-select actor"
             aria-label="Жесты персонажа"
@@ -273,18 +270,12 @@
           ><strong title={mapTitle}>{mapTitle}</strong><small>{gameFormat}</small></span
         >
       </button>
-      <ReadyFooter
+      <LobbyReadyFooter
         {view}
-        {readyIds}
-        compact
         connected={connected && (!view.viewerIsHost || !blocked)}
-        waitText="Ждём хоста"
-        goLabel={RU.lobby.startBtn}
-        goPendingLabel={RU.lobby.preparingFirstRound}
-        actionState={starting ? 'pending' : readyAction}
-        goAnywayLabel={RU.lobby.startBtn}
-        question={lobbyStartQuestion(view.players)}
-        onGo={(force, playerIds) => onStart(force ? { gen: view.gen, playerIds } : undefined)}
+        {starting}
+        {readyAction}
+        {onStart}
         {onReady}
       />
     </div>

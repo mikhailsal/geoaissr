@@ -28,8 +28,10 @@ test('block mode previews a round, pauses for replay, and finishes a short last 
     await closeLobbyDialog(settings);
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
     await guess(page);
-    await expect(page.getByText('Скоро начнётся следующий раунд')).toBeVisible();
+    const preview = page.getByText('Скоро начнётся следующий раунд');
+    await expect(preview).toBeVisible();
     await expect(page.getByRole('button', { name: 'Дальше', exact: true })).toHaveCount(0);
+    await expect(preview).toBeHidden({ timeout: 8_000 });
     await guess(page);
     await expect(page.getByRole('heading', { name: 'Итоги блока' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Места и очки за блок' })).toContainText('Оля');

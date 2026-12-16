@@ -311,6 +311,14 @@ async function driveMatchRound(
   return thumbUrl;
 }
 
+async function startJoinedMatch(host: WsHarnessClient, guest: WsHarnessClient): Promise<void> {
+  const lobby = await host.waitFor((m) => m.type === 'state' && m.view.players.length === 2);
+  if (lobby.type !== 'state') throw new Error('Expected joined lobby');
+  guest.ws.send(JSON.stringify({ type: 'lobby_ready', seq: 2, gen: lobby.view.gen }));
+  await host.waitFor((m) => m.type === 'state' && m.view.lobbyReadyIds?.length === 1);
+  host.ws.send(JSON.stringify({ type: 'start_match', seq: 2 }));
+}
+
 test('test harness guard rejects real owner directories', () => {
   expect(() => {
     assertIsolatedTestEnv(path.join(homedir(), '.config', 'geoaissr'), '/tmp/a');
@@ -495,13 +503,7 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     guest.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Гость', color: 'p-2' }));
     await host.waitFor((m) => m.type === 'join_ok');
     await guest.waitFor((m) => m.type === 'join_ok');
-    const lobby = await host.waitFor((m) => m.type === 'state' && m.view.players.length === 2);
-    if (lobby.type !== 'state') throw new Error('Expected joined lobby');
-    const confirmedReaders = {
-      gen: lobby.view.gen,
-      playerIds: lobby.view.players.filter((p) => !p.isHost).map((p) => p.id),
-    };
-    host.ws.send(JSON.stringify({ type: 'start_match', seq: 2, confirmedReaders }));
+    await startJoinedMatch(host, guest);
 
     let savedThumbUrl = '';
     for (let r = 1; r <= 2; r += 1) {

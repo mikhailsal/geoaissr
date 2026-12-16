@@ -125,7 +125,9 @@
         class="field-select"
         disabled={!canEdit}
         value={Math.min(2, view.pauseEveryRounds)}
-        onchange={(e) => onUpdateLobby({ pauseEveryRounds: Number(e.currentTarget.value) })}
+        onchange={(e) => {
+          onUpdateLobby({ pauseEveryRounds: Number(e.currentTarget.value) });
+        }}
       >
         <option value={1}>После каждого раунда</option>
         <option value={0}>Автоматически, через 5 секунд</option>
@@ -142,7 +144,9 @@
           max={view.totalRounds}
           disabled={!canEdit}
           value={view.pauseEveryRounds}
-          onchange={(e) => commitNumber(e.currentTarget, 'pauseEveryRounds', view.pauseEveryRounds)}
+          onchange={(e) => {
+            commitNumber(e.currentTarget, 'pauseEveryRounds', view.pauseEveryRounds);
+          }}
         />
       </label>
     {/if}
