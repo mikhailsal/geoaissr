@@ -305,14 +305,13 @@ function finishGuestEnrollment(
   ws: ServerWebSocket<WsClientData>,
   profile: StoredProfile,
 ): void {
+  // A durable write can finish after the socket closes. Only a live player may join the room.
+  if (!ctx.sockets.has(ws) || !ws.data.authenticated || ws.data.playerId) return;
   const playerId = randomBytes(8).toString('hex');
   const secret = randomBytes(16).toString('hex');
-  const canJoin = ctx.sockets.has(ws) && ws.data.authenticated && !ws.data.playerId;
-  if (canJoin) {
-    ws.data.playerId = playerId;
-    ws.data.profileId = profile.profileId;
-    ws.data.authenticated = false;
-  }
+  ws.data.playerId = playerId;
+  ws.data.profileId = profile.profileId;
+  ws.data.authenticated = false;
   ctx.shell.dispatch({
     type: 'player_join',
     playerId,
@@ -323,10 +322,6 @@ function finishGuestEnrollment(
     avatar: profile.avatar,
     isHost: profile.role === 'host',
   });
-  if (!canJoin) {
-    ctx.shell.dispatch({ type: 'player_disconnect', playerId });
-    return;
-  }
   ws.data.authenticated = true;
   sendJson(ws, { type: 'join_ok', serverNow: Date.now(), playerId, playerSecret: secret, profile });
   sendState(ctx, ws);
