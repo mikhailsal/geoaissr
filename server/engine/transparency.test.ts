@@ -738,7 +738,20 @@ test('automatic preparation completed in an empty room gives arrivals a fresh wa
 // why_new=existing pacing tests begin on the results screen; seam=none.
 test('automatic rounds finish when the last unconfirmed player disconnects', () => {
   for (const mode of [0, 1, 2]) {
-    const botDone = guess(activeRoom(mode), { lat: 0, lng: 0, explanation: 'Final' }, true);
+    const active = guess(activeRoom(mode), { lat: 0, lng: 0, explanation: 'Final' }, true);
+    const botDone = reduce(
+      active,
+      {
+        type: 'bot_finished',
+        matchId: active.matchId,
+        gen: active.gen,
+        roundNumber: 1,
+        botId: botId(active),
+        aborted: false,
+        reason: 'complete',
+      },
+      6000,
+    ).state;
     const guessed = reduce(
       botDone,
       { type: 'submit_guess', playerId: 'host', roundNumber: 1, lat: 0, lng: 0 },
