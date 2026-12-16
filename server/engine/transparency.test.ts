@@ -362,7 +362,7 @@ test('a worse final pin produces feedback only for the player who moved it', () 
   expect(other?.pinFeedback).toBeUndefined();
 });
 
-test('automatic results advance with a disconnected guest, but ignore early and stale timers', () => {
+test('automatic results advance with a disconnected guest but ignore stale timers', () => {
   let state = activeRoom(0);
   state = reduce(state, { type: 'player_disconnect', playerId: 'guest' }, 7_000).state;
   const completed = reduce(
@@ -372,20 +372,12 @@ test('automatic results advance with a disconnected guest, but ignore early and 
   );
   const { matchId, gen } = completed.state;
   const tick = { type: 'deadline_tick', matchId, gen, kind: 'results' } as const;
-  expect(completed.state.results?.autoAdvanceAt).toBe(145_000);
-  expect(completed.effects).toContainEqual({
-    type: 'schedule_deadline',
-    matchId,
-    gen,
-    kind: 'results',
-    atMs: 145_000,
-  });
-  const early = reduce(completed.state, tick, 144_999);
-  expect(early.state).toBe(completed.state);
-  expect(early.effects).toEqual([
-    { type: 'schedule_deadline', matchId, gen, kind: 'results', atMs: 145_000 },
-  ]);
+  expect(completed.state.results?.autoAdvance).toBe(true);
+  expect(completed.effects).toContainEqual({ type: 'schedule_results_advance', matchId, gen });
   expect(reduce(completed.state, { ...tick, gen: gen - 1 }, 145_000).state).toBe(completed.state);
+  expect(reduce(completed.state, { ...tick, matchId: 'old-match' }, 145_000).state).toBe(
+    completed.state,
+  );
   expect(
     reduce(completed.state, { type: 'next_round', playerId: 'host', roundNumber: 1 }, 144_999).ack,
   ).toBe('forbidden');
@@ -410,9 +402,6 @@ test('the final automatic preview cannot be bypassed and archives once', () => {
     reduce(results, { type: 'ready_next', playerId: 'guest', roundNumber: 1, matchId }, 153_000)
       .ack,
   ).toBe('forbidden');
-  expect(reduce(results, tick, 154_999).effects).toEqual([
-    { type: 'schedule_deadline', matchId, gen, kind: 'results', atMs: 155_000 },
-  ]);
   const final = reduce(results, tick, 155_000);
   expect(final.state.phase).toBe('FINAL');
   expect(final.effects).toEqual([

@@ -306,7 +306,7 @@
         </div>
       {/if}
 
-      {#if res.autoAdvanceAt !== undefined}
+      {#if res.autoAdvance}
         <p class="muted" role="status">
           {isFinalRound ? 'Скоро — итоги партии' : 'Скоро начнётся следующий раунд'}
         </p>

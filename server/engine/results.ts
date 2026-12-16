@@ -1,5 +1,5 @@
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
-import { resultsAutoAdvanceAt } from '../../shared/round-pacing.ts';
+import { autoAdvancesAtResults } from '../../shared/round-pacing.ts';
 import { humanPinScorer, scorePinChanges } from './pin-scoring.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { finalizeJournal, hasFinalGuess } from './journal.ts';
@@ -314,11 +314,7 @@ export function finishActiveRoundToResults(
   };
 
   const nextGen = state.gen + 1;
-  const autoAdvanceAt = resultsAutoAdvanceAt(
-    state.settings.pauseEveryRounds,
-    state.roundNumber,
-    now,
-  );
+  const autoAdvance = autoAdvancesAtResults(state.settings.pauseEveryRounds, state.roundNumber);
   return {
     state: {
       ...state,
@@ -326,24 +322,16 @@ export function finishActiveRoundToResults(
       phase: 'ROUND_RESULTS',
       players: humanRes.nextPlayers,
       loadingOrActive: null,
-      results: { ...built.results, autoAdvanceAt },
+      results: { ...built.results, autoAdvance },
       playedRounds: [...state.playedRounds, archive],
       humanVsAiTotal: { humans: built.humansTotal, ai: built.aiTotal },
     },
     effects: [
       { type: 'stop_all_bots', reason: timeoutReason },
       { type: 'clear_round_images' },
-      ...(autoAdvanceAt === undefined
-        ? []
-        : [
-            {
-              type: 'schedule_deadline' as const,
-              matchId: state.matchId,
-              gen: nextGen,
-              kind: 'results' as const,
-              atMs: autoAdvanceAt,
-            },
-          ]),
+      ...(autoAdvance
+        ? [{ type: 'schedule_results_advance' as const, matchId: state.matchId, gen: nextGen }]
+        : []),
       {
         type: 'log_round_end',
         roundNumber: active.roundNumber,

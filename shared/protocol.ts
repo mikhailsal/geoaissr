@@ -373,7 +373,7 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
   results?: {
     completion?: RoundCompletion;
     myPinFeedback?: PinPointFeedback;
-    autoAdvanceAt?: number;
+    autoAdvance?: boolean;
     block?: RoundBlockView;
     /** Humans who pressed «Готов» on this results screen. */
     readyIds?: string[];

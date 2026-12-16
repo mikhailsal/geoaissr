@@ -129,7 +129,7 @@ export interface ActiveRoundState {
 
 export interface RoundResultsState {
   completion: RoundCompletion;
-  autoAdvanceAt?: number;
+  autoAdvance?: boolean;
   /** Humans who pressed «Готов» on this results screen. */
   readyIds: string[];
   roundNumber: number;
@@ -414,10 +414,11 @@ export type EngineEffect =
       type: 'schedule_deadline';
       matchId: string;
       gen: number;
-      kind: 'round' | 'wait' | 'bot_budget' | 'results';
+      kind: 'round' | 'wait' | 'bot_budget';
       atMs: number;
       botId?: string;
     }
+  | { type: 'schedule_results_advance'; matchId: string; gen: number }
   | { type: 'stop_bot_process'; matchId: string; gen: number; botId: string; reason: string }
   | { type: 'stop_all_bots'; reason: string }
   | { type: 'clear_round_images' }

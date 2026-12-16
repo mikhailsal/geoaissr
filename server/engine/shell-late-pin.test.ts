@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { createDefaultSettings, matchRecordSchema } from '../../shared/storage-schemas.ts';
 import { buildQuotaMetric } from '../storage/quota.ts';
 import { reduce } from './reduce.ts';
@@ -117,6 +118,54 @@ test('a pin sent in the last second of a round still counts', async () => {
     const answer = record.rounds[0]?.answers?.find((a) => a.id === 'guest');
     expect(answer?.privateGuessTrail).toEqual(expectedTrail);
   } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=five elapsed seconds of automatic results despite a wall-clock rollback;
+// fails_when=the shell calculates the delay from a wall timestamp or the reducer rejects the elapsed tick;
+// why_new=the reducer suites do not exercise timer registration across a clock change; seam=ShellDeps.now;
+// no_claim=the test captures and invokes the runtime callback, not a real clock adjustment.
+test('automatic previews wait for elapsed time even when the wall clock moves back', () => {
+  let now = 7_200_000;
+  const initial = activeRoundOfTwo(now);
+  const state = { ...initial, settings: { ...initial.settings, pauseEveryRounds: 0 } };
+  const shell = createRoomShell(state, {
+    now: () => now,
+    saveSettings: () => undefined,
+    confirmQuotaReset: () => Promise.resolve(quota),
+    prepareRound: () => new Promise(() => {}),
+    startBotProcesses: () => {},
+    releaseBotObserve: () => {},
+    stopBotProcess: () => {},
+    stopAllBots: () => {},
+    clearRoundImages: () => {
+      now -= 3_600_000;
+    },
+    clearThumbs: () => {},
+    appendMatchRecord: async () => {},
+    logRoundEnd: () => {},
+  });
+  const pending: { fire: () => void; delay?: number }[] = [];
+  const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((
+    fire: () => void,
+    delay?: number,
+  ) => pending.push({ fire, delay })) as unknown as typeof setTimeout);
+  try {
+    shell.dispatch({
+      type: 'deadline_tick',
+      matchId: state.matchId,
+      gen: state.gen,
+      kind: 'round',
+    });
+    expect(shell.getState().phase).toBe('ROUND_RESULTS');
+    expect(pending.map(({ delay }) => delay)).toEqual([RESULTS_PREVIEW_MS]);
+    expect(RESULTS_PREVIEW_MS).toBe(5000);
+    now += RESULTS_PREVIEW_MS;
+    pending[0]?.fire();
+    expect(shell.getState()).toMatchObject({ phase: 'ROUND_LOADING', roundNumber: 2 });
+  } finally {
+    timer.mockRestore();
     shell.dispose();
   }
 });

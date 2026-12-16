@@ -33,7 +33,7 @@ export function handleNextRound(
   ) {
     return { state, effects: [], ack: 'round_over' };
   }
-  if (state.results.autoAdvanceAt !== undefined) return { state, effects: [], ack: 'forbidden' };
+  if (state.results.autoAdvance) return { state, effects: [], ack: 'forbidden' };
   const player = state.players[event.playerId];
   const { readyIds } = state.results;
   if (event.type === 'ready_next') {
@@ -52,13 +52,7 @@ export function handleNextRound(
 }
 
 export function handleResultsDeadline(state: RoomState, now: number): ReduceOutput {
-  const at = state.results?.autoAdvanceAt;
-  if (state.phase !== 'ROUND_RESULTS' || at === undefined) return { state, effects: [] };
-  if (now >= at) return advanceFromResults(state, now);
-  // A wall-clock adjustment can leave the clock behind when the one-shot timer fires.
-  const { matchId, gen } = state;
-  return {
-    state,
-    effects: [{ type: 'schedule_deadline', matchId, gen, kind: 'results', atMs: at }],
-  };
+  return state.phase === 'ROUND_RESULTS' && state.results?.autoAdvance
+    ? advanceFromResults(state, now)
+    : { state, effects: [] };
 }

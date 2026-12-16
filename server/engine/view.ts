@@ -152,7 +152,7 @@ function projectResults(
     : undefined;
   return {
     completion: res.completion,
-    autoAdvanceAt: res.autoAdvanceAt,
+    autoAdvance: res.autoAdvance,
     block: projectBlock(state, viewerId),
     myPinFeedback: state.playedRounds.at(-1)?.humanPinFeedback?.[viewerId],
     readyIds: res.readyIds,

@@ -7,13 +7,8 @@ export function blockSizeAtResults(pauseEveryRounds: number, roundNumber: number
   return pauseEveryRounds > 1 && roundNumber % pauseEveryRounds === 0 ? pauseEveryRounds : 0;
 }
 
-export function resultsAutoAdvanceAt(
-  pauseEveryRounds: number,
-  roundNumber: number,
-  now: number,
-): number | undefined {
-  if (pauseEveryRounds === 1 || blockSizeAtResults(pauseEveryRounds, roundNumber)) return;
-  return now + RESULTS_PREVIEW_MS;
+export function autoAdvancesAtResults(pauseEveryRounds: number, roundNumber: number): boolean {
+  return pauseEveryRounds !== 1 && !blockSizeAtResults(pauseEveryRounds, roundNumber);
 }
 
 export interface RoundBlockView {
