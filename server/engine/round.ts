@@ -397,7 +397,12 @@ export function checkAllHumansConfirmedAndBotsState(
   const pushedEnd = canPush
     ? Math.min(currentEnd, now + state.settings.pushSeconds * 1000)
     : currentEnd;
-  const startBotWait = allConfirmed && active.allHumansConfirmedAt === null;
+  // Keep the full human clock for unconfirmed seats that can still reconnect.
+  const allSeatedConfirmed = Object.values(active.humanGuesses).every((guess) => guess.confirmed);
+  const startBotWait =
+    allConfirmed &&
+    active.allHumansConfirmedAt === null &&
+    (state.settings.pauseEveryRounds === 1 || allSeatedConfirmed);
   if (!startBotWait && pushedEnd === currentEnd) return { state, effects: [] };
 
   // A push and the normal bot wait can start on the same answer. The earlier deadline wins.

@@ -762,3 +762,26 @@ test('automatic rounds finish when the last unconfirmed player disconnects', () 
     expect(offline.state.phase).toBe(mode === 1 ? 'ROUND_ACTIVE' : 'ROUND_RESULTS');
   }
 });
+
+// Value: protects=an unconfirmed seat can reconnect without inheriting a bot-only deadline;
+// fails_when=disconnecting is treated as a confirmation that shortens the human clock;
+// why_new=the early finish test uses a bot that already exited; seam=none.
+test('an offline unconfirmed player does not start the shorter wait for bots', () => {
+  const state = activeRoom(0);
+  const guessed = reduce(
+    state,
+    { type: 'submit_guess', playerId: 'host', roundNumber: 1, lat: 0, lng: 0 },
+    7100,
+  ).state;
+  const offline = reduce(guessed, { type: 'player_disconnect', playerId: 'guest' }, 7200);
+  expect(offline.effects).toEqual([]);
+  const back = reduce(
+    offline.state,
+    { type: 'player_reconnect', playerId: 'guest', isHost: false },
+    7300,
+  );
+  expect(back.state.loadingOrActive).toMatchObject({
+    allHumansConfirmedAt: null,
+    endsAt: state.loadingOrActive?.roundDeadlineAt,
+  });
+});
