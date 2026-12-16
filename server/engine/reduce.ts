@@ -66,9 +66,6 @@ function handlePlayerDisconnect(state: RoomState, playerId: string, now: number)
     };
   }
   if (nextState.phase === 'ROUND_LOADING') return resetAutomaticCountdownIfEmpty(nextState, now);
-  if (nextState.phase === 'ROUND_ACTIVE' && nextState.settings.pauseEveryRounds !== 1) {
-    return checkAllHumansConfirmedAndBotsState(nextState, now);
-  }
   return { state: nextState, effects: [] };
 }
 

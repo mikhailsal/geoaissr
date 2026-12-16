@@ -733,10 +733,10 @@ test('automatic preparation completed in an empty room gives arrivals a fresh wa
   );
 });
 
-// Value: protects=automatic rounds do not keep confirmed connected players waiting on offline seats;
-// fails_when=an offline unconfirmed guess prevents completion even after bots finish;
-// why_new=existing pacing tests begin on the results screen; seam=none.
-test('automatic rounds finish when the last unconfirmed player disconnects', () => {
+// Value: protects=an unconfirmed player can return before the normal round deadline;
+// fails_when=automatic pacing also ends a live round when a player drops their connection;
+// why_new=other pacing tests start after the live round; seam=none.
+test('automatic pacing leaves the active-round deadline unchanged for a disconnected player', () => {
   for (const mode of [0, 1, 2]) {
     const active = guess(activeRoom(mode), { lat: 0, lng: 0, explanation: 'Final' }, true);
     const botDone = reduce(
@@ -759,7 +759,14 @@ test('automatic rounds finish when the last unconfirmed player disconnects', () 
     );
     expect(guessed.state.phase).toBe('ROUND_ACTIVE');
     const offline = reduce(guessed.state, { type: 'player_disconnect', playerId: 'guest' }, 7200);
-    expect(offline.state.phase).toBe(mode === 1 ? 'ROUND_ACTIVE' : 'ROUND_RESULTS');
+    expect(offline.state.phase).toBe('ROUND_ACTIVE');
+    expect(offline.state.loadingOrActive?.endsAt).toBe(guessed.state.loadingOrActive?.endsAt);
+    const back = reduce(
+      offline.state,
+      { type: 'player_reconnect', playerId: 'guest', isHost: false },
+      7300,
+    );
+    expect(back.state.loadingOrActive?.humanGuesses.guest?.confirmed).toBe(false);
   }
 });
 
