@@ -380,7 +380,11 @@ test('automatic results advance with a disconnected guest, but ignore early and 
     kind: 'results',
     atMs: 145_000,
   });
-  expect(reduce(completed.state, tick, 144_999).state).toBe(completed.state);
+  const early = reduce(completed.state, tick, 144_999);
+  expect(early.state).toBe(completed.state);
+  expect(early.effects).toEqual([
+    { type: 'schedule_deadline', matchId, gen, kind: 'results', atMs: 145_000 },
+  ]);
   expect(reduce(completed.state, { ...tick, gen: gen - 1 }, 145_000).state).toBe(completed.state);
   expect(
     reduce(completed.state, { type: 'next_round', playerId: 'host', roundNumber: 1 }, 144_999).ack,
@@ -406,7 +410,9 @@ test('the final automatic preview cannot be bypassed and archives once', () => {
     reduce(results, { type: 'ready_next', playerId: 'guest', roundNumber: 1, matchId }, 153_000)
       .ack,
   ).toBe('forbidden');
-  expect(reduce(results, tick, 154_999).effects).toEqual([]);
+  expect(reduce(results, tick, 154_999).effects).toEqual([
+    { type: 'schedule_deadline', matchId, gen, kind: 'results', atMs: 155_000 },
+  ]);
   const final = reduce(results, tick, 155_000);
   expect(final.state.phase).toBe('FINAL');
   expect(final.effects).toEqual([
@@ -447,6 +453,24 @@ test('the second block shows its own rounds and scores and the change in overall
     { id: 'host', name: 'Хост', blockScore: 1000, blockRank: 2, overallRank: 2, previousRank: 1 },
   ]);
   expect(block.rounds[0]?.entries.find(({ id }) => id === 'host')?.pinFeedback).toEqual(feedback);
+  const hidden = projectView(
+    { ...current, settings: { ...current.settings, showMatchStandings: false } },
+    'guest',
+  );
+  const hiddenBlock = present(hidden.results?.block);
+  expect(hidden.results?.matchStandings).toBeUndefined();
+  expect(
+    hiddenBlock.standings.map(({ id, blockRank, blockScore, overallRank, previousRank }) => [
+      id,
+      blockRank,
+      blockScore,
+      overallRank,
+      previousRank,
+    ]),
+  ).toEqual([
+    ['guest', 1, 2500, undefined, undefined],
+    ['host', 2, 1000, undefined, undefined],
+  ]);
   const guestReplay = present(projectView(current, 'guest').results?.block);
   expect(
     guestReplay.rounds

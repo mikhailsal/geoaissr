@@ -53,7 +53,12 @@ export function handleNextRound(
 
 export function handleResultsDeadline(state: RoomState, now: number): ReduceOutput {
   const at = state.results?.autoAdvanceAt;
-  return state.phase === 'ROUND_RESULTS' && at !== undefined && now >= at
-    ? advanceFromResults(state, now)
-    : { state, effects: [] };
+  if (state.phase !== 'ROUND_RESULTS' || at === undefined) return { state, effects: [] };
+  if (now >= at) return advanceFromResults(state, now);
+  // A wall-clock adjustment can leave the clock behind when the one-shot timer fires.
+  const { matchId, gen } = state;
+  return {
+    state,
+    effects: [{ type: 'schedule_deadline', matchId, gen, kind: 'results', atMs: at }],
+  };
 }

@@ -28,7 +28,12 @@ import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
 
 function removePlayer(state: RoomState, playerId: string): RoomState {
   const { [playerId]: _removed, ...players } = state.players;
-  return { ...state, players, playerOrder: state.playerOrder.filter((id) => id !== playerId) };
+  return {
+    ...state,
+    players,
+    playerOrder: state.playerOrder.filter((id) => id !== playerId),
+    lobbyReadyIds: state.lobbyReadyIds?.filter((id) => id !== playerId),
+  };
 }
 
 function handlePlayerDisconnect(state: RoomState, playerId: string, now: number): ReduceOutput {

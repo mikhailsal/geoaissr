@@ -61,7 +61,7 @@
 <div class="ready-footer" class:compact>
   <span class="muted" role="status">
     {#if !view.viewerIsHost}
-      {waitText}
+      <span>{waitText}</span>
     {/if}
     {#if others.length > 0}
       <span class="count"

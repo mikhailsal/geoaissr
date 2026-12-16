@@ -25,7 +25,7 @@ export interface RoundBlockView {
     name: string;
     blockRank: number;
     blockScore: number;
-    overallRank: number;
+    overallRank?: number;
     previousRank?: number;
   }>;
 }

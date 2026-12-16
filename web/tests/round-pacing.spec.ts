@@ -51,10 +51,18 @@ test('block mode previews a round, pauses for replay, and finishes a short last 
       formatNumberRu(10_000),
       '1 (первый блок или новый участник)',
     ]);
+    const menu = page.getByRole('button', { name: 'Меню хоста' });
+    await menu.click();
+    await page.getByRole('menuitem', { name: 'Завершить партию' }).click();
+    await expect(page.getByRole('button', { name: 'Отмена', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+    await menu.click();
     const replay = page.getByRole('region', { name: 'Разбор блока' });
     const first = replay.getByRole('button', { name: /^Раунд 1 ·/ });
     await first.click();
     await expect(first).toHaveAttribute('aria-pressed', 'true');
+    const perRound = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
+    await expect(perRound.getByRole('cell')).toHaveText([formatNumberRu(5000), '0 м', '—']);
     await page.getByRole('button', { name: 'Дальше', exact: true }).click();
     await guess(page);
     await expect(page.getByText('Скоро — итоги партии')).toBeVisible();

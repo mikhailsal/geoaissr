@@ -2,7 +2,7 @@
   import type { RoundBlockView } from '$shared/round-pacing';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { Snippet } from 'svelte';
-  import { formatNumberRu } from '../i18n/format';
+  import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import ReadyMark from './ReadyMark.svelte';
   import ReplayMap from './ReplayMap.svelte';
 
@@ -23,6 +23,9 @@
     block.rounds.find((item) => item.roundNumber === selectedRound) ?? block.rounds.at(-1),
   );
   const titleId = $props.id();
+  const showOverall = $derived(
+    block.standings.some(({ overallRank }) => overallRank !== undefined),
+  );
 
   function rankLabel(rank: number, previous: number | undefined): string {
     if (previous === undefined) return `${rank} (первый блок или новый участник)`;
@@ -38,9 +41,10 @@
     <div class="scroll">
       <table aria-label="Места и очки за блок">
         <thead>
-          <tr
-            ><th>Место в блоке</th><th>Участник</th><th>Очки за блок</th><th>Место в партии</th></tr
-          >
+          <tr>
+            <th>Место в блоке</th><th>Участник</th><th>Очки за блок</th>
+            {#if showOverall}<th>Место в партии</th>{/if}
+          </tr>
         </thead>
         <tbody>
           {#each block.standings as row (row.id)}
@@ -51,7 +55,13 @@
                 {#if readyIds.includes(row.id)}<ReadyMark />{/if}</th
               >
               <td>{formatNumberRu(row.blockScore)}</td>
-              <td>{rankLabel(row.overallRank, row.previousRank)}</td>
+              {#if showOverall}
+                <td
+                  >{row.overallRank === undefined
+                    ? '—'
+                    : rankLabel(row.overallRank, row.previousRank)}</td
+                >
+              {/if}
             </tr>
           {/each}
         </tbody>
@@ -76,6 +86,32 @@
         selectedEntryId = id;
       }}
     />
+    {#if round}
+      <div class="scroll">
+        <table aria-label={`Результаты раунда ${round.roundNumber}`}>
+          <thead>
+            <tr
+              ><th>Участник</th><th>Очки</th><th>Расстояние до ответа</th><th>Бонус за страну</th
+              ></tr
+            >
+          </thead>
+          <tbody>
+            {#each round.entries as entry (entry.id)}
+              <tr>
+                <th scope="row">{entry.name}</th>
+                <td>{formatNumberRu(entry.roundScore)}</td>
+                <td>{entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}</td>
+                <td
+                  >{entry.countryBonusPoints
+                    ? `+${formatNumberRu(entry.countryBonusPoints)}`
+                    : '—'}</td
+                >
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
   </section>
 </main>
 

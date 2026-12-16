@@ -274,11 +274,14 @@ function projectBlock(
   const size = blockSizeAtResults(state.settings.pauseEveryRounds, state.roundNumber);
   if (!size) return undefined;
   const playedRounds = state.playedRounds.slice(-size);
-  const before = state.playedRounds.slice(0, -size);
   const ranks = (rounds: typeof playedRounds) =>
     computeFinalRankings({ ...state, playerOrder: [], playedRounds: rounds });
-  const previous = new Map(ranks(before).map(({ item, rank }) => [item.id, rank]));
-  const overall = new Map(computeFinalRankings(state).map(({ item, rank }) => [item.id, rank]));
+  const previous = state.settings.showMatchStandings
+    ? new Map(ranks(state.playedRounds.slice(0, -size)).map(({ item, rank }) => [item.id, rank]))
+    : undefined;
+  const overall = state.settings.showMatchStandings
+    ? new Map(computeFinalRankings(state).map(({ item, rank }) => [item.id, rank]))
+    : undefined;
   return {
     rounds: projectArchivedRounds({ ...state, playedRounds }, viewerId, state.wins6h),
     standings: ranks(playedRounds).map(({ item, rank }) => ({
@@ -286,8 +289,8 @@ function projectBlock(
       name: item.name,
       blockRank: rank,
       blockScore: item.totalScore,
-      overallRank: overall.get(item.id) ?? rank,
-      previousRank: previous.get(item.id),
+      overallRank: overall?.get(item.id),
+      previousRank: previous?.get(item.id),
     })),
   };
 }

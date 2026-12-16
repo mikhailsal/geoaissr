@@ -129,6 +129,7 @@
 {/snippet}
 
 {#if res?.block}
+  <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} showLocation={false} />
   <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} />
 {:else if res}
   <main class="results-layout">

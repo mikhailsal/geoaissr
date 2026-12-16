@@ -9,17 +9,19 @@
     result,
     onEditProfile,
     onEndMatch,
+    showLocation = true,
   }: {
     view: ClientViewState;
     result: NonNullable<ClientViewState['results']>;
     onEditProfile: (event: MouseEvent) => void;
     onEndMatch: () => void;
+    showLocation?: boolean;
   } = $props();
 </script>
 
 <header>
   <div class="top-bar">
-    <strong>{RU.results.correctCountry(result.countryNameRu)}</strong>
+    {#if showLocation}<strong>{RU.results.correctCountry(result.countryNameRu)}</strong>{/if}
     <HostMenu
       onOpenProfile={onEditProfile}
       fakeMode={view.fakeMode}
@@ -31,7 +33,7 @@
       {onEndMatch}
     />
   </div>
-  <ReplayLocationLinks lat={result.targetLat} lng={result.targetLng} />
+  {#if showLocation}<ReplayLocationLinks lat={result.targetLat} lng={result.targetLng} />{/if}
 </header>
 
 <style>
