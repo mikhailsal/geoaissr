@@ -1,6 +1,7 @@
 import type {
   BotTurnThumbView,
   ClientViewState,
+  ConfirmedReaders,
   HarnessCatalogEntry,
   LobbySettingsPatch,
   LobbySummary,
@@ -41,6 +42,8 @@ export interface PlayerState {
   connected: boolean;
   /** Epoch ms of the latest disconnect; only lobby guests are eligible for expiry. */
   disconnectedAt?: number;
+  /** Participant ID in the previous match, whose final screen this seat still sees. */
+  finalViewerId?: string;
   isSpectator: boolean;
   mapsError?: string;
   panoLoaded: boolean;
@@ -173,13 +176,18 @@ export interface RoomState {
   roundNumber: number;
   loadingOrActive: ActiveRoundState | null;
   results: RoundResultsState | null;
-  /** Humans who pressed «Готов» on the final screen; reset each time the room enters FINAL. */
-  finalReadyIds?: string[];
+  /** Retained while at least one player still views the previous match from the lobby. */
+  previousFinal?: FinalMatchState;
   playedRounds: RoundArchiveRecord[];
   humanVsAiTotal: { humans: number; ai: number };
   /** Test seam: overrides the shared round intro and countdown lengths (default: shared constants). */
   timing?: { roundIntroMs: number; countdownMs: number };
 }
+
+export type FinalMatchState = Pick<
+  RoomState,
+  'gen' | 'settings' | 'players' | 'playerOrder' | 'roundNumber' | 'playedRounds' | 'humanVsAiTotal'
+>;
 
 export type EngineEvent =
   | {
@@ -249,7 +257,7 @@ export type EngineEvent =
   | { type: 'confirm_quota_reset'; playerId: string }
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
-  | { type: 'start_match'; playerId: string }
+  | { type: 'start_match'; playerId: string; confirmedReaders?: ConfirmedReaders }
   | {
       type: 'round_prepared';
       matchId: string;
@@ -357,10 +365,10 @@ export type EngineEvent =
       matchId?: string;
     }
   | { type: 'end_match'; playerId: string }
-  | { type: 'play_again' | 'ready_lobby'; playerId: string; force?: boolean; gen?: number }
+  | { type: 'play_again'; playerId: string; gen: number }
   | { type: 'bot_wins_reset_result'; botId: string; at: string; ok: boolean }
   | { type: 'match_write_result'; ok: true; record: MatchRecord }
-  | { type: 'match_write_result'; ok: false; matchId: string; error: string };
+  | { type: 'match_write_result'; ok: false; finalGen: number; error: string };
 
 export type EngineEffect =
   | { type: 'save_settings'; settings: SettingsFile }

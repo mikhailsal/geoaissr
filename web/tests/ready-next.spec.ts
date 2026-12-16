@@ -1,15 +1,6 @@
-// Value: protects=the host is asked before leaving a guest who has not pressed «Готов» (between
-// rounds and before going back to the lobby), «Отмена» and Escape keep the results on screen, the
-// question goes away by itself when the guest becomes ready, a ready guest and a guest who has
-// dropped off are not asked about, the ready click does not carry over to the final screen, and
-// with the between-round rating switched off no round shows a rating tab while the final screen
-// keeps its podium for everyone; fails_when=the host's click starts the round over a guest still
-// reading, the guest has no way to say they are ready, the question stays after everyone is ready,
-// the host is asked to wait for a closed tab, or a hidden rating leaks into the round or hides the
-// final results; why_new=the button is new; seam=none; no_claim=«Запускать» (pressed in
-// game-flow.spec.ts), a guest who comes back after dropping off, and the rating arithmetic (the
-// engine's view tests). The second test marks a ready guest in the round list and the rating tab.
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+// Protects readiness between rounds, the safe default of its confirmation dialog, and the
+// rating setting that hides the between-round standings without hiding the final podium.
+import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedFakeServer, type StartedFakeApp } from './helpers';
 
 let server: StartedFakeApp | undefined;
@@ -77,7 +68,14 @@ async function askBeforeNextRound(host: Page, guest: Page): Promise<void> {
   await host.getByRole('button', { name: 'Дальше' }).click();
   const question = host.getByRole('dialog', { name: 'Не все готовы' });
   await expect(question).toContainText('Дима ещё не нажал(а) «Готов». Точно запускаем?');
-  await question.getByRole('button', { name: 'Отмена' }).click();
+  const cancel = question.getByRole('button', { name: 'Отмена' });
+  const proceed = question.getByRole('button', { name: 'Запускать' });
+  const confirmed = question.getByRole('checkbox', { name: 'Я уверен' });
+  await expect(cancel).toBeFocused();
+  await expect(proceed).toBeDisabled();
+  await confirmed.check();
+  await expect(proceed).toBeEnabled();
+  await cancel.click();
   await expect(question).toHaveCount(0);
   await expect(host.getByText(/Правильный ответ:/)).toBeVisible();
   await expect(guest.getByText(/Правильный ответ:/)).toBeVisible();
@@ -85,6 +83,8 @@ async function askBeforeNextRound(host: Page, guest: Page): Promise<void> {
   // Escape answers the question like «Отмена».
   await host.getByRole('button', { name: 'Дальше' }).click();
   await expect(question).toBeVisible();
+  await expect(confirmed).not.toBeChecked();
+  await expect(proceed).toBeDisabled();
   await host.keyboard.press('Escape');
   await expect(question).toHaveCount(0);
   await expect(host.getByText(/Правильный ответ:/)).toBeVisible();
@@ -107,42 +107,29 @@ async function askBeforeNextRound(host: Page, guest: Page): Promise<void> {
   await expect(host.locator('header').getByText('раунд 2 из 2')).toBeVisible({ timeout: 12_000 });
 }
 
-/** On the final screen the last round's ready click is gone, a new one is counted and marked; a
- * guest who closes the tab is not waited for. */
-async function askBeforeGoingToLobby(
-  host: Page,
-  guest: Page,
-  guestCtx: BrowserContext,
-): Promise<void> {
-  // The ready click of the last round does not carry over to the final screen.
-  await expect(host.getByText('Готовы: 0 из 1')).toBeVisible();
-  await expect(guest.getByText('Хост вернёт всех в лобби')).toBeVisible();
-  await expect(guest.getByRole('button', { name: 'В лобби', exact: true })).toHaveCount(0);
+async function returnWhileGuestReads(host: Page, guest: Page): Promise<void> {
+  const back = { name: 'В лобби', exact: true };
+  await host.getByRole('button', back).click();
+  const guestFigure = host.getByRole('article', { name: 'Дима' }).locator('.figure');
+  await expect(guestFigure).toHaveCSS('opacity', '0.5');
+  await expect(guest.locator('.rounds-matrix')).toBeVisible();
 
-  await host.getByRole('button', { name: 'В лобби', exact: true }).click();
-  const lobbyQuestion = host.getByRole('dialog', { name: 'Не все готовы' });
-  await expect(lobbyQuestion).toContainText(
-    'Дима ещё не нажал(а) «Готов». Точно возвращаемся в лобби?',
-  );
-  await lobbyQuestion.getByRole('button', { name: 'Отмена' }).click();
-  await expect(lobbyQuestion).toHaveCount(0);
-  await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible();
+  const start = host.getByRole('button', { name: 'Начать', exact: true });
+  await start.click();
+  const question = host.getByRole('dialog', { name: 'Не все готовы' });
+  await expect(question).toContainText('Дима ещё смотрит итоги партии.');
+  await expect(question.getByRole('button', { name: 'Начать', exact: true })).toBeDisabled();
+  await expect(question.getByRole('button', { name: 'Отмена' })).toBeFocused();
+  await host.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(guest.locator('.rounds-matrix')).toBeVisible();
 
-  // The final screen has its own ready click, counted and marked for the host.
-  await guest.getByRole('button', { name: 'Готов', exact: true }).click();
-  await expect(guest.getByRole('button', { name: 'Вы готовы' })).toBeDisabled();
-  await expect(host.getByText('Готовы: 1 из 1')).toBeVisible();
-  const guestRow = host.getByRole('row').filter({ hasText: 'Дима' });
-  await expect(guestRow.getByText('✓ готов')).toBeVisible();
-
-  // The guest closes the tab on the final screen. Nobody is left to wait for.
-  await guestCtx.close();
-  await expect(host.getByText(/Готовы:/)).toHaveCount(0);
-  await host.getByRole('button', { name: 'В лобби', exact: true }).click();
-  await expect(host.getByRole('dialog')).toHaveCount(0);
-  await expect(host.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible({
-    timeout: 10_000,
-  });
+  await start.click();
+  await expect(question).toBeVisible();
+  await guest.getByRole('button', back).click();
+  await expect(guest.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
+  await expect(guestFigure).toHaveCSS('opacity', '1');
+  await expect(question).toHaveCount(0);
 }
 
 test('the host is asked before starting without a guest who is still reading', async ({
@@ -188,7 +175,12 @@ test('the host is asked before starting without a guest who is still reading', a
       await expect(viewer.locator('.rounds-matrix thead')).toContainText('Итого');
     }
 
-    await askBeforeGoingToLobby(host, guest, guestCtx);
+    for (const viewer of [host, guest]) {
+      await expect(viewer.getByRole('button', { name: 'Готов', exact: true })).toHaveCount(0);
+      await expect(viewer.getByText(/Готовы:/)).toHaveCount(0);
+      await expect(viewer.getByRole('button', { name: 'В лобби', exact: true })).toBeEnabled();
+    }
+    await returnWhileGuestReads(host, guest);
   } finally {
     await hostCtx.close();
     await guestCtx.close();
@@ -236,6 +228,49 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
   } finally {
     await hostCtx.close();
     await guestCtx.close();
+    await app.stop();
+  }
+});
+
+// Value: protects=the retained replay and a fresh confirmation after the named roster changes;
+// fails_when=one guest leaving evicts another or confirmation stays checked for a new roster;
+// why_new=the two-player flow only empties the list; seam=none; no_claim=no live-network guarantee.
+test('a checked lobby prompt resets when one of two readers returns', async ({ browser }) => {
+  const app = await startIsolatedFakeServer({ rounds: 1 });
+  const host = await browser.newPage();
+  const first = await browser.newPage();
+  const other = await browser.newPage();
+  try {
+    await join(host, app.hostUrl, 'Оля');
+    await join(first, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Лена');
+    const start = host.getByRole('button', { name: 'Начать', exact: true });
+    await start.click();
+    for (const page of [host, first, other]) await guess(page);
+    for (const page of [first, other]) {
+      await page.getByRole('button', { name: 'Готов', exact: true }).click({ timeout: 12_000 });
+    }
+    await expect(host.getByText('Готовы: 2 из 2')).toBeVisible();
+    await host.getByRole('button', { name: 'К итогам' }).click();
+    const back = { name: 'В лобби', exact: true };
+    await host.getByRole('button', back).click();
+    await start.click();
+    const warning = host.getByRole('dialog', { name: 'Не все готовы' });
+    await expect(warning).toContainText('Дима');
+    await expect(warning).toContainText('Лена');
+    const confirmed = warning.getByRole('checkbox', { name: 'Я уверен' });
+    const proceed = warning.getByRole('button', { name: 'Начать', exact: true });
+    await confirmed.check();
+    await expect(proceed).toBeEnabled();
+
+    await first.getByRole('button', back).click();
+    await expect(warning).toContainText('Лена ещё смотрит итоги партии.');
+    await expect(warning).not.toContainText('Дима');
+    await expect(other.locator('.rounds-matrix')).toBeVisible();
+    await expect(confirmed).not.toBeChecked();
+    await expect(proceed).toBeDisabled();
+  } finally {
+    await Promise.all([host.close(), first.close(), other.close()]);
     await app.stop();
   }
 });

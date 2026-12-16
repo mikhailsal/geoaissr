@@ -1,6 +1,6 @@
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
-import { handleEndMatch, handlePlayAgain, handleReadyLobby, someoneNotReady } from './final.ts';
+import { handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts';
 import {
   handleAddBot,
   handleApplyBotPreset,
@@ -69,7 +69,7 @@ function handleGuestSeatExpiry(state: RoomState, playerId: string, now: number):
   ) {
     return { state, effects: [] };
   }
-  return { state: removePlayer(state, playerId), effects: [] };
+  return releaseUnreadFinal({ state: removePlayer(state, playerId), effects: [] });
 }
 
 function handleReleaseGuestSeat(
@@ -82,21 +82,41 @@ function handleReleaseGuestSeat(
     return { state, effects: [], ack: 'forbidden' };
   }
   if (!target || target.isHost || target.connected) return { state, effects: [], ack: 'invalid' };
-  return {
+  return releaseUnreadFinal({
     state: removePlayer(state, targetPlayerId),
     effects: [{ type: 'cancel_guest_seat_expiry', playerId: targetPlayerId }],
     ack: 'ok',
-  };
+  });
 }
 
-function handleStartMatch(state: RoomState, playerId: string, now: number): ReduceOutput {
-  if (!state.players[playerId]?.isHost) return { state, effects: [], ack: 'forbidden' };
-  if (state.phase !== 'LOBBY') return { state, effects: [], ack: 'invalid' };
+function handleStartMatch(
+  state: RoomState,
+  { playerId, confirmedReaders }: Extract<EngineEvent, { type: 'start_match' }>,
+  now: number,
+): ReduceOutput {
+  const host = state.players[playerId];
+  if (!host?.isHost) return { state, effects: [], ack: 'forbidden' };
+  if (state.phase !== 'LOBBY' || host.finalViewerId) return { state, effects: [], ack: 'invalid' };
   if (computeStartBlockedReasons(state).length > 0) {
     return { state, effects: [], ack: 'invalid' };
   }
+  if (confirmedReaders && confirmedReaders.gen !== state.gen) {
+    return { state, effects: [], ack: 'invalid' };
+  }
+  const unconfirmed = Object.values(state.players).some(
+    (p) => p.connected && p.finalViewerId && !confirmedReaders?.playerIds.includes(p.id),
+  );
+  if (unconfirmed) {
+    return { state, effects: [], ack: 'forbidden' };
+  }
   const freshState: RoomState = {
     ...state,
+    previousFinal: undefined,
+    players: state.previousFinal
+      ? Object.fromEntries(
+          Object.entries(state.players).map(([id, p]) => [id, { ...p, finalViewerId: undefined }]),
+        )
+      : state.players,
     matchStartedAt: new Date(now).toISOString(),
     usedCountryIds: [],
     playedRounds: [],
@@ -105,7 +125,11 @@ function handleStartMatch(state: RoomState, playerId: string, now: number): Redu
     tunnel: { ...state.tunnel, changedSinceStart: false },
   };
   const next = createLoadingStateForRound(freshState, 1, now);
-  return { state: next.nextState, effects: next.effects, ack: 'ok' };
+  return {
+    state: next.nextState,
+    effects: state.previousFinal ? [{ type: 'clear_thumbs' }, ...next.effects] : next.effects,
+    ack: 'ok',
+  };
 }
 
 function handleBotEvent(state: RoomState, event: EngineEvent, now: number): ReduceOutput {
@@ -260,7 +284,10 @@ function handleNextRound(
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
   // The host's screen can be behind: a guest may come back between its last view and the click.
   // Without `force` the click is refused, and the next one meets the question about that guest.
-  if (!event.force && someoneNotReady(state, readyIds)) {
+  const notReady = Object.values(state.players).some(
+    (p) => !p.isHost && p.connected && !readyIds.includes(p.id),
+  );
+  if (!event.force && notReady) {
     return { state, effects: [], ack: 'forbidden' };
   }
   return { ...advanceFromResults(state, now), ack: 'ok' };
@@ -323,7 +350,10 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
       return { state: { ...state, settings: { ...state.settings, bots } }, effects: [] };
     }
     case 'match_write_result':
-      if (event.ok || state.phase !== 'FINAL' || state.matchId !== event.matchId) {
+      if (
+        event.ok ||
+        (state.phase === 'FINAL' ? state.gen : state.previousFinal?.gen) !== event.finalGen
+      ) {
         return { state, effects: [] };
       }
       return {
@@ -423,7 +453,7 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
     case 'apply_bot_preset':
       return handleApplyBotPreset(state, event.playerId, event.botId, event.preset);
     case 'start_match':
-      return handleStartMatch(state, event.playerId, now);
+      return handleStartMatch(state, event, now);
     case 'set_pin':
     case 'submit_guess':
       return handleActivePinOrGuess(state, event, now);
@@ -446,8 +476,6 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
       return handleEndMatch(state, event.playerId, now);
     case 'play_again':
       return handlePlayAgain(state, event, now);
-    case 'ready_lobby':
-      return handleReadyLobby(state, event);
     default:
       return { state, effects: [] };
   }

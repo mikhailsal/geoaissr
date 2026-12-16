@@ -119,6 +119,9 @@ export const RU = {
       `Завершить? Сыграно ${played} из ${total} раундов`,
     confirmEndBtn: 'Завершить',
     cancelBtn: 'Отмена',
+    viewingFinal: 'Смотрит итоги',
+    notReadyBody: (names: string[]) =>
+      `${names.join(', ')} ${names.length === 1 ? 'ещё смотрит' : 'ещё смотрят'} итоги партии. Точно начинаем новую игру?`,
   },
   round: {
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
@@ -206,6 +209,7 @@ export const RU = {
     notReadyBody: (names: string[]) => `${notPressedReady(names)} Точно запускаем?`,
     notReadyGo: 'Запускать',
     notReadyCancel: 'Отмена',
+    notReadyConfirm: 'Я уверен',
     whyBtn: 'почему?',
     hideWhyBtn: 'свернуть',
     noMovesMade: 'Ходов не делал, ответил по стартовым снимкам',
@@ -221,8 +225,6 @@ export const RU = {
     lobbyPending: 'Возвращаемся в лобби…',
     botCardPending: 'Загружаем мысли бота…',
     botCardFailed: 'Не удалось загрузить мысли бота.',
-    waitHostLobby: 'Хост вернёт всех в лобби',
-    notReadyBody: (names: string[]) => `${notPressedReady(names)} Точно возвращаемся в лобби?`,
     matchWriteErr: 'Партия не записана в историю. На экране итог верный',
   },
 } as const;

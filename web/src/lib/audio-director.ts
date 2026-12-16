@@ -32,7 +32,6 @@ function confirmedOpponentIds(view: ClientViewState): string[] {
 /** Humans who pressed «Готов» on the screen the view shows. */
 function readyIds(view: ClientViewState): readonly string[] {
   if (view.phase === 'ROUND_RESULTS') return view.results?.readyIds ?? [];
-  if (view.phase === 'FINAL') return view.final?.readyIds ?? [];
   return [];
 }
 

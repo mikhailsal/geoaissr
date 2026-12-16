@@ -3,6 +3,7 @@ import { GameCommands } from './game-commands.svelte';
 import type { ParticipantColorId } from '$shared/colors';
 import type {
   ClientViewState,
+  ConfirmedReaders,
   LobbySummary,
   RoundResultEntryView,
   ServerMessage,
@@ -436,9 +437,9 @@ export class GameStore extends GameCommands {
     }
   }
 
-  startMatch(): void {
+  startMatch(confirmedReaders?: ConfirmedReaders): void {
     this.startMatchPending = true;
-    const res = this.wsClient.sendSequencedWithSeq('start_match');
+    const res = this.wsClient.sendSequencedWithSeq('start_match', { confirmedReaders });
     this.startMatchSeq = res.seq;
     if (!res.sent) {
       this.startMatchPending = false;

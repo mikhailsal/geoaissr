@@ -23,7 +23,9 @@ import { DIFFICULTY_PRESETS } from './bot-tools.ts';
 import {
   getFinalBotCardMessageSchema,
   leaveFinalMessageSchema,
+  legacyReadyLobbyMessageSchema,
   nextRoundMessageSchema,
+  startMatchMessageSchema,
 } from './ready-messages.ts';
 import type { PARTICIPANT_COLOR_IDS } from './colors.ts';
 import type { PlayStyle } from './play-style.ts';
@@ -80,6 +82,8 @@ export const UNAUTH_TIMEOUT_MS = 5_000;
 /** Lobby seats held for a briefly disconnected guest are never retained indefinitely. */
 export const DISCONNECTED_GUEST_GRACE_MS = 10 * 60 * 1_000;
 
+export type { ConfirmedReaders } from './ready-messages.ts';
+
 export type GamePhase = 'LOBBY' | 'ROUND_LOADING' | 'ROUND_ACTIVE' | 'ROUND_RESULTS' | 'FINAL';
 export type AckResult =
   | 'ok'
@@ -96,7 +100,7 @@ export const pingMessageSchema = z.object({
 });
 
 export const simpleSeqMessageSchema = z.object({
-  type: z.enum(['confirm_quota_reset', 'start_match', 'end_match']),
+  type: z.enum(['confirm_quota_reset', 'end_match']),
   seq: z.number().int().nonnegative(),
 });
 
@@ -168,6 +172,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   applyBotPresetMessageSchema,
   checkBotVisionMessageSchema,
   simpleSeqMessageSchema,
+  startMatchMessageSchema,
   panoLoadedMessageSchema,
   mapLoadedMessageSchema,
   clientErrorMessageSchema,
@@ -175,6 +180,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   submitGuessMessageSchema,
   nextRoundMessageSchema,
   leaveFinalMessageSchema,
+  legacyReadyLobbyMessageSchema,
   getFinalBotCardMessageSchema,
   retryRoundMessageSchema,
   roundPinsSentMessageSchema,
@@ -210,6 +216,8 @@ export interface PlayerView {
   color: (typeof PARTICIPANT_COLOR_IDS)[number];
   isHost: boolean;
   connected: boolean;
+  /** This lobby seat still has the previous match open. */
+  viewingFinal?: true;
   isSpectator: boolean;
   mapsError?: string;
   panoLoaded: boolean;
@@ -386,8 +394,6 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
     >;
     standings: FinalEntryView[];
     humanVsAi: { visible: boolean; humansTotal: number; aiTotal: number };
-    /** Humans who pressed «Готов» on this final screen. */
-    readyIds?: string[];
   };
 }
 

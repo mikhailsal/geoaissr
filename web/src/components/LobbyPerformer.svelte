@@ -1,8 +1,9 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import { Eye, Settings2, Shirt, Trophy, WifiOff } from '@lucide/svelte';
+  import { Clock3, Eye, Settings2, Shirt, Trophy, WifiOff } from '@lucide/svelte';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { ParticipantColorId } from '$shared/colors';
+  import { RU } from '../i18n/ru';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
   import type { OrbitGesture } from '../lib/orbit/types';
   import GestureIcon from './GestureIcon.svelte';
@@ -18,6 +19,7 @@
     ai: boolean;
     isHost: boolean;
     available: boolean;
+    viewingFinal?: true;
   }
   let {
     member,
@@ -55,7 +57,16 @@
         : `Открыть гардероб: ${name}`,
   );
   const noteId = $props.id();
-  const status = $derived(member.available ? undefined : member.ai ? 'Выключен' : 'Не в сети');
+  const away = $derived(!member.available);
+  const status = $derived(
+    away
+      ? member.ai
+        ? 'Выключен'
+        : 'Не в сети'
+      : member.viewingFinal
+        ? RU.lobby.viewingFinal
+        : undefined,
+  );
   // Percent from the lineup's left edge. Each row gets its own horizontal spacing.
   const compactColumns = [
     [],
@@ -89,7 +100,8 @@
   class="performer pos-{position}"
   class:ensemble
   class:crowded={count >= 4}
-  class:away={!member.available}
+  class:away
+  class:viewing-final={member.viewingFinal}
   data-gesture={gesture?.kind}
   data-base={member.appearance.base}
   style:left={`${String(column)}%`}
@@ -118,7 +130,8 @@
     aria-haspopup="dialog"
     onclick={onEdit}
   >
-    {#if status}<WifiOff size={16} aria-hidden="true" />
+    {#if away}<WifiOff size={16} aria-hidden="true" />
+    {:else if member.viewingFinal}<Clock3 size={16} aria-hidden="true" />
     {:else if member.ai}<Settings2 size={16} aria-hidden="true" />
     {:else if editable}<Shirt size={16} aria-hidden="true" />
     {:else}<Eye size={16} aria-hidden="true" />{/if}
@@ -230,6 +243,9 @@
   }
   .away .figure {
     opacity: 0.65;
+  }
+  .viewing-final .figure {
+    opacity: 0.5;
   }
   .nameplate {
     flex: 0 0 auto;

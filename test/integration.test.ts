@@ -437,6 +437,25 @@ function seedTwoRoundBotSettings(configDir: string): void {
   realSaveSettings(path.join(configDir, 'settings.json'), settings);
 }
 
+async function checkReplayThumbLifetime(
+  host: WsHarnessClient,
+  guest: WsHarnessClient,
+  baseUrl: string,
+  gen: number,
+  savedThumbUrl: string,
+): Promise<void> {
+  const returned = (m: ServerMessage): boolean =>
+    m.type === 'state' && m.view.phase === 'LOBBY' && m.view.gen > gen;
+  // Old hosts sent only force; old guests sent readiness with the final generation.
+  host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, force: true }));
+  await host.waitFor(returned);
+  expect(savedThumbUrl).not.toBe('');
+  expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(200);
+  guest.ws.send(JSON.stringify({ type: 'ready_lobby', seq: 999, gen }));
+  await guest.waitFor(returned);
+  expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(404);
+}
+
 test('full 2-round fake match via WebSocket writes redacted logs, serves/clears thumbs, and supports play_again', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'geo-e2e-ws-'));
   const configDir = path.join(root, 'config');
@@ -485,12 +504,11 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     }
 
     const finalMsg = await host.waitFor((m) => m.type === 'state' && m.view.phase === 'FINAL');
-    if (finalMsg.type === 'state') expect(finalMsg.view.final?.playedRounds).toBe(2);
+    if (finalMsg.type !== 'state') throw new Error('Expected final view');
+    expect(finalMsg.view.final?.playedRounds).toBe(2);
+    const { gen } = finalMsg.view;
 
-    // The guest has not pressed «Готов»: the host goes back without them.
-    host.ws.send(JSON.stringify({ type: 'play_again', seq: 999, force: true }));
-    await host.waitFor((m) => m.type === 'state' && m.view.phase === 'LOBBY');
-    if (savedThumbUrl) expect((await fetch(`${srv.baseUrl}${savedThumbUrl}`)).status).toBe(404);
+    await checkReplayThumbLifetime(host, guest, srv.baseUrl, gen, savedThumbUrl);
 
     const logFiles = readdirSync(path.join(dataDir, 'logs')).filter((f) => f.endsWith('.jsonl'));
     expect(logFiles.length).toBeGreaterThan(0);

@@ -204,9 +204,9 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
       .catch((err: unknown) => {
         ctx.deps.onAsyncError?.('append_match_record', err);
         if (ctx.isDisposed()) return;
-        const { matchId } = effect.match;
+        const finalGen = effect.match.gen + 1;
         const error = err instanceof Error ? err.message : String(err);
-        ctx.dispatch({ type: 'match_write_result', ok: false, matchId, error });
+        ctx.dispatch({ type: 'match_write_result', ok: false, finalGen, error });
       });
   }
 }

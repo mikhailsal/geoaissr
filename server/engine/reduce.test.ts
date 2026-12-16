@@ -672,66 +672,156 @@ test('a «Готов» that arrives after the host moved on is dropped', () => {
   expect(late.state).toBe(moved);
 });
 
-// Value: protects=«Готов» on the final screen marks a guest for the host and the host's «В лобби»
-// waits for it as «Дальше» does; fails_when=a guest's click leaves the final screen, the host's
-// plain click returns to the lobby over a guest still reading, a click on an earlier final screen
-// counts, or the marks survive into the next final; why_new=the final screen had no «Готов»;
-// seam=none; no_claim=the host's confirmation dialog (web/tests/ready-next.spec.ts).
-test('a guest marks themselves ready on the final screen and the host is held for it', () => {
+test('host and guest can each be first to leave without changing the other’s final screen', () => {
   const fin = reduce(resultsRoomWithGuest(), { type: 'end_match', playerId: 'h' }, 7000).state;
   expect(fin.phase).toBe('FINAL');
-  expect(projectView(fin, 'h').final?.readyIds).toEqual([]);
 
-  const plain = reduce(fin, { type: 'play_again', playerId: 'h' }, 7100);
-  expect(plain.ack).toBe('forbidden');
-  expect(plain.state).toBe(fin);
+  for (const [first, other] of [
+    ['h', 'g'],
+    ['g', 'h'],
+  ] as const) {
+    const before = projectView(fin, other);
+    const leave = { type: 'play_again', playerId: first, gen: fin.gen } as const;
+    expect(reduce(fin, { ...leave, gen: fin.gen - 1 }, 7100).state).toBe(fin);
+    expect(reduce(fin, { ...leave, playerId: 'x' }, 7100).ack).toBe('forbidden');
 
-  const stale = reduce(fin, { type: 'ready_lobby', playerId: 'g', gen: fin.gen - 1 }, 7200);
-  expect(stale.ack).toBe('invalid');
-  expect(stale.state).toBe(fin);
-  expect(reduce(fin, { type: 'ready_lobby', playerId: 'h', gen: fin.gen }, 7200).ack).toBe(
-    'forbidden',
-  );
+    const lobby = reduce(fin, leave, 7200);
+    expect(lobby.ack).toBe('ok');
+    expect(lobby.state.phase).toBe('LOBBY');
+    expect(lobby.effects).not.toContainEqual({ type: 'clear_thumbs' });
+    expect(lobby.state.players.h?.totalScore).toBe(0);
+    expect(projectView(lobby.state, first)).toMatchObject({ phase: 'LOBBY', roundNumber: 0 });
+    expect(projectView(lobby.state, first).players.find((p) => p.id === other)?.viewingFinal).toBe(
+      true,
+    );
+    expect(projectView(lobby.state, other)).toMatchObject({
+      phase: 'FINAL',
+      gen: before.gen,
+      roundNumber: before.roundNumber,
+      final: before.final,
+    });
+    expect(reduce(lobby.state, leave, 7250).ack).toBe('invalid');
+    expect(reduce(lobby.state, { ...leave, playerId: other, gen: lobby.state.gen }, 7250).ack).toBe(
+      'invalid',
+    );
+    expect(reduce(lobby.state, { type: 'start_match', playerId: 'h' }, 7250).ack).toBe(
+      first === 'h' ? 'forbidden' : 'invalid',
+    );
 
-  const ready = reduce(fin, { type: 'ready_lobby', playerId: 'g', gen: fin.gen }, 7300);
-  expect(ready.ack).toBe('ok');
-  expect(ready.effects).toEqual([]);
-  expect(ready.state.phase).toBe('FINAL');
-  expect(projectView(ready.state, 'h').final?.readyIds).toEqual(['g']);
-  const again = reduce(ready.state, { type: 'ready_lobby', playerId: 'g', gen: fin.gen }, 7350);
-  expect(again.ack).toBe('ok');
-  expect(again.state).toBe(ready.state);
-
-  const lobby = reduce(ready.state, { type: 'play_again', playerId: 'h' }, 7400);
-  expect(lobby.ack).toBe('ok');
-  expect(lobby.state.phase).toBe('LOBBY');
-  expect(lobby.state.finalReadyIds).toEqual([]);
-  expect(reduce(lobby.state, { type: 'ready_lobby', playerId: 'g', gen: fin.gen }, 7500).ack).toBe(
-    'invalid',
-  );
-
-  const forced = reduce(fin, { type: 'play_again', playerId: 'h', force: true }, 7600);
-  expect(forced.ack).toBe('ok');
-  expect(forced.state.phase).toBe('LOBBY');
-
-  // Nobody waits for a guest who has dropped off.
-  const gone = reduce(fin, { type: 'player_disconnect', playerId: 'g' }, 7700).state;
-  expect(reduce(gone, { type: 'play_again', playerId: 'h' }, 7800).ack).toBe('ok');
+    const both = reduce(lobby.state, { ...leave, playerId: other }, 7300);
+    expect(both.ack).toBe('ok');
+    expect(both.effects).toContainEqual({ type: 'clear_thumbs' });
+    expect(both.state.previousFinal).toBeUndefined();
+    expect(projectView(both.state, other).phase).toBe('LOBBY');
+    expect(projectView(both.state, first).players.some((p) => p.viewingFinal)).toBe(false);
+    expect(reduce(both.state, { type: 'start_match', playerId: 'h' }, 7400).ack).toBe('ok');
+  }
 });
 
-// Value: protects=marks from an earlier final screen are gone when the last round's results lead
-// to a new one; fails_when=advanceFromResults stops resetting finalReadyIds; why_new=the test above
-// enters FINAL through end_match only; seam=none; no_claim=none beyond protects.
-test('the final screen reached from the last round starts with nobody ready', () => {
-  const room = resultsRoomWithGuest();
-  const last = { ...room, settings: { ...room.settings, rounds: 1 }, finalReadyIds: ['g'] };
-  const fin = reduce(
+test('a confirmed start includes readers in the next match but never requires an offline guest', () => {
+  const results = resultsRoomWithGuest();
+  const last = { ...results, settings: { ...results.settings, rounds: 1 } };
+  const final = reduce(
     last,
     { type: 'next_round', playerId: 'h', roundNumber: 1, force: true },
     7000,
   ).state;
-  expect(fin.phase).toBe('FINAL');
-  expect(projectView(fin, 'h').final?.readyIds).toEqual([]);
+  const lobby = reduce(final, { type: 'play_again', playerId: 'h', gen: final.gen }, 7100).state;
+  expect(projectView(lobby, 'g').final?.playedRounds).toBe(1);
+  const confirmedReaders = { gen: lobby.gen, playerIds: ['g'] };
+  expect(reduce(lobby, { type: 'start_match', playerId: 'g', confirmedReaders }, 7200).ack).toBe(
+    'forbidden',
+  );
+  const start = { type: 'start_match', playerId: 'h' } as const;
+  expect(reduce(lobby, start, 7200).state).toBe(lobby);
+  const next = reduce(lobby, { ...start, confirmedReaders }, 7200);
+  expect(next.ack).toBe('ok');
+  expect(next.state.previousFinal).toBeUndefined();
+  expect(next.effects).toContainEqual({ type: 'clear_thumbs' });
+  expect(projectView(next.state, 'g').phase).toBe('ROUND_LOADING');
+  expect(next.state.loadingOrActive?.humanGuesses.g).toBeDefined();
+  expect(reduce(next.state, { type: 'play_again', playerId: 'g', gen: final.gen }, 7300).ack).toBe(
+    'invalid',
+  );
+
+  const disconnected = reduce(lobby, { type: 'player_disconnect', playerId: 'g' }, 7400).state;
+  expect(reduce(disconnected, start, 7500).ack).toBe('ok');
+  const reconnected = reduce(
+    disconnected,
+    { type: 'player_reconnect', playerId: 'g', isHost: false },
+    7500,
+  ).state;
+  expect(projectView(reconnected, 'g')).toMatchObject({ phase: 'FINAL', gen: final.gen });
+  expect(reduce(reconnected, start, 7600).ack).toBe('forbidden');
+});
+
+// Value: protects=confirmation covers only the readers shown on the current lobby;
+// fails_when=a guest reconnecting after confirmation is pulled into the game unseen;
+// why_new=the ordinary reconnect test only covers unconfirmed starts; seam=none;
+// no_claim=transport delivery timing.
+test('a newly connected reader must be included in the host’s confirmation', () => {
+  const results = resultsRoomWithGuest();
+  const final = reduce(results, { type: 'end_match', playerId: 'h' }, 7000).state;
+  let state = reduce(
+    final,
+    {
+      type: 'player_join',
+      playerId: 'g2',
+      secret: 's3',
+      name: 'Лена',
+      color: 'p-3',
+      isHost: false,
+    },
+    7100,
+  ).state;
+  state = reduce(state, { type: 'player_disconnect', playerId: 'g2' }, 7200).state;
+  const lobby = reduce(state, { type: 'play_again', playerId: 'h', gen: final.gen }, 7300).state;
+  const start = { type: 'start_match', playerId: 'h' } as const;
+  expect(
+    reduce(lobby, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['g'] } }, 7400).ack,
+  ).toBe('ok');
+  state = reduce(lobby, { type: 'player_reconnect', playerId: 'g2', isHost: false }, 7400).state;
+  expect(
+    reduce(state, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['g'] } }, 7500),
+  ).toMatchObject({ ack: 'forbidden', state });
+  expect(
+    reduce(
+      state,
+      { ...start, confirmedReaders: { gen: lobby.gen - 1, playerIds: ['g', 'g2'] } },
+      7500,
+    ).ack,
+  ).toBe('invalid');
+  expect(
+    reduce(state, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['g', 'g2'] } }, 7500)
+      .ack,
+  ).toBe('ok');
+});
+
+// Value: protects=only the matching archived game receives a late save failure, and readers
+// keep its settings; fails_when=lobby edits or another write change old results; why_new=the
+// final write test never opens a split lobby; seam=none; no_claim=no real filesystem errors.
+test('readers retain match settings and only see an archive error for that final', () => {
+  const final = reduce(resultsRoomWithGuest(), { type: 'end_match', playerId: 'h' }, 7000).state;
+  const lobby = reduce(final, { type: 'play_again', playerId: 'h', gen: final.gen }, 7100).state;
+  const rounds = final.settings.rounds + 1;
+  const edited = reduce(
+    lobby,
+    { type: 'update_lobby', playerId: 'h', patch: { rounds } },
+    7200,
+  ).state;
+  expect(projectView(edited, 'h').totalRounds).toBe(rounds);
+  expect(projectView(edited, 'g').totalRounds).toBe(final.settings.rounds);
+  expect(projectView(edited, 'g').final).toEqual(projectView(final, 'g').final);
+  const failure = {
+    type: 'match_write_result',
+    ok: false,
+    finalGen: final.gen,
+    error: 'disk failure',
+  } as const;
+  const unrelated = reduce(edited, { ...failure, finalGen: final.gen - 1 }, 7300);
+  expect(unrelated.state).toBe(edited);
+  const failed = reduce(edited, failure, 7300).state;
+  expect(projectView(failed, 'g').matchWriteError).toBe(failure.error);
 });
 
 test('last human disconnecting in ROUND_LOADING holds countdown and mapsError resets cleanly', () => {
@@ -779,7 +869,7 @@ test('last human disconnecting in ROUND_LOADING holds countdown and mapsError re
     12_300,
   ).state;
   fin = reduce(fin, { type: 'end_match', playerId: 'h' }, 12_400).state;
-  fin = reduce(fin, { type: 'play_again', playerId: 'h' }, 12_500).state;
+  fin = reduce(fin, { type: 'play_again', playerId: 'h', gen: fin.gen }, 12_500).state;
   expect(fin.players.h?.mapsError).toBeUndefined();
 });
 
@@ -878,7 +968,7 @@ test('returning to the lobby preserves match seats only until their grace expire
     20,
   ).state;
   state = reduce(state, { type: 'player_disconnect', playerId: 'g' }, 30).state;
-  const lobby = reduce(state, { type: 'play_again', playerId: 'h' }, 40);
+  const lobby = reduce(state, { type: 'play_again', playerId: 'h', gen: state.gen }, 40);
   expect(lobby.state.players.g?.totalScore).toBe(0);
   expect(lobby.effects).toContainEqual({
     type: 'schedule_guest_seat_expiry',
@@ -891,4 +981,6 @@ test('returning to the lobby preserves match seats only until their grace expire
     30 + DISCONNECTED_GUEST_GRACE_MS,
   );
   expect(expiredLobby.state.players.g).toBeUndefined();
+  expect(expiredLobby.state.previousFinal).toBeUndefined();
+  expect(expiredLobby.effects).toContainEqual({ type: 'clear_thumbs' });
 });

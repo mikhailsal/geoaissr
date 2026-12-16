@@ -45,10 +45,9 @@ test('final navigation sends bot details on demand and opens lobby controls befo
     await Promise.all([holdLobbyAvatarFrames(host), holdLobbyAvatarFrames(guest)]);
     await reachResults(app, host, guest);
     await showFinal(host, guest);
-    const guestReady = guest.getByRole('button', { name: 'Готов', exact: true });
-    await expect(guestReady).toBeEnabled();
-    await guestReady.click();
-    await expect(host.getByText('Готовы: 1 из 1', { exact: true })).toBeVisible();
+    const back = (page: Page) => page.getByRole('button', { name: 'В лобби', exact: true });
+    await expect(back(host)).toBeEnabled();
+    await expect(back(guest)).toBeEnabled();
 
     for (const { requests, finalStates } of traffic) {
       expect(requests).toHaveLength(0);
@@ -64,17 +63,23 @@ test('final navigation sends bot details on demand and opens lobby controls befo
     }
 
     await host.getByTitle('Открыть мысли бота в этом раунде').click();
+    const hostCard = host.getByRole('article', { name: 'Мысли Клод' });
+    await expect(hostCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
+    await hostCard.getByRole('button', { name: 'свернуть' }).click();
+    await host.evaluate(() => window.dispatchEvent(new Event('hold-avatar-frames')));
+    await back(host).click();
+    await expect(host.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
+
+    // A viewer who stays can still request journal details after someone else opens the lobby.
     const replay = guest.getByRole('region', { name: 'Разбор партии' });
     await replay.getByRole('button', { name: /^Клод/ }).click();
-    for (const page of [host, guest]) {
-      const card = page.getByRole('article', { name: 'Мысли Клод' });
-      await expect(card.getByText(/Я увидел дорожную разметку/)).toBeVisible();
-      await card.getByRole('button', { name: 'свернуть' }).click();
-      await page.evaluate(() => window.dispatchEvent(new Event('hold-avatar-frames')));
-    }
+    const guestCard = guest.getByRole('article', { name: 'Мысли Клод' });
+    await expect(guestCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
+    await guestCard.getByRole('button', { name: 'свернуть' }).click();
+    await guest.evaluate(() => window.dispatchEvent(new Event('hold-avatar-frames')));
     for (const { requests } of traffic) expect(requests).toHaveLength(1);
 
-    await host.getByRole('button', { name: 'В лобби', exact: true }).click();
+    await back(guest).click();
     for (const page of [host, guest]) {
       await page.getByRole('button', { name: 'Настройки партии', exact: true }).click();
       await expect(page.getByRole('dialog', { name: 'Настройки партии' })).toBeVisible();

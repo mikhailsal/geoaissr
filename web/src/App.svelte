@@ -2,7 +2,11 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
-  import { type LobbySettingsPatch, type RoundResultEntryView } from '$shared/protocol';
+  import {
+    type ConfirmedReaders,
+    type LobbySettingsPatch,
+    type RoundResultEntryView,
+  } from '$shared/protocol';
   import ProfileModal from './components/ProfileModal.svelte';
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
@@ -101,8 +105,8 @@
   const handleConfirmQuotaReset = (): void => {
     store.confirmQuotaReset();
   };
-  const handleStartMatch = (): void => {
-    store.startMatch();
+  const handleStartMatch = (confirmedReaders?: ConfirmedReaders): void => {
+    store.startMatch(confirmedReaders);
   };
   const handleEndMatch = (): void => {
     store.endMatch();
@@ -149,11 +153,8 @@
   const handleReadyNext = (rn: number, matchId: string): void => {
     store.readyNext(rn, matchId);
   };
-  const handlePlayAgain = (force: boolean): void => {
-    store.playAgain(force);
-  };
-  const handleReadyLobby = (gen: number): void => {
-    store.readyLobby(gen);
+  const handlePlayAgain = (gen: number): void => {
+    store.playAgain(gen);
   };
 </script>
 
@@ -326,7 +327,6 @@
         connected={store.connectionState === 'connected'}
         actionState={store.resultsAction}
         onPlayAgain={handlePlayAgain}
-        onReady={handleReadyLobby}
         loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
         onEndMatch={handleEndMatch}
         onEditProfile={openProfile}

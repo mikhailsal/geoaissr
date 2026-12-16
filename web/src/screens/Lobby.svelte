@@ -5,10 +5,12 @@
   import ProfileEditor from '../components/ProfileEditor.svelte';
   import AvatarWardrobe from '../components/AvatarWardrobe.svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
+  import ForceAdvanceDialog from '../components/ForceAdvanceDialog.svelte';
+  import { RU } from '../i18n/ru';
   import LobbyStage from '../components/LobbyStage.svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
-  import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
+  import type { ClientViewState, ConfirmedReaders, LobbySettingsPatch } from '$shared/protocol';
   import BotSlotEditor from '../components/BotSlotEditor.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import LobbySettingsPanel from '../components/LobbySettingsPanel.svelte';
@@ -34,7 +36,7 @@
     onApplyBotPreset: (botId: string, preset: Exclude<DifficultyPreset, 'custom'>) => void;
     onCheckBotVision: (botId: string) => void;
     onConfirmQuotaReset: () => void;
-    onStartMatch: () => void;
+    onStartMatch: (confirmedReaders?: ConfirmedReaders) => void;
     onEndMatch: () => void;
     profileToken: string | undefined;
   }
@@ -149,6 +151,12 @@
     ...view.players.map((p) => p.color),
     ...view.bots.map((b) => b.color),
   ]);
+  let confirmStart = $state(false);
+  const waiting = $derived(view.players.filter((p) => p.connected && p.viewingFinal));
+  $effect(() => {
+    if (waiting.length === 0) confirmStart = false;
+  });
+
   const enabledBotsCount = $derived(view.bots.filter((b) => b.enabled).length);
   const minDurationSec = $derived(enabledBotsCount > 0 ? 60 : 30);
 </script>
@@ -161,7 +169,10 @@
     {returning}
     {starting}
     onEdit={openWardrobe}
-    onStart={onStartMatch}
+    onStart={() => {
+      if (waiting.length > 0) confirmStart = true;
+      else onStartMatch();
+    }}
     {onAddBot}
     onOpenSettings={() => {
       roomDialog = 'settings';
@@ -186,6 +197,20 @@
     {/snippet}
   </LobbyStage>
 </main>
+
+{#if confirmStart && waiting.length > 0}
+  <ForceAdvanceDialog
+    {waiting}
+    connected={connected && !starting && view.startBlockedReasons.length === 0}
+    question={RU.lobby.notReadyBody}
+    goLabel={RU.lobby.startBtn}
+    onCancel={() => (confirmStart = false)}
+    onContinue={() => {
+      confirmStart = false;
+      onStartMatch({ gen: view.gen, playerIds: waiting.map((p) => p.id) });
+    }}
+  />
+{/if}
 
 {#if roomDialog === 'settings'}
   <LobbyDialog
