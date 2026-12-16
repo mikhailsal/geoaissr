@@ -191,11 +191,13 @@ export function handleRoundPrepared(
   const nextUsed = state.usedCountryIds.includes(event.target.countryId)
     ? state.usedCountryIds
     : [...state.usedCountryIds, event.target.countryId];
+  const manual = state.settings.pauseEveryRounds === 1;
+  const readyAt = manual || getPlayingConnected(state).length > 0 ? now : null;
   const nextActive: ActiveRoundState = {
     ...state.loadingOrActive,
     target: event.target,
     startImagesReady: true,
-    startImagesReadyAt: now,
+    startImagesReadyAt: readyAt,
     prepError: undefined,
   };
 
@@ -208,8 +210,8 @@ export function handleRoundPrepared(
   return {
     state: countdownOut.state,
     effects: [
-      ...(state.settings.pauseEveryRounds === 1 ? startRoundBots(state, nextActive) : []),
-      schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS),
+      ...(manual ? startRoundBots(state, nextActive) : []),
+      ...(readyAt === null ? [] : [schedulePanoTimeout(state, readyAt + PANO_LOAD_TIMEOUT_MS)]),
       ...countdownOut.effects,
     ],
   };
@@ -373,7 +375,12 @@ export function checkAllHumansConfirmedAndBotsState(
   const playingHumans = state.playerOrder
     .map((id) => state.players[id])
     .filter((p): p is RoomState['players'][string] =>
-      Boolean(p && !p.isSpectator && active.humanGuesses[p.id] !== undefined),
+      Boolean(
+        p &&
+        !p.isSpectator &&
+        (state.settings.pauseEveryRounds === 1 || p.connected) &&
+        active.humanGuesses[p.id] !== undefined,
+      ),
     );
   const allConfirmed =
     playingHumans.length > 0 &&

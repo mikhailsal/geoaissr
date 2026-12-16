@@ -701,3 +701,51 @@ test('a co-host still reading results must be confirmed before starting', () => 
   const bothReturned = reduce(lobby, { ...leave, playerId: 'guest' }, 151200).state;
   expect(reduce(bothReturned, start, 151300).ack).toBe('ok');
 });
+
+// Value: protects=late preparation in an empty room starts neither bots nor the panorama wait;
+// fails_when=a returning player inherits a timeout that ran while nobody was present;
+// why_new=existing coverage disconnects after preparation; seam=none.
+test('automatic preparation completed in an empty room gives arrivals a fresh wait', () => {
+  const lobby = lobbyRoom(0);
+  const ready = reduce(lobby, { type: 'lobby_ready', playerId: 'guest', gen: lobby.gen }).state;
+  const loading = reduce(ready, { type: 'start_match', playerId: 'host' }, 1000).state;
+  const empty = disconnectBoth(loading);
+  const prepared = reduce(
+    empty,
+    {
+      type: 'round_prepared',
+      matchId: loading.matchId,
+      gen: loading.gen,
+      roundNumber: 1,
+      target: TARGET,
+    },
+    155000,
+  );
+  expect(prepared.effects).toEqual([]);
+  const back = reduce(
+    prepared.state,
+    { type: 'player_reconnect', playerId: 'guest', isHost: false },
+    200000,
+  );
+  expect(back.state.loadingOrActive?.countdownStartsAt).toBeNull();
+  expect(back.effects.some((e) => e.type === 'schedule_pano_timeout' && e.atMs === 205000)).toBe(
+    true,
+  );
+});
+
+// Value: protects=automatic rounds do not keep confirmed connected players waiting on offline seats;
+// fails_when=an offline unconfirmed guess prevents completion even after bots finish;
+// why_new=existing pacing tests begin on the results screen; seam=none.
+test('automatic rounds finish when the last unconfirmed player disconnects', () => {
+  for (const mode of [0, 1, 2]) {
+    const botDone = guess(activeRoom(mode), { lat: 0, lng: 0, explanation: 'Final' }, true);
+    const guessed = reduce(
+      botDone,
+      { type: 'submit_guess', playerId: 'host', roundNumber: 1, lat: 0, lng: 0 },
+      7100,
+    );
+    expect(guessed.state.phase).toBe('ROUND_ACTIVE');
+    const offline = reduce(guessed.state, { type: 'player_disconnect', playerId: 'guest' }, 7200);
+    expect(offline.state.phase).toBe(mode === 1 ? 'ROUND_ACTIVE' : 'ROUND_RESULTS');
+  }
+});

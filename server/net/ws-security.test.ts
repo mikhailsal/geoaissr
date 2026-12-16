@@ -18,6 +18,7 @@ import { ProfileStore } from '../storage/profiles.ts';
 import { startAppHttpServer } from './http.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { MAX_UNJOINED_AUTHENTICATED } from './ws-actions.ts';
+import { handlePanoLoadedMsg } from './ws-actions.ts';
 import { handleJoinMsg } from './ws-auth.ts';
 import { createWsRoomCoordinator, type CoordCtx, type WsClientData } from './ws.ts';
 
@@ -312,6 +313,8 @@ test('corrupt quota sentinel persists across restarts and pano/map loads are val
     expect(quota.getState().mapLoads).toBe(0);
     expect(quota.getState().panoLoads).toBe(0);
 
+    const hostId = shell.getState().playerOrder[0] ?? '';
+    shell.dispatch({ type: 'update_lobby', playerId: hostId, patch: { pauseEveryRounds: 0 } });
     host.ws.send(JSON.stringify({ type: 'start_match', seq: 4 }));
     await Bun.sleep(60);
     host.ws.send(
@@ -323,6 +326,27 @@ test('corrupt quota sentinel persists across restarts and pano/map loads are val
     expect(quota.getState().panoLoads).toBe(1);
     expect(quota.getState().mapLoads).toBe(1);
     expect(shell.getState().quotaSummary.panoUsed).toBe(1);
+    // The paid load is still accounted for if the guest is only a spectator during loading.
+    shell.dispatch({
+      type: 'player_join',
+      playerId: 'g',
+      name: 'Guest',
+      secret: 'g',
+      color: 'p-2',
+      isHost: false,
+    });
+    expect(shell.getState().players.g?.isSpectator).toBe(true);
+    const req = {
+      shell,
+      quotaManager: quota,
+      fakeMode: false,
+      countedPanoKeys: new Set<string>(),
+      playerId: 'g',
+      msg: { type: 'pano_loaded', seq: 1, roundNumber: 1, countedLoad: true } as const,
+    };
+    expect(handlePanoLoadedMsg(req)).toBe('ok');
+    expect(handlePanoLoadedMsg(req)).toBe('ok');
+    expect(quota.getState().panoLoads).toBe(2);
     host.ws.close();
   } finally {
     srv.stop();

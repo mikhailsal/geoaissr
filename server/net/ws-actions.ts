@@ -64,7 +64,10 @@ export function handlePanoLoadedMsg(deps: {
   if (msg.roundNumber !== st.roundNumber) {
     return 'round_over';
   }
-  if (msg.countedLoad && !fakeMode && !player.isSpectator) {
+  // Spectators may be seated during automatic loading; account for their real load once.
+  const mayPlay =
+    !player.isSpectator || (st.phase === 'ROUND_LOADING' && st.settings.pauseEveryRounds !== 1);
+  if (msg.countedLoad && !fakeMode && mayPlay) {
     const matchKey = `${st.matchId}:${st.matchStartedAt ?? 'unstarted'}`;
     const panoKey = `${matchKey}:${msg.roundNumber}:${playerId}`;
     if (!countedPanoKeys.has(panoKey)) {
