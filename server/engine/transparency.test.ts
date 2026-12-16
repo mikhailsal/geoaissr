@@ -678,3 +678,26 @@ function verifyReplacementCountdown(
   expect(timer.atMs).toBeGreaterThan(9800);
   expect(reduce(fallback.state, done, timer.atMs).state.phase).toBe('ROUND_ACTIVE');
 }
+
+// Value: protects=connected co-hosts reading the final are included in the start confirmation;
+// fails_when=host roles bypass a final reader or a co-host in the lobby must mark ready;
+// why_new=other reader cases use a guest seat; seam=none.
+test('a co-host still reading results must be confirmed before starting', () => {
+  const final = reduce(finish(activeRoom()), { type: 'end_match', playerId: 'host' }, 151000).state;
+  const cohost = reduce(
+    final,
+    { type: 'player_reconnect', playerId: 'guest', isHost: true },
+    151050,
+  ).state;
+  const leave = { type: 'play_again', gen: final.gen } as const;
+  const lobby = reduce(cohost, { ...leave, playerId: 'host' }, 151100).state;
+  const start = { type: 'start_match', playerId: 'host' } as const;
+  expect(projectView(lobby, 'guest').phase).toBe('FINAL');
+  expect(reduce(lobby, start, 151200)).toMatchObject({ state: lobby, ack: 'forbidden' });
+  expect(
+    reduce(lobby, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['guest'] } }, 151200)
+      .ack,
+  ).toBe('ok');
+  const bothReturned = reduce(lobby, { ...leave, playerId: 'guest' }, 151200).state;
+  expect(reduce(bothReturned, start, 151300).ack).toBe('ok');
+});

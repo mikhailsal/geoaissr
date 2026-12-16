@@ -762,28 +762,6 @@ test('a confirmed start includes readers in the next match but never requires an
   expect(reduce(reconnected, start, 7600).ack).toBe('forbidden');
 });
 
-// Value: protects=connected co-hosts reading the final are included in the start confirmation;
-// fails_when=host roles bypass a final reader or a co-host in the lobby must mark ready;
-// why_new=other reader cases use a guest seat; seam=none.
-test('a co-host still reading results must be confirmed before starting', () => {
-  const final = reduce(resultsRoomWithGuest(), { type: 'end_match', playerId: 'h' }, 7000).state;
-  const cohost = reduce(
-    final,
-    { type: 'player_reconnect', playerId: 'g', isHost: true },
-    7050,
-  ).state;
-  const leave = { type: 'play_again', gen: final.gen } as const;
-  const lobby = reduce(cohost, { ...leave, playerId: 'h' }, 7100).state;
-  const start = { type: 'start_match', playerId: 'h' } as const;
-  expect(projectView(lobby, 'g').phase).toBe('FINAL');
-  expect(reduce(lobby, start, 7200)).toMatchObject({ state: lobby, ack: 'forbidden' });
-  expect(
-    reduce(lobby, { ...start, confirmedReaders: { gen: lobby.gen, playerIds: ['g'] } }, 7200).ack,
-  ).toBe('ok');
-  const bothReturned = reduce(lobby, { ...leave, playerId: 'g' }, 7200).state;
-  expect(reduce(bothReturned, start, 7300).ack).toBe('ok');
-});
-
 // Value: protects=confirmation covers only the readers shown on the current lobby;
 // fails_when=a guest reconnecting after confirmation is pulled into the game unseen;
 // why_new=the ordinary reconnect test only covers unconfirmed starts; seam=none;
