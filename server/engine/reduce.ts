@@ -405,7 +405,10 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
     case 'reset_bot_wins':
       return handleProfileAction(state, event, now);
     case 'player_join':
-      return handlePlayerJoinOrReclaim(state, { kind: 'join', ...event });
+      return resumeAutomaticResults(
+        handlePlayerJoinOrReclaim(state, { kind: 'join', ...event }),
+        now,
+      );
     case 'player_reconnect':
       return handlePlayerReconnectWithWake(state, event, now);
     case 'player_reclaim_nick':

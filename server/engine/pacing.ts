@@ -54,20 +54,20 @@ export function handleNextRound(
 export function handleResultsDeadline(state: RoomState, now: number): ReduceOutput {
   const { results } = state;
   if (state.phase !== 'ROUND_RESULTS' || !results?.autoAdvance) return { state, effects: [] };
-  if (state.roundNumber >= state.settings.rounds || playingHumansConnected(state)) {
+  if (state.roundNumber >= state.settings.rounds || hasNextRoundPlayer(state)) {
     return advanceFromResults(state, now);
   }
   if (results.awaitingPlayers) return { state, effects: [] };
   return { state: { ...state, results: { ...results, awaitingPlayers: true } }, effects: [] };
 }
 
-function playingHumansConnected(state: RoomState): boolean {
-  return Object.values(state.players).some((player) => player.connected && !player.isSpectator);
+function hasNextRoundPlayer(state: RoomState): boolean {
+  // The next round promotes every roster member, including current spectators.
+  return state.playerOrder.some((id) => state.players[id]?.connected);
 }
 
 export function resumeAutomaticResults(joined: ReduceOutput, now: number): ReduceOutput {
-  if (!joined.state.results?.awaitingPlayers || !playingHumansConnected(joined.state))
-    return joined;
+  if (!joined.state.results?.awaitingPlayers || !hasNextRoundPlayer(joined.state)) return joined;
   const advanced = handleResultsDeadline(joined.state, now);
   return { ...joined, state: advanced.state, effects: [...joined.effects, ...advanced.effects] };
 }

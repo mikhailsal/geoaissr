@@ -513,11 +513,11 @@ function disconnectBoth(state: RoomState): RoomState {
   );
 }
 
-// Value: protects=an empty room never prepares an automatic round and wakes when a seated player returns;
-// fails_when=an empty or spectator-only room starts preparing or returning players stay stuck on results;
-// why_new=the existing disconnect test leaves the host connected; seam=none;
+// Value: protects=an empty room avoids preparation but a connected next-round player wakes it;
+// fails_when=a true empty room starts another round or a mid-match guest cannot start the next one;
+// why_new=the earlier disconnect test leaves the host connected; seam=none;
 // no_claim=asserts engine effects, not live quota usage.
-test('automatic pacing defers preparation until a playing human returns', () => {
+test('automatic pacing waits for a next-round player and resumes on join or reconnect', () => {
   const results = disconnectBoth(finish(activeRoom(0)));
   const tick = {
     type: 'deadline_tick',
@@ -531,28 +531,32 @@ test('automatic pacing defers preparation until a playing human returns', () => 
     phase: 'ROUND_RESULTS',
     results: { autoAdvance: true, awaitingPlayers: true },
   });
-  const spectator = reduce(
-    waiting.state,
-    {
-      type: 'player_join',
-      playerId: 'spectator',
-      secret: 'test',
-      name: 'Зритель',
-      color: 'p-3',
-      isHost: false,
-    },
-    156_000,
-  );
-  expect(spectator.state.phase).toBe('ROUND_RESULTS');
-  expect(reduce(spectator.state, tick, 156_500).effects).toEqual([]);
-  expect(projectView(spectator.state, 'spectator').results?.awaitingPlayers).toBe(true);
-  const returnGuest = { type: 'player_reconnect', playerId: 'guest', isHost: false } as const;
-  expect(reduce(results, returnGuest, 154_000).state.phase).toBe('ROUND_RESULTS');
-  const next = reduce(spectator.state, returnGuest, 157_000);
-  expect(next.state).toMatchObject({ phase: 'ROUND_LOADING', roundNumber: 2, results: null });
-  expect(next.effects.filter(({ type }) => type === 'prepare_round')).toHaveLength(1);
-  expect(next.effects).toContainEqual({ type: 'cancel_guest_seat_expiry', playerId: 'guest' });
-  expect(reduce(next.state, tick, 158_000).effects).toEqual([]);
+  const join = {
+    type: 'player_join',
+    playerId: 'new',
+    secret: 'test',
+    name: 'Гость',
+    color: 'p-3',
+    isHost: false,
+  } as const;
+  const early = reduce(results, join, 154_000);
+  expect(early.state.phase).toBe('ROUND_RESULTS');
+  expect(early.state.players.new?.isSpectator).toBe(true);
+  expect(early.effects.some(({ type }) => type === 'prepare_round')).toBe(false);
+  const onTime = reduce(early.state, tick, 155_000);
+  const late = reduce(waiting.state, join, 156_000);
+  for (const next of [onTime, late]) {
+    expect(next.state).toMatchObject({ phase: 'ROUND_LOADING', roundNumber: 2, results: null });
+    expect(next.state.players.new?.isSpectator).toBe(false);
+    expect(next.effects.filter(({ type }) => type === 'prepare_round')).toHaveLength(1);
+    expect(reduce(next.state, tick, 158_000).effects).toEqual([]);
+  }
+  const reconnect = { type: 'player_reconnect', playerId: 'guest', isHost: false } as const;
+  expect(reduce(results, reconnect, 154_000).state.phase).toBe('ROUND_RESULTS');
+  const resumed = reduce(waiting.state, reconnect, 157_000);
+  expect(resumed.state).toMatchObject({ phase: 'ROUND_LOADING', roundNumber: 2, results: null });
+  expect(resumed.effects.filter(({ type }) => type === 'prepare_round')).toHaveLength(1);
+  expect(resumed.effects).toContainEqual({ type: 'cancel_guest_seat_expiry', playerId: 'guest' });
 });
 
 // Value: protects=private diagnostics and bot explanations are available only from the authorized block and generation;
