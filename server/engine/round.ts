@@ -141,11 +141,16 @@ function maybeStartCountdown(room: RoomState, now: number, forceTimeout: boolean
   if (getPlayingConnected(state).length === 0) {
     return { state, effects: [] };
   }
-  const timedOut = forceTimeout || now - (active.startImagesReadyAt ?? now) >= PANO_LOAD_TIMEOUT_MS;
+  const freshWait = state.settings.pauseEveryRounds !== 1 && active.startImagesReadyAt === null;
+  const timedOut =
+    !freshWait &&
+    (forceTimeout || now - (active.startImagesReadyAt ?? now) >= PANO_LOAD_TIMEOUT_MS);
   if (!areAllPlayingHumansPanoReady(state) && !timedOut) {
-    const effects: EngineEffect[] =
-      state === room ? [] : [schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS)];
-    return { state, effects };
+    if (!freshWait && state === room) return { state, effects: [] };
+    return {
+      state: { ...state, loadingOrActive: { ...active, startImagesReadyAt: now } },
+      effects: [schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS)],
+    };
   }
   const countdownStartsAt = Math.max(
     now,
@@ -252,21 +257,25 @@ function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffec
   ];
 }
 
-function pauseAutomaticCountdown(
-  state: RoomState,
-  active: ActiveRoundState,
-  now: number,
-): ReduceOutput {
-  const waiting = maybeStartCountdown(
-    { ...state, loadingOrActive: { ...active, countdownStartsAt: null } },
-    now,
-    false,
-  );
-  const atMs = (active.startImagesReadyAt ?? now) + PANO_LOAD_TIMEOUT_MS;
-  if (waiting.effects.length || now >= atMs) return waiting;
+export function resetAutomaticCountdownIfEmpty(state: RoomState, now: number): ReduceOutput {
+  const active = state.loadingOrActive;
+  if (
+    state.settings.pauseEveryRounds === 1 ||
+    !active?.target ||
+    getPlayingConnected(state).length > 0
+  ) {
+    return maybeStartCountdown(state, now, false);
+  }
+  const parked = {
+    ...state,
+    loadingOrActive: { ...active, countdownStartsAt: null, startImagesReadyAt: null },
+  };
+  const resumed = maybeStartCountdown(parked, now, false);
+  // Replacing the readiness timer also clears any countdown from the departed player.
+  if (resumed.effects.length || active.countdownStartsAt === null) return resumed;
   return {
-    state: waiting.state,
-    effects: [schedulePanoTimeout(state, atMs)],
+    state: resumed.state,
+    effects: [schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS)],
   };
 }
 
@@ -284,8 +293,11 @@ export function handleCountdownDone(
     return { state, effects: [] };
   }
   const active = state.loadingOrActive;
-  if (state.settings.pauseEveryRounds !== 1 && getPlayingConnected(state).length === 0) {
-    return pauseAutomaticCountdown(state, active, now);
+  if (
+    state.settings.pauseEveryRounds !== 1 &&
+    (active.countdownStartsAt === null || getPlayingConnected(state).length === 0)
+  ) {
+    return { state, effects: [] };
   }
   const roundDeadlineAt = now + state.settings.roundDurationSec * 1000;
 

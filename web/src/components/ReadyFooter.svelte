@@ -20,6 +20,7 @@
     /** `force`: the host has seen the question. The server refuses an unforced leave while it waits. */
     onGo: (force: boolean, notReadyIds: string[]) => void;
     compact?: boolean;
+    waitForFinalReaders?: boolean;
     onReady: () => void;
   }
 
@@ -36,12 +37,17 @@
     onGo,
     onReady,
     compact = false,
+    waitForFinalReaders = false,
   }: Props = $props();
 
   let confirmOpen = $state(false);
 
   // The host never marks themselves ready, and nobody waits for a player who has dropped off.
-  const others = $derived(view.players.filter((p) => !p.isHost && p.connected));
+  const others = $derived(
+    view.players.filter(
+      (p) => p.connected && (!p.isHost || (waitForFinalReaders && p.viewingFinal)),
+    ),
+  );
   const notReady = $derived(others.filter((p) => !readyIds.includes(p.id)));
   const iAmReady = $derived(readyIds.includes(view.viewerId));
   const pending = $derived(actionState === 'pending' && !iAmReady);

@@ -619,21 +619,28 @@ test('an automatic countdown pauses if the last player leaves and restarts on a 
     loading,
   );
   const waiting = reduce(empty, done, 4201);
-  expect(waiting.effects).toEqual([
-    { type: 'schedule_pano_timeout', matchId: loading.matchId, gen: loading.gen, atMs: 6100 },
-  ]);
+  expect(waiting.effects).toEqual([]);
   expect(waiting.state).toMatchObject({
     phase: 'ROUND_LOADING',
     loadingOrActive: { countdownStartsAt: null },
   });
   const resumed = reduce(
-    waiting.state,
+    empty,
     { type: 'player_reconnect', playerId: 'guest', isHost: false },
-    19000,
+    4200,
   );
-  const timer = resumed.effects.find(({ type }) => type === 'schedule_countdown');
+  expect(resumed.state.players.guest?.panoLoaded).toBe(false);
+  expect(resumed.state.loadingOrActive?.countdownStartsAt).toBeNull();
+  expect(resumed.effects).toContainEqual({ ...done, type: 'schedule_pano_timeout', atMs: 9200 });
+  expect(reduce(resumed.state, done, 4201).effects).toEqual([]);
+  const loaded = reduce(
+    resumed.state,
+    { type: 'pano_loaded', playerId: 'guest', roundNumber: 1 },
+    4800,
+  );
+  const timer = loaded.effects.find(({ type }) => type === 'schedule_countdown');
   if (timer?.type !== 'schedule_countdown') throw new Error('Expected a restarted countdown');
-  const started = reduce(resumed.state, done, timer.atMs);
+  const started = reduce(loaded.state, done, timer.atMs);
   expect(started.effects.some(({ type }) => type === 'release_bot_observe')).toBe(true);
   expect(started.state.phase).toBe('ROUND_ACTIVE');
   expect(started.effects.slice(0, 2).map(({ type }) => type)).toEqual([
@@ -650,7 +657,6 @@ test('an automatic countdown pauses if the last player leaves and restarts on a 
     isHost: false,
   } as const;
   verifyReplacementCountdown(waiting.state, replacement, done);
-  verifyReplacementCountdown(empty, replacement, done);
 });
 
 function verifyReplacementCountdown(

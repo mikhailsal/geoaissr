@@ -20,6 +20,7 @@ import {
   handlePanoLoadedInRound,
   handleRoundPrepared,
   maybeStartCountdown,
+  resetAutomaticCountdownIfEmpty,
 } from './round.ts';
 import { addFindingToJournal, addThumbToJournal, patchJournalStep } from './journal.ts';
 import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
@@ -39,11 +40,17 @@ function removePlayer(state: RoomState, playerId: string): RoomState {
 function handlePlayerDisconnect(state: RoomState, playerId: string, now: number): ReduceOutput {
   const existing = state.players[playerId];
   if (!existing || !existing.connected) return { state, effects: [] };
+  const clearPano = state.phase === 'ROUND_LOADING' && state.settings.pauseEveryRounds !== 1;
   const nextState: RoomState = {
     ...state,
     players: {
       ...state.players,
-      [playerId]: { ...existing, connected: false, disconnectedAt: now },
+      [playerId]: {
+        ...existing,
+        connected: false,
+        disconnectedAt: now,
+        panoLoaded: !clearPano && existing.panoLoaded,
+      },
     },
   };
   if (nextState.phase === 'LOBBY' && !existing.isHost) {
@@ -59,7 +66,7 @@ function handlePlayerDisconnect(state: RoomState, playerId: string, now: number)
     };
   }
   if (nextState.phase === 'ROUND_LOADING') {
-    return maybeStartCountdown(nextState, now, false);
+    return resetAutomaticCountdownIfEmpty(nextState, now);
   }
   return { state: nextState, effects: [] };
 }
@@ -112,9 +119,8 @@ function handleStartMatch(
   }
   const unconfirmed = Object.values(state.players).some(
     (p) =>
-      !p.isHost &&
       p.connected &&
-      (p.finalViewerId || !state.lobbyReadyIds?.includes(p.id)) &&
+      (p.finalViewerId || (!p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
       !confirmedReaders?.playerIds.includes(p.id),
   );
   if (unconfirmed) {

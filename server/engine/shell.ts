@@ -19,7 +19,6 @@ import { createWinsClock } from './wins.ts';
 import { reduce } from './reduce.ts';
 import type { EngineEffect, EngineEvent, RoomState, RoundTarget } from './types.ts';
 import { projectView } from './view.ts';
-
 export interface ShellDeps {
   now?: () => number;
   /** Test seam: how long a round stays open after its shown end (default LATE_PIN_GRACE_MS). */

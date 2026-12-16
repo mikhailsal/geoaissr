@@ -37,6 +37,7 @@
   {view}
   readyIds={view.lobbyReadyIds ?? []}
   compact
+  waitForFinalReaders
   {connected}
   waitText={host ? RU.lobby.waitForHost(host.name) : RU.lobby.waitForHost()}
   goLabel={RU.lobby.startBtn}
