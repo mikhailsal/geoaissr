@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { RoundBlockView } from '$shared/round-pacing';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
-  import { tick, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
+  import { attachGlobalKeys } from '../lib/keys';
   import type { RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import FinalBotCard from './FinalBotCard.svelte';
@@ -34,18 +35,22 @@
 
   function openBotCard(event: MouseEvent, id: string): void {
     if (!(event.currentTarget instanceof HTMLButtonElement)) return;
+    if (openBotId === id) {
+      closeBotCard();
+      return;
+    }
     cardTrigger = event.currentTarget;
     selectedEntryId = id;
     openBotId = id;
   }
 
-  async function closeBotCard(): Promise<void> {
+  function closeBotCard(): void {
     openBotId = null;
-    const trigger = cardTrigger;
+    cardTrigger?.focus();
     cardTrigger = null;
-    await tick();
-    if (!openBotId) trigger?.focus();
   }
+
+  $effect(() => attachGlobalKeys(() => ({ onEscape: openBotId ? closeBotCard : undefined })));
 
   function rankLabel(rank: number, previous: number | undefined): string {
     if (previous === undefined) return `${rank} (первый блок или новый участник)`;
@@ -172,6 +177,7 @@
     overflow: hidden;
   }
   .card-details {
+    container-type: inline-size;
     padding: var(--sp-3);
   }
   .scroll {

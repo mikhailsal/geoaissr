@@ -128,6 +128,7 @@ test('a block without standings still lets players read and close an earlier bot
     const replay = page.getByRole('region', { name: 'Разбор блока' });
     await expect(replay).toBeVisible({ timeout: 12_000 });
     await expect(page.getByRole('table', { name: 'Места и очки за блок' })).toHaveCount(0);
+    await page.setViewportSize({ width: 850, height: 800 });
     await replay.getByRole('button', { name: /^Раунд 1 ·/ }).click();
     const results = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
     const why = results.getByRole('button', { name: 'почему?', exact: true });
@@ -135,7 +136,19 @@ test('a block without standings still lets players read and close an earlier bot
     const journal = replay.getByRole('article', { name: 'Мысли Клод' });
     await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
     await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
-    await journal.getByRole('button', { name: 'свернуть', exact: true }).click();
+    const close = journal.getByRole('button', { name: 'свернуть', exact: true });
+    await close.scrollIntoViewIfNeeded();
+    const [panelBox, cardBox] = await Promise.all([replay.boundingBox(), journal.boundingBox()]);
+    if (!panelBox || !cardBox) throw new Error('Missing replay or bot card');
+    expect(cardBox.x).toBeGreaterThanOrEqual(panelBox.x);
+    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.click();
+    await expect(journal).toHaveCount(0);
+    await expect(why).toBeFocused();
+    await why.click();
+    await expect(journal).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(journal).toHaveCount(0);
     await expect(why).toBeFocused();
     await page.getByRole('button', { name: 'К итогам', exact: true }).click();

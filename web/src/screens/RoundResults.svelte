@@ -100,9 +100,7 @@
       onSpace: () => {
         if (res) revealCount = res.entries.length;
       },
-      onEscape: () => {
-        if (activeBotCard) closeAndRestoreFocus();
-      },
+      onEscape: activeBotCard ? closeAndRestoreFocus : undefined,
     }));
   });
 </script>
