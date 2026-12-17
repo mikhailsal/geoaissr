@@ -95,7 +95,8 @@ test('cloudflared manager emits ready with guest token URL upon warmup', async (
 
 function recoveryHarness() {
   let now = 0;
-  let next: { callback: () => void | Promise<void>; delay: number } | undefined;
+  const timers = new Map<() => void | Promise<void>, number>();
+  const next = () => [...timers.entries()].sort((a, b) => a[1] - b[1])[0];
   let emit: (chunk: string) => void = () => undefined;
   let launches = 0;
   let healthy = false;
@@ -108,9 +109,9 @@ function recoveryHarness() {
     whichCloudflared: () => 'cloudflared',
     now: () => now,
     schedule: (callback, delay) => {
-      next = { callback, delay };
+      timers.set(callback, now + delay);
       return () => {
-        next = undefined;
+        timers.delete(callback);
       };
     },
     onStatus: (status) => statuses.push(status),
@@ -144,17 +145,22 @@ function recoveryHarness() {
     diagnostics,
     calls: () => calls,
     launches: () => launches,
-    emit: (line: string) => emit(line),
+    emit: (line: string) => {
+      emit(line);
+    },
     recover: () => {
       healthy = true;
     },
-    delay: () => next?.delay,
+    delay: () => {
+      const timer = next();
+      return timer && timer[1] - now;
+    },
     tick: async (at?: number) => {
-      if (!next) throw new Error('No timer pending');
-      const timer = next;
-      next = undefined;
-      now = at ?? now + timer.delay;
-      await timer.callback();
+      const timer = next();
+      if (!timer) throw new Error('No timer pending');
+      timers.delete(timer[0]);
+      now = at ?? timer[1];
+      await timer[0]();
     },
   };
 }
@@ -172,6 +178,7 @@ test('negative DNS cache expires after startup timeout and the same URL recovers
   await h.tick();
   expect(h.statuses.at(-1)).toMatchObject({ status: 'error', inviteUrl: null });
   expect(h.statuses.at(-1)?.errorReason).toContain('NXDOMAIN');
+  await h.tick();
   expect(h.delay()).toBe(10_000);
   h.recover();
   await h.tick();
@@ -189,6 +196,10 @@ test('a stuck live tunnel is replaced with bounded backoff and the last URL can 
   let now = 0;
   for (const delay of [2000, 5000, 10000]) {
     h.emit('INF https://stuck.trycloudflare.com');
+    if (now === 0) {
+      await h.tick(179_000);
+      await h.tick();
+    }
     now += 300_000;
     await h.tick(now);
     expect(h.delay()).toBe(delay);
@@ -208,6 +219,8 @@ test('a stuck live tunnel is replaced with bounded backoff and the last URL can 
 test('a missing URL triggers recovery and shutdown cancels a pending restart', async () => {
   const h = recoveryHarness();
   expect(h.delay()).toBe(180_000);
+  await h.tick();
+  expect(h.statuses.at(-1)?.status).toBe('error');
   await h.tick();
   expect(h.delay()).toBe(2_000);
   await h.manager.stop();

@@ -112,29 +112,49 @@ interface TunnelRuntime {
   restarts: number;
   proc: ManagedProcess | null;
   cancelTimer?: () => void;
+  cancelWarning?: () => void;
+  lastFailure?: string;
   lastReadyUrl: string | null;
 }
 
 const WARMUP_MS = 180_000;
 const REPLACE_MS = 300_000;
 
-function schedule(rt: TunnelRuntime, callback: () => void | Promise<void>, delay: number): void {
-  rt.cancelTimer?.();
-  if (rt.deps.schedule) {
-    rt.cancelTimer = rt.deps.schedule(callback, delay);
-    return;
-  }
+function setTimer(
+  rt: TunnelRuntime,
+  callback: () => void | Promise<void>,
+  delay: number,
+): () => void {
+  if (rt.deps.schedule) return rt.deps.schedule(callback, delay);
   const timer = setTimeout(() => {
     void callback();
   }, delay);
-  rt.cancelTimer = () => clearTimeout(timer);
+  return () => {
+    clearTimeout(timer);
+  };
+}
+
+function schedule(rt: TunnelRuntime, callback: () => void | Promise<void>, delay: number): void {
+  rt.cancelTimer?.();
+  rt.cancelTimer = setTimer(rt, callback, delay);
+}
+
+// The local startup deadline spans all attempts, even if no URL ever arrives.
+function warnIfPending(rt: TunnelRuntime): void {
+  const reason = rt.lastFailure ?? 'ждём публикации адреса';
+  rt.deps.onStatus({
+    mode: 'tunnel',
+    status: 'error',
+    inviteUrl: null,
+    errorReason: `Ссылка не готова за 180 с (${reason}). Продолжаем проверку в фоне.`,
+    changedSinceStart: false,
+  });
 }
 
 function watchWarmup(rt: TunnelRuntime, baseUrl: string, proc: ManagedProcess): void {
   const now = rt.deps.now ?? Date.now;
   const start = now();
   const stale = (): boolean => rt.stopping || rt.proc !== proc;
-  let warned = false;
   let lastDetail = '';
   const check = async (): Promise<void> => {
     if (stale()) return;
@@ -146,29 +166,21 @@ function watchWarmup(rt: TunnelRuntime, baseUrl: string, proc: ManagedProcess): 
       lastDetail = probe.detail;
     }
     if (probe.ok) {
+      rt.cancelWarning?.();
       const inviteUrl = baseUrl + '/#t=' + rt.deps.guestToken;
       const changedSinceStart = Boolean(rt.lastReadyUrl && rt.lastReadyUrl !== inviteUrl);
       rt.lastReadyUrl = inviteUrl;
       rt.deps.onStatus({ mode: 'tunnel', status: 'ready', inviteUrl, changedSinceStart });
       return;
     }
-    if (!warned && elapsedMs >= WARMUP_MS) {
-      warned = true;
-      rt.deps.onStatus({
-        mode: 'tunnel',
-        status: 'error',
-        inviteUrl: null,
-        errorReason: `Ссылка не ответила за 180 с (${probe.detail}). Продолжаем проверку в фоне.`,
-        changedSinceStart: false,
-      });
-    }
+    rt.lastFailure = probe.detail;
     if (elapsedMs >= REPLACE_MS && rt.restarts < RESTART_BACKOFFS_MS.length) {
       rt.deps.onDiagnostic?.({ baseUrl, elapsedMs, reason: 'replace_unready_tunnel' });
       // The exit handler owns the restart budget and backoff.
       await proc.stop(2_000);
       return;
     }
-    schedule(rt, check, warned ? 10_000 : 2_000);
+    schedule(rt, check, elapsedMs >= WARMUP_MS ? 10_000 : 2_000);
   };
   // A lookup before publication can cache NXDOMAIN for a full minute.
   schedule(rt, check, rt.deps.initialDelayMs ?? 25_000);
@@ -181,6 +193,7 @@ function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
     rt.cancelTimer?.();
     rt.deps.onDiagnostic?.({ reason: 'exit', ...info });
     if (rt.restarts >= RESTART_BACKOFFS_MS.length) {
+      rt.cancelWarning?.();
       rt.deps.onStatus({
         mode: 'tunnel',
         status: 'error',
@@ -211,6 +224,7 @@ function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
 
 function launchCloudflared(rt: TunnelRuntime): void {
   if (rt.stopping) return;
+  rt.lastFailure = undefined;
   const spawnImpl = rt.deps.spawnFn ?? spawnManaged;
   let capturedUrl: string | null = null;
   let stdoutTail = '';
@@ -295,10 +309,18 @@ export function createCloudflaredManager(deps: CloudflaredDependencies): TunnelM
   return {
     start() {
       rt.stopping = false;
+      rt.cancelWarning = setTimer(
+        rt,
+        () => {
+          warnIfPending(rt);
+        },
+        WARMUP_MS,
+      );
       launchCloudflared(rt);
     },
     async stop() {
       rt.stopping = true;
+      rt.cancelWarning?.();
       rt.cancelTimer?.();
       if (rt.proc) {
         const p = rt.proc;
