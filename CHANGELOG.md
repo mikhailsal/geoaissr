@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.23] - 2026-12-17
+
+### Fixed
+
+- **Keep the game open while you wait for a guest link.** If Cloudflare takes longer than three minutes, you can enter locally. The server keeps checking the link, requests a replacement if needed and tells you when the link works or retries run out.
+- **Use a custom game address that only has IPv6.** The server checks IPv6 records when it cannot find an IPv4 address. If a proxy starts slowly, the server keeps checking in the background after one minute.
+
 ## [0.5.22] - 2026-12-16
 
 ### Added

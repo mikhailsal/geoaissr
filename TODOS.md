@@ -127,17 +127,16 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 ## Hosting
 
-### Recover public link status after a startup timeout
+### Follow up on resolver timing
 
 **Priority:** P2
 
-During a live `v0.5.2` Quick Tunnel run on 2026-12-05, the startup check reported a DNS failure after 60 seconds and stopped polling. An external request later reached `/healthz` and the WebSocket upgrade succeeded. Running the same readiness check again passed while the startup warning remained.
+Quick Tunnels and custom public URLs now retry after the startup deadline. The following work remains.
 
-- On a fresh tunnel, record DNS response codes and request durations for both DoH resolvers, plus the outcome of the public `/healthz` check. Distinguish a missing record from a resolver timeout or request failure. The initial cause in this run is unconfirmed.
-- After the startup deadline, retry with backoff and clear the host's warning when the same link becomes ready. Keep the game and invitation running. Check both Quick Tunnel and `--public-url`.
-- Add regression coverage for DNS becoming available after the deadline, HTTP becoming available after the deadline, and an address that remains unreachable. Verify a live tunnel with `bun run test:tunnel`.
+- Record per-resolver request durations and distinguish resolver timeouts from other network failures. The current Quick Tunnel logs show changes in the probe result and elapsed time since the link appeared.
+- The live `test:tunnel` command checks fast startup within 65 seconds. Keep delayed recovery covered by the simulated clock tests.
 
-See [`server/tunnel/cloudflared.ts`](server/tunnel/cloudflared.ts) and [`server/cli/start-runtime.ts`](server/cli/start-runtime.ts).
+See [the tunnel manager](server/tunnel/cloudflared.ts) and [the startup flow](server/cli/start-runtime.ts).
 
 ## Interface
 
