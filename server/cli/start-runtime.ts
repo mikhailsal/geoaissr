@@ -295,6 +295,9 @@ export function startTunnelPhase(opts: {
       tunnelMgr: null,
       readyPromise: waitPublicUrlReady({
         publicUrl: opts.cli.publicUrl,
+        onDiagnostic: (data) => {
+          logTunnel(opts.logger, 'tunnel_diagnostic', data);
+        },
         onRecovered: (tv) => {
           printTunnelUpdate(tv, opts.hostUrl);
         },

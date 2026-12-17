@@ -45,13 +45,32 @@ function applyValueFlag(opts: StartCliOptions, arg: string, val: string): void {
     } catch {
       throw new GeoError({
         code: 'GEO_INVALID_ARGS',
-        causeDetail: `Некорректный URL для --public-url: «${val}»`,
+        causeDetail: 'Некорректный URL для --public-url',
       });
     }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new GeoError({
         code: 'GEO_INVALID_ARGS',
         causeDetail: `--public-url должен начинаться с http:// или https://`,
+      });
+    }
+    if (
+      parsed.username ||
+      parsed.password ||
+      parsed.href.includes('?') ||
+      parsed.href.includes('#')
+    ) {
+      throw new GeoError({
+        code: 'GEO_INVALID_ARGS',
+        causeDetail:
+          '--public-url не должен содержать учётные данные, параметры запроса или фрагмент',
+      });
+    }
+    if (/^(?:127\.\d+\.\d+\.\d+|localhost\.?|0\.0\.0\.0|\[::1?\])$/i.test(parsed.hostname)) {
+      throw new GeoError({
+        code: 'GEO_INVALID_ARGS',
+        causeDetail:
+          'Укажите доступный гостям адрес --public-url или используйте --no-tunnel для локальной игры',
       });
     }
     opts.publicUrl = val.replace(/\/+$/, '');

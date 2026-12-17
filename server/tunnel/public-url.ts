@@ -6,6 +6,7 @@ interface PublicUrlOptions {
   guestToken: string;
   isStopped: () => boolean;
   onStatus: (status: TunnelStatusView) => void;
+  onDiagnostic?: (data: Record<string, unknown>) => void;
   onRecovered?: (status: TunnelStatusView) => void;
   fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   now?: () => number;
@@ -35,9 +36,10 @@ export async function waitPublicUrlReady(opts: PublicUrlOptions): Promise<Tunnel
   const deadline = now() + 60_000;
   const timeout = AbortSignal.timeout(60_000);
   let lastDetail = 'время проверки истекло';
-  while (!opts.isStopped() && now() < deadline && !timeout.aborted) {
+  const finished = (): boolean => opts.isStopped() || timeout.aborted || now() >= deadline;
+  while (!finished()) {
     const probe = await probePublicReadiness(opts.publicUrl, opts.fetchImpl, 'custom', timeout);
-    if (opts.isStopped() || timeout.aborted || now() >= deadline) break;
+    if (finished()) break;
     if (probe.ok) {
       opts.onStatus(ready);
       return ready;
@@ -52,10 +54,15 @@ export async function waitPublicUrlReady(opts: PublicUrlOptions): Promise<Tunnel
   };
   opts.onStatus(warning);
   const schedule = opts.scheduleRetry ?? scheduleRetry;
+  let lastResult = lastDetail;
   const retry = async (): Promise<void> => {
     if (opts.isStopped()) return;
     const probe = await probePublicReadiness(opts.publicUrl, opts.fetchImpl, 'custom');
     if (opts.isStopped()) return;
+    if (probe.detail !== lastResult) {
+      lastResult = probe.detail;
+      opts.onDiagnostic?.({ ...probe });
+    }
     if (!probe.ok) {
       schedule(retry);
       return;

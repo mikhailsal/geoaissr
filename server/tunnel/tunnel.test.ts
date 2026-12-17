@@ -544,7 +544,7 @@ test('repeated connector diagnostics are capped and counted across a minute', as
   const h = recoveryHarness();
   h.emit('2026 ERR repeated\n'.repeat(500));
   expect(h.diagnostics).toHaveLength(10);
-  h.emit('INF https://rate.trycloudflare.com');
+  h.emit('INF https://rate.trycloudflare.com\n');
   await h.tick(60_000);
   h.emit('2026 WRN next\n');
   expect(h.diagnostics.at(-1)).toEqual({ message: '2026 WRN next', suppressed: 490 });
