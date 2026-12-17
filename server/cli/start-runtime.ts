@@ -360,7 +360,12 @@ export function startTunnelPhase(opts: {
       childrenFile: opts.childrenFile,
       whichCloudflared: opts.whichCf,
       onDiagnostic: (data) => {
-        opts.logger.log('tunnel_diagnostic', data);
+        try {
+          opts.logger.log('tunnel_diagnostic', data);
+        } catch {
+          // A diagnostic write must not interrupt an active game.
+          console.warn('Не удалось записать диагностику туннеля.');
+        }
       },
       fetchImpl: opts.fetchImpl,
       onStatus: (tv) => {

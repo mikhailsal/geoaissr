@@ -6,6 +6,7 @@ import {
   checkDohAndHealthz,
   createCloudflaredManager,
   extractTryCloudflareUrl,
+  probePublicReadiness,
 } from './cloudflared.ts';
 
 test('extractTryCloudflareUrl parses subdomain URL and checkDohAndHealthz falls back to dns.google', async () => {
@@ -98,6 +99,7 @@ function recoveryHarness() {
   const timers = new Map<() => void | Promise<void>, number>();
   const next = () => [...timers.entries()].sort((a, b) => a[1] - b[1])[0];
   let emit: (chunk: string) => void = () => undefined;
+  let crash: () => void = () => undefined;
   let launches = 0;
   let healthy = false;
   let calls = 0;
@@ -125,6 +127,9 @@ function recoveryHarness() {
       launches++;
       emit = (chunk) => opts.onStderrChunk?.(chunk);
       const exit = Promise.withResolvers<{ code: number; signal: null }>();
+      crash = () => {
+        exit.resolve({ code: 1, signal: null });
+      };
       return {
         pid: launches,
         command: 'cloudflared',
@@ -143,6 +148,11 @@ function recoveryHarness() {
     manager,
     statuses,
     diagnostics,
+    writer: () => emit,
+    crash: () => {
+      crash();
+      return Promise.resolve();
+    },
     calls: () => calls,
     launches: () => launches,
     emit: (line: string) => {
@@ -185,7 +195,8 @@ test('negative DNS cache expires after startup timeout and the same URL recovers
   expect(h.statuses.at(-1)?.inviteUrl).toBe('https://late-dns.trycloudflare.com/#t=guest-secret');
   expect(h.launches()).toBe(1);
   expect(h.delay()).toBeUndefined();
-  h.emit('2026 ERR connector lost');
+  h.emit('2026 ER');
+  h.emit('R connector lost\n');
   expect(h.diagnostics.at(-1)?.message).toContain('connector lost');
   expect(JSON.stringify(h.diagnostics)).not.toContain('guest-secret');
   await h.manager.stop();
@@ -226,4 +237,104 @@ test('a missing URL triggers recovery and shutdown cancels a pending restart', a
   await h.manager.stop();
   expect(h.delay()).toBeUndefined();
   expect(h.launches()).toBe(1);
+});
+
+test('readiness reports mixed DNS failures separately from an unhealthy public route', async () => {
+  const url = 'https://not-yet.trycloudflare.com';
+  const failed = await probePublicReadiness(url, (u) =>
+    Promise.resolve(
+      u.includes('dns.google') ? Response.json({ Status: 3 }) : new Response(null, { status: 503 }),
+    ),
+  );
+  expect(failed.stage).toBe('dns');
+  expect(failed.detail).toContain('cloudflare-dns.com HTTP 503');
+  expect(failed.detail).toContain('dns.google NXDOMAIN');
+  const routed = await probePublicReadiness(url, (u) =>
+    Promise.resolve(
+      u.endsWith('/healthz')
+        ? new Response(null, { status: 530 })
+        : Response.json({ Answer: [{ data: '192.0.2.1' }] }),
+    ),
+  );
+  expect(routed.stage).toBe('http');
+  expect(routed.detail).toContain('530');
+});
+
+test('only changes to the last probe result produce a new diagnostic', async () => {
+  const h = recoveryHarness();
+  h.emit('INF https://late-dns.trycloudflare.com');
+  await h.tick();
+  await h.tick();
+  h.recover();
+  await h.tick();
+  expect(h.diagnostics.map((item) => item.stage)).toEqual(['dns', 'ok']);
+  expect(h.delay()).toBeUndefined();
+  await h.manager.stop();
+});
+
+test('early exits preserve the first startup deadline and exhaustion cancels retries', async () => {
+  const h = recoveryHarness();
+  await h.crash();
+  await h.tick();
+  expect(h.delay()).toBe(178_000);
+  await h.tick();
+  expect(h.statuses.at(-1)?.status).toBe('error');
+  for (const backoff of [5000, 10000]) {
+    await h.crash();
+    expect(h.delay()).toBe(backoff);
+    await h.tick();
+  }
+  await h.crash();
+  expect(h.launches()).toBe(4);
+  expect(h.delay()).toBeUndefined();
+  expect(h.statuses.at(-1)?.errorReason).toContain('после 3 перезапусков');
+  await h.manager.stop();
+});
+
+test('a previous connector cannot publish a late successful probe or output', async () => {
+  const h = recoveryHarness();
+  h.recover();
+  const previous = h.writer();
+  previous('INF https://old.trycloudflare.com');
+  const probe = h.tick();
+  await h.crash();
+  await probe;
+  await h.tick();
+  previous('2026 ERR stale connector');
+  expect(h.diagnostics.some((item) => item.message)).toBe(false);
+  expect(h.statuses.some((item) => item.status === 'ready')).toBe(false);
+  expect(h.launches()).toBe(2);
+  await h.manager.stop();
+});
+
+test('a ready tunnel cancels startup warnings and flags only a changed invitation', async () => {
+  const h = recoveryHarness();
+  h.recover();
+  for (const name of ['first', 'first', 'replacement']) {
+    if (h.statuses.at(-1)?.status === 'ready') {
+      await h.crash();
+      await h.tick();
+    }
+    h.emit('INF https://' + name + '.trycloudflare.com');
+    await h.tick();
+    expect(h.statuses.at(-1)).toMatchObject({
+      status: 'ready',
+      changedSinceStart: name === 'replacement',
+    });
+    expect(h.delay()).toBeUndefined();
+  }
+  await h.manager.stop();
+});
+
+test('blocked DoH can recover through the public game health endpoint only', async () => {
+  const url = 'https://blocked-doh.trycloudflare.com';
+  const fetchImpl = (u: string) =>
+    Promise.resolve(
+      u.endsWith('/healthz') ? Response.json({ ok: true }) : new Response(null, { status: 403 }),
+    );
+  expect((await probePublicReadiness(url, fetchImpl)).ok).toBe(false);
+  expect((await probePublicReadiness(url, fetchImpl, true)).ok).toBe(true);
+  expect(
+    (await probePublicReadiness(url, () => Promise.resolve(new Response('login')), true)).ok,
+  ).toBe(false);
 });

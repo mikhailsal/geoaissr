@@ -26,6 +26,7 @@ export interface PublicReadinessProbe {
 export async function probePublicReadiness(
   inviteUrl: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
+  allowHealthFallback = false,
 ): Promise<PublicReadinessProbe> {
   const host = new URL(inviteUrl).hostname;
   const dohEndpoints = [
@@ -35,6 +36,7 @@ export async function probePublicReadiness(
 
   const failures: string[] = [];
   let resolvedDns = false;
+  let negativeAnswer = false;
   for (const endpoint of dohEndpoints) {
     const resolver = new URL(endpoint).hostname;
     try {
@@ -54,11 +56,26 @@ export async function probePublicReadiness(
         resolvedDns = true;
         break;
       }
+      if (body.Status === 3 || body.Status === 0) negativeAnswer = true;
       failures.push(
         `${resolver} ${body.Status === 3 ? 'NXDOMAIN' : 'DNS ' + String(body.Status ?? '?')}`,
       );
     } catch {
       failures.push(`${resolver} недоступен`);
+    }
+  }
+  if (!resolvedDns && allowHealthFallback && !negativeAnswer) {
+    // A network can block both DoH services while ordinary DNS still works.
+    try {
+      const response = await fetchImpl(inviteUrl + '/healthz', {
+        signal: AbortSignal.timeout(4000),
+        redirect: 'error',
+      });
+      if (response.status === 200 && ((await response.json()) as { ok?: boolean }).ok === true) {
+        return { ok: true, stage: 'ok', detail: 'GET /healthz OK (' + failures.join(', ') + ')' };
+      }
+    } catch {
+      // The resolver failures below still explain why readiness is inconclusive.
     }
   }
   if (!resolvedDns) {
@@ -152,13 +169,13 @@ function warnIfPending(rt: TunnelRuntime): void {
 }
 
 function watchWarmup(rt: TunnelRuntime, baseUrl: string, proc: ManagedProcess): void {
-  const now = rt.deps.now ?? Date.now;
+  const now = rt.deps.now ?? (() => performance.now());
   const start = now();
   const stale = (): boolean => rt.stopping || rt.proc !== proc;
   let lastDetail = '';
   const check = async (): Promise<void> => {
     if (stale()) return;
-    const probe = await probePublicReadiness(baseUrl, rt.deps.fetchImpl);
+    const probe = await probePublicReadiness(baseUrl, rt.deps.fetchImpl, true);
     if (stale()) return;
     const elapsedMs = now() - start;
     if (probe.detail !== lastDetail) {
@@ -183,7 +200,11 @@ function watchWarmup(rt: TunnelRuntime, baseUrl: string, proc: ManagedProcess): 
     schedule(rt, check, elapsedMs >= WARMUP_MS ? 10_000 : 2_000);
   };
   // A lookup before publication can cache NXDOMAIN for a full minute.
-  schedule(rt, check, rt.deps.initialDelayMs ?? 25_000);
+  const delay = rt.deps.initialDelayMs ?? 25_000;
+  if (delay === 0) {
+    rt.cancelTimer?.();
+    void check();
+  } else schedule(rt, check, delay);
 }
 
 function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
@@ -222,21 +243,43 @@ function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
   });
 }
 
+function connectorLines(rt: TunnelRuntime) {
+  let pending = '';
+  return (chunk: string): void => {
+    const lines = (pending + chunk).split(/\r?\n/);
+    pending = lines.pop()?.slice(0, 1024) ?? '';
+    for (const line of lines) {
+      if (/ (?:ERR|WRN) |Registered tunnel connection|Retrying connection/.test(line)) {
+        rt.deps.onDiagnostic?.({ message: line.slice(0, 1024) });
+      }
+    }
+  };
+}
+
 function launchCloudflared(rt: TunnelRuntime): void {
   if (rt.stopping) return;
+  if (rt.lastReadyUrl) {
+    rt.cancelWarning?.();
+    rt.cancelWarning = setTimer(
+      rt,
+      () => {
+        warnIfPending(rt);
+      },
+      WARMUP_MS,
+    );
+  }
   rt.lastFailure = undefined;
   const spawnImpl = rt.deps.spawnFn ?? spawnManaged;
   let capturedUrl: string | null = null;
   let stdoutTail = '';
   let stderrTail = '';
+  const logStdout = connectorLines(rt);
+  const logStderr = connectorLines(rt);
 
   const inspectChunk = (chunk: string, isStderr: boolean): void => {
     if (rt.stopping || rt.proc !== proc) return;
-    for (const line of chunk.split(/\r?\n/)) {
-      if (/ (?:ERR|WRN) |Registered tunnel connection|Retrying connection/.test(line)) {
-        rt.deps.onDiagnostic?.({ message: line.slice(0, 1024) });
-      }
-    }
+    if (isStderr) logStderr(chunk);
+    else logStdout(chunk);
     if (capturedUrl) return;
     const prev = isStderr ? stderrTail : stdoutTail;
     const combined = `${prev}${chunk}`;
@@ -277,13 +320,17 @@ function launchCloudflared(rt: TunnelRuntime): void {
   });
   rt.proc = proc;
 
+  void proc.exited.then(() => {
+    logStdout('\n');
+    logStderr('\n');
+  });
   watchExit(rt, proc);
   schedule(
     rt,
     () => {
       if (rt.stopping || rt.proc !== proc || capturedUrl) return;
       rt.deps.onDiagnostic?.({ reason: 'missing_tunnel_url' });
-      void proc.stop(2_000);
+      if (rt.restarts < RESTART_BACKOFFS_MS.length) void proc.stop(2_000);
     },
     WARMUP_MS,
   );
