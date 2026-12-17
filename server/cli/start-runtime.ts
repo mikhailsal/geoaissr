@@ -307,6 +307,18 @@ export function buildConfiguredShell(opts: {
   return shell;
 }
 
+function logTunnel(
+  logger: ServerLogger,
+  event: 'tunnel_event' | 'tunnel_diagnostic',
+  data: Record<string, unknown>,
+): void {
+  try {
+    logger.log(event, data);
+  } catch {
+    console.warn('Не удалось записать диагностику туннеля.');
+  }
+}
+
 export function startTunnelPhase(opts: {
   hostUrl: string;
   cli: StartCliOptions;
@@ -333,7 +345,7 @@ export function startTunnelPhase(opts: {
         isStopped: opts.isStopped,
         fetchImpl: opts.fetchImpl,
         onStatus: (tv) => {
-          opts.logger.log('tunnel_event', { ...tv });
+          logTunnel(opts.logger, 'tunnel_event', { ...tv });
           opts.shell.dispatch({ type: 'tunnel_updated', tunnel: tv });
         },
       }),
@@ -360,16 +372,11 @@ export function startTunnelPhase(opts: {
       childrenFile: opts.childrenFile,
       whichCloudflared: opts.whichCf,
       onDiagnostic: (data) => {
-        try {
-          opts.logger.log('tunnel_diagnostic', data);
-        } catch {
-          // A diagnostic write must not interrupt an active game.
-          console.warn('Не удалось записать диагностику туннеля.');
-        }
+        logTunnel(opts.logger, 'tunnel_diagnostic', data);
       },
       fetchImpl: opts.fetchImpl,
       onStatus: (tv) => {
-        opts.logger.log('tunnel_event', { ...tv });
+        logTunnel(opts.logger, 'tunnel_event', { ...tv });
         opts.shell.dispatch({ type: 'tunnel_updated', tunnel: tv });
         if (resolved && tv.status === 'ready' && tv.inviteUrl) {
           console.log(`\nНовый адрес приглашения: ${tv.inviteUrl}`);

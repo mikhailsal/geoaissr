@@ -338,3 +338,40 @@ test('blocked DoH can recover through the public game health endpoint only', asy
     (await probePublicReadiness(url, () => Promise.resolve(new Response('login')), true)).ok,
   ).toBe(false);
 });
+
+test('the last URL-less connector warns and accepts a late address', async () => {
+  const h = recoveryHarness();
+  for (let i = 0; i < 3; i++) {
+    await h.tick();
+    await h.tick();
+    await h.tick();
+  }
+  await h.tick();
+  await h.tick();
+  expect(h.launches()).toBe(4);
+  expect(h.statuses.at(-1)?.status).toBe('error');
+  expect(h.delay()).toBeUndefined();
+  h.recover();
+  h.emit('INF https://late.trycloudflare.com');
+  await h.tick();
+  expect(h.statuses.at(-1)?.status).toBe('ready');
+  await h.manager.stop();
+});
+
+test('a public negative answer with an alias never permits a local health fallback', async () => {
+  for (const Status of [0, 3]) {
+    const urls: string[] = [];
+    const result = await probePublicReadiness(
+      'https://alias.trycloudflare.com',
+      (url) => {
+        urls.push(url);
+        return Promise.resolve(
+          Response.json({ Status, Answer: [{ type: 5, data: 'target.example.' }] }),
+        );
+      },
+      true,
+    );
+    expect(result.stage).toBe('dns');
+    expect(urls.some((url) => url.endsWith('/healthz'))).toBe(false);
+  }
+});

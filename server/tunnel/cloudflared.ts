@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net';
 import type { TunnelStatusView } from '../../shared/protocol.ts';
 import { GeoError } from '../errors.ts';
 import { spawnManaged, type ManagedProcess } from '../proc/spawn.ts';
@@ -21,6 +22,21 @@ export interface PublicReadinessProbe {
   ok: boolean;
   stage: 'ok' | 'dns' | 'http';
   detail: string;
+}
+
+interface DnsAnswer {
+  Status?: number;
+  Answer?: Array<{ type?: number; data?: string }>;
+}
+
+function hasAddress(body: DnsAnswer): boolean {
+  return (
+    (body.Status === undefined || body.Status === 0) &&
+    Array.isArray(body.Answer) &&
+    body.Answer.some(
+      (a) => (a.type === undefined || a.type === 1) && typeof a.data === 'string' && isIPv4(a.data),
+    )
+  );
 }
 
 export async function probePublicReadiness(
@@ -48,11 +64,8 @@ export async function probePublicReadiness(
         failures.push(`${resolver} HTTP ${res.status}`);
         continue;
       }
-      const body = (await res.json()) as { Status?: number; Answer?: Array<{ data?: string }> };
-      if (
-        Array.isArray(body.Answer) &&
-        body.Answer.some((a) => typeof a.data === 'string' && a.data.length > 0)
-      ) {
+      const body = (await res.json()) as DnsAnswer;
+      if (hasAddress(body)) {
         resolvedDns = true;
         break;
       }
@@ -158,6 +171,7 @@ function schedule(rt: TunnelRuntime, callback: () => void | Promise<void>, delay
 
 // The local startup deadline spans all attempts, even if no URL ever arrives.
 function warnIfPending(rt: TunnelRuntime): void {
+  rt.cancelWarning = undefined;
   const reason = rt.lastFailure ?? 'ждём публикации адреса';
   rt.deps.onStatus({
     mode: 'tunnel',
@@ -184,6 +198,7 @@ function watchWarmup(rt: TunnelRuntime, baseUrl: string, proc: ManagedProcess): 
     }
     if (probe.ok) {
       rt.cancelWarning?.();
+      rt.cancelWarning = undefined;
       const inviteUrl = baseUrl + '/#t=' + rt.deps.guestToken;
       const changedSinceStart = Boolean(rt.lastReadyUrl && rt.lastReadyUrl !== inviteUrl);
       rt.lastReadyUrl = inviteUrl;
@@ -256,10 +271,8 @@ function connectorLines(rt: TunnelRuntime) {
   };
 }
 
-function launchCloudflared(rt: TunnelRuntime): void {
-  if (rt.stopping) return;
-  if (rt.lastReadyUrl) {
-    rt.cancelWarning?.();
+function armWarning(rt: TunnelRuntime): void {
+  if (!rt.cancelWarning) {
     rt.cancelWarning = setTimer(
       rt,
       () => {
@@ -268,6 +281,11 @@ function launchCloudflared(rt: TunnelRuntime): void {
       WARMUP_MS,
     );
   }
+}
+
+function launchCloudflared(rt: TunnelRuntime): void {
+  if (rt.stopping) return;
+  armWarning(rt);
   rt.lastFailure = undefined;
   const spawnImpl = rt.deps.spawnFn ?? spawnManaged;
   let capturedUrl: string | null = null;
@@ -276,11 +294,12 @@ function launchCloudflared(rt: TunnelRuntime): void {
   const logStdout = connectorLines(rt);
   const logStderr = connectorLines(rt);
 
+  let drained = false;
   const inspectChunk = (chunk: string, isStderr: boolean): void => {
-    if (rt.stopping || rt.proc !== proc) return;
+    if (rt.stopping || drained) return;
     if (isStderr) logStderr(chunk);
     else logStdout(chunk);
-    if (capturedUrl) return;
+    if (capturedUrl || rt.proc !== proc) return;
     const prev = isStderr ? stderrTail : stdoutTail;
     const combined = `${prev}${chunk}`;
     const trimmed = combined.length > 512 ? combined.slice(-512) : combined;
@@ -320,7 +339,9 @@ function launchCloudflared(rt: TunnelRuntime): void {
   });
   rt.proc = proc;
 
-  void proc.exited.then(() => {
+  void (proc.drained ?? proc.exited).then(() => {
+    drained = true;
+    if (rt.stopping) return;
     logStdout('\n');
     logStderr('\n');
   });
@@ -356,13 +377,6 @@ export function createCloudflaredManager(deps: CloudflaredDependencies): TunnelM
   return {
     start() {
       rt.stopping = false;
-      rt.cancelWarning = setTimer(
-        rt,
-        () => {
-          warnIfPending(rt);
-        },
-        WARMUP_MS,
-      );
       launchCloudflared(rt);
     },
     async stop() {
