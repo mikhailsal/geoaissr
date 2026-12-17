@@ -52,6 +52,31 @@ function resolverUrls(inviteUrl: string, quickTunnel: boolean): string[] {
   ]);
 }
 
+async function validHealthResponse(response: Response, quickTunnel: boolean): Promise<boolean> {
+  const reader = response.body?.getReader();
+  if (!reader) return false;
+  const buffer = new Uint8Array(4096);
+  let size = 0;
+  let chunk = await reader.read();
+  while (!chunk.done) {
+    if (size + chunk.value.length > buffer.length) {
+      await reader.cancel();
+      return false;
+    }
+    buffer.set(chunk.value, size);
+    size += chunk.value.length;
+    chunk = await reader.read();
+  }
+  const text = new TextDecoder().decode(buffer.subarray(0, size)).trim();
+  if (!quickTunnel && text.toLowerCase() === 'ok') return true;
+  try {
+    const body: unknown = JSON.parse(text);
+    return typeof body === 'object' && body !== null && 'ok' in body && body.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function probePublicReadiness(
   inviteUrl: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
@@ -114,8 +139,7 @@ export async function probePublicReadiness(
         detail: `GET /healthz вернул HTTP ${hz.status}${context}`,
       };
     }
-    const body: unknown = await hz.json().catch(() => null);
-    if (typeof body !== 'object' || !body || !('ok' in body) || body.ok !== true) {
+    if (!(await validHealthResponse(hz, allowHealthFallback))) {
       return { ok: false, stage: 'http', detail: `GET /healthz вернул неверный ответ${context}` };
     }
     return { ok: true, stage: 'ok', detail: 'ok' + context };

@@ -173,7 +173,7 @@ export async function waitPublicUrlReady(opts: {
   opts.onStatus({
     mode: 'public_url',
     status: 'checking',
-    inviteUrl: guestUrl,
+    inviteUrl: null,
     changedSinceStart: false,
   });
   const deadline = Date.now() + 60_000;
@@ -199,7 +199,7 @@ export async function waitPublicUrlReady(opts: {
   const errView: TunnelStatusView = {
     mode: 'public_url',
     status: 'error',
-    inviteUrl: guestUrl,
+    inviteUrl: null,
     errorReason: `Адрес ${opts.publicUrl} не ответил за 60 с (${lastDetail})`,
     changedSinceStart: false,
   };
@@ -234,7 +234,7 @@ export function computeInitialTunnelView(
   return {
     mode: opts.publicUrl ? 'public_url' : 'tunnel',
     status: 'checking',
-    inviteUrl: opts.publicUrl ? `${opts.publicUrl}/#t=${guestToken}` : null,
+    inviteUrl: null,
     changedSinceStart: false,
   };
 }

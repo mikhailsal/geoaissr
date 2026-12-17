@@ -305,7 +305,11 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
           ...state,
           tunnel: {
             ...event.tunnel,
-            changedSinceStart: state.phase !== 'LOBBY' || state.tunnel.changedSinceStart,
+            changedSinceStart:
+              state.phase !== 'LOBBY' &&
+              event.tunnel.status === 'ready' &&
+              event.tunnel.inviteUrl !== null &&
+              event.tunnel.changedSinceStart,
           },
         },
         effects: [],

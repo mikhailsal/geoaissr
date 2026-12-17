@@ -127,9 +127,7 @@ function recoveryHarness(drained?: Promise<void>) {
       launches++;
       emit = (chunk) => opts.onStderrChunk?.(chunk);
       const exit = Promise.withResolvers<{ code: number; signal: null }>();
-      crash = () => {
-        exit.resolve({ code: 1, signal: null });
-      };
+      crash = exit.resolve.bind(null, { code: 1, signal: null });
       return {
         pid: launches,
         command: 'cloudflared',
@@ -156,7 +154,9 @@ function recoveryHarness(drained?: Promise<void>) {
     },
     calls: () => calls,
     launches: () => launches,
-    emit: (line: string) => void emit(line),
+    emit: (line: string) => {
+      emit(line);
+    },
     recover: () => {
       healthy = true;
     },
@@ -443,14 +443,14 @@ test('a failed public health request after successful DNS reports the HTTP stage
 });
 
 test('the connector can finish a diagnostic after exit and before the streams drain', async () => {
-  const drain = Promise.withResolvers<void>();
+  const drain = Promise.withResolvers<undefined>();
   const h = recoveryHarness(drain.promise);
   const write = h.writer();
   write('2026 ERR final');
   await h.crash();
   write(' message');
   expect(h.diagnostics.some((entry) => entry.message)).toBe(false);
-  drain.resolve();
+  drain.resolve(undefined);
   await drain.promise;
   expect(h.diagnostics.filter((entry) => entry.message)).toEqual([
     { message: '2026 ERR final message' },
@@ -495,4 +495,31 @@ test('the public address deadline cancels a pending lookup before starting anoth
   expect(calls).toHaveLength(1);
   expect(probe.stage).toBe('dns');
   expect(probe.ok).toBe(false);
+});
+
+test('a custom proxy can serve plain OK but a Quick Tunnel must return game JSON', async () => {
+  const fetchImpl = (url: string) =>
+    Promise.resolve(
+      url.endsWith('/healthz')
+        ? new Response('OK\n')
+        : Response.json({ Status: 0, Answer: [{ type: 1, data: '192.0.2.8' }] }),
+    );
+  expect((await probePublicReadiness('https://proxy.example', fetchImpl)).ok).toBe(true);
+  expect((await probePublicReadiness('https://game.trycloudflare.com', fetchImpl, true)).ok).toBe(
+    false,
+  );
+});
+
+test('health checks reject oversized or invalid game responses', async () => {
+  for (const payload of [{ ok: true, extra: 'a'.repeat(8192) }, { ok: 'true' }, { ok: false }]) {
+    const result = await probePublicReadiness(
+      'https://game.trycloudflare.com',
+      (url) =>
+        Promise.resolve(
+          Response.json(url.endsWith('/healthz') ? payload : { Answer: [{ data: '192.0.2.8' }] }),
+        ),
+      true,
+    );
+    expect(result).toMatchObject({ ok: false, stage: 'http' });
+  }
 });

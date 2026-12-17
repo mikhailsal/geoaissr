@@ -11,7 +11,12 @@ import type { HarnessCatalogEntry } from '../../shared/protocol.ts';
 import type { BotRunner } from '../bots/runner.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { TunnelManager } from '../tunnel/cloudflared.ts';
-import { buildInitialSettings, runShutdownSequence } from './start-runtime.ts';
+import {
+  buildInitialSettings,
+  runShutdownSequence,
+  waitPublicUrlReady,
+  computeInitialTunnelView,
+} from './start-runtime.ts';
 import { startGeoServer } from './start.ts';
 import { parseStartArgs } from './preflight.ts';
 
@@ -392,4 +397,22 @@ test('stop() is idempotent: a second call waits for the same shutdown and the lo
     expect(existsSync(path.join(dataDir, 'run', 'server.lock'))).toBe(false);
     await first;
   });
+});
+
+test('unverified public addresses never expose guest invitations', async () => {
+  const publicUrl = 'https://proxy.example';
+  const cli = parseStartArgs(['--public-url', publicUrl]);
+  expect(computeInitialTunnelView(cli, 'guest', 3000).inviteUrl).toBeNull();
+  const statuses: string[] = [];
+  const result = await waitPublicUrlReady({
+    publicUrl,
+    guestToken: 'guest',
+    isStopped: () => true,
+    onStatus: (status) => {
+      statuses.push(status.status);
+      expect(status.inviteUrl).toBeNull();
+    },
+  });
+  expect(result.inviteUrl).toBeNull();
+  expect(statuses).toEqual(['checking', 'error']);
 });
