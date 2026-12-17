@@ -36,7 +36,7 @@ import {
 import { type StartCliOptions } from './preflight.ts';
 import { createPrepareRound } from './prepare-round.ts';
 import { formatCliError } from './report-error.ts';
-import { printRemoteOwnerInvite } from './start-banner.ts';
+import { printTunnelUpdate } from './start-banner.ts';
 
 export function buildInitialSettings(opts: {
   settingsFile: string;
@@ -378,10 +378,7 @@ export function startTunnelPhase(opts: {
       onStatus: (tv) => {
         logTunnel(opts.logger, 'tunnel_event', { ...tv });
         opts.shell.dispatch({ type: 'tunnel_updated', tunnel: tv });
-        if (resolved && tv.status === 'ready' && tv.inviteUrl) {
-          console.log(`\nНовый адрес приглашения: ${tv.inviteUrl}`);
-          printRemoteOwnerInvite(tv.inviteUrl, opts.hostUrl);
-        }
+        if (resolved) printTunnelUpdate(tv, opts.hostUrl);
         if (tv.status === 'ready' || tv.status === 'error') {
           finish(tv);
         }

@@ -377,3 +377,42 @@ test('a public negative answer with an alias never permits a local health fallba
     expect(urls.some((url) => url.endsWith('/healthz'))).toBe(false);
   }
 });
+
+test('a custom IPv6-only proxy needs a real AAAA answer followed by public health', async () => {
+  const calls: string[] = [];
+  const base = 'https://v6.example';
+  const probe = await probePublicReadiness(base, (url) => {
+    calls.push(url);
+    if (url === base + '/healthz') return Promise.resolve(Response.json({ ok: true }));
+    const alias = { type: 5, data: 'proxy.example.' };
+    const address = { type: 28, data: '2001:db8::7' };
+    return Promise.resolve(
+      Response.json({ Status: 0, Answer: url.endsWith('type=AAAA') ? [alias, address] : [alias] }),
+    );
+  });
+  expect(probe.ok).toBe(true);
+  expect(calls.at(-2)).toContain('type=AAAA');
+  expect(calls.at(-1)).toBe(base + '/healthz');
+});
+
+test('an alias alone cannot authenticate a public address for either record type', async () => {
+  const calls: string[] = [];
+  const probe = await probePublicReadiness('https://alias.example', (url) => {
+    calls.push(url);
+    return Promise.resolve(
+      Response.json({ Status: 0, Answer: [{ type: 5, data: 'proxy.example.' }] }),
+    );
+  });
+  expect(probe.stage).toBe('dns');
+  expect(calls.some((url) => url.endsWith('type=AAAA'))).toBe(true);
+  expect(calls.some((url) => url.endsWith('/healthz'))).toBe(false);
+});
+
+test('restarting a stopped manager arms a new startup warning', async () => {
+  const h = recoveryHarness();
+  await h.manager.stop();
+  h.manager.start();
+  await h.tick();
+  expect(h.statuses.at(-1)?.status).toBe('error');
+  await h.manager.stop();
+});

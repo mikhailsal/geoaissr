@@ -78,3 +78,12 @@ export function printStartupBanner(opts: {
   );
   console.log('================\n');
 }
+
+export function printTunnelUpdate(status: TunnelStatusView, hostUrl: string): void {
+  if (status.status === 'error') {
+    console.warn('Туннель: ' + (status.errorReason ?? 'ошибка подключения'));
+  } else if (status.status === 'ready' && status.inviteUrl) {
+    console.log(`\nНовый адрес приглашения: ${status.inviteUrl}`);
+    printRemoteOwnerInvite(status.inviteUrl, hostUrl);
+  }
+}

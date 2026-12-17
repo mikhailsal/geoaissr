@@ -1,4 +1,4 @@
-import { isIPv4 } from 'node:net';
+import { isIPv4, isIPv6 } from 'node:net';
 import type { TunnelStatusView } from '../../shared/protocol.ts';
 import { GeoError } from '../errors.ts';
 import { spawnManaged, type ManagedProcess } from '../proc/spawn.ts';
@@ -29,14 +29,27 @@ interface DnsAnswer {
   Answer?: Array<{ type?: number; data?: string }>;
 }
 
-function hasAddress(body: DnsAnswer): boolean {
+function hasAddress(body: DnsAnswer, ipv6: boolean): boolean {
+  const type = ipv6 ? 28 : 1;
+  const valid = ipv6 ? isIPv6 : isIPv4;
   return (
     (body.Status === undefined || body.Status === 0) &&
     Array.isArray(body.Answer) &&
     body.Answer.some(
-      (a) => (a.type === undefined || a.type === 1) && typeof a.data === 'string' && isIPv4(a.data),
+      (a) =>
+        (a.type === undefined || a.type === type) && typeof a.data === 'string' && valid(a.data),
     )
   );
+}
+
+function resolverUrls(inviteUrl: string, quickTunnel: boolean): string[] {
+  const host = encodeURIComponent(new URL(inviteUrl).hostname);
+  // A custom reverse proxy may publish only AAAA, including through a CNAME.
+  const types = quickTunnel ? ['A'] : ['A', 'AAAA'];
+  return types.flatMap((type) => [
+    `https://cloudflare-dns.com/dns-query?name=${host}&type=${type}`,
+    `https://dns.google/resolve?name=${host}&type=${type}`,
+  ]);
 }
 
 export async function probePublicReadiness(
@@ -44,17 +57,13 @@ export async function probePublicReadiness(
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
   allowHealthFallback = false,
 ): Promise<PublicReadinessProbe> {
-  const host = new URL(inviteUrl).hostname;
-  const dohEndpoints = [
-    `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
-    `https://dns.google/resolve?name=${encodeURIComponent(host)}&type=A`,
-  ];
-
+  const dohEndpoints = resolverUrls(inviteUrl, allowHealthFallback);
   const failures: string[] = [];
   let resolvedDns = false;
   let negativeAnswer = false;
   for (const endpoint of dohEndpoints) {
-    const resolver = new URL(endpoint).hostname;
+    const ipv6 = endpoint.endsWith('type=AAAA');
+    const resolver = new URL(endpoint).hostname + (ipv6 ? ' AAAA' : '');
     try {
       const res = await fetchImpl(endpoint, {
         headers: { accept: 'application/dns-json' },
@@ -65,7 +74,7 @@ export async function probePublicReadiness(
         continue;
       }
       const body = (await res.json()) as DnsAnswer;
-      if (hasAddress(body)) {
+      if (hasAddress(body, ipv6)) {
         resolvedDns = true;
         break;
       }
@@ -95,7 +104,7 @@ export async function probePublicReadiness(
     return {
       ok: false,
       stage: 'dns',
-      detail: `DNS не вернул A-запись (${failures.join(', ')})`,
+      detail: `DNS не вернул адрес (${failures.join(', ')})`,
     };
   }
 
@@ -234,7 +243,7 @@ function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
         mode: 'tunnel',
         status: 'error',
         inviteUrl: null,
-        errorReason: `cloudflared завершился (${info.code ?? info.signal ?? 'unknown'}) после 3 перезапусков`,
+        errorReason: `cloudflared завершился (${info.code ?? info.signal ?? 'unknown'}) после 3 перезапусков. Попытки исчерпаны. Запустите сервер заново.`,
         changedSinceStart: false,
       });
       return;
@@ -376,12 +385,17 @@ export function createCloudflaredManager(deps: CloudflaredDependencies): TunnelM
 
   return {
     start() {
+      if (rt.stopping) {
+        rt.restarts = 0;
+        rt.lastReadyUrl = null;
+      }
       rt.stopping = false;
       launchCloudflared(rt);
     },
     async stop() {
       rt.stopping = true;
       rt.cancelWarning?.();
+      rt.cancelWarning = undefined;
       rt.cancelTimer?.();
       if (rt.proc) {
         const p = rt.proc;

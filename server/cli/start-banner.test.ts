@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import type { TunnelStatusView } from '../../shared/protocol.ts';
 import type { PagesBuild } from '../net/pages-assets.ts';
-import { logClientBuild, printStartupBanner } from './start-banner.ts';
+import { logClientBuild, printStartupBanner, printTunnelUpdate } from './start-banner.ts';
 
 const localHost = 'http://localhost:3050/#t=test-owner';
 const publicGuest = 'https://example.test/game/#t=test-guest';
@@ -83,5 +83,26 @@ test('a failed log write of the build report does not stop the launcher', () => 
     expect(String(warned.mock.calls[0]?.[0])).toContain('ENOSPC');
   } finally {
     warned.mockRestore();
+  }
+});
+
+test('the terminal reports exhausted restarts after the startup warning', () => {
+  const warning = spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const status: TunnelStatusView = {
+      mode: 'tunnel',
+      status: 'error',
+      inviteUrl: null,
+      changedSinceStart: false,
+    };
+    printTunnelUpdate({ ...status, errorReason: 'Продолжаем проверку в фоне.' }, localHost);
+    printTunnelUpdate({ ...status, status: 'checking' }, localHost);
+    printTunnelUpdate({ ...status, errorReason: 'Попытки исчерпаны.' }, localHost);
+    expect(warning.mock.calls).toEqual([
+      ['Туннель: Продолжаем проверку в фоне.'],
+      ['Туннель: Попытки исчерпаны.'],
+    ]);
+  } finally {
+    warning.mockRestore();
   }
 });

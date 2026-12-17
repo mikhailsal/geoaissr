@@ -340,6 +340,13 @@ test('startGeoServer --public-url validates DNS + /healthz readiness and masks t
       expect(tunnel.status).toBe('ready');
       expect(tunnel.inviteUrl === srv.inviteUrl).toBe(true);
       expect(JSON.stringify(tunnel).includes(srv.hostToken)).toBe(false);
+      srv.shell.dispatch({
+        type: 'tunnel_updated',
+        tunnel: { ...tunnel, status: 'error', inviteUrl: null },
+      });
+      expect(srv.inviteUrl).toBeNull();
+      srv.shell.dispatch({ type: 'tunnel_updated', tunnel });
+      expect(srv.inviteUrl).toBe(tunnel.inviteUrl);
     } finally {
       await srv.stop();
     }
