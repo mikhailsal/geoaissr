@@ -33,6 +33,7 @@ export type LogEventType =
   | 'google_call'
   | 'quota_update'
   | 'tunnel_event'
+  | 'tunnel_diagnostic'
   | 'client_error'
   | 'shell_async_error';
 

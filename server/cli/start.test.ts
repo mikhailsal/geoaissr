@@ -11,7 +11,12 @@ import type { HarnessCatalogEntry } from '../../shared/protocol.ts';
 import type { BotRunner } from '../bots/runner.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { TunnelManager } from '../tunnel/cloudflared.ts';
-import { buildInitialSettings, runShutdownSequence } from './start-runtime.ts';
+import {
+  buildInitialSettings,
+  runShutdownSequence,
+  computeInitialTunnelView,
+} from './start-runtime.ts';
+import { waitPublicUrlReady } from '../tunnel/public-url.ts';
 import { startGeoServer } from './start.ts';
 import { parseStartArgs } from './preflight.ts';
 
@@ -340,6 +345,13 @@ test('startGeoServer --public-url validates DNS + /healthz readiness and masks t
       expect(tunnel.status).toBe('ready');
       expect(tunnel.inviteUrl === srv.inviteUrl).toBe(true);
       expect(JSON.stringify(tunnel).includes(srv.hostToken)).toBe(false);
+      srv.shell.dispatch({
+        type: 'tunnel_updated',
+        tunnel: { ...tunnel, status: 'error', inviteUrl: null },
+      });
+      expect(srv.inviteUrl).toBeNull();
+      srv.shell.dispatch({ type: 'tunnel_updated', tunnel });
+      expect(srv.inviteUrl).toBe(tunnel.inviteUrl);
     } finally {
       await srv.stop();
     }
@@ -385,4 +397,55 @@ test('stop() is idempotent: a second call waits for the same shutdown and the lo
     expect(existsSync(path.join(dataDir, 'run', 'server.lock'))).toBe(false);
     await first;
   });
+});
+
+test('unverified public addresses never expose guest invitations', async () => {
+  const publicUrl = 'https://proxy.example';
+  const cli = parseStartArgs(['--public-url', publicUrl]);
+  expect(computeInitialTunnelView(cli, 'guest', 3000).inviteUrl).toBeNull();
+  const statuses: string[] = [];
+  const result = await waitPublicUrlReady({
+    publicUrl,
+    guestToken: 'guest',
+    isStopped: () => true,
+    onStatus: (status) => {
+      statuses.push(status.status);
+      expect(status.inviteUrl).toBeNull();
+    },
+  });
+  expect(result.inviteUrl).toBeNull();
+  expect(statuses).toEqual(['checking', 'error']);
+});
+
+test('custom URL retries after a late success misses startup and stops after recovery', async () => {
+  let now = 0;
+  let healthy = true;
+  const pending: (() => Promise<void>)[] = [];
+  const statuses: string[] = [];
+  const recovered: (string | null)[] = [];
+  const warning = await waitPublicUrlReady({
+    publicUrl: 'https://game.example',
+    guestToken: 'guest',
+    isStopped: () => false,
+    now: () => now,
+    onStatus: (tv) => statuses.push(tv.status),
+    onRecovered: (tv) => recovered.push(tv.inviteUrl),
+    scheduleRetry: (retry) => pending.push(retry),
+    fetchImpl: (url) => {
+      if (!url.endsWith('/healthz'))
+        return Promise.resolve(Response.json({ Answer: [{ data: '192.0.2.1' }] }));
+      now = 60_001;
+      return Promise.resolve(Response.json({ ok: healthy }));
+    },
+  });
+  expect(warning.inviteUrl).toBeNull();
+  expect(statuses).toEqual(['checking', 'error']);
+  healthy = false;
+  await pending.shift()?.();
+  expect(pending).toHaveLength(1);
+  healthy = true;
+  await pending.shift()?.();
+  expect(statuses).toEqual(['checking', 'error', 'ready']);
+  expect(recovered).toEqual(['https://game.example/#t=guest']);
+  expect(pending).toHaveLength(0);
 });

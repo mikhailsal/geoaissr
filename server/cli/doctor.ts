@@ -1,3 +1,4 @@
+import { parsePublicOrigin } from '../tunnel/public-host.ts';
 import { existsSync } from 'node:fs';
 import { loadHarnessVerified } from '../storage/harness-verified.ts';
 import { buildQuotaSummaryForRoom, QUOTA_FREE_MONTHLY } from '../storage/quota.ts';
@@ -42,7 +43,7 @@ export function parseDoctorArgs(argv: readonly string[]): DoctorCliFlags {
         throw new Error('Флаг --public-url требует адрес https://...');
       }
       i += 1;
-      flags.publicUrl = next.replace(/\/+$/, '');
+      flags.publicUrl = parsePublicOrigin(next);
     } else {
       throw new Error(`Неизвестный флаг doctor: ${a}`);
     }

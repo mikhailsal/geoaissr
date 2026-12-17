@@ -3,7 +3,6 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { BotCostEstimate, BotTokenUsage } from '../../shared/bot-results.ts';
 import { createPricingService } from '../bots/pricing.ts';
-import type { TunnelStatusView } from '../../shared/protocol.ts';
 import type { CommandProbe } from '../bots/adapters/types.ts';
 import { detectAllHarnesses } from '../bots/adapters/index.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
@@ -263,7 +262,7 @@ async function runStartupAwaiters(opts: {
   tStart: number;
   isStopped: () => boolean;
   setTunnelMgr: (m: TunnelManager | null) => void;
-}): Promise<TunnelStatusView> {
+}): Promise<void> {
   const boundPort = opts.pipeline.httpServer.port;
   const buildPromise = opts.deps.skipClientBuild
     ? Promise.resolve(0)
@@ -283,7 +282,7 @@ async function runStartupAwaiters(opts: {
     shell: opts.pipeline.shell,
   });
   opts.setTunnelMgr(tunnelPhase.tunnelMgr);
-  const [clientBuild, resolvedTunnel] = await Promise.all([
+  const [clientBuild] = await Promise.all([
     buildPromise.then(() => opts.pipeline.pagesAssets?.build() ?? null),
     tunnelPhase.readyPromise,
   ]);
@@ -291,7 +290,7 @@ async function runStartupAwaiters(opts: {
   const quotaSummary = buildQuotaSummaryForState(opts.pipeline.quotaManager);
   printStartupBanner({
     hostUrl: opts.hostUrl,
-    tunnel: resolvedTunnel,
+    tunnel: opts.pipeline.shell.getState().tunnel,
     elapsedMs: Date.now() - opts.tStart,
     quotaLine: formatQuotaUsageLine(quotaSummary),
     harnesses: opts.pipeline.availableHarnesses,
@@ -302,7 +301,6 @@ async function runStartupAwaiters(opts: {
     if (opts.deps.openBrowserFn) opts.deps.openBrowserFn(opts.hostUrl);
     else openUrlInBrowser(opts.hostUrl);
   }
-  return resolvedTunnel;
 }
 
 function finalizeServerHandle(opts: {
@@ -310,7 +308,6 @@ function finalizeServerHandle(opts: {
   hostToken: string;
   guestToken: string;
   hostUrl: string;
-  inviteUrl: string | null;
   logger: ServerLogger;
   dataLock: ReturnType<typeof acquireDataDirLock>;
   tunnelRef: { mgr: TunnelManager | null };
@@ -332,7 +329,9 @@ function finalizeServerHandle(opts: {
     hostToken: opts.hostToken,
     guestToken: opts.guestToken,
     hostUrl: opts.hostUrl,
-    inviteUrl: opts.inviteUrl,
+    get inviteUrl() {
+      return opts.pipeline.shell.getState().tunnel.inviteUrl;
+    },
     shell: opts.pipeline.shell,
     stop,
     simulateCrash,
@@ -378,7 +377,7 @@ async function initializeAndLaunchServer(opts: {
   });
   opts.setPipeline(pipeline);
   const hostUrl = `http://localhost:${pipeline.httpServer.port}/#t=${hostToken}`;
-  const resolvedTunnel = await runStartupAwaiters({
+  await runStartupAwaiters({
     cli: opts.cli,
     deps: opts.deps,
     pipeline,
@@ -399,7 +398,6 @@ async function initializeAndLaunchServer(opts: {
     hostToken,
     guestToken,
     hostUrl,
-    inviteUrl: resolvedTunnel.inviteUrl,
     logger,
     dataLock: opts.dataLock,
     tunnelRef: opts.tunnelRef,

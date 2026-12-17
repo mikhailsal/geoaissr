@@ -1,3 +1,4 @@
+import { parsePublicOrigin } from '../tunnel/public-host.ts';
 import { GeoError } from '../errors.ts';
 
 export interface StartCliOptions {
@@ -39,22 +40,7 @@ function applyValueFlag(opts: StartCliOptions, arg: string, val: string): void {
     return;
   }
   if (arg === '--public-url') {
-    let parsed: URL;
-    try {
-      parsed = new URL(val);
-    } catch {
-      throw new GeoError({
-        code: 'GEO_INVALID_ARGS',
-        causeDetail: `Некорректный URL для --public-url: «${val}»`,
-      });
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new GeoError({
-        code: 'GEO_INVALID_ARGS',
-        causeDetail: `--public-url должен начинаться с http:// или https://`,
-      });
-    }
-    opts.publicUrl = val.replace(/\/+$/, '');
+    opts.publicUrl = parsePublicOrigin(val);
   }
 }
 

@@ -28,15 +28,12 @@ import type { LoadOutcome } from '../storage/migrate.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
 import { loadSettings } from '../storage/settings.ts';
 export { persistSettingsSafe } from './settings-writer.ts';
-import {
-  createCloudflaredManager,
-  probePublicReadiness,
-  type TunnelManager,
-} from '../tunnel/cloudflared.ts';
+import { createCloudflaredManager, type TunnelManager } from '../tunnel/cloudflared.ts';
 import { type StartCliOptions } from './preflight.ts';
 import { createPrepareRound } from './prepare-round.ts';
 import { formatCliError } from './report-error.ts';
-import { printRemoteOwnerInvite } from './start-banner.ts';
+import { waitPublicUrlReady } from '../tunnel/public-url.ts';
+import { printTunnelUpdate } from './start-banner.ts';
 
 export function buildInitialSettings(opts: {
   settingsFile: string;
@@ -162,49 +159,6 @@ export function openUrlInBrowser(url: string): boolean {
   return true;
 }
 
-export async function waitPublicUrlReady(opts: {
-  publicUrl: string;
-  guestToken: string;
-  isStopped: () => boolean;
-  onStatus: (status: TunnelStatusView) => void;
-  fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
-}): Promise<TunnelStatusView> {
-  const guestUrl = `${opts.publicUrl}/#t=${opts.guestToken}`;
-  opts.onStatus({
-    mode: 'public_url',
-    status: 'checking',
-    inviteUrl: guestUrl,
-    changedSinceStart: false,
-  });
-  const deadline = Date.now() + 60_000;
-  let lastDetail = 'DNS не разрешает имя';
-  while (!opts.isStopped() && Date.now() < deadline) {
-    const probe = await probePublicReadiness(opts.publicUrl, opts.fetchImpl);
-    if (opts.isStopped()) break;
-    if (probe.ok) {
-      const ready: TunnelStatusView = {
-        mode: 'public_url',
-        status: 'ready',
-        inviteUrl: guestUrl,
-        changedSinceStart: false,
-      };
-      opts.onStatus(ready);
-      return ready;
-    }
-    lastDetail = probe.detail;
-    await Bun.sleep(2_000);
-  }
-  const errView: TunnelStatusView = {
-    mode: 'public_url',
-    status: 'error',
-    inviteUrl: guestUrl,
-    errorReason: `Адрес ${opts.publicUrl} не ответил за 60 с (${lastDetail})`,
-    changedSinceStart: false,
-  };
-  opts.onStatus(errView);
-  return errView;
-}
-
 export function buildQuotaSummaryForState(quotaManager: QuotaManager, state?: RoomState) {
   const botMoveLimits = (state?.settings.bots ?? [])
     .filter((b) => b.enabled)
@@ -232,7 +186,7 @@ export function computeInitialTunnelView(
   return {
     mode: opts.publicUrl ? 'public_url' : 'tunnel',
     status: 'checking',
-    inviteUrl: opts.publicUrl ? `${opts.publicUrl}/#t=${guestToken}` : null,
+    inviteUrl: null,
     changedSinceStart: false,
   };
 }
@@ -307,6 +261,18 @@ export function buildConfiguredShell(opts: {
   return shell;
 }
 
+function logTunnel(
+  logger: ServerLogger,
+  event: 'tunnel_event' | 'tunnel_diagnostic',
+  data: Record<string, unknown>,
+): void {
+  try {
+    logger.log(event, data);
+  } catch {
+    console.warn('Не удалось записать диагностику туннеля.');
+  }
+}
+
 export function startTunnelPhase(opts: {
   hostUrl: string;
   cli: StartCliOptions;
@@ -329,11 +295,17 @@ export function startTunnelPhase(opts: {
       tunnelMgr: null,
       readyPromise: waitPublicUrlReady({
         publicUrl: opts.cli.publicUrl,
+        onDiagnostic: (data) => {
+          logTunnel(opts.logger, 'tunnel_diagnostic', data);
+        },
+        onRecovered: (tv) => {
+          printTunnelUpdate(tv, opts.hostUrl);
+        },
         guestToken: opts.guestToken,
         isStopped: opts.isStopped,
         fetchImpl: opts.fetchImpl,
         onStatus: (tv) => {
-          opts.logger.log('tunnel_event', { ...tv });
+          logTunnel(opts.logger, 'tunnel_event', { ...tv });
           opts.shell.dispatch({ type: 'tunnel_updated', tunnel: tv });
         },
       }),
@@ -359,14 +331,14 @@ export function startTunnelPhase(opts: {
       guestToken: opts.guestToken,
       childrenFile: opts.childrenFile,
       whichCloudflared: opts.whichCf,
+      onDiagnostic: (data) => {
+        logTunnel(opts.logger, 'tunnel_diagnostic', data);
+      },
       fetchImpl: opts.fetchImpl,
       onStatus: (tv) => {
-        opts.logger.log('tunnel_event', { ...tv });
+        logTunnel(opts.logger, 'tunnel_event', { ...tv });
         opts.shell.dispatch({ type: 'tunnel_updated', tunnel: tv });
-        if (resolved && tv.status === 'ready' && tv.inviteUrl) {
-          console.log(`\nНовый адрес приглашения: ${tv.inviteUrl}`);
-          printRemoteOwnerInvite(tv.inviteUrl, opts.hostUrl);
-        }
+        if (resolved) printTunnelUpdate(tv, opts.hostUrl);
         if (tv.status === 'ready' || tv.status === 'error') {
           finish(tv);
         }

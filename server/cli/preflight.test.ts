@@ -178,3 +178,21 @@ test('startAppHttpServer maps bind EADDRINUSE to GEO_PORT_BUSY without TOCTOU cr
   expect(caught).toBeInstanceOf(GeoError);
   expect((caught as GeoError).code).toBe('GEO_PORT_BUSY');
 });
+
+test('the public base URL must leave the health path and invitation fragment usable', () => {
+  for (const address of [
+    'https://play.example/?app=1',
+    'https://play.example/#old',
+    'https://user@play.example',
+    'https://play.example/?',
+    'http://127.0.0.1',
+    'http://[::1]',
+    'http://[::ffff:127.0.0.1]:3000',
+    'http://[::ffff:7fff:ffff]',
+    'http://[::ffff:0:0]',
+    'https://play.example/game',
+    'http://test.localhost',
+  ]) {
+    expect(() => parseStartArgs(['--public-url', address])).toThrow();
+  }
+});

@@ -169,3 +169,24 @@ test('automatic previews wait for elapsed time even when the wall clock moves ba
     shell.dispose();
   }
 });
+
+test('an active round only announces a replacement once the new link works', () => {
+  const state = activeRoundOfTwo(0);
+  const checking = {
+    mode: 'tunnel',
+    status: 'checking',
+    inviteUrl: null,
+    changedSinceStart: false,
+  } as const;
+  const pending = reduce(state, { type: 'tunnel_updated', tunnel: checking }, 1).state;
+  expect(pending.tunnel.changedSinceStart).toBe(false);
+  const ready = { ...checking, status: 'ready', inviteUrl: 'https://play.example' } as const;
+  expect(
+    reduce(pending, { type: 'tunnel_updated', tunnel: ready }, 2).state.tunnel.changedSinceStart,
+  ).toBe(false);
+  const replacement = { ...ready, changedSinceStart: true };
+  expect(
+    reduce(pending, { type: 'tunnel_updated', tunnel: replacement }, 2).state.tunnel
+      .changedSinceStart,
+  ).toBe(true);
+});
