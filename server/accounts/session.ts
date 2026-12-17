@@ -34,7 +34,9 @@ export function createSessions(
     const oldest = live.keys().next().value;
     if (live.size >= max && oldest) revoke(oldest);
     const id = randomBytes(32).toString('hex');
-    const timer = setTimeout(() => revoke(id), ttlMs);
+    const timer = setTimeout(() => {
+      revoke(id);
+    }, ttlMs);
     timer.unref();
     live.set(id, { profileId, expires: now() + ttlMs, timer });
     return id;

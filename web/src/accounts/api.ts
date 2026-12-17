@@ -1,0 +1,63 @@
+export interface Account {
+  profileId: string;
+  login: string;
+  nick: string;
+  canHost: boolean;
+  isOwner: boolean;
+}
+export interface Room {
+  id: string;
+  name: string;
+  host: string;
+  ownerId: string;
+  players: number;
+  capacity: number;
+  phase: string;
+}
+export interface Directory {
+  rooms: Room[];
+  activeRoomId: string | null;
+}
+export class RequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export async function api<T = unknown>(path: string, body?: Record<string, unknown>): Promise<T> {
+  const res = await fetch(`/api/${path}`, {
+    method: body ? 'POST' : 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  if (!res.ok) {
+    const data: unknown = await res.json().catch(() => null);
+    const message =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : 'Не удалось выполнить запрос. Проверьте данные и попробуйте ещё раз.';
+    throw new RequestError(res.status, message);
+  }
+  return (await res.json()) as T;
+}
+export function roomUrl(id: string): string {
+  return `/?${new URLSearchParams({ room: id }).toString()}`;
+}
+export function captureTicket() {
+  const url = new URL(location.href);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  for (const kind of ['bootstrap', 'reset', 'invite'] as const) {
+    if (!hash.has(kind)) continue;
+    url.hash = '';
+    history.replaceState(null, '', url);
+    return { kind, value: hash.get(kind) ?? '' };
+  }
+  return null;
+}
+export type Ticket = ReturnType<typeof captureTicket>;
+export function describeError(e: unknown): string {
+  return e instanceof RequestError ? e.message : 'Нет связи с сервером. Попробуйте ещё раз.';
+}

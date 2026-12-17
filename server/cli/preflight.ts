@@ -2,6 +2,7 @@ import { parsePublicOrigin } from '../tunnel/public-host.ts';
 import { GeoError } from '../errors.ts';
 
 export interface StartCliOptions {
+  rooms?: boolean;
   fake: boolean;
   noTunnel: boolean;
   noOpen: boolean;
@@ -59,7 +60,9 @@ export function parseStartArgs(
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? '';
     if (arg === '--') continue;
-    if (arg === '--fake') {
+    if (arg === '--rooms') {
+      opts.rooms = true;
+    } else if (arg === '--fake') {
       opts.fake = true;
     } else if (arg === '--no-tunnel') {
       opts.noTunnel = true;

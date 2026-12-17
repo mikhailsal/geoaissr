@@ -159,6 +159,29 @@ export function handleProfileLogin(
     return;
   }
   if (rejectRoleMismatch(ws, msg.expectedRole, profile.role)) return;
+  seatProfile(ctx, ws, profile);
+}
+
+/** Room mode trusts only the identity pinned at the HTTP upgrade, never a client message. */
+export function enterAccountRoom(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  owner: string,
+): void {
+  const stored = ctx.profiles.getById(ws.data.accountRoom?.profileId ?? '');
+  if (!stored) return profileError(ws, 'profile_store_unavailable');
+  seatProfile(ctx, ws, {
+    ...stored,
+    role: stored.profileId === owner ? 'host' : 'guest',
+    profileToken: '',
+  });
+}
+
+function seatProfile(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  profile: StoredProfile,
+): void {
   const state = ctx.shell.getState();
   const seats = Object.values(state.players).filter((p) => p.profileId === profile.profileId);
   if (seats.length > 1 || (seats[0]?.isHost && profile.role !== 'host')) {
@@ -194,6 +217,7 @@ export function handleProfileLogin(
       isHost: profile.role === 'host',
     });
   finishAuthentication(ctx, ws, profile);
+  if (ws.data.accountRoom) return sendHelloOk(ctx, ws, profile.role, profile, playerId);
   sendJson(ws, {
     type: 'profile_login_ok',
     serverNow: Date.now(),

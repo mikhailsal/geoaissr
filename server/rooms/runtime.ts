@@ -1,0 +1,248 @@
+import { randomBytes } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import type { HarnessCatalogEntry } from '../../shared/protocol.ts';
+import type { StoredProfile } from '../../shared/storage-schemas.ts';
+import { createPricingService } from '../bots/pricing.ts';
+import { createBotRunner, type BotRunner } from '../bots/runner.ts';
+import type { StartCliOptions } from '../cli/preflight.ts';
+import type { StartGeoServerDeps } from '../cli/start.ts';
+import {
+  buildConfiguredShell,
+  buildInitialSettings,
+  buildQuotaSummaryForState,
+} from '../cli/start-runtime.ts';
+import { recoverMatchReplay } from '../cli/wins-history.ts';
+import type { RoomShell } from '../engine/shell.ts';
+import { createInitialRoomState } from '../engine/types.ts';
+import { GeoError } from '../errors.ts';
+import { createThumbStore } from '../http/thumbs.ts';
+import { createBotImageService } from '../images/bot-image-service.ts';
+import { createFakeLocationService, createLocationService, type FetchLike } from '../location.ts';
+import type { ServerLogger } from '../log.ts';
+import type { RateLimiter } from '../net/rate-limit.ts';
+import { createStatisticsHandler } from '../net/statistics.ts';
+import { createWsRoomCoordinator, type WsRoomCoordinator } from '../net/ws.ts';
+import { syncQuotaToShell } from '../net/ws-actions.ts';
+import { joinUnder, type AppPaths } from '../paths.ts';
+import { cleanupOrphanedChildren } from '../proc/registry.ts';
+import type { ProfileStore } from '../storage/profiles.ts';
+import type { QuotaManager } from '../storage/quota.ts';
+import { roomArchive } from './runtime-archive.ts';
+import { createRoomQuota } from './runtime-quota.ts';
+import { createRoomTools } from './runtime-tools.ts';
+
+export interface RoomRuntimeOptions {
+  id: string;
+  ownerId: string;
+  name: string;
+  cli: StartCliOptions;
+  paths: AppPaths;
+  profiles: ProfileStore;
+  quotaManager: QuotaManager;
+  rateLimiter: RateLimiter;
+  logger: ServerLogger;
+  browserKey: string | null;
+  serverKey: string | null;
+  availableHarnesses: HarnessCatalogEntry[];
+  deps: StartGeoServerDeps;
+}
+
+function roomPaths(paths: AppPaths, id: string): AppPaths {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('Invalid room ID');
+  const runDir = joinUnder(paths.runDir, 'rooms', id);
+  return {
+    ...paths,
+    runDir,
+    childrenFile: joinUnder(runDir, 'children.json'),
+    settingsFile: joinUnder(runDir, 'settings.json'),
+  };
+}
+
+// Called once by the installation, under its existing lock, before accepting new rooms.
+export async function cleanupRoomChildren(paths: AppPaths) {
+  const root = joinUnder(paths.runDir, 'rooms');
+  if (!existsSync(root)) return;
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.name)) continue;
+    const dir = roomPaths(paths, entry.name);
+    if (existsSync(dir.childrenFile)) await cleanupOrphanedChildren(dir.childrenFile);
+    await rm(dir.runDir, { recursive: true, force: true });
+  }
+}
+
+function createRoomServices(opts: RoomRuntimeOptions, manager: QuotaManager, signal: AbortSignal) {
+  const fetchImpl: FetchLike = (url, init) =>
+    (opts.deps.fetchImpl ?? fetch)(url, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+    });
+  const thumbStore = createThumbStore();
+  const locationService = opts.cli.fake
+    ? createFakeLocationService()
+    : createLocationService({ serverKey: opts.serverKey ?? '', fetchImpl });
+  const imageService = createBotImageService({
+    serverKey: opts.serverKey,
+    fakeMode: opts.cli.fake,
+    quotaManager: manager,
+    thumbStore,
+    fetchImpl,
+  });
+  return { thumbStore, imageService, locationService };
+}
+
+function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaManager) {
+  const { settings, settingsNotice, settingsOutcomeStatus } = buildInitialSettings({
+    settingsFile: paths.settingsFile,
+    cli: opts.cli,
+    availableHarnesses: opts.availableHarnesses,
+    fakeMode: opts.cli.fake,
+  });
+  const initialState = createInitialRoomState({
+    matchId: randomBytes(6).toString('hex'),
+    fakeMode: opts.cli.fake,
+    settings,
+    settingsNotice,
+    quotaSummary: buildQuotaSummaryForState(manager),
+    tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
+    availableHarnesses: opts.availableHarnesses,
+    timing: opts.deps.timing,
+  });
+  return { initialState, settingsOutcomeStatus };
+}
+
+function statisticsApi(
+  opts: RoomRuntimeOptions,
+  shell: RoomShell,
+  archive: ReturnType<typeof roomArchive>,
+  quota: QuotaManager,
+  images: ReturnType<typeof createBotImageService>,
+) {
+  const replay = recoverMatchReplay(opts.paths, shell, opts.logger);
+  const identities = new WeakMap<Request, StoredProfile>();
+  const statistics = createStatisticsHandler(
+    { ...shell, flushMatchWrites: archive.flush },
+    opts.profiles,
+    opts.rateLimiter,
+    replay.answers,
+    (frame) => {
+      const state = shell.getState();
+      if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY')
+        throw new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'A match is in progress' });
+      return images.renderReplayFrame(
+        frame,
+        buildQuotaSummaryForState(quota, state).staticWorstCase,
+      );
+    },
+    replay.journals,
+    (req) => identities.get(req),
+  );
+  return {
+    statistics,
+    statisticsFor(profile: StoredProfile, req: Request, url: URL, socketIp?: string) {
+      identities.set(req, profile);
+      try {
+        return statistics(req, url, socketIp);
+      } finally {
+        identities.delete(req);
+      }
+    },
+  };
+}
+
+function makeRunner(
+  opts: RoomRuntimeOptions,
+  paths: AppPaths,
+  shell: RoomShell,
+  services: ReturnType<typeof createRoomServices>,
+  tools: ReturnType<typeof createRoomTools>,
+  quota: ReturnType<typeof createRoomQuota>,
+) {
+  const runner = createBotRunner({
+    api: tools.api,
+    runDir: paths.runDir,
+    childrenFile: paths.childrenFile,
+    fakeMode: opts.cli.fake,
+    fakeStepDelayMs: opts.deps.fakeStepDelayMs,
+    ...services,
+    dispatch: (ev) => shell.dispatch(ev),
+    logger: opts.logger,
+    buildCustomLaunchSpec: opts.deps.buildCustomLaunchSpec,
+    estimateCost:
+      opts.deps.estimateBotCost ?? createPricingService({ dataDir: paths.dataDir }).estimateCost,
+  });
+  const vision = runner.runVisionCheck;
+  runner.runVisionCheck = (slot) =>
+    quota.vision(() => vision(slot), {
+      passed: false,
+      elapsedMs: 0,
+      message: 'Лимит процессов ИИ занят. Повторите проверку позже.',
+    });
+  return runner;
+}
+
+export function createRoomRuntime(opts: RoomRuntimeOptions) {
+  const paths = roomPaths(opts.paths, opts.id);
+  const archive = roomArchive(paths.matchesFile);
+  let ws: WsRoomCoordinator | null = null,
+    runner: BotRunner | null = null;
+  const ac = new AbortController();
+  let shellRef: RoomShell | undefined;
+  const quota = createRoomQuota(opts.quotaManager, () => {
+    if (shellRef && !ac.signal.aborted) syncQuotaToShell(shellRef, quota.manager);
+  });
+  const services = createRoomServices(opts, quota.manager, ac.signal);
+  const shell = buildConfiguredShell({
+    ...createState(opts, paths, quota.manager),
+    paths,
+    ...services,
+    quotaManager: quota.manager,
+    logger: opts.logger,
+    getBotRunner: () => runner,
+    appendRecord: archive.append,
+    onStateChanged: (state) => {
+      quota.observe(state);
+      ws?.broadcastState();
+    },
+    collectRoundPins: (gen) => ws?.collectRoundPins(gen),
+  });
+  shellRef = shell;
+  archive.attach(shell);
+  const tools = createRoomTools(opts.id, opts.cli.port);
+  runner = makeRunner(opts, paths, shell, services, tools, quota);
+  ws = createWsRoomCoordinator({
+    shell,
+    profiles: opts.profiles,
+    hostToken: randomBytes(32).toString('hex'),
+    guestToken: randomBytes(32).toString('hex'),
+    accountRoomOwnerId: opts.ownerId,
+    browserMapsKey: opts.browserKey,
+    fakeMode: opts.cli.fake,
+    quotaManager: quota.manager,
+    rateLimiter: opts.rateLimiter,
+    botRunner: runner,
+  });
+  let closing: Promise<void> | undefined;
+  async function close() {
+    ac.abort();
+    ws?.closeAll();
+    shell.dispose();
+    try {
+      await Promise.all([runner?.close(), shell.flushMatchWrites()]);
+    } finally {
+      archive.detach();
+      quota.dispose();
+      services.imageService.clearRound();
+      services.thumbStore.clear();
+    }
+    await rm(paths.runDir, { recursive: true, force: true });
+  }
+  return {
+    shell,
+    wsCoordinator: ws,
+    thumbStore: services.thumbStore,
+    botTools: tools.botTools,
+    ...statisticsApi(opts, shell, archive, quota.manager, services.imageService),
+    dispose: () => (closing ??= close()),
+  };
+}

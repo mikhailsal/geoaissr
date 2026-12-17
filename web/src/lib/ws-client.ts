@@ -1,3 +1,4 @@
+import { accountRoomId } from './account-room';
 import type { ParticipantColorId } from '$shared/colors';
 import type { LobbySummary, ClientViewState, ServerMessage } from '$shared/protocol';
 import {
@@ -83,7 +84,11 @@ export class GeoWsClient {
   private readonly handleOffline = (): void => {
     this.browserOffline = true;
     this.detachSocket();
-    if (!this.intentionallyClosed && !this.fatalStop && (this.token || this.profileToken)) {
+    if (
+      !this.intentionallyClosed &&
+      !this.fatalStop &&
+      (this.token || this.profileToken || accountRoomId())
+    ) {
       this.scheduleReconnect();
     }
   };
@@ -93,7 +98,7 @@ export class GeoWsClient {
     if (
       !this.intentionallyClosed &&
       !this.fatalStop &&
-      (this.token || this.profileToken) &&
+      (this.token || this.profileToken || accountRoomId()) &&
       !this.isOpen()
     ) {
       this.clearReconnectTimer();
@@ -168,6 +173,7 @@ export class GeoWsClient {
     this.attachBrowserListeners();
     this.intentionallyClosed = false;
     this.fatalStop = false;
+    if (accountRoomId()) return this.openSocket();
     if (!this.token) {
       this.token = extractAndStripInviteToken();
     }
@@ -267,7 +273,8 @@ export class GeoWsClient {
 
   private openSocket(): void {
     this.clearReconnectTimer();
-    if (!this.token && !this.profileToken) return;
+    const room = accountRoomId();
+    if (!this.token && !this.profileToken && !room) return;
     if (this.browserOffline || !window.navigator.onLine) {
       this.browserOffline = true;
       this.scheduleReconnect();
@@ -275,7 +282,9 @@ export class GeoWsClient {
     }
     this.callbacks.onSocketConnecting();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    const ws = new WebSocket(
+      `${proto}//${window.location.host}/ws${room ? `?room=${encodeURIComponent(room)}` : ''}`,
+    );
     this.ws = ws;
 
     ws.addEventListener('open', () => {
@@ -283,6 +292,7 @@ export class GeoWsClient {
       this.attempt = 0;
       this.disconnectedSince = null;
       this.callbacks.onSocketOpen();
+      if (room) return this.startPingLoop();
       const saved = this.registeringNew ? null : loadSavedCreds();
       const expectedRole = isOwnerEntry() ? 'host' : undefined;
       ws.send(
@@ -316,6 +326,10 @@ export class GeoWsClient {
 
     ws.addEventListener('close', (event) => {
       if (this.ws !== ws) return;
+      if (room && [4008, 4009].includes(event.code)) {
+        window.location.replace('/');
+        return;
+      }
       if ([4002, 4003, 4004].includes(event.code)) this.fatalStop = true;
       this.ws = null;
       this.clearPingLoop();

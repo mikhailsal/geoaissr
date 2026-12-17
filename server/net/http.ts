@@ -1,3 +1,4 @@
+import type { RoomTransport } from '../rooms/transport.ts';
 import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -54,6 +55,7 @@ export interface HttpServerHandle {
 }
 
 export interface HttpServerOptions {
+  rooms?: RoomTransport;
   port: number;
   staticDir: string;
   pagesAssets?: PagesAssets;
@@ -72,6 +74,7 @@ async function staticResponse(
   asset: { filePath: string; mime: string },
   url: URL,
   pages?: PagesAssets,
+  rooms = false,
 ) {
   const isHtml = asset.filePath.endsWith('index.html');
   const cache =
@@ -84,7 +87,50 @@ async function staticResponse(
     headers: { 'content-type': asset.mime, 'cache-control': cache },
   });
   const base = isHtml && pages ? await pages.getBase() : null;
+  if (isHtml && rooms)
+    return new HTMLRewriter()
+      .on('html', {
+        element(e) {
+          e.setAttribute('data-account-rooms', '');
+        },
+      })
+      .transform(response);
   return base ? usePagesAssets(response, base) : response;
+}
+
+function upgrade(
+  req: Request,
+  srv: {
+    requestIP: (r: Request) => { address: string } | null;
+    upgrade: (r: Request, opts: { data: WsClientData }) => boolean;
+  },
+  opts: HttpServerOptions,
+  url: URL,
+): Response | undefined {
+  const socketAddr = srv.requestIP(req)?.address ?? '127.0.0.1';
+  const ip = opts.rateLimiter.extractClientIp(req, socketAddr);
+  const accountRoom = opts.rooms?.upgrade(req, url, ip);
+  if (accountRoom instanceof Response) return accountRoom;
+  const gate = accountRoom ? { ok: true as const } : opts.wsCoordinator.canAcceptUpgrade(ip);
+  if (!gate.ok) {
+    return new Response(gate.message, { status: gate.status });
+  }
+  const upgraded = srv.upgrade(req, {
+    data: {
+      accountRoom,
+      connId: randomBytes(8).toString('hex'),
+      ip,
+      authenticated: false,
+      role: null,
+      playerId: null,
+      profileId: null,
+      authTimer: null,
+      authenticatedAt: null,
+      lastSeqByPlayer: new Map(),
+      countedPanoRounds: new Set(),
+    },
+  });
+  return upgraded ? undefined : new Response('WebSocket upgrade failed', { status: 400 });
 }
 
 function handleHttpFetch(
@@ -96,7 +142,9 @@ function handleHttpFetch(
   opts: HttpServerOptions,
 ): Response | Promise<Response> | undefined {
   const url = new URL(req.url);
-  const statistics = opts.statistics?.(req, url, srv.requestIP(req)?.address);
+  const statistics = opts.rooms
+    ? opts.rooms.handle(req, url, srv.requestIP(req)?.address)
+    : opts.statistics?.(req, url, srv.requestIP(req)?.address);
   if (statistics) return statistics;
 
   if (url.pathname === '/healthz') {
@@ -112,29 +160,7 @@ function handleHttpFetch(
     });
   }
 
-  if (url.pathname === '/ws') {
-    const socketAddr = srv.requestIP(req)?.address ?? '127.0.0.1';
-    const ip = opts.rateLimiter.extractClientIp(req, socketAddr);
-    const gate = opts.wsCoordinator.canAcceptUpgrade(ip);
-    if (!gate.ok) {
-      return new Response(gate.message, { status: gate.status });
-    }
-    const upgraded = srv.upgrade(req, {
-      data: {
-        connId: randomBytes(8).toString('hex'),
-        ip,
-        authenticated: false,
-        role: null,
-        playerId: null,
-        profileId: null,
-        authTimer: null,
-        authenticatedAt: null,
-        lastSeqByPlayer: new Map(),
-        countedPanoRounds: new Set(),
-      },
-    });
-    return upgraded ? undefined : new Response('WebSocket upgrade failed', { status: 400 });
-  }
+  if (url.pathname === '/ws') return upgrade(req, srv, opts, url);
 
   if (url.pathname.startsWith('/fake-pano')) {
     const label = url.pathname.replace(/^\/fake-pano\/?/, '') || '0';
@@ -153,7 +179,7 @@ function handleHttpFetch(
   }
 
   const asset = resolveStaticAsset(opts.staticDir, url.pathname);
-  if (asset) return staticResponse(asset, url, opts.pagesAssets);
+  if (asset) return staticResponse(asset, url, opts.pagesAssets, Boolean(opts.rooms));
   return new Response('Not found', { status: 404 });
 }
 
@@ -162,19 +188,23 @@ export function startAppHttpServer(opts: HttpServerOptions): HttpServerHandle {
   try {
     server = Bun.serve<WsClientData>({
       hostname: '127.0.0.1',
+      idleTimeout: opts.rooms ? 120 : undefined,
       port: opts.port,
       fetch: (req, srv) => handleHttpFetch(req, srv, opts),
       websocket: {
         maxPayloadLength: 32 * 1024,
         open(ws) {
-          opts.wsCoordinator.openSocket(ws);
+          if (opts.rooms) opts.rooms.open(ws);
+          else opts.wsCoordinator.openSocket(ws);
         },
         message(ws, msg) {
           const data = typeof msg === 'string' ? msg : Buffer.from(msg);
-          opts.wsCoordinator.handleRawMessage(ws, data);
+          if (opts.rooms) opts.rooms.message(ws, data);
+          else opts.wsCoordinator.handleRawMessage(ws, data);
         },
         close(ws) {
-          opts.wsCoordinator.closeSocket(ws);
+          if (opts.rooms) opts.rooms.close(ws);
+          else opts.wsCoordinator.closeSocket(ws);
         },
       },
     });

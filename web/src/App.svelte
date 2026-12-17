@@ -1,4 +1,15 @@
 <script lang="ts">
+  import { accountRoomId } from './lib/account-room';
+  function profileLogout() {
+    if (!accountRoomId()) return store.logout();
+    void fetch('/api/account/logout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).then((response) => {
+      if (response.ok) location.replace('/');
+    });
+  }
   import { onDestroy, onMount, tick } from 'svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
@@ -222,7 +233,7 @@
       savedProfile={store.profile.saved}
       sessionActive={hasProfile}
       onLogout={() => {
-        store.logout();
+        profileLogout();
       }}
       onRetry={handleRetryConnect}
       onLogin={(code: string) => {
@@ -249,7 +260,7 @@
         store.resetBotWins(id);
       }}
       starting={store.startMatchPending}
-      profileToken={store.profile.saved?.profileToken}
+      profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
       checkingVisionBotId={store.checkingVisionBotId}
       visionToastByBot={store.visionToastByBot}
       onUpdateLobby={handleUpdateLobby}
@@ -281,7 +292,7 @@
             }}
             onLogout={() => {
               close();
-              store.logout();
+              profileLogout();
             }}
           />{/if}
       {/snippet}
@@ -352,7 +363,7 @@
       editable={inGamePhase && (view.phase === 'LOBBY' || view.phase === 'FINAL')}
       onLogout={() => {
         editingProfile = false;
-        store.logout();
+        profileLogout();
       }}
       pending={store.profile.pending}
       error={store.profile.error}

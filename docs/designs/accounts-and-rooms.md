@@ -24,10 +24,10 @@ A returning player sets a password without starting over. The installation owner
 
 `server/cli/start.ts` currently wires one shell, WS coordinator and bot runner to one HTTP server. `server/net/ws-auth.ts` authenticates into that game and derives the seat role from the stored profile. A room list layered over those singletons would still share rounds and authority.
 
-| Installation-wide | Per room |
-| --- | --- |
-| Accounts, sessions, invite redemption, capability grants, directory, active-seat index | Owner profile ID, roster, settings, engine shell, timers, socket broadcasts and reconnect state |
-| Provider quota accounting, aggregate bot/process limits, persistent player identity and match archive | Bot runner, working files, replay buffers, room-specific resource reservations and cleanup |
+| Installation-wide                                                                                     | Per room                                                                                        |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Accounts, sessions, invite redemption, capability grants, directory, active-seat index                | Owner profile ID, roster, settings, engine shell, timers, socket broadcasts and reconnect state |
+| Provider quota accounting, aggregate bot/process limits, persistent player identity and match archive | Bot runner, working files, replay buffers, room-specific resource reservations and cleanup      |
 
 Use server-generated room IDs distinct from match IDs; names are labels, not routing keys. Bind each playing connection to a server-validated room and seat. Scope media, replay, statistics and bot tools as well as WebSockets; a room URL/ID is not authorization. Apply the same profile-based archive visibility regardless of the current room, and keep old matches readable without inventing ownership. Serialize shared archive writes and quota reservations across rooms. A room hitting the remaining shared limit gets an actionable refusal; it cannot spend another room's reservation. A room close cancels only its own work and releases only its reservations. For v1, a server restart takes players back to the directory, not to an apparently live stale game; completed history, accounts and host grants survive. Durable live-match restoration and private/unlisted rooms are not required for the first release.
 
@@ -39,6 +39,7 @@ Use server-generated room IDs distinct from match IDs; names are labels, not rou
 4. **First game night:** the owner signs out after granting hosting to an existing profile. Two groups complete independent matches; the returning host's old wins and new result are attached to the same profile ID. Rehearse the upgrade on a copy of config/data, compare profile IDs and historical totals, and take a compatible backup at cutover between matches. A production migration or rollback needs separate authorization; do not restore a stale backup over games played after cutover.
 
 <!-- gstack:office-hours:concerns:start -->
+
 ## Reviewer Concerns
 
 Disposition: UNREVIEWED

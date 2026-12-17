@@ -7,10 +7,23 @@ import {
   type MatchRecord,
 } from '../../shared/storage-schemas.ts';
 
+const pending = new Map<string, Promise<void>>();
+
 export async function appendMatchRecord(matchesFile: string, record: MatchRecord): Promise<void> {
   const validated = matchRecordSchema.parse(record);
-  await mkdir(path.dirname(matchesFile), { recursive: true });
-  await appendFile(matchesFile, `${JSON.stringify(validated)}\n`, 'utf8');
+  const key = path.resolve(matchesFile);
+  const write = (pending.get(key) ?? Promise.resolve())
+    .catch(() => {})
+    .then(async () => {
+      await mkdir(path.dirname(key), { recursive: true });
+      await appendFile(key, `${JSON.stringify(validated)}\n`, 'utf8');
+    });
+  pending.set(key, write);
+  try {
+    await write;
+  } finally {
+    if (pending.get(key) === write) pending.delete(key);
+  }
 }
 
 export interface ReadMatchesResult {

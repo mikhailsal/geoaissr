@@ -1,0 +1,160 @@
+import { test, expect } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { parseStartArgs } from '../cli/preflight.ts';
+import { createServerLogger } from '../log.ts';
+import { createAuthRateLimiter } from '../net/rate-limit.ts';
+import { resolveAppPaths } from '../paths.ts';
+import { ProfileStore } from '../storage/profiles.ts';
+import { createQuotaManager } from '../storage/quota.ts';
+import { createRoomRuntime } from './runtime.ts';
+import { createRoomTools } from './runtime-tools.ts';
+
+function fixture(mapCeiling = 10000) {
+  const root = mkdtempSync(path.join(tmpdir(), 'room-runtime-'));
+  const paths = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(root, 'config'),
+    GEOAISSR_DATA_DIR: path.join(root, 'data'),
+  });
+  const profiles = new ProfileStore(paths.profilesFile);
+  const quotaManager = createQuotaManager(paths.quotaFile, Date.now, {
+    ceilings: { mapLoads: mapCeiling },
+  });
+  const base = {
+    paths,
+    profiles,
+    quotaManager,
+    cli: parseStartArgs(['--fake', '--no-tunnel'], {}),
+    logger: createServerLogger(paths.logsDir),
+    rateLimiter: createAuthRateLimiter('local'),
+    browserKey: null,
+    serverKey: null,
+    availableHarnesses: [],
+    deps: { timing: { countdownMs: 1, roundIntroMs: 1 } },
+  };
+  const open = (id: string) => {
+    const room = createRoomRuntime({ ...base, id, ownerId: id, name: id });
+    room.shell.dispatch({
+      type: 'player_join',
+      playerId: id,
+      profileId: id,
+      name: id,
+      isHost: true,
+      color: 'p-1',
+      secret: id,
+    });
+    return room;
+  };
+  const a = open('alice'),
+    b = open('boris');
+  return {
+    a,
+    b,
+    profiles,
+    async close() {
+      try {
+        await Promise.all([a.dispose(), b.dispose()]);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    },
+  };
+}
+
+function start(room: ReturnType<typeof createRoomRuntime>, playerId: string) {
+  return room.shell.dispatch({ type: 'start_match', playerId });
+}
+
+test('live rooms isolate their settings, rounds and media while sharing completed history', async () => {
+  const f = fixture();
+  const { a, b } = f;
+  try {
+    a.shell.dispatch({ type: 'update_lobby', playerId: 'alice', patch: { rounds: 1 } });
+    expect(b.shell.getState().settings.rounds).not.toBe(1);
+    expect(start(a, 'alice')).toBe('ok');
+    expect(start(b, 'boris')).toBe('ok');
+    a.shell.dispatch({ type: 'pano_loaded', playerId: 'alice', roundNumber: 1 });
+    await new Promise<void>((resolve, reject) => {
+      const end = Date.now() + 1500;
+      function wait() {
+        if (a.shell.getState().phase === 'ROUND_ACTIVE') resolve();
+        else if (Date.now() > end) reject(new Error('Countdown did not finish'));
+        else setTimeout(wait, 5);
+      }
+      wait();
+    });
+    const { matchId } = a.shell.getState();
+    a.shell.dispatch({ type: 'submit_guess', playerId: 'alice', lat: 10, lng: 10, roundNumber: 1 });
+    a.shell.dispatch({ type: 'end_match', playerId: 'alice' });
+    await a.shell.flushMatchWrites();
+    expect(b.shell.getMatchRecords().map((r) => r.matchId)).toEqual([matchId]);
+    const id = b.thumbStore.put(Buffer.from('second-room'));
+    expect(a.thumbStore.get(id)).toBeNull();
+    const phase = b.shell.getState().phase;
+    await a.dispose();
+    expect(b.thumbStore.get(id)?.toString()).toBe('second-room');
+    expect(b.shell.getState().phase).toBe(phase);
+    expect(b.shell.getState().players.alice).toBeUndefined();
+  } finally {
+    await f.close();
+  }
+});
+
+test('a concurrent start cannot claim the same remaining provider allowance', async () => {
+  const f = fixture(16);
+  try {
+    for (const [room, id] of [
+      [f.a, 'alice'],
+      [f.b, 'boris'],
+    ] as const)
+      room.shell.dispatch({ type: 'update_lobby', playerId: id, patch: { rounds: 1 } });
+    expect(start(f.a, 'alice')).toBe('ok');
+    expect(start(f.b, 'boris')).toBe('invalid');
+    expect(f.b.shell.getState().phase).toBe('LOBBY');
+    await f.a.dispose();
+    expect(start(f.b, 'boris')).toBe('ok');
+  } finally {
+    await f.close();
+  }
+});
+
+test('account room statistics ignore a legacy bearer and accept the injected identity', async () => {
+  const f = fixture();
+  try {
+    const profile = await f.profiles.create({
+      profileId: 'alice',
+      nick: 'Alice',
+      color: 'p-1',
+      role: 'host',
+    });
+    const url = new URL('http://localhost/api/statistics');
+    const req = new Request(url, { headers: { authorization: `Bearer ${profile.profileToken}` } });
+    expect((await f.a.statistics(req, url))?.status).toBe(401);
+    expect((await f.a.statisticsFor(profile, req, url))?.status).toBe(200);
+    expect((await f.a.statistics(req, url))?.status).toBe(401);
+  } finally {
+    await f.close();
+  }
+});
+
+test('bot callbacks require a live token from the addressed room', async () => {
+  const a = createRoomTools('a', 3000),
+    b = createRoomTools('b', 3000);
+  const token = a.api.registerBot({ dispatch: () => Promise.resolve({ text: 'ok' }) });
+  const call = (room: typeof a) => {
+    const url = new URL(`${room.api.baseUrl}/tool/observe`);
+    return room.botTools(
+      new Request(url, {
+        method: 'POST',
+        body: '{}',
+        headers: { authorization: `Bearer ${token}` },
+      }),
+      url,
+    );
+  };
+  expect((await call(b)).status).toBe(401);
+  expect((await call(a)).status).toBe(200);
+  a.api.close();
+  expect((await call(a)).status).toBe(401);
+});

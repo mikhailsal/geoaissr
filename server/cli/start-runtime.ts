@@ -201,7 +201,8 @@ export function buildConfiguredShell(opts: {
   thumbStore: ThumbStore;
   logger: ServerLogger;
   getBotRunner: () => BotRunner | null;
-  onStateChanged: () => void;
+  onStateChanged: (state: RoomState) => void;
+  appendRecord?: ShellDeps['appendMatchRecord'];
   collectRoundPins: NonNullable<ShellDeps['collectRoundPins']>;
 }): RoomShell {
   let shellRef: RoomShell | null = null;
@@ -220,10 +221,11 @@ export function buildConfiguredShell(opts: {
     saveSettings: createSettingsWriter(opts.paths.settingsFile, opts.settingsOutcomeStatus),
     saveSettingsForReset: (nextSettings) =>
       writeResetSettings(opts.paths.settingsFile, nextSettings, opts.settingsOutcomeStatus),
-    confirmQuotaReset: () => {
-      opts.quotaManager.confirmReset();
-      return Promise.resolve(buildQuotaSummaryForState(opts.quotaManager, shellRef?.getState()));
-    },
+    confirmQuotaReset: () =>
+      Promise.resolve().then(() => {
+        opts.quotaManager.confirmReset();
+        return buildQuotaSummaryForState(opts.quotaManager, shellRef?.getState());
+      }),
     recalculateQuotaSummary: (s) => buildQuotaSummaryForState(opts.quotaManager, s),
     prepareRound: createPrepareRound({
       locationService: opts.locationService,
@@ -251,7 +253,8 @@ export function buildConfiguredShell(opts: {
     clearThumbs: () => {
       opts.thumbStore.clear();
     },
-    appendMatchRecord: (record) => appendMatchRecord(opts.paths.matchesFile, record),
+    appendMatchRecord:
+      opts.appendRecord ?? ((record) => appendMatchRecord(opts.paths.matchesFile, record)),
     logRoundEnd: (info) => {
       opts.logger.log('round_end', info);
       console.log(formatRoundEndForTerminal(info));
@@ -403,12 +406,14 @@ export async function runShutdownSequence(opts: {
     shell: RoomShell;
     botRunner: BotRunner;
     profiles?: { flush: () => Promise<void> };
+    rooms?: { stop: () => Promise<void> };
   } | null;
   tunnel: TunnelManager | null;
   releaseLock: () => void;
 }): Promise<void> {
   try {
     await ignoreFailure(() => opts.pipeline?.httpServer.stop());
+    await ignoreFailure(() => opts.pipeline?.rooms?.stop());
     await ignoreFailure(() => opts.pipeline?.profiles?.flush());
     await ignoreFailure(() => opts.pipeline?.shell.dispose());
     await ignoreFailure(() => opts.pipeline?.botRunner.close());

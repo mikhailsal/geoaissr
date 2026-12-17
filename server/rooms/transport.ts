@@ -1,0 +1,171 @@
+import type { ServerWebSocket } from 'bun';
+import type { WsClientData } from '../net/ws.ts';
+import type { ProfileStore } from '../storage/profiles.ts';
+import type { RateLimiter } from '../net/rate-limit.ts';
+import { AccountStore } from '../accounts/store.ts';
+import { createAccountHttp } from '../accounts/http.ts';
+import { HttpError, readObject, reply, text } from '../accounts/http-request.ts';
+import { Directory } from './directory.ts';
+import type { createRoomRuntime } from './runtime.ts';
+
+type Socket = ServerWebSocket<WsClientData>;
+type Factory = (id: string, ownerId: string, name: string) => ReturnType<typeof createRoomRuntime>;
+interface Options {
+  profiles: ProfileStore;
+  bootstrap: string;
+  publicOrigin: string | null;
+  rateLimiter: RateLimiter;
+  factory: Factory;
+}
+export function createRoomTransport(opts: Options) {
+  const accounts = new AccountStore(opts.profiles, opts.bootstrap);
+  const sockets = new Set<Socket>();
+  const directory = new Directory(
+    opts.factory,
+    (id) => accounts.get(id),
+    (room, profile) => {
+      for (const s of sockets)
+        if (
+          s.data.accountRoom?.roomId === room &&
+          (!profile || s.data.accountRoom.profileId === profile)
+        ) {
+          s.data.authenticated = false;
+          s.close(4008, 'room_left');
+        }
+    },
+  );
+  const auth = createAccountHttp({
+    ...opts,
+    accounts,
+    onRevoke(id) {
+      for (const s of sockets)
+        if (s.data.accountRoom?.sessionId === id) {
+          s.data.authenticated = false;
+          s.close(4009, 'signed_out');
+        }
+    },
+    onHostRevoked(id) {
+      const r = directory.own(id);
+      if (r) void directory.close(r);
+    },
+  });
+  const service = new RoomHttp(opts, auth, directory);
+  return {
+    handle: service.handle.bind(service),
+    upgrade(req: Request, url: URL, ip: string) {
+      const actor = auth.identify(req);
+      if (!actor || !auth.allowedOrigin(req)) return reply({ error: 'Требуется вход.' }, 403);
+      const room = directory.current(actor.account.profileId);
+      if (!room || url.searchParams.get('room') !== room.id)
+        return reply({ error: 'Сначала войдите в комнату.' }, 403);
+      const gate = room.runtime.wsCoordinator.canAcceptUpgrade(ip);
+      if (!gate.ok) return reply({ error: gate.message }, gate.status);
+      return { roomId: room.id, profileId: actor.account.profileId, sessionId: actor.sessionId };
+    },
+    open(s: Socket) {
+      const tag = s.data.accountRoom;
+      const room = tag && directory.current(tag.profileId);
+      if (!tag || !auth.valid(tag.sessionId) || room?.id !== tag.roomId) {
+        s.close(4009, 'signed_out');
+        return;
+      }
+      sockets.add(s);
+      room.runtime.wsCoordinator.openSocket(s);
+    },
+    message(s: Socket, data: string | Buffer) {
+      const tag = s.data.accountRoom;
+      const r = tag && directory.rooms.get(tag.roomId);
+      if (
+        !tag ||
+        !r?.members.has(tag.profileId) ||
+        !auth.valid(tag.sessionId) ||
+        !s.data.authenticated
+      ) {
+        s.close(4009, 'signed_out');
+        return;
+      }
+      r.runtime.wsCoordinator.handleRawMessage(s, data);
+    },
+    close(s: Socket) {
+      sockets.delete(s);
+      const tag = s.data.accountRoom;
+      if (tag) directory.rooms.get(tag.roomId)?.runtime.wsCoordinator.closeSocket(s);
+    },
+    stop: () => directory.stop(),
+  };
+}
+export type RoomTransport = ReturnType<typeof createRoomTransport>;
+
+class RoomHttp {
+  constructor(
+    private opts: Options,
+    private auth: ReturnType<typeof createAccountHttp>,
+    private directory: Directory,
+  ) {}
+  handle(req: Request, url: URL, ip?: string) {
+    const account = this.auth.handle(req, url, ip);
+    if (account) return account;
+    const tool = /^\/api\/rooms\/([\w-]+)\/tool\//.exec(url.pathname)?.[1];
+    if (tool) {
+      const local =
+        ip === '127.0.0.1' &&
+        url.hostname === '127.0.0.1' &&
+        !['origin', 'forwarded', 'x-forwarded-for', 'x-forwarded-proto', 'cf-connecting-ip'].some(
+          (k) => req.headers.has(k),
+        );
+      return (
+        (local && this.directory.rooms.get(tool)?.runtime.botTools(req, url)) ||
+        new Response(null, { status: 404 })
+      );
+    }
+    if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/thumb/')) return undefined;
+    return this.dispatch(req, url).catch((e: unknown) =>
+      e instanceof HttpError
+        ? reply({ error: e.message }, e.status)
+        : reply({ error: 'Не удалось выполнить запрос.' }, 500),
+    );
+  }
+  private async dispatch(req: Request, url: URL) {
+    const actor = this.auth.identify(req)?.account;
+    if (!actor) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (req.method === 'GET') {
+      if (url.pathname === '/api/rooms') return reply(this.directory.list(actor.profileId));
+      const r = this.directory.current(actor.profileId),
+        p = this.opts.profiles.getById(actor.profileId);
+      if (r && p && url.pathname.startsWith('/api/statistics'))
+        return (await r.runtime.statisticsFor(p, req, url)) ?? new Response(null, { status: 404 });
+      if (r && url.pathname.startsWith('/thumb/')) {
+        const image = r.runtime.thumbStore.get(url.pathname.slice(7));
+        if (image)
+          return new Response(new Uint8Array(image), {
+            headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' },
+          });
+      }
+      throw new HttpError(404, 'Адрес не найден.');
+    }
+    if (req.method !== 'POST' || !this.auth.allowedOrigin(req))
+      throw new HttpError(403, 'Запрос запрещён.');
+    const body = await readObject(req);
+    const fresh = this.auth.identify(req)?.account;
+    if (!fresh) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (url.pathname === '/api/rooms/create')
+      return reply({ roomId: this.directory.create(fresh, text(body, 'name')) });
+    const r = this.directory.require(text(body, 'roomId'));
+    switch (url.pathname) {
+      case '/api/rooms/join':
+        this.directory.join(fresh, r.id);
+        break;
+      case '/api/rooms/leave':
+        this.directory.leave(fresh, r);
+        break;
+      case '/api/rooms/close':
+        if (!fresh.isOwner && r.ownerId !== fresh.profileId)
+          throw new HttpError(403, 'Только ведущий может закрыть комнату.');
+        await this.directory.close(r);
+        break;
+      default:
+        throw new HttpError(404, 'Адрес не найден.');
+    }
+    return reply({ ok: true });
+  }
+}

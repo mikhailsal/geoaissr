@@ -1,5 +1,6 @@
 import {
   sendJson,
+  enterAccountRoom,
   handleHelloMsg,
   handleJoinMsg,
   handleProfileLogin,
@@ -48,6 +49,7 @@ type AuthenticatedAction = Exclude<
 
 export interface WsClientData {
   connId: string;
+  accountRoom?: { profileId: string; roomId: string; sessionId: string };
   lastGestureAt?: number;
   spinBudgetAt?: number;
   turnBudgetAt?: number;
@@ -301,6 +303,13 @@ function routeRawWsMessage(
   }
 
   const msg = parsed.data;
+  if (
+    ws.data.accountRoom &&
+    (msg.type === 'hello' || msg.type === 'profile_login' || msg.type === 'join')
+  ) {
+    ws.close(4004, 'account_room');
+    return;
+  }
   if (msg.type === 'profile_login') {
     handleProfileLogin(ctx, ws, msg);
     return;
@@ -335,6 +344,7 @@ function routeRawWsMessage(
 }
 
 interface WsRoomCoordinatorOptions {
+  accountRoomOwnerId?: string;
   shell: RoomShell;
   profiles: ProfileStore;
   hostToken: string;
@@ -395,6 +405,7 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
     canAcceptUpgrade: (ip) => checkUpgradeCapacity(sockets, pendingSince, opts.rateLimiter, ip),
     openSocket(ws) {
       sockets.add(ws);
+      if (opts.accountRoomOwnerId) return enterAccountRoom(ctx, ws, opts.accountRoomOwnerId);
       pendingSince.set(ws, Date.now());
       ws.data.authTimer = scheduleUnauthClose(ws, opts.rateLimiter, opts.unauthTimeoutMs);
     },

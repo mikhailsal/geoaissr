@@ -46,6 +46,7 @@ export function createStatisticsHandler(
   recoveredAnswers: LegacyAnswers,
   renderFrame?: RenderFrame,
   recoveredJournals?: LegacyJournals,
+  resolveProfile?: (req: Request) => StoredProfile | undefined,
 ) {
   const detailPrefix = `${statisticsPath}/matches/`;
   async function queryStatistics(url: URL, profile: StoredProfile): Promise<Response> {
@@ -90,10 +91,10 @@ export function createStatisticsHandler(
     if (url.pathname !== statisticsPath && !url.pathname.startsWith(detailPrefix)) return;
     if (req.method !== 'GET') return error(405);
     const token = req.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{32})$/i)?.[1];
-    if (!token) return error(401);
+    if (!resolveProfile && !token) return error(401);
     const ip = rateLimiter.extractClientIp(req, socketIp);
     if (rateLimiter.isBlocked(ip)) return error(429);
-    const profile = profiles.getByToken(token);
+    const profile = resolveProfile ? resolveProfile(req) : token && profiles.getByToken(token);
     if (!profile) {
       rateLimiter.recordAuthFailure(ip);
       return error(401);

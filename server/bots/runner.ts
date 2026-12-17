@@ -3,7 +3,7 @@ import type { EngineEvent } from '../engine/types.ts';
 import type { BotImageService } from '../images/bot-image-service.ts';
 import type { LocationService } from '../location.ts';
 import type { ServerLogger } from '../log.ts';
-import { createBotToolApiServer } from './api.ts';
+import { createBotToolApiServer, type BotToolApiServer } from './api.ts';
 import { logBotDiagnostic } from './diagnostics.ts';
 import type { ActiveBotHandle, CustomBotLaunchBuilder } from './process.ts';
 import { dispatchLaunchFailure, launchBotProcess, stopBotHandle } from './runner-launch.ts';
@@ -47,6 +47,7 @@ function startVisionCheck(
 }
 
 export function createBotRunner(opts: {
+  api?: BotToolApiServer;
   runDir: string;
   childrenFile: string;
   fakeMode: boolean;
@@ -60,7 +61,7 @@ export function createBotRunner(opts: {
 }): BotRunner {
   const ctx: RunnerCtx = {
     ...opts,
-    api: createBotToolApiServer(),
+    api: opts.api ?? createBotToolApiServer(),
     activeHandles: new Map(),
     activeVisionChecks: new Map(),
   };

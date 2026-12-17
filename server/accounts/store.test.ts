@@ -52,6 +52,7 @@ test('a repeated login claim keeps the losing legacy code usable; only the owner
   await refuses(accounts.enroll({ login: 'another', password, bootstrap }));
   const rotated = profiles.getById(old.profileId)?.profileToken;
   expect(rotated).toBeDefined();
+  if (!rotated) throw new Error('Missing migrated profile token');
   const reopened = new ProfileStore(file);
   expect(reopened.hasAccounts()).toBe(true);
   expect(reopened.getByToken(old.profileToken)).toBeUndefined();

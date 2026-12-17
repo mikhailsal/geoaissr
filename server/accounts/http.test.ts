@@ -97,7 +97,7 @@ test('permissions are read from the current account and revoking hosting notifie
   expect((await request('players', undefined, guest)).status).toBe(403);
   expect((await request('invite', {}, guest)).status).toBe(403);
   const me = (await (await request('me', undefined, guest)).json()) as {
-    account: { profileId: string };
+    account: import('./store.ts').Account;
   };
   const profileId = me.account.profileId;
   expect(me.account).toEqual({
