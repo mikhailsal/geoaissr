@@ -64,7 +64,7 @@ test('cloudflared manager emits ready with guest token URL upon warmup', async (
           new Response(JSON.stringify({ Answer: [{ data: '1.2.3.4' }] }), { status: 200 }),
         );
       }
-      return Promise.resolve(new Response('ok', { status: 200 }));
+      return Promise.resolve(Response.json({ ok: true }));
     },
     spawnFn: (opts) => {
       setTimeout(() => {
@@ -94,7 +94,7 @@ test('cloudflared manager emits ready with guest token URL upon warmup', async (
   expect(ready?.inviteUrl).toBe('https://fast-cat-99.trycloudflare.com/#t=guest-abc');
 });
 
-function recoveryHarness() {
+function recoveryHarness(drained?: Promise<void>) {
   let now = 0;
   const timers = new Map<() => void | Promise<void>, number>();
   const next = () => [...timers.entries()].sort((a, b) => a[1] - b[1])[0];
@@ -136,6 +136,7 @@ function recoveryHarness() {
         getStdout: () => '',
         getStderr: () => '',
         exited: exit.promise,
+        drained,
         stop: () => {
           exit.resolve({ code: 0, signal: null });
           return Promise.resolve();
@@ -155,9 +156,7 @@ function recoveryHarness() {
     },
     calls: () => calls,
     launches: () => launches,
-    emit: (line: string) => {
-      emit(line);
-    },
+    emit: (line: string) => void emit(line),
     recover: () => {
       healthy = true;
     },
@@ -415,4 +414,85 @@ test('restarting a stopped manager arms a new startup warning', async () => {
   await h.tick();
   expect(h.statuses.at(-1)?.status).toBe('error');
   await h.manager.stop();
+});
+
+test('a blocked resolver cannot redirect the fallback health check to another site', async () => {
+  const base = 'https://redirect.trycloudflare.com';
+  const calls: string[] = [];
+  const probe = await probePublicReadiness(
+    base,
+    (url, init) => {
+      calls.push(url);
+      if (url !== base + '/healthz') return Promise.resolve(new Response(null, { status: 403 }));
+      if (init?.redirect === 'error') return Promise.reject(new TypeError('Redirect refused'));
+      return Promise.resolve(Response.json({ ok: true }));
+    },
+    true,
+  );
+  expect(calls.at(-1)).toBe(base + '/healthz');
+  expect(probe.ok).toBe(false);
+});
+
+test('a failed public health request after successful DNS reports the HTTP stage', async () => {
+  const probe = await probePublicReadiness('https://proxy.example', (url) => {
+    if (url.endsWith('/healthz')) return Promise.reject(new Error('Connection closed'));
+    return Promise.resolve(Response.json({ Status: 0, Answer: [{ type: 1, data: '192.0.2.7' }] }));
+  });
+  expect(probe).toMatchObject({ ok: false, stage: 'http' });
+  expect(probe.detail).toContain('Connection closed');
+});
+
+test('the connector can finish a diagnostic after exit and before the streams drain', async () => {
+  const drain = Promise.withResolvers<void>();
+  const h = recoveryHarness(drain.promise);
+  const write = h.writer();
+  write('2026 ERR final');
+  await h.crash();
+  write(' message');
+  expect(h.diagnostics.some((entry) => entry.message)).toBe(false);
+  drain.resolve();
+  await drain.promise;
+  expect(h.diagnostics.filter((entry) => entry.message)).toEqual([
+    { message: '2026 ERR final message' },
+  ]);
+  write('2026 ERR after drain\n');
+  expect(h.diagnostics.filter((entry) => entry.message)).toHaveLength(1);
+  await h.manager.stop();
+});
+
+test('a public proxy returning a sign-in page or redirect never publishes a game link', async () => {
+  for (const redirect of [true, false]) {
+    const probe = await probePublicReadiness('https://public.example', (url, init) => {
+      if (!url.endsWith('/healthz'))
+        return Promise.resolve(
+          Response.json({ Status: 0, Answer: [{ type: 1, data: '192.0.2.5' }] }),
+        );
+      if (!redirect) return Promise.resolve(new Response('<title>Login</title>'));
+      if (init?.redirect === 'error') return Promise.reject(new TypeError('Redirect refused'));
+      return Promise.resolve(Response.json({ ok: true }));
+    });
+    expect(probe).toMatchObject({ ok: false, stage: 'http' });
+  }
+});
+
+test('the public address deadline cancels a pending lookup before starting another', async () => {
+  const deadline = new AbortController();
+  const calls: string[] = [];
+  const probe = await probePublicReadiness(
+    'https://proxy.example',
+    (url, init) => {
+      calls.push(url);
+      const signal = init?.signal;
+      deadline.abort();
+      if (signal?.aborted) return Promise.reject(new Error('Lookup canceled'));
+      return Promise.resolve(
+        Response.json({ Status: 0, Answer: [{ type: 1, data: '192.0.2.8' }] }),
+      );
+    },
+    false,
+    deadline.signal,
+  );
+  expect(calls).toHaveLength(1);
+  expect(probe.stage).toBe('dns');
+  expect(probe.ok).toBe(false);
 });

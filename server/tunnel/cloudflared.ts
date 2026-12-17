@@ -56,18 +56,24 @@ export async function probePublicReadiness(
   inviteUrl: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
   allowHealthFallback = false,
+  deadline?: AbortSignal,
 ): Promise<PublicReadinessProbe> {
+  const requestSignal = (): AbortSignal => {
+    const limit = AbortSignal.timeout(4_000);
+    return deadline ? AbortSignal.any([deadline, limit]) : limit;
+  };
   const dohEndpoints = resolverUrls(inviteUrl, allowHealthFallback);
   const failures: string[] = [];
   let resolvedDns = false;
   let negativeAnswer = false;
   for (const endpoint of dohEndpoints) {
+    if (deadline?.aborted) return { ok: false, stage: 'dns', detail: 'Время проверки DNS истекло' };
     const ipv6 = endpoint.endsWith('type=AAAA');
     const resolver = new URL(endpoint).hostname + (ipv6 ? ' AAAA' : '');
     try {
       const res = await fetchImpl(endpoint, {
         headers: { accept: 'application/dns-json' },
-        signal: AbortSignal.timeout(4_000),
+        signal: requestSignal(),
       });
       if (!res.ok) {
         failures.push(`${resolver} HTTP ${res.status}`);
@@ -86,21 +92,7 @@ export async function probePublicReadiness(
       failures.push(`${resolver} недоступен`);
     }
   }
-  if (!resolvedDns && allowHealthFallback && !negativeAnswer) {
-    // A network can block both DoH services while ordinary DNS still works.
-    try {
-      const response = await fetchImpl(inviteUrl + '/healthz', {
-        signal: AbortSignal.timeout(4000),
-        redirect: 'error',
-      });
-      if (response.status === 200 && ((await response.json()) as { ok?: boolean }).ok === true) {
-        return { ok: true, stage: 'ok', detail: 'GET /healthz OK (' + failures.join(', ') + ')' };
-      }
-    } catch {
-      // The resolver failures below still explain why readiness is inconclusive.
-    }
-  }
-  if (!resolvedDns) {
+  if (!resolvedDns && (!allowHealthFallback || negativeAnswer)) {
     return {
       ok: false,
       stage: 'dns',
@@ -108,17 +100,30 @@ export async function probePublicReadiness(
     };
   }
 
+  // A network can block both DoH services while ordinary DNS still works.
+  const context = resolvedDns ? '' : ' (' + failures.join(', ') + ')';
   try {
-    const hz = await fetchImpl(`${inviteUrl}/healthz`, { signal: AbortSignal.timeout(4_000) });
-    if (hz.status === 200) {
-      return { ok: true, stage: 'ok', detail: 'ok' };
+    const hz = await fetchImpl(`${inviteUrl}/healthz`, {
+      signal: requestSignal(),
+      redirect: 'error',
+    });
+    if (hz.status !== 200) {
+      return {
+        ok: false,
+        stage: 'http',
+        detail: `GET /healthz вернул HTTP ${hz.status}${context}`,
+      };
     }
-    return { ok: false, stage: 'http', detail: `GET /healthz вернул HTTP ${hz.status}` };
+    const body: unknown = await hz.json().catch(() => null);
+    if (typeof body !== 'object' || !body || !('ok' in body) || body.ok !== true) {
+      return { ok: false, stage: 'http', detail: `GET /healthz вернул неверный ответ${context}` };
+    }
+    return { ok: true, stage: 'ok', detail: 'ok' + context };
   } catch (err) {
     return {
       ok: false,
       stage: 'http',
-      detail: `GET /healthz ошибка: ${err instanceof Error ? err.message : String(err)}`,
+      detail: `GET /healthz ошибка: ${err instanceof Error ? err.message : String(err)}${context}`,
     };
   }
 }

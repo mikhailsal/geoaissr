@@ -177,10 +177,12 @@ export async function waitPublicUrlReady(opts: {
     changedSinceStart: false,
   });
   const deadline = Date.now() + 60_000;
+  const timeout = AbortSignal.timeout(60_000);
   let lastDetail = 'DNS не разрешает имя';
   while (!opts.isStopped() && Date.now() < deadline) {
-    const probe = await probePublicReadiness(opts.publicUrl, opts.fetchImpl);
+    const probe = await probePublicReadiness(opts.publicUrl, opts.fetchImpl, false, timeout);
     if (opts.isStopped()) break;
+    if (timeout.aborted || Date.now() >= deadline) break;
     if (probe.ok) {
       const ready: TunnelStatusView = {
         mode: 'public_url',
@@ -192,7 +194,7 @@ export async function waitPublicUrlReady(opts: {
       return ready;
     }
     lastDetail = probe.detail;
-    await Bun.sleep(2_000);
+    await Bun.sleep(Math.min(2_000, Math.max(0, deadline - Date.now())));
   }
   const errView: TunnelStatusView = {
     mode: 'public_url',
