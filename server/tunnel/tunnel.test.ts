@@ -207,10 +207,9 @@ test('a stuck live tunnel is replaced with bounded backoff and the last URL can 
   let now = 0;
   for (const delay of [2000, 5000, 10000]) {
     h.emit('INF https://stuck.trycloudflare.com');
-    if (now === 0) {
-      await h.tick(179_000);
-      await h.tick();
-    }
+    await h.tick(now + 179_000);
+    await h.tick();
+    expect(h.statuses.at(-1)?.status).toBe('error');
     now += 300_000;
     await h.tick(now);
     expect(h.delay()).toBe(delay);
@@ -218,6 +217,9 @@ test('a stuck live tunnel is replaced with bounded backoff and the last URL can 
     now += delay;
   }
   h.emit('INF https://final.trycloudflare.com');
+  await h.tick(now + 179_000);
+  await h.tick();
+  expect(h.statuses.at(-1)?.status).toBe('error');
   await h.tick(now + 300_000);
   expect(h.launches()).toBe(4);
   expect(h.delay()).toBe(10_000);
