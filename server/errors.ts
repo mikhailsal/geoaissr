@@ -119,9 +119,8 @@ export const ERROR_REGISTRY: Record<ErrorCode, ErrorRegistryEntry> = {
     code: 'GEO_TUNNEL_NOT_READY',
     errorClass: 'dependency',
     exitCode: 3,
-    whatTemplate: 'публичная ссылка туннеля не ответила за 60 с',
-    fixTemplate:
-      'остановите start (Ctrl+C) и запустите снова `bun run start`; повторять можно, ничего не потеряется',
+    whatTemplate: 'публичная ссылка туннеля не ответила вовремя',
+    fixTemplate: 'дождитесь фоновой проверки туннеля или проверьте адрес --public-url',
     docAnchor: 'docs/errors.md#GEO_TUNNEL_NOT_READY',
   },
   GEO_GOOGLE_KEY_DENIED: {

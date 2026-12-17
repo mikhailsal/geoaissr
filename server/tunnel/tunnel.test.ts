@@ -54,6 +54,7 @@ test('cloudflared manager emits ready with guest token URL upon warmup', async (
 
   const mgr = createCloudflaredManager({
     localPort: 3100,
+    initialDelayMs: 0,
     guestToken: 'guest-abc',
     whichCloudflared: () => '/usr/bin/cloudflared',
     fetchImpl: (u) => {
@@ -90,4 +91,126 @@ test('cloudflared manager emits ready with guest token URL upon warmup', async (
 
   const ready = statuses.find((s) => s.status === 'ready');
   expect(ready?.inviteUrl).toBe('https://fast-cat-99.trycloudflare.com/#t=guest-abc');
+});
+
+function recoveryHarness() {
+  let now = 0;
+  let next: { callback: () => void | Promise<void>; delay: number } | undefined;
+  let emit: (chunk: string) => void = () => undefined;
+  let launches = 0;
+  let healthy = false;
+  let calls = 0;
+  const statuses: TunnelStatusView[] = [];
+  const diagnostics: Record<string, unknown>[] = [];
+  const manager = createCloudflaredManager({
+    localPort: 3000,
+    guestToken: 'guest-secret',
+    whichCloudflared: () => 'cloudflared',
+    now: () => now,
+    schedule: (callback, delay) => {
+      next = { callback, delay };
+      return () => {
+        next = undefined;
+      };
+    },
+    onStatus: (status) => statuses.push(status),
+    onDiagnostic: (data) => diagnostics.push(data),
+    fetchImpl: (url) => {
+      calls++;
+      const body = healthy ? { Answer: [{ data: '192.0.2.1' }] } : { Status: 3 };
+      return Promise.resolve(Response.json(url.endsWith('/healthz') ? { ok: true } : body));
+    },
+    spawnFn: (opts) => {
+      launches++;
+      emit = (chunk) => opts.onStderrChunk?.(chunk);
+      const exit = Promise.withResolvers<{ code: number; signal: null }>();
+      return {
+        pid: launches,
+        command: 'cloudflared',
+        getStdout: () => '',
+        getStderr: () => '',
+        exited: exit.promise,
+        stop: () => {
+          exit.resolve({ code: 0, signal: null });
+          return Promise.resolve();
+        },
+      };
+    },
+  });
+  manager.start();
+  return {
+    manager,
+    statuses,
+    diagnostics,
+    calls: () => calls,
+    launches: () => launches,
+    emit: (line: string) => emit(line),
+    recover: () => {
+      healthy = true;
+    },
+    delay: () => next?.delay,
+    tick: async (at?: number) => {
+      if (!next) throw new Error('No timer pending');
+      const timer = next;
+      next = undefined;
+      now = at ?? now + timer.delay;
+      await timer.callback();
+    },
+  };
+}
+
+test('negative DNS cache expires after startup timeout and the same URL recovers', async () => {
+  const h = recoveryHarness();
+  h.emit('INF https://late-dns.trycloudflare.com');
+  expect(h.delay()).toBe(25_000);
+  expect(h.calls()).toBe(0);
+  await h.tick();
+  expect(h.calls()).toBe(2);
+  expect(h.delay()).toBe(2_000);
+  await h.tick(179_000);
+  expect(h.statuses.at(-1)?.status).toBe('checking');
+  await h.tick();
+  expect(h.statuses.at(-1)).toMatchObject({ status: 'error', inviteUrl: null });
+  expect(h.statuses.at(-1)?.errorReason).toContain('NXDOMAIN');
+  expect(h.delay()).toBe(10_000);
+  h.recover();
+  await h.tick();
+  expect(h.statuses.at(-1)?.inviteUrl).toBe('https://late-dns.trycloudflare.com/#t=guest-secret');
+  expect(h.launches()).toBe(1);
+  expect(h.delay()).toBeUndefined();
+  h.emit('2026 ERR connector lost');
+  expect(h.diagnostics.at(-1)?.message).toContain('connector lost');
+  expect(JSON.stringify(h.diagnostics)).not.toContain('guest-secret');
+  await h.manager.stop();
+});
+
+test('a stuck live tunnel is replaced with bounded backoff and the last URL can recover', async () => {
+  const h = recoveryHarness();
+  let now = 0;
+  for (const delay of [2000, 5000, 10000]) {
+    h.emit('INF https://stuck.trycloudflare.com');
+    now += 300_000;
+    await h.tick(now);
+    expect(h.delay()).toBe(delay);
+    await h.tick();
+    now += delay;
+  }
+  h.emit('INF https://final.trycloudflare.com');
+  await h.tick(now + 300_000);
+  expect(h.launches()).toBe(4);
+  expect(h.delay()).toBe(10_000);
+  h.recover();
+  await h.tick();
+  expect(h.statuses.at(-1)?.inviteUrl).toBe('https://final.trycloudflare.com/#t=guest-secret');
+  await h.manager.stop();
+});
+
+test('a missing URL triggers recovery and shutdown cancels a pending restart', async () => {
+  const h = recoveryHarness();
+  expect(h.delay()).toBe(180_000);
+  await h.tick();
+  expect(h.delay()).toBe(2_000);
+  await h.manager.stop();
+  expect(h.delay()).toBeUndefined();
+  expect(h.launches()).toBe(1);
 });

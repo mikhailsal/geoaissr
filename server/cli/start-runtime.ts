@@ -359,6 +359,7 @@ export function startTunnelPhase(opts: {
       guestToken: opts.guestToken,
       childrenFile: opts.childrenFile,
       whichCloudflared: opts.whichCf,
+      onDiagnostic: (data) => opts.logger.log('tunnel_diagnostic', data),
       fetchImpl: opts.fetchImpl,
       onStatus: (tv) => {
         opts.logger.log('tunnel_event', { ...tv });

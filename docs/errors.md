@@ -40,7 +40,9 @@ The `quota.json` file has a newer format version. To avoid accidentally zeroing 
 
 ## GEO_TUNNEL_NOT_READY
 
-The public `cloudflared` name (or the address from `--public-url`) did not resolve through public DoH and did not answer HTTP 200 on `/healthz` within 60 s. Restart `bun run start`.
+Readiness requires a public DNS answer and HTTP 200 from `/healthz`. For Quick Tunnels the first lookup waits 25 seconds after the URL appears to avoid caching a negative DNS answer during publication. After 180 seconds the local game opens with a warning. Checks continue every 10 seconds. After five minutes without a successful check, the server replaces the tunnel. Replacements and process exits share a limit of three restarts. The last live tunnel keeps checking until it succeeds or stops. Wait for the terminal to print a working invitation. See `tunnel_diagnostic` in the server logs for resolver and connector errors.
+
+For `--public-url` the timeout remains 60 seconds. Check the public endpoint and restart `bun run start` after correcting it.
 
 ## GEO_GOOGLE_KEY_DENIED
 

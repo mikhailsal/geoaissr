@@ -33,15 +33,20 @@ export async function probePublicReadiness(
     `https://dns.google/resolve?name=${encodeURIComponent(host)}&type=A`,
   ];
 
+  const failures: string[] = [];
   let resolvedDns = false;
   for (const endpoint of dohEndpoints) {
+    const resolver = new URL(endpoint).hostname;
     try {
       const res = await fetchImpl(endpoint, {
         headers: { accept: 'application/dns-json' },
         signal: AbortSignal.timeout(4_000),
       });
-      if (!res.ok) continue;
-      const body = (await res.json()) as { Answer?: Array<{ data?: string }> };
+      if (!res.ok) {
+        failures.push(`${resolver} HTTP ${res.status}`);
+        continue;
+      }
+      const body = (await res.json()) as { Status?: number; Answer?: Array<{ data?: string }> };
       if (
         Array.isArray(body.Answer) &&
         body.Answer.some((a) => typeof a.data === 'string' && a.data.length > 0)
@@ -49,15 +54,18 @@ export async function probePublicReadiness(
         resolvedDns = true;
         break;
       }
+      failures.push(
+        `${resolver} ${body.Status === 3 ? 'NXDOMAIN' : 'DNS ' + String(body.Status ?? '?')}`,
+      );
     } catch {
-      // Try secondary DoH resolver.
+      failures.push(`${resolver} недоступен`);
     }
   }
   if (!resolvedDns) {
     return {
       ok: false,
       stage: 'dns',
-      detail: 'DNS не разрешает имя: DoH cloudflare-dns.com и dns.google не вернули A-запись',
+      detail: `DNS не вернул A-запись (${failures.join(', ')})`,
     };
   }
 
@@ -92,6 +100,10 @@ export interface CloudflaredDependencies {
   whichCloudflared?: () => string | null;
   fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   spawnFn?: typeof spawnManaged;
+  onDiagnostic?: (data: Record<string, unknown>) => void;
+  now?: () => number;
+  schedule?: (callback: () => void | Promise<void>, delayMs: number) => () => void;
+  initialDelayMs?: number;
 }
 
 interface TunnelRuntime {
@@ -99,45 +111,102 @@ interface TunnelRuntime {
   stopping: boolean;
   restarts: number;
   proc: ManagedProcess | null;
-  retryTimer: ReturnType<typeof setTimeout> | null;
+  cancelTimer?: () => void;
   lastReadyUrl: string | null;
 }
 
-async function waitForWarmup(
-  rt: TunnelRuntime,
-  baseUrl: string,
-  generationProc: ManagedProcess,
-): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  const guestUrl = `${baseUrl}/#t=${rt.deps.guestToken}`;
-  const isStale = (): boolean => rt.stopping || rt.proc !== generationProc;
-  let lastDetail = 'DNS не разрешает имя';
-  while (!isStale() && Date.now() < deadline) {
+const WARMUP_MS = 180_000;
+const REPLACE_MS = 300_000;
+
+function schedule(rt: TunnelRuntime, callback: () => void | Promise<void>, delay: number): void {
+  rt.cancelTimer?.();
+  if (rt.deps.schedule) {
+    rt.cancelTimer = rt.deps.schedule(callback, delay);
+    return;
+  }
+  const timer = setTimeout(() => {
+    void callback();
+  }, delay);
+  rt.cancelTimer = () => clearTimeout(timer);
+}
+
+function watchWarmup(rt: TunnelRuntime, baseUrl: string, proc: ManagedProcess): void {
+  const now = rt.deps.now ?? Date.now;
+  const start = now();
+  const stale = (): boolean => rt.stopping || rt.proc !== proc;
+  let warned = false;
+  let lastDetail = '';
+  const check = async (): Promise<void> => {
+    if (stale()) return;
     const probe = await probePublicReadiness(baseUrl, rt.deps.fetchImpl);
-    if (isStale()) return;
+    if (stale()) return;
+    const elapsedMs = now() - start;
+    if (probe.detail !== lastDetail) {
+      rt.deps.onDiagnostic?.({ baseUrl, elapsedMs, ...probe });
+      lastDetail = probe.detail;
+    }
     if (probe.ok) {
-      const changedSinceStart = Boolean(rt.lastReadyUrl && rt.lastReadyUrl !== guestUrl);
-      rt.lastReadyUrl = guestUrl;
+      const inviteUrl = baseUrl + '/#t=' + rt.deps.guestToken;
+      const changedSinceStart = Boolean(rt.lastReadyUrl && rt.lastReadyUrl !== inviteUrl);
+      rt.lastReadyUrl = inviteUrl;
+      rt.deps.onStatus({ mode: 'tunnel', status: 'ready', inviteUrl, changedSinceStart });
+      return;
+    }
+    if (!warned && elapsedMs >= WARMUP_MS) {
+      warned = true;
       rt.deps.onStatus({
         mode: 'tunnel',
-        status: 'ready',
-        inviteUrl: guestUrl,
-        changedSinceStart,
+        status: 'error',
+        inviteUrl: null,
+        errorReason: `Ссылка не ответила за 180 с (${probe.detail}). Продолжаем проверку в фоне.`,
+        changedSinceStart: false,
+      });
+    }
+    if (elapsedMs >= REPLACE_MS && rt.restarts < RESTART_BACKOFFS_MS.length) {
+      rt.deps.onDiagnostic?.({ baseUrl, elapsedMs, reason: 'replace_unready_tunnel' });
+      // The exit handler owns the restart budget and backoff.
+      await proc.stop(2_000);
+      return;
+    }
+    schedule(rt, check, warned ? 10_000 : 2_000);
+  };
+  // A lookup before publication can cache NXDOMAIN for a full minute.
+  schedule(rt, check, rt.deps.initialDelayMs ?? 25_000);
+}
+
+function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
+  void proc.exited.then((info) => {
+    if (rt.stopping || rt.proc !== proc) return;
+    rt.proc = null;
+    rt.cancelTimer?.();
+    rt.deps.onDiagnostic?.({ reason: 'exit', ...info });
+    if (rt.restarts >= RESTART_BACKOFFS_MS.length) {
+      rt.deps.onStatus({
+        mode: 'tunnel',
+        status: 'error',
+        inviteUrl: null,
+        errorReason: `cloudflared завершился (${info.code ?? info.signal ?? 'unknown'}) после 3 перезапусков`,
+        changedSinceStart: false,
       });
       return;
     }
-    lastDetail = probe.detail;
-    await new Promise((r) => setTimeout(r, 2_000));
-  }
-  if (!isStale()) {
+    const backoff = RESTART_BACKOFFS_MS[rt.restarts] ?? 10_000;
+    rt.restarts += 1;
     rt.deps.onStatus({
       mode: 'tunnel',
-      status: 'error',
-      inviteUrl: guestUrl,
-      errorReason: `Публичная ссылка не ответила за 60 с (${lastDetail}); остановите start и запустите снова`,
+      status: 'checking',
+      inviteUrl: null,
+      errorReason: `Перезапуск туннеля через ${Math.round(backoff / 1000)} с...`,
       changedSinceStart: false,
     });
-  }
+    schedule(
+      rt,
+      () => {
+        launchCloudflared(rt);
+      },
+      backoff,
+    );
+  });
 }
 
 function launchCloudflared(rt: TunnelRuntime): void {
@@ -148,6 +217,12 @@ function launchCloudflared(rt: TunnelRuntime): void {
   let stderrTail = '';
 
   const inspectChunk = (chunk: string, isStderr: boolean): void => {
+    if (rt.stopping || rt.proc !== proc) return;
+    for (const line of chunk.split(/\r?\n/)) {
+      if (/ (?:ERR|WRN) |Registered tunnel connection|Retrying connection/.test(line)) {
+        rt.deps.onDiagnostic?.({ message: line.slice(0, 1024) });
+      }
+    }
     if (capturedUrl) return;
     const prev = isStderr ? stderrTail : stdoutTail;
     const combined = `${prev}${chunk}`;
@@ -157,7 +232,7 @@ function launchCloudflared(rt: TunnelRuntime): void {
     const found = extractTryCloudflareUrl(combined);
     if (found) {
       capturedUrl = found;
-      void waitForWarmup(rt, found, proc);
+      watchWarmup(rt, found, proc);
     }
   };
 
@@ -188,31 +263,16 @@ function launchCloudflared(rt: TunnelRuntime): void {
   });
   rt.proc = proc;
 
-  void proc.exited.then((info) => {
-    if (rt.stopping || rt.proc !== proc) return;
-    if (rt.restarts >= RESTART_BACKOFFS_MS.length) {
-      rt.deps.onStatus({
-        mode: 'tunnel',
-        status: 'error',
-        inviteUrl: null,
-        errorReason: `cloudflared завершился (${info.code ?? info.signal ?? 'unknown'}) после 3 перезапусков`,
-        changedSinceStart: false,
-      });
-      return;
-    }
-    const backoff = RESTART_BACKOFFS_MS[rt.restarts] ?? 10_000;
-    rt.restarts += 1;
-    rt.deps.onStatus({
-      mode: 'tunnel',
-      status: 'checking',
-      inviteUrl: null,
-      errorReason: `Перезапуск туннеля через ${Math.round(backoff / 1000)} с...`,
-      changedSinceStart: false,
-    });
-    rt.retryTimer = setTimeout(() => {
-      launchCloudflared(rt);
-    }, backoff);
-  });
+  watchExit(rt, proc);
+  schedule(
+    rt,
+    () => {
+      if (rt.stopping || rt.proc !== proc || capturedUrl) return;
+      rt.deps.onDiagnostic?.({ reason: 'missing_tunnel_url' });
+      void proc.stop(2_000);
+    },
+    WARMUP_MS,
+  );
 }
 
 export function createCloudflaredManager(deps: CloudflaredDependencies): TunnelManager {
@@ -229,7 +289,6 @@ export function createCloudflaredManager(deps: CloudflaredDependencies): TunnelM
     stopping: false,
     restarts: 0,
     proc: null,
-    retryTimer: null,
     lastReadyUrl: null,
   };
 
@@ -240,10 +299,7 @@ export function createCloudflaredManager(deps: CloudflaredDependencies): TunnelM
     },
     async stop() {
       rt.stopping = true;
-      if (rt.retryTimer) {
-        clearTimeout(rt.retryTimer);
-        rt.retryTimer = null;
-      }
+      rt.cancelTimer?.();
       if (rt.proc) {
         const p = rt.proc;
         rt.proc = null;
