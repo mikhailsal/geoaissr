@@ -217,3 +217,7 @@ test('pickDoctorExitCode returns 2 for env/config missing and 3 for external dep
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('doctor rejects a public address containing credentials before writing diagnostics', () => {
+  expect(() => parseDoctorArgs(['--public-url', 'https://user@play.example'])).toThrow();
+});

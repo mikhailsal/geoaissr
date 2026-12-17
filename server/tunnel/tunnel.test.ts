@@ -566,3 +566,19 @@ test('a custom hostname can prove game readiness when both public resolvers are 
     expect(result.ok).toBe(status === 403);
   }
 });
+
+test('a public hostname pointing only to this computer cannot invite guests', async () => {
+  for (const data of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '0:0:0:0:0:0:0:1']) {
+    const result = await probePublicReadiness(
+      'https://proxy.example',
+      (url) =>
+        Promise.resolve(
+          Response.json(
+            url.endsWith('/healthz') ? { ok: true } : { Status: 0, Answer: [{ data }] },
+          ),
+        ),
+      'custom',
+    );
+    expect(result).toMatchObject({ ok: false, stage: 'dns' });
+  }
+});

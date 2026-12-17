@@ -187,6 +187,11 @@ test('the public base URL must leave the health path and invitation fragment usa
     'https://play.example/?',
     'http://127.0.0.1',
     'http://[::1]',
+    'http://[::ffff:127.0.0.1]:3000',
+    'http://[::ffff:7fff:ffff]',
+    'http://[::ffff:0:0]',
+    'https://play.example/game',
+    'http://test.localhost',
   ]) {
     expect(() => parseStartArgs(['--public-url', address])).toThrow();
   }

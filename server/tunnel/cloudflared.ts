@@ -1,3 +1,4 @@
+import { isLocalHost } from './public-host.ts';
 import { isIPv4, isIPv6 } from 'node:net';
 import type { TunnelStatusView } from '../../shared/protocol.ts';
 import { GeoError } from '../errors.ts';
@@ -37,7 +38,10 @@ function hasAddress(body: DnsAnswer, ipv6: boolean): boolean {
     Array.isArray(body.Answer) &&
     body.Answer.some(
       (a) =>
-        (a.type === undefined || a.type === type) && typeof a.data === 'string' && valid(a.data),
+        (a.type === undefined || a.type === type) &&
+        typeof a.data === 'string' &&
+        valid(a.data) &&
+        !isLocalHost(a.data),
     )
   );
 }
@@ -89,6 +93,8 @@ export async function probePublicReadiness(
     const limit = AbortSignal.timeout(4_000);
     return deadline ? AbortSignal.any([deadline, limit]) : limit;
   };
+  if (isLocalHost(new URL(inviteUrl).hostname))
+    return { ok: false, stage: 'dns', detail: 'Адрес недоступен гостям' };
   const dohEndpoints = resolverUrls(inviteUrl, mode === true);
   const failures: string[] = [];
   let resolvedDns = dohEndpoints.length === 0;
