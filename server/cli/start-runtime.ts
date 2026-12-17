@@ -28,14 +28,11 @@ import type { LoadOutcome } from '../storage/migrate.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
 import { loadSettings } from '../storage/settings.ts';
 export { persistSettingsSafe } from './settings-writer.ts';
-import {
-  createCloudflaredManager,
-  probePublicReadiness,
-  type TunnelManager,
-} from '../tunnel/cloudflared.ts';
+import { createCloudflaredManager, type TunnelManager } from '../tunnel/cloudflared.ts';
 import { type StartCliOptions } from './preflight.ts';
 import { createPrepareRound } from './prepare-round.ts';
 import { formatCliError } from './report-error.ts';
+import { waitPublicUrlReady } from '../tunnel/public-url.ts';
 import { printTunnelUpdate } from './start-banner.ts';
 
 export function buildInitialSettings(opts: {
@@ -160,51 +157,6 @@ export function openUrlInBrowser(url: string): boolean {
   }
   Bun.spawn([opener, url], { stdout: 'ignore', stderr: 'ignore', stdin: 'ignore' });
   return true;
-}
-
-export async function waitPublicUrlReady(opts: {
-  publicUrl: string;
-  guestToken: string;
-  isStopped: () => boolean;
-  onStatus: (status: TunnelStatusView) => void;
-  fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
-}): Promise<TunnelStatusView> {
-  const guestUrl = `${opts.publicUrl}/#t=${opts.guestToken}`;
-  opts.onStatus({
-    mode: 'public_url',
-    status: 'checking',
-    inviteUrl: null,
-    changedSinceStart: false,
-  });
-  const deadline = Date.now() + 60_000;
-  const timeout = AbortSignal.timeout(60_000);
-  let lastDetail = 'DNS не разрешает имя';
-  while (!opts.isStopped() && Date.now() < deadline) {
-    const probe = await probePublicReadiness(opts.publicUrl, opts.fetchImpl, false, timeout);
-    if (opts.isStopped()) break;
-    if (timeout.aborted || Date.now() >= deadline) break;
-    if (probe.ok) {
-      const ready: TunnelStatusView = {
-        mode: 'public_url',
-        status: 'ready',
-        inviteUrl: guestUrl,
-        changedSinceStart: false,
-      };
-      opts.onStatus(ready);
-      return ready;
-    }
-    lastDetail = probe.detail;
-    await Bun.sleep(Math.min(2_000, Math.max(0, deadline - Date.now())));
-  }
-  const errView: TunnelStatusView = {
-    mode: 'public_url',
-    status: 'error',
-    inviteUrl: null,
-    errorReason: `Адрес ${opts.publicUrl} не ответил за 60 с (${lastDetail})`,
-    changedSinceStart: false,
-  };
-  opts.onStatus(errView);
-  return errView;
 }
 
 export function buildQuotaSummaryForState(quotaManager: QuotaManager, state?: RoomState) {
@@ -343,6 +295,9 @@ export function startTunnelPhase(opts: {
       tunnelMgr: null,
       readyPromise: waitPublicUrlReady({
         publicUrl: opts.cli.publicUrl,
+        onRecovered: (tv) => {
+          printTunnelUpdate(tv, opts.hostUrl);
+        },
         guestToken: opts.guestToken,
         isStopped: opts.isStopped,
         fetchImpl: opts.fetchImpl,

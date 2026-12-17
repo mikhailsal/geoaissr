@@ -43,7 +43,9 @@ function hasAddress(body: DnsAnswer, ipv6: boolean): boolean {
 }
 
 function resolverUrls(inviteUrl: string, quickTunnel: boolean): string[] {
-  const host = encodeURIComponent(new URL(inviteUrl).hostname);
+  const hostname = new URL(inviteUrl).hostname;
+  if (isIPv4(hostname) || isIPv6(hostname.slice(1, -1))) return [];
+  const host = encodeURIComponent(hostname);
   // A custom reverse proxy may publish only AAAA, including through a CNAME.
   const types = quickTunnel ? ['A'] : ['A', 'AAAA'];
   return types.flatMap((type) => [
@@ -52,7 +54,7 @@ function resolverUrls(inviteUrl: string, quickTunnel: boolean): string[] {
   ]);
 }
 
-async function validHealthResponse(response: Response, quickTunnel: boolean): Promise<boolean> {
+async function validHealthResponse(response: Response, requireJson: boolean): Promise<boolean> {
   const reader = response.body?.getReader();
   if (!reader) return false;
   const buffer = new Uint8Array(4096);
@@ -68,7 +70,7 @@ async function validHealthResponse(response: Response, quickTunnel: boolean): Pr
     chunk = await reader.read();
   }
   const text = new TextDecoder().decode(buffer.subarray(0, size)).trim();
-  if (!quickTunnel && text.toLowerCase() === 'ok') return true;
+  if (!requireJson && text.toLowerCase() === 'ok') return true;
   try {
     const body: unknown = JSON.parse(text);
     return typeof body === 'object' && body !== null && 'ok' in body && body.ok === true;
@@ -80,16 +82,16 @@ async function validHealthResponse(response: Response, quickTunnel: boolean): Pr
 export async function probePublicReadiness(
   inviteUrl: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
-  allowHealthFallback = false,
+  mode: boolean | 'custom' = false,
   deadline?: AbortSignal,
 ): Promise<PublicReadinessProbe> {
   const requestSignal = (): AbortSignal => {
     const limit = AbortSignal.timeout(4_000);
     return deadline ? AbortSignal.any([deadline, limit]) : limit;
   };
-  const dohEndpoints = resolverUrls(inviteUrl, allowHealthFallback);
+  const dohEndpoints = resolverUrls(inviteUrl, mode === true);
   const failures: string[] = [];
-  let resolvedDns = false;
+  let resolvedDns = dohEndpoints.length === 0;
   let negativeAnswer = false;
   for (const endpoint of dohEndpoints) {
     if (deadline?.aborted) return { ok: false, stage: 'dns', detail: 'Время проверки DNS истекло' };
@@ -109,7 +111,8 @@ export async function probePublicReadiness(
         resolvedDns = true;
         break;
       }
-      if (body.Status === 3 || body.Status === 0) negativeAnswer = true;
+      // A DNS error such as SERVFAIL is still a reply from a reachable resolver.
+      if (typeof body.Status === 'number' || Array.isArray(body.Answer)) negativeAnswer = true;
       failures.push(
         `${resolver} ${body.Status === 3 ? 'NXDOMAIN' : 'DNS ' + String(body.Status ?? '?')}`,
       );
@@ -117,7 +120,7 @@ export async function probePublicReadiness(
       failures.push(`${resolver} недоступен`);
     }
   }
-  if (!resolvedDns && (!allowHealthFallback || negativeAnswer)) {
+  if (!resolvedDns && (mode === false || negativeAnswer)) {
     return {
       ok: false,
       stage: 'dns',
@@ -126,7 +129,7 @@ export async function probePublicReadiness(
   }
 
   // A network can block both DoH services while ordinary DNS still works.
-  const context = resolvedDns ? '' : ' (' + failures.join(', ') + ')';
+  const context = failures.length === 0 ? '' : ' (' + failures.join(', ') + ')';
   try {
     const hz = await fetchImpl(`${inviteUrl}/healthz`, {
       signal: requestSignal(),
@@ -139,7 +142,7 @@ export async function probePublicReadiness(
         detail: `GET /healthz вернул HTTP ${hz.status}${context}`,
       };
     }
-    if (!(await validHealthResponse(hz, allowHealthFallback))) {
+    if (!(await validHealthResponse(hz, mode === true || !resolvedDns))) {
       return { ok: false, stage: 'http', detail: `GET /healthz вернул неверный ответ${context}` };
     }
     return { ok: true, stage: 'ok', detail: 'ok' + context };
@@ -298,12 +301,28 @@ function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
 
 function connectorLines(rt: TunnelRuntime) {
   let pending = '';
+  let nextWindow = 0;
+  let emitted = 0;
+  let suppressed = 0;
+  const now = rt.deps.now ?? (() => performance.now());
   return (chunk: string): void => {
     const lines = (pending + chunk).split(/\r?\n/);
     pending = lines.pop()?.slice(0, 1024) ?? '';
     for (const line of lines) {
       if (/ (?:ERR|WRN) |Registered tunnel connection|Retrying connection/.test(line)) {
-        rt.deps.onDiagnostic?.({ message: line.slice(0, 1024) });
+        const time = now();
+        if (time >= nextWindow) {
+          emitted = 0;
+          nextWindow = time + 60_000;
+        }
+        if (emitted >= 10) {
+          suppressed++;
+          continue;
+        }
+        emitted++;
+        const message = line.slice(0, 1024);
+        rt.deps.onDiagnostic?.(suppressed ? { message, suppressed } : { message });
+        suppressed = 0;
       }
     }
   };

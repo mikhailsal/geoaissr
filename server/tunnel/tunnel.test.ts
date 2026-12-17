@@ -360,7 +360,7 @@ test('the last URL-less connector warns and accepts a late address', async () =>
 });
 
 test('a public negative answer with an alias never permits a local health fallback', async () => {
-  for (const Status of [0, 3]) {
+  for (const Status of [0, 2, 3, 5]) {
     const urls: string[] = [];
     const result = await probePublicReadiness(
       'https://alias.trycloudflare.com',
@@ -521,5 +521,48 @@ test('health checks reject oversized or invalid game responses', async () => {
       true,
     );
     expect(result).toMatchObject({ ok: false, stage: 'http' });
+  }
+});
+
+test('a public IP address requires a direct health check without DNS', async () => {
+  for (const base of ['https://192.0.2.6', 'https://[2001:db8::6]:8443']) {
+    const calls: string[] = [];
+    const result = await probePublicReadiness(base, (url) => {
+      calls.push(url);
+      return Promise.resolve(Response.json({ ok: true }));
+    });
+    expect(result.ok).toBe(true);
+    expect(calls).toEqual([base + '/healthz']);
+    expect(
+      (await probePublicReadiness(base, () => Promise.resolve(new Response(null, { status: 502 }))))
+        .ok,
+    ).toBe(false);
+  }
+});
+
+test('repeated connector diagnostics are capped and counted across a minute', async () => {
+  const h = recoveryHarness();
+  h.emit('2026 ERR repeated\n'.repeat(500));
+  expect(h.diagnostics).toHaveLength(10);
+  h.emit('INF https://rate.trycloudflare.com');
+  await h.tick(60_000);
+  h.emit('2026 WRN next\n');
+  expect(h.diagnostics.at(-1)).toEqual({ message: '2026 WRN next', suppressed: 490 });
+  await h.manager.stop();
+});
+
+test('a custom hostname can prove game readiness when both public resolvers are blocked', async () => {
+  for (const status of [403, 200]) {
+    const result = await probePublicReadiness(
+      'https://proxy.example',
+      (url) => {
+        if (url.endsWith('/healthz')) return Promise.resolve(Response.json({ ok: true }));
+        return Promise.resolve(
+          status === 403 ? new Response(null, { status }) : Response.json({ Status: 2 }),
+        );
+      },
+      'custom',
+    );
+    expect(result.ok).toBe(status === 403);
   }
 });

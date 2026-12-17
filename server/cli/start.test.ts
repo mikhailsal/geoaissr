@@ -14,9 +14,9 @@ import type { TunnelManager } from '../tunnel/cloudflared.ts';
 import {
   buildInitialSettings,
   runShutdownSequence,
-  waitPublicUrlReady,
   computeInitialTunnelView,
 } from './start-runtime.ts';
+import { waitPublicUrlReady } from '../tunnel/public-url.ts';
 import { startGeoServer } from './start.ts';
 import { parseStartArgs } from './preflight.ts';
 
@@ -415,4 +415,37 @@ test('unverified public addresses never expose guest invitations', async () => {
   });
   expect(result.inviteUrl).toBeNull();
   expect(statuses).toEqual(['checking', 'error']);
+});
+
+test('custom URL retries after a late success misses startup and stops after recovery', async () => {
+  let now = 0;
+  let healthy = true;
+  const pending: (() => Promise<void>)[] = [];
+  const statuses: string[] = [];
+  const recovered: (string | null)[] = [];
+  const warning = await waitPublicUrlReady({
+    publicUrl: 'https://game.example',
+    guestToken: 'guest',
+    isStopped: () => false,
+    now: () => now,
+    onStatus: (tv) => statuses.push(tv.status),
+    onRecovered: (tv) => recovered.push(tv.inviteUrl),
+    scheduleRetry: (retry) => pending.push(retry),
+    fetchImpl: (url) => {
+      if (!url.endsWith('/healthz'))
+        return Promise.resolve(Response.json({ Answer: [{ data: '192.0.2.1' }] }));
+      now = 60_001;
+      return Promise.resolve(Response.json({ ok: healthy }));
+    },
+  });
+  expect(warning.inviteUrl).toBeNull();
+  expect(statuses).toEqual(['checking', 'error']);
+  healthy = false;
+  await pending.shift()?.();
+  expect(pending).toHaveLength(1);
+  healthy = true;
+  await pending.shift()?.();
+  expect(statuses).toEqual(['checking', 'error', 'ready']);
+  expect(recovered).toEqual(['https://game.example/#t=guest']);
+  expect(pending).toHaveLength(0);
 });
