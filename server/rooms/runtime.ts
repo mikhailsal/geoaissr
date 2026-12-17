@@ -181,7 +181,7 @@ function makeRunner(
   };
   const stop = runner.stopAll;
   runner.stopAll = (reason) => track(quota.drain(stop(reason)));
-  const close = runner.close;
+  const close = runner.close.bind(runner);
   runner.close = async () => {
     await close();
     await Promise.allSettled([...pending]);

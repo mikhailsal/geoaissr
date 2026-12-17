@@ -357,6 +357,21 @@ interface WsRoomCoordinatorOptions {
   unauthTimeoutMs?: number;
 }
 
+function openRoomSocket(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  opts: WsRoomCoordinatorOptions,
+  pendingSince: Map<ServerWebSocket<WsClientData>, number>,
+): void {
+  ctx.sockets.add(ws);
+  if (opts.accountRoomOwnerId) {
+    enterAccountRoom(ctx, ws, opts.accountRoomOwnerId);
+    return;
+  }
+  pendingSince.set(ws, Date.now());
+  ws.data.authTimer = scheduleUnauthClose(ws, opts.rateLimiter, opts.unauthTimeoutMs);
+}
+
 export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomCoordinator {
   const sockets = new Set<ServerWebSocket<WsClientData>>();
   const pendingSince = new Map<ServerWebSocket<WsClientData>, number>();
@@ -404,13 +419,7 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
   return {
     canAcceptUpgrade: (ip) => checkUpgradeCapacity(sockets, pendingSince, opts.rateLimiter, ip),
     openSocket(ws) {
-      sockets.add(ws);
-      if (opts.accountRoomOwnerId) {
-        enterAccountRoom(ctx, ws, opts.accountRoomOwnerId);
-        return;
-      }
-      pendingSince.set(ws, Date.now());
-      ws.data.authTimer = scheduleUnauthClose(ws, opts.rateLimiter, opts.unauthTimeoutMs);
+      openRoomSocket(ctx, ws, opts, pendingSince);
     },
     closeSocket(ws) {
       if (ws.data.authTimer) clearTimeout(ws.data.authTimer);

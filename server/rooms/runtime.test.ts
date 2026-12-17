@@ -67,8 +67,8 @@ function start(room: ReturnType<typeof createRoomRuntime>, playerId: string) {
   return room.shell.dispatch({ type: 'start_match', playerId });
 }
 
-async function waitUntil(condition: () => boolean) {
-  const end = Date.now() + 3000;
+async function waitUntil(condition: () => boolean, timeoutMs = 1500) {
+  const end = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > end) throw new Error('Room did not reach expected state');
     await Bun.sleep(5);
