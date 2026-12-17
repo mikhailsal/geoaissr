@@ -8,6 +8,12 @@ export const privateGuessTrailSchema = z
   .min(2)
   .max(MAX_GUESS_TRAIL_POINTS);
 
+export const pinPointFeedbackSchema = z.object({
+  pointsChange: z.number().int(),
+  bestEarlierGain: z.number().int().nonnegative(),
+});
+export type PinPointFeedback = z.infer<typeof pinPointFeedbackSchema>;
+
 /** Collapse adjacent duplicates and keep the first point and the most recent points. */
 export function appendGuessPoint(points: LatLng[], point: LatLng): LatLng[] {
   const last = points.at(-1);

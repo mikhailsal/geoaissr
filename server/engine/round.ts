@@ -12,6 +12,8 @@ import type {
   RoomState,
 } from './types.ts';
 
+import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-attendance.ts';
+
 export { COUNTDOWN_MS };
 
 function buildInitialBotsForRound(state: RoomState): {
@@ -118,18 +120,17 @@ export function createLoadingStateForRound(
   };
 }
 
-function getPlayingConnected(state: RoomState): Array<RoomState['players'][string]> {
-  return state.playerOrder
-    .map((id) => state.players[id])
-    .filter((p): p is RoomState['players'][string] => Boolean(p && p.connected && !p.isSpectator));
-}
-
 function areAllPlayingHumansPanoReady(state: RoomState): boolean {
   const playingConnected = getPlayingConnected(state);
   return playingConnected.length > 0 && playingConnected.every((p) => p.panoLoaded);
 }
 
-function maybeStartCountdown(state: RoomState, now: number, forceTimeout: boolean): ReduceOutput {
+function schedulePanoTimeout(state: RoomState, atMs: number): EngineEffect {
+  return { type: 'schedule_pano_timeout', matchId: state.matchId, gen: state.gen, atMs };
+}
+
+function maybeStartCountdown(room: RoomState, now: number, forceTimeout: boolean): ReduceOutput {
+  const state = seatSpectatorsInEmptyLoadingRound(room, now);
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_LOADING' || !active || !active.target || active.prepError) {
     return { state, effects: [] };
@@ -140,9 +141,16 @@ function maybeStartCountdown(state: RoomState, now: number, forceTimeout: boolea
   if (getPlayingConnected(state).length === 0) {
     return { state, effects: [] };
   }
-  const timedOut = forceTimeout || now - (active.startImagesReadyAt ?? now) >= PANO_LOAD_TIMEOUT_MS;
+  const freshWait = state.settings.pauseEveryRounds !== 1 && active.startImagesReadyAt === null;
+  const timedOut =
+    !freshWait &&
+    (forceTimeout || now - (active.startImagesReadyAt ?? now) >= PANO_LOAD_TIMEOUT_MS);
   if (!areAllPlayingHumansPanoReady(state) && !timedOut) {
-    return { state, effects: [] };
+    if (!freshWait && state === room) return { state, effects: [] };
+    return {
+      state: { ...state, loadingOrActive: { ...active, startImagesReadyAt: now } },
+      effects: [schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS)],
+    };
   }
   const countdownStartsAt = Math.max(
     now,
@@ -183,29 +191,15 @@ export function handleRoundPrepared(
   const nextUsed = state.usedCountryIds.includes(event.target.countryId)
     ? state.usedCountryIds
     : [...state.usedCountryIds, event.target.countryId];
+  const manual = state.settings.pauseEveryRounds === 1;
+  const readyAt = manual || getPlayingConnected(state).length > 0 ? now : null;
   const nextActive: ActiveRoundState = {
     ...state.loadingOrActive,
     target: event.target,
     startImagesReady: true,
-    startImagesReadyAt: now,
+    startImagesReadyAt: readyAt,
     prepError: undefined,
   };
-
-  const activeBotIds = Object.keys(nextActive.bots);
-  const enabledSlots = state.settings.bots.filter((b) => activeBotIds.includes(b.id));
-  const botStartEffect: EngineEffect[] =
-    enabledSlots.length > 0
-      ? [
-          {
-            type: 'start_bot_processes',
-            matchId: state.matchId,
-            gen: state.gen,
-            roundNumber: state.roundNumber,
-            bots: enabledSlots,
-            moveEnabled: state.settings.moveEnabled,
-          },
-        ]
-      : [];
 
   const updatedState: RoomState = {
     ...state,
@@ -216,13 +210,8 @@ export function handleRoundPrepared(
   return {
     state: countdownOut.state,
     effects: [
-      ...botStartEffect,
-      {
-        type: 'schedule_pano_timeout',
-        matchId: state.matchId,
-        gen: state.gen,
-        atMs: now + PANO_LOAD_TIMEOUT_MS,
-      },
+      ...(manual ? startRoundBots(state, nextActive) : []),
+      ...(readyAt === null ? [] : [schedulePanoTimeout(state, readyAt + PANO_LOAD_TIMEOUT_MS)]),
       ...countdownOut.effects,
     ],
   };
@@ -254,6 +243,44 @@ export function handlePanoLoadedInRound(
   return { state, effects: [], ack: 'ok' };
 }
 
+function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffect[] {
+  const bots = state.settings.bots.filter((bot) => active.bots[bot.id] !== undefined);
+  if (!bots.length) return [];
+  const { matchId, gen, roundNumber } = state;
+  return [
+    {
+      type: 'start_bot_processes',
+      matchId,
+      gen,
+      roundNumber,
+      bots,
+      moveEnabled: state.settings.moveEnabled,
+    },
+  ];
+}
+
+export function resetAutomaticCountdownIfEmpty(state: RoomState, now: number): ReduceOutput {
+  const active = state.loadingOrActive;
+  if (
+    state.settings.pauseEveryRounds === 1 ||
+    !active?.target ||
+    getPlayingConnected(state).length > 0
+  ) {
+    return maybeStartCountdown(state, now, false);
+  }
+  const parked = {
+    ...state,
+    loadingOrActive: { ...active, countdownStartsAt: null, startImagesReadyAt: null },
+  };
+  const resumed = maybeStartCountdown(parked, now, false);
+  // Replacing the readiness timer also clears any countdown from the departed player.
+  if (resumed.effects.length || active.countdownStartsAt === null) return resumed;
+  return {
+    state: resumed.state,
+    effects: [schedulePanoTimeout(state, now + PANO_LOAD_TIMEOUT_MS)],
+  };
+}
+
 export function handleCountdownDone(
   state: RoomState,
   event: Extract<EngineEvent, { type: 'countdown_done' }>,
@@ -268,10 +295,17 @@ export function handleCountdownDone(
     return { state, effects: [] };
   }
   const active = state.loadingOrActive;
+  if (
+    state.settings.pauseEveryRounds !== 1 &&
+    (active.countdownStartsAt === null || getPlayingConnected(state).length === 0)
+  ) {
+    return { state, effects: [] };
+  }
   const roundDeadlineAt = now + state.settings.roundDurationSec * 1000;
 
   const updatedBots: Record<string, BotRoundState> = {};
   const effects: EngineEffect[] = [
+    ...(state.settings.pauseEveryRounds === 1 ? [] : startRoundBots(state, active)),
     {
       type: 'release_bot_observe',
       matchId: state.matchId,

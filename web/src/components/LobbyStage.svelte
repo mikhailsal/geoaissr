@@ -1,14 +1,20 @@
 <script lang="ts">
-  import { ChartNoAxesCombined, Play, Plus, Settings2 } from '@lucide/svelte';
+  import { ChartNoAxesCombined, Plus, Settings2 } from '@lucide/svelte';
   import { onMount, type Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
-  import { MAX_BOTS, MAX_HUMANS, type ClientViewState } from '$shared/protocol';
+  import {
+    MAX_BOTS,
+    MAX_HUMANS,
+    type ClientViewState,
+    type ConfirmedReaders,
+  } from '$shared/protocol';
   import { MAP_LABELS_RU } from '$shared/maps';
   import { getRegionLabelRu } from '$shared/regions';
   import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
   import { fallbackNote, styleSuffix } from '../lib/play-style';
   import { RU } from '../i18n/ru';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
+  import LobbyReadyFooter from './LobbyReadyFooter.svelte';
   import OffstageGestures from './OffstageGestures.svelte';
   import StagePager from './StagePager.svelte';
   import StageLoading from './StageLoading.svelte';
@@ -26,6 +32,8 @@
     onOpenStatistics,
     starting,
     onStart,
+    onReady,
+    readyAction,
     profileNotice,
     menu,
   }: {
@@ -38,7 +46,9 @@
     onAddBot: () => void;
     onOpenStatistics: (() => void) | undefined;
     starting: boolean;
-    onStart: () => void;
+    onStart: (confirmed?: ConfirmedReaders) => void;
+    onReady: () => void;
+    readyAction: 'idle' | 'pending' | 'failed';
     profileNotice: Snippet;
     menu: Snippet;
   } = $props();
@@ -60,8 +70,6 @@
   let scene: HTMLElement;
   let revealFocus = $state<{ id: string; nameplate: boolean } | null>(null);
   let actingBot = $state('');
-  const human = defaultAvatar(false);
-  const robot = defaultAvatar(true);
   const othersPerPage = 5;
   const stageBots = $derived(
     view.bots.map((bot, index, bots) => ({
@@ -72,7 +80,7 @@
       note:
         fallbackNote(bot, view.roundDurationSec) ??
         styleSuffix(bot, view.roundDurationSec).replace(/^ · /, ''),
-      appearance: bot.avatar ?? robot,
+      appearance: bot.avatar ?? defaultAvatar(true),
       ai: true,
       isHost: false,
       available: bot.enabled,
@@ -83,7 +91,7 @@
       ...p,
       slotLabel: null,
       note: p.mapsError,
-      appearance: p.avatar ?? human,
+      appearance: p.avatar ?? defaultAvatar(false),
       ai: false,
       available: p.connected,
     })),
@@ -98,18 +106,16 @@
     ...others.slice(current * othersPerPage, (current + 1) * othersPerPage),
   ]);
   const botCount = $derived(view.bots.filter((b) => b.enabled).length);
-  const hostName = $derived(view.players.find((player) => player.isHost)?.name ?? 'хоста');
+  const readyIds = $derived(view.lobbyReadyIds ?? []);
   const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
   const gameFormat = $derived(
     `${formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
   );
   const blocked = $derived(view.startBlockedReasons[0]);
-  const uid = $props.id();
-  const formatId = `${uid}-format`;
+  const formatId = $props.id();
   const canChooseActor = $derived(view.viewerIsHost && view.bots.length > 0);
   const canAddBot = $derived(view.viewerIsHost && view.bots.length < MAX_BOTS);
   let addingAfter = $state<string[] | null>(null);
-
   function addBot(): void {
     addingAfter = view.bots.map((bot) => bot.id);
     onAddBot();
@@ -188,6 +194,7 @@
       {#each visible as p, i (p.id)}
         <LobbyPerformer
           member={p}
+          ready={p.available && readyIds.includes(p.id)}
           position={i}
           count={visible.length}
           self={p.id === view.viewerId}
@@ -264,22 +271,14 @@
           ><strong title={mapTitle}>{mapTitle}</strong><small>{gameFormat}</small></span
         >
       </button>
-      {#if view.viewerIsHost}
-        <button
-          type="button"
-          class="launch btn btn-primary"
-          disabled={!connected || starting || !!blocked}
-          onclick={onStart}
-        >
-          <Play size={17} aria-hidden="true" />{starting
-            ? RU.lobby.preparingFirstRound
-            : RU.lobby.startBtn}
-        </button>
-      {:else}
-        <span class="waiting" role="status"
-          >Ждём хоста<span class="sr-only"> · {hostName}</span></span
-        >
-      {/if}
+      <LobbyReadyFooter
+        {view}
+        connected={connected && (!view.viewerIsHost || !blocked)}
+        {starting}
+        {readyAction}
+        {onStart}
+        {onReady}
+      />
     </div>
   </footer>
   <p class="room-meta count" inert={covered}>
@@ -407,14 +406,9 @@
     line-height: 1.2;
   }
   .room-meta,
-  .match-settings small,
-  .waiting {
+  .match-settings small {
     color: var(--paper-dim);
     font-size: var(--text-xs);
-  }
-  .waiting {
-    padding-inline: var(--sp-2);
-    white-space: nowrap;
   }
   .start-blocked {
     grid-column: 1 / -1;

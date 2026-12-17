@@ -1,4 +1,4 @@
-import { expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
+import { readyInLobby, expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -292,6 +292,7 @@ test('code takeover retains an active submitted guess', async ({ browser }) => {
     await join(host, server.hostUrl, 'Хост');
     await join(guest, server.guestUrl, 'Игрок');
     const code = await codeOf(guest);
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     await guess(guest);
     await expect(guest.getByText(/Ответ принят/)).toBeVisible();
@@ -392,6 +393,7 @@ test('profile edits accept occupied values and code remains visible during a mat
       .poll(() => savedProfile(guest))
       .toMatchObject({ nick: 'Общее', color: 'p-1', profileToken: code });
     await expect(host.getByRole('article', { name: 'Общее', exact: true })).toHaveCount(2);
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     await expect(guest.locator('.loading-veil')).toBeVisible();
     await openRoundMenu(guest);
@@ -472,6 +474,7 @@ test('six-hour badges span every phase and individual bot resets survive restart
     await expect(guest.getByLabel('Имя бота')).toBeDisabled();
     await expect(guest.getByRole('button', { name: /^Сбросить победы/ })).toBeDisabled();
     await guest.keyboard.press('Escape');
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     await expect(host.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
     await expectWins(host, 'С победами', 2);

@@ -195,6 +195,7 @@ test('loading waits for connected humans and the full audio intro before countin
     },
     101,
   ).state;
+  s = reduce(s, { type: 'lobby_ready', playerId: 'g', gen: s.gen }, 1000).state;
   const start = reduce(s, { type: 'start_match', playerId: 'h' }, 1000);
   expect(start.ack).toBe('ok');
   expect(start.state.phase).toBe('ROUND_LOADING');
@@ -438,6 +439,7 @@ test('a human confirmation uses the configured push window and never extends the
     },
     101,
   ).state;
+  s = reduce(s, { type: 'lobby_ready', playerId: 'g', gen: s.gen }, 1000).state;
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
   s = reduce(
     s,
@@ -714,7 +716,12 @@ test('host and guest can each be first to leave without changing the other’s f
     expect(both.state.previousFinal).toBeUndefined();
     expect(projectView(both.state, other).phase).toBe('LOBBY');
     expect(projectView(both.state, first).players.some((p) => p.viewingFinal)).toBe(false);
-    expect(reduce(both.state, { type: 'start_match', playerId: 'h' }, 7400).ack).toBe('ok');
+    const ready = reduce(
+      both.state,
+      { type: 'lobby_ready', playerId: 'g', gen: both.state.gen },
+      7350,
+    );
+    expect(reduce(ready.state, { type: 'start_match', playerId: 'h' }, 7400).ack).toBe('ok');
   }
 });
 

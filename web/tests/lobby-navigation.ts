@@ -36,3 +36,12 @@ export async function openBotWardrobe(page: Page, botName: string): Promise<void
   await page.getByRole('button', { name: `Настройки ИИ: ${botName}`, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Гардероб', exact: true }).click();
 }
+
+export async function readyInLobby(host: Page, ...guests: Page[]): Promise<void> {
+  for (const guest of guests) {
+    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+  }
+  await expect(
+    host.getByText(`Готовы: ${guests.length} из ${guests.length}`, { exact: true }),
+  ).toBeVisible();
+}

@@ -5,6 +5,7 @@ import {
 } from '../../shared/play-style.ts';
 import type { MapId } from '../../shared/maps.ts';
 import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/protocol.ts';
+import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
 import type {
   BotSlotConfig,
@@ -18,7 +19,6 @@ import { createWinsClock } from './wins.ts';
 import { reduce } from './reduce.ts';
 import type { EngineEffect, EngineEvent, RoomState, RoundTarget } from './types.ts';
 import { projectView } from './view.ts';
-
 export interface ShellDeps {
   now?: () => number;
   /** Test seam: how long a round stays open after its shown end (default LATE_PIN_GRACE_MS). */
@@ -94,7 +94,6 @@ interface EffectContext {
   settingsWrites: ReturnType<typeof createSettingsWrites>;
   matchWrites: Promise<void>;
 }
-
 function createTimerRegistry(): TimerRegistry {
   return {
     panoTimeout: null,
@@ -108,7 +107,6 @@ function clearTimer(t: ReturnType<typeof setTimeout> | null): null {
   if (t !== null) clearTimeout(t);
   return null;
 }
-
 function clearAllTimers(timers: TimerRegistry): void {
   timers.panoTimeout = clearTimer(timers.panoTimeout);
   timers.countdown = clearTimer(timers.countdown);
@@ -118,7 +116,6 @@ function clearAllTimers(timers: TimerRegistry): void {
   for (const t of timers.guestSeatExpiries.values()) clearTimeout(t);
   timers.guestSeatExpiries.clear();
 }
-
 function scheduleDelay(
   ctx: EffectContext,
   atMs: number,
@@ -129,7 +126,6 @@ function scheduleDelay(
     if (!ctx.isDisposed()) fn();
   }, delayMs);
 }
-
 function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomState): void {
   if (effect.type === 'save_settings') {
     ctx.settingsWrites.save();
@@ -227,7 +223,6 @@ function cancelGuestSeatExpiry(timers: TimerRegistry, playerId: string): void {
   if (existing) clearTimeout(existing);
   timers.guestSeatExpiries.delete(playerId);
 }
-
 function runScheduleEffect(ctx: EffectContext, effect: ScheduleEffect): void {
   const { timers } = ctx;
   if (effect.type === 'schedule_guest_seat_expiry') {
@@ -242,6 +237,7 @@ function runScheduleEffect(ctx: EffectContext, effect: ScheduleEffect): void {
     return;
   }
   if (effect.type === 'schedule_pano_timeout') {
+    timers.countdown = clearTimer(timers.countdown);
     timers.panoTimeout = clearTimer(timers.panoTimeout);
     timers.panoTimeout = scheduleDelay(ctx, effect.atMs, () => {
       ctx.dispatch({ type: 'pano_load_timeout', matchId: effect.matchId, gen: effect.gen });
@@ -288,7 +284,6 @@ function runScheduleEffect(ctx: EffectContext, effect: ScheduleEffect): void {
     } else finish();
   });
 }
-
 function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: RoomState): void {
   switch (effect.type) {
     case 'cancel_guest_seat_expiry':
@@ -300,6 +295,15 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
     case 'schedule_deadline':
       runScheduleEffect(ctx, effect);
       return;
+    case 'schedule_results_advance': {
+      const { matchId, gen } = effect;
+      ctx.timers.deadline = clearTimer(ctx.timers.deadline);
+      // setTimeout waits for elapsed time; this preview has no wall-clock deadline.
+      ctx.timers.deadline = setTimeout(() => {
+        ctx.dispatch({ type: 'deadline_tick', matchId, gen, kind: 'results' });
+      }, RESULTS_PREVIEW_MS);
+      return;
+    }
     case 'start_bot_processes': {
       const target = currentState.loadingOrActive?.target;
       if (target) {
@@ -360,7 +364,6 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
       runAsyncEffect(ctx, effect, currentState);
   }
 }
-
 function updateLobbyQuota(state: RoomState, event: EngineEvent, deps: ShellDeps): RoomState {
   if (
     deps.recalculateQuotaSummary &&

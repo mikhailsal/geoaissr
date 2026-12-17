@@ -11,7 +11,7 @@ import {
   personalityTextSchema,
 } from './bot-tools.ts';
 import { PARTICIPANT_COLOR_IDS } from './colors.ts';
-import { privateGuessTrailSchema } from './guess-trail.ts';
+import { pinPointFeedbackSchema, privateGuessTrailSchema } from './guess-trail.ts';
 import { MAP_IDS } from './maps.ts';
 import { PLAY_STYLES } from './play-style.ts';
 import { regionIdSchema } from './region-ids.ts';
@@ -24,6 +24,8 @@ const DEFAULT_PUSH_SECONDS = 15;
 export const pushSecondsSchema = z.number().int().min(PUSH_SECONDS_MIN).max(PUSH_SECONDS_MAX);
 
 export const MAX_MATCH_ROUNDS = 20;
+/** 0 advances automatically, 1 pauses every round, and 2+ pauses at block boundaries. */
+export const pauseEveryRoundsSchema = z.number().int().min(0).max(MAX_MATCH_ROUNDS);
 export const COUNTRY_MULTIPLIER_MIN = 1;
 export const COUNTRY_SCORE_CAP_MAX = Math.floor(Number.MAX_SAFE_INTEGER / MAX_MATCH_ROUNDS);
 export const countryBonusSettingsSchema = z.object({
@@ -131,6 +133,7 @@ export const settingsFileSchema = z.object({
   aiWaitWindowSec: z.number().int().min(0).max(120),
   /** Absent in older settings files: show standings after each completed round. */
   showMatchStandings: z.boolean().default(true),
+  pauseEveryRounds: pauseEveryRoundsSchema.default(1),
   /** Absent in older settings files: round pushes are disabled. */
   pushEnabled: z.boolean().default(false),
   /** Absent in older settings files: a push keeps the historical 15-second window. */
@@ -161,6 +164,7 @@ export function createDefaultSettings(): SettingsFile {
     region: 'world',
     aiWaitWindowSec: 20,
     showMatchStandings: true,
+    pauseEveryRounds: 1,
     pushEnabled: false,
     pushSeconds: DEFAULT_PUSH_SECONDS,
     allowBotPush: true,
@@ -256,6 +260,7 @@ const archivedAnswerSchema = z.object({
   bot: archivedBotDetailsSchema.optional(),
   /** A human draft history; only this answer’s profile can read it through statistics. */
   privateGuessTrail: privateGuessTrailSchema.optional(),
+  privatePinFeedback: pinPointFeedbackSchema.optional(),
 });
 
 export type ArchivedAnswer = z.infer<typeof archivedAnswerSchema>;

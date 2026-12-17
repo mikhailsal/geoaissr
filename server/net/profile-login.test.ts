@@ -700,7 +700,6 @@ test('guest spin reaches a peer once and only the host can edit or animate a bot
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
 // A successful wardrobe acknowledgement promises an atomic settings write and a published look.
 test('bot wardrobe rejects failed and newer-version writes without publishing the draft', async () => {
   for (const failure of ['unwritable', 'newer_version'] as const) {
@@ -753,7 +752,6 @@ test('bot wardrobe rejects failed and newer-version writes without publishing th
     }
   }
 });
-
 // Value: protects=shared angles and per-lineup cleanup; fails_when=players diverge or removed angles replay; why_new=one sender misses both; seam=none; no_claim=local sockets do not model tunnel latency.
 test('a guest can drag a lobby participant, release immediately, and then boost a spin', async () => {
   const dir = temporary();
@@ -802,7 +800,9 @@ test('a guest can drag a lobby participant, release immediately, and then boost 
     expect((await afterRemoval.c.next('avatar_turn')).participantId).toBe(participantId);
     afterRemoval.c.send({ type: 'ping', clientNow: 10 });
     await afterRemoval.c.next('pong', 'avatar_turn');
-    host.c.send({ type: 'start_match', seq: 5 });
+    const { gen, playerOrder } = f.shell.getState();
+    const confirmedReaders = { gen, playerIds: playerOrder };
+    host.c.send({ type: 'start_match', seq: 5, confirmedReaders });
     expect((await host.c.next('ack')).result).toBe('ok');
     guest.c.send({ type: 'avatar_turn', seq: 8, participantId, yaw: 0 });
     expect((await guest.c.next('ack')).result).toBe('invalid');

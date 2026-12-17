@@ -9,6 +9,7 @@ import type {
   RoundResultEntryView,
   TunnelStatusView,
 } from '../../shared/protocol.ts';
+import type { PinPointFeedback } from '../../shared/guess-trail.ts';
 import type { AvatarAppearance } from '../../shared/avatar.ts';
 import type { RoundCompletion } from '../../shared/round-timing.ts';
 import type { LatLng } from '../../shared/score.ts';
@@ -30,7 +31,6 @@ import type {
   RegionId,
   SettingsFile,
 } from '../../shared/storage-schemas.ts';
-
 export interface PlayerState {
   avatar?: AvatarAppearance;
   profileId?: string;
@@ -51,7 +51,6 @@ export interface PlayerState {
   answeredRounds: number;
   totalDistanceKm: number;
 }
-
 export interface RoundTarget {
   panoId: string;
   lat: number;
@@ -62,14 +61,12 @@ export interface RoundTarget {
   region: RegionId;
   fakeSceneIndex: number;
 }
-
 export interface HumanGuessState {
   pin: LatLng | null;
   trail?: LatLng[];
   confirmed: boolean;
   confirmedAt: number | null;
 }
-
 export interface BotGuessData {
   lat: number;
   lng: number;
@@ -82,7 +79,6 @@ export interface BotGuessData {
   confidence?: GuessConfidence;
   clue?: string;
 }
-
 export interface BotRoundState extends BotAccounting {
   guessFinalized?: boolean;
   /** The style this bot really plays in this round, after the fallback rules. */
@@ -109,7 +105,6 @@ export interface BotRoundState extends BotAccounting {
   startedAt: number | null;
   finishedAt: number | null;
 }
-
 export interface ActiveRoundState {
   roundNumber: number;
   startedLoadingAt: number;
@@ -128,6 +123,8 @@ export interface ActiveRoundState {
 
 export interface RoundResultsState {
   completion: RoundCompletion;
+  autoAdvance?: boolean;
+  awaitingPlayers?: boolean;
   /** Humans who pressed «Готов» on this results screen. */
   readyIds: string[];
   roundNumber: number;
@@ -150,12 +147,14 @@ export interface RoundArchiveRecord {
   entriesByParticipant: Record<string, RoundResultEntryView>;
   /** Private by seat, never part of the public round result entries. */
   humanGuessTrails?: Record<string, LatLng[]>;
+  humanPinFeedback?: Record<string, PinPointFeedback>;
   botTelemetry: BotRoundTelemetry[];
   humansMeanScore: number;
   aiMeanScore: number;
 }
 
 export interface RoomState {
+  lobbyReadyIds?: string[];
   wins6h: { byProfileId: Record<string, number>; byBotId: Record<string, number> };
   matchId: string;
   gen: number;
@@ -257,7 +256,13 @@ export type EngineEvent =
   | { type: 'confirm_quota_reset'; playerId: string }
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
-  | { type: 'start_match'; playerId: string; confirmedReaders?: ConfirmedReaders }
+  | { type: 'lobby_ready'; playerId: string; gen: number }
+  | {
+      type: 'start_match';
+      playerId: string;
+      confirmedReaders?: ConfirmedReaders;
+      legacyLobby?: true;
+    }
   | {
       type: 'round_prepared';
       matchId: string;
@@ -354,7 +359,7 @@ export type EngineEvent =
       type: 'deadline_tick';
       matchId: string;
       gen: number;
-      kind: 'round' | 'wait' | 'bot_budget';
+      kind: 'round' | 'wait' | 'bot_budget' | 'results';
       botId?: string;
     }
   | {
@@ -413,6 +418,7 @@ export type EngineEffect =
       atMs: number;
       botId?: string;
     }
+  | { type: 'schedule_results_advance'; matchId: string; gen: number }
   | { type: 'stop_bot_process'; matchId: string; gen: number; botId: string; reason: string }
   | { type: 'stop_all_bots'; reason: string }
   | { type: 'clear_round_images' }

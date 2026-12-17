@@ -34,7 +34,7 @@
 
   function commitNumber(
     input: HTMLInputElement,
-    setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds',
+    setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds' | 'pauseEveryRounds',
     current: number,
   ): void {
     const accepted = readLobbyNumber(input, current, true);
@@ -118,6 +118,38 @@
         }}
       />
     </label>
+
+    <label class="field">
+      <span class="lbl">Пауза между раундами</span>
+      <select
+        class="field-select"
+        disabled={!canEdit}
+        value={Math.min(2, view.pauseEveryRounds)}
+        onchange={(e) => {
+          onUpdateLobby({ pauseEveryRounds: Number(e.currentTarget.value) });
+        }}
+      >
+        <option value={1}>После каждого раунда</option>
+        <option value={0}>Автоматически, через 5 секунд</option>
+        <option value={2} disabled={view.totalRounds < 2}>После блока раундов</option>
+      </select>
+    </label>
+    {#if view.pauseEveryRounds > 1}
+      <label class="field">
+        <span class="lbl">Раундов в блоке</span>
+        <input
+          type="number"
+          class="field-input"
+          min={2}
+          max={view.totalRounds}
+          disabled={!canEdit}
+          value={view.pauseEveryRounds}
+          onchange={(e) => {
+            commitNumber(e.currentTarget, 'pauseEveryRounds', view.pauseEveryRounds);
+          }}
+        />
+      </label>
+    {/if}
 
     <label class="field">
       <span class="lbl">{RU.lobby.durationLabel}</span>

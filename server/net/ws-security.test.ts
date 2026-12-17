@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import type { ServerWebSocket } from 'bun';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -17,7 +18,9 @@ import { ProfileStore } from '../storage/profiles.ts';
 import { startAppHttpServer } from './http.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { MAX_UNJOINED_AUTHENTICATED } from './ws-actions.ts';
-import { createWsRoomCoordinator } from './ws.ts';
+import { handlePanoLoadedMsg } from './ws-actions.ts';
+import { handleJoinMsg } from './ws-auth.ts';
+import { createWsRoomCoordinator, type CoordCtx, type WsClientData } from './ws.ts';
 
 interface WsHandle {
   ws: WebSocket;
@@ -310,6 +313,8 @@ test('corrupt quota sentinel persists across restarts and pano/map loads are val
     expect(quota.getState().mapLoads).toBe(0);
     expect(quota.getState().panoLoads).toBe(0);
 
+    const hostId = shell.getState().playerOrder[0] ?? '';
+    shell.dispatch({ type: 'update_lobby', playerId: hostId, patch: { pauseEveryRounds: 0 } });
     host.ws.send(JSON.stringify({ type: 'start_match', seq: 4 }));
     await Bun.sleep(60);
     host.ws.send(
@@ -321,6 +326,27 @@ test('corrupt quota sentinel persists across restarts and pano/map loads are val
     expect(quota.getState().panoLoads).toBe(1);
     expect(quota.getState().mapLoads).toBe(1);
     expect(shell.getState().quotaSummary.panoUsed).toBe(1);
+    // The paid load is still accounted for if the guest is only a spectator during loading.
+    shell.dispatch({
+      type: 'player_join',
+      playerId: 'g',
+      name: 'Guest',
+      secret: 'g',
+      color: 'p-2',
+      isHost: false,
+    });
+    expect(shell.getState().players.g?.isSpectator).toBe(true);
+    const req = {
+      shell,
+      quotaManager: quota,
+      fakeMode: false,
+      countedPanoKeys: new Set<string>(),
+      playerId: 'g',
+      msg: { type: 'pano_loaded', seq: 1, roundNumber: 1, countedLoad: true } as const,
+    };
+    expect(handlePanoLoadedMsg(req)).toBe('ok');
+    expect(handlePanoLoadedMsg(req)).toBe('ok');
+    expect(quota.getState().panoLoads).toBe(2);
     host.ws.close();
   } finally {
     srv.stop();
@@ -906,6 +932,58 @@ test('a returning profile receives a retry delay while its save budget is exhaus
     expect(ack.retryAfterMs).toBeGreaterThan(0);
     expect(profiles.getById(profile.profileId)?.audioPreferences).toBeUndefined();
   } finally {
+    srv.stop();
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=a closed registration never wakes an empty room even if its profile was saved;
+// fails_when=the join handler creates a seat or emits a live join after the durable save;
+// why_new=normal registration tests keep the connection open; seam=ProfileStore.create.
+test('profile enrollment completing after disconnect does not create a room seat', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-enrollment-close-'));
+  const { shell, srv, profiles, quota, coord } = createSecServer(dir, 'local', true);
+  const sockets = new Set<ServerWebSocket<WsClientData>>();
+  const messages: string[] = [];
+  const ws = {
+    data: { authenticated: true, role: 'guest', playerId: null },
+    send: (data: string) => messages.push(data),
+  } as unknown as ServerWebSocket<WsClientData>;
+  sockets.add(ws);
+  const ctx: CoordCtx = {
+    profiles,
+    shell,
+    quotaManager: quota,
+    fakeMode: true,
+    hostToken: 'host-tok',
+    guestToken: 'guest-tok',
+    browserMapsKey: null,
+    rateLimiter: createAuthRateLimiter('local'),
+    sockets,
+    avatarTurns: new Map(),
+    inflightVisionChecks: new Set(),
+    countedPanoKeys: new Set(),
+    countedMapKindsByConnId: new Map(),
+    countedMapCountsByMatchPlayer: new Map(),
+    pendingJoinRoles: new Map(),
+    versionRef: { value: 0 },
+    broadcastState: coord.broadcastState,
+  };
+  const create = profiles.create.bind(profiles);
+  const closed = spyOn(profiles, 'create').mockImplementation(async (...args) => {
+    const saved = await create(...args);
+    sockets.delete(ws);
+    return saved;
+  });
+  try {
+    const profileId = crypto.randomUUID();
+    await handleJoinMsg(ctx, ws, { type: 'join', seq: 1, profileId, nick: 'Гость', color: 'p-1' });
+    expect(profiles.getById(profileId)?.nick).toBe('Гость');
+    expect(shell.getState().playerOrder).toEqual([]);
+    expect(messages).toEqual([]);
+  } finally {
+    closed.mockRestore();
     srv.stop();
     shell.dispose();
     rmSync(dir, { recursive: true, force: true });

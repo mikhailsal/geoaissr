@@ -1,4 +1,4 @@
-import { expectLobbyPlayers } from './lobby-navigation';
+import { expectLobbyPlayers, readyInLobby } from './lobby-navigation';
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { COUNTDOWN_MS, type ClientMessage, type ServerMessage } from '../../shared/protocol';
 import { audioUrl } from '../src/lib/audio-catalog';
@@ -73,6 +73,7 @@ test('reconnect waits for the fresh phase before resuming music', async ({ brows
     await join(guest, server.guestUrl, 'Дима');
     await page.bringToFront();
     await expectLobbyPlayers(page, 2);
+    await readyInLobby(page, guest);
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
     await expect(guessMap(page)).toBeVisible({ timeout: 12_000 });
     await expect(guessMap(guest)).toBeVisible({ timeout: 12_000 });

@@ -20,7 +20,6 @@ import { ProfileSession } from './profile-session.svelte';
 import { subscribeMapsAuthFailure } from './maps-loader';
 import { GeoWsClient, type WsClientCallbacks } from './ws-client';
 import { RU } from '../i18n/ru';
-
 export type AuthScreenError =
   | 'no_token'
   | 'invalid_token'
@@ -30,13 +29,11 @@ export type AuthScreenError =
   | 'invalid_profile_token'
   | 'host_required'
   | 'profile_store_unavailable';
-
 export interface VisionToast {
   passed: boolean;
   elapsedMs: number;
   message: string;
 }
-
 export class GameStore extends GameCommands {
   protected get client(): GeoWsClient {
     return this.wsClient;
@@ -50,7 +47,6 @@ export class GameStore extends GameCommands {
   fakeMode = $state(false);
   lobbySummary = $state<LobbySummary | null>(null);
   view = $state<ClientViewState | null>(null);
-
   connectionState = $state<'connecting' | 'connected' | 'reconnecting' | 'offline_failed'>(
     'connecting',
   );
@@ -439,7 +435,10 @@ export class GameStore extends GameCommands {
 
   startMatch(confirmedReaders?: ConfirmedReaders): void {
     this.startMatchPending = true;
-    const res = this.wsClient.sendSequencedWithSeq('start_match', { confirmedReaders });
+    const res = this.wsClient.sendSequencedWithSeq('start_match', {
+      confirmedReaders,
+      lobbyReady: true,
+    });
     this.startMatchSeq = res.seq;
     if (!res.sent) {
       this.startMatchPending = false;

@@ -2,7 +2,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { observeAudio, trace } from './audio-observer';
 import { closeRoundMenu, openRoundMenu, startIsolatedFakeServer } from './helpers';
-import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
+import { readyInLobby, closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -41,6 +41,7 @@ test('a confirmed human push uses the configured cap on both clocks, cues the ot
     await expect(guestSettings.getByRole('checkbox', bots)).not.toBeChecked();
     await Promise.all([closeLobbyDialog(hostSettings), closeLobbyDialog(guestSettings)]);
 
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     const map = host.getByTestId('fake-guess-map').locator('canvas');
     await expect(map).toBeVisible({ timeout: 12_000 });
@@ -139,6 +140,7 @@ test('the final pin stays editable until the round screen changes and is scored'
     await Promise.all([join(host, app.hostUrl, 'Оля'), join(guest, app.guestUrl, 'Дима')]);
     await enablePush(host, 3);
 
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     const hostMap = host.getByTestId('fake-guess-map').locator('canvas');
     const guestMap = guest.getByTestId('fake-guess-map').locator('canvas');
@@ -221,6 +223,7 @@ test('the host cannot end the match while the results of a round are collected',
     const wire = await holdResultsAfterClose(host);
     await Promise.all([join(host, app.hostUrl, 'Оля'), join(guest, app.guestUrl, 'Дима')]);
     await enablePush(host, 3);
+    await readyInLobby(host, guest);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     const hostMap = host.getByTestId('fake-guess-map').locator('canvas');
     const guestMap = guest.getByTestId('fake-guess-map').locator('canvas');

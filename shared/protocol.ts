@@ -1,3 +1,4 @@
+import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
 import { updateAudioPreferencesMessageSchema } from './audio-preferences.ts';
 import type { AvatarGesture, AvatarAppearance } from './avatar.ts';
@@ -24,6 +25,7 @@ import {
   getFinalBotCardMessageSchema,
   leaveFinalMessageSchema,
   legacyReadyLobbyMessageSchema,
+  lobbyReadyMessageSchema,
   nextRoundMessageSchema,
   startMatchMessageSchema,
 } from './ready-messages.ts';
@@ -50,6 +52,7 @@ export {
   type LobbySettingsPatch,
 } from './lobby-messages.ts';
 import type { RoundCompletion } from './round-timing.ts';
+import type { PinPointFeedback } from './guess-trail.ts';
 import type { StatisticsRound } from './statistics.ts';
 import type { FinalBotCardMessage, FinalEntryView, FinalRoundEntryView } from './final-results.ts';
 export type { FinalEntryView } from './final-results.ts';
@@ -173,6 +176,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   checkBotVisionMessageSchema,
   simpleSeqMessageSchema,
   startMatchMessageSchema,
+  lobbyReadyMessageSchema,
   panoLoadedMessageSchema,
   mapLoadedMessageSchema,
   clientErrorMessageSchema,
@@ -329,6 +333,8 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
   region: RegionId;
   aiWaitWindowSec: number;
   showMatchStandings: boolean;
+  pauseEveryRounds: number;
+  lobbyReadyIds?: string[];
   pushEnabled: boolean;
   pushSeconds: number;
   allowBotPush: boolean;
@@ -366,6 +372,10 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
   };
   results?: {
     completion?: RoundCompletion;
+    myPinFeedback?: PinPointFeedback;
+    autoAdvance?: boolean;
+    awaitingPlayers?: boolean;
+    block?: RoundBlockView;
     /** Humans who pressed «Готов» on this results screen. */
     readyIds?: string[];
     targetLat: number;

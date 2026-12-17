@@ -107,8 +107,13 @@ export function handleUpdateLobby(
     if (isKnownRegion(patch.region)) region = patch.region;
     else notices.push('Такого региона нет в этой версии игры. Обновите страницу');
   }
+  const rounds = patch.rounds ?? state.settings.rounds;
+  const pauseEveryRounds = Math.min(
+    patch.pauseEveryRounds ?? state.settings.pauseEveryRounds,
+    rounds,
+  );
   const nextSettings = clampRoundGrowthStart(
-    { ...state.settings, ...patch, region, roundDurationSec: requestedDuration },
+    { ...state.settings, ...patch, region, pauseEveryRounds, roundDurationSec: requestedDuration },
     notices,
   );
   return {

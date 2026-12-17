@@ -168,6 +168,7 @@ test('round-pin collection ignores stale replies and lets a disconnected peer go
     const guest = await joinPinTestPeer(url, 'guest-secret-tok', 'Guest', 'p-2');
     const [hostId, guestId] = shell.getState().playerOrder;
     if (!hostId || !guestId) throw new Error('Expected two joined players');
+    shell.dispatch({ type: 'lobby_ready', playerId: guestId, gen: shell.getState().gen });
     expect(shell.dispatch({ type: 'start_match', playerId: hostId })).toBe('ok');
     await waitForRoomMessage(
       host,

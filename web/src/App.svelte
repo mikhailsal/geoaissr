@@ -261,6 +261,10 @@
       onCheckBotVision={handleCheckBotVision}
       onConfirmQuotaReset={handleConfirmQuotaReset}
       onStartMatch={handleStartMatch}
+      readyAction={store.resultsAction}
+      onReady={() => {
+        store.lobbyReady(view.gen);
+      }}
       onEndMatch={handleEndMatch}
     >
       {#snippet profile(close: () => void)}
@@ -312,6 +316,7 @@
       onEditProfile={openProfile}
       browserMapsKey={store.browserMapsKey}
       activeBotCard={store.activeBotCard}
+      loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
       onSelectBotCard={handleSelectBotCard}
       onCloseBotCard={handleCloseBotCard}
       onNextRound={handleNextRound}

@@ -4,6 +4,7 @@ import { regionIdSchema } from './region-ids.ts';
 import {
   MAX_MATCH_ROUNDS,
   countryBonusSettingsSchema,
+  pauseEveryRoundsSchema,
   pushSecondsSchema,
   roundGrowthSettingsSchema,
 } from './storage-schemas.ts';
@@ -17,6 +18,7 @@ export const lobbySettingsPatchSchema = z.object({
   region: regionIdSchema.optional(),
   aiWaitWindowSec: z.number().int().min(0).max(120).optional(),
   showMatchStandings: z.boolean().optional(),
+  pauseEveryRounds: pauseEveryRoundsSchema.optional(),
   pushEnabled: z.boolean().optional(),
   pushSeconds: pushSecondsSchema.optional(),
   allowBotPush: z.boolean().optional(),

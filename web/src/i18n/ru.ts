@@ -120,8 +120,13 @@ export const RU = {
     confirmEndBtn: 'Завершить',
     cancelBtn: 'Отмена',
     viewingFinal: 'Смотрит итоги',
-    notReadyBody: (names: string[]) =>
-      `${names.join(', ')} ${names.length === 1 ? 'ещё смотрит' : 'ещё смотрят'} итоги партии. Точно начинаем новую игру?`,
+    waitForHost: (name?: string) => (name ? `Ждём хоста: ${name}` : 'Ждём хоста'),
+    notReadyBody: (names: string[], unready: string[] = []) => {
+      const readers = `${names.join(', ')} ${names.length === 1 ? 'ещё смотрит' : 'ещё смотрят'} итоги партии.`;
+      return [readers, unready.length ? notPressedReady(unready) : '', 'Точно начинаем новую игру?']
+        .filter(Boolean)
+        .join(' ');
+    },
   },
   round: {
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,

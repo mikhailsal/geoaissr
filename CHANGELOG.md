@@ -2,6 +2,14 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.5.22] - 2026-12-16
+
+### Added
+
+- **See whether moving your pin helped.** Results and replays tell you privately when an earlier pin would have earned more points. Your statistics show how your first and final pins compare and how often moving helped.
+- **Play several rounds without waiting for the host.** Choose a brief automatic results screen or pause after each block for scores and replays. Players can still read each bot’s explanation during a block pause.
+- **Say you’re ready in the lobby.** Guests can press «Готов». The host can start early after confirming who isn’t ready.
+
 ## [0.5.21] - 2026-12-15
 
 ### Changed

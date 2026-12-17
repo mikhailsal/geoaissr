@@ -1,6 +1,8 @@
 <script lang="ts">
+  import BlockResults from '../components/BlockResults.svelte';
+  import PinFeedback from '../components/PinFeedback.svelte';
   import { untrack } from 'svelte';
-  import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
+  import type { ClientViewState, PlayerView, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
   import BotCard from '../components/BotCard.svelte';
   import CountryBonus from '../components/CountryBonus.svelte';
@@ -25,6 +27,7 @@
     activeBotCard: { roundNumber: number; entry: RoundResultEntryView } | null;
     onSelectBotCard: (roundNumber: number, entry: RoundResultEntryView) => void;
     onCloseBotCard: () => void;
+    loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
     onNextRound: (roundNumber: number, force: boolean) => void;
     onReady: (roundNumber: number, matchId: string) => void;
     onEndMatch: () => void;
@@ -41,6 +44,7 @@
     activeBotCard,
     onSelectBotCard,
     onCloseBotCard,
+    loadBotCard,
     onNextRound,
     onReady,
     onEndMatch,
@@ -52,7 +56,6 @@
   let activeTab = $state<'round' | 'standings'>('round');
   let revealCount = $state(0);
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
-
   const res = $derived(view.results);
   const roundKey = $derived(res ? `${view.matchId}:${view.roundNumber}` : '');
   const myEntry = $derived(res?.entries.find((e) => e.id === view.viewerId));
@@ -60,7 +63,6 @@
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
   const matchStandings = $derived(res?.matchStandings ?? []);
   const readyIds = $derived(res?.readyIds ?? []);
-
   $effect(() => {
     if (!roundKey) return;
     const count = untrack(() => res?.entries.length ?? 0);
@@ -93,20 +95,40 @@
     activeTab = tab;
     if (tab === 'standings') onCloseBotCard();
   }
-
   $effect(() => {
     return attachGlobalKeys(() => ({
       onSpace: () => {
         if (res) revealCount = res.entries.length;
       },
-      onEscape: () => {
-        if (activeBotCard) closeAndRestoreFocus();
-      },
+      onEscape: activeBotCard ? closeAndRestoreFocus : undefined,
     }));
   });
 </script>
 
-{#if res}
+{#snippet readyFooter()}
+  <ReadyFooter
+    {view}
+    {readyIds}
+    waitText={isFinalRound ? RU.results.waitHostFinal : RU.results.waitHostNext}
+    goLabel={isFinalRound ? RU.results.finalBtn : RU.results.nextBtn}
+    goPendingLabel={isFinalRound ? RU.results.finalPending : RU.results.nextPending}
+    {connected}
+    {actionState}
+    goAnywayLabel={RU.results.notReadyGo}
+    question={(players: PlayerView[]) => RU.results.notReadyBody(players.map(({ name }) => name))}
+    onGo={(force: boolean) => {
+      onNextRound(view.roundNumber, force);
+    }}
+    onReady={() => {
+      onReady(view.roundNumber, view.matchId);
+    }}
+  />
+{/snippet}
+
+{#if res?.block}
+  <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} showLocation={false} />
+  <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
+{:else if res}
   <main class="results-layout">
     <section class="map-pane" aria-label="Карта результатов">
       <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} />
@@ -147,6 +169,9 @@
                 · {formatDistanceRu(myEntry.distanceKm)}
               {/if}
             </p>
+          {/if}
+          {#if res.myPinFeedback && res.myPinFeedback.bestEarlierGain > 0}
+            <PinFeedback gain={res.myPinFeedback.bestEarlierGain} />
           {/if}
           <VersionMeter />
         </div>
@@ -278,23 +303,15 @@
         </div>
       {/if}
 
-      <ReadyFooter
-        {view}
-        {readyIds}
-        waitText={isFinalRound ? RU.results.waitHostFinal : RU.results.waitHostNext}
-        goLabel={isFinalRound ? RU.results.finalBtn : RU.results.nextBtn}
-        goPendingLabel={isFinalRound ? RU.results.finalPending : RU.results.nextPending}
-        {connected}
-        {actionState}
-        goAnywayLabel={RU.results.notReadyGo}
-        question={RU.results.notReadyBody}
-        onGo={(force: boolean) => {
-          onNextRound(view.roundNumber, force);
-        }}
-        onReady={() => {
-          onReady(view.roundNumber, view.matchId);
-        }}
-      />
+      {#if res.awaitingPlayers}
+        <p class="muted" role="status">Ждём возвращения игроков</p>
+      {:else if res.autoAdvance}
+        <p class="muted" role="status">
+          {isFinalRound ? 'Скоро — итоги партии' : 'Скоро начнётся следующий раунд'}
+        </p>
+      {:else}
+        {@render readyFooter()}
+      {/if}
     </section>
   </main>
 {/if}

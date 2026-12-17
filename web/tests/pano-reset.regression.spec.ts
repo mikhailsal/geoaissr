@@ -29,6 +29,7 @@ const loadingView: ClientViewState = {
   region: 'world',
   aiWaitWindowSec: 0,
   showMatchStandings: false,
+  pauseEveryRounds: 1,
   pushEnabled: false,
   pushSeconds: 15,
   allowBotPush: false,

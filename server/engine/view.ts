@@ -1,3 +1,4 @@
+import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
 import { roundHarnessProblem } from '../../shared/play-style.ts';
@@ -134,7 +135,11 @@ function forViewer<T extends { diagnosticsTail?: string }>(entry: T, viewerIsHos
   return { ...entry, diagnosticsTail: undefined };
 }
 
-function projectResults(state: RoomState, viewerIsHost: boolean): ClientViewState['results'] {
+function projectResults(
+  state: RoomState,
+  viewerId: string,
+  viewerIsHost: boolean,
+): ClientViewState['results'] {
   const res = state.results;
   if (state.phase !== 'ROUND_RESULTS' || !res) return undefined;
   const matchStandings = state.settings.showMatchStandings
@@ -147,6 +152,10 @@ function projectResults(state: RoomState, viewerIsHost: boolean): ClientViewStat
     : undefined;
   return {
     completion: res.completion,
+    autoAdvance: res.autoAdvance,
+    awaitingPlayers: res.awaitingPlayers,
+    block: projectBlock(state, viewerId),
+    myPinFeedback: state.playedRounds.at(-1)?.humanPinFeedback?.[viewerId],
     readyIds: res.readyIds,
     targetLat: res.target.lat,
     targetLng: res.target.lng,
@@ -170,9 +179,10 @@ export function projectFinalBotCard(
   botId: string,
 ): RoundResultEntryView | null {
   const viewer = state.players[viewerId];
+  if (!viewer) return null;
   const final = finalForViewer(state, viewerId);
-  if (!viewer || !final || final.gen !== gen) return null;
-  const round = final.playedRounds.find((r) => r.roundNumber === roundNumber);
+  const rounds = final?.gen === gen ? final.playedRounds : blockReplayRounds(state, gen);
+  const round = rounds?.find((r) => r.roundNumber === roundNumber);
   const entry = round?.entriesByParticipant[botId];
   if (!entry?.isAi) return null;
   return { ...forViewer(entry, viewer.isHost), wins6h: state.wins6h.byBotId[entry.id] ?? 0 };
@@ -205,7 +215,28 @@ function projectFinal(
       };
     }),
   }));
-  const rounds = state.playedRounds.map((round) => ({
+  const rounds = projectArchivedRounds(state, viewerId, wins6h);
+  const hasHuman = standings.some((s) => !s.isAi);
+  const hasAi = standings.some((s) => s.isAi);
+  return {
+    playedRounds: state.playedRounds.length,
+    plannedRounds: state.settings.rounds,
+    rounds,
+    standings,
+    humanVsAi: {
+      visible: hasHuman && hasAi && state.playedRounds.length > 0,
+      humansTotal: state.humanVsAiTotal.humans,
+      aiTotal: state.humanVsAiTotal.ai,
+    },
+  };
+}
+
+function projectArchivedRounds(
+  state: Pick<FinalMatchState, 'playedRounds' | 'players'>,
+  viewerId: string,
+  wins6h: RoomState['wins6h'],
+) {
+  return state.playedRounds.map((round) => ({
     roundNumber: round.roundNumber,
     targetLat: round.target.lat,
     targetLng: round.target.lng,
@@ -227,6 +258,8 @@ function projectFinal(
           : entry.id === viewerId
             ? round.humanGuessTrails?.[entry.id]
             : undefined,
+        pinFeedback:
+          !entry.isAi && entry.id === viewerId ? round.humanPinFeedback?.[entry.id] : undefined,
         ...accountingFields(entry),
         wins6h: entry.isAi
           ? (wins6h.byBotId[entry.id] ?? 0)
@@ -234,18 +267,37 @@ function projectFinal(
       }))
       .sort((a, b) => a.rank - b.rank),
   }));
-  const hasHuman = standings.some((s) => !s.isAi);
-  const hasAi = standings.some((s) => s.isAi);
+}
+
+function blockReplayRounds(state: RoomState, gen: number): RoomState['playedRounds'] | undefined {
+  if (state.phase !== 'ROUND_RESULTS' || state.gen !== gen || !state.results) return;
+  const size = blockSizeAtResults(state.settings.pauseEveryRounds, state.roundNumber);
+  if (size) return state.playedRounds.slice(-size);
+}
+
+function projectBlock(
+  state: RoomState,
+  viewerId: string,
+): NonNullable<ClientViewState['results']>['block'] {
+  const playedRounds = blockReplayRounds(state, state.gen);
+  if (!playedRounds) return undefined;
+  const rounds = projectArchivedRounds({ ...state, playedRounds }, viewerId, state.wins6h);
+  if (!state.settings.showMatchStandings) return { rounds };
+  const ranks = (rounds: typeof playedRounds) =>
+    computeFinalRankings({ ...state, playerOrder: [], playedRounds: rounds });
+  const before = state.playedRounds.slice(0, -playedRounds.length);
+  const previous = new Map(ranks(before).map(({ item, rank }) => [item.id, rank]));
+  const overall = new Map(computeFinalRankings(state).map(({ item, rank }) => [item.id, rank]));
   return {
-    playedRounds: state.playedRounds.length,
-    plannedRounds: state.settings.rounds,
     rounds,
-    standings,
-    humanVsAi: {
-      visible: hasHuman && hasAi && state.playedRounds.length > 0,
-      humansTotal: state.humanVsAiTotal.humans,
-      aiTotal: state.humanVsAiTotal.ai,
-    },
+    standings: ranks(playedRounds).map(({ item, rank }) => ({
+      id: item.id,
+      name: item.name,
+      blockRank: rank,
+      blockScore: item.totalScore,
+      overallRank: overall.get(item.id) ?? rank,
+      previousRank: previous.get(item.id),
+    })),
   };
 }
 
@@ -277,6 +329,8 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     region: settings.region,
     aiWaitWindowSec: settings.aiWaitWindowSec,
     showMatchStandings: settings.showMatchStandings,
+    pauseEveryRounds: settings.pauseEveryRounds,
+    lobbyReadyIds: !final && state.phase === 'LOBBY' ? state.lobbyReadyIds : undefined,
     pushEnabled: settings.pushEnabled,
     pushSeconds: settings.pushSeconds,
     allowBotPush: settings.allowBotPush,
@@ -298,7 +352,7 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     availableHarnesses: state.availableHarnesses,
     loading: projectLoading(state),
     active: projectActive(state, viewerId),
-    results: projectResults(state, viewerIsHost),
+    results: projectResults(state, viewerId, viewerIsHost),
     final: final ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h) : undefined,
   };
 }

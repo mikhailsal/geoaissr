@@ -1,9 +1,12 @@
+import { readyInLobby } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { calculateRoundScore, haversineDistanceKm, WORLD_DIAGONAL_KM } from '../../shared/score';
 import type { StatisticsMatchDetail } from '../../shared/statistics';
-import { formatNumberRu } from '../src/i18n/format';
+import { formatNumberRu, formatPointsRu } from '../src/i18n/format';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { assertLocationLinks } from './location-links';
 import { assertReplayDesktopHeader, assertReplayMobileControls } from './replay-layout';
+import { submitAt } from './results-fixture';
 import { clickArchivedPin } from './statistics-map';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
@@ -28,11 +31,13 @@ async function openStatistics(page: Page) {
 }
 
 async function finishMatch(host: Page, guest: Page, rounds = 1, hostMoves = false): Promise<void> {
+  await readyInLobby(host, guest);
   await host.getByRole('button', { name: 'Начать', exact: true }).click();
   for (let round = 1; round <= rounds; round++) {
     await guess(host, 100, 100, hostMoves);
     await guess(guest, 180, 125);
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
+    if (hostMoves) await expectPrivatePinFeedback(host, guest);
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
     await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
     await host
@@ -81,23 +86,29 @@ async function omitSavedArchiveBonus(page: Page): Promise<void> {
   );
 }
 
-async function submitAt(
-  page: Page,
-  points: readonly { lat: number; lng: number }[],
-): Promise<void> {
-  await page.routeWebSocket('**/ws', (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const command = JSON.parse(message.toString()) as { type: string; roundNumber: number };
-      const point = points[command.roundNumber - 1];
-      // The first pin and its confirmation are the same guess at the fixed coordinates.
-      server.send(
-        (command.type === 'set_pin' || command.type === 'submit_guess') && point
-          ? JSON.stringify({ ...command, ...point })
-          : message,
-      );
-    });
-  });
+const moscow = { lat: 55.7558, lng: 37.6173 };
+const wrongPin = { lat: 0, lng: 0 };
+const lostPoints =
+  5000 - calculateRoundScore(haversineDistanceKm(moscow, wrongPin), WORLD_DIAGONAL_KM);
+const pinFeedbackText = `Одна из ваших прежних меток принесла бы на ${formatPointsRu(lostPoints)} больше.`;
+
+async function expectPrivatePinFeedback(self: Page, peer: Page): Promise<void> {
+  await expect(self.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
+  await expect(peer.getByText(/Правильный ответ:/)).toBeVisible();
+  await expect(peer.getByTestId('pin-feedback')).toHaveCount(0);
+}
+
+async function expectPeerArchiveWithoutFeedback(guest: Page, guestUrl: string): Promise<void> {
+  await guest.goto(guestUrl);
+  const statistics = await openStatistics(guest);
+  await expect(statistics.getByRole('region', { name: 'Перемещения метки' })).toContainText(
+    'Пока нет раундов',
+  );
+  await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
+  await statistics.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
+  const replay = statistics.getByRole('region', { name: 'Разбор партии' });
+  await expect(replay.getByRole('button', { name: /Оля.*Игрок/ })).toBeVisible();
+  await expect(replay.getByTestId('pin-feedback')).toHaveCount(0);
 }
 
 async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void> {
@@ -143,7 +154,10 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   await expect(legend).toHaveCount(0);
 }
 
-// Protects the path from a real completed round through disk reload to the shared replay.
+// Value: protects=real pin feedback persists across restart and is visible only to its owner;
+// fails_when=the match writer drops feedback, replay or stats ignore it, or the peer sees it;
+// why_new=existing archive assertions only covered geometry and injected metadata; seam=none;
+// no_claim=uses fake panoramas and map UI rather than the live map provider.
 // protects=archived replay row alignment, touch targets and distinct trail toggle; fails_when=the header spreads out or the pressed style matches hover; why_new=the existing replay checks only exercised trail data; seam=none; no_claim=no live map provider checks
 test('lobby statistics reopen a played round with human guesses and the bot explanation', async ({
   page: host,
@@ -152,6 +166,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
   const server = await startIsolatedFakeServer({ rounds: 1, seedBot: true });
   const guest = await browser.newPage();
   try {
+    await submitAt(host, [wrongPin], moscow);
     await join(host, server.hostUrl, 'Оля');
     await host.route('**/api/statistics?*', (route) => route.abort(), { times: 1 });
     const empty = await openStatistics(host);
@@ -163,19 +178,26 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
 
     await join(guest, server.guestUrl, 'Дима');
     await finishMatch(host, guest, 1, true);
-    await showOwnTrail(host.getByRole('region', { name: 'Разбор партии' }));
+    const final = host.getByRole('region', { name: 'Разбор партии' });
+    await expect(final.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
+    await showOwnTrail(final);
     await server.restart();
     await host.goto(server.hostUrl);
 
     const statistics = await openStatistics(host);
     await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
+    const pinStats = statistics.getByRole('region', { name: 'Перемещения метки' });
+    await expect(pinStats).toContainText(`Очки по правилам партии: ${formatNumberRu(-lostPoints)}`);
+    await expect(pinStats).toContainText('Очков стало больше: 0% (0 из 1)');
     await statistics.getByRole('button', { name: /Дима/ }).click();
+    await expect(pinStats).toHaveCount(0);
     await expect(statistics.getByRole('heading', { name: 'Дима', exact: true })).toBeVisible();
     await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
     await statistics.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
     const map = statistics.getByTestId('offline-results-map').locator('canvas');
     await expect(map).toBeVisible();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
+    await expect(replay.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
     await assertReplayDesktopHeader(replay);
     await showOwnTrail(replay);
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
@@ -202,6 +224,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await statistics.getByRole('button', { name: 'Обзор', exact: true }).click();
     await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
 
+    await expectPeerArchiveWithoutFeedback(guest, server.guestUrl);
     const response = await host.request.get(`${server.baseUrl}/api/statistics`);
     expect(response.status()).toBe(401);
   } finally {
