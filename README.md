@@ -23,7 +23,7 @@ A multiplayer geography guessing game for 1–8 people and up to 3 AI opponents 
    ```bash
    bun run start
    ```
-   Use **Ссылка хоста** on the server computer. When the tunnel is ready, the terminal also prints **Удалённый вход хоста** for the owner to open on another device. Send friends the separate **Приглашение гостям** link. A returning owner can enter their permanent host profile code.
+   Use **Ссылка хоста** on the server computer. When the tunnel is ready, the terminal also prints **Удалённый вход хоста** for the owner to open on another device. Send friends the separate **Приглашение гостям** link. A returning owner can enter their permanent host profile code. If the guest link is delayed, keep the server running and use the local host link. The terminal prints the invitation when it passes the [public link checks](docs/errors.md#geo_tunnel_not_ready).
 
 ---
 
