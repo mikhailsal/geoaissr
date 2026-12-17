@@ -173,7 +173,10 @@ export class GeoWsClient {
     this.attachBrowserListeners();
     this.intentionallyClosed = false;
     this.fatalStop = false;
-    if (accountRoomId()) return this.openSocket();
+    if (accountRoomId()) {
+      this.openSocket();
+      return;
+    }
     if (!this.token) {
       this.token = extractAndStripInviteToken();
     }
@@ -292,7 +295,10 @@ export class GeoWsClient {
       this.attempt = 0;
       this.disconnectedSince = null;
       this.callbacks.onSocketOpen();
-      if (room) return this.startPingLoop();
+      if (room) {
+        this.startPingLoop();
+        return;
+      }
       const saved = this.registeringNew ? null : loadSavedCreds();
       const expectedRole = isOwnerEntry() ? 'host' : undefined;
       ws.send(

@@ -162,7 +162,9 @@
         class="field-input"
         readonly
         value={result}
-        onclick={(e) => e.currentTarget.select()}
+        onclick={(e) => {
+          e.currentTarget.select();
+        }}
       /></label
     >{/if}
   {#if error}<p role="alert">{error}</p>{/if}

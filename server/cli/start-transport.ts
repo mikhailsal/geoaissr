@@ -33,7 +33,7 @@ export interface PipelineBuildOpts {
   logger: ServerLogger;
 }
 
-export function createNetTransport(opts: {
+interface TransportOptions {
   cli: StartCliOptions;
   availableHarnesses: HarnessCatalogEntry[];
   shell: ReturnType<typeof buildConfiguredShell>;
@@ -42,12 +42,9 @@ export function createNetTransport(opts: {
   botRunner: BotRunner;
   quotaManager: ReturnType<typeof createQuotaManager>;
   optsInput: PipelineBuildOpts;
-}) {
-  const { paths, logger } = opts.optsInput;
-  const replay = recoverMatchReplay(paths, opts.shell, logger);
-  const rateLimiter = createAuthRateLimiter(
-    opts.cli.noTunnel ? 'local' : opts.cli.publicUrl ? 'public_url' : 'tunnel',
-  );
+}
+
+function openProfiles(opts: TransportOptions) {
   const profiles = new ProfileStore(
     opts.optsInput.paths.profilesFile,
     (tokens) => {
@@ -62,6 +59,44 @@ export function createNetTransport(opts: {
       code: 'GEO_INVALID_ARGS',
       causeDetail: 'В базе уже есть аккаунты. Запустите игру с --rooms.',
     });
+  return profiles;
+}
+
+function roomService(
+  opts: TransportOptions,
+  profiles: ProfileStore,
+  rateLimiter: ReturnType<typeof createAuthRateLimiter>,
+  getPort: () => number,
+) {
+  return opts.cli.rooms
+    ? createRoomTransport({
+        profiles,
+        bootstrap: opts.optsInput.hostToken,
+        publicOrigin: opts.cli.publicUrl,
+        rateLimiter,
+        factory: (id, ownerId, name) =>
+          createRoomRuntime({
+            ...opts.optsInput,
+            id,
+            ownerId,
+            name,
+            cli: { ...opts.cli, port: getPort() },
+            profiles,
+            quotaManager: opts.quotaManager,
+            rateLimiter,
+            availableHarnesses: opts.availableHarnesses,
+          }),
+      })
+    : undefined;
+}
+
+export function createNetTransport(opts: TransportOptions) {
+  const { paths, logger } = opts.optsInput;
+  const replay = recoverMatchReplay(paths, opts.shell, logger);
+  const rateLimiter = createAuthRateLimiter(
+    opts.cli.noTunnel ? 'local' : opts.cli.publicUrl ? 'public_url' : 'tunnel',
+  );
+  const profiles = openProfiles(opts);
   const wsCoordinator = createWsRoomCoordinator({
     shell: opts.shell,
     profiles,
@@ -81,26 +116,7 @@ export function createNetTransport(opts: {
       : undefined);
   const pagesAssets = pagesBase ? createPagesAssets(staticDir, pagesBase) : undefined;
   let port = opts.cli.port;
-  const rooms = opts.cli.rooms
-    ? createRoomTransport({
-        profiles,
-        bootstrap: opts.optsInput.hostToken,
-        publicOrigin: opts.cli.publicUrl,
-        rateLimiter,
-        factory: (id, ownerId, name) =>
-          createRoomRuntime({
-            ...opts.optsInput,
-            id,
-            ownerId,
-            name,
-            cli: { ...opts.cli, port },
-            profiles,
-            quotaManager: opts.quotaManager,
-            rateLimiter,
-            availableHarnesses: opts.availableHarnesses,
-          }),
-      })
-    : undefined;
+  const rooms = roomService(opts, profiles, rateLimiter, () => port);
   const httpServer = startAppHttpServer({
     rooms,
     port: opts.cli.port,

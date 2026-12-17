@@ -1,7 +1,10 @@
 <script lang="ts">
   import { accountRoomId } from './lib/account-room';
   function profileLogout() {
-    if (!accountRoomId()) return store.logout();
+    if (!accountRoomId()) {
+      store.logout();
+      return;
+    }
     void fetch('/api/account/logout', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

@@ -13,7 +13,7 @@ export async function appendMatchRecord(matchesFile: string, record: MatchRecord
   const validated = matchRecordSchema.parse(record);
   const key = path.resolve(matchesFile);
   const write = (pending.get(key) ?? Promise.resolve())
-    .catch(() => {})
+    .catch(() => undefined)
     .then(async () => {
       await mkdir(path.dirname(key), { recursive: true });
       await appendFile(key, `${JSON.stringify(validated)}\n`, 'utf8');

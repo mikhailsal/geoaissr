@@ -405,7 +405,10 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
     canAcceptUpgrade: (ip) => checkUpgradeCapacity(sockets, pendingSince, opts.rateLimiter, ip),
     openSocket(ws) {
       sockets.add(ws);
-      if (opts.accountRoomOwnerId) return enterAccountRoom(ctx, ws, opts.accountRoomOwnerId);
+      if (opts.accountRoomOwnerId) {
+        enterAccountRoom(ctx, ws, opts.accountRoomOwnerId);
+        return;
+      }
       pendingSince.set(ws, Date.now());
       ws.data.authTimer = scheduleUnauthClose(ws, opts.rateLimiter, opts.unauthTimeoutMs);
     },

@@ -121,7 +121,7 @@ function statisticsApi(
   const replay = recoverMatchReplay(opts.paths, shell, opts.logger);
   const identities = new WeakMap<Request, StoredProfile>();
   const statistics = createStatisticsHandler(
-    { ...shell, flushMatchWrites: archive.flush },
+    { ...shell, flushMatchWrites: () => archive.flush() },
     opts.profiles,
     opts.rateLimiter,
     replay.answers,
@@ -171,14 +171,51 @@ function makeRunner(
     estimateCost:
       opts.deps.estimateBotCost ?? createPricingService({ dataDir: paths.dataDir }).estimateCost,
   });
+  const pending = new Set<Promise<unknown>>();
+  const track = <T>(job: Promise<T>) => {
+    const tracked: Promise<T> = job.finally(() => {
+      pending.delete(tracked);
+    });
+    pending.add(tracked);
+    return tracked;
+  };
+  const stop = runner.stopAll;
+  runner.stopAll = (reason) => track(quota.drain(stop(reason)));
+  const close = runner.close;
+  runner.close = async () => {
+    await close();
+    await Promise.allSettled([...pending]);
+  };
   const vision = runner.runVisionCheck;
   runner.runVisionCheck = (slot) =>
-    quota.vision(() => vision(slot), {
-      passed: false,
-      elapsedMs: 0,
-      message: 'Лимит процессов ИИ занят. Повторите проверку позже.',
-    });
+    track(
+      quota.vision(() => vision(slot), {
+        passed: false,
+        elapsedMs: 0,
+        message: 'Лимит процессов ИИ занят. Повторите проверку позже.',
+      }),
+    );
   return runner;
+}
+
+function coordinator(
+  opts: RoomRuntimeOptions,
+  shell: RoomShell,
+  manager: QuotaManager,
+  runner: BotRunner,
+) {
+  return createWsRoomCoordinator({
+    shell,
+    profiles: opts.profiles,
+    hostToken: randomBytes(32).toString('hex'),
+    guestToken: randomBytes(32).toString('hex'),
+    accountRoomOwnerId: opts.ownerId,
+    browserMapsKey: opts.browserKey,
+    fakeMode: opts.cli.fake,
+    quotaManager: manager,
+    rateLimiter: opts.rateLimiter,
+    botRunner: runner,
+  });
 }
 
 export function createRoomRuntime(opts: RoomRuntimeOptions) {
@@ -187,9 +224,9 @@ export function createRoomRuntime(opts: RoomRuntimeOptions) {
   let ws: WsRoomCoordinator | null = null,
     runner: BotRunner | null = null;
   const ac = new AbortController();
-  let shellRef: RoomShell | undefined;
+  const installed: { shell?: RoomShell } = {};
   const quota = createRoomQuota(opts.quotaManager, () => {
-    if (shellRef && !ac.signal.aborted) syncQuotaToShell(shellRef, quota.manager);
+    if (installed.shell && !ac.signal.aborted) syncQuotaToShell(installed.shell, quota.manager);
   });
   const services = createRoomServices(opts, quota.manager, ac.signal);
   const shell = buildConfiguredShell({
@@ -199,29 +236,18 @@ export function createRoomRuntime(opts: RoomRuntimeOptions) {
     quotaManager: quota.manager,
     logger: opts.logger,
     getBotRunner: () => runner,
-    appendRecord: archive.append,
+    appendRecord: (record) => archive.append(record),
     onStateChanged: (state) => {
       quota.observe(state);
       ws?.broadcastState();
     },
     collectRoundPins: (gen) => ws?.collectRoundPins(gen),
   });
-  shellRef = shell;
+  installed.shell = shell;
   archive.attach(shell);
   const tools = createRoomTools(opts.id, opts.cli.port);
   runner = makeRunner(opts, paths, shell, services, tools, quota);
-  ws = createWsRoomCoordinator({
-    shell,
-    profiles: opts.profiles,
-    hostToken: randomBytes(32).toString('hex'),
-    guestToken: randomBytes(32).toString('hex'),
-    accountRoomOwnerId: opts.ownerId,
-    browserMapsKey: opts.browserKey,
-    fakeMode: opts.cli.fake,
-    quotaManager: quota.manager,
-    rateLimiter: opts.rateLimiter,
-    botRunner: runner,
-  });
+  ws = coordinator(opts, shell, quota.manager, runner);
   let closing: Promise<void> | undefined;
   async function close() {
     ac.abort();

@@ -56,7 +56,7 @@ test('a repeated login claim keeps the losing legacy code usable; only the owner
   const reopened = new ProfileStore(file);
   expect(reopened.hasAccounts()).toBe(true);
   expect(reopened.getByToken(old.profileToken)).toBeUndefined();
-  expect(reopened.getByToken(rotated ?? '')).toBeUndefined();
+  expect(reopened.getByToken(rotated)).toBeUndefined();
   expect(reopened.getById(old.profileId)).toEqual({ ...old, profileToken: rotated });
   const loaded = new AccountStore(reopened, bootstrap);
   expect(await loaded.login('Alpha', password)).toEqual(host);

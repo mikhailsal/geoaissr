@@ -169,7 +169,10 @@ export function enterAccountRoom(
   owner: string,
 ): void {
   const stored = ctx.profiles.getById(ws.data.accountRoom?.profileId ?? '');
-  if (!stored) return profileError(ws, 'profile_store_unavailable');
+  if (!stored) {
+    profileError(ws, 'profile_store_unavailable');
+    return;
+  }
   seatProfile(ctx, ws, {
     ...stored,
     role: stored.profileId === owner ? 'host' : 'guest',
@@ -217,7 +220,10 @@ function seatProfile(
       isHost: profile.role === 'host',
     });
   finishAuthentication(ctx, ws, profile);
-  if (ws.data.accountRoom) return sendHelloOk(ctx, ws, profile.role, profile, playerId);
+  if (ws.data.accountRoom) {
+    sendHelloOk(ctx, ws, profile.role, profile, playerId);
+    return;
+  }
   sendJson(ws, {
     type: 'profile_login_ok',
     serverNow: Date.now(),

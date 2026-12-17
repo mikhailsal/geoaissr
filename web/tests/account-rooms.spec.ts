@@ -23,7 +23,11 @@ async function startRooms() {
       GEOAISSR_CONFIG_DIR: path.join(dir, 'config'),
     },
   });
-  const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+  const closed = new Promise<void>((resolve) =>
+    child.once('close', () => {
+      resolve();
+    }),
+  );
   async function stop() {
     child.kill('SIGTERM');
     const timer = setTimeout(() => child.kill('SIGKILL'), 3000);
@@ -34,7 +38,9 @@ async function startRooms() {
   const lines = createInterface({ input: child.stdout });
   try {
     const url = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Account fixture startup timed out')), 20000);
+      const timer = setTimeout(() => {
+        reject(new Error('Account fixture startup timed out'));
+      }, 20000);
       lines.on('line', (line: string) => {
         if (line.startsWith('ROOM_TEST_READY ')) {
           clearTimeout(timer);

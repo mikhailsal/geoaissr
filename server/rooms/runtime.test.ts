@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { parseStartArgs } from '../cli/preflight.ts';
 import { createServerLogger } from '../log.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
@@ -30,8 +31,8 @@ function fixture(mapCeiling = 10000) {
     rateLimiter: createAuthRateLimiter('local'),
     browserKey: null,
     serverKey: null,
-    availableHarnesses: [],
-    deps: { timing: { countdownMs: 1, roundIntroMs: 1 } },
+    availableHarnesses: FAKE_HARNESS_CATALOG,
+    deps: { fakeStepDelayMs: 10, timing: { countdownMs: 1, roundIntroMs: 1 } },
   };
   const open = (id: string) => {
     const room = createRoomRuntime({ ...base, id, ownerId: id, name: id });
@@ -66,6 +67,14 @@ function start(room: ReturnType<typeof createRoomRuntime>, playerId: string) {
   return room.shell.dispatch({ type: 'start_match', playerId });
 }
 
+async function waitUntil(condition: () => boolean) {
+  const end = Date.now() + 3000;
+  while (!condition()) {
+    if (Date.now() > end) throw new Error('Room did not reach expected state');
+    await Bun.sleep(5);
+  }
+}
+
 test('live rooms isolate their settings, rounds and media while sharing completed history', async () => {
   const f = fixture();
   const { a, b } = f;
@@ -75,15 +84,7 @@ test('live rooms isolate their settings, rounds and media while sharing complete
     expect(start(a, 'alice')).toBe('ok');
     expect(start(b, 'boris')).toBe('ok');
     a.shell.dispatch({ type: 'pano_loaded', playerId: 'alice', roundNumber: 1 });
-    await new Promise<void>((resolve, reject) => {
-      const end = Date.now() + 1500;
-      function wait() {
-        if (a.shell.getState().phase === 'ROUND_ACTIVE') resolve();
-        else if (Date.now() > end) reject(new Error('Countdown did not finish'));
-        else setTimeout(wait, 5);
-      }
-      wait();
-    });
+    await waitUntil(() => a.shell.getState().phase === 'ROUND_ACTIVE');
     const { matchId } = a.shell.getState();
     a.shell.dispatch({ type: 'submit_guess', playerId: 'alice', lat: 10, lng: 10, roundNumber: 1 });
     a.shell.dispatch({ type: 'end_match', playerId: 'alice' });
@@ -157,4 +158,30 @@ test('bot callbacks require a live token from the addressed room', async () => {
   expect((await call(a)).status).toBe(200);
   a.api.close();
   expect((await call(a)).status).toBe(401);
+});
+
+test('closing a room during simultaneous bot turns only cancels its own game', async () => {
+  const f = fixture();
+  try {
+    for (const [room, id] of [
+      [f.a, 'alice'],
+      [f.b, 'boris'],
+    ] as const) {
+      expect(room.shell.dispatch({ type: 'add_bot', playerId: id })).toBe('ok');
+      expect(start(room, id)).toBe('ok');
+      room.shell.dispatch({ type: 'pano_loaded', playerId: id, roundNumber: 1 });
+    }
+    await waitUntil(() =>
+      [f.a, f.b].every((room) => room.shell.getState().phase === 'ROUND_ACTIVE'),
+    );
+    await f.a.dispose();
+    await waitUntil(() =>
+      Object.values(f.b.shell.getState().loadingOrActive?.bots ?? {}).some(
+        (bot) => bot.status === 'done',
+      ),
+    );
+    expect(f.b.shell.getState().phase).toBe('ROUND_ACTIVE');
+  } finally {
+    await f.close();
+  }
 });
