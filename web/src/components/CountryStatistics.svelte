@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import type { CountryStatistics } from '$shared/statistics';
   import { formatDistanceRu, formatNumberRu, pluralizeRu } from '../i18n/format';
   let { countries, isSelf }: { countries: CountryStatistics[]; isSelf: boolean } = $props();
@@ -34,7 +35,7 @@
     <tbody>
       {#each rows as row (row.country)}
         <tr>
-          <th scope="row">{row.country}</th>
+          <th scope="row"><CountryName name={row.country} /></th>
           <td><span>Выпадала</span>{times(row.rounds)}</td>
           <td
             ><span>Страна угадана</span>{#if row.countryAttempts}{row.countryHits} из {row.countryAttempts}
@@ -60,7 +61,9 @@
   <ul>
     {#each list as item (`${item.target}:${item.country}`)}
       <li>
-        <span>{item.target} <span aria-hidden="true">→</span> <strong>{item.country}</strong></span
+        <span
+          ><CountryName name={item.target} /> <span aria-hidden="true">→</span>
+          <strong><CountryName name={item.country} /></strong></span
         ><span>{item.count} из {item.attempts}</span>
       </li>
     {/each}

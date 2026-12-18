@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <path fill="#009543" d="M0 0h400v100H0z"/>
+  <path fill="white" d="M0 100h400v100H0z"/>
+  <path fill="#d21034" d="M0 200h400v100H0z"/>
+  <path d="m200 106 26 80-68-49h84l-68 49z"/>
+  <text x="200" y="65" text-anchor="middle" fill="white" font-size="35">لا إله إلا الله محمد رسول الله</text>
+</svg>

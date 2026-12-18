@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import type { ClientViewState } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import HostMenu from './HostMenu.svelte';
@@ -21,7 +22,9 @@
 
 <header>
   <div class="top-bar">
-    {#if showLocation}<strong>{RU.results.correctCountry(result.countryNameRu)}</strong>{/if}
+    {#if showLocation}<strong
+        >{RU.results.correctCountry} <CountryName name={result.countryNameRu} /></strong
+      >{/if}
     <HostMenu
       onOpenProfile={onEditProfile}
       fakeMode={view.fakeMode}

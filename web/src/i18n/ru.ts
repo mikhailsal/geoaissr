@@ -194,7 +194,7 @@ export const RU = {
       'Изоляция зрения не подтверждена: защита agy не оставила записей, и мозг мог открыть кадры глаз',
   },
   results: {
-    correctCountry: (country: string) => `Правильный ответ: ${country}`,
+    correctCountry: 'Правильный ответ:',
     noAnswersAtAll: 'Никто не ответил',
     noHumanAnswer: 'нет ответа, 0',
     noBotGuess: 'нет догадки',

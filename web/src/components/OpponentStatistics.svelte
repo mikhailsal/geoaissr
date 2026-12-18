@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import { getParticipantColor } from '$shared/colors';
   import type { OpponentComparison, RoundComparison, StatisticsPlayer } from '$shared/statistics';
   import { formatNumberRu, formatRoundsRu } from '../i18n/format';
@@ -65,7 +66,7 @@
   <ul>
     {#each list as row (row.country)}
       <li>
-        <span>{row.country}<small>{formatRoundsRu(row.rounds)}</small></span>
+        <span><CountryName name={row.country} /><small>{formatRoundsRu(row.rounds)}</small></span>
         <strong class:positive={difference(row) > 0} class:negative={difference(row) < 0}
           >{delta(row)} очк.</strong
         >

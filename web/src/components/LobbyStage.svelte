@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import { ChartNoAxesCombined, Plus, Settings2 } from '@lucide/svelte';
   import { onMount, type Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
@@ -268,7 +269,11 @@
       >
         <Settings2 size={18} aria-hidden="true" />
         <span id={formatId}
-          ><strong title={mapTitle}>{mapTitle}</strong><small>{gameFormat}</small></span
+          ><strong title={mapTitle}
+            >{MAP_LABELS_RU[view.map]} · <CountryName
+              name={getRegionLabelRu(view.region)}
+            /></strong
+          ><small>{gameFormat}</small></span
         >
       </button>
       <LobbyReadyFooter
