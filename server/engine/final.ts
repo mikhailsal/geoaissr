@@ -82,7 +82,7 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
   const seatEffects: EngineEffect[] = [];
   for (const id of state.playerOrder) {
     const p = state.players[id];
-    if (!p) continue;
+    if (!p || p.leftRoom) continue;
     if (!p.isHost && !p.connected && p.disconnectedAt !== undefined) {
       const expiresAt = p.disconnectedAt + DISCONNECTED_GUEST_GRACE_MS;
       if (expiresAt <= now) continue;

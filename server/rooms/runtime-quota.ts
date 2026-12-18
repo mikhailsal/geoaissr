@@ -84,7 +84,10 @@ function roomManager(
         replay && { keepForMatch: keep + Math.max(own.staticRequests, replay.keepForMatch) },
       );
       if (ok && !replay) own.staticRequests -= count;
-      if (ok && replay) queueMicrotask(() => refreshRoomQuotas(base));
+      if (ok && replay)
+        queueMicrotask(() => {
+          refreshRoomQuotas(base);
+        });
       return ok;
     },
     recordPanoLoad(count = 1) {

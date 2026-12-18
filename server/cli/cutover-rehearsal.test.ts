@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { historicalWin } from '../../test/fixtures/returning-profile.ts';
-import type { ServerMessage } from '../../shared/protocol.ts';
+import type { ClientViewState, ServerMessage } from '../../shared/protocol.ts';
 import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
@@ -63,6 +63,36 @@ async function claim(origin: string, profile: StoredProfile) {
     account: { profileId: profile.profileId, nick: profile.nick },
   });
   return cookie;
+}
+async function migratedLobby(origin: string, cookie: string) {
+  const created = await fetch(`${origin}/api/rooms/create`, {
+    method: 'POST',
+    headers: { origin, cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Returning room' }),
+  });
+  expect(created.status).toBe(200);
+  const { roomId } = (await created.json()) as { roomId: string };
+  // The DOM constructor declaration omits Bun's request headers option.
+  const Client = WebSocket as typeof WebSocket & {
+    new (url: string, options: Bun.WebSocketOptions): WebSocket;
+  };
+  return new Promise<ClientViewState>((resolve, reject) => {
+    const ws = new Client(`${origin.replace('http:', 'ws:')}/ws?room=${roomId}`, {
+      headers: { origin, cookie },
+    });
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(String(event.data)) as ServerMessage;
+      if (msg.type !== 'state') return;
+      resolve(msg.view);
+      ws.close();
+    };
+    ws.onerror = () => {
+      reject(new Error('Room connection failed'));
+    };
+    ws.onclose = () => {
+      reject(new Error('Room closed before lobby state'));
+    };
+  });
 }
 function oldClient(origin: string, token: string, returning: boolean) {
   return new Promise<StoredProfile | 'upgrade denied'>((resolve, reject) => {
@@ -142,7 +172,11 @@ test('a pre-cutover snapshot migrates again from a different config and data pat
     cpSync(original, snapshot, { recursive: true });
     const migrate = () =>
       running(true, async (srv) => {
-        await claim(srv.baseUrl, profile);
+        const cookie = await claim(srv.baseUrl, profile);
+        const lobby = await migratedLobby(srv.baseUrl, cookie);
+        expect(lobby.viewerIsHost).toBe(true);
+        expect(lobby.totalRounds).toBe(settings.rounds);
+        expect(lobby.players.find((p) => p.id === lobby.viewerId)?.wins6h).toBe(1);
         expect(srv.shell.getMatchRecords()).toEqual([record]);
         expect(srv.shell.getState().wins6h.byProfileId[profile.profileId]).toBe(1);
         expect(srv.shell.getState().settings.rounds).toBe(settings.rounds);

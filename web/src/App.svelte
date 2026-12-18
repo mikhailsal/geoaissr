@@ -36,6 +36,7 @@
   import Round from './screens/Round.svelte';
   import RoundResults from './screens/RoundResults.svelte';
 
+  let { retainedPano = null }: { retainedPano?: string | null } = $props();
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
   });
@@ -77,6 +78,12 @@
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
+  export function livePanoKey(): string | null {
+    if (!inGamePhase || !view || (view.phase !== 'ROUND_LOADING' && view.phase !== 'ROUND_ACTIVE'))
+      return null;
+    const id = view.active?.panoId ?? view.loading?.panoId;
+    return id ? `${view.matchId}:${view.roundNumber}:${id}` : null;
+  }
   const roundRemainingMs = $derived(view?.active ? store.remainingMs(view.active.endsAt) : 0);
   const count = roundCount(
     () => view,
@@ -224,7 +231,9 @@
     </div>
   {/if}
 
-  {#if !inGamePhase || !view}
+  {#if retainedPano !== null && retainedPano !== livePanoKey()}
+    <!-- Do not construct the next map or panorama behind the room directory. -->
+  {:else if !inGamePhase || !view}
     <Join
       role={store.role}
       authState={store.authState}

@@ -50,8 +50,7 @@ export function createRoomTransport(opts: Options) {
         }
     },
     onHostRevoked(id) {
-      const r = directory.own(id);
-      if (r) void directory.close(r, 'host-revoked');
+      void directory.revokeHost(id);
     },
   });
   const service = new RoomHttp(opts, auth, directory);
@@ -76,6 +75,7 @@ export function createRoomTransport(opts: Options) {
       }
       sockets.add(s);
       room.runtime.wsCoordinator.openSocket(s);
+      if (s.data.authenticated) room.members.set(tag.profileId, 0);
     },
     message(s: Socket, data: string | Buffer) {
       const tag = s.data.accountRoom;

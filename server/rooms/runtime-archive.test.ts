@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, rmdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
@@ -48,6 +48,32 @@ test('two room archives preserve append order on disk after a failed write', asy
       records: [first, second],
       skippedNewer: 0,
       skippedInvalid: 0,
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('room writers delimit a pre-existing partial row without losing bytes or the next match', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'room-history-'));
+  const file = path.join(root, 'matches.jsonl');
+  try {
+    const earlier = result('earlier');
+    const damaged = Buffer.concat([
+      Buffer.from(`${JSON.stringify(earlier)}\n{"matchId":"`),
+      Buffer.from([0xd0]),
+    ]);
+    writeFileSync(file, damaged);
+    const first = result('first'),
+      second = result('second');
+    await Promise.all([roomArchive(file).append(first), roomArchive(file).append(second)]);
+    const bytes = readFileSync(file);
+    expect(bytes.subarray(0, damaged.length)).toEqual(damaged);
+    expect(bytes.subarray(damaged.length).toString()).toMatch(/^\n[^\n]+\n[^\n]+\n$/);
+    expect(readMatchRecords(file)).toEqual({
+      records: [earlier, first, second],
+      skippedNewer: 0,
+      skippedInvalid: 1,
     });
   } finally {
     rmSync(root, { recursive: true, force: true });

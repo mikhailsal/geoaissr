@@ -27,9 +27,14 @@ export class Directory {
     return [...this.rooms.values()].find((r) => r.ownerId === id);
   }
   private occupants(r: Room) {
-    const ids = new Set(Object.values(r.runtime.shell.getState().players).map((p) => p.profileId));
+    const ids = new Set(
+      Object.values(r.runtime.shell.getState().players)
+        .filter((p) => !p.leftRoom)
+        .map((p) => p.profileId),
+    );
     for (const [id, until] of r.members) {
-      if (ids.has(id) || id === r.ownerId || until > Date.now()) ids.add(id);
+      if (ids.has(id)) r.members.set(id, 0);
+      else if (id === r.ownerId || until > Date.now()) ids.add(id);
       else r.members.delete(id);
     }
     return ids;
@@ -91,15 +96,20 @@ export class Directory {
     this.disconnect(r.id, actor.profileId);
     const state = r.runtime.shell.getState();
     const player = Object.values(state.players).find((p) => p.profileId === actor.profileId);
-    const owner = Object.values(state.players).find((p) => p.profileId === r.ownerId);
-    if (player) {
-      r.runtime.shell.dispatch({ type: 'player_disconnect', playerId: player.id });
-      if (owner && state.phase === 'LOBBY')
-        r.runtime.shell.dispatch({
-          type: 'release_guest_seat',
-          playerId: owner.id,
-          targetPlayerId: player.id,
-        });
+    if (player)
+      r.runtime.shell.dispatch({
+        type: 'player_disconnect',
+        playerId: player.id,
+        explicitLeave: true,
+      });
+  }
+  async revokeHost(id: string) {
+    const room = this.own(id);
+    if (!room) return;
+    try {
+      await this.close(room, 'host-revoked');
+    } catch {
+      console.error('Room disposal failed after host revocation.');
     }
   }
   require(id: string) {

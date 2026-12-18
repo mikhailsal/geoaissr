@@ -37,9 +37,21 @@ function removePlayer(state: RoomState, playerId: string): RoomState {
   };
 }
 
-function handlePlayerDisconnect(state: RoomState, playerId: string, now: number): ReduceOutput {
+function handlePlayerDisconnect(
+  state: RoomState,
+  { playerId, explicitLeave }: Extract<EngineEvent, { type: 'player_disconnect' }>,
+  now: number,
+): ReduceOutput {
   const existing = state.players[playerId];
-  if (!existing || !existing.connected) return { state, effects: [] };
+  if (!existing) return { state, effects: [] };
+  const leftRoom = explicitLeave && !existing.isHost;
+  if (leftRoom && state.phase === 'LOBBY') {
+    return releaseUnreadFinal({
+      state: removePlayer(state, playerId),
+      effects: [{ type: 'cancel_guest_seat_expiry', playerId }],
+    });
+  }
+  if (!existing.connected && !leftRoom) return { state, effects: [] };
   const clearPano = state.phase === 'ROUND_LOADING' && state.settings.pauseEveryRounds !== 1;
   const nextState: RoomState = {
     ...state,
@@ -49,6 +61,7 @@ function handlePlayerDisconnect(state: RoomState, playerId: string, now: number)
         ...existing,
         connected: false,
         disconnectedAt: now,
+        leftRoom,
         panoLoaded: !clearPano && existing.panoLoaded,
       },
     },
@@ -413,7 +426,7 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
     case 'player_reclaim_nick':
       return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event }), now);
     case 'player_disconnect':
-      return handlePlayerDisconnect(state, event.playerId, now);
+      return handlePlayerDisconnect(state, event, now);
     case 'expire_disconnected_guest':
       return handleGuestSeatExpiry(state, event.playerId, now);
     case 'release_guest_seat':

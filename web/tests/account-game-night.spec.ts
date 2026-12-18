@@ -65,15 +65,38 @@ async function lobby(host: Page, guest: Page, name: string) {
 function observe(page: Page) {
   let latest: ClientViewState | undefined;
   let generation = 0;
+  let panoLoads = 0;
   page.on('websocket', (socket) => {
     const mine = ++generation;
     latest = undefined;
+    socket.on('framesent', ({ payload }) => {
+      const msg = JSON.parse(payload.toString()) as { type: string };
+      if (msg.type === 'pano_loaded') panoLoads++;
+    });
     socket.on('framereceived', ({ payload }) => {
       const msg = JSON.parse(payload.toString()) as ServerMessage;
       if (mine === generation && msg.type === 'state') latest = msg.view;
     });
   });
-  return { view: () => latest, generation: () => generation };
+  return { view: () => latest, generation: () => generation, panoLoads: () => panoLoads };
+}
+
+async function visitDirectory(page: Page, game: ReturnType<typeof observe>) {
+  const canvas = page.locator('.fake-pano-canvas');
+  await expect(canvas).toBeVisible();
+  const original = await canvas.evaluateHandle((node) => node);
+  const generation = game.generation();
+  await expect.poll(game.panoLoads).toBe(1);
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('link', { name: 'К комнатам' }).click();
+    const directory = page.getByRole('dialog', { name: 'Комнаты' });
+    await directory.getByRole('link', { name: 'Вернуться в комнату' }).click();
+    await expect(directory).toBeHidden();
+    expect(await canvas.evaluate((node, first) => node === first, original)).toBe(true);
+    expect(game.generation()).toBe(generation);
+    expect(game.panoLoads()).toBe(1);
+  }
+  await original.dispose();
 }
 function seat(view?: ClientViewState) {
   expect(view?.phase).toBe('ROUND_ACTIVE');
@@ -137,6 +160,7 @@ test('two invited groups finish independent matches after the returning host rec
     const before = seat(main.view()),
       parallel = seat(other.view());
     expect(before.match).not.toBe(parallel.match);
+    await visitDirectory(host, main);
     const generation = main.generation();
     await host.reload();
     await roundMapReady(host);

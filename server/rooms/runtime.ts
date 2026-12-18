@@ -94,6 +94,7 @@ function createRoomServices(opts: RoomRuntimeOptions, manager: QuotaManager, sig
 function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaManager) {
   const { settings, settingsNotice, settingsOutcomeStatus } = buildInitialSettings({
     settingsFile: paths.settingsFile,
+    fallbackSettingsFile: opts.paths.settingsFile,
     cli: opts.cli,
     availableHarnesses: opts.availableHarnesses,
     fakeMode: opts.cli.fake,

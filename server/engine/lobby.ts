@@ -262,6 +262,7 @@ function reclaimExistingPlayer(
     secret: opts.newSecret,
     connected: true,
     disconnectedAt: undefined,
+    leftRoom: undefined,
     isHost: old.isHost || Boolean(opts.isHost),
   };
   const nextOrder = state.playerOrder.map((id) => (id === opts.oldPlayerId ? opts.playerId : id));
@@ -322,6 +323,7 @@ export function handlePlayerJoinOrReclaim(
       avatar: opts.avatar ?? existing.avatar,
       connected: true,
       disconnectedAt: undefined,
+      leftRoom: undefined,
       isHost: existing.isHost || opts.isHost,
     };
     return {

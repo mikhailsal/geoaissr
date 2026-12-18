@@ -507,3 +507,66 @@ test('migrated host must restart in rooms mode and can sign back in', async () =
     }
   });
 });
+
+// Value: protects=public room startup and private bootstrap; fails_when=launch bypasses readiness;
+// why_new=legacy startup uses a different banner; seam=mock DNS and HTTPS; no_claim=live routing.
+test('rooms checks DNS and HTTPS before announcing the origin and opening private bootstrap', async () => {
+  await withTempAppEnv(async () => {
+    const origin = 'https://rooms.geo-test.example';
+    const events: string[] = [];
+    const output = spyOn(console, 'log').mockImplementation((line: unknown) => {
+      if (String(line).includes(origin)) events.push(String(line));
+    });
+    const srv = await startGeoServer(
+      { ...parseStartArgs(['--fake', '--rooms', '--public-url', origin]), port: 0 },
+      {
+        skipClientBuild: true,
+        fetchImpl: (url) => {
+          events.push(url);
+          return Promise.resolve(
+            Response.json(
+              url.endsWith('/healthz') ? { ok: true } : { Answer: [{ data: '203.0.113.10' }] },
+            ),
+          );
+        },
+        openBrowserFn: (url) => events.push(url),
+      },
+    ).finally(() => {
+      output.mockRestore();
+    });
+    try {
+      const privateUrl = `${origin}/#bootstrap=${srv.hostToken}`;
+      expect(events[0]).toContain('name=rooms.geo-test.example');
+      expect(events.slice(1)).toEqual([
+        `${origin}/healthz`,
+        `Комнаты: ${origin}`,
+        `Вход владельца (личная ссылка): ${privateUrl}`,
+        privateUrl,
+      ]);
+      expect(srv.inviteUrl).toBe(origin);
+    } finally {
+      await srv.stop();
+    }
+  });
+});
+
+// Value: protects=room settings precedence; fails_when=operator defaults replace room edits;
+// why_new=cutover creates a fresh room; seam=temporary settings files; no_claim=live harnesses.
+test('room settings inherit only when missing and keep their own write status', async () => {
+  await withTempAppEnv(({ configDir, dataDir }) => {
+    const opts = {
+      settingsFile: path.join(dataDir, 'settings.json'),
+      fallbackSettingsFile: path.join(configDir, 'settings.json'),
+      cli: parseStartArgs(['--fake', '--rooms', '--no-tunnel']),
+      availableHarnesses: [],
+      fakeMode: true,
+    };
+    saveSettings(opts.fallbackSettingsFile, { ...createDefaultSettings(), rounds: 3 });
+    const inherited = buildInitialSettings(opts);
+    expect(inherited.settings.rounds).toBe(3);
+    expect(inherited.settingsOutcomeStatus).toBe('missing');
+    saveSettings(opts.settingsFile, { ...inherited.settings, rounds: 4 });
+    expect(buildInitialSettings(opts).settings.rounds).toBe(4);
+    return Promise.resolve();
+  });
+});

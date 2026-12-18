@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { createDirectoryRefresh } from '../lib/account-room';
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
   import Auth from './Auth.svelte';
@@ -22,15 +23,33 @@
     loading = $state(true),
     error = $state('');
   const target = new URL(location.href).searchParams.get('room');
+  let game = $state<{ livePanoKey: () => string | null }>();
+  let retainedPano = $state<string | null>(null);
+  function toggleDirectory(event: MouseEvent) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    const key = retainedPano ? null : game?.livePanoKey();
+    if (!retainedPano && !key) return;
+    // Keep the room URL for socket reconnects and the same provider for the return trip.
+    event.preventDefault();
+    retainedPano = key ?? null;
+    archive = false;
+    if (retainedPano) void refresh();
+  }
+  function showDirectory(dialog: HTMLDialogElement) {
+    dialog.showModal();
+  }
   let generation = 0;
   function signedOut() {
     generation++;
     account = null;
     archive = false;
     directory = null;
+    retainedPano = null;
     playing = false;
   }
   function stale() {
+    retainedPano = null;
     playing = false;
     history.replaceState(null, '', '/');
     error =
@@ -40,7 +59,7 @@
     if (e instanceof RequestError && e.status === 401) signedOut();
     error = describeError(e);
   }
-  async function refresh() {
+  const { refresh, poll: pollDirectory } = createDirectoryRefresh(async () => {
     const seq = ++generation;
     try {
       const [data, session] = await Promise.all([
@@ -63,7 +82,7 @@
     } catch (e) {
       if (seq === generation) failed(e);
     }
-  }
+  });
   async function ready(a: Account) {
     account = a;
     loading = true;
@@ -101,7 +120,7 @@
     if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
     try {
       await api(`rooms/${action}`, { roomId });
-      if (playing) {
+      if (playing && roomId === target) {
         location.replace('/');
         return;
       }
@@ -113,7 +132,7 @@
   onMount(() => {
     void init();
     const poll = () => {
-      if (account && !loading && !document.hidden) void refresh();
+      if (account && !loading && !document.hidden) void pollDirectory();
     };
     const timer = setInterval(poll, 4000);
     document.addEventListener('visibilitychange', poll);
@@ -143,7 +162,7 @@
 
 {#if playing && account && !loading}
   <nav class="account-game-nav panel" aria-label="Навигация комнаты">
-    <a href="/" class="btn">К комнатам</a>
+    <a href="/" class="btn" onclick={toggleDirectory}>К комнатам</a>
     {#if current && target}
       {#if current.ownerId !== account.profileId}<button
           class="btn"
@@ -155,8 +174,26 @@
         >{/if}{/if}
     {#if error}<span role="alert">{error}</span>{/if}
   </nav>
-  <App />
-{:else}<main class="account-shell">
+  <App bind:this={game} {retainedPano} />
+  {#if retainedPano}
+    <dialog
+      class="room-directory"
+      aria-label="Комнаты"
+      use:showDirectory
+      onclose={() => {
+        retainedPano = null;
+        archive = false;
+      }}
+    >
+      {@render directoryPage()}
+    </dialog>
+  {/if}
+{:else}
+  {@render directoryPage()}
+{/if}
+
+{#snippet directoryPage()}
+  <main class="account-shell">
     {#if error}<p class="panel account-card" role="alert">{error}</p>{/if}
     {#if loading}<p role="status">Загрузка…</p>
     {:else if !account}<Auth
@@ -180,7 +217,30 @@
             archive = false;
           }}
         />{/if}
-      <Rooms {account} {directory} {exit} {refresh} />
+      <Rooms
+        {account}
+        {directory}
+        {exit}
+        {refresh}
+        onReturn={retainedPano ? toggleDirectory : undefined}
+      />
       <Settings {account} />
     {/if}
-  </main>{/if}
+  </main>
+{/snippet}
+
+<style>
+  .room-directory {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: var(--asphalt-900);
+    color: var(--paper);
+  }
+</style>

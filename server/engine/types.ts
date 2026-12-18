@@ -42,6 +42,8 @@ export interface PlayerState {
   connected: boolean;
   /** Epoch ms of the latest disconnect; only lobby guests are eligible for expiry. */
   disconnectedAt?: number;
+  /** Keep earned results, but do not reserve a seat when the lobby reopens. */
+  leftRoom?: boolean;
   /** Participant ID in the previous match, whose final screen this seat still sees. */
   finalViewerId?: string;
   isSpectator: boolean;
@@ -214,7 +216,7 @@ export type EngineEvent =
       newSecret: string;
       isHost?: boolean;
     }
-  | { type: 'player_disconnect'; playerId: string }
+  | { type: 'player_disconnect'; playerId: string; explicitLeave?: boolean }
   | { type: 'expire_disconnected_guest'; playerId: string }
   | { type: 'release_guest_seat'; playerId: string; targetPlayerId: string }
   | {

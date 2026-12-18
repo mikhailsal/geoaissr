@@ -19,6 +19,7 @@ import { resolveAppPaths, type AppPaths } from '../paths.ts';
 import { acquireDataDirLock } from '../proc/lock.ts';
 import { cleanupOrphanedChildren } from '../proc/registry.ts';
 import { createConfiguredQuotaManager, formatQuotaUsageLine } from './quota.ts';
+import { waitPublicUrlReady } from '../tunnel/public-url.ts';
 import { type TunnelManager } from '../tunnel/cloudflared.ts';
 import { exitWithGeoError } from './report-error.ts';
 import {
@@ -182,9 +183,26 @@ async function runStartupAwaiters(opts: {
       : runViteBuild(opts.paths.childrenFile);
   if (opts.cli.rooms) {
     await buildPromise;
-    console.log(`Комнаты: ${new URL(opts.hostUrl).origin}`);
-    console.log(`Вход владельца (личная ссылка): ${opts.hostUrl}`);
-    if (!opts.cli.noOpen) (opts.deps.openBrowserFn ?? openUrlInBrowser)(opts.hostUrl);
+    const announce = () => {
+      if (opts.isStopped()) return;
+      console.log(`Комнаты: ${new URL(opts.hostUrl).origin}`);
+      console.log(`Вход владельца (личная ссылка): ${opts.hostUrl}`);
+      if (!opts.cli.noOpen) (opts.deps.openBrowserFn ?? openUrlInBrowser)(opts.hostUrl);
+    };
+    if (!opts.cli.publicUrl) {
+      announce();
+      return;
+    }
+    const status = await waitPublicUrlReady({
+      publicUrl: opts.cli.publicUrl,
+      guestToken: null,
+      isStopped: opts.isStopped,
+      fetchImpl: opts.deps.fetchImpl,
+      onStatus: (tunnel) => opts.pipeline.shell.dispatch({ type: 'tunnel_updated', tunnel }),
+      onRecovered: announce,
+    });
+    if (status.status === 'ready') announce();
+    else if (!opts.isStopped()) console.warn(status.errorReason);
     return;
   }
   const tunnelPhase = startTunnelPhase({

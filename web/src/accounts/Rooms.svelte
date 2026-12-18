@@ -5,10 +5,12 @@
     directory,
     exit,
     refresh,
+    onReturn,
   }: {
     refresh: () => Promise<void>;
     account: Account;
     directory: Directory | null;
+    onReturn?: (event: MouseEvent) => void;
     exit: (action: 'close' | 'leave', id: string) => Promise<void>;
   } = $props();
   const phases: Record<string, string> = {
@@ -101,6 +103,7 @@
       <div class="account-actions">
         {#if seated || (!directory.activeRoomId && room.players < room.capacity)}<a
             class="btn"
+            onclick={seated ? onReturn : undefined}
             href={roomUrl(room.id)}>{seated ? 'Вернуться в комнату' : 'Войти в комнату'}</a
           >
         {:else}<span

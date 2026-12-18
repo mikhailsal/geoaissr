@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { appendFile, mkdir } from 'node:fs/promises';
+import { mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
 import {
   MATCH_RECORD_VERSION,
@@ -16,7 +16,21 @@ export async function appendMatchRecord(matchesFile: string, record: MatchRecord
     .catch(() => undefined)
     .then(async () => {
       await mkdir(path.dirname(key), { recursive: true });
-      await appendFile(key, `${JSON.stringify(validated)}\n`, 'utf8');
+      const file = await open(key, 'a+');
+      try {
+        // Check on disk inside the queue: even a previous process may have left a partial row.
+        const { size } = await file.stat();
+        let separator = '';
+        if (size > 0) {
+          const tail = Buffer.alloc(1);
+          const { bytesRead } = await file.read(tail, 0, 1, size - 1);
+          if (bytesRead !== 1) throw new Error('Could not read the match archive tail');
+          if (tail[0] !== 0x0a) separator = '\n';
+        }
+        await file.appendFile(`${separator}${JSON.stringify(validated)}\n`, 'utf8');
+      } finally {
+        await file.close();
+      }
     });
   pending.set(key, write);
   try {

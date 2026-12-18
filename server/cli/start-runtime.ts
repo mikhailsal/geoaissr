@@ -37,6 +37,7 @@ import { printTunnelUpdate } from './start-banner.ts';
 
 export function buildInitialSettings(opts: {
   settingsFile: string;
+  fallbackSettingsFile?: string;
   cli: StartCliOptions;
   availableHarnesses: readonly HarnessCatalogEntry[];
   fakeMode: boolean;
@@ -45,7 +46,11 @@ export function buildInitialSettings(opts: {
   settingsOutcomeStatus: LoadOutcome<SettingsFile>['status'];
   settingsNotice?: string;
 } {
-  const outcome = loadSettings(opts.settingsFile);
+  const target = loadSettings(opts.settingsFile);
+  const outcome =
+    target.status === 'missing' && opts.fallbackSettingsFile
+      ? loadSettings(opts.fallbackSettingsFile)
+      : target;
   let settings = structuredClone(outcome.value);
   let settingsNotice: string | undefined;
 
@@ -79,7 +84,7 @@ export function buildInitialSettings(opts: {
     settings.roundDurationSec = 60;
   }
   settings = { ...settings, bots: sanitizedBots };
-  return { settings, settingsOutcomeStatus: outcome.status, settingsNotice };
+  return { settings, settingsOutcomeStatus: target.status, settingsNotice };
 }
 
 export function formatRoundEndForTerminal(info: {
