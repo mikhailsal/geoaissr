@@ -1,5 +1,4 @@
 import { mkdirSync, rmSync } from 'node:fs';
-import path from 'node:path';
 import { getHarnessAdapter } from '../../server/bots/adapters/index.ts';
 import { createBotRunner } from '../../server/bots/runner.ts';
 import type { EngineEvent, RoundTarget } from '../../server/engine/types.ts';
