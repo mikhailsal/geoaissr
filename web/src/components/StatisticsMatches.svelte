@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import { ChevronRight } from '@lucide/svelte';
   import { getRegionLabelRu } from '$shared/regions';
   import type { StatisticsMatch } from '$shared/statistics';
@@ -38,10 +39,9 @@
         <strong>{formatMatchDate(game.endedAt)}</strong>
         <small>{formatStatsMode(game.map, game.moveEnabled)}</small>
         <small
-          >{getRegionLabelRu(game.region)} · {formatRoundsRu(game.playedRounds)}{game.playedRounds <
-          game.plannedRounds
-            ? ` из ${game.plannedRounds}`
-            : ''}</small
+          ><CountryName name={getRegionLabelRu(game.region)} /> · {formatRoundsRu(
+            game.playedRounds,
+          )}{game.playedRounds < game.plannedRounds ? ` из ${game.plannedRounds}` : ''}</small
         >
         <span class="lineup">
           {#each game.participants as player (player.id)}
@@ -110,6 +110,7 @@
     border-bottom-color: transparent;
   }
   .match > span {
+    overflow-wrap: anywhere;
     min-width: 0;
   }
   .match :global(svg) {

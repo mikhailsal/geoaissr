@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import PinFeedback from './PinFeedback.svelte';
   import { getParticipantColor } from '$shared/colors';
   import type { FinalRoundEntryView } from '$shared/final-results';
@@ -106,7 +107,7 @@
   {#if round}
     <div class="location">
       <div class="answer-location">
-        <strong>{round.countryNameRu}</strong>
+        <strong><CountryName name={round.countryNameRu} /></strong>
         <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
       </div>
       <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
