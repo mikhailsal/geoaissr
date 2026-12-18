@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   /**
    * The region of a match: a button that opens a list with a search field above it. There are
    * about two hundred countries, so the list narrows as the host types; typing on the closed
@@ -144,7 +145,7 @@
     }}
     onkeydown={handleTriggerKey}
   >
-    <span class="value" id={`${id}-value`}>{getRegionLabelRu(region)}</span>
+    <span class="value" id={`${id}-value`}><CountryName name={getRegionLabelRu(region)} /></span>
     <ChevronDown size={16} aria-hidden="true" />
   </button>
 
@@ -203,7 +204,9 @@
               pick(option);
             }}
           >
-            {option.label}{option.available ? '' : ` (${RU.lobby.regionEmptyOnMap})`}
+            <CountryName name={option.label} />{option.available
+              ? ''
+              : ` (${RU.lobby.regionEmptyOnMap})`}
           </li>
         {/each}
         {#if shown.length === 0}
@@ -261,6 +264,7 @@
   }
 
   .option {
+    overflow-wrap: anywhere;
     padding: 0.45rem var(--sp-3);
     cursor: pointer;
   }
