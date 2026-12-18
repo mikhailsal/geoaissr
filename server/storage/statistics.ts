@@ -31,6 +31,7 @@ const emptyTotals = () => ({
   distanceKm: 0,
   countryHits: 0,
   countryAttempts: 0,
+  incomplete: false,
 });
 type Totals = ReturnType<typeof emptyTotals>;
 
@@ -197,6 +198,7 @@ function matchTotals(
   if (complete) return totals;
   return {
     ...totals,
+    incomplete: true,
     rounds: record.playedRounds,
     // The growth of rounds missing from the archive is unknown and stays in.
     score: participant.totalScore - totals.growth,
@@ -213,6 +215,7 @@ function addTotals(target: Totals, source: Totals): void {
   target.distanceKm += source.distanceKm;
   target.countryHits += source.countryHits;
   target.countryAttempts += source.countryAttempts;
+  target.incomplete ||= source.incomplete;
 }
 
 function selectPlayers(
@@ -282,6 +285,7 @@ export function getStatisticsOverview(
     players,
     selectedPlayer,
     metrics: metrics(totals),
+    incompleteHistory: totals.incomplete,
     accuracy: accuracy.summary(totals.answered),
     ...(playerId === 'self' ? getPinStatistics(games, matchKey) : {}),
     roundGrowthExcluded: totals.growth > 0,

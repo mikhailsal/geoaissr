@@ -53,7 +53,8 @@
   <p class="sample">
     {overview.selectedPlayer.id === 'self' ? 'Все партии' : 'Совместные партии'}: {overview
       .selectedPlayer.games}
-    · {formatRoundsRu(metrics.rounds)} · Без ответа: {metrics.rounds - accuracy.answered}
+    · {formatRoundsRu(metrics.rounds)} · {#if overview.incompleteHistory}Ответов: {accuracy.answered}{:else}Без
+      ответа: {metrics.rounds - accuracy.answered}{/if}
   </p>
   <dl class="metrics">
     <div>
@@ -90,10 +91,11 @@
       </dd>
     </div>
   </dl>
-  {#if accuracy.scored < accuracy.answered || accuracy.distances < accuracy.answered}
+  {#if overview.incompleteHistory || accuracy.scored < accuracy.answered || accuracy.distances < accuracy.answered}
     <p class="muted growth-note">
-      В архиве есть неполные данные. Ответов для оценки точности: {accuracy.scored} из {accuracy.answered},
-      для медианы: {accuracy.distances} из {accuracy.answered}.
+      В архиве есть неполные данные. {#if overview.incompleteHistory}Если не все раунды сохранились,
+        берём длину партии. Точное число пропусков неизвестно.{/if} Ответов для оценки точности: {accuracy.scored}
+      из {accuracy.answered}, для медианы: {accuracy.distances} из {accuracy.answered}.
     </p>
   {/if}
   {#if overview.roundGrowthExcluded}
@@ -226,6 +228,7 @@
     background: var(--asphalt-700);
   }
   .summary details {
+    font-size: var(--text-sm);
     border-top: 1px solid var(--line);
   }
   summary,

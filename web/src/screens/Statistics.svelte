@@ -102,10 +102,11 @@
       if (request.signal.aborted) return;
       matchDetail = detail;
     } catch {
-      if (!request.signal.aborted) matchError = true;
+      if (request.signal.aborted) return;
+      matchError = true;
     }
     await tick();
-    if (matchRequest === request && tab === 'history' && dialog.open) {
+    if (!request.signal.aborted && matchRequest === request && tab === 'history' && dialog.open) {
       replayFocus?.focus();
       if (round !== undefined) replayFocus?.scrollIntoView({ block: 'start' });
     }

@@ -481,6 +481,7 @@ test('only saved distances enter the median and only known regions enter base po
   answer.distanceKm = 30;
   const current = record('14', [player('seat', viewer.profileId)]);
   const stats = getStatisticsOverview([current, missing, retired], viewer, 'self', 0);
+  expect(stats?.incompleteHistory).toBe(true);
   expect(stats?.accuracy).toEqual({
     answered: 3,
     distances: 2,
@@ -518,7 +519,7 @@ test('first vs last counts ties and keeps the actual biggest swings beyond the f
   if (!comparison?.best || !comparison.worst || !peer)
     throw new Error('Missing highlights or peer');
   expect(comparison).toMatchObject({
-    totalChange: -60,
+    totalChange: '-60',
     firstWins: 1,
     ties: 1,
     best: { pointsChange: 30 },
@@ -535,8 +536,31 @@ test('first vs last counts ties and keeps the actual biggest swings beyond the f
   }
   expect(getStatisticsOverview(records, viewer, peer.id, 0)?.pinComparison).toBeUndefined();
   expect(getStatisticsOverview(records.slice(3), viewer, 'self', 0)?.pinComparison).toEqual({
-    totalChange: 0,
+    totalChange: '0',
     ties: 1,
     firstWins: 0,
   });
+});
+
+// Value: protects=an exact signed total even after large cancelling gains and losses;
+// fails_when=the intermediate sum loses the deciding point; why_new=normal scores are small;
+// seam=archived point feedback to JSON; no_claim=the game awards these values.
+test('pin comparisons keep the deciding point when large gains and losses cancel', () => {
+  const records = [-Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER, 1].map(
+    (pointsChange, i) => {
+      const game = record(`1${i}`, [player('seat', viewer.profileId)]);
+      const answer = game.rounds[0]?.answers?.[0];
+      if (!answer) throw new Error('Missing fixture answer');
+      answer.privateGuessTrail = [
+        { lat: 0, lng: 0 },
+        { lat: 1, lng: 1 },
+      ];
+      answer.privatePinFeedback = { pointsChange, bestEarlierGain: Math.max(0, -pointsChange) };
+      return game;
+    },
+  );
+  expect(getStatisticsOverview(records, viewer, 'self', 0)?.pinComparison?.totalChange).toBe('2');
+  expect(
+    getStatisticsOverview(records.slice(2), viewer, 'self', 0)?.pinComparison?.totalChange,
+  ).toBe('9007199254740992');
 });

@@ -9,7 +9,8 @@ export function getPinStatistics(
   let rounds = 0;
   let pointRounds = 0;
   let pointsImproved = 0;
-  const comparison: PinComparison = { totalChange: 0, firstWins: 0, ties: 0 };
+  let total = 0n;
+  const comparison: PinComparison = { totalChange: '0', firstWins: 0, ties: 0 };
   let distanceChange = 0;
   for (const { record, self } of matches) {
     for (const round of record.rounds) {
@@ -23,7 +24,7 @@ export function getPinStatistics(
       const delta = answer.privatePinFeedback?.pointsChange;
       if (delta !== undefined) {
         pointRounds++;
-        comparison.totalChange += delta;
+        total += BigInt(delta);
         if (delta > 0) pointsImproved++;
         else if (delta < 0) comparison.firstWins++;
         else comparison.ties++;
@@ -38,11 +39,12 @@ export function getPinStatistics(
       }
     }
   }
+  comparison.totalChange = total.toString();
   const pinChanges = {
     rounds,
     pointRounds,
     averageDistanceChangeKm: rounds ? distanceChange / rounds : null,
-    averagePointsChange: pointRounds ? comparison.totalChange / pointRounds : null,
+    averagePointsChange: pointRounds ? Number(total) / pointRounds : null,
     pointsImproved,
   };
   return { pinChanges, pinComparison: pointRounds ? comparison : undefined };

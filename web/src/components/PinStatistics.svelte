@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ChevronRight } from '@lucide/svelte';
   import type { PinComparison, PinHighlight, PinStatistics } from '$shared/statistics';
-  import { formatDistanceRu, formatPointsRu, formatRoundsRu } from '../i18n/format';
+  import { formatDistanceRu, formatRoundsRu, formatPointsRu } from '../i18n/format';
 
   let {
     changes,
@@ -16,7 +16,12 @@
     signDisplay: 'exceptZero',
     maximumFractionDigits: 1,
   });
-  const net = $derived(comparison?.totalChange ?? 0);
+  const net = $derived(BigInt(comparison?.totalChange ?? '0'));
+  const total = $derived(
+    Number.isSafeInteger(Number(net))
+      ? `${net > 0n ? '+' : ''}${formatPointsRu(Number(net))}`
+      : `${number.format(net)} очк.`,
+  );
   const gain = $derived(changes.pointsImproved);
   const count = $derived(changes.pointRounds);
   const distance = $derived(changes.averageDistanceChangeKm);
@@ -52,10 +57,10 @@
     {#if comparison && changes.averagePointsChange !== null}
       <p>Только раунды, где вы меняли ответ. Считаем разницу: последняя метка минус первая.</p>
       <div class="verdict">
-        <strong class:positive={net > 0} class:negative={net < 0}>
-          {net > 0 ? 'Последняя выгоднее' : net < 0 ? 'Первая выгоднее' : 'По сумме ничья'}
+        <strong class:positive={net > 0n} class:negative={net < 0n}>
+          {net > 0n ? 'Последняя выгоднее' : net < 0n ? 'Первая выгоднее' : 'По сумме ничья'}
         </strong>
-        <span>{net > 0 ? '+' : ''}{formatPointsRu(net)} за {formatRoundsRu(count)}</span>
+        <span>{total} за {formatRoundsRu(count)}</span>
       </div>
       <div class="outcomes">
         {#each outcomes as { label, value } (label)}
@@ -163,6 +168,9 @@
     margin: var(--sp-1) 0 0;
     color: var(--paper-dim);
     font-size: var(--text-xs);
+  }
+  p {
+    font-size: var(--text-sm);
   }
   p strong {
     color: var(--paper);

@@ -64,7 +64,8 @@ export interface PinHighlight {
 }
 
 export interface PinComparison {
-  totalChange: number;
+  /** JSON cannot carry bigint. Preserve exact totals as decimal strings. */
+  totalChange: string;
   firstWins: number;
   ties: number;
   best?: PinHighlight;
@@ -83,6 +84,7 @@ export interface StatisticsOverview {
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
   metrics: StatisticsMetrics;
+  incompleteHistory?: boolean;
   accuracy: AnswerAccuracy;
   pinChanges?: PinStatistics;
   pinComparison?: PinComparison;

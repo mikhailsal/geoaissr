@@ -258,11 +258,15 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
     const dialog = page.getByRole('dialog', { name: 'Статистика' });
     const summary = dialog.getByRole('region', { name: 'Сводка' });
     await expect(summary).toContainText(/5\s000 из 5\s000/);
-    await expect(summary).toContainText('Без ответа: 0');
+    await expect(summary).toContainText('В архиве есть неполные данные');
+    await expect(summary).toContainText('Точное число пропусков неизвестно');
+    await expect(summary).not.toContainText('Без ответа:');
     await summary.getByText('Как считаются результаты').click();
     await expect(summary.getByText(/Учтено ответов: 1 из 1/)).toBeVisible();
     const pins = dialog.getByRole('region', { name: 'Перемещения метки' });
     await expect(pins).toContainText('Последняя выгоднее');
+    await expect(pins).toContainText('ближе к цели');
+    await expect(dialog.getByText('Над чем поработать')).toHaveCount(0);
     await expect(pins).toContainText('+300 очков за 1 раунд');
     for (const panel of [summary, pins]) {
       expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -274,6 +278,7 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
     await pins.getByRole('button', { name: /Самый большой выигрыш.*Германия/ }).click();
     await dialog.getByRole('button', { name: 'Повторить' }).click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(dialog.locator('.replay-slot')).toBeFocused();
     await expect(replay.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -298,25 +303,30 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
 // fails_when=missing feedback is treated as zero or the verdict ignores mixed samples;
 // why_new=coverage of old and recent rounds together; seam=real statistics route and overview;
 // no_claim=the chart does not predict the next round.
-test('a legacy pin, a tie and a loss retain separate comparison samples', async ({ page }) => {
-  const server = await startIsolatedFakeServer();
-  try {
-    await joinHost(page, server.hostUrl);
-    const { match } = seedLegacyMatch(server);
-    const [first, second] = match.rounds;
-    if (!first || !second) throw new Error('Missing rounds');
-    const answer = {
-      id: 'old-host-seat',
-      lat: 50,
-      lng: 13,
-      distanceKm: 50,
-      roundScore: 3200,
-      correctCountry: false,
-      privateGuessTrail: [point, { lat: 50, lng: 13 }],
-    };
-    first.answers = [answer];
-    const history = path.join(server.dataDir, 'matches.jsonl');
-    for (const delta of [undefined, 0, -200]) {
+for (const [label, delta] of [
+  ['a legacy pin', undefined],
+  ['a tie', 0],
+  ['a loss', -200],
+] as const) {
+  test(`${label} retains separate comparison samples`, async ({ page }) => {
+    const server = await startIsolatedFakeServer();
+    try {
+      await joinHost(page, server.hostUrl);
+      const { match } = seedLegacyMatch(server);
+      const [first, second] = match.rounds;
+      if (!first || !second) throw new Error('Missing rounds');
+      const answer = {
+        id: 'old-host-seat',
+        lat: 50,
+        lng: 13,
+        distanceKm: 50,
+        roundScore: 3200,
+        correctCountry: false,
+        privateGuessTrail: [point, { lat: 50, lng: 13 }],
+      };
+      first.answers = [answer];
+      const history = path.join(server.dataDir, 'matches.jsonl');
+
       if (delta !== undefined)
         second.answers = [
           { ...answer, privatePinFeedback: { pointsChange: delta, bestEarlierGain: -delta } },
@@ -330,6 +340,7 @@ test('a legacy pin, a tie and a loss retain separate comparison samples', async 
       if (delta === undefined) {
         await expect(pins).toContainText('сохранились расстояния');
         await expect(pins).not.toContainText('Очки равны');
+        await expect(pins).toContainText('дальше от цели');
       } else {
         await expect(pins).toContainText('Для части раундов известны только расстояния');
         await expect(pins).toContainText(delta === 0 ? 'По сумме ничья' : 'Первая выгоднее');
@@ -342,7 +353,48 @@ test('a legacy pin, a tie and a loss retain separate comparison samples', async 
           'true',
         );
       }
+    } finally {
+      await server.stop();
     }
+  });
+}
+
+// Value: protects=closing statistics while loading a replay does not focus a removed dialog;
+// fails_when=the aborted request resumes after unmount and reads dialog.open;
+// why_new=the retry test leaves the modal mounted; seam=browser fetch; no_claim=server cancellation.
+test('closing statistics cancels a pending replay cleanly', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    seedLegacyMatch(server);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    const errors: Error[] = [];
+    page.on('pageerror', (e) => {
+      errors.push(e);
+    });
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика' });
+    await dialog.getByRole('button', { name: 'Прошлые игры' }).click();
+    const url = '**/api/statistics/matches/*';
+    await page.route(
+      url,
+      () => {
+        /* Leave the request pending until the dialog aborts it. */
+      },
+      { times: 1 },
+    );
+    const started = page.waitForRequest(url);
+    const stopped = page.waitForEvent('requestfailed', (r) =>
+      r.url().includes('/api/statistics/matches/'),
+    );
+    await dialog.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
+    await started;
+    await page.keyboard.press('Escape');
+    await stopped;
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Статистика', exact: true })).toBeFocused();
+    expect(errors).toEqual([]);
   } finally {
     await server.stop();
   }
