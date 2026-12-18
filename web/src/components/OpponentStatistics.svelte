@@ -98,7 +98,11 @@
           >
         </div>
         <div>Вы в среднем<strong>{formatNumberRu(current.myAverage)}</strong></div>
-        <div>Соперники в среднем<strong>{formatNumberRu(current.theirAverage)}</strong></div>
+        <div>
+          {groups.some((g) => g.id === selected)
+            ? 'Соперники в среднем'
+            : 'Соперник в среднем'}<strong>{formatNumberRu(current.theirAverage)}</strong>
+        </div>
       </div>
       <p class="rounds">
         Общих раундов: <b>{current.rounds}</b> · Вы впереди: <b>{current.ahead}</b> · Поровну:

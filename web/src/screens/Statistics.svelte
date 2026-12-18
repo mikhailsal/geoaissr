@@ -223,11 +223,11 @@
               />
             {:else}
               <div class="history" class:highlight={highlightRound !== undefined}>
-                {#snippet list()}
+                {#snippet list(data: Overview)}
                   <StatisticsMatches
-                    matches={overview.matches}
+                    matches={data.matches}
                     selectedId={activeMatch}
-                    hasMore={overview.nextOffset !== null}
+                    hasMore={data.nextOffset !== null}
                     {loadingMore}
                     {moreError}
                     onOpen={(id: string) => {
@@ -238,7 +238,7 @@
                     }}
                   />
                 {/snippet}
-                {#if highlightRound === undefined}{@render list()}{/if}
+                {#if highlightRound === undefined}{@render list(overview)}{/if}
                 <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
                   {#if matchDetail}
                     {#key matchDetail.id}
@@ -264,7 +264,7 @@
                     <InlineState message="Выберите партию, чтобы открыть карту и ответы." />
                   {/if}
                 </div>
-                {#if highlightRound !== undefined}{@render list()}{/if}
+                {#if highlightRound !== undefined}{@render list(overview)}{/if}
               </div>
             {/if}
           {/if}
