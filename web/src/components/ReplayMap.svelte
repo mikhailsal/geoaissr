@@ -3,9 +3,10 @@
   import PinFeedback from './PinFeedback.svelte';
   import { getParticipantColor } from '$shared/colors';
   import type { FinalRoundEntryView } from '$shared/final-results';
-  import { haversineDistanceKm } from '$shared/score';
+  import { haversineDistanceKm, roundGrowthFactor } from '$shared/score';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import { formatDistanceRu } from '../i18n/format';
+  import { RU } from '../i18n/ru';
   import ReplayLocationLinks from './ReplayLocationLinks.svelte';
   import ResultsMap from './ResultsMap.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
@@ -43,6 +44,10 @@
 
   const bestEarlierGain = $derived(
     entries.find((entry) => entry.pinFeedback)?.pinFeedback?.bestEarlierGain ?? 0,
+  );
+  const countries = $derived([...new Set(rounds.map((item) => item.countryNameRu))]);
+  const maxGrowth = $derived(
+    growth ? roundGrowthFactor(Math.max(1, ...rounds.map((item) => item.roundNumber)), growth) : 1,
   );
   let showTrails = $state(false);
   const availableTrails = $derived.by(() => {
@@ -107,8 +112,17 @@
   {#if round}
     <div class="location">
       <div class="answer-location">
-        <strong><CountryName name={round.countryNameRu} /></strong>
-        <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
+        <div class="countries">
+          {#each countries as name (name)}
+            <strong class:hidden={name !== round.countryNameRu}><CountryName {name} /></strong>
+          {/each}
+        </div>
+        {#if maxGrowth > 1}
+          <div class="bonus">
+            <span class="hidden">{RU.round.growthTag(maxGrowth)}</span>
+            <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
+          </div>
+        {/if}
       </div>
       <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
     </div>
@@ -200,13 +214,31 @@
   .trail-toggle span {
     grid-area: 1 / 1;
   }
-  .trail-toggle .hidden {
+  .hidden {
     visibility: hidden;
   }
   .replay-header .btn[aria-pressed='true'] {
     background-color: var(--paper);
     border-color: var(--paper);
     color: var(--asphalt-900);
+  }
+  .location {
+    column-gap: var(--sp-1);
+    --location-link-gap: var(--sp-2);
+  }
+  /* Size the row for the whole match so changing countries cannot wrap the links. */
+  .countries,
+  .bonus {
+    display: grid;
+    min-width: 0;
+  }
+  .countries strong,
+  .bonus :global(span) {
+    grid-area: 1 / 1;
+  }
+  .bonus {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .answer-location {
     display: flex;
