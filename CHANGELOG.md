@@ -2,11 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
-## [0.6.5] - 2026-12-18
+## [0.6.6] - 2026-12-18
 
 ### Fixed
 
 - Round buttons and the map stay in place when you switch between replay rounds with and without recorded pin movements. The trail button now shows when there are no movements to display.
+
+## [0.6.5] - 2026-12-18
+
+### Fixed
+
+- Monthly quota details now stay visible without shifting the match settings dialog when you hover, focus or tap a reading.
 
 ## [0.6.4] - 2026-12-18
 
