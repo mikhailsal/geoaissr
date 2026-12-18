@@ -84,3 +84,58 @@ test('quota details support keyboard and touch dismissal', async ({ browser }) =
     await server.stop();
   }
 });
+
+for (const exceeded of [false, true]) {
+  // Value: protects=visible quota details and stable dialog geometry; fails_when=details clip or change scrolling; no_claim=does not verify quota calculations
+  test(`quota details preserve settings layout at the ${exceeded ? 'top' : 'bottom'}`, async ({
+    browser,
+  }) => {
+    const server = await startIsolatedFakeServer({
+      quotaCeilings: { staticRequests: 1000, panoLoads: 1000, mapLoads: 1000 },
+      initialQuota: { staticRequests: 1, panoLoads: exceeded ? 1001 : 10, mapLoads: 1 },
+    });
+    const page = await browser.newPage({ hasTouch: true });
+    try {
+      await join(page, server.hostUrl, 'Host');
+      const dialog = await openLobbyDialog(page, 'Настройки партии');
+      const body = dialog.locator('.body');
+      const layout = () =>
+        body.evaluate(({ scrollHeight, scrollTop, clientWidth }) => ({
+          scrollHeight,
+          scrollTop,
+          clientWidth,
+        }));
+      for (const viewport of [
+        { width: 1600, height: 900 },
+        { width: 1280, height: 720 },
+        { width: 390, height: 844 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await body.evaluate((el, top) => {
+          el.scrollTop = top ? 0 : el.scrollHeight;
+        }, exceeded);
+        const before = await layout();
+        for (const [name, action] of [
+          ['Dynamic Pano', 'hover'],
+          ['Static Street View', 'focus'],
+          ['Maps JS', 'tap'],
+        ] as const) {
+          const button = dialog.getByRole('button', { name });
+          const details = dialog.getByRole('region', { name });
+          await expect(button).toBeInViewport({ ratio: 1 });
+          await button[action]();
+          await expect(details).toBeInViewport({ ratio: 1 });
+          expect(await layout()).toEqual(before);
+          await page.keyboard.press('Escape');
+          await expect(details).toHaveCount(0);
+          expect(await layout()).toEqual(before);
+          await page.mouse.move(0, 0);
+          await button.blur();
+        }
+      }
+    } finally {
+      await page.close();
+      await server.stop();
+    }
+  });
+}

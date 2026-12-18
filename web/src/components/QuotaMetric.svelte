@@ -20,6 +20,37 @@
           : `Укладываемся в месяц (~${metric.projectedMonth} / ${metric.ceiling})`,
   );
 
+  function showDetails(panel: HTMLDivElement) {
+    function position() {
+      const anchor = root.getBoundingClientRect();
+      const { width, height } = panel.getBoundingClientRect();
+      const margin = 8;
+      const right = document.documentElement.clientWidth - margin;
+      const bottom = document.documentElement.clientHeight - margin;
+      const left = anchor.left + (anchor.width - width) / 2;
+      const above = anchor.top - margin;
+      const below = bottom - anchor.bottom;
+      const top = below >= height || below >= above ? anchor.bottom : anchor.top - height;
+      panel.style.left = `${Math.max(margin, Math.min(left, right - width))}px`;
+      panel.style.top = `${Math.max(margin, Math.min(top, bottom - height))}px`;
+    }
+
+    panel.showPopover();
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(panel);
+    observer.observe(root);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return {
+      destroy() {
+        observer.disconnect();
+        window.removeEventListener('resize', position);
+        window.removeEventListener('scroll', position, true);
+      },
+    };
+  }
+
   function dismiss() {
     pinned = false;
     dismissed = true;
@@ -93,7 +124,8 @@
   {#if open}
     <div
       class="details"
-      class:align-right={kind === 'map'}
+      popover="manual"
+      use:showDetails
       id="quota-{kind}"
       role="region"
       aria-label={names[kind]}
@@ -110,7 +142,6 @@
 
 <style>
   .metric {
-    position: relative;
     min-width: 72px;
   }
   button {
@@ -161,10 +192,11 @@
     color: var(--signal);
   }
   .details {
-    position: absolute;
-    z-index: 5;
-    top: 100%;
-    left: 0;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
     width: max-content;
     max-width: min(240px, 75vw);
     display: flex;
@@ -176,9 +208,5 @@
     background: var(--asphalt-800);
     color: var(--paper);
     box-shadow: var(--shadow-panel);
-  }
-  .align-right {
-    left: auto;
-    right: 0;
   }
 </style>
