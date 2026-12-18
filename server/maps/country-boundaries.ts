@@ -34,3 +34,16 @@ export function isPinInCountry(pin: LatLng, countryId: string): boolean {
     }) ?? false
   );
 }
+
+// The same polygon may encode both a territory and a parent country. In a reverse
+// lookup a pin on such a polygon is ambiguous, not evidence of a particular mix-up.
+export function uniquePinCountryId(pin: LatLng): string | null {
+  boundaries ??= readBoundaries();
+  let match: string | null = null;
+  for (const id of Object.keys(boundaries)) {
+    if (!isPinInCountry(pin, id)) continue;
+    if (match !== null) return null;
+    match = id;
+  }
+  return match;
+}

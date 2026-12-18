@@ -223,19 +223,22 @@
               />
             {:else}
               <div class="history" class:highlight={highlightRound !== undefined}>
-                <StatisticsMatches
-                  matches={overview.matches}
-                  selectedId={activeMatch}
-                  hasMore={overview.nextOffset !== null}
-                  {loadingMore}
-                  {moreError}
-                  onOpen={(id: string) => {
-                    void openMatch(id);
-                  }}
-                  onMore={() => {
-                    void loadOverview(true);
-                  }}
-                />
+                {#snippet list()}
+                  <StatisticsMatches
+                    matches={overview.matches}
+                    selectedId={activeMatch}
+                    hasMore={overview.nextOffset !== null}
+                    {loadingMore}
+                    {moreError}
+                    onOpen={(id: string) => {
+                      void openMatch(id);
+                    }}
+                    onMore={() => {
+                      void loadOverview(true);
+                    }}
+                  />
+                {/snippet}
+                {#if highlightRound === undefined}{@render list()}{/if}
                 <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
                   {#if matchDetail}
                     {#key matchDetail.id}
@@ -261,6 +264,7 @@
                     <InlineState message="Выберите партию, чтобы открыть карту и ответы." />
                   {/if}
                 </div>
+                {#if highlightRound !== undefined}{@render list()}{/if}
               </div>
             {/if}
           {/if}
@@ -405,10 +409,6 @@
     grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr);
     gap: var(--sp-4);
     align-items: start;
-  }
-  .highlight .replay-slot {
-    grid-column: 1 / -1;
-    grid-row: 1;
   }
   .highlight {
     grid-template-columns: minmax(0, 1fr);

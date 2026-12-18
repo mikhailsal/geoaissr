@@ -170,7 +170,7 @@
     font-size: var(--text-xs);
   }
   p {
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
   p strong {
     color: var(--paper);

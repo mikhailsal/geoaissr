@@ -145,8 +145,8 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
           countryNameRu: country,
           answers: participants.map((p) => ({
             id: p.id,
-            lat: point.lat,
-            lng: point.lng,
+            lat: index < 6 ? point.lat : 52.52,
+            lng: index < 6 ? point.lng : 13.405,
             distanceKm: p.totalDistanceKm,
             roundScore: score,
             correctCountry: index < 6,
@@ -395,6 +395,48 @@ test('closing statistics cancels a pending replay cleanly', async ({ page }) => 
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Статистика', exact: true })).toBeFocused();
     expect(errors).toEqual([]);
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=mobile country labels, sample counts and changing the comparison set;
+// fails_when=country cards show unlabelled averages or comparison uses another player's history;
+// why_new=the legacy test checks only ranking order; seam=seeded server history; no_claim=real player data.
+test('country results and opponent comparisons explain shared rounds at phone width', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    seedOverviewMatches(server, match);
+    await server.restart();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    const countries = dialog.getByRole('region', { name: 'Результаты по странам' });
+    const france = countries.getByRole('heading', { name: 'Сильные страны' }).locator('..');
+    await expect(france).toContainText('6 раз');
+    await expect(france).toContainText('6 из 6 · 100%');
+    await expect(france).toContainText('40 км');
+    await expect(france).toContainText('Очков за раунд');
+    const comparison = dialog.getByRole('region', { name: 'Сравнение с соперниками' });
+    await expect(comparison).toContainText('Общих раундов: 12');
+    await expect(comparison).toContainText('Где вы впереди');
+    const select = comparison.getByRole('combobox', { name: 'С кем сравнить' });
+    await select.selectOption({ label: 'Архивный ИИ · ИИ' });
+    await expect(comparison).toContainText('Вы впереди: 12');
+    await comparison.getByText('Разница по всем странам', { exact: false }).click();
+    await expect(comparison).toContainText('Норвегия');
+    await expect(dialog.getByRole('heading', { name: 'Какие страны вы путаете' })).toBeVisible();
+    await assertAxeClean(page, 'Mobile country and opponent comparisons');
+    await dialog
+      .getByRole('combobox', { name: 'Чьи результаты' })
+      .selectOption({ label: 'Архивный ИИ · ИИ' });
+    await expect(comparison).toHaveCount(0);
+    await expect(dialog.getByRole('heading', { name: 'Какие страны вы путаете' })).toHaveCount(0);
   } finally {
     await server.stop();
   }

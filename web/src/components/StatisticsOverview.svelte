@@ -1,13 +1,10 @@
 <script lang="ts">
   import { MAX_ROUND_SCORE } from '$shared/score';
   import { getRegionLabelRu } from '$shared/regions';
-  import type {
-    CountryStatistics,
-    PinHighlight,
-    StatisticsMetrics,
-    StatisticsOverview,
-  } from '$shared/statistics';
-  import { formatDistanceRu, formatNumberRu, formatPointsRu, formatRoundsRu } from '../i18n/format';
+  import type { PinHighlight, StatisticsMetrics, StatisticsOverview } from '$shared/statistics';
+  import { formatDistanceRu, formatNumberRu, formatRoundsRu } from '../i18n/format';
+  import CountryStatistics from './CountryStatistics.svelte';
+  import OpponentStatistics from './OpponentStatistics.svelte';
   import PinStatistics from './PinStatistics.svelte';
   import { formatStatsMode } from '../lib/statistics';
 
@@ -19,18 +16,6 @@
     onReplay: (highlight: PinHighlight) => void;
   } = $props();
   const accuracy = $derived(overview.accuracy);
-  const minimumRounds = 3;
-  const qualified = $derived(
-    overview.countries
-      .filter((country) => country.rounds >= minimumRounds)
-      .sort(
-        (a, b) =>
-          (b.averageScore ?? 0) - (a.averageScore ?? 0) || a.country.localeCompare(b.country, 'ru'),
-      ),
-  );
-  const strong = $derived(qualified.slice(0, Math.min(3, Math.ceil(qualified.length / 2))));
-  const weak = $derived(qualified.slice(strong.length).reverse().slice(0, 3));
-  const best = $derived(strong[0]);
   const modes = $derived([...overview.modes].sort((a, b) => b.rounds - a.rounds));
   const metrics = $derived(overview.metrics);
 
@@ -129,53 +114,10 @@
   <PinStatistics changes={overview.pinChanges} comparison={overview.pinComparison} {onReplay} />
 {/if}
 
-{#snippet countryList(title: string, rows: CountryStatistics[])}
-  <section class="panel block">
-    <h3>{title}</h3>
-    <ul>
-      {#each rows as row (row.country)}
-        <li>
-          <span>{row.country}<small>{formatRoundsRu(row.rounds)}</small></span><strong
-            >{averageScore(row.averageScore)}</strong
-          >
-        </li>
-      {/each}
-    </ul>
-  </section>
-{/snippet}
-
-<section class="country-section">
-  <h2>По странам</h2>
-  {#if best && best.averageScore !== null}
-    <p class="note">
-      Лучший средний результат — {best.country}, {formatPointsRu(best.averageScore)} за раунд.
-    </p>
-  {/if}
-  {#if strong.length}
-    <div class="country-grid">
-      {@render countryList('Сильные страны', strong)}
-      {#if weak.length}{@render countryList('Над чем поработать', weak)}{/if}
-    </div>
-  {/if}
-  <p class="muted">
-    Места определяются по среднему числу очков{overview.roundGrowthExcluded ? ' без роста' : ''}.
-    Для каждой страны нужно от {minimumRounds} раундов.
-  </p>
-  {#if overview.countries.length}
-    <details class="panel block">
-      <summary>Все страны ({overview.countries.length})</summary>
-      <ul>
-        {#each [...overview.countries].sort( (a, b) => a.country.localeCompare(b.country, 'ru') ) as row (row.country)}
-          <li>
-            <span>{row.country}<small>{formatRoundsRu(row.rounds)}</small></span><strong
-              >{averageScore(row.averageScore)}</strong
-            >
-          </li>
-        {/each}
-      </ul>
-    </details>
-  {/if}
-</section>
+{#if overview.comparisons}
+  <OpponentStatistics comparisons={overview.comparisons} players={overview.players} />
+{/if}
+<CountryStatistics countries={overview.countries} isSelf={overview.selectedPlayer.id === 'self'} />
 
 <section class="block panel">
   <h2>По режимам</h2>
@@ -228,7 +170,7 @@
     background: var(--asphalt-700);
   }
   .summary details {
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     border-top: 1px solid var(--line);
   }
   summary,
@@ -272,34 +214,16 @@
   small {
     display: block;
   }
-  .country-grid > :only-child {
-    grid-column: 1 / -1;
-  }
-  .country-section {
-    margin-block: var(--sp-6);
-  }
-  .country-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sp-3);
-  }
   .block {
     padding: var(--sp-4);
     min-width: 0;
   }
   h2,
-  h3,
   p {
     margin: 0 0 var(--sp-2);
   }
   h2 {
     font: 650 var(--text-lg) / 1.3 var(--font-display);
-  }
-  h3 {
-    font-size: var(--text-base);
-  }
-  .country-section > .muted {
-    margin: var(--sp-2) 0;
   }
   .note {
     margin-block: var(--sp-2) var(--sp-3);
@@ -307,35 +231,10 @@
   .growth-note {
     margin: 0 0 var(--sp-3);
   }
-  .block > .muted {
-    margin-bottom: 0;
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  li {
-    display: flex;
-    gap: var(--sp-2);
-    justify-content: space-between;
-    padding: var(--sp-2) 0;
-    border-bottom: 1px solid var(--line);
-  }
-  li:last-child {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
   summary {
     cursor: pointer;
     min-height: var(--control-h);
     align-content: center;
-  }
-  details.block {
-    padding-block: 0;
-  }
-  details[open] {
-    padding-bottom: var(--sp-3);
   }
   .table-wrap {
     overflow-x: auto;
@@ -375,9 +274,6 @@
     }
     .metrics div:nth-child(n + 3) {
       border-top: 1px solid var(--line);
-    }
-    .country-grid {
-      grid-template-columns: 1fr;
     }
   }
 </style>

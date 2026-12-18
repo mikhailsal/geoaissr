@@ -6,6 +6,7 @@ Notable changes to this locally run application are recorded here. Releases are 
 
 ### Added
 
+- **Where do you beat the field?** Compare your accuracy with a specific player, the humans, the AI or everyone who answered the same rounds. See your strongest leads and deficits by country, plus the countries you mistake for one another.
 - **Did moving your pin pay off?** Your lobby statistics compare the first and final guesses in rounds where you changed your answer. See how many times each won, how many tied and how many points you gained or lost overall. Open the biggest gain or loss to replay that round.
 
 ### Changed

@@ -23,6 +23,22 @@ export interface StatisticsMetrics {
 
 export interface CountryStatistics extends StatisticsMetrics {
   country: string;
+  medianDistanceKm: number | null;
+  mixups: { country: string; count: number }[];
+}
+
+export interface RoundComparison {
+  rounds: number;
+  ahead: number;
+  behind: number;
+  myAverage: number;
+  theirAverage: number;
+}
+
+export interface OpponentComparison extends RoundComparison {
+  /** all, people, bots, or the opaque id from the shared player directory. */
+  opponentId: string;
+  countries: (RoundComparison & { country: string })[];
 }
 
 export interface ModeStatistics extends StatisticsMetrics {
@@ -88,6 +104,7 @@ export interface StatisticsOverview {
   accuracy: AnswerAccuracy;
   pinChanges?: PinStatistics;
   pinComparison?: PinComparison;
+  comparisons?: OpponentComparison[];
   /** Some counted rounds grew (`roundGrowth*` settings); the scores above leave that growth out. */
   roundGrowthExcluded: boolean;
   countries: CountryStatistics[];
