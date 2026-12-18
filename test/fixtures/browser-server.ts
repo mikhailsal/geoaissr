@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseStartArgs } from '../../server/cli/preflight.ts';
 import { startGeoServer } from '../../server/cli/start.ts';
+import { COUNTDOWN_MS } from '../../shared/round-timing.ts';
 
 // This entrypoint is exclusively for startIsolatedFakeServer's owned test directories.
 const port = Bun.argv[2];
@@ -16,6 +17,10 @@ const cli =
   port === '0' ? { ...parseStartArgs(flags), port: 0 } : parseStartArgs([...flags, '--port', port]);
 // The same production startup API is used by dev.ts; globalSetup has already built assets.
 await startGeoServer(cli, {
+  timing:
+    process.env.GEOAISSR_FIXTURE_SHORT_ROUND_INTRO === '1'
+      ? { roundIntroMs: 1_000, countdownMs: COUNTDOWN_MS }
+      : undefined,
   skipClientBuild: true,
   installProcessHandlers: true,
   pagesAssetBase: process.env.GEOAISSR_FIXTURE_ASSET_BASE,

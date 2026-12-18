@@ -24,7 +24,8 @@ function getServer(): StartedFakeApp {
 }
 
 test.beforeAll(async () => {
-  server = await startIsolatedFakeServer({ seedBot: true, rounds: 2 });
+  // This journey checks controls and match transitions, not the duration of the intro audio.
+  server = await startIsolatedFakeServer({ seedBot: true, rounds: 2, shortRoundIntro: true });
 });
 
 test.afterAll(async () => {
@@ -155,14 +156,9 @@ async function assertMobileResultLinks(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 720 });
 }
 
-async function playRoundOne(
-  hostPage: Page,
-  guestPage: Page,
-  mark: (phase: string) => void,
-): Promise<void> {
+async function playRoundOne(hostPage: Page, guestPage: Page): Promise<void> {
   await expect(hostPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
   await expect(guestPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
-  mark('round 1 active');
   await assertAxeClean(hostPage, 'Round');
   await assertNoHorizontalOverflow(hostPage);
   await assertNoHorizontalOverflow(guestPage);
@@ -176,7 +172,6 @@ async function playRoundOne(
   await Promise.all([closeRoundMenu(hostPage), closeRoundMenu(guestPage)]);
   await assertRoundMenuEdges(hostPage);
 
-  mark('round 1 invite/menu assertions done');
   await placePinOnFakeMap(hostPage, 140, 110);
   await hostPage.keyboard.press('Enter');
   await expect(hostPage.getByText(/Ответ принят/)).toBeVisible();
@@ -191,7 +186,6 @@ async function playRoundOne(
 
   await expect(hostPage.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
   await expect(guestPage.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
-  mark('round 1 results visible');
   await hostPage.keyboard.press('Space');
   await assertAxeClean(hostPage, 'RoundResults');
   await assertNoHorizontalOverflow(hostPage);
@@ -199,14 +193,12 @@ async function playRoundOne(
   await assertHostMenu(hostPage);
   await assertInviteViewports(hostPage);
 
-  mark('round 1 result layouts checked');
   await assertMobileResultLinks(hostPage);
   await assertLocationLinks(
     guestPage.getByRole('region', { name: 'Карта результатов' }),
     55.7558,
     37.6173,
   );
-  mark('round 1 mobile results checked');
   await assertBotCardInteractions(hostPage);
 }
 
@@ -289,18 +281,13 @@ async function assertBotCardInteractions(hostPage: Page): Promise<void> {
   await expect(whyBtn).toBeFocused();
 }
 
-async function playRoundTwoAndFinal(
-  hostPage: Page,
-  guestPage: Page,
-  mark: (phase: string) => void,
-): Promise<void> {
+async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<void> {
   await expect(hostPage.locator('header').getByText('раунд 2 из 2')).toBeVisible({
     timeout: 12_000,
   });
   await expect(hostPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
   await expect(guestPage.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
 
-  mark('round 2 active');
   await roundMapReady(hostPage);
   await hostPage.keyboard.press('KeyM');
   await Promise.all([
@@ -313,7 +300,6 @@ async function playRoundTwoAndFinal(
   ]);
 
   await expect(hostPage.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
-  mark('round 2 results visible');
   await assertLocationLinks(
     hostPage.getByRole('region', { name: 'Карта результатов' }),
     48.8566,
@@ -327,7 +313,6 @@ async function playRoundTwoAndFinal(
   await expect(hostPage.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible({
     timeout: 10_000,
   });
-  mark('final screen visible');
   await assertAxeClean(hostPage, 'Final');
   await assertNoHorizontalOverflow(hostPage);
   await Promise.all([assertInviteHeader(hostPage), assertInviteHeader(guestPage)]);
@@ -351,7 +336,6 @@ async function playRoundTwoAndFinal(
   const headerBox = await header.boundingBox();
   if (!headerBox) throw new Error('The replay header is missing');
   expect(headerBox.height).toBeLessThanOrEqual(120);
-  mark('final desktop replay visible');
   await assertReplayDesktopHeader(replay);
   await second.click();
   await expect(second).toHaveAttribute('aria-pressed', 'true');
@@ -375,11 +359,6 @@ async function playRoundTwoAndFinal(
 test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/Space/Esc flows', async ({
   browser,
 }) => {
-  const startTime = performance.now();
-  const mark = (phase: string) => {
-    console.info(`[game-flow] ${(performance.now() - startTime).toFixed(0)}ms ${phase}`);
-  };
-  mark('start');
   const hostCtx = await browser.newContext({
     viewport: { width: 1280, height: 720 },
     permissions: ['clipboard-read', 'clipboard-write'],
@@ -397,10 +376,8 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
   try {
     await Promise.all([hostPage.goto(srv.hostUrl), guestPage.goto(srv.guestUrl)]);
     await expect(hostPage.getByLabel('Ваше имя')).toBeVisible();
-    mark('pages navigated');
     await assertAxeClean(hostPage, 'Join');
     await assertNoHorizontalOverflow(hostPage);
-    mark('join assertions done');
     await joinPlayer(hostPage, 'Оля');
 
     await expectLobbyPlayers(hostPage, 1);
@@ -413,24 +390,19 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
     await expect(hostPage.getByText('Скопировано', { exact: true }).first()).toBeVisible();
     expect(await hostPage.evaluate(() => navigator.clipboard.readText())).toBe(srv.guestUrl);
 
-    mark('host lobby assertions done');
     await joinPlayer(guestPage, 'Дима');
     await expectLobbyPlayers(hostPage, 2);
     await assertInviteHeader(guestPage);
 
     await readyInLobby(hostPage, guestPage);
     await hostPage.getByRole('button', { name: 'Начать' }).click();
-    mark('round 1 start requested');
-    await playRoundOne(hostPage, guestPage, mark);
+    await playRoundOne(hostPage, guestPage);
 
-    mark('round 1 results assertions done');
     await hostPage.getByRole('button', { name: 'Дальше' }).click();
     await hostPage.getByRole('dialog').getByRole('checkbox', { name: 'Я уверен' }).check();
     await hostPage.getByRole('dialog').getByRole('button', { name: 'Запускать' }).click();
-    mark('round 2 start requested');
-    await playRoundTwoAndFinal(hostPage, guestPage, mark);
+    await playRoundTwoAndFinal(hostPage, guestPage);
 
-    mark('round 2 and final assertions done');
     expect(hostMaps.getCount()).toBeLessThanOrEqual(2);
     expect(guestMaps.getCount()).toBeLessThanOrEqual(2);
 
@@ -448,11 +420,9 @@ test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/S
     await warning.getByRole('checkbox', { name: 'Я уверен' }).check();
     await expect(start).toBeEnabled();
     await start.click();
-    mark('restart requested');
     await expect(guestPage.locator('header').getByText('раунд 1 из 2')).toBeVisible({
       timeout: 12_000,
     });
-    mark('cleanup');
   } finally {
     await Promise.all([hostCtx.close(), guestCtx.close()]);
   }
