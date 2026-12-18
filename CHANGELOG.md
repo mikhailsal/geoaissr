@@ -2,6 +2,18 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- **Run a game without the server owner.** In the new `--rooms` mode, the owner can grant hosting to an existing player. Each host manages their own room, timers and bots; signed-in players can browse all open rooms.
+- **Keep your profile when switching to a password.** Use your personal code once to choose a login and password without losing your appearance or results. New players register by invitation. Browsers can save the login for next time.
+- **Read your match history from the room directory.** You do not have to join a game to see your previous results. Returning to a live room preserves your seat.
+
+### Changed
+
+- Rooms share the server’s provider limits. The installation owner can confirm quota recovery for all rooms without giving ordinary hosts that permission. The existing single-room mode remains available without migrating profiles.
+
 ## [0.5.23] - 2026-12-17
 
 ### Fixed

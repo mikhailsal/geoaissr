@@ -375,7 +375,6 @@ function updateLobbyQuota(state: RoomState, event: EngineEvent, deps: ShellDeps)
   }
   return state;
 }
-
 function settingsQueue(
   deps: ShellDeps,
   getState: () => RoomState,
@@ -395,7 +394,6 @@ function settingsQueue(
     isDisposed,
   });
 }
-
 function applyShellEvent(state: RoomState, event: EngineEvent, deps: ShellDeps, now: number) {
   if (event.type === 'start_match' && deps.recalculateQuotaSummary && state.phase === 'LOBBY') {
     state = { ...state, quotaSummary: deps.recalculateQuotaSummary(state) };
@@ -435,10 +433,7 @@ export function createRoomShell(
     () => Object.fromEntries(state.settings.bots.map((b) => [b.id, b.winResetAt])),
     (wins6h, broadcast) => {
       state = { ...state, wins6h };
-      if (broadcast) {
-        version += 1;
-        deps.onStateChange?.(state, version);
-      }
+      if (broadcast) deps.onStateChange?.(state, ++version);
     },
   );
   winsClock.refresh();
@@ -488,7 +483,10 @@ export function createRoomShell(
     dispatch,
     saveBotAppearance: (event) =>
       settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),
-    flushMatchWrites: () => ctx.matchWrites,
+    flushMatchWrites: async () => {
+      await ctx.matchWrites;
+      if (disposed) await settingsWrites.enqueue(() => undefined);
+    },
     dispose: () => {
       disposed = true;
       winsClock.dispose();

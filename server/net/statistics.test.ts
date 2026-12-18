@@ -5,6 +5,8 @@ import path from 'node:path';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
 import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
 import { GeoError } from '../errors.ts';
+import { createProfileArchive } from '../rooms/profile-archive.ts';
+import { appendMatchRecord } from '../storage/matches.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { getStatisticsOverview } from '../storage/statistics.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
@@ -257,6 +259,59 @@ test('the replay API only returns the signed-in player’s human trail', async (
         ],
       });
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=directory previews work without a seat or paid requests; fails_when=real
+// controls stay enabled or a different viewer can load a frame; why_new=room tests inject
+// a renderer; seam=synthetic durable match; no_claim=provider availability.
+test('directory replay offers only local frames from a shared match and round', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'directory-frames-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const owner = await profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' });
+    const stranger = await profiles.create({ nick: 'Guest', color: 'p-2', role: 'guest' });
+    const realId = 'a'.repeat(32);
+    const fakeId = 'c'.repeat(32);
+    const record = matchRecord(owner.profileId, realId);
+    const step = record.rounds[0]?.answers?.[0]?.bot?.journal?.steps[0];
+    if (!step) throw new Error('Missing journal');
+    step.frames.push({
+      label: 'South',
+      thumbUrl: `/thumb/${fakeId}`,
+      replay: { ...archivedCamera, heading: 180, fakeSceneIndex: 0 },
+    });
+    const file = path.join(dir, 'matches.jsonl');
+    await appendMatchRecord(file, record);
+    const archive = createProfileArchive(file, profiles, createAuthRateLimiter('local'), {
+      answers: {},
+      journals: new Map(),
+    });
+    const match = getStatisticsOverview([record], owner, 'self', 0)?.matches[0];
+    if (!match) throw new Error('Missing match');
+    const prefix = `http://localhost/api/statistics/matches/${match.id}`;
+    function get(suffix: string, viewer = owner) {
+      const url = new URL(`${prefix}${suffix}`);
+      return archive(viewer, new Request(url), url, '127.0.0.1');
+    }
+    const response = await get('');
+    if (!response) throw new Error('Missing match response');
+    const detail = (await response.json()) as StatisticsMatchDetail;
+    const frames = detail.rounds[0]?.answers[0]?.bot?.journal?.steps[0]?.frames;
+    expect(frames?.[0]?.thumbUrl).toBe(`/thumb/${realId}`);
+    expect(frames?.[0]).not.toHaveProperty('replay');
+    expect(frames?.[1]?.replay?.fakeSceneIndex).toBe(0);
+    expect((await get(`/frames/1/${realId}`))?.status).toBe(404);
+    expect((await get(`/frames/1/${fakeId}`, stranger))?.status).toBe(404);
+    expect((await get(`/frames/2/${fakeId}`))?.status).toBe(404);
+    const image = await get(`/frames/1/${fakeId}`);
+    if (!image) throw new Error('Missing frame response');
+    expect(image.status).toBe(200);
+    expect(image.headers.get('cache-control')).toBe('no-store');
+    expect(image.headers.get('content-type')).toBe('image/jpeg');
+    expect((await image.blob()).size).toBeGreaterThan(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

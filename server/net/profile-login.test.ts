@@ -1,174 +1,12 @@
 import { expect, spyOn, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { defaultAvatar } from '../../shared/avatar.ts';
-import { formatProfileToken } from '../../shared/profile-token.ts';
-import { UNAUTH_TIMEOUT_MS, type ServerMessage } from '../../shared/protocol.ts';
-import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
-import { createRoomShell } from '../engine/shell.ts';
-import { createInitialRoomState } from '../engine/types.ts';
-import { createThumbStore } from '../http/thumbs.ts';
-import { createServerLogger } from '../log.ts';
+import { MAX_HUMANS, UNAUTH_TIMEOUT_MS } from '../../shared/protocol.ts';
 import { ProfileStore } from '../storage/profiles.ts';
-import { createSettingsWriter } from '../cli/settings-writer.ts';
 import { loadSettings } from '../storage/settings.ts';
-import { buildQuotaSummaryForRoom, createQuotaManager } from '../storage/quota.ts';
-import { startAppHttpServer } from './http.ts';
-import { createAuthRateLimiter } from './rate-limit.ts';
 import { scheduleUnauthClose } from './ws-actions.ts';
-import { createWsRoomCoordinator } from './ws.ts';
-
-function fixture(dir: string, suffix = '', unauthTimeoutMs?: number) {
-  const logger = createServerLogger(path.join(dir, 'logs'));
-  const profiles = new ProfileStore(path.join(dir, 'profiles.json'), (tokens) => {
-    logger.registerSecrets([], tokens);
-  });
-  const quota = createQuotaManager(path.join(dir, 'quota.json'));
-  const settingsFile = path.join(dir, 'settings.json');
-  const initial = createInitialRoomState({
-    matchId: 'profile-test',
-    fakeMode: true,
-    settings: {
-      ...createDefaultSettings(),
-      rounds: 1,
-      roundDurationSec: 60,
-      aiWaitWindowSec: 0,
-    },
-    quotaSummary: buildQuotaSummaryForRoom(quota, { rounds: 1 }),
-    tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
-    availableHarnesses: [],
-  });
-  const shell = createRoomShell(initial, {
-    onStateChange: () => {
-      coordinator.broadcastState();
-    },
-    saveSettings: createSettingsWriter(settingsFile, loadSettings(settingsFile).status),
-    confirmQuotaReset: () => Promise.resolve(initial.quotaSummary),
-    prepareRound: () =>
-      Promise.resolve({
-        panoId: 'fake',
-        lat: 55,
-        lng: 37,
-        countryId: '643-eu',
-        countryNameRu: 'Россия',
-        map: 'standard',
-        region: 'world',
-        fakeSceneIndex: 0,
-      }),
-    startBotProcesses: () => {},
-    releaseBotObserve: () => {},
-    stopBotProcess: () => {},
-    stopAllBots: () => {},
-    clearRoundImages: () => {},
-    clearThumbs: () => {},
-    appendMatchRecord: async () => {},
-    logRoundEnd: () => {},
-  });
-  const rateLimiter = createAuthRateLimiter('tunnel');
-  const coordinator = createWsRoomCoordinator({
-    shell,
-    profiles,
-    hostToken: 'host' + suffix,
-    guestToken: 'guest' + suffix,
-    browserMapsKey: null,
-    fakeMode: true,
-    quotaManager: quota,
-    rateLimiter,
-    unauthTimeoutMs,
-  });
-  const server = startAppHttpServer({
-    port: 0,
-    staticDir: path.join(dir, 'missing'),
-    shell,
-    thumbStore: createThumbStore(),
-    wsCoordinator: coordinator,
-    rateLimiter,
-  });
-  return {
-    profiles,
-    shell,
-    server,
-    rateLimiter,
-    logger,
-    url: server.baseUrl.replace('http:', 'ws:') + '/ws',
-    stop: () => {
-      server.stop();
-      shell.dispose();
-    },
-  };
-}
-async function connect(url: string) {
-  const socket = new WebSocket(url);
-  const queue: ServerMessage[] = [];
-  let wake: (() => void) | null = null;
-  let closed: number | null = null;
-  socket.onmessage = (event) => {
-    queue.push(JSON.parse(String(event.data)) as ServerMessage);
-    wake?.();
-  };
-  socket.onclose = (event) => {
-    closed = event.code;
-    wake?.();
-  };
-  await new Promise<void>((resolve, reject) => {
-    socket.onopen = () => {
-      resolve();
-    };
-    socket.onerror = () => {
-      reject(new Error('socket failed'));
-    };
-  });
-  return {
-    socket,
-    send: (value: unknown) => {
-      socket.send(JSON.stringify(value));
-    },
-    next: async <T extends ServerMessage['type']>(
-      type: T,
-      unexpected?: ServerMessage['type'],
-    ): Promise<Extract<ServerMessage, { type: T }>> => {
-      const deadline = Date.now() + 2000;
-      for (;;) {
-        const value = queue.shift();
-        if (value && value.type === unexpected) throw new Error('unexpected ' + unexpected);
-        if (value?.type === type) return value as Extract<ServerMessage, { type: T }>;
-        if (value) continue;
-        if (closed !== null || Date.now() > deadline) throw new Error('missing ' + type);
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 30);
-          wake = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-        });
-      }
-    },
-    closeCode: async () => {
-      while (closed === null) await Bun.sleep(5);
-      return closed;
-    },
-  };
-}
-async function register(f: ReturnType<typeof fixture>, role = 'guest', profileId?: string) {
-  const c = await connect(f.url);
-  c.send({ type: 'hello', token: role });
-  await c.next('hello_ok');
-  c.send({ type: 'join', seq: 1, nick: 'Same', color: 'p-1', profileId });
-  const owner = await c.next('join_ok');
-  return { c, owner };
-}
-async function login(f: ReturnType<typeof fixture>, profile: StoredProfile) {
-  const c = await connect(f.url);
-  c.send({
-    type: 'profile_login',
-    profileToken: formatProfileToken(profile.profileToken).toUpperCase(),
-  });
-  return { c, ok: await c.next('profile_login_ok') };
-}
-function temporary(): string {
-  return mkdtempSync(path.join(tmpdir(), 'geo-profile-wire-'));
-}
+import { fixture, connect, register, login, temporary } from './profile-login-fixtures.ts';
 
 // I1 protects: invitation-required registration and durable owner credential issuance;
 // fails_when: bare registration works, persistence follows success or role authority is misassigned;
@@ -992,6 +830,57 @@ test('audio preferences cannot reuse a profile edit acknowledgment at the same s
     c.send(update);
     expect(await c.next('ack')).toMatchObject({ seq: 3, result: 'ok' });
     c.socket.close();
+  } finally {
+    f.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=replacement admission and full-room re-entry; fails_when=retained records
+// claim or bypass capacity; why_new=explicit leave differs from disconnect; seam=none;
+// no_claim=directory membership or public transport.
+test('a replacement can join over a departed score record, which cannot resume into a full room', async () => {
+  const dir = temporary();
+  const f = fixture(dir);
+  try {
+    const host = await register(f, 'host');
+    const { c, owner } = await register(f);
+    for (let i = 2; i < MAX_HUMANS; i++)
+      f.shell.dispatch({
+        type: 'player_join',
+        playerId: `seat${i}`,
+        secret: 'test',
+        name: 'Same',
+        color: 'p-1',
+        isHost: false,
+      });
+    const { playerOrder, gen } = f.shell.getState();
+    for (const playerId of playerOrder.slice(1))
+      f.shell.dispatch({ type: 'lobby_ready', playerId, gen });
+    f.shell.dispatch({ type: 'start_match', playerId: host.owner.playerId });
+    c.socket.close();
+    f.shell.dispatch({ type: 'player_disconnect', playerId: owner.playerId, explicitLeave: true });
+    expect(f.shell.getState().players[owner.playerId]?.leftRoom).toBe(true);
+    const replacement = await f.profiles.create({
+      nick: 'Replacement',
+      color: 'p-1',
+      role: 'guest',
+    });
+    const admitted = await login(f, replacement);
+    expect(admitted.ok.resumedSeat).toBe(false);
+    expect(admitted.ok.lobbySummary.humans).toHaveLength(MAX_HUMANS);
+    expect(admitted.ok.lobbySummary.disconnected).toEqual([]);
+    for (const message of [
+      { type: 'profile_login', profileToken: owner.profile.profileToken },
+      { type: 'hello', token: 'guest', playerId: owner.playerId, playerSecret: owner.playerSecret },
+    ]) {
+      const rejected = await connect(f.url);
+      rejected.send(message);
+      expect((await rejected.next('profile_login_error')).code).toBe('room_full');
+      expect(f.shell.getState().players[owner.playerId]?.leftRoom).toBe(true);
+    }
+    host.c.socket.close();
+    admitted.c.socket.close();
   } finally {
     f.stop();
     rmSync(dir, { recursive: true, force: true });

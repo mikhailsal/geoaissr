@@ -1,5 +1,6 @@
 import {
   sendJson,
+  enterAccountRoom,
   handleHelloMsg,
   handleJoinMsg,
   handleProfileLogin,
@@ -48,6 +49,7 @@ type AuthenticatedAction = Exclude<
 
 export interface WsClientData {
   connId: string;
+  accountRoom?: { profileId: string; roomId: string; sessionId: string };
   lastGestureAt?: number;
   spinBudgetAt?: number;
   turnBudgetAt?: number;
@@ -147,14 +149,16 @@ function handleAuthenticatedAction(
   msg: AuthenticatedAction,
   playerId: string,
 ): void | Promise<void> {
+  if (ws.data.accountRoom && msg.type === 'confirm_quota_reset') {
+    acknowledgeAction(ws, playerId, msg.seq, 'forbidden');
+    return;
+  }
   if (msg.type === 'round_pins_sent') {
     ctx.onRoundPinsSent?.(ws, msg.gen);
     acknowledgeAction(ws, playerId, msg.seq, 'ok');
     return;
   }
-  const botAppearance = msg.type === 'update_bot' && msg.patch.avatar !== undefined;
-
-  if (botAppearance) {
+  if (msg.type === 'update_bot' && msg.patch.avatar !== undefined) {
     return ctx.shell.saveBotAppearance({ ...msg, playerId }).then((result) => {
       acknowledgeAction(ws, playerId, msg.seq, result, 'bot_appearance');
     });
@@ -301,6 +305,13 @@ function routeRawWsMessage(
   }
 
   const msg = parsed.data;
+  if (
+    ws.data.accountRoom &&
+    (msg.type === 'hello' || msg.type === 'profile_login' || msg.type === 'join')
+  ) {
+    ws.close(4004, 'account_room');
+    return;
+  }
   if (msg.type === 'profile_login') {
     handleProfileLogin(ctx, ws, msg);
     return;
@@ -335,6 +346,7 @@ function routeRawWsMessage(
 }
 
 interface WsRoomCoordinatorOptions {
+  accountRoomOwnerId?: string;
   shell: RoomShell;
   profiles: ProfileStore;
   hostToken: string;
@@ -345,6 +357,21 @@ interface WsRoomCoordinatorOptions {
   rateLimiter: RateLimiter;
   botRunner?: BotRunner;
   unauthTimeoutMs?: number;
+}
+
+function openRoomSocket(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  opts: WsRoomCoordinatorOptions,
+  pendingSince: Map<ServerWebSocket<WsClientData>, number>,
+): void {
+  ctx.sockets.add(ws);
+  if (opts.accountRoomOwnerId) {
+    enterAccountRoom(ctx, ws, opts.accountRoomOwnerId);
+    return;
+  }
+  pendingSince.set(ws, Date.now());
+  ws.data.authTimer = scheduleUnauthClose(ws, opts.rateLimiter, opts.unauthTimeoutMs);
 }
 
 export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomCoordinator {
@@ -394,9 +421,7 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
   return {
     canAcceptUpgrade: (ip) => checkUpgradeCapacity(sockets, pendingSince, opts.rateLimiter, ip),
     openSocket(ws) {
-      sockets.add(ws);
-      pendingSince.set(ws, Date.now());
-      ws.data.authTimer = scheduleUnauthClose(ws, opts.rateLimiter, opts.unauthTimeoutMs);
+      openRoomSocket(ctx, ws, opts, pendingSince);
     },
     closeSocket(ws) {
       if (ws.data.authTimer) clearTimeout(ws.data.authTimer);

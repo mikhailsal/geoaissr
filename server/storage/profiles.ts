@@ -1,7 +1,13 @@
+import {
+  emptyRegistry,
+  privateProfilesSchema,
+  readableProfilesSchema,
+  type Registry,
+} from '../accounts/store-schema.ts';
 import type { AudioPreferences } from '../../shared/audio-preferences.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, readFileSync } from 'node:fs';
-import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { starterAvatar } from '../../shared/avatar-starter.ts';
 import { profilesFileSchema, type StoredProfile } from '../../shared/storage-schemas.ts';
@@ -30,11 +36,12 @@ function sameAvatar(a: StoredProfile['avatar'], b: StoredProfile['avatar']): boo
 
 /** Serialized durable mutations publish only after their atomic replacement succeeds. */
 export class ProfileStore {
+  private registry = emptyRegistry();
   private byId = new Map<string, StoredProfile>();
   private byToken = new Map<string, StoredProfile>();
   private available = true;
   private writeTail: Promise<void> = Promise.resolve();
-  private pendingWrites = new Map<string, number>();
+  private pendingWrites = new Map<string | symbol, number>();
   private writeTimes = new Map<string, number[]>();
   private reservedIds = new Set<string>();
   private reservedTokens = new Set<string>();
@@ -44,7 +51,8 @@ export class ProfileStore {
     private readonly report: (message: string) => void = () => {},
   ) {
     try {
-      const document = profilesFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+      const document = readableProfilesSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+      if (document.version === 2) this.registry = document.registry;
       this.registerSecrets(document.profiles.map((p) => p.profileToken));
       chmodSync(file, 0o600);
       this.publish(
@@ -82,11 +90,11 @@ export class ProfileStore {
     return this.writeTail;
   }
   getById(id: string): StoredProfile | undefined {
-    return this.byId.get(id);
+    return this.available ? this.byId.get(id) : undefined;
   }
   getByToken(raw: string): StoredProfile | undefined {
     const code = normalizeProfileToken(raw);
-    return code ? this.byToken.get(code) : undefined;
+    return this.available && code ? this.byToken.get(code) : undefined;
   }
   private publish(profiles: StoredProfile[]): void {
     this.byId = new Map(
@@ -95,20 +103,38 @@ export class ProfileStore {
         return [p.profileId, Object.freeze({ ...p })];
       }),
     );
-    this.byToken = new Map([...this.byId.values()].map((p) => [p.profileToken, p]));
+    const claimed = new Set(this.registry.accounts.map((a) => a.profileId));
+    this.byToken = new Map(
+      [...this.byId.values()]
+        .filter((p) => !claimed.has(p.profileId))
+        .map((p) => [p.profileToken, p]),
+    );
   }
-  private async commit(profiles: StoredProfile[]): Promise<void> {
+  private async commit(profiles: StoredProfile[], registry = this.registry): Promise<void> {
     if (!this.available) throw new Error(PROFILE_STORE_ERROR);
-    const document = profilesFileSchema.parse({ version: 1, profiles });
+    const document = registry.accounts.length
+      ? privateProfilesSchema.parse({ version: 2, profiles, registry })
+      : profilesFileSchema.parse({ version: 1, profiles });
     const temporary = `${this.file}.${randomUUID()}.tmp`;
+    let replaced = false;
     try {
       await mkdir(path.dirname(this.file), { recursive: true });
       await writeFile(temporary, JSON.stringify(document, null, 2) + '\n', {
         mode: 0o600,
         flag: 'wx',
+        flush: true,
       });
       await rename(temporary, this.file);
+      replaced = true;
+      const directory = await open(path.dirname(this.file), 'r');
+      try {
+        await directory.sync();
+      } finally {
+        await directory.close();
+      }
     } catch {
+      // After rename, the old snapshot must never be used to authorize another claim.
+      if (replaced) this.available = false;
       try {
         await unlink(temporary);
       } catch {
@@ -117,12 +143,28 @@ export class ProfileStore {
       this.report(PROFILE_STORE_ERROR);
       throw new Error(PROFILE_STORE_ERROR);
     }
+    if (document.version === 2) this.registry = document.registry;
     this.publish(document.profiles);
   }
-  private queueWrite(
-    profileId: string,
-    operation: () => Promise<StoredProfile>,
-  ): Promise<StoredProfile> {
+  hasAccounts(): boolean {
+    return this.registry.accounts.length !== 0;
+  }
+  registerPrivateToken(token: string): void {
+    this.registerSecrets([token]);
+  }
+  accountRecords(): ReadonlyArray<Readonly<Registry['accounts'][number]>> {
+    return this.available ? this.registry.accounts.map((a) => ({ ...a })) : [];
+  }
+  mutateRegistry<T>(operation: (registry: Registry, profiles: StoredProfile[]) => T): Promise<T> {
+    return this.queueWrite(Symbol.for('account-registry'), async () => {
+      const registry = structuredClone(this.registry);
+      const profiles = [...this.byId.values()];
+      const result = operation(registry, profiles);
+      await this.commit(profiles, registry);
+      return result;
+    });
+  }
+  private queueWrite<T>(profileId: string | symbol, operation: () => Promise<T>): Promise<T> {
     if (!this.available) return Promise.reject(new Error(PROFILE_STORE_ERROR));
     const pending = this.pendingWrites.get(profileId) ?? 0;
     if (pending >= MAX_PENDING_WRITES_PER_PROFILE)

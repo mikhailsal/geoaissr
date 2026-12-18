@@ -3,7 +3,7 @@ import { probePublicReadiness } from './cloudflared.ts';
 
 interface PublicUrlOptions {
   publicUrl: string;
-  guestToken: string;
+  guestToken: string | null;
   isStopped: () => boolean;
   onStatus: (status: TunnelStatusView) => void;
   onDiagnostic?: (data: Record<string, unknown>) => void;
@@ -30,7 +30,8 @@ export async function waitPublicUrlReady(opts: PublicUrlOptions): Promise<Tunnel
   const ready: TunnelStatusView = {
     ...checking,
     status: 'ready',
-    inviteUrl: opts.publicUrl + '/#t=' + opts.guestToken,
+    inviteUrl:
+      opts.guestToken === null ? opts.publicUrl : opts.publicUrl + '/#t=' + opts.guestToken,
   };
   const now = opts.now ?? (() => performance.now());
   const deadline = now() + 60_000;

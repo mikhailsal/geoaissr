@@ -1,6 +1,6 @@
-import { PAGES_ASSET_BASE } from '../../shared/build-assets.ts';
+import { cleanupRoomChildren } from '../rooms/runtime.ts';
+import { createNetTransport, type PipelineBuildOpts } from './start-transport.ts';
 import { randomBytes } from 'node:crypto';
-import path from 'node:path';
 import type { BotCostEstimate, BotTokenUsage } from '../../shared/bot-results.ts';
 import { createPricingService } from '../bots/pricing.ts';
 import type { CommandProbe } from '../bots/adapters/types.ts';
@@ -11,21 +11,15 @@ import { createInitialRoomState } from '../engine/types.ts';
 import { type RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
-import { createStatisticsHandler } from '../net/statistics.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
-import { startAppHttpServer } from '../net/http.ts';
-import { createPagesAssets } from '../net/pages-assets.ts';
-import { createAuthRateLimiter } from '../net/rate-limit.ts';
-import { ProfileStore } from '../storage/profiles.ts';
 import { createWsRoomCoordinator } from '../net/ws.ts';
-import { syncQuotaToShell } from '../net/ws-actions.ts';
 import { resolveAppPaths, type AppPaths } from '../paths.ts';
 import { acquireDataDirLock } from '../proc/lock.ts';
 import { cleanupOrphanedChildren } from '../proc/registry.ts';
-import type { createQuotaManager } from '../storage/quota.ts';
 import { createConfiguredQuotaManager, formatQuotaUsageLine } from './quota.ts';
+import { waitPublicUrlReady } from '../tunnel/public-url.ts';
 import { type TunnelManager } from '../tunnel/cloudflared.ts';
 import { exitWithGeoError } from './report-error.ts';
 import {
@@ -49,7 +43,6 @@ import {
   startTunnelPhase,
 } from './start-runtime.ts';
 import { logClientBuild, printStartupBanner } from './start-banner.ts';
-import { recoverMatchReplay } from './wins-history.ts';
 
 export interface StartGeoServerDeps {
   /** Test seam: shorter round intro and countdown (default: shared constants). */
@@ -78,88 +71,6 @@ export interface RunningGeoServer {
   shell: RoomShell;
   stop: () => Promise<void>;
   simulateCrash: (err: unknown) => Promise<{ exitCode: 70; crashFile: string }>;
-}
-
-interface PipelineBuildOpts {
-  cli: StartCliOptions;
-  deps: StartGeoServerDeps;
-  paths: AppPaths;
-  browserKey: string | null;
-  serverKey: string | null;
-  whichCf: () => string | null;
-  hostToken: string;
-  guestToken: string;
-  logger: ServerLogger;
-}
-
-function createNetTransport(opts: {
-  cli: StartCliOptions;
-  shell: ReturnType<typeof buildConfiguredShell>;
-  thumbStore: ReturnType<typeof createThumbStore>;
-  renderReplayFrame: ReturnType<typeof createBotImageService>['renderReplayFrame'];
-  botRunner: BotRunner;
-  quotaManager: ReturnType<typeof createQuotaManager>;
-  optsInput: PipelineBuildOpts;
-}) {
-  const { paths, logger } = opts.optsInput;
-  const replay = recoverMatchReplay(paths, opts.shell, logger);
-  const rateLimiter = createAuthRateLimiter(
-    opts.cli.noTunnel ? 'local' : opts.cli.publicUrl ? 'public_url' : 'tunnel',
-  );
-  const profiles = new ProfileStore(
-    opts.optsInput.paths.profilesFile,
-    (tokens) => {
-      opts.optsInput.logger.registerSecrets([], tokens);
-    },
-    (message) => {
-      opts.optsInput.logger.log('profiles_unavailable', { message });
-    },
-  );
-  const wsCoordinator = createWsRoomCoordinator({
-    shell: opts.shell,
-    profiles,
-    hostToken: opts.optsInput.hostToken,
-    guestToken: opts.optsInput.guestToken,
-    browserMapsKey: opts.optsInput.browserKey,
-    fakeMode: opts.cli.fake,
-    quotaManager: opts.quotaManager,
-    rateLimiter,
-    botRunner: opts.botRunner,
-  });
-  const staticDir = path.resolve(import.meta.dir, '../../web/dist');
-  const pagesBase =
-    opts.optsInput.deps.pagesAssetBase ??
-    (!opts.cli.fake && !opts.cli.noTunnel && process.env.GEOAISSR_LOCAL_ASSETS !== '1'
-      ? PAGES_ASSET_BASE
-      : undefined);
-  const pagesAssets = pagesBase ? createPagesAssets(staticDir, pagesBase) : undefined;
-  const httpServer = startAppHttpServer({
-    port: opts.cli.port,
-    staticDir,
-    pagesAssets,
-    shell: opts.shell,
-    thumbStore: opts.thumbStore,
-    wsCoordinator,
-    rateLimiter,
-    statistics: createStatisticsHandler(
-      opts.shell,
-      profiles,
-      rateLimiter,
-      replay.answers,
-      (frame) => {
-        const state = opts.shell.getState();
-        if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY') {
-          throw new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'A match is in progress' });
-        }
-        const keepForMatch = buildQuotaSummaryForState(opts.quotaManager, state).staticWorstCase;
-        return opts.renderReplayFrame(frame, keepForMatch).finally(() => {
-          if (frame.fakeSceneIndex === undefined) syncQuotaToShell(opts.shell, opts.quotaManager);
-        });
-      },
-      replay.journals,
-    ),
-  });
-  return { wsCoordinator, httpServer, profiles, pagesAssets };
 }
 
 function resolveEstimateBotCost(deps: StartGeoServerDeps, paths: AppPaths) {
@@ -235,7 +146,8 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     buildCustomLaunchSpec: deps.buildCustomLaunchSpec,
     estimateCost: resolveEstimateBotCost(deps, paths),
   });
-  const { wsCoordinator, httpServer, profiles, pagesAssets } = createNetTransport({
+  const { wsCoordinator, httpServer, profiles, pagesAssets, rooms } = createNetTransport({
+    availableHarnesses,
     cli,
     shell,
     thumbStore,
@@ -245,7 +157,7 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     optsInput: opts,
   });
   wsCoordRef = wsCoordinator;
-  const net = { httpServer, profiles, pagesAssets };
+  const net = { httpServer, profiles, pagesAssets, rooms };
   return { availableHarnesses, quotaManager, shell, botRunner: botRunnerRef, ...net };
 }
 
@@ -269,6 +181,30 @@ async function runStartupAwaiters(opts: {
     : opts.deps.buildClientFn
       ? opts.deps.buildClientFn()
       : runViteBuild(opts.paths.childrenFile);
+  if (opts.cli.rooms) {
+    await buildPromise;
+    const announce = () => {
+      if (opts.isStopped()) return;
+      console.log(`Комнаты: ${new URL(opts.hostUrl).origin}`);
+      console.log(`Вход владельца (личная ссылка): ${opts.hostUrl}`);
+      if (!opts.cli.noOpen) (opts.deps.openBrowserFn ?? openUrlInBrowser)(opts.hostUrl);
+    };
+    if (!opts.cli.publicUrl) {
+      announce();
+      return;
+    }
+    const status = await waitPublicUrlReady({
+      publicUrl: opts.cli.publicUrl,
+      guestToken: null,
+      isStopped: opts.isStopped,
+      fetchImpl: opts.deps.fetchImpl,
+      onStatus: (tunnel) => opts.pipeline.shell.dispatch({ type: 'tunnel_updated', tunnel }),
+      onRecovered: announce,
+    });
+    if (status.status === 'ready') announce();
+    else if (!opts.isStopped()) console.warn(status.errorReason);
+    return;
+  }
   const tunnelPhase = startTunnelPhase({
     hostUrl: opts.hostUrl,
     cli: opts.cli,
@@ -353,6 +289,7 @@ async function initializeAndLaunchServer(opts: {
   isStopped: () => boolean;
 }): Promise<RunningGeoServer> {
   await cleanupOrphanedChildren(opts.paths.childrenFile);
+  if (opts.cli.rooms) await cleanupRoomChildren(opts.paths);
   const hostToken = randomBytes(16).toString('hex');
   const guestToken = randomBytes(16).toString('hex');
   const logger = createServerLogger(opts.paths.logsDir);
@@ -376,7 +313,10 @@ async function initializeAndLaunchServer(opts: {
     logger,
   });
   opts.setPipeline(pipeline);
-  const hostUrl = `http://localhost:${pipeline.httpServer.port}/#t=${hostToken}`;
+  const local = `http://localhost:${pipeline.httpServer.port}`;
+  const hostUrl = opts.cli.rooms
+    ? `${opts.cli.publicUrl ?? local}/${pipeline.profiles.accountRecords().some((a) => a.isOwner) ? '' : `#bootstrap=${hostToken}`}`
+    : `${local}/#t=${hostToken}`;
   await runStartupAwaiters({
     cli: opts.cli,
     deps: opts.deps,
@@ -410,6 +350,12 @@ export async function startGeoServer(
   cli: StartCliOptions,
   deps: StartGeoServerDeps = {},
 ): Promise<RunningGeoServer> {
+  if (cli.rooms && !cli.noTunnel && !cli.publicUrl)
+    throw new GeoError({
+      code: 'GEO_INVALID_ARGS',
+      causeDetail:
+        'Для аккаунтов укажите постоянный адрес --public-url или локальный режим --no-tunnel.',
+    });
   const tStart = Date.now();
   const env = process.env;
   const { browserKey, serverKey } = resolveGoogleEnvKeys(cli.fake, env);

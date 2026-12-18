@@ -1,0 +1,159 @@
+import { MAX_BOTS, MAX_HUMANS } from '../../shared/protocol.ts';
+import type { RoomState } from '../engine/types.ts';
+import {
+  calculateWorstCaseMatchCost,
+  type QuotaManager,
+  type WorstCaseCost,
+} from '../storage/quota.ts';
+
+interface Lease extends WorstCaseCost {
+  bots: number;
+  extraSlots: number;
+  notify: () => void;
+}
+const pools = new WeakMap<QuotaManager, Set<Lease>>();
+export function refreshRoomQuotas(base: QuotaManager): void {
+  for (const lease of pools.get(base) ?? []) lease.notify();
+}
+
+const empty = () => ({ staticRequests: 0, panoLoads: 0, mapLoads: 0, bots: 0 });
+function held(pool: Set<Lease>, except: Lease) {
+  const total = empty();
+  for (const other of pool) {
+    total.bots += other.extraSlots;
+    if (other === except) continue;
+    total.staticRequests += other.staticRequests;
+    total.panoLoads += other.panoLoads;
+    total.mapLoads += other.mapLoads;
+    total.bots += other.bots;
+  }
+  return total;
+}
+
+function preflight(
+  base: QuotaManager,
+  reserved: ReturnType<typeof held>,
+  opts: Parameters<QuotaManager['canStartMatch']>[0],
+) {
+  const check = base.canStartMatch({ ...opts, humanCount: MAX_HUMANS });
+  const used = base.getState(),
+    cap = base.getCeilings();
+  for (const k of ['staticRequests', 'panoLoads', 'mapLoads'] as const) {
+    if (reserved[k] && used[k] + reserved[k] + check.worstCase[k] > cap[k]) {
+      check.reasons.push('Часть квоты занята другой комнатой. Дождитесь окончания партии.');
+      break;
+    }
+  }
+  if (reserved.bots + opts.botMoveLimits.length > MAX_BOTS)
+    check.reasons.push(
+      'Лимит ИИ занят. Уменьшите число ботов или дождитесь окончания другой партии.',
+    );
+  return { ...check, allowed: !check.reasons.length };
+}
+
+function budget(state: RoomState, botMoveLimits: number[]) {
+  return {
+    ...calculateWorstCaseMatchCost({
+      rounds: state.settings.rounds,
+      humanCount: MAX_HUMANS,
+      botMoveLimits,
+    }),
+    bots: botMoveLimits.length,
+  };
+}
+
+function roomManager(
+  base: QuotaManager,
+  pool: Set<Lease>,
+  own: Lease,
+  active: () => boolean,
+): QuotaManager {
+  return {
+    ...base,
+    confirmReset: () => {
+      throw new Error('Сброс общей квоты доступен только оператору установки');
+    },
+    canStartMatch: (opts) => preflight(base, held(pool, own), opts),
+    tryReserveStatic(count, replay) {
+      if (!pool.has(own) || (!replay && (!active() || count > own.staticRequests))) return false;
+      const keep = held(pool, own).staticRequests;
+      if (base.getState().staticRequests + count + keep > base.getCeilings().staticRequests)
+        return false;
+      const ok = base.tryReserveStatic(
+        count,
+        replay && { keepForMatch: keep + Math.max(own.staticRequests, replay.keepForMatch) },
+      );
+      if (ok && !replay) own.staticRequests -= count;
+      if (ok && replay)
+        queueMicrotask(() => {
+          refreshRoomQuotas(base);
+        });
+      return ok;
+    },
+    recordPanoLoad(count = 1) {
+      base.recordPanoLoad(count);
+      own.panoLoads = Math.max(0, own.panoLoads - count);
+    },
+    recordMapLoad(count = 1) {
+      base.recordMapLoad(count);
+      own.mapLoads = Math.max(0, own.mapLoads - count);
+    },
+  };
+}
+
+// The engine verifies start and publishes its new phase in one synchronous dispatch. Reserve
+// for all seats, including mid-match arrivals. Debit the shared ledger only for actual usage.
+export function createRoomQuota(base: QuotaManager, notify: () => void) {
+  const pool = pools.get(base) ?? new Set<Lease>();
+  pools.set(base, pool);
+  const own: Lease = { ...empty(), extraSlots: 0, notify };
+  pool.add(own);
+  let active = false;
+  const changed = () => {
+    for (const peer of pool) queueMicrotask(peer.notify);
+  };
+  const manager = roomManager(base, pool, own, () => active);
+  return {
+    manager,
+    observe(state: RoomState) {
+      const running = state.phase !== 'LOBBY' && state.phase !== 'FINAL';
+      if (running === active) return;
+      active = running;
+      const bots = state.settings.bots.filter((b) => b.enabled);
+      Object.assign(
+        own,
+        running
+          ? budget(
+              state,
+              bots.map((b) => b.moveLimit),
+            )
+          : empty(),
+      );
+      changed();
+    },
+    drain(job: Promise<void>) {
+      // A slot may own a Detective pair. Keep its budget until both children exit.
+      const slots = own.bots;
+      own.extraSlots += slots;
+      return job.finally(() => {
+        own.extraSlots -= slots;
+        changed();
+      });
+    },
+    async vision<T>(work: () => Promise<T>, denied: T) {
+      if (!pool.has(own) || held(pool, own).bots + own.bots >= MAX_BOTS) return denied;
+      own.extraSlots++;
+      changed();
+      try {
+        return await work();
+      } finally {
+        own.extraSlots--;
+        changed();
+      }
+    },
+    dispose() {
+      pool.delete(own);
+      changed();
+    },
+  };
+}

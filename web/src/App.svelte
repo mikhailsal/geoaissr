@@ -1,4 +1,18 @@
 <script lang="ts">
+  import { accountRoomId } from './lib/account-room';
+  function profileLogout() {
+    if (!accountRoomId()) {
+      store.logout();
+      return;
+    }
+    void fetch('/api/account/logout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).then((response) => {
+      if (response.ok) location.replace('/');
+    });
+  }
   import { onDestroy, onMount, tick } from 'svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
@@ -22,6 +36,7 @@
   import Round from './screens/Round.svelte';
   import RoundResults from './screens/RoundResults.svelte';
 
+  let { retainedPano = null }: { retainedPano?: string | null } = $props();
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
   });
@@ -63,6 +78,12 @@
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
+  export function livePanoKey(): string | null {
+    if (!inGamePhase || !view || (view.phase !== 'ROUND_LOADING' && view.phase !== 'ROUND_ACTIVE'))
+      return null;
+    const id = view.active?.panoId ?? view.loading?.panoId;
+    return id ? `${view.matchId}:${view.roundNumber}:${id}` : null;
+  }
   const roundRemainingMs = $derived(view?.active ? store.remainingMs(view.active.endsAt) : 0);
   const count = roundCount(
     () => view,
@@ -210,7 +231,9 @@
     </div>
   {/if}
 
-  {#if !inGamePhase || !view}
+  {#if retainedPano !== null && retainedPano !== livePanoKey()}
+    <!-- Do not construct the next map or panorama behind the room directory. -->
+  {:else if !inGamePhase || !view}
     <Join
       role={store.role}
       authState={store.authState}
@@ -222,7 +245,7 @@
       savedProfile={store.profile.saved}
       sessionActive={hasProfile}
       onLogout={() => {
-        store.logout();
+        profileLogout();
       }}
       onRetry={handleRetryConnect}
       onLogin={(code: string) => {
@@ -249,7 +272,7 @@
         store.resetBotWins(id);
       }}
       starting={store.startMatchPending}
-      profileToken={store.profile.saved?.profileToken}
+      profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
       checkingVisionBotId={store.checkingVisionBotId}
       visionToastByBot={store.visionToastByBot}
       onUpdateLobby={handleUpdateLobby}
@@ -281,7 +304,7 @@
             }}
             onLogout={() => {
               close();
-              store.logout();
+              profileLogout();
             }}
           />{/if}
       {/snippet}
@@ -352,7 +375,7 @@
       editable={inGamePhase && (view.phase === 'LOBBY' || view.phase === 'FINAL')}
       onLogout={() => {
         editingProfile = false;
-        store.logout();
+        profileLogout();
       }}
       pending={store.profile.pending}
       error={store.profile.error}

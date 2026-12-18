@@ -12,9 +12,11 @@
   let {
     profileToken,
     onClose,
+    backLabel = 'В лобби',
   }: {
     profileToken: string;
     onClose: () => void;
+    backLabel?: string;
   } = $props();
 
   const titleId = $props.id();
@@ -107,7 +109,7 @@
         class="btn"
         onclick={() => {
           dialog.close();
-        }}><ArrowLeft size={17} aria-hidden="true" />В лобби</button
+        }}><ArrowLeft size={17} aria-hidden="true" />{backLabel}</button
       >
       <h1 class="display-title" id={titleId}>Статистика</h1>
     </div>
@@ -171,7 +173,7 @@
           {#if !overview.selectedPlayer.games}
             <InlineState
               message="Сыграйте первую партию, чтобы увидеть статистику и разобрать раунды."
-              actionLabel="В лобби"
+              actionLabel={backLabel}
               onAction={() => {
                 dialog.close();
               }}

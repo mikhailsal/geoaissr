@@ -1,0 +1,50 @@
+.account-shell {
+  width: min(100%, 48rem);
+  margin: 0 auto;
+  padding: var(--sp-4);
+  display: grid;
+  gap: var(--sp-4);
+}
+.account-card {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  min-width: 0;
+}
+.account-card h2,
+.account-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.account-card form,
+.account-card label,
+.account-player {
+  display: grid;
+  gap: var(--sp-2);
+}
+.account-card summary {
+  padding: var(--sp-2) 0;
+  font-weight: 600;
+}
+.account-card details form,
+.account-player {
+  margin-top: var(--sp-3);
+}
+.account-actions,
+.account-game-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.account-shell a,
+.account-game-nav a {
+  text-decoration: none;
+}
+.account-game-nav {
+  position: relative;
+  z-index: 90;
+  padding: var(--sp-2);
+  width: fit-content;
+  max-width: 100%;
+}

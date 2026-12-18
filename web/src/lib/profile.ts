@@ -1,3 +1,4 @@
+import { accountRoomId } from './account-room';
 import { PARTICIPANT_COLOR_IDS, type ParticipantColorId } from '../../../shared/colors';
 import { normalizeProfileToken } from '../../../shared/profile-token';
 export { normalizeProfileToken, formatProfileToken } from '../../../shared/profile-token';
@@ -80,6 +81,7 @@ function validProfile(value: unknown): SavedUserProfile | null {
   return { profileId: p.profileId, nick: p.nick.trim(), color };
 }
 export function loadSavedProfile(): SavedUserProfile | null {
+  if (accountRoomId()) return null;
   if (memoryOrigin !== profileStorageScope()) {
     memoryProfile = null;
     memoryOrigin = profileStorageScope();
@@ -100,6 +102,7 @@ export function loadSavedProfile(): SavedUserProfile | null {
   return memoryProfile;
 }
 export function saveProfile(profile: SavedUserProfile): void {
+  if (accountRoomId()) return;
   memoryOrigin = profileStorageScope();
   memoryProfile = validProfile(profile);
   if (!memoryProfile) return;

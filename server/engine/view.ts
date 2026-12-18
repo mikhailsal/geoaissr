@@ -1,3 +1,4 @@
+import { playingHumansInRound } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
@@ -17,7 +18,7 @@ import type { FinalMatchState, RoomState } from './types.ts';
 export function computeStartBlockedReasons(state: RoomState): string[] {
   const reasons: string[] = [];
   if (state.quotaSummary.needsResetConfirm) {
-    reasons.push('Подтвердите сброс квот за новый месяц перед стартом');
+    reasons.push('До старта требуется подтверждение сброса квоты');
   } else if (!state.quotaSummary.sufficient) {
     reasons.push(state.quotaSummary.exceedsMessage ?? 'Недостаточно квот Google API на партию');
   }
@@ -95,11 +96,7 @@ function projectActive(state: RoomState, viewerId: string): ClientViewState['act
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_ACTIVE' || !active || !active.target) return undefined;
   const myGuess = active.humanGuesses[viewerId];
-  const playingHumans = state.playerOrder
-    .map((id) => state.players[id])
-    .filter((p): p is NonNullable<typeof p> =>
-      Boolean(p && !p.isSpectator && active.humanGuesses[p.id] !== undefined),
-    );
+  const playingHumans = playingHumansInRound(state, active);
   const confirmedCount = playingHumans.filter((p) => active.humanGuesses[p.id]?.confirmed).length;
 
   return {

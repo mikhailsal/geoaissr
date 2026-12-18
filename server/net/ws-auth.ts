@@ -7,7 +7,8 @@ import {
   type ServerMessage,
 } from '../../shared/protocol.ts';
 import type { StoredProfile } from '../../shared/storage-schemas.ts';
-import { computeLobbySummary, type RoomState } from '../engine/types.ts';
+import type { RoomState } from '../engine/types.ts';
+import { computeLobbySummary, occupiedSeats } from '../engine/seats.ts';
 import { handleProfileAction } from '../engine/profile.ts';
 import type { CoordCtx, WsClientData } from './ws.ts';
 
@@ -128,11 +129,10 @@ function checkNewJoinEligibility(
   pendingRoles: Iterable<'host' | 'guest' | null> = [],
 ): boolean {
   const reservations = [...pendingRoles];
-  const hasHost =
-    state.playerOrder.some((id) => state.players[id]?.isHost) || reservations.includes('host');
+  const seats = occupiedSeats(state);
+  const hasHost = seats.some((p) => p.isHost) || reservations.includes('host');
   return (
-    state.playerOrder.length + reservations.length <
-    (role !== 'host' && !hasHost ? MAX_HUMANS - 1 : MAX_HUMANS)
+    seats.length + reservations.length < (role !== 'host' && !hasHost ? MAX_HUMANS - 1 : MAX_HUMANS)
   );
 }
 export function handleProfileLogin(
@@ -159,6 +159,32 @@ export function handleProfileLogin(
     return;
   }
   if (rejectRoleMismatch(ws, msg.expectedRole, profile.role)) return;
+  seatProfile(ctx, ws, profile);
+}
+
+/** Room mode trusts only the identity pinned at the HTTP upgrade, never a client message. */
+export function enterAccountRoom(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  owner: string,
+): void {
+  const stored = ctx.profiles.getById(ws.data.accountRoom?.profileId ?? '');
+  if (!stored) {
+    profileError(ws, 'profile_store_unavailable');
+    return;
+  }
+  seatProfile(ctx, ws, {
+    ...stored,
+    role: stored.profileId === owner ? 'host' : 'guest',
+    profileToken: '',
+  });
+}
+
+function seatProfile(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  profile: StoredProfile,
+): void {
   const state = ctx.shell.getState();
   const seats = Object.values(state.players).filter((p) => p.profileId === profile.profileId);
   if (seats.length > 1 || (seats[0]?.isHost && profile.role !== 'host')) {
@@ -166,7 +192,10 @@ export function handleProfileLogin(
     return;
   }
   const seat = seats[0];
-  if (!seat && !checkNewJoinEligibility(state, profile.role, ctx.pendingJoinRoles.values())) {
+  if (
+    (!seat || seat.leftRoom) &&
+    !checkNewJoinEligibility(state, profile.role, ctx.pendingJoinRoles.values())
+  ) {
     profileError(ws, 'room_full');
     return;
   }
@@ -194,6 +223,10 @@ export function handleProfileLogin(
       isHost: profile.role === 'host',
     });
   finishAuthentication(ctx, ws, profile);
+  if (ws.data.accountRoom) {
+    sendHelloOk(ctx, ws, profile.role, profile, playerId);
+    return;
+  }
   sendJson(ws, {
     type: 'profile_login_ok',
     serverNow: Date.now(),
@@ -223,6 +256,28 @@ function validInvitation(ctx: CoordCtx, ws: ServerWebSocket<WsClientData>, token
   ws.close(4003, 'invalid_token');
   return false;
 }
+function canRestoreSeat(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  existing: { id: string; secret: string },
+  role: StoredProfile['role'],
+): boolean {
+  const state = ctx.shell.getState();
+  const currentSeat = state.players[existing.id];
+  if (!currentSeat || !safeTokenMatch(currentSeat.secret, existing.secret)) {
+    profileError(ws, 'profile_store_unavailable');
+    return false;
+  }
+  if (
+    currentSeat.leftRoom &&
+    !checkNewJoinEligibility(state, role, ctx.pendingJoinRoles.values())
+  ) {
+    profileError(ws, 'room_full');
+    return false;
+  }
+  return true;
+}
+
 export async function handleHelloMsg(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
@@ -280,11 +335,7 @@ export async function handleHelloMsg(
       }
     }
     if (!ctx.sockets.has(ws)) return;
-    const currentSeat = ctx.shell.getState().players[existing.id];
-    if (!currentSeat || !safeTokenMatch(currentSeat.secret, existing.secret)) {
-      profileError(ws, 'profile_store_unavailable');
-      return;
-    }
+    if (!canRestoreSeat(ctx, ws, existing, profile.role)) return;
     restoredId = existing.id;
     ws.data.playerId = existing.id;
     ws.data.role = profile.role;

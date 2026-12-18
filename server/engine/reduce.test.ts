@@ -1,93 +1,11 @@
-import { buildQuotaMetric } from '../storage/quota.ts';
 import { expect, test } from 'bun:test';
-import {
-  COUNTDOWN_MS,
-  DISCONNECTED_GUEST_GRACE_MS,
-  type HarnessCatalogEntry,
-} from '../../shared/protocol.ts';
-import {
-  createDefaultSettings,
-  matchRecordSchema,
-  type SettingsFile,
-} from '../../shared/storage-schemas.ts';
+import { COUNTDOWN_MS, DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
+import { matchRecordSchema, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { reduce } from './reduce.ts';
 import { buildMatchRecord } from './results.ts';
 import { projectView } from './view.ts';
-import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
-
-function makeSettings(overrides: Partial<SettingsFile> = {}): SettingsFile {
-  return {
-    ...createDefaultSettings(),
-    map: 'standard',
-    region: 'world',
-    rounds: 2,
-    roundDurationSec: 90,
-    moveEnabled: true,
-    aiWaitWindowSec: 30,
-    showMatchStandings: true,
-    pushEnabled: false,
-    pushSeconds: 15,
-    allowBotPush: true,
-    bots: [],
-    ...overrides,
-  };
-}
-
-function makeHarnesses(): HarnessCatalogEntry[] {
-  return [
-    { id: 'claude', available: true, readsOwnerFiles: false, models: ['haiku', 'sonnet'] },
-    { id: 'codex', available: true, readsOwnerFiles: false, models: ['gpt-6-luna'] },
-    {
-      id: 'agy',
-      available: false,
-      reason: 'не авторизован',
-      readsOwnerFiles: true,
-      models: ['gemini-3.8-flash-low'],
-    },
-  ];
-}
-
-function makeRoom(overrides: Partial<RoomState> = {}): RoomState {
-  const base = createInitialRoomState({
-    matchId: 'm1',
-    fakeMode: false,
-    settings: makeSettings(),
-    quotaSummary: {
-      metrics: {
-        static: buildQuotaMetric(0, 8000),
-        pano: buildQuotaMetric(0, 4000),
-        map: buildQuotaMetric(0, 8000),
-      },
-      staticUsed: 0,
-      staticCeiling: 8000,
-      staticWorstCase: 10,
-      panoUsed: 0,
-      panoCeiling: 4000,
-      panoWorstCase: 2,
-      mapUsed: 0,
-      mapCeiling: 8000,
-      mapWorstCase: 2,
-      needsResetConfirm: false,
-      sufficient: true,
-    },
-    tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
-    availableHarnesses: makeHarnesses(),
-  });
-  return { ...base, ...overrides };
-}
-
-function makeTarget(round = 1): RoundTarget {
-  return {
-    panoId: `pano-${round}`,
-    lat: 55.75,
-    lng: 37.61,
-    countryId: round === 1 ? 'RUS' : '250',
-    countryNameRu: round === 1 ? 'Россия' : 'Франция',
-    map: 'standard',
-    region: 'world',
-    fakeSceneIndex: round - 1,
-  };
-}
+import { type RoomState } from './types.ts';
+import { makeSettings, makeRoom, makeTarget } from './reduce-test-fixtures.ts';
 
 function startActiveBotRound(settings: SettingsFile): RoomState {
   let state = makeRoom({ settings });
@@ -990,4 +908,78 @@ test('returning to the lobby preserves match seats only until their grace expire
   expect(expiredLobby.state.players.g).toBeUndefined();
   expect(expiredLobby.state.previousFinal).toBeUndefined();
   expect(expiredLobby.effects).toContainEqual({ type: 'clear_thumbs' });
+});
+
+function activateGuestTestRound(state: RoomState): RoomState {
+  const { matchId, gen, roundNumber } = state;
+  const now = roundNumber * 20_000;
+  state = reduce(
+    state,
+    { type: 'round_prepared', matchId, gen, roundNumber, target: makeTarget(roundNumber) },
+    now,
+  ).state;
+  for (const playerId of Object.keys(state.loadingOrActive?.humanGuesses ?? {}))
+    state = reduce(state, { type: 'pano_loaded', playerId, roundNumber }, now + 100).state;
+  return reduce(state, { type: 'countdown_done', matchId, gen }, now + 6000).state;
+}
+
+function activeRoomWithGuest(): RoomState {
+  let state = makeRoom();
+  for (const playerId of ['h', 'g'])
+    state = reduce(
+      state,
+      {
+        type: 'player_join',
+        playerId,
+        secret: playerId,
+        name: playerId,
+        color: 'p-1',
+        isHost: playerId === 'h',
+      },
+      100,
+    ).state;
+  state = reduce(state, { type: 'lobby_ready', playerId: 'g', gen: state.gen }, 900).state;
+  return activateGuestTestRound(reduce(state, { type: 'start_match', playerId: 'h' }, 1000).state);
+}
+
+// Value: protects=earned scores without future participation; fails_when=departures add phantom
+// guesses or delay results; why_new=temporary disconnects retain seats; seam=none; no_claim=WS.
+test('explicit departure keeps the earned answer but skips the next round', () => {
+  let state = activeRoomWithGuest();
+  const guess = { type: 'submit_guess', roundNumber: 1, lat: 55.75, lng: 37.61 } as const;
+  state = reduce(state, { ...guess, playerId: 'g' }, 27000).state;
+  state = reduce(
+    state,
+    { type: 'player_disconnect', playerId: 'g', explicitLeave: true },
+    28000,
+  ).state;
+  expect(projectView(state, 'h').active?.playingHumanCount).toBe(1);
+  state = reduce(state, { ...guess, playerId: 'h' }, 29000).state;
+  const score = state.players.g?.totalScore;
+  expect(score).toBeGreaterThan(0);
+  state = reduce(state, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 30000).state;
+  expect(Object.keys(state.loadingOrActive?.humanGuesses ?? {})).toEqual(['h']);
+  state = activateGuestTestRound(state);
+  state = reduce(state, { ...guess, playerId: 'h', roundNumber: 2 }, 47000).state;
+  expect(state.phase).toBe('ROUND_RESULTS');
+  expect(state.playedRounds[1]?.entriesByParticipant.g).toBeUndefined();
+  expect(state.players.g).toMatchObject({ totalScore: score, answeredRounds: 1 });
+});
+
+// Value: protects=last outstanding seat leaves; fails_when=waiting survives explicit exit or
+// ends on network loss; why_new=exit follows confirmation; seam=none; no_claim=WS.
+test('only explicit leave releases the last outstanding confirmation', () => {
+  let state = reduce(
+    activeRoomWithGuest(),
+    { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 55, lng: 37 },
+    27000,
+  ).state;
+  state = reduce(state, { type: 'player_disconnect', playerId: 'g' }, 28000).state;
+  expect(projectView(state, 'h').active?.playingHumanCount).toBe(2);
+  state = reduce(
+    state,
+    { type: 'player_disconnect', playerId: 'g', explicitLeave: true },
+    29000,
+  ).state;
+  expect(state.phase).toBe('ROUND_RESULTS');
 });
