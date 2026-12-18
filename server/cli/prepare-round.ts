@@ -34,9 +34,10 @@ export function createPrepareRound(deps: {
     // The engine drops the result of a round it no longer waits for, with or without frames.
     if (!stillWanted()) return target;
     if (nmpzSize) {
-      if (!deps.prepareNmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
-      const nmpzFrame = await deps.prepareNmpzFrame(target, nmpzSize, stillWanted);
-      if (nmpzFrame) return { ...target, nmpzFrame };
+      const nmpzFrame = await deps.prepareNmpzFrame?.(target, nmpzSize, stillWanted);
+      if (!stillWanted()) return target;
+      if (!nmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
+      return { ...target, nmpzFrame };
     } else if (withBots) await deps.prepareStartViews(target);
     return target;
   };

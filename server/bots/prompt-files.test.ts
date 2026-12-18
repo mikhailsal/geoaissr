@@ -135,6 +135,16 @@ test('the shipped prompt files render for every setting, with no tag or blank li
   }
 });
 
+// Value: protects=file-delivery harnesses receive a way to read the shared image without advertising
+// file access to MCP-only harnesses; fails_when=the wrong delivery instructions reach a bot; seam=production prompt builder.
+test('the NMPZ prompt tells only file-delivery bots to read the delivered image', () => {
+  const opts = { ...INTUIT, nmpz: true, moveEnabled: false };
+  const file = buildBotRoundPrompt({ ...opts, deliveryMode: 'file' });
+  const mcp = buildBotRoundPrompt({ ...opts, deliveryMode: 'mcp' });
+  expect(file).toContain('Прочитай полученный файл через read_file');
+  expect(mcp).not.toContain('read_file');
+});
+
 test('the Detective prompts follow the movement setting', () => {
   const withMove = { moveLimit: 4, canMove: true, fileDelivery: false };
   const brain = buildDetectiveBrainPrompt({ ...BRAIN, ...withMove });

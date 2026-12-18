@@ -355,6 +355,43 @@ test('corrupt quota sentinel persists across restarts and pano/map loads are val
   }
 });
 
+// Value: protects=an NMPZ still marks a human ready without charging for an interactive load;
+// fails_when=reported pano telemetry burns quota or readiness is dropped; seam=WebSocket action to room shell.
+test('counted pano telemetry does not debit an NMPZ round', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-sec-nmpz-'));
+  const { shell, srv, quota } = createSecServer(dir, 'local', false);
+  try {
+    shell.dispatch({
+      type: 'player_join',
+      playerId: 'host',
+      name: 'Host',
+      secret: 'h',
+      color: 'p-1',
+      isHost: true,
+    });
+    shell.dispatch({ type: 'update_lobby', playerId: 'host', patch: { nmpz: true } });
+    expect(shell.dispatch({ type: 'start_match', playerId: 'host' })).toBe('ok');
+    expect(shell.getState().phase).toBe('ROUND_LOADING');
+    const countedPanoKeys = new Set<string>();
+    const ack = handlePanoLoadedMsg({
+      shell,
+      quotaManager: quota,
+      fakeMode: false,
+      countedPanoKeys,
+      playerId: 'host',
+      msg: { type: 'pano_loaded', seq: 1, roundNumber: 1, countedLoad: true },
+    });
+    expect(ack).toBe('ok');
+    expect(shell.getState().players.host?.panoLoaded).toBe(true);
+    expect(quota.getState().panoLoads).toBe(0);
+    expect(countedPanoKeys.size).toBe(0);
+  } finally {
+    srv.stop();
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('spectators are excluded from final rankings and pre-join state is masked', () => {
   const st = createInitialRoomState({
     matchId: 'sp1',

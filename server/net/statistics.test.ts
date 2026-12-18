@@ -2,12 +2,17 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
 import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
+import { makeThumb } from '../bots/thumbs.ts';
 import { GeoError } from '../errors.ts';
+import { createThumbStore } from '../http/thumbs.ts';
+import { createBotImageService } from '../images/bot-image-service.ts';
 import { createProfileArchive } from '../rooms/profile-archive.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
 import { ProfileStore } from '../storage/profiles.ts';
+import { createQuotaManager } from '../storage/quota.ts';
 import { getStatisticsOverview } from '../storage/statistics.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { createStatisticsHandler } from './statistics.ts';
@@ -312,6 +317,80 @@ test('directory replay offers only local frames from a shared match and round', 
     expect(image.headers.get('cache-control')).toBe('no-store');
     expect(image.headers.get('content-type')).toBe('image/jpeg');
     expect((await image.blob()).size).toBeGreaterThan(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=the owner can reopen the original synthetic NMPZ view after the live cache is cleared;
+// fails_when=the journal drops camera metadata or archive rendering changes the frame; seam=on-disk statistics archive.
+test('an NMPZ observation survives the live cache in match history', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'directory-nmpz-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const owner = await profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' });
+    const thumbs = createThumbStore();
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const images = createBotImageService({
+      serverKey: null,
+      fakeMode: true,
+      quotaManager: quota,
+      thumbStore: thumbs,
+    });
+    const target = {
+      panoId: 'still',
+      lat: 48.85,
+      lng: 2.35,
+      countryId: 'FRA',
+      countryNameRu: 'Франция',
+      map: 'standard',
+      region: 'world',
+      fakeSceneIndex: 1,
+    } as const;
+    const dimensions = { width: 448, height: 252 };
+    const nmpzFrame = await images.prepareNmpzFrame(target, dimensions, () => true);
+    if (!nmpzFrame) throw new Error('No prepared frame');
+    const [view] = await images.getObserveViews({ target: { ...target, nmpzFrame }, size: 256 });
+    if (!view) throw new Error('No observation');
+    const record = {
+      ...matchRecord(owner.profileId, view.thumbId),
+      nmpz: true,
+      moveEnabled: false,
+    } as const;
+    const step = record.rounds[0]?.answers?.[0]?.bot?.journal?.steps[0];
+    if (!step) throw new Error('Missing journal');
+    step.frames = [makeThumb(0, 'observe', view)];
+    const file = path.join(dir, 'matches.jsonl');
+    await appendMatchRecord(file, record);
+    thumbs.clear();
+    expect(thumbs.get(view.thumbId)).toBeNull();
+    const archive = createProfileArchive(file, profiles, createAuthRateLimiter('local'), {
+      answers: {},
+      journals: new Map(),
+    });
+    const match = getStatisticsOverview([record], owner, 'self', 0)?.matches[0];
+    if (!match) throw new Error('Missing match');
+    const prefix = `http://localhost/api/statistics/matches/${match.id}`;
+    function get(suffix: string) {
+      const url = new URL(`${prefix}${suffix}`);
+      return archive(owner, new Request(url), url, '127.0.0.1');
+    }
+    const detail = (await (await get(''))?.json()) as StatisticsMatchDetail;
+    expect(detail.nmpz).toBe(true);
+    expect(detail.rounds[0]?.answers[0]?.bot?.journal?.steps[0]?.frames[0]?.replay).toMatchObject({
+      dimensions,
+      heading: nmpzFrame.heading,
+      pitch: 0,
+      fov: 90,
+      fakeSceneIndex: 1,
+    });
+    const replay = await get(`/frames/1/${view.thumbId}`);
+    expect(replay?.status).toBe(200);
+    if (!replay) throw new Error('Missing replay response');
+    const jpeg = Buffer.from(await replay.arrayBuffer());
+    expect(await sharp(jpeg).metadata()).toMatchObject({ ...dimensions, format: 'jpeg' });
+    expect(jpeg).toEqual(nmpzFrame.jpeg);
+    expect(quota.getState().staticRequests).toBe(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

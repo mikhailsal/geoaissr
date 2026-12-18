@@ -345,6 +345,104 @@ test('NMPZ shares exactly one Static API image regardless of the bot size', asyn
     expect(smallBot).toHaveLength(1);
     expect(smallBot[0]).toMatchObject({ jpeg, fullUrl: nmpzFrame?.url, thumbUrl: nmpzFrame?.url });
     expect(thumbs.get(smallBot[0]?.fullId ?? '')).toEqual(jpeg);
+    const replay = smallBot[0]?.replay;
+    if (!replay) throw new Error('Missing replay camera');
+    expect(replay).toMatchObject({
+      panoId: target.panoId,
+      dimensions: size,
+      heading: nmpzFrame?.heading,
+      pitch: 0,
+      fov: 90,
+    });
+    expect(requests[0]?.searchParams.get('heading')).toBe(String(replay.heading));
+    thumbs.clear();
+    expect(await svc.renderReplayFrame(replay)).toEqual(jpeg);
+    expect(requests.map((url) => url.search)).toEqual([requests[0]?.search, requests[0]?.search]);
+    expect(quota.getState().replayStaticRequests).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const nmpzTarget = {
+  panoId: 'request-still',
+  lat: 50,
+  lng: 10,
+  countryId: '276',
+  countryNameRu: 'Германия',
+  map: 'standard',
+  region: 'europe',
+  fakeSceneIndex: 0,
+} as const;
+const nmpzDimensions = { width: 320, height: 180 };
+
+// Value: protects=invalid provider payloads never become a round image;
+// fails_when=a square JPEG or a non-JPEG is exposed as the shared still; seam=Static API response.
+test('NMPZ rejects a wrong-sized JPEG and a wrong-format image before publishing', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-invalid-'));
+  try {
+    const options = { channels: 3, background: 'red' } as const;
+    const wrongSize = await sharp({ create: { width: 320, height: 320, ...options } })
+      .jpeg()
+      .toBuffer();
+    const wrongFormat = await sharp({ create: { ...nmpzDimensions, ...options } })
+      .png()
+      .toBuffer();
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const thumbStore = createThumbStore();
+    for (const payload of [wrongSize, wrongFormat]) {
+      const svc = createBotImageService({
+        serverKey: 'test',
+        fakeMode: false,
+        quotaManager: quota,
+        thumbStore,
+        fetchImpl: () => Promise.resolve(new Response(new Uint8Array(payload))),
+      });
+      await expect(svc.prepareNmpzFrame(nmpzTarget, nmpzDimensions, () => true)).rejects.toThrow(
+        'неподходящий кадр NMPZ',
+      );
+      expect(thumbStore.size()).toBe(0);
+    }
+    expect(quota.getState().staticRequests).toBe(2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=an in-flight NMPZ request does not publish a stale image or debit a retry after cancellation;
+// fails_when=a superseded round stores a still or pays a second Static request; seam=deferred provider response.
+test('cancelling an in-flight NMPZ request prevents publication and a billed retry', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-cancelled-'));
+  try {
+    const jpeg = await sharp({ create: { ...nmpzDimensions, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer();
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const thumbStore = createThumbStore();
+    for (const status of [200, 503]) {
+      const pending = Promise.withResolvers<Response>();
+      let stillWanted = true;
+      let calls = 0;
+      const svc = createBotImageService({
+        serverKey: 'test',
+        fakeMode: false,
+        quotaManager: quota,
+        thumbStore,
+        fetchImpl: () => {
+          calls += 1;
+          return pending.promise;
+        },
+      });
+      const frame = svc.prepareNmpzFrame(nmpzTarget, nmpzDimensions, () => stillWanted);
+      expect(calls).toBe(1);
+      stillWanted = false;
+      pending.resolve(new Response(new Uint8Array(jpeg), { status }));
+      if (status === 200) expect(await frame).toBeUndefined();
+      else await expect(frame).rejects.toThrow('отменена');
+      expect(calls).toBe(1);
+      expect(thumbStore.size()).toBe(0);
+    }
+    expect(quota.getState().staticRequests).toBe(2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -69,6 +69,7 @@ export async function createFakeRawFrame(
   heading: number,
   pitch: number,
   fov: number,
+  dimensions?: FrameSize,
 ): Promise<Buffer> {
   const pal = FAKE_PALETTES[Math.abs(sceneIndex) % FAKE_PALETTES.length] ?? FAKE_PALETTES[0];
   const scale = 90 / fov;
@@ -83,7 +84,13 @@ export async function createFakeRawFrame(
       <rect x="83" y="10" width="8" height="70" fill="rgb(55,45,35)"/>
     </g>
   </svg>`;
-  return sharp(Buffer.from(svg)).jpeg({ quality: 80 }).toBuffer();
+  const raw = await sharp(Buffer.from(svg)).jpeg({ quality: 80 }).toBuffer();
+  return dimensions
+    ? sharp(raw)
+        .resize({ ...dimensions, fit: 'cover' })
+        .jpeg()
+        .toBuffer()
+    : raw;
 }
 
 async function fetchStaticWithRetry(
@@ -184,13 +191,7 @@ async function fetchRawFrame(
   const pitch = Math.round(params.pitch);
   const fov = Math.round(params.fov);
   if (params.fakeSceneIndex !== undefined) {
-    const fake = await createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov);
-    return params.dimensions
-      ? sharp(fake)
-          .resize({ ...params.dimensions, fit: 'cover' })
-          .jpeg()
-          .toBuffer()
-      : fake;
+    return createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov, params.dimensions);
   }
   if (!deps.serverKey) {
     throw new GeoError({
@@ -250,6 +251,23 @@ function observeFrames(target: RoundTarget, size: BotImageSize, fakeMode: boolea
   }));
 }
 
+async function validateNmpzImage(jpeg: Buffer, dimensions: FrameSize): Promise<Buffer> {
+  const { width, height, format } = await sharp(jpeg).metadata();
+  if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
+    throw new Error('Street View вернул неподходящий кадр NMPZ');
+  }
+  return jpeg;
+}
+
+export function formatReplayImage(raw: Buffer, frame: ReplayFrame): Promise<Buffer> {
+  if (frame.dimensions) return validateNmpzImage(raw, frame.dimensions);
+  return annotateStreetViewImage(
+    raw,
+    frame.size,
+    formatImageLabel(frame.action, frame.heading, frame.step),
+  );
+}
+
 async function prepareNmpzFrame(
   deps: RawFrameDeps,
   opts: { fakeMode: boolean; thumbStore: ThumbStore },
@@ -259,31 +277,28 @@ async function prepareNmpzFrame(
 ): Promise<RoundTarget['nmpzFrame']> {
   // Use a fresh random direction, independent of the scene and its coordinates.
   const heading = Math.floor(Math.random() * 360);
-  const jpeg = await fetchRawFrame(
-    deps,
-    {
-      panoId: target.panoId,
-      heading,
-      pitch: 0,
-      fov: 90,
-      dimensions,
-      fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
-    },
-    undefined,
-    stillWanted,
-  );
-  const { width, height, format } = await sharp(jpeg).metadata();
-  if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
-    throw new Error('Street View вернул неподходящий кадр NMPZ');
-  }
+  const replay: ReplayFrame = {
+    panoId: target.panoId,
+    heading,
+    pitch: 0,
+    fov: 90,
+    size: 640,
+    dimensions,
+    action: 'observe',
+    fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
+  };
+  const jpeg = await fetchRawFrame(deps, replay, undefined, stillWanted);
   if (!stillWanted()) return undefined;
-  return { ...dimensions, heading, jpeg, url: `/thumb/${opts.thumbStore.put(jpeg)}` };
+  await validateNmpzImage(jpeg, dimensions);
+  if (!stillWanted()) return undefined;
+  return { ...dimensions, heading, jpeg, replay, url: `/thumb/${opts.thumbStore.put(jpeg)}` };
 }
 
 function nmpzObserveView({
   jpeg,
   url,
   heading,
+  replay,
 }: NonNullable<RoundTarget['nmpzFrame']>): RenderedBotImage {
   const id = url.slice('/thumb/'.length);
   return {
@@ -293,6 +308,7 @@ function nmpzObserveView({
     fullId: id,
     fullUrl: url,
     label: `Азимут ${heading}°`,
+    ...(replay && { replay }),
   };
 }
 
@@ -360,11 +376,7 @@ export function createBotImageService(opts: {
     },
     async renderReplayFrame(frame, keepForMatch = 0) {
       const raw = await fetchRawFrame(deps, frame, { keepForMatch });
-      return annotateStreetViewImage(
-        raw,
-        frame.size,
-        formatImageLabel(frame.action, frame.heading, frame.step),
-      );
+      return formatReplayImage(raw, frame);
     },
     clearRound() {
       deps.rawCache.clear();

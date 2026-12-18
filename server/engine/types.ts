@@ -24,6 +24,7 @@ import type { GuessConfidence } from '../../shared/detective-tools.ts';
 import type { MapId } from '../../shared/maps.ts';
 import type { FrameSize, NmpzFrameView } from '../../shared/nmpz.ts';
 import type { PlayStyle } from '../../shared/play-style.ts';
+import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type {
   BotRoundTelemetry,
   BotSlotConfig,
@@ -56,7 +57,7 @@ export interface PlayerState {
   totalDistanceKm: number;
 }
 export interface RoundTarget {
-  nmpzFrame?: NmpzFrameView & { jpeg: Buffer };
+  nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame };
   panoId: string;
   lat: number;
   lng: number;
