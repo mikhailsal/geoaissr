@@ -12,9 +12,19 @@ test('the frame fits intersecting viewport bounds and retains a widescreen ratio
   ).toEqual({ width: 448, height: 252 });
   expect(chooseNmpzFrameSize([])).toEqual({ width: 640, height: 360 });
   expect(chooseNmpzFrameSize([undefined])).toEqual({ width: 320, height: 180 });
-  expect(chooseNmpzFrameSize([{ width: 80, height: 30 }])).toEqual({ width: 48, height: 27 });
-  expect(chooseNmpzFrameSize([{ width: 11, height: 5 }])).toEqual({ width: 8, height: 5 });
-  expect(chooseNmpzFrameSize([{ width: 1, height: 1 }])).toEqual({ width: 1, height: 1 });
+  for (const viewport of [
+    { width: 80, height: 30 },
+    { width: 11, height: 5 },
+    { width: 1, height: 1 },
+    { width: 160, height: 89 },
+    { width: 159, height: 90 },
+  ]) {
+    expect(chooseNmpzFrameSize([{ width: 640, height: 360 }, viewport])).toEqual({
+      width: 320,
+      height: 180,
+    });
+  }
+  expect(chooseNmpzFrameSize([{ width: 160, height: 90 }])).toEqual({ width: 160, height: 90 });
   expect(nmpzViewportSchema.safeParse({ width: 0, height: 360 }).success).toBe(false);
   expect(nmpzViewportSchema.safeParse({ width: 640, height: 360.5 }).success).toBe(false);
 });

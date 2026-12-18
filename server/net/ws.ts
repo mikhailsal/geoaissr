@@ -8,6 +8,7 @@ import {
   handleProfileEdit,
 } from './ws-auth.ts';
 import type { ServerWebSocket } from 'bun';
+import type { FrameSize } from '../../shared/nmpz.ts';
 import { pruneAvatarTurns, relayAvatarGesture } from './avatar-gestures.ts';
 import { handleAudioPreferences } from './ws-audio.ts';
 import { createRoundPinCollection } from './round-pins.ts';
@@ -52,6 +53,7 @@ export interface WsClientData {
   accountRoom?: { profileId: string; roomId: string; sessionId: string };
   lastGestureAt?: number;
   lastViewportAt?: number;
+  viewport?: FrameSize;
   spinBudgetAt?: number;
   turnBudgetAt?: number;
   finalCardBudgetAt?: number;
@@ -328,9 +330,11 @@ function routeRawWsMessage(
   if (msg.type === 'ping') {
     const now = Date.now();
     const { playerId } = ws.data;
-    if (playerId && msg.viewport && (ws.data.lastViewportAt ?? -Infinity) + 150 <= now) {
+    if (msg.viewport && (ws.data.lastViewportAt ?? -Infinity) + 150 <= now) {
       ws.data.lastViewportAt = now;
-      ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
+      ws.data.viewport = msg.viewport;
+      if (playerId)
+        ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
     }
     sendJson(ws, { type: 'pong', serverNow: now, clientNow: msg.clientNow });
     return;

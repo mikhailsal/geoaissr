@@ -379,7 +379,7 @@ const nmpzDimensions = { width: 320, height: 180 };
 
 // Value: protects=invalid provider payloads never become a round image;
 // fails_when=a square JPEG or a non-JPEG is exposed as the shared still; seam=Static API response.
-test('NMPZ rejects a wrong-sized JPEG and a wrong-format image before publishing', async () => {
+test('NMPZ rejects wrong dimensions, format, and a truncated JPEG before publishing', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-invalid-'));
   try {
     const options = { channels: 3, background: 'red' } as const;
@@ -389,9 +389,14 @@ test('NMPZ rejects a wrong-sized JPEG and a wrong-format image before publishing
     const wrongFormat = await sharp({ create: { ...nmpzDimensions, ...options } })
       .png()
       .toBuffer();
+    const valid = await sharp({ create: { ...nmpzDimensions, ...options } })
+      .jpeg()
+      .toBuffer();
+    const truncated = valid.subarray(0, valid.length - 50);
+    expect(await sharp(truncated).metadata()).toMatchObject({ ...nmpzDimensions, format: 'jpeg' });
     const quota = createQuotaManager(path.join(dir, 'quota.json'));
     const thumbStore = createThumbStore();
-    for (const payload of [wrongSize, wrongFormat]) {
+    for (const payload of [wrongSize, wrongFormat, truncated]) {
       const svc = createBotImageService({
         serverKey: 'test',
         fakeMode: false,
@@ -405,7 +410,7 @@ test('NMPZ rejects a wrong-sized JPEG and a wrong-format image before publishing
       expect(outcome).toMatchObject({ message: 'Street View вернул неподходящий кадр NMPZ' });
       expect(thumbStore.size()).toBe(0);
     }
-    expect(quota.getState().staticRequests).toBe(2);
+    expect(quota.getState().staticRequests).toBe(3);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -248,6 +248,7 @@
       visionToast={visionToastByBot[bot.id]}
       isHost={view.viewerIsHost && connected}
       roundDurationSec={view.roundDurationSec}
+      nmpz={view.nmpz}
       onResetWins={() => {
         onResetBotWins(bot.id);
       }}

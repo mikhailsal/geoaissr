@@ -1,4 +1,4 @@
-import { viewportInDevicePixels } from './nmpz-viewport';
+import { socketUrl, viewportInDevicePixels } from './nmpz-viewport';
 import { accountRoomId } from './account-room';
 import type { ParticipantColorId } from '$shared/colors';
 import type { LobbySummary, ClientViewState, ServerMessage } from '$shared/protocol';
@@ -286,9 +286,7 @@ export class GeoWsClient {
     }
     this.callbacks.onSocketConnecting();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(
-      `${proto}//${window.location.host}/ws${room ? `?room=${encodeURIComponent(room)}` : ''}`,
-    );
+    const ws = new WebSocket(socketUrl(proto, room));
     this.ws = ws;
 
     ws.addEventListener('open', () => {

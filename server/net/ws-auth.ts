@@ -206,6 +206,7 @@ function seatProfile(
   if (seat)
     ctx.shell.dispatch({
       type: 'player_reconnect',
+      viewport: ws.data.viewport,
       avatar: profile.avatar,
       playerId,
       isHost: profile.role === 'host',
@@ -214,6 +215,7 @@ function seatProfile(
   else
     ctx.shell.dispatch({
       type: 'player_join',
+      viewport: ws.data.viewport,
       playerId,
       secret: playerSecret,
       profileId: profile.profileId,
@@ -342,6 +344,7 @@ export async function handleHelloMsg(
     closePreviousTabForPlayer(ctx, existing.id, ws);
     ctx.shell.dispatch({
       type: 'player_reconnect',
+      viewport: ws.data.viewport,
       avatar: profile.avatar,
       playerId: existing.id,
       isHost: profile.role === 'host',
@@ -365,6 +368,7 @@ function finishGuestEnrollment(
   ws.data.authenticated = false;
   ctx.shell.dispatch({
     type: 'player_join',
+    viewport: ws.data.viewport,
     playerId,
     secret,
     name: profile.nick,

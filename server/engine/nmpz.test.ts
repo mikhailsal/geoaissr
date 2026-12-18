@@ -98,3 +98,43 @@ test('NMPZ launches a configured Detective as Intuit without needing its eyes ha
     shell.dispose();
   }
 });
+
+// Value: protects=only the host's explicit retry can spend unreserved Static quota;
+// fails_when=normal preparation uses the retry path or retry drops the NMPZ frame; seam=engine effects.
+test('the host’s NMPZ retry is marked only after a failed frame load', () => {
+  const base = lobby();
+  const start = reduce(
+    { ...base, settings: { ...base.settings, nmpz: true } },
+    {
+      type: 'start_match',
+      playerId: 'host',
+    },
+    1,
+  );
+  expect(start.effects.find((effect) => effect.type === 'prepare_round')).not.toHaveProperty(
+    'manualRetry',
+  );
+  const { matchId, gen } = start.state;
+  const retry = { type: 'retry_round', playerId: 'host', gen } as const;
+  expect(reduce(start.state, retry, 2).ack).toBe('invalid');
+  const failed = reduce(
+    start.state,
+    {
+      type: 'round_prep_failed',
+      matchId,
+      gen,
+      roundNumber: 1,
+      reason: 'HTTP 503',
+    },
+    3,
+  );
+  expect(reduce(failed.state, { ...retry, playerId: 'guest' }, 4).ack).toBe('forbidden');
+  const result = reduce(failed.state, retry, 4);
+  expect(result.ack).toBe('ok');
+  expect(result.effects.find((effect) => effect.type === 'prepare_round')).toMatchObject({
+    gen: gen + 1,
+    roundNumber: 1,
+    manualRetry: true,
+    nmpzSize: { width: 320, height: 180 },
+  });
+});

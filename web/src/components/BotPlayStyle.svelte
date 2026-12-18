@@ -11,14 +11,22 @@
     config: BotSlotConfig;
     availableHarnesses: readonly HarnessCatalogEntry[];
     roundDurationSec: number;
+    nmpz?: boolean;
     isHost: boolean;
     onUpdate: (patch: Record<string, unknown>) => void;
   }
 
-  let { config: slot, availableHarnesses, roundDurationSec, isHost, onUpdate }: Props = $props();
+  let {
+    config: slot,
+    availableHarnesses,
+    roundDurationSec,
+    nmpz,
+    isHost,
+    onUpdate,
+  }: Props = $props();
 
   const selected = $derived<PlayStyle>(slot.playStyle ?? 'intuit');
-  const fallback = $derived(fallbackNote(slot, roundDurationSec));
+  const fallback = $derived(fallbackNote(slot, roundDurationSec, nmpz));
 </script>
 
 <div class="slot-group" role="group" aria-label={RU.playStyle.label}>

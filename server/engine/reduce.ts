@@ -398,7 +398,7 @@ function reduceRoundPrepAndTimeout(
       ) {
         return { state, effects: [], ack: 'invalid' };
       }
-      const next = createLoadingStateForRound(state, state.roundNumber, now);
+      const next = createLoadingStateForRound(state, state.roundNumber, now, true);
       return { state: next.nextState, effects: next.effects, ack: 'ok' };
     }
     case 'pano_loaded':

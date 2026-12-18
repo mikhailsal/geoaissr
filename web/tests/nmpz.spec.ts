@@ -139,7 +139,11 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
 
     // A fresh connection must restore the current still, not use its smaller viewport yet.
     const reconnected = watchViews(guest);
+    const socketOpened = guest.waitForEvent('websocket');
     await guest.reload();
+    const params = new URL((await socketOpened).url()).searchParams;
+    expect(params.get('vw')).toBe('480');
+    expect(params.get('vh')).toBe('360');
     await expect(still(guest)).toBeVisible();
     await expect(still(guest)).toHaveAttribute('src', src ?? 'missing');
     await expect(still(guest)).toHaveJSProperty('naturalWidth', 496);

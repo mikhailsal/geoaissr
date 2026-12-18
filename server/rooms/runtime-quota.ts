@@ -91,6 +91,15 @@ function roomManager(
         });
       return ok;
     },
+    tryReserveStaticRetry(count) {
+      if (!active() || !pool.has(own)) return false;
+      const reserved = own.staticRequests + held(pool, own).staticRequests;
+      if (base.getState().staticRequests + reserved + count > base.getCeilings().staticRequests)
+        return false;
+      const ok = base.tryReserveStatic(count);
+      if (ok) queueMicrotask(() => refreshRoomQuotas(base));
+      return ok;
+    },
     recordPanoLoad(count = 1) {
       base.recordPanoLoad(count);
       own.panoLoads = Math.max(0, own.panoLoads - count);

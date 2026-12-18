@@ -197,6 +197,7 @@ export type FinalMatchState = Pick<
 export type EngineEvent =
   | {
       type: 'player_join';
+      viewport?: FrameSize;
       avatar?: AvatarAppearance;
       profileId?: string;
       playerId: string;
@@ -207,6 +208,7 @@ export type EngineEvent =
     }
   | {
       type: 'player_reconnect';
+      viewport?: FrameSize;
       playerId: string;
       isHost: boolean;
       profileId?: string;
@@ -391,6 +393,7 @@ export interface PrepareRoundRequest {
   excludeCountryIds: string[];
   withBots: boolean;
   nmpzSize?: FrameSize;
+  manualRetry?: boolean;
 }
 
 export type EngineEffect =

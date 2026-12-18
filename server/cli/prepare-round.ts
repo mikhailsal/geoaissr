@@ -14,11 +14,21 @@ export function createPrepareRound(deps: {
     target: RoundTarget,
     size: FrameSize,
     stillWanted: () => boolean,
+    manualRetry?: boolean,
   ) => Promise<RoundTarget['nmpzFrame']>;
   /** The room as it is now; undefined before the shell exists. */
   getState: () => RoomState | undefined;
 }): (request: PrepareRoundRequest) => Promise<RoundTarget> {
-  return async ({ matchId, gen, map, region, excludeCountryIds, withBots, nmpzSize }) => {
+  return async ({
+    matchId,
+    gen,
+    map,
+    region,
+    excludeCountryIds,
+    withBots,
+    nmpzSize,
+    manualRetry,
+  }) => {
     const target = await deps.locationService.prepareRoundLocation({
       map,
       region,
@@ -34,7 +44,7 @@ export function createPrepareRound(deps: {
     // The engine drops the result of a round it no longer waits for, with or without frames.
     if (!stillWanted()) return target;
     if (nmpzSize) {
-      const nmpzFrame = await deps.prepareNmpzFrame?.(target, nmpzSize, stillWanted);
+      const nmpzFrame = await deps.prepareNmpzFrame?.(target, nmpzSize, stillWanted, manualRetry);
       if (!stillWanted()) return target;
       if (!nmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
       return { ...target, nmpzFrame };

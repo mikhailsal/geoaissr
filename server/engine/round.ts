@@ -60,6 +60,7 @@ export function createLoadingStateForRound(
   state: RoomState,
   roundNumber: number,
   now: number,
+  manualRetry = false,
 ): {
   nextState: RoomState;
   effects: EngineEffect[];
@@ -116,6 +117,7 @@ export function createLoadingStateForRound(
         withBots: enabledCount > 0,
         ...(state.settings.nmpz && {
           nmpzSize: chooseNmpzFrameSize(getPlayingConnected(nextState).map((p) => p.viewport)),
+          ...(manualRetry && { manualRetry }),
         }),
       },
       {

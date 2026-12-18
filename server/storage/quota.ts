@@ -89,6 +89,8 @@ export interface QuotaManager {
     nmpz?: boolean;
   }) => QuotaCheckResult;
   tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
+  /** An account room may debit spare quota for an explicit retry, outside its lease. */
+  tryReserveStaticRetry?: (count: number) => boolean;
   recordPanoLoad: (count?: number) => void;
   recordMapLoad: (count?: number) => void;
 }

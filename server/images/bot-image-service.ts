@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import type { BotImageSize } from '../../shared/bot-tools.ts';
-import type { FrameSize } from '../../shared/nmpz.ts';
+import { NMPZ_MAX_HEIGHT, NMPZ_MAX_WIDTH, type FrameSize } from '../../shared/nmpz.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
@@ -93,18 +93,27 @@ export async function createFakeRawFrame(
     : raw;
 }
 
+interface FrameFetchOptions {
+  stillWanted?: () => boolean;
+  manualRetry?: boolean;
+}
+
 async function fetchStaticWithRetry(
   url: string,
   fetchImpl: FetchLike,
   quotaManager: QuotaManager,
   replay?: { keepForMatch: number },
-  stillWanted = () => true,
+  { stillWanted = () => true, manualRetry = false }: FrameFetchOptions = {},
 ): Promise<Buffer> {
   const attempts = replay ? 1 : 2;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (!stillWanted()) throw new Error('Подготовка раунда отменена');
-    if (!quotaManager.tryReserveStatic(1, replay)) {
+    const reserved =
+      manualRetry && quotaManager.tryReserveStaticRetry
+        ? quotaManager.tryReserveStaticRetry(1)
+        : quotaManager.tryReserveStatic(1, replay);
+    if (!reserved) {
       throw new GeoError({
         code: 'GEO_QUOTA_CEILING',
         causeDetail: 'Static Street View monthly quota ceiling reached',
@@ -185,7 +194,7 @@ async function fetchRawFrame(
   deps: RawFrameDeps,
   params: CameraFrame,
   replay?: { keepForMatch: number },
-  stillWanted?: () => boolean,
+  options?: FrameFetchOptions,
 ): Promise<Buffer> {
   const heading = normalizeHeadingDeg(params.heading);
   const pitch = Math.round(params.pitch);
@@ -214,7 +223,7 @@ async function fetchRawFrame(
     deps.fetchImpl,
     deps.quotaManager,
     replay,
-    stillWanted,
+    options,
   );
 }
 
@@ -252,8 +261,18 @@ function observeFrames(target: RoundTarget, size: BotImageSize, fakeMode: boolea
 }
 
 async function validateNmpzImage(jpeg: Buffer, dimensions: FrameSize): Promise<Buffer> {
-  const { width, height, format } = await sharp(jpeg).metadata();
-  if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
+  try {
+    const image = sharp(jpeg, {
+      failOn: 'warning',
+      limitInputPixels: NMPZ_MAX_WIDTH * NMPZ_MAX_HEIGHT,
+    });
+    const { width, height, format } = await image.metadata();
+    if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
+      throw new Error('Unexpected frame metadata');
+    }
+    // JPEG headers can be valid even when scan data is truncated. Keep the original bytes.
+    await image.raw().toBuffer();
+  } catch {
     throw new Error('Street View вернул неподходящий кадр NMPZ');
   }
   return jpeg;
@@ -274,6 +293,7 @@ async function prepareNmpzFrame(
   target: RoundTarget,
   dimensions: FrameSize,
   stillWanted: () => boolean,
+  manualRetry?: boolean,
 ): Promise<RoundTarget['nmpzFrame']> {
   // Use a fresh random direction, independent of the scene and its coordinates.
   const heading = Math.floor(Math.random() * 360);
@@ -287,7 +307,7 @@ async function prepareNmpzFrame(
     action: 'observe',
     fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
   };
-  const jpeg = await fetchRawFrame(deps, replay, undefined, stillWanted);
+  const jpeg = await fetchRawFrame(deps, replay, undefined, { stillWanted, manualRetry });
   if (!stillWanted()) return undefined;
   await validateNmpzImage(jpeg, dimensions);
   if (!stillWanted()) return undefined;
@@ -323,6 +343,7 @@ export function createBotImageService(opts: {
     target: RoundTarget,
     size: FrameSize,
     stillWanted: () => boolean,
+    manualRetry?: boolean,
   ) => Promise<RoundTarget['nmpzFrame']>;
   renderReplayFrame: (frame: ReplayFrame, keepForMatch?: number) => Promise<Buffer>;
 } {
@@ -334,8 +355,8 @@ export function createBotImageService(opts: {
   };
 
   return {
-    prepareNmpzFrame: (target, size, stillWanted) =>
-      prepareNmpzFrame(deps, opts, target, size, stillWanted),
+    prepareNmpzFrame: (target, size, stillWanted, manualRetry) =>
+      prepareNmpzFrame(deps, opts, target, size, stillWanted, manualRetry),
     async prepareStartViews(target) {
       await Promise.all(
         observeFrames(target, 640, opts.fakeMode).map((frame) => fetchRawCached(deps, frame)),
