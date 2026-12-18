@@ -16,12 +16,14 @@
   let {
     match,
     profileToken,
+    initialRound = 1,
   }: {
     match: StatisticsMatchDetail;
     profileToken: string;
+    initialRound?: number;
   } = $props();
 
-  let roundNumber = $state(1);
+  let roundNumber = $derived(initialRound);
   let selectedId = $state<string | null>(null);
   const round = $derived(
     match.rounds.find((row) => row.roundNumber === roundNumber) ?? match.rounds[0],

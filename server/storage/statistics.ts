@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
+import { getRegionDiagonalKm, isKnownRegion } from '../../shared/regions.ts';
+import { calculateRoundScore } from '../../shared/score.ts';
 import type {
+  AnswerAccuracy,
   StatisticsAnswer,
   StatisticsMatch,
   StatisticsMatchDetail,
@@ -12,6 +15,8 @@ import type { ArchivedAnswer, MatchRecord } from '../../shared/storage-schemas.t
 import { legacyAnswerKey, type LegacyAnswers } from './legacy-answers.ts';
 import type { LegacyJournals } from './legacy-journals.ts';
 
+import { countMixup } from './country-statistics.ts';
+import { opponentStatistics } from './opponent-statistics.ts';
 import { getPinStatistics } from './pin-statistics.ts';
 
 type Participant = MatchRecord['participants'][number];
@@ -28,6 +33,7 @@ const emptyTotals = () => ({
   distanceKm: 0,
   countryHits: 0,
   countryAttempts: 0,
+  incomplete: false,
 });
 type Totals = ReturnType<typeof emptyTotals>;
 
@@ -123,7 +129,7 @@ function addAnswer(totals: Totals, answer: ArchivedAnswer): void {
     totals.answered++;
     totals.distanceKm += answer.distanceKm;
   }
-  if (answer.correctCountry !== undefined) {
+  if (answer.distanceKm !== null && answer.correctCountry !== undefined) {
     totals.countryAttempts++;
     totals.countryHits += Number(answer.correctCountry);
   }
@@ -139,18 +145,78 @@ function metrics(totals: Totals): StatisticsMetrics {
   };
 }
 
+// Match totals cannot reconstruct individual misses or undo overlapping bonuses.
+// Use only saved distances and the region's distance curve for these two measures.
+function median(distances: number[]): number | null {
+  distances.sort((a, b) => a - b);
+  const left = distances[Math.floor((distances.length - 1) / 2)];
+  const right = distances[Math.floor(distances.length / 2)];
+  return left === undefined || right === undefined ? null : (left + right) / 2;
+}
+
+function accuracySample() {
+  const distances: number[] = [];
+  let scored = 0;
+  let score = 0;
+  return {
+    add(distance: number, diagonal: number | null) {
+      distances.push(distance);
+      if (diagonal === null) return null;
+      const points = calculateRoundScore(distance, diagonal);
+      score += points;
+      scored++;
+      return points;
+    },
+    summary(answered: number): AnswerAccuracy {
+      return {
+        answered,
+        distances: distances.length,
+        medianDistanceKm: median(distances),
+        scored,
+        averageBaseScore: scored ? score / scored : null,
+      };
+    },
+  };
+}
+
+const countrySample = () => ({
+  totals: emptyTotals(),
+  distances: new Array<number>(),
+  mixups: new Map<string, number>(),
+});
+type Countries = Map<string, ReturnType<typeof countrySample>>;
+
+function countryResults(countries: Countries) {
+  return [...countries].map(([country, row]) => ({
+    country,
+    ...metrics(row.totals),
+    medianDistanceKm: median(row.distances),
+    mixups: [...row.mixups].map(([country, count]) => ({ country, count })),
+  }));
+}
+
 function matchTotals(
   record: MatchRecord,
   participant: Participant,
-  countries: Map<string, Totals>,
+  countries: Countries,
+  opponents: ReturnType<typeof opponentStatistics> | undefined,
+  accuracy: ReturnType<typeof accuracySample>,
 ): Totals {
+  const diagonal = isKnownRegion(record.region) ? getRegionDiagonalKm(record.region) : null;
   const totals = emptyTotals();
+  const compare = opponents?.match(record.participants, participant, diagonal);
   for (const round of record.rounds) {
     const answers = round.answers ?? (participant.isAi ? legacyAnswers(round) : []);
     const answer = answers.find((entry) => entry.id === participant.id);
     if (!answer) continue;
-    const country = countries.get(round.countryNameRu) ?? emptyTotals();
-    addAnswer(country, answer);
+    const country = countries.get(round.countryNameRu) ?? countrySample();
+    if (answer.distanceKm !== null) {
+      const points = accuracy.add(answer.distanceKm, diagonal);
+      country.distances.push(answer.distanceKm);
+      if (points !== null) compare?.(round.countryNameRu, points, answers);
+      if (opponents) countMixup(country.mixups, round.countryNameRu, answer);
+    }
+    addAnswer(country.totals, answer);
     countries.set(round.countryNameRu, country);
     addAnswer(totals, answer);
   }
@@ -162,11 +228,16 @@ function matchTotals(
   if (complete) return totals;
   return {
     ...totals,
+    incomplete: true,
     rounds: record.playedRounds,
     // The growth of rounds missing from the archive is unknown and stays in.
     score: participant.totalScore - totals.growth,
-    answered: participant.answeredRounds,
-    distanceKm: participant.totalDistanceKm,
+    // In an inconsistent archive do not claim fewer answers than we can actually read.
+    answered: Math.max(totals.answered, participant.answeredRounds),
+    distanceKm:
+      totals.answered > participant.answeredRounds
+        ? totals.distanceKm
+        : participant.totalDistanceKm,
   };
 }
 
@@ -178,6 +249,7 @@ function addTotals(target: Totals, source: Totals): void {
   target.distanceKm += source.distanceKm;
   target.countryHits += source.countryHits;
   target.countryAttempts += source.countryAttempts;
+  target.incomplete ||= source.incomplete;
 }
 
 function selectPlayers(
@@ -214,7 +286,9 @@ export function getStatisticsOverview(
   const selectedPlayer = players.find((player) => player.id === playerId);
   if (!selectedPlayer) return null;
   const totals = emptyTotals();
-  const countries = new Map<string, Totals>();
+  const accuracy = accuracySample();
+  const countries: Countries = new Map();
+  const opponents = playerId === 'self' ? opponentStatistics(subjectKey) : undefined;
   const modes = new Map<
     string,
     Pick<MatchRecord, 'map' | 'region' | 'moveEnabled'> & { games: number; totals: Totals }
@@ -228,7 +302,7 @@ export function getStatisticsOverview(
     if (count >= offset && matches.length < PAGE_SIZE)
       matches.push(matchSummary(record, participant));
     count++;
-    const result = matchTotals(record, participant, countries);
+    const result = matchTotals(record, participant, countries, opponents, accuracy);
     addTotals(totals, result);
     const key = `${record.map}:${record.region}:${record.moveEnabled}`;
     const mode = modes.get(key) ?? {
@@ -246,9 +320,12 @@ export function getStatisticsOverview(
     players,
     selectedPlayer,
     metrics: metrics(totals),
-    pinChanges: playerId === 'self' ? getPinStatistics(games) : undefined,
+    incompleteHistory: totals.incomplete,
+    accuracy: accuracy.summary(totals.answered),
+    ...(playerId === 'self' ? getPinStatistics(games, matchKey) : {}),
     roundGrowthExcluded: totals.growth > 0,
-    countries: [...countries].map(([country, result]) => ({ country, ...metrics(result) })),
+    countries: countryResults(countries),
+    comparisons: opponents?.results(),
     modes: [...modes.values()].map(({ totals: result, ...mode }) => ({
       ...mode,
       ...metrics(result),
