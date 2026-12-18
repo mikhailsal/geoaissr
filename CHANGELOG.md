@@ -2,6 +2,16 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.1] - 2026-12-18
+
+### Added
+
+- **Did moving your pin pay off?** Your lobby statistics compare the first and final guesses in rounds where you changed your answer. See how many times each won, how many tied and how many points you gained or lost overall. Open the biggest gain or loss to replay that round.
+
+### Changed
+
+- **Separate accuracy from the score.** The overview now shows distance points out of 5,000 and the median miss beside your average distance and points per round. Skips still cost points, but no longer count as wrong-country guesses. The overview tells you when older matches lack individual results.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added
