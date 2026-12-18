@@ -321,6 +321,7 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   const replay = hostPage.getByRole('region', { name: 'Разбор партии' });
   await expect(replay).toBeVisible();
   await expect(replay.getByTestId('offline-results-map')).toBeVisible();
+  await expect(replay.locator('.center-crosshair')).toHaveCount(0);
   const first = replay.getByRole('button', { name: /Раунд 1/ });
   const second = replay.getByRole('button', { name: /Раунд 2/ });
   await expect(first).toBeVisible();

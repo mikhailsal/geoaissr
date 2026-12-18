@@ -244,7 +244,7 @@
     ></canvas>
   </div>
 
-  {#if interactive}
+  {#if interactive && onPick}
     <span class="center-crosshair" aria-hidden="true"></span>
   {/if}
 

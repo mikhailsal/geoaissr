@@ -8,6 +8,12 @@ Notable changes to this locally run application are recorded here. Releases are 
 
 - **Country flags.** The lobby, round intro, results, replays and statistics now show a flag before each country name. The game reserves space for the flag so the text stays in place while the image loads.
 
+## [0.6.3] - 2026-12-18
+
+### Fixed
+
+- Replay and results maps no longer show the crosshair used to place a guess. You can still pan and zoom.
+
 ## [0.6.2] - 2026-12-18
 
 ### Added
