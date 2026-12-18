@@ -1,6 +1,7 @@
 import { expect, request, test, type Page } from '@playwright/test';
 import { MAX_HUMANS, type ClientViewState, type ServerMessage } from '../../shared/protocol';
 import type { StatisticsOverview } from '../../shared/statistics';
+import { historicalWin } from '../../test/fixtures/returning-profile';
 import { enroll, startRooms } from './account-rooms-helpers';
 import { roundMapReady } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
@@ -107,7 +108,8 @@ test('two invited groups finish independent matches after the returning host rec
   page: owner,
   browser,
 }) => {
-  const app = await startRooms(legacy);
+  const earlier = historicalWin(legacy);
+  const app = await startRooms(legacy, [earlier]);
   const origin = new URL(app.url).origin;
   const [host, second, newcomer, peer] = await Promise.all([
     browser.newPage(),
@@ -146,8 +148,14 @@ test('two invited groups finish independent matches after the returning host rec
     const stats = await host.request.get(`${origin}/api/statistics?player=self&offset=0`);
     await expect(stats).toBeOK();
     const history = (await stats.json()) as StatisticsOverview;
-    expect(history.selectedPlayer).toMatchObject({ id: 'self', name: legacy.nick, games: 1 });
-    expect(history.matches).toHaveLength(1);
+    expect(history.selectedPlayer).toMatchObject({ id: 'self', name: legacy.nick, games: 2 });
+    expect(history.matches).toHaveLength(2);
+    expect(history.matches[1]).toMatchObject({
+      endedAt: earlier.endedAt,
+      rank: 1,
+      score: 321,
+      participants: [{ id: 'historical-seat' }],
+    });
     const result = history.matches[0];
     expect(result?.playedRounds).toBe(1);
     expect(

@@ -2,13 +2,9 @@ import { expect, test } from 'bun:test';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { historicalWin } from '../../test/fixtures/returning-profile.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
-import {
-  createDefaultSettings,
-  MATCH_RECORD_VERSION,
-  type MatchRecord,
-  type StoredProfile,
-} from '../../shared/storage-schemas.ts';
+import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
 import { ProfileStore } from '../storage/profiles.ts';
@@ -22,11 +18,10 @@ async function disposable(run: (root: string) => Promise<void>) {
   try {
     await run(root);
   } finally {
-    for (const [i, key] of ['GEOAISSR_CONFIG_DIR', 'GEOAISSR_DATA_DIR'].entries()) {
-      const value = previous[i];
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    if (previous[0] === undefined) delete process.env.GEOAISSR_CONFIG_DIR;
+    else process.env.GEOAISSR_CONFIG_DIR = previous[0];
+    if (previous[1] === undefined) delete process.env.GEOAISSR_DATA_DIR;
+    else process.env.GEOAISSR_DATA_DIR = previous[1];
     rmSync(root, { recursive: true, force: true });
   }
 }
@@ -94,7 +89,9 @@ function oldClient(origin: string, token: string, returning: boolean) {
       if (returning && !opened) resolve('upgrade denied');
       else reject(new Error('Legacy connection failed'));
     };
-    ws.onclose = () => reject(new Error('Legacy connection closed'));
+    ws.onclose = () => {
+      reject(new Error('Legacy connection closed'));
+    };
   });
 }
 // Value: protects=retirement of the previously issued client code; fails_when=the old client reconnects or takes a seat;
@@ -124,44 +121,6 @@ test('claimed host retains account access but the legacy client cannot reconnect
     });
   });
 });
-function history(profile: StoredProfile): MatchRecord {
-  const now = new Date().toISOString();
-  return {
-    version: MATCH_RECORD_VERSION,
-    matchId: 'before-cutover',
-    startedAt: now,
-    endedAt: now,
-    map: 'standard',
-    region: 'world',
-    plannedRounds: 1,
-    playedRounds: 1,
-    moveEnabled: false,
-    participants: [
-      {
-        profileId: profile.profileId,
-        id: 'historical-seat',
-        name: 'Earlier nickname',
-        isAi: false,
-        color: 'p-2',
-        totalScore: 321,
-        rank: 1,
-        answeredRounds: 1,
-        totalDistanceKm: 12,
-      },
-    ],
-    humanVsAi: { visible: false, humansTotal: 321, aiTotal: 0 },
-    rounds: [
-      {
-        roundNumber: 1,
-        targetLat: 55,
-        targetLng: 37,
-        countryNameRu: 'Россия',
-        humanWaitMs: 10,
-        bots: [],
-      },
-    ],
-  };
-}
 // Value: protects=manual rollback and repeatable migration with historical associations intact;
 // fails_when=a restored profile cannot claim its win, results or saved config; why_new=reopening migrated files skips restore;
 // seam=disposable copies and fake startup; no_claim=operator backup tooling or live data.
@@ -178,7 +137,7 @@ test('a pre-cutover snapshot migrates again from a different config and data pat
       color: 'p-2',
       role: 'host',
     });
-    const record = history(profile);
+    const record = historicalWin(profile);
     await appendMatchRecord(paths.matchesFile, record);
     cpSync(original, snapshot, { recursive: true });
     const migrate = () =>

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { expect, type Page } from '@playwright/test';
 
-import type { StoredProfile } from '../../shared/storage-schemas';
+import type { StoredProfile, MatchRecord } from '../../shared/storage-schemas';
 
 // Run the Bun startup API in its own process; Playwright itself runs on Node.
 const launcher = `
@@ -15,7 +15,7 @@ const options = parseStartArgs(['--rooms', '--fake', '--no-tunnel', '--no-open']
 const server = await startGeoServer({...options, port: 0}, {skipClientBuild:true,installProcessHandlers:true});
 console.log('ROOM_TEST_READY ' + server.hostUrl);
 `;
-export async function startRooms(legacyGuest?: StoredProfile) {
+export async function startRooms(legacyGuest?: StoredProfile, history: MatchRecord[] = []) {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-rooms-e2e-'));
   if (legacyGuest) {
     const data = path.join(dir, 'data');
@@ -23,6 +23,15 @@ export async function startRooms(legacyGuest?: StoredProfile) {
     writeFileSync(
       path.join(data, 'profiles.json'),
       JSON.stringify({ version: 1, profiles: [legacyGuest] }),
+      { mode: 0o600 },
+    );
+  }
+  if (history.length) {
+    const data = path.join(dir, 'data');
+    mkdirSync(data, { recursive: true });
+    writeFileSync(
+      path.join(data, 'matches.jsonl'),
+      history.map((record) => JSON.stringify(record)).join('\n') + '\n',
       { mode: 0o600 },
     );
   }

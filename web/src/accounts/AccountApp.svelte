@@ -174,6 +174,7 @@
       >
       {#if archive}<Statistics
           profileToken=""
+          backLabel="К комнатам"
           onClose={() => {
             archive = false;
           }}

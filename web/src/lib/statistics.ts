@@ -36,7 +36,7 @@ export function archivedCountryBonusPoints(
 
 async function getStatistics<T>(url: string, token: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, {
-    headers: accountRoomId() ? {} : { authorization: `Bearer ${token}` },
+    headers: !token || accountRoomId() ? {} : { authorization: `Bearer ${token}` },
     signal,
   });
   if (!response.ok) throw new Error(`Statistics request returned ${response.status}`);
@@ -73,7 +73,7 @@ export async function fetchArchivedFrame(
   const id = thumbUrl.slice('/thumb/'.length);
   const response = await fetch(
     `/api/statistics/matches/${encodeURIComponent(matchId)}/frames/${round}/${encodeURIComponent(id)}`,
-    { headers: accountRoomId() ? {} : { authorization: `Bearer ${token}` }, signal },
+    { headers: !token || accountRoomId() ? {} : { authorization: `Bearer ${token}` }, signal },
   );
   if (response.status === 429) throw new Error('Архивные кадры сейчас недоступны по квоте');
   if (!response.ok) throw new Error('Кадр недоступен');
