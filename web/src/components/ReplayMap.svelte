@@ -63,6 +63,8 @@
       ];
     });
   });
+  const hasTrails = $derived(availableTrails.length > 0);
+  const trailsVisible = $derived(hasTrails && showTrails);
 </script>
 
 <header class="replay-header">
@@ -86,16 +88,18 @@
             >
           {/each}
         </div>
-        {#if availableTrails.length > 0}
-          <button
-            type="button"
-            class="btn trail-toggle"
-            aria-pressed={showTrails}
-            onclick={() => (showTrails = !showTrails)}
-          >
-            Показать ход догадок
-          </button>
-        {/if}
+        <button
+          type="button"
+          class="btn trail-toggle"
+          disabled={!hasTrails}
+          aria-label="Показать ход догадок"
+          aria-pressed={trailsVisible}
+          title={hasTrails ? undefined : 'В этом раунде нет данных о перемещениях меток'}
+          onclick={() => (showTrails = !showTrails)}
+        >
+          <span class:hidden={!hasTrails}>Показать ход догадок</span>
+          <span class:hidden={hasTrails}>Нет перемещений</span>
+        </button>
       </div>
     {/if}
   </div>
@@ -122,13 +126,13 @@
       {selectedEntryId}
       {onSelectEntry}
       revealNowCount={entries.length}
-      trails={showTrails ? availableTrails : []}
+      trails={trailsVisible ? availableTrails : []}
     />
   </div>
   {#if bestEarlierGain > 0}
     <div class="legend"><PinFeedback gain={bestEarlierGain} /></div>
   {/if}
-  {#if showTrails && availableTrails.length > 0}
+  {#if trailsVisible}
     <div class="legend">
       <p>Расстояние до ответа: от первой метки (кружок) до итоговой.</p>
       <ul aria-label="Ход догадок">
@@ -187,8 +191,16 @@
     padding-inline: var(--sp-2);
   }
   .trail-toggle {
+    display: inline-grid;
     padding-inline: var(--sp-3);
     font-size: var(--text-xs);
+  }
+  /* Both labels size the same grid cell, even when the controls wrap. */
+  .trail-toggle span {
+    grid-area: 1 / 1;
+  }
+  .trail-toggle .hidden {
+    visibility: hidden;
   }
   .replay-header .btn[aria-pressed='true'] {
     background-color: var(--paper);
