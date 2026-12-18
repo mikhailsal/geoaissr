@@ -1,7 +1,11 @@
 <script lang="ts">
   import { ArrowLeft } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
-  import type { StatisticsMatchDetail, StatisticsOverview as Overview } from '$shared/statistics';
+  import type {
+    PinHighlight,
+    StatisticsMatchDetail,
+    StatisticsOverview as Overview,
+  } from '$shared/statistics';
   import Avatar from '../components/Avatar.svelte';
   import InlineState from '../components/InlineState.svelte';
   import StatisticsMatches from '../components/StatisticsMatches.svelte';
@@ -207,7 +211,7 @@
             {#if tab === 'overview'}
               <StatisticsOverview
                 {overview}
-                onReplay={({ matchId, roundNumber }) => {
+                onReplay={({ matchId, roundNumber }: PinHighlight) => {
                   tab = 'history';
                   void openMatch(matchId, roundNumber);
                 }}

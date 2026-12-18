@@ -61,32 +61,44 @@
       <dd>
         {averageScore(accuracy.averageBaseScore)}
         <small>из {formatNumberRu(MAX_ROUND_SCORE)}</small>
+        <small class="note">Среднее без бонусов</small>
       </dd>
-      <small>Среднее без бонусов</small>
     </div>
     <div>
       <dt>До цели</dt>
-      <dd>{distance(accuracy.medianDistanceKm)}</dd>
-      <small>Медиана · в среднем {distance(metrics.averageDistanceKm)}</small>
+      <dd>
+        {distance(accuracy.medianDistanceKm)}<small class="note"
+          >Медиана · в среднем {distance(metrics.averageDistanceKm)}</small
+        >
+      </dd>
     </div>
     <div>
       <dt>В нужной стране</dt>
-      <dd>{countryRate(metrics)}</dd>
-      <small
-        >{metrics.countryAttempts
-          ? `${metrics.countryHits} из ${metrics.countryAttempts}`
-          : 'Нет данных'}</small
-      >
+      <dd>
+        {countryRate(metrics)}
+        <small class="note"
+          >{metrics.countryAttempts
+            ? `${metrics.countryHits} из ${metrics.countryAttempts}`
+            : 'Нет данных'}</small
+        >
+      </dd>
     </div>
     <div>
       <dt>Очков за раунд</dt>
-      <dd>{averageScore(metrics.averageScore)}</dd>
-      <small>С бонусом за страну и пропусками</small>
+      <dd>
+        {averageScore(metrics.averageScore)}<small class="note">С учётом бонусов и пропусков</small>
+      </dd>
     </div>
   </dl>
+  {#if accuracy.scored < accuracy.answered || accuracy.distances < accuracy.answered}
+    <p class="muted growth-note">
+      В архиве есть неполные данные. Ответов для оценки точности: {accuracy.scored} из {accuracy.answered},
+      для медианы: {accuracy.distances} из {accuracy.answered}.
+    </p>
+  {/if}
   {#if overview.roundGrowthExcluded}
     <p class="muted growth-note" data-testid="growth-excluded-note">
-      Средние — без роста очков к концу партии. В «Прошлых играх» — фактический счёт.
+      Средние — без роста очков там, где известна надбавка. В «Прошлых играх» — фактический счёт.
     </p>
   {/if}
   <details>
@@ -197,8 +209,8 @@
 
 <style>
   .summary {
+    margin-bottom: var(--sp-4);
     font-variant-numeric: tabular-nums;
-    overflow: hidden;
   }
   .sample,
   .summary details,
@@ -208,6 +220,7 @@
     color: var(--paper-dim);
   }
   .sample {
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
     margin: 0;
     padding-block: var(--sp-2);
     background: var(--asphalt-700);
@@ -223,9 +236,9 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: 0;
-    overflow: hidden;
   }
   .metrics div {
+    overflow-wrap: anywhere;
     padding: var(--sp-3) var(--sp-4);
     border-inline-start: 1px solid var(--line);
   }
@@ -242,6 +255,11 @@
     display: inline;
     font-family: var(--font-ui);
     font-weight: 400;
+  }
+  dd .note {
+    display: block;
+    line-height: 1.35;
+    margin-top: var(--sp-1);
   }
   dd {
     margin: var(--sp-1) 0 0;
@@ -342,29 +360,9 @@
   tbody tr:last-child > * {
     border: 0;
   }
-  @media (max-width: 640px) {
-    .summary {
-      font-variant-numeric: tabular-nums;
-      overflow: hidden;
-    }
-    .sample,
-    .summary details,
-    .growth-note {
-      padding-inline: var(--sp-4);
-      font-size: var(--text-xs);
-      color: var(--paper-dim);
-    }
-    .sample {
-      margin: 0;
-      padding-block: var(--sp-2);
-      background: var(--asphalt-700);
-    }
-    .summary details {
-      border-top: 1px solid var(--line);
-    }
-    summary,
-    .summary strong {
-      color: var(--paper);
+  @media (max-width: 760px) {
+    .metrics div {
+      padding: var(--sp-3);
     }
     .metrics {
       grid-template-columns: repeat(2, minmax(0, 1fr));

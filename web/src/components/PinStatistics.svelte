@@ -28,7 +28,13 @@
 </script>
 
 {#snippet highlight(label: string, item: PinHighlight)}
-  <button type="button" class="highlight" onclick={() => onReplay(item)}>
+  <button
+    type="button"
+    class="highlight"
+    onclick={() => {
+      onReplay(item);
+    }}
+  >
     <span>{label}<small>{item.country} · Раунд {item.roundNumber}</small></span>
     <strong>{number.format(item.pointsChange)}</strong>
     <ChevronRight size={18} aria-hidden="true" />

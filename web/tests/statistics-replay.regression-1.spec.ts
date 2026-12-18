@@ -258,6 +258,7 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
     const dialog = page.getByRole('dialog', { name: 'Статистика' });
     const summary = dialog.getByRole('region', { name: 'Сводка' });
     await expect(summary).toContainText(/5\s000 из 5\s000/);
+    await expect(summary).toContainText('Без ответа: 0');
     await summary.getByText('Как считаются результаты').click();
     await expect(summary.getByText(/Учтено ответов: 1 из 1/)).toBeVisible();
     const pins = dialog.getByRole('region', { name: 'Перемещения метки' });
@@ -267,17 +268,81 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
       expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     }
     await assertAxeClean(page, 'Mobile statistics overview');
+    await page.route('**/api/statistics/matches/*', (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
     await pins.getByRole('button', { name: /Самый большой выигрыш.*Германия/ }).click();
+    await dialog.getByRole('button', { name: 'Повторить' }).click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
     await expect(replay.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    await dialog.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await replay.getByRole('button', { name: /Раунд 2 · Германия/ }).click();
     await replay.getByRole('button', { name: /Раунд 1 · Чад/ }).click();
     await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=legacy guesses are neither scored as ties nor included in point means;
+// fails_when=missing feedback is treated as zero or the verdict ignores mixed samples;
+// why_new=coverage of old and recent rounds together; seam=real statistics route and overview;
+// no_claim=the chart does not predict the next round.
+test('a legacy pin, a tie and a loss retain separate comparison samples', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    const [first, second] = match.rounds;
+    if (!first || !second) throw new Error('Missing rounds');
+    const answer = {
+      id: 'old-host-seat',
+      lat: 50,
+      lng: 13,
+      distanceKm: 50,
+      roundScore: 3200,
+      correctCountry: false,
+      privateGuessTrail: [point, { lat: 50, lng: 13 }],
+    };
+    first.answers = [answer];
+    const history = path.join(server.dataDir, 'matches.jsonl');
+    for (const delta of [undefined, 0, -200]) {
+      if (delta !== undefined)
+        second.answers = [
+          { ...answer, privatePinFeedback: { pointsChange: delta, bestEarlierGain: -delta } },
+        ];
+      writeFileSync(history, JSON.stringify(match) + '\n');
+      await server.restart();
+      await page.goto(server.hostUrl);
+      await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Статистика' });
+      const pins = dialog.getByRole('region', { name: 'Перемещения метки' });
+      if (delta === undefined) {
+        await expect(pins).toContainText('сохранились расстояния');
+        await expect(pins).not.toContainText('Очки равны');
+      } else {
+        await expect(pins).toContainText('Для части раундов известны только расстояния');
+        await expect(pins).toContainText(delta === 0 ? 'По сумме ничья' : 'Первая выгоднее');
+        await expect(pins).toContainText(delta === 0 ? /Очки равны\s*1/ : /Первая лучше\s*1/);
+      }
+      if (delta === -200) {
+        await pins.getByRole('button', { name: /Самая большая потеря/ }).click();
+        await expect(dialog.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+      }
+    }
   } finally {
     await server.stop();
   }
