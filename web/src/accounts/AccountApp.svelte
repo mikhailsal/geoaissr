@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import App from '../App.svelte';
+  import Statistics from '../screens/Statistics.svelte';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
   import Settings from './Settings.svelte';
@@ -16,6 +17,7 @@
   let ticket = $state(captureTicket());
   let account = $state<Account | null>(null),
     directory = $state<Directory | null>(null),
+    archive = $state(false),
     playing = $state(false),
     loading = $state(true),
     error = $state('');
@@ -24,6 +26,7 @@
   function signedOut() {
     generation++;
     account = null;
+    archive = false;
     directory = null;
     playing = false;
   }
@@ -163,6 +166,18 @@
         done={ready}
       />
     {:else}
+      <button
+        class="btn"
+        onclick={() => {
+          archive = true;
+        }}>Статистика</button
+      >
+      {#if archive}<Statistics
+          profileToken=""
+          onClose={() => {
+            archive = false;
+          }}
+        />{/if}
       <Rooms {account} {directory} {exit} />
       <Settings {account} />
     {/if}

@@ -7,6 +7,7 @@ import { createAccountHttp } from '../accounts/http.ts';
 import { HttpError, readObject, reply, text } from '../accounts/http-request.ts';
 import { Directory } from './directory.ts';
 import type { createRoomRuntime } from './runtime.ts';
+import type { createProfileArchive } from './profile-archive.ts';
 
 type Socket = ServerWebSocket<WsClientData>;
 type Factory = (id: string, ownerId: string, name: string) => ReturnType<typeof createRoomRuntime>;
@@ -16,6 +17,7 @@ interface Options {
   publicOrigin: string | null;
   rateLimiter: RateLimiter;
   factory: Factory;
+  archive: ReturnType<typeof createProfileArchive>;
 }
 export function createRoomTransport(opts: Options) {
   const accounts = new AccountStore(opts.profiles, opts.bootstrap);
@@ -119,21 +121,25 @@ class RoomHttp {
       );
     }
     if (!url.pathname.startsWith('/api/') && !url.pathname.startsWith('/thumb/')) return undefined;
-    return this.dispatch(req, url).catch((e: unknown) =>
+    return this.dispatch(req, url, ip).catch((e: unknown) =>
       e instanceof HttpError
         ? reply({ error: e.message }, e.status)
         : reply({ error: 'Не удалось выполнить запрос.' }, 500),
     );
   }
-  private async dispatch(req: Request, url: URL) {
+  private async dispatch(req: Request, url: URL, ip?: string) {
     const actor = this.auth.identify(req)?.account;
     if (!actor) throw new HttpError(401, 'Сначала войдите в аккаунт.');
     if (req.method === 'GET') {
       if (url.pathname === '/api/rooms') return reply(this.directory.list(actor.profileId));
       const r = this.directory.current(actor.profileId),
         p = this.opts.profiles.getById(actor.profileId);
-      if (r && p && url.pathname.startsWith('/api/statistics'))
-        return (await r.runtime.statisticsFor(p, req, url)) ?? new Response(null, { status: 404 });
+      if (p && url.pathname.startsWith('/api/statistics')) {
+        const result = r
+          ? await r.runtime.statisticsFor(p, req, url, ip)
+          : await this.opts.archive(p, req, url, ip);
+        return result ?? new Response(null, { status: 404 });
+      }
       if (r && url.pathname.startsWith('/thumb/')) {
         const image = r.runtime.thumbStore.get(url.pathname.slice(7));
         if (image)

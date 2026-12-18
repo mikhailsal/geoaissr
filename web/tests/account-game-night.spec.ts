@@ -1,0 +1,218 @@
+import { expect, request, test, type Page } from '@playwright/test';
+import { MAX_HUMANS, type ClientViewState, type ServerMessage } from '../../shared/protocol';
+import type { StatisticsOverview } from '../../shared/statistics';
+import { enroll, startRooms } from './account-rooms-helpers';
+import { roundMapReady } from './helpers';
+import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
+import { showFinal } from './results-fixture';
+
+const legacy = {
+  profileId: 'game-night-returner',
+  profileToken: '123456789abcdef0123456789abcdef0',
+  nick: 'Север',
+  color: 'p-3',
+  role: 'guest',
+} as const;
+const password = 'synthetic-night-password';
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+async function claim(page: Page, origin: string) {
+  await page.goto(origin);
+  await button(page, 'У меня есть код профиля').click();
+  await page.getByLabel('Логин').fill('returner');
+  await page.getByLabel('Новый пароль').fill(password);
+  await page.getByLabel('Код профиля', { exact: true }).fill(legacy.profileToken);
+  await button(page, 'Создать аккаунт').click();
+  await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+  const me = await page.request.get(`${origin}/api/account/me`);
+  expect(await me.json()).toMatchObject({
+    account: { profileId: legacy.profileId, canHost: false },
+  });
+}
+
+async function invite(owner: Page, actor: Page, login: string) {
+  const issued = owner.waitForResponse((r) => r.url().endsWith('/api/account/invite'));
+  await button(owner, 'Пригласить игрока').click();
+  const { token } = (await (await issued).json()) as { token: string };
+  const link = owner.getByLabel('Одноразовая ссылка');
+  await expect(link).toHaveValue(
+    `${new URL(owner.url()).origin}/#invite=${encodeURIComponent(token)}`,
+  );
+  await enroll(actor, await link.inputValue(), login);
+}
+
+async function grant(owner: Page, login: string) {
+  const card = owner.getByRole('article').filter({ hasText: login });
+  await card.getByRole('button', { name: 'Дать права хоста' }).click();
+  await expect(card.getByRole('button', { name: 'Отозвать права хоста' })).toBeVisible();
+}
+
+async function lobby(host: Page, guest: Page, name: string) {
+  await host.reload();
+  await host.getByLabel('Название комнаты').fill(name);
+  await button(host, 'Создать комнату').click();
+  const settings = await openLobbyDialog(host, 'Настройки партии');
+  const rounds = settings.getByLabel('Раунды', { exact: true });
+  await rounds.fill('1');
+  await rounds.press('Tab');
+  await closeLobbyDialog(settings);
+  await guest.goto(host.url());
+  await readyInLobby(host, guest);
+}
+
+// Observe only published game snapshots; discard the old connection on navigation.
+function observe(page: Page) {
+  let latest: ClientViewState | undefined;
+  let generation = 0;
+  page.on('websocket', (socket) => {
+    const mine = ++generation;
+    latest = undefined;
+    socket.on('framereceived', ({ payload }) => {
+      const msg = JSON.parse(payload.toString()) as ServerMessage;
+      if (mine === generation && msg.type === 'state') latest = msg.view;
+    });
+  });
+  return { view: () => latest, generation: () => generation };
+}
+function seat(view?: ClientViewState) {
+  expect(view?.phase).toBe('ROUND_ACTIVE');
+  expect(view?.viewerIsSpectator).toBe(false);
+  expect(view?.players).toHaveLength(2);
+  expect(view?.active?.endsAt).toBeGreaterThan(0);
+  expect(view?.players.map((p) => p.id)).toContain(view?.viewerId);
+  return {
+    id: view?.viewerId,
+    roster: view?.players.map((p) => p.id).sort(),
+    end: view?.active?.endsAt,
+    match: view?.matchId,
+  };
+}
+async function guess(page: Page) {
+  await page
+    .getByTestId('fake-guess-map')
+    .locator('canvas')
+    .click({ position: { x: 65, y: 80 } });
+  await button(page, 'Угадать').click();
+}
+async function finish(host: Page, guest: Page) {
+  await Promise.all([guess(host), guess(guest)]);
+  await showFinal(host, guest);
+  await expect(host.locator('.rounds-matrix')).toBeVisible();
+}
+
+// Value: protects=delegated hosts can play independently after owner logout and a live reload;
+// fails_when=a seat, deadline, or parallel match is lost; why_new=lobby rejoin cannot prove live continuity;
+// seam=isolated fake rooms and a synthetic v1 profile; no_claim=human rehearsal, native password managers or production.
+test('two invited groups finish independent matches after the returning host reconnects', async ({
+  page: owner,
+  browser,
+}) => {
+  const app = await startRooms(legacy);
+  const origin = new URL(app.url).origin;
+  const [host, second, newcomer, peer] = await Promise.all([
+    browser.newPage(),
+    browser.newPage(),
+    browser.newPage(),
+    browser.newPage(),
+  ]);
+  try {
+    expect((await newcomer.request.get(`${origin}/api/rooms`)).status()).toBe(401);
+    await enroll(owner, app.url, 'owner');
+    await claim(host, origin);
+    await invite(owner, second, 'second');
+    await invite(owner, newcomer, 'newcomer');
+    await invite(owner, peer, 'peer');
+    await owner.getByText('Управление игроками', { exact: true }).click();
+    await grant(owner, 'returner');
+    await grant(owner, 'second');
+    await button(owner, 'Выйти из аккаунта').click();
+    await expect(owner.getByRole('heading', { name: 'Вход в GeoAIssr' })).toBeVisible();
+    const main = observe(host),
+      other = observe(second);
+    await Promise.all([lobby(host, newcomer, 'Север'), lobby(second, peer, 'Запад')]);
+    await Promise.all([button(host, 'Начать').click(), button(second, 'Начать').click()]);
+    await Promise.all([roundMapReady(host), roundMapReady(second)]);
+    const before = seat(main.view()),
+      parallel = seat(other.view());
+    expect(before.match).not.toBe(parallel.match);
+    const generation = main.generation();
+    await host.reload();
+    await roundMapReady(host);
+    expect(main.generation()).toBeGreaterThan(generation);
+    expect(seat(main.view())).toEqual(before);
+    await finish(host, newcomer);
+    expect(seat(other.view())).toEqual(parallel);
+    await finish(second, peer);
+    const stats = await host.request.get(`${origin}/api/statistics?player=self&offset=0`);
+    await expect(stats).toBeOK();
+    const history = (await stats.json()) as StatisticsOverview;
+    expect(history.selectedPlayer).toMatchObject({ id: 'self', name: legacy.nick, games: 1 });
+    expect(history.matches).toHaveLength(1);
+    const result = history.matches[0];
+    expect(result?.playedRounds).toBe(1);
+    expect(
+      result?.participants
+        .filter((p) => !p.isAi)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual(before.roster);
+    expect(result?.participants.find((p) => p.id === before.id)?.name).toBe(legacy.nick);
+  } finally {
+    await Promise.all([host, second, newcomer, peer].map((p) => p.close()));
+    await app.stop();
+  }
+});
+
+// Value: protects=the last room seat and the directory's full-room message;
+// fails_when=one more invitee can reserve a seat; why_new=lobby occupancy tests use only two seats;
+// seam=separate authenticated API cookie jars; no_claim=eight simultaneous rendering browsers.
+test('a full room refuses one more authenticated invitee', async ({ page: owner, browser }) => {
+  const app = await startRooms();
+  const origin = new URL(app.url).origin;
+  const extra = await browser.newPage();
+  try {
+    await enroll(owner, app.url, 'owner');
+    await invite(owner, extra, 'extra');
+    const headers = { origin };
+    const created = await owner.request.post(`${origin}/api/rooms/create`, {
+      headers,
+      data: { name: 'Полный зал' },
+    });
+    await expect(created).toBeOK();
+    const { roomId } = (await created.json()) as { roomId: string };
+    for (let i = 1; i < MAX_HUMANS; i++) {
+      const actor = await request.newContext({ baseURL: origin, extraHTTPHeaders: headers });
+      try {
+        const invitation = await owner.request.post(`${origin}/api/account/invite`, {
+          headers,
+          data: {},
+        });
+        await expect(invitation).toBeOK();
+        const { token } = (await invitation.json()) as { token: string };
+        const login = `seat-${i}`;
+        await expect(
+          await actor.post('/api/account/enroll', {
+            data: { invite: token, login, nick: login, password },
+          }),
+        ).toBeOK();
+        await expect(await actor.post('/api/rooms/join', { data: { roomId } })).toBeOK();
+      } finally {
+        await actor.dispose();
+      }
+    }
+    await extra.reload();
+    const room = extra.getByRole('article').filter({ hasText: 'Полный зал' });
+    await expect(room).toContainText(`Игроки: ${MAX_HUMANS}/${MAX_HUMANS}`);
+    await expect(room).toContainText('Нет свободных мест');
+    await expect(room.getByRole('link', { name: 'Войти в комнату' })).toHaveCount(0);
+    const denied = await extra.request.post(`${origin}/api/rooms/join`, {
+      headers,
+      data: { roomId },
+    });
+    expect(denied.status()).toBe(409);
+    expect(await denied.json()).toEqual({ error: 'Комната заполнена.' });
+  } finally {
+    await extra.close();
+    await app.stop();
+  }
+});

@@ -6,6 +6,10 @@ import { appendMatchRecord } from '../storage/matches.ts';
 // including shells created while a different room's append was in flight.
 const subscribers = new Map<string, Set<RoomShell>>();
 
+export async function flushRoomArchives(file: string) {
+  await Promise.all(Array.from(subscribers.get(file) ?? [], (s) => s.flushMatchWrites()));
+}
+
 export function roomArchive(file: string) {
   const shells = subscribers.get(file) ?? new Set<RoomShell>();
   let source: RoomShell | undefined;
@@ -32,8 +36,6 @@ export function roomArchive(file: string) {
         peer.dispatch({ type: 'match_write_result', ok: true, record });
       }
     },
-    async flush() {
-      await Promise.all([...shells].map((s) => s.flushMatchWrites()));
-    },
+    flush: () => flushRoomArchives(file),
   };
 }

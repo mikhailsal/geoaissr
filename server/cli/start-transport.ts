@@ -11,6 +11,7 @@ import type { createQuotaManager } from '../storage/quota.ts';
 import type { createThumbStore } from '../http/thumbs.ts';
 import { GeoError } from '../errors.ts';
 import { createRoomRuntime } from '../rooms/runtime.ts';
+import { createProfileArchive } from '../rooms/profile-archive.ts';
 import { createRoomTransport } from '../rooms/transport.ts';
 import { createStatisticsHandler } from '../net/statistics.ts';
 import { startAppHttpServer } from '../net/http.ts';
@@ -67,10 +68,17 @@ function roomService(
   profiles: ProfileStore,
   rateLimiter: ReturnType<typeof createAuthRateLimiter>,
   getPort: () => number,
+  replay: ReturnType<typeof recoverMatchReplay>,
 ) {
   return opts.cli.rooms
     ? createRoomTransport({
         profiles,
+        archive: createProfileArchive(
+          opts.optsInput.paths.matchesFile,
+          profiles,
+          rateLimiter,
+          replay,
+        ),
         bootstrap: opts.optsInput.hostToken,
         publicOrigin: opts.cli.publicUrl,
         rateLimiter,
@@ -116,7 +124,7 @@ export function createNetTransport(opts: TransportOptions) {
       : undefined);
   const pagesAssets = pagesBase ? createPagesAssets(staticDir, pagesBase) : undefined;
   let port = opts.cli.port;
-  const rooms = roomService(opts, profiles, rateLimiter, () => port);
+  const rooms = roomService(opts, profiles, rateLimiter, () => port, replay);
   const httpServer = startAppHttpServer({
     rooms,
     port: opts.cli.port,
