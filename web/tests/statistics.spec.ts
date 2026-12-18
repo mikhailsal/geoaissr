@@ -30,14 +30,14 @@ async function openStatistics(page: Page) {
   return page.getByRole('dialog', { name: 'Статистика', exact: true });
 }
 
-async function finishMatch(host: Page, guest: Page, rounds = 1, hostMoves = false): Promise<void> {
+async function finishMatch(host: Page, guest: Page, rounds = 1, checkPin = false): Promise<void> {
   await readyInLobby(host, guest);
   await host.getByRole('button', { name: 'Начать', exact: true }).click();
   for (let round = 1; round <= rounds; round++) {
-    await guess(host, 100, 100, hostMoves);
+    await guess(host, 100, 100, round === 1);
     await guess(guest, 180, 125);
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
-    if (hostMoves) await expectPrivatePinFeedback(host, guest);
+    if (checkPin) await expectPrivatePinFeedback(host, guest);
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
     await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
     await host
@@ -45,6 +45,34 @@ async function finishMatch(host: Page, guest: Page, rounds = 1, hostMoves = fals
       .click();
   }
   await expect(host.getByRole('button', { name: 'В лобби', exact: true })).toBeVisible();
+}
+
+function replayLayout(replay: Locator) {
+  return replay.evaluate((node) => {
+    const top = node.getBoundingClientRect().top;
+    const parts = node.querySelectorAll('.replay-header, .rounds button, .replay-header + .map');
+    return Array.from(parts, (el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y: y - top, width, height };
+    });
+  });
+}
+
+// Value: protects=stable replay controls on mobile and desktop; fails_when=the trail toggle
+// moves the round buttons or map; why_new=single-round checks miss reflow; seam=none;
+// no_claim=only the two replay widths exercised here.
+async function switchToRoundWithoutTrails(replay: Locator): Promise<void> {
+  const toggle = replay.getByRole('button', { name: 'Показать ход догадок' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const before = await replayLayout(replay);
+  expect(before).toHaveLength(4);
+  await replay.getByRole('button', { name: /^Раунд 2/ }).click();
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(replay.getByText('Нет перемещений')).toBeVisible();
+  await expect(replay.getByRole('list', { name: 'Ход догадок' })).toHaveCount(0);
+  await expect.poll(() => replayLayout(replay)).toEqual(before);
 }
 
 async function assertArchiveRunningScores(
@@ -61,7 +89,7 @@ async function assertArchiveRunningScores(
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first));
   await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Оля/);
   await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();
-  await replay.getByRole('button', { name: /^Раунд 2/ }).click();
+  await switchToRoundWithoutTrails(replay);
   await assertLocationLinks(replay, 48.8566, 2.3522);
   await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
   await expect(answer.locator('.earned')).toContainText(`+${formatNumberRu(second)}`);
@@ -249,10 +277,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
   const server = await startIsolatedFakeServer({ rounds: 2 });
   const guest = await browser.newPage();
   try {
-    await submitAt(host, [
-      { lat: 55.7558, lng: 37.6173 },
-      { lat: 15, lng: 40 },
-    ]);
+    await submitAt(host, [moscow, { lat: 15, lng: 40 }], wrongPin);
     await submitAt(guest, [
       { lat: 55.75, lng: 59.545 },
       { lat: 48.8566, lng: 2.3522 },
@@ -294,14 +319,13 @@ test('the final screen shows the country bonus and the replay recovers it from o
 
     const replay = host.getByRole('region', { name: 'Разбор партии' });
     await assertLocationLinks(replay, 55.7558, 37.6173);
-    await expect(replay.getByRole('button', { name: 'Показать ход догадок' })).toHaveCount(0);
     await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Оля/);
     const answer = replay.getByRole('button', { name: /Дима/ });
     await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();
     await answer.click();
     await expect(answer).toHaveAttribute('aria-pressed', 'true');
     await expect(replay.locator('.explanation')).toHaveCount(0);
-    await replay.getByRole('button', { name: /^Раунд 2/ }).click();
+    await switchToRoundWithoutTrails(replay);
     await assertLocationLinks(replay, 48.8566, 2.3522);
     await expect(answer.getByText(/за страну/)).toHaveCount(0);
     await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
@@ -315,6 +339,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
     await returnToLobby(guest);
     await returnToLobby(host);
     await omitSavedArchiveBonus(host);
+    await host.setViewportSize({ width: 1280, height: 800 });
     await assertArchiveRunningScores(host, firstScore, secondScore);
   } finally {
     await guest.close();

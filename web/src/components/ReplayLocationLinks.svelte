@@ -32,7 +32,7 @@
   .links {
     display: flex;
     flex-wrap: wrap;
-    column-gap: var(--sp-3);
+    column-gap: var(--location-link-gap, var(--sp-3));
   }
   a {
     display: inline-flex;
