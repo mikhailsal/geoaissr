@@ -138,3 +138,33 @@ test('the host’s NMPZ retry is marked only after a failed frame load', () => {
     nmpzSize: { width: 320, height: 180 },
   });
 });
+
+// Value: protects=round-end logging does not persist provider JPEG bytes while keeping target metadata;
+// fails_when=the effects pipeline passes the full in-memory NMPZ target to the logger; seam=round completion.
+test('the round-end log receives only target metadata in NMPZ', () => {
+  const base = lobby();
+  let state = reduce(
+    { ...base, settings: { ...base.settings, nmpz: true } },
+    { type: 'start_match', playerId: 'host' },
+    1,
+  ).state;
+  const { matchId, gen } = state;
+  state = reduce(state, { type: 'round_prepared', matchId, gen, roundNumber: 1, target }, 2).state;
+  state = reduce(state, { type: 'pano_loaded', playerId: 'host', roundNumber: 1 }, 3).state;
+  state = reduce(state, { type: 'countdown_done', matchId, gen }, 10_000).state;
+  expect(state.phase).toBe('ROUND_ACTIVE');
+  const finished = reduce(
+    state,
+    {
+      type: 'submit_guess',
+      playerId: 'host',
+      roundNumber: 1,
+      lat: target.lat,
+      lng: target.lng,
+    },
+    10_001,
+  );
+  expect(finished.state.phase).toBe('ROUND_RESULTS');
+  const log = finished.effects.find((effect) => effect.type === 'log_round_end');
+  expect(log?.target).toEqual(makeTarget());
+});

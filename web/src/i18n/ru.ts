@@ -131,6 +131,8 @@ export const RU = {
   },
   round: {
     nmpzFrame: 'Общий кадр панорамы NMPZ',
+    nmpzDownloadError: 'Не удалось загрузить общий кадр',
+    nmpzDownloadRetry: 'Загрузить кадр снова',
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
     /** The round's total growth over round 1: at 5 % round 3 reads «очки +10,3%». */
     growthTag: (factor: number) => `очки +${formatPercentRu((factor - 1) * 100)}%`,

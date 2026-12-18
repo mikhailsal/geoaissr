@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import { createPrepareRound } from '../cli/prepare-round.ts';
 import { makeRoom, makeSettings, makeTarget } from '../engine/reduce-test-fixtures.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
@@ -58,6 +59,84 @@ test('a failed account-room NMPZ frame can retry only against surplus Static quo
     expect(ledger.getState().replayStaticRequests ?? 0).toBe(0);
   } finally {
     first.dispose();
+    peer.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=retry after a location error can spend its own unused round allowance even when
+// the monthly pool is fully reserved, without taking future-round or peer quota; seam=prepareRound to room ledger.
+test('manual NMPZ retry uses the failed round’s unused reservation before surplus', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-room-nmpz-lookup-'));
+  const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+    ceilings: { staticRequests: 6 },
+  });
+  const room = createRoomQuota(ledger, () => undefined);
+  const peer = createRoomQuota(ledger, () => undefined);
+  try {
+    const loading = makeRoom({
+      phase: 'ROUND_LOADING',
+      roundNumber: 1,
+      settings: makeSettings({ rounds: 2, nmpz: true }),
+    });
+    room.observe(loading);
+    peer.observe({ ...loading, settings: makeSettings({ rounds: 1, nmpz: true }) });
+    const nmpzSize = { width: 320, height: 180 };
+    const jpeg = await sharp({ create: { ...nmpzSize, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer();
+    let calls = 0;
+    const service = createBotImageService({
+      serverKey: 'test',
+      fakeMode: false,
+      quotaManager: room.manager,
+      thumbStore: createThumbStore(),
+      fetchImpl: () => {
+        calls += 1;
+        return Promise.resolve(new Response(new Uint8Array(jpeg)));
+      },
+    });
+    const target = makeTarget();
+    let lookupFails = true;
+    const prepare = createPrepareRound({
+      locationService: {
+        queryMetadata: () => Promise.resolve(null),
+        prepareRoundLocation: () =>
+          lookupFails ? Promise.reject(new Error('Location unavailable')) : Promise.resolve(target),
+      },
+      prepareNmpzFrame: service.prepareNmpzFrame,
+      prepareStartViews: service.prepareStartViews,
+      getState: () => undefined,
+    });
+    const request = {
+      matchId: loading.matchId,
+      gen: loading.gen,
+      roundNumber: 1,
+      map: target.map,
+      region: target.region,
+      excludeCountryIds: [],
+      withBots: false,
+      nmpzSize,
+    };
+    expect(await prepare(request).catch((error: unknown) => error)).toMatchObject({
+      message: 'Location unavailable',
+    });
+    expect(calls).toBe(0);
+    expect(ledger.getState().staticRequests).toBe(0);
+    lookupFails = false;
+    room.observe({ ...loading, gen: loading.gen + 1 });
+    const result = await prepare({ ...request, gen: loading.gen + 1, manualRetry: true });
+    expect(result.nmpzFrame?.jpeg.equals(jpeg)).toBe(true);
+    expect(calls).toBe(1);
+    expect(room.manager.tryReserveStaticRetry?.(1)).toBe(true);
+    room.observe({ ...loading, gen: loading.gen + 2 });
+    expect(room.manager.tryReserveStaticRetry?.(1)).toBe(false);
+    room.observe({ ...loading, gen: loading.gen + 3, roundNumber: 2 });
+    expect(room.manager.tryReserveStatic(2)).toBe(true);
+    expect(peer.manager.tryReserveStatic(2)).toBe(true);
+    expect(ledger.getState().staticRequests).toBe(6);
+  } finally {
+    room.dispose();
     peer.dispose();
     rmSync(dir, { recursive: true, force: true });
   }

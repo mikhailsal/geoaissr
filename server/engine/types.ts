@@ -440,7 +440,7 @@ export type EngineEffect =
       type: 'log_round_end';
       roundNumber: number;
       totalRounds: number;
-      target: RoundTarget;
+      target: Omit<RoundTarget, 'nmpzFrame'>;
       answeredNames: string[];
       abortedBots: Array<{ name: string; reason: string }>;
     };

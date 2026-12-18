@@ -41,6 +41,8 @@ export function createEmptyQuota(nowMs = Date.now()): QuotaFile {
   };
 }
 
+export const STATIC_FRAME_ATTEMPTS = 2;
+
 export interface WorstCaseCost {
   staticRequests: number;
   panoLoads: number;
@@ -55,7 +57,7 @@ export function calculateWorstCaseMatchCost(opts: {
 }): WorstCaseCost {
   if (opts.nmpz) {
     return {
-      staticRequests: opts.rounds * 2,
+      staticRequests: opts.rounds * STATIC_FRAME_ATTEMPTS,
       panoLoads: 0,
       mapLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
     };
@@ -89,7 +91,7 @@ export interface QuotaManager {
     nmpz?: boolean;
   }) => QuotaCheckResult;
   tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
-  /** An account room may debit spare quota for an explicit retry, outside its lease. */
+  /** An account room may use this round's remaining allowance, then unreserved quota. */
   tryReserveStaticRetry?: (count: number) => boolean;
   recordPanoLoad: (count?: number) => void;
   recordMapLoad: (count?: number) => void;

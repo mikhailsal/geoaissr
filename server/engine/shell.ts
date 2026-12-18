@@ -53,7 +53,7 @@ export interface ShellDeps {
   logRoundEnd: (info: {
     roundNumber: number;
     totalRounds: number;
-    target: RoundTarget;
+    target: Omit<RoundTarget, 'nmpzFrame'>;
     answeredNames: string[];
     abortedBots: Array<{ name: string; reason: string }>;
   }) => void;

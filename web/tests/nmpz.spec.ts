@@ -93,6 +93,31 @@ async function expectStillOnly(page: Page, views: ClientViewState[], url: string
   ).toBeVisible();
 }
 
+async function failAndWatchFirstStill(page: Page): Promise<string[]> {
+  const urls: string[] = [];
+  await page.route(
+    (url) => url.pathname.startsWith('/thumb/'),
+    async (route) => {
+      urls.push(route.request().url());
+      if (urls.length === 1) await route.abort();
+      else await route.continue();
+    },
+  );
+  return urls;
+}
+
+async function recoverStill(page: Page, urls: string[]): Promise<void> {
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Не удалось загрузить общий кадр' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Загрузить кадр снова' }).click();
+  await expect.poll(() => urls.length).toBe(2);
+  expect(urls[1]).toBe(urls[0]);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Не удалось загрузить общий кадр' }),
+  ).toHaveCount(0);
+}
+
 // Value: protects=host-only mode, shared image across DPRs, no panorama UI, no new image on resize;
 // fails_when=room size uses CSS pixels or viewers can fetch a different camera; seam=real WS/HTTP and browser.
 test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-round', async ({
@@ -111,7 +136,9 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
     const hostViews = watchViews(host);
     await join(host, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
+    const downloads = await failAndWatchFirstStill(guest);
     await startNmpz(host, guest);
+    await recoverStill(guest, downloads);
 
     await expect(still(host)).toBeVisible({ timeout: 12_000 });
     await expect(still(guest)).toBeVisible({ timeout: 12_000 });

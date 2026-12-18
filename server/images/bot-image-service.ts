@@ -6,7 +6,7 @@ import type { RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
 import type { ThumbStore } from '../http/thumbs.ts';
 import type { FetchLike } from '../location.ts';
-import type { QuotaManager } from '../storage/quota.ts';
+import { STATIC_FRAME_ATTEMPTS, type QuotaManager } from '../storage/quota.ts';
 import {
   annotateStreetViewImage,
   createThumb,
@@ -105,7 +105,7 @@ async function fetchStaticWithRetry(
   replay?: { keepForMatch: number },
   { stillWanted = () => true, manualRetry = false }: FrameFetchOptions = {},
 ): Promise<Buffer> {
-  const attempts = replay ? 1 : 2;
+  const attempts = replay ? 1 : STATIC_FRAME_ATTEMPTS;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (!stillWanted()) throw new Error('Подготовка раунда отменена');
