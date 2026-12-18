@@ -441,3 +441,28 @@ test('country results and opponent comparisons explain shared rounds at phone wi
     await server.stop();
   }
 });
+
+// Value: protects=two same-named opponents can be chosen independently; fails_when=labels collapse;
+// why_new=the normal comparator has unique names; seam=separate bot identities on one map.
+test('comparison distinguishes two bots sharing the same display name', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    const other = match.participants.find((p) => p.isAi);
+    if (!other) throw new Error('Missing bot');
+    match.participants.push({ ...other, id: 'bot-copy', color: 'p-7', totalDistanceKm: 0 });
+    seedOverviewMatches(server, match);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const comparison = page.getByRole('region', { name: 'Сравнение с соперниками' });
+    const select = comparison.getByRole('combobox', { name: 'С кем сравнить' });
+    await select.selectOption({ label: 'Архивный ИИ · ИИ · фиолетовый' });
+    await expect(comparison).toContainText('Вы впереди: 12');
+    await select.selectOption({ label: 'Архивный ИИ · ИИ · изумрудный' });
+    await expect(comparison).toContainText('Вы позади: 12');
+  } finally {
+    await server.stop();
+  }
+});

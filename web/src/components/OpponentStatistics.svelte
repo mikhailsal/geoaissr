@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getParticipantColor } from '$shared/colors';
   import type { OpponentComparison, RoundComparison, StatisticsPlayer } from '$shared/statistics';
   import { formatNumberRu, formatRoundsRu } from '../i18n/format';
 
@@ -9,14 +10,22 @@
     { id: 'people', name: 'Только люди' },
     { id: 'bots', name: 'Только ИИ' },
   ];
-  const options = $derived(
-    [
-      ...groups,
-      ...players
-        .filter((p) => p.id !== 'self')
-        .map((p) => ({ id: p.id, name: p.isAi ? `${p.name} · ИИ` : p.name })),
-    ].filter((p) => comparisons.some((c) => c.opponentId === p.id)),
-  );
+  const options = $derived.by(() => {
+    const available = new Set(comparisons.map((c) => c.opponentId));
+    const peers = players.filter((p) => available.has(p.id));
+    const label = (p: StatisticsPlayer) => (p.isAi ? `${p.name} · ИИ` : p.name);
+    const labels = peers.map((p) => {
+      const name = label(p);
+      const matches = peers.filter((other) => label(other) === name);
+      if (matches.length === 1 && !groups.some((group) => group.name === name))
+        return { id: p.id, name };
+      const color = getParticipantColor(p.color).labelRu;
+      const same = matches.filter((other) => other.color === p.color);
+      const suffix = same.length > 1 ? ` №${same.indexOf(p) + 1}` : '';
+      return { id: p.id, name: `${name} · ${color}${suffix}` };
+    });
+    return [...groups.filter((g) => available.has(g.id)), ...labels];
+  });
   let selected = $state('all');
   const current = $derived(comparisons.find((row) => row.opponentId === selected));
   const countries = $derived(

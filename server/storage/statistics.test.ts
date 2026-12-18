@@ -662,3 +662,32 @@ test('country breakdown keeps the denominators distinct and never invents a coun
     distances: 1,
   });
 });
+
+// Value: protects=country highlights do not turn a tie into a lead from floating point residue;
+// fails_when=averages of thirds accumulate rounding error; why_new=ordinary scores use whole points; seam=none.
+test('three fractional field averages that cancel leave no country advantage', () => {
+  const records = [1, 7, 1].map((points, index) => {
+    const game = record(`1${index}`, [
+      player('me', viewer.profileId),
+      player('a', 'a'),
+      player('b', 'b'),
+      player('c', 'c'),
+    ]);
+    const scores = [1, points, 0, 0];
+    game.rounds[0]?.answers?.forEach((answer, i) => {
+      const desired = scores[i] ?? 0;
+      answer.distanceKm = desired
+        ? (-Math.log(desired / 5000) * getRegionDiagonalKm('world')) / 10
+        : 20000;
+    });
+    return game;
+  });
+  const group = getStatisticsOverview(records, viewer, 'self', 0)?.comparisons?.find(
+    (row) => row.opponentId === 'all',
+  );
+  expect(group).toMatchObject({
+    myAverage: 1,
+    theirAverage: 1,
+    countries: [{ country: 'Франция', myAverage: 1, theirAverage: 1 }],
+  });
+});

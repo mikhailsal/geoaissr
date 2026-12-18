@@ -16,7 +16,16 @@ function add(totals: Counters, mine: number, theirs: number): void {
 
 function summarize(totals: Counters): RoundComparison {
   const { rounds, ahead, behind, mine, theirs } = totals;
-  return { rounds, ahead, behind, myAverage: mine / rounds, theirAverage: theirs / rounds };
+  const myAverage = mine / rounds;
+  const theirAverage = theirs / rounds;
+  // Fractional field averages can cancel mathematically but leave tiny floating point noise.
+  return {
+    rounds,
+    ahead,
+    behind,
+    myAverage,
+    theirAverage: Math.abs(myAverage - theirAverage) < 1e-9 ? myAverage : theirAverage,
+  };
 }
 
 function sample() {
