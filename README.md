@@ -119,10 +119,10 @@ The place lists are built from open data and committed to the repository; no Str
 
 ### Client assets on GitHub Pages
 
-For a game shared through a Quick Tunnel or `--public-url`, the browser can load
+In single-room mode, for a game shared through a Quick Tunnel or `--public-url`, the browser can load
 JavaScript, CSS, fonts, the stage background, music, and sound effects from the project's GitHub Pages
 site. The game trusts that site to serve JavaScript that runs in the game page.
-The host's machine serves the game HTML, APIs, and WebSocket.
+The host's machine serves the game HTML, APIs, and WebSocket. In `--rooms` mode it also serves all client assets; the GitHub Pages instructions below do not apply.
 
 If the matching client build is unavailable on Pages, the game serves its bundled
 files. The browser also falls back to bundled files if it cannot load the entry
@@ -146,9 +146,9 @@ build's public client assets and their build marker under a content hash.
 
 ## Profiles and recent wins
 
-Your browser remembers your profile and permanent code and automatically signs you in on later visits. Names and colors may coincide with other participants. Select your nameplate in the lobby or use **«Профиль»** in final results to edit your name and color. Editing is unavailable during a match.
+In single-room mode, your browser remembers your profile and permanent code and automatically signs you in on later visits. Names and colors may coincide with other participants. Select your nameplate in the lobby or use **«Профиль»** in final results to edit your name and color. Editing is unavailable during a match.
 
-On first entry, the lobby opens on the shared stage once the visible characters have rendered. When returning from the final screen, its controls are available while the characters finish loading. Select a nameplate to open that character. Your own window combines the wardrobe with your name, participant color, and permanent profile code. The host can dress robots and change their AI settings in the same window. Other players can inspect the outfit and turn the preview. A disconnected guest's nameplate shows their status and lets the host use **«Освободить место»**. Saved appearance changes appear for everyone and persist with the profile.
+On first entry, the lobby opens on the shared stage once the visible characters have rendered. When returning from the final screen, its controls are available while the characters finish loading. Select a nameplate to open that character. Your own window combines the wardrobe with your name, participant color, and (in single-room mode) permanent profile code. The host can dress robots and change their AI settings in the same window. Other players can inspect the outfit and turn the preview. A disconnected guest's nameplate shows their status and lets the host use **«Освободить место»**. Saved appearance changes appear for everyone and persist with the profile.
 
 The host uses **«Добавить ИИ»** below the stage to add an AI opponent and **«Настройки партии»** to adjust the game. Close a window with its close button, Escape, or a click outside. Players send gestures as their own characters. The host can choose a robot from **«Жесты персонажа»** and send a gesture as that robot. Emotions, turns and stunts on the stage reach everyone in the lobby. Besides the seven emotions a character can applaud and box (boxing gloves come on for the bout), and it can spin, jump, do a back flip or a spinning kick, slide into a split, dance, do gym squats and jumping jacks, and drop into a squat dance. Pressing a gesture again continues it: an emotion, a bout, a split or a squat dance holds longer, a stunt or an exercise repeats, and a spin gains momentum. A different gesture blends in from an emotion and waits for a stunt to land and for a boxer, a split or a squat dance to return to standing. On a phone the last gesture button switches between emotions and stunts. Turning a wardrobe preview stays local.
 
@@ -182,7 +182,7 @@ In either the final or past-game replay, **«Показать ход догад�
 
 Select **«Открыть снимок»** on an available AI journal frame to request the Street View image. The server makes those requests only in the lobby and caps them at 10% of the configured monthly Static Street View ceiling. It also holds enough of the remaining quota for the next match under the current lobby settings.
 
-Browser storage remains origin-specific. On a new hostname, browser, or cleared site storage, enter your permanent profile code on the homepage to restore the same identity, music and effects volumes, and mute choices from the server profile. See [Permanent profile codes](#permanent-profile-codes) for login, logout, and recovery details.
+Browser storage remains origin-specific. In account rooms, sign in with your login and password. In single-room mode, on a new hostname, browser, or cleared site storage, enter your permanent profile code on the homepage to restore the same identity, music and effects volumes, and mute choices from the server profile. See [Permanent profile codes](#permanent-profile-codes) for login, logout, and recovery details.
 
 ## Keyboard controls and accessibility
 
@@ -214,3 +214,7 @@ Start the optional room directory with `bun run start -- --rooms --no-tunnel` on
 - The owner grants **Дать права хоста** to an existing account under **Управление игроками**. That player can now invite new users and host a room without the owner being online. Invitations are single-use and expire after one day. The owner can also issue single-use password reset links. Never share your password or reset link with another player.
 - All signed-in players can see open rooms. A room address identifies a game; it does not register a new player or grant privileges. One profile can lead one room at a time. Each room has its own settings, seats and match; quotas and total bot capacity are shared. **К комнатам** browses without giving up a seat. Leaving or closing a room is explicit. Restarting the server closes live rooms and signs users out; accounts and completed results persist.
 - Before switching a real installation, finish current matches and back up its entire data and configuration directories together. Try the upgrade on a copy first. The old single-room launcher is not a rollback path for migrated accounts. Do not restore an older backup over newer matches or profiles. See the [rooms migration checklist](docs/rooms-migration.md) for the rehearsal, password-manager check and cutover.
+
+The directory supports up to eight open or closing rooms per installation. Use a room name of up to 60 characters. Choose **Статистика** in the directory to view your matches without taking a seat. If you forget your password, ask the owner to select **Выдать ссылку сброса** next to your login. To cancel an unused invitation, open **Отозвать приглашение**, paste the link and confirm.
+
+If the quota ledger needs recovery, the installation owner sees **Сброс квоты для всех комнат** in the directory. Compare recorded use with Google Cloud Console before choosing **Подтвердить сброс квоты**. This affects every room, not just one host. For the rationale behind these permissions, see the [account and room design](docs/designs/accounts-and-rooms.md).
