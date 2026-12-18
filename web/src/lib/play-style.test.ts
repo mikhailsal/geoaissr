@@ -43,3 +43,12 @@ test('the lobby line names the eyes only when they run on another model', () => 
   expect(styleSuffix(split, 60)).toBe('');
   expect(styleSuffix({ ...split, playStyle: 'intuit' }, 120)).toBe('');
 });
+
+// Value: protects=the lobby explains that NMPZ prevents the usual Detective play even on a long round;
+// fails_when=the note disappears or misleadingly attributes the fallback to budget; seam=UI style text.
+test('NMPZ explains the one-frame fallback independently of the budget', () => {
+  expect(fallbackNote(DETECTIVE, 120, true)).toBe(
+    'В NMPZ Детектив играет как Интуит: доступен только один кадр.',
+  );
+  expect(fallbackNote({ ...DETECTIVE, playStyle: 'intuit' }, 120, true)).toBeNull();
+});
