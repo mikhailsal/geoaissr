@@ -90,9 +90,13 @@ test('NMPZ preparation fails closed instead of preparing the ordinary panorama',
   const state = () => ({ matchId: 'm1', gen: 3, phase: 'ROUND_LOADING' as const });
   const request = { ...REQUEST, nmpzSize: { width: 320, height: 180 } };
   const missing = harness(state, () => Promise.resolve(undefined));
-  await expect(missing.prepare(request)).rejects.toThrow('Не удалось подготовить кадр NMPZ');
+  expect(await missing.prepare(request).catch((error: unknown) => error)).toMatchObject({
+    message: 'Не удалось подготовить кадр NMPZ',
+  });
   expect(missing.framed).toEqual([]);
   const failing = harness(state, () => Promise.reject(new Error('Static unavailable')));
-  await expect(failing.prepare(request)).rejects.toThrow('Static unavailable');
+  expect(await failing.prepare(request).catch((error: unknown) => error)).toMatchObject({
+    message: 'Static unavailable',
+  });
   expect(failing.framed).toEqual([]);
 });

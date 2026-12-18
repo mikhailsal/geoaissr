@@ -389,7 +389,7 @@ test('an NMPZ observation survives the live cache in match history', async () =>
     if (!replay) throw new Error('Missing replay response');
     const jpeg = Buffer.from(await replay.arrayBuffer());
     expect(await sharp(jpeg).metadata()).toMatchObject({ ...dimensions, format: 'jpeg' });
-    expect(jpeg).toEqual(nmpzFrame.jpeg);
+    expect(jpeg.equals(nmpzFrame.jpeg)).toBe(true);
     expect(quota.getState().staticRequests).toBe(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });

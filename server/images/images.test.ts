@@ -357,7 +357,8 @@ test('NMPZ shares exactly one Static API image regardless of the bot size', asyn
     expect(requests[0]?.searchParams.get('heading')).toBe(String(replay.heading));
     thumbs.clear();
     expect(await svc.renderReplayFrame(replay)).toEqual(jpeg);
-    expect(requests.map((url) => url.search)).toEqual([requests[0]?.search, requests[0]?.search]);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.search).toBe(requests[0]?.search);
     expect(quota.getState().replayStaticRequests).toBe(1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -398,9 +399,10 @@ test('NMPZ rejects a wrong-sized JPEG and a wrong-format image before publishing
         thumbStore,
         fetchImpl: () => Promise.resolve(new Response(new Uint8Array(payload))),
       });
-      await expect(svc.prepareNmpzFrame(nmpzTarget, nmpzDimensions, () => true)).rejects.toThrow(
-        'неподходящий кадр NMPZ',
-      );
+      const outcome = await svc
+        .prepareNmpzFrame(nmpzTarget, nmpzDimensions, () => true)
+        .catch((error: unknown) => error);
+      expect(outcome).toMatchObject({ message: 'Street View вернул неподходящий кадр NMPZ' });
       expect(thumbStore.size()).toBe(0);
     }
     expect(quota.getState().staticRequests).toBe(2);
@@ -438,7 +440,11 @@ test('cancelling an in-flight NMPZ request prevents publication and a billed ret
       stillWanted = false;
       pending.resolve(new Response(new Uint8Array(jpeg), { status }));
       if (status === 200) expect(await frame).toBeUndefined();
-      else await expect(frame).rejects.toThrow('отменена');
+      else {
+        expect(await frame.catch((error: unknown) => error)).toMatchObject({
+          message: 'Подготовка раунда отменена',
+        });
+      }
       expect(calls).toBe(1);
       expect(thumbStore.size()).toBe(0);
     }
