@@ -3,19 +3,14 @@ import path from 'node:path';
 import { getHarnessAdapter } from '../../server/bots/adapters/index.ts';
 import { createBotRunner } from '../../server/bots/runner.ts';
 import type { EngineEvent, RoundTarget } from '../../server/engine/types.ts';
-import { createThumbStore } from '../../server/http/thumbs.ts';
-import {
-  createBotImageService,
-  type BotImageService,
-} from '../../server/images/bot-image-service.ts';
+import type { BotImageService } from '../../server/images/bot-image-service.ts';
 import { createFakeLocationService } from '../../server/location.ts';
-import { createQuotaManager } from '../../server/storage/quota.ts';
 import type { HarnessId } from '../../shared/storage-schemas.ts';
 import type { EvalArgs } from './args.ts';
 import { createToolAuditLogger } from './audit.ts';
 import { executionPaths, makeExecutionId, type ExecutionPaths } from './exec-id.ts';
 import { EVAL_BOT_NAME } from './fingerprint.ts';
-import { createDatasetImageService } from './image-service.ts';
+import { createEvalRoundImages } from './round-images.ts';
 import type { EvalSampleItem } from './manifest.ts';
 import {
   buildFailedRecord,
@@ -33,7 +28,7 @@ export const EVAL_EFFORT = 'low' as const;
 
 export type RoundSettings = Pick<
   EvalArgs,
-  'dry' | 'harness' | 'budgetSec' | 'moveLimit' | 'imageSize'
+  'dry' | 'harness' | 'budgetSec' | 'moveLimit' | 'imageSize' | 'nmpz'
 >;
 
 function makeEvalBotSlot(settings: RoundSettings) {
@@ -55,21 +50,7 @@ function makeEvalBotSlot(settings: RoundSettings) {
   };
 }
 
-function makeImageService(root: string, sample: EvalSampleItem) {
-  const thumbStore = createThumbStore();
-  if (sample.imagePaths) {
-    return createDatasetImageService(sample.imagePaths, sample.headingDeg ?? null, thumbStore);
-  }
-  return createBotImageService({
-    serverKey: '',
-    fakeMode: true,
-    quotaManager: createQuotaManager(path.join(root, 'quota.json')),
-    thumbStore,
-  });
-}
-
 interface RoundRig {
-  img: BotImageService;
   runner: ReturnType<typeof createBotRunner>;
   audit: () => ToolAudit | null;
 }
@@ -77,10 +58,9 @@ interface RoundRig {
 function buildRig(
   paths: ExecutionPaths,
   settings: RoundSettings,
-  sample: EvalSampleItem,
+  img: BotImageService,
   dispatch: (event: EngineEvent) => void,
 ): RoundRig {
-  const img = makeImageService(paths.dir, sample);
   const { logger, audit } = createToolAuditLogger();
   const runner = createBotRunner({
     runDir: paths.runDir,
@@ -92,7 +72,7 @@ function buildRig(
     dispatch,
     logger,
   });
-  return { img, runner, audit };
+  return { runner, audit };
 }
 
 /** Resolves `timedOut` once the bot finished (false), the budget ran out (true) or the run aborted. */
@@ -147,10 +127,11 @@ export async function runEvalRound(opts: {
   try {
     // Setup failures (an unreadable or corrupt frame) become an infra record, never a throw.
     mkdirSync(paths.dir, { recursive: true });
-    rig = buildRig(paths, settings, sample, (event) => {
+    const images = createEvalRoundImages(paths.dir, settings, sample, opts.repeat);
+    rig = buildRig(paths, settings, images.service, (event) => {
       events.push({ tMs: Date.now() - t0, event });
     });
-    const target: RoundTarget = {
+    const initialTarget: RoundTarget = {
       panoId: paths.matchId,
       lat: sample.lat,
       lng: sample.lng,
@@ -160,7 +141,7 @@ export async function runEvalRound(opts: {
       region: 'world',
       fakeSceneIndex: 0,
     };
-    await rig.img.prepareStartViews(target);
+    const target = await images.prepare(initialTarget);
     rig.runner.startRoundBots({
       matchId: paths.matchId,
       gen: 1,

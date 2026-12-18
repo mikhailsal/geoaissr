@@ -5,6 +5,7 @@ export type EvalImageSize = 256 | 400 | 640;
 
 export interface EvalArgs {
   dry: boolean;
+  nmpz: boolean;
   help: boolean;
   harness: HarnessId;
   datasetDir: string | null;
@@ -49,6 +50,7 @@ export const FLAG_SPECS: readonly FlagSpec[] = [
     fallback: 'off',
     help: 'fake bots, no CLI launched, never committed',
   },
+  { name: '--nmpz', kind: 'bool', fallback: 'off', help: 'one fixed frame, no look or move' },
   { name: '--harness', kind: 'value', fallback: 'claude', help: HARNESS_IDS.join(' | ') },
   {
     name: '--dataset',
@@ -244,7 +246,11 @@ function parseLabel(raw: RawFlags): string | null {
 /** Strict parser: throws {@link EvalArgsError} for unknown, duplicate or malformed flags. */
 export function parseEvalArgs(argv: readonly string[]): EvalArgs {
   const raw = collectFlags(argv);
+  const nmpz = raw.bools.has('--nmpz');
+  const moveLimit = intFlag(raw, '--move-limit', nmpz ? 0 : 4, [0, 20]);
+  if (nmpz && moveLimit !== 0) throw new EvalArgsError('--nmpz requires --move-limit 0');
   return {
+    nmpz,
     dry: raw.bools.has('--dry'),
     help: raw.bools.has('--help'),
     harness: parseHarness(raw),
@@ -252,7 +258,7 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
     spotIds: validateSpots(raw.spots),
     repeats: intFlag(raw, '--repeats', 3, [1, 1000]),
     budgetSec: intFlag(raw, '--budget', 60, [60, 600]),
-    moveLimit: intFlag(raw, '--move-limit', 4, [0, 20]),
+    moveLimit,
     imageSize: parseImageSize(raw),
     concurrency: intFlag(raw, '--concurrency', 1, [1, 3]),
     label: parseLabel(raw),

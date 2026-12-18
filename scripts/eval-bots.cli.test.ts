@@ -148,3 +148,42 @@ test('a missing harness CLI is an infra error: exit 1, GEO_EVAL_HARNESS_FAILED, 
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);
+
+// Value: protects=the normal CLI can run a real dataset frame through the NMPZ runner without tokens; fails_when=mode routing or report settings use a standard round; seam=CLI, real dataset, fake bot.
+test('--nmpz --dry scores a repeatable single-frame dataset round', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-eval-nmpz-'));
+  try {
+    const res = runCli([
+      '--nmpz',
+      '--dry',
+      '--dataset',
+      'docs/evals/dataset',
+      '--spot',
+      'spot-03',
+      '--repeats',
+      '1',
+      '--out',
+      dir,
+    ]);
+    expect(res.code, res.err).toBe(0);
+    const summary: unknown = JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8'));
+    expect(summary).toMatchObject({
+      nmpz: true,
+      dry: true,
+      moveLimit: 0,
+      medianPaidLooks: 0,
+      finishRate: 1,
+      complete: true,
+      completedRounds: 1,
+    });
+    const round: unknown = JSON.parse(readFileSync(path.join(dir, 'rounds.jsonl'), 'utf8'));
+    expect(round).toMatchObject({
+      spotId: 'spot-03',
+      pinSource: 'final',
+      paidLooks: 0,
+      infraError: null,
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

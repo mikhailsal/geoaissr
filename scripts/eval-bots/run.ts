@@ -35,7 +35,6 @@ export function buildRunConfig(
     interrupted: boolean;
   },
 ): RunConfig {
-  const settings = { harness: args.harness, moveLimit: args.moveLimit, budgetSec: args.budgetSec };
   return {
     label: args.label,
     harness: args.harness,
@@ -48,11 +47,12 @@ export function buildRunConfig(
     spots: opts.spots,
     spotIds: opts.spotIds,
     dry: args.dry,
+    nmpz: args.nmpz,
     gitCommit: opts.gitCommit,
     date: opts.startedAt.toISOString(),
     effort: EVAL_EFFORT,
-    promptHash: promptHash(settings),
-    toolSchemaHash: toolSchemaHash(),
+    promptHash: promptHash(args),
+    toolSchemaHash: toolSchemaHash(args.nmpz),
     datasetHash: opts.datasetHash,
     plannedRounds: args.repeats * opts.spots,
     interrupted: opts.interrupted,

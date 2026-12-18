@@ -67,6 +67,7 @@ export interface RunConfig {
   /** Ids of the selected spots, in run order: two runs compare only when these match. */
   spotIds: string[];
   dry: boolean;
+  nmpz: boolean;
   gitCommit: string;
   date: string;
   /** Reasoning effort of the bot slot. */
