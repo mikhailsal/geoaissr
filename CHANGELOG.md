@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.1] - 2026-12-18
+
+### Fixed
+
+- **Get credit for coastal guesses.** A pin in a fjord, bay, strait or other water outside land polygons counts for the nearest country within 12 nautical miles (about 22 km), including in the country accuracy statistics. Previously saved matches keep their original scores and country hits.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

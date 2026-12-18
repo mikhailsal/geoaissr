@@ -2,6 +2,7 @@ import { buildQuotaMetric } from '../storage/quota.ts';
 import { type HarnessCatalogEntry } from '../../shared/protocol.ts';
 import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { createInitialRoomState, type RoomState, type RoundTarget } from './types.ts';
+import { reduce } from './reduce.ts';
 
 export function makeSettings(overrides: Partial<SettingsFile> = {}): SettingsFile {
   return {
@@ -75,4 +76,28 @@ export function makeTarget(round = 1): RoundTarget {
     region: 'world',
     fakeSceneIndex: round - 1,
   };
+}
+
+export function startActiveBotRound(settings: SettingsFile, target = makeTarget(1)): RoomState {
+  let state = makeRoom({ settings });
+  state = reduce(
+    state,
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    100,
+  ).state;
+  state = reduce(state, { type: 'add_bot', playerId: 'h' }, 110).state;
+  state = reduce(state, { type: 'start_match', playerId: 'h' }, 1000).state;
+  state = reduce(
+    state,
+    {
+      type: 'round_prepared',
+      matchId: 'm1',
+      gen: state.gen,
+      roundNumber: 1,
+      target,
+    },
+    1100,
+  ).state;
+  state = reduce(state, { type: 'pano_loaded', playerId: 'h', roundNumber: 1 }, 1200).state;
+  return reduce(state, { type: 'countdown_done', matchId: 'm1', gen: state.gen }, 10_000).state;
 }
