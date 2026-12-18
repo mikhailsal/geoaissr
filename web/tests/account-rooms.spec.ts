@@ -1,73 +1,22 @@
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { expect, test, type Page } from '@playwright/test';
+import { enroll, startRooms } from './account-rooms-helpers';
+import type { ServerMessage } from '../../shared/protocol';
 
-// Run the Bun startup API in its own process; Playwright itself runs on Node.
-const launcher = `
-import { parseStartArgs } from './server/cli/preflight.ts';
-import { startGeoServer } from './server/cli/start.ts';
-const options = parseStartArgs(['--rooms', '--fake', '--no-tunnel', '--no-open']);
-const server = await startGeoServer({...options, port: 0}, {skipClientBuild:true,installProcessHandlers:true});
-console.log('ROOM_TEST_READY ' + server.hostUrl);
-`;
-async function startRooms() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'geo-rooms-e2e-'));
-  const child = spawn('bun', ['-e', launcher], {
-    stdio: ['ignore', 'pipe', 'ignore'],
-    env: {
-      ...process.env,
-      GEOAISSR_DATA_DIR: path.join(dir, 'data'),
-      GEOAISSR_CONFIG_DIR: path.join(dir, 'config'),
-    },
-  });
-  const closed = new Promise<void>((resolve) =>
-    child.once('close', () => {
-      resolve();
-    }),
-  );
-  async function stop() {
-    child.kill('SIGTERM');
-    const timer = setTimeout(() => child.kill('SIGKILL'), 3000);
-    await closed;
-    clearTimeout(timer);
-    rmSync(dir, { force: true, recursive: true });
-  }
-  const lines = createInterface({ input: child.stdout });
-  try {
-    const url = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error('Account fixture startup timed out'));
-      }, 20000);
-      lines.on('line', (line: string) => {
-        if (line.startsWith('ROOM_TEST_READY ')) {
-          clearTimeout(timer);
-          resolve(line.slice('ROOM_TEST_READY '.length));
-        }
-      });
-      child.once('error', reject);
-      child.once('close', () => {
-        clearTimeout(timer);
-        reject(new Error('Account fixture stopped'));
-      });
+function watchGuestSeat(page: Page) {
+  const ids: string[] = [];
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      const msg = JSON.parse(payload.toString()) as ServerMessage;
+      if (msg.type === 'hello_ok' && msg.role === 'guest' && msg.restoredPlayerId)
+        ids.push(msg.restoredPlayerId);
     });
-    return { url, stop };
-  } catch (e) {
-    await stop();
-    throw e;
-  }
+  });
+  return ids;
 }
-async function enroll(page: Page, url: string, login: string) {
-  await page.goto(url);
-  await page.getByLabel('Логин').fill(login);
-  expect(new URL(page.url()).hash).toBe('');
-  await page.getByLabel('Новый пароль').fill('test-only-password-2026');
-  await page.getByLabel('Имя в игре').fill(login);
-  await page.getByRole('button', { name: 'Создать аккаунт' }).click();
-  await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
-}
+
+// /ship: Value: protects=stable guest identity and occupancy across reconnect and explicit leave;
+// fails_when=reloading replaces the player or leaving retains a lobby seat;
+// why_new=the return button alone cannot identify the seat; seam=none; no_claim=active-match rejoin.
 test('invited player returns to a reserved seat and sees the directory after closure', async ({
   page,
   browser,
@@ -86,11 +35,23 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await expect(directory).toBeVisible();
     await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
     const address = page.url();
+    const seats = watchGuestSeat(guest);
     await guest.goto(address);
+    await expect.poll(() => seats.length).toBe(1);
     await guest.getByRole('link', { name: 'К комнатам' }).click();
     await guest.getByRole('link', { name: 'Вернуться в комнату' }).click();
+    await expect.poll(() => seats.length).toBe(2);
     await guest.reload();
+    await expect.poll(() => seats.length).toBe(3);
+    expect(new Set(seats).size).toBe(1);
     await expect(guest.getByRole('button', { name: 'Покинуть комнату' })).toBeVisible();
+    await guest.getByRole('link', { name: 'К комнатам' }).click();
+    const room = guest.getByRole('article').filter({ hasText: 'Атлас' });
+    await expect(room).toContainText('Игроки: 2/');
+    await room.getByRole('button', { name: 'Покинуть комнату' }).click();
+    await expect(room).toContainText('Игроки: 1/');
+    await room.getByRole('link', { name: 'Войти в комнату' }).click();
+    await expect.poll(() => seats.length).toBe(4);
     page.once('dialog', (d) => {
       void d.accept();
     });

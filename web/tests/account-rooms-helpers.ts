@@ -1,0 +1,70 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { expect, type Page } from '@playwright/test';
+
+// Run the Bun startup API in its own process; Playwright itself runs on Node.
+const launcher = `
+import { parseStartArgs } from './server/cli/preflight.ts';
+import { startGeoServer } from './server/cli/start.ts';
+const options = parseStartArgs(['--rooms', '--fake', '--no-tunnel', '--no-open']);
+const server = await startGeoServer({...options, port: 0}, {skipClientBuild:true,installProcessHandlers:true});
+console.log('ROOM_TEST_READY ' + server.hostUrl);
+`;
+export async function startRooms() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-rooms-e2e-'));
+  const child = spawn('bun', ['-e', launcher], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+    env: {
+      ...process.env,
+      GEOAISSR_DATA_DIR: path.join(dir, 'data'),
+      GEOAISSR_CONFIG_DIR: path.join(dir, 'config'),
+    },
+  });
+  const closed = new Promise<void>((resolve) =>
+    child.once('close', () => {
+      resolve();
+    }),
+  );
+  async function stop() {
+    child.kill('SIGTERM');
+    const timer = setTimeout(() => child.kill('SIGKILL'), 3000);
+    await closed;
+    clearTimeout(timer);
+    rmSync(dir, { force: true, recursive: true });
+  }
+  const lines = createInterface({ input: child.stdout });
+  try {
+    const url = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('Account fixture startup timed out'));
+      }, 20000);
+      lines.on('line', (line: string) => {
+        if (line.startsWith('ROOM_TEST_READY ')) {
+          clearTimeout(timer);
+          resolve(line.slice('ROOM_TEST_READY '.length));
+        }
+      });
+      child.once('error', reject);
+      child.once('close', () => {
+        clearTimeout(timer);
+        reject(new Error('Account fixture stopped'));
+      });
+    });
+    return { url, stop };
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+}
+export async function enroll(page: Page, url: string, login: string) {
+  await page.goto(url);
+  await page.getByLabel('Логин').fill(login);
+  expect(new URL(page.url()).hash).toBe('');
+  await page.getByLabel('Новый пароль').fill('test-only-password-2026');
+  await page.getByLabel('Имя в игре').fill(login);
+  await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+}
