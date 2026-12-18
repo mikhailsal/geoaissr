@@ -79,6 +79,8 @@ function handlePlayerDisconnect(
     };
   }
   if (nextState.phase === 'ROUND_LOADING') return resetAutomaticCountdownIfEmpty(nextState, now);
+  if (leftRoom && nextState.phase === 'ROUND_ACTIVE')
+    return checkAllHumansConfirmedAndBotsState(nextState, now);
   return { state: nextState, effects: [] };
 }
 

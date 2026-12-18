@@ -1,4 +1,4 @@
-import { test, expect } from 'bun:test';
+import { describe, test, expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -416,4 +416,64 @@ test('host revocation removes the room even if asynchronous disposal rejects', a
     await dir.stop();
     await f.close();
   }
+});
+
+describe('room directory readmission', () => {
+  test('only explicit leave blocks the profile for the rest of the current match', async () => {
+    const f = fixture();
+    const dir = new Directory(f.factory, actor, () => {});
+    const guest = actor('guest');
+    try {
+      const room = dir.require(dir.create(actor('host'), 'Game'));
+      const { shell } = room.runtime;
+      shell.dispatch({
+        type: 'player_join',
+        playerId: 'host',
+        profileId: 'host',
+        name: 'host',
+        secret: 'host',
+        color: 'p-1',
+        isHost: true,
+      });
+      const admitGuest = () => {
+        dir.join(guest, room.id);
+        shell.dispatch({
+          type: 'player_join',
+          playerId: 'seat',
+          profileId: guest.profileId,
+          name: guest.nick,
+          secret: 'seat',
+          color: 'p-2',
+          isHost: false,
+        });
+        shell.dispatch({ type: 'lobby_ready', playerId: 'seat', gen: shell.getState().gen });
+      };
+      admitGuest();
+      expect(start(room.runtime, 'host')).toBe('ok');
+      for (const playerId of ['host', 'seat'])
+        shell.dispatch({ type: 'pano_loaded', playerId, roundNumber: 1 });
+      await waitUntil(() => shell.getState().phase === 'ROUND_ACTIVE');
+
+      shell.dispatch({ type: 'player_disconnect', playerId: 'seat' });
+      dir.join(guest, room.id);
+      shell.dispatch({ type: 'player_reconnect', playerId: 'seat', isHost: false });
+      expect(shell.getState().players.seat?.connected).toBe(true);
+      dir.leave(guest, room);
+      expect(shell.getState().phase).toBe('ROUND_ACTIVE');
+      expect(() => {
+        dir.join(guest, room.id);
+      }).toThrow('Вернуться можно после окончания партии');
+      expect(dir.current(guest.profileId)).toBeUndefined();
+
+      shell.dispatch({ type: 'end_match', playerId: 'host' });
+      shell.dispatch({ type: 'play_again', playerId: 'host', gen: shell.getState().gen });
+      expect(shell.getState().phase).toBe('LOBBY');
+      admitGuest();
+      expect(start(room.runtime, 'host')).toBe('ok');
+      expect(shell.getState().loadingOrActive?.humanGuesses.seat).toBeDefined();
+    } finally {
+      await dir.stop();
+      await f.close();
+    }
+  });
 });

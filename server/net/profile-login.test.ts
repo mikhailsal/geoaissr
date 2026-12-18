@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { defaultAvatar } from '../../shared/avatar.ts';
 import { formatProfileToken } from '../../shared/profile-token.ts';
-import { UNAUTH_TIMEOUT_MS, type ServerMessage } from '../../shared/protocol.ts';
+import { MAX_HUMANS, UNAUTH_TIMEOUT_MS, type ServerMessage } from '../../shared/protocol.ts';
 import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
 import { createRoomShell } from '../engine/shell.ts';
 import { createInitialRoomState } from '../engine/types.ts';
@@ -992,6 +992,57 @@ test('audio preferences cannot reuse a profile edit acknowledgment at the same s
     c.send(update);
     expect(await c.next('ack')).toMatchObject({ seq: 3, result: 'ok' });
     c.socket.close();
+  } finally {
+    f.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=replacement admission and full-room re-entry; fails_when=retained records
+// claim or bypass capacity; why_new=explicit leave differs from disconnect; seam=none;
+// no_claim=directory membership or public transport.
+test('a replacement can join over a departed score record, which cannot resume into a full room', async () => {
+  const dir = temporary();
+  const f = fixture(dir);
+  try {
+    const host = await register(f, 'host');
+    const { c, owner } = await register(f);
+    for (let i = 2; i < MAX_HUMANS; i++)
+      f.shell.dispatch({
+        type: 'player_join',
+        playerId: `seat${i}`,
+        secret: 'test',
+        name: 'Same',
+        color: 'p-1',
+        isHost: false,
+      });
+    const { playerOrder, gen } = f.shell.getState();
+    for (const playerId of playerOrder.slice(1))
+      f.shell.dispatch({ type: 'lobby_ready', playerId, gen });
+    f.shell.dispatch({ type: 'start_match', playerId: host.owner.playerId });
+    c.socket.close();
+    f.shell.dispatch({ type: 'player_disconnect', playerId: owner.playerId, explicitLeave: true });
+    expect(f.shell.getState().players[owner.playerId]?.leftRoom).toBe(true);
+    const replacement = await f.profiles.create({
+      nick: 'Replacement',
+      color: 'p-1',
+      role: 'guest',
+    });
+    const admitted = await login(f, replacement);
+    expect(admitted.ok.resumedSeat).toBe(false);
+    expect(admitted.ok.lobbySummary.humans).toHaveLength(MAX_HUMANS);
+    expect(admitted.ok.lobbySummary.disconnected).toEqual([]);
+    for (const message of [
+      { type: 'profile_login', profileToken: owner.profile.profileToken },
+      { type: 'hello', token: 'guest', playerId: owner.playerId, playerSecret: owner.playerSecret },
+    ]) {
+      const rejected = await connect(f.url);
+      rejected.send(message);
+      expect((await rejected.next('profile_login_error')).code).toBe('room_full');
+      expect(f.shell.getState().players[owner.playerId]?.leftRoom).toBe(true);
+    }
+    host.c.socket.close();
+    admitted.c.socket.close();
   } finally {
     f.stop();
     rmSync(dir, { recursive: true, force: true });

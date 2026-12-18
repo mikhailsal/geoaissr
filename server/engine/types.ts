@@ -4,7 +4,6 @@ import type {
   ConfirmedReaders,
   HarnessCatalogEntry,
   LobbySettingsPatch,
-  LobbySummary,
   QuotaSummaryView,
   RoundResultEntryView,
   TunnelStatusView,
@@ -477,24 +476,5 @@ export function createInitialRoomState(opts: {
     results: null,
     playedRounds: [],
     humanVsAiTotal: { humans: 0, ai: 0 },
-  };
-}
-
-export function computeLobbySummary(state: RoomState): LobbySummary {
-  const players = state.playerOrder
-    .map((id) => state.players[id])
-    .filter((p): p is PlayerState => Boolean(p));
-  const humans = players.filter((p) => p.connected).map((p) => p.name);
-  const disconnected = players.filter((p) => !p.connected).map((p) => p.name);
-  const aiCount = state.settings.bots.filter((b) => b.enabled).length;
-  const usedColors = [...players.map((p) => p.color), ...state.settings.bots.map((b) => b.color)];
-  return {
-    humans,
-    aiCount,
-    disconnected,
-    phase: state.phase,
-    roundNumber: state.roundNumber,
-    totalRounds: state.settings.rounds,
-    usedColors,
   };
 }

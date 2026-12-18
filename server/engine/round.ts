@@ -1,3 +1,4 @@
+import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
 import { resolvePlayStyle, roundHarnessProblem } from '../../shared/play-style.ts';
@@ -65,7 +66,8 @@ export function createLoadingStateForRound(
   for (const id of state.playerOrder) {
     const p = state.players[id];
     if (!p) continue;
-    nextPlayers[id] = { ...p, isSpectator: false, panoLoaded: false };
+    nextPlayers[id] = { ...p, isSpectator: Boolean(p.leftRoom), panoLoaded: false };
+    if (p.leftRoom) continue;
     humanGuesses[id] = { pin: null, confirmed: false, confirmedAt: null };
   }
 
@@ -372,11 +374,7 @@ export function checkAllHumansConfirmedAndBotsState(
     return { state, effects: [] };
   }
 
-  const playingHumans = state.playerOrder
-    .map((id) => state.players[id])
-    .filter((p): p is RoomState['players'][string] =>
-      Boolean(p && !p.isSpectator && active.humanGuesses[p.id] !== undefined),
-    );
+  const playingHumans = playingHumansInRound(state, active);
   const allConfirmed =
     playingHumans.length > 0 &&
     playingHumans.every((p) => active.humanGuesses[p.id]?.confirmed === true);

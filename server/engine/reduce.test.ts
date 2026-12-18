@@ -991,3 +991,77 @@ test('returning to the lobby preserves match seats only until their grace expire
   expect(expiredLobby.state.previousFinal).toBeUndefined();
   expect(expiredLobby.effects).toContainEqual({ type: 'clear_thumbs' });
 });
+
+function activateGuestTestRound(state: RoomState): RoomState {
+  const { matchId, gen, roundNumber } = state;
+  const now = roundNumber * 20_000;
+  state = reduce(
+    state,
+    { type: 'round_prepared', matchId, gen, roundNumber, target: makeTarget(roundNumber) },
+    now,
+  ).state;
+  for (const playerId of Object.keys(state.loadingOrActive?.humanGuesses ?? {}))
+    state = reduce(state, { type: 'pano_loaded', playerId, roundNumber }, now + 100).state;
+  return reduce(state, { type: 'countdown_done', matchId, gen }, now + 6000).state;
+}
+
+function activeRoomWithGuest(): RoomState {
+  let state = makeRoom();
+  for (const playerId of ['h', 'g'])
+    state = reduce(
+      state,
+      {
+        type: 'player_join',
+        playerId,
+        secret: playerId,
+        name: playerId,
+        color: 'p-1',
+        isHost: playerId === 'h',
+      },
+      100,
+    ).state;
+  state = reduce(state, { type: 'lobby_ready', playerId: 'g', gen: state.gen }, 900).state;
+  return activateGuestTestRound(reduce(state, { type: 'start_match', playerId: 'h' }, 1000).state);
+}
+
+// Value: protects=earned scores without future participation; fails_when=departures add phantom
+// guesses or delay results; why_new=temporary disconnects retain seats; seam=none; no_claim=WS.
+test('explicit departure keeps the earned answer but skips the next round', () => {
+  let state = activeRoomWithGuest();
+  const guess = { type: 'submit_guess', roundNumber: 1, lat: 55.75, lng: 37.61 } as const;
+  state = reduce(state, { ...guess, playerId: 'g' }, 27000).state;
+  state = reduce(
+    state,
+    { type: 'player_disconnect', playerId: 'g', explicitLeave: true },
+    28000,
+  ).state;
+  expect(projectView(state, 'h').active?.playingHumanCount).toBe(1);
+  state = reduce(state, { ...guess, playerId: 'h' }, 29000).state;
+  const score = state.players.g?.totalScore;
+  expect(score).toBeGreaterThan(0);
+  state = reduce(state, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 30000).state;
+  expect(Object.keys(state.loadingOrActive?.humanGuesses ?? {})).toEqual(['h']);
+  state = activateGuestTestRound(state);
+  state = reduce(state, { ...guess, playerId: 'h', roundNumber: 2 }, 47000).state;
+  expect(state.phase).toBe('ROUND_RESULTS');
+  expect(state.playedRounds[1]?.entriesByParticipant.g).toBeUndefined();
+  expect(state.players.g).toMatchObject({ totalScore: score, answeredRounds: 1 });
+});
+
+// Value: protects=last outstanding seat leaves; fails_when=waiting survives explicit exit or
+// ends on network loss; why_new=exit follows confirmation; seam=none; no_claim=WS.
+test('only explicit leave releases the last outstanding confirmation', () => {
+  let state = reduce(
+    activeRoomWithGuest(),
+    { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 55, lng: 37 },
+    27000,
+  ).state;
+  state = reduce(state, { type: 'player_disconnect', playerId: 'g' }, 28000).state;
+  expect(projectView(state, 'h').active?.playingHumanCount).toBe(2);
+  state = reduce(
+    state,
+    { type: 'player_disconnect', playerId: 'g', explicitLeave: true },
+    29000,
+  ).state;
+  expect(state.phase).toBe('ROUND_RESULTS');
+});

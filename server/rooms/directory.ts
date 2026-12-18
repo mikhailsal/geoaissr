@@ -84,6 +84,14 @@ export class Directory {
     const r = this.require(roomId);
     const current = this.current(actor.profileId);
     if (current && current !== r) throw new HttpError(409, 'Сначала выйдите из текущей комнаты.');
+    const { phase, players } = r.runtime.shell.getState();
+    // Reclaiming an explicitly vacated seat could reload an already counted panorama.
+    if (
+      phase !== 'LOBBY' &&
+      phase !== 'FINAL' &&
+      Object.values(players).some((p) => p.profileId === actor.profileId && p.leftRoom)
+    )
+      throw new HttpError(409, 'Вы вышли из комнаты. Вернуться можно после окончания партии.');
     const occupants = this.occupants(r);
     if (!occupants.has(actor.profileId) && occupants.size >= MAX_HUMANS)
       throw new HttpError(409, 'Комната заполнена.');

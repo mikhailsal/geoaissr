@@ -7,7 +7,8 @@ import {
   type ServerMessage,
 } from '../../shared/protocol.ts';
 import type { StoredProfile } from '../../shared/storage-schemas.ts';
-import { computeLobbySummary, type RoomState } from '../engine/types.ts';
+import type { RoomState } from '../engine/types.ts';
+import { computeLobbySummary, occupiedSeats } from '../engine/seats.ts';
 import { handleProfileAction } from '../engine/profile.ts';
 import type { CoordCtx, WsClientData } from './ws.ts';
 
@@ -128,11 +129,10 @@ function checkNewJoinEligibility(
   pendingRoles: Iterable<'host' | 'guest' | null> = [],
 ): boolean {
   const reservations = [...pendingRoles];
-  const hasHost =
-    state.playerOrder.some((id) => state.players[id]?.isHost) || reservations.includes('host');
+  const seats = occupiedSeats(state);
+  const hasHost = seats.some((p) => p.isHost) || reservations.includes('host');
   return (
-    state.playerOrder.length + reservations.length <
-    (role !== 'host' && !hasHost ? MAX_HUMANS - 1 : MAX_HUMANS)
+    seats.length + reservations.length < (role !== 'host' && !hasHost ? MAX_HUMANS - 1 : MAX_HUMANS)
   );
 }
 export function handleProfileLogin(
@@ -192,7 +192,10 @@ function seatProfile(
     return;
   }
   const seat = seats[0];
-  if (!seat && !checkNewJoinEligibility(state, profile.role, ctx.pendingJoinRoles.values())) {
+  if (
+    (!seat || seat.leftRoom) &&
+    !checkNewJoinEligibility(state, profile.role, ctx.pendingJoinRoles.values())
+  ) {
     profileError(ws, 'room_full');
     return;
   }
@@ -310,9 +313,17 @@ export async function handleHelloMsg(
       }
     }
     if (!ctx.sockets.has(ws)) return;
-    const currentSeat = ctx.shell.getState().players[existing.id];
+    const state = ctx.shell.getState();
+    const currentSeat = state.players[existing.id];
     if (!currentSeat || !safeTokenMatch(currentSeat.secret, existing.secret)) {
       profileError(ws, 'profile_store_unavailable');
+      return;
+    }
+    if (
+      currentSeat.leftRoom &&
+      !checkNewJoinEligibility(state, profile.role, ctx.pendingJoinRoles.values())
+    ) {
+      profileError(ws, 'room_full');
       return;
     }
     restoredId = existing.id;
