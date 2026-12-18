@@ -21,7 +21,9 @@
       dpr = window.devicePixelRatio || 1;
     };
     query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
+    return () => {
+      query.removeEventListener('change', update);
+    };
   });
 </script>
 

@@ -184,7 +184,9 @@
         type="checkbox"
         checked={view.nmpz ?? false}
         disabled={!canEdit}
-        onchange={(e) => onUpdateLobby({ nmpz: e.currentTarget.checked })}
+        onchange={(e) => {
+          onUpdateLobby({ nmpz: e.currentTarget.checked });
+        }}
       />
       <span>{RU.lobby.nmpzLabel}</span>
     </label>

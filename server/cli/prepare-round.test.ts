@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { RoomState, RoundTarget } from '../engine/types.ts';
+import type { PrepareRoundRequest, RoomState, RoundTarget } from '../engine/types.ts';
 import type { LocationService, RoundLocationRequest } from '../location.ts';
-import { createPrepareRound, type PrepareRoundRequest } from './prepare-round.ts';
+import { createPrepareRound } from './prepare-round.ts';
 
 const TARGET: RoundTarget = {
   panoId: 'pano-1',

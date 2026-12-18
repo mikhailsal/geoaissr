@@ -416,7 +416,10 @@ export class GeoWsClient {
         this.callbacks.onVisionCheckResult(msg);
         break;
       case 'state':
-        if (!this.reportedViewport && msg.view.viewerId !== '__unjoined__') this.sendViewport();
+        if (!this.reportedViewport && msg.view.viewerId !== '__unjoined__') {
+          this.reportedViewport = true;
+          this.sendViewport();
+        }
         this.callbacks.onState(msg);
         break;
       case 'round_closing':
@@ -431,7 +434,6 @@ export class GeoWsClient {
   private viewportTimer: number | undefined;
 
   private sendViewport = () => {
-    this.reportedViewport = true;
     this.sendRaw({ type: 'ping', clientNow: Date.now(), viewport: viewportInDevicePixels() });
   };
 

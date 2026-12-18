@@ -102,7 +102,13 @@
 <main class="round-stage" style:--hud-height={`${hudHeight}px`}>
   {#if nmpzFrame}
     {#key nmpzFrame.url}
-      <NmpzStill frame={nmpzFrame} {covered} onload={() => onPanoLoaded(view.roundNumber, false)} />
+      <NmpzStill
+        frame={nmpzFrame}
+        {covered}
+        onload={() => {
+          onPanoLoaded(view.roundNumber, false);
+        }}
+      />
     {/key}
   {:else if panoId}
     <PanoView

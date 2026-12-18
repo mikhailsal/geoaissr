@@ -103,6 +103,9 @@ function renderShipped(): string[] {
       out.push(buildBotRoundPrompt({ ...INTUIT, moveEnabled, deliveryMode }));
     }
   }
+  for (const deliveryMode of ['mcp', 'file'] as const) {
+    out.push(buildBotRoundPrompt({ ...INTUIT, nmpz: true, moveEnabled: false, deliveryMode }));
+  }
   for (const [moveLimit, canMove] of [
     [4, true],
     [4, false],
@@ -122,6 +125,7 @@ test('the shipped prompt files render for every setting, with no tag or blank li
     'detective-brain.txt',
     'detective-eyes.txt',
     'intuit.txt',
+    'nmpz.txt',
   ]);
   for (const prompt of renderShipped()) {
     expect(prompt.length).toBeGreaterThan(500);

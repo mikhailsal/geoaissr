@@ -6,7 +6,9 @@ async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(name);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
+  const notice = page.getByRole('button', { name: 'Понятно', exact: true });
+  if (await notice.isVisible()) await notice.click();
 }
 
 // Value: protects=host-only mode, shared image across DPRs, no panorama UI, no new image on resize;

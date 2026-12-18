@@ -250,6 +250,52 @@ function observeFrames(target: RoundTarget, size: BotImageSize, fakeMode: boolea
   }));
 }
 
+async function prepareNmpzFrame(
+  deps: RawFrameDeps,
+  opts: { fakeMode: boolean; thumbStore: ThumbStore },
+  target: RoundTarget,
+  dimensions: FrameSize,
+  stillWanted: () => boolean,
+): Promise<RoundTarget['nmpzFrame']> {
+  // Use a fresh random direction, independent of the scene and its coordinates.
+  const heading = Math.floor(Math.random() * 360);
+  const jpeg = await fetchRawFrame(
+    deps,
+    {
+      panoId: target.panoId,
+      heading,
+      pitch: 0,
+      fov: 90,
+      dimensions,
+      fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
+    },
+    undefined,
+    stillWanted,
+  );
+  const { width, height, format } = await sharp(jpeg).metadata();
+  if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
+    throw new Error('Street View вернул неподходящий кадр NMPZ');
+  }
+  if (!stillWanted()) return undefined;
+  return { ...dimensions, heading, jpeg, url: `/thumb/${opts.thumbStore.put(jpeg)}` };
+}
+
+function nmpzObserveView({
+  jpeg,
+  url,
+  heading,
+}: NonNullable<RoundTarget['nmpzFrame']>): RenderedBotImage {
+  const id = url.slice('/thumb/'.length);
+  return {
+    jpeg,
+    thumbId: id,
+    thumbUrl: url,
+    fullId: id,
+    fullUrl: url,
+    label: `Азимут ${heading}°`,
+  };
+}
+
 export function createBotImageService(opts: {
   serverKey: string | null;
   fakeMode: boolean;
@@ -272,49 +318,15 @@ export function createBotImageService(opts: {
   };
 
   return {
-    async prepareNmpzFrame(target, dimensions, stillWanted) {
-      // Use a fresh random direction, independent of the scene and its coordinates.
-      const heading = Math.floor(Math.random() * 360);
-      const jpeg = await fetchRawFrame(
-        deps,
-        {
-          panoId: target.panoId,
-          heading,
-          pitch: 0,
-          fov: 90,
-          dimensions,
-          fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
-        },
-        undefined,
-        stillWanted,
-      );
-      const { width, height, format } = await sharp(jpeg).metadata();
-      if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
-        throw new Error('Street View вернул неподходящий кадр NMPZ');
-      }
-      if (!stillWanted()) return undefined;
-      return { ...dimensions, heading, jpeg, url: `/thumb/${opts.thumbStore.put(jpeg)}` };
-    },
+    prepareNmpzFrame: (target, size, stillWanted) =>
+      prepareNmpzFrame(deps, opts, target, size, stillWanted),
     async prepareStartViews(target) {
       await Promise.all(
         observeFrames(target, 640, opts.fakeMode).map((frame) => fetchRawCached(deps, frame)),
       );
     },
     async getObserveViews({ target, size }) {
-      if (target.nmpzFrame) {
-        const { jpeg, url, heading } = target.nmpzFrame;
-        const id = url.slice('/thumb/'.length);
-        return [
-          {
-            jpeg,
-            thumbId: id,
-            thumbUrl: url,
-            fullId: id,
-            fullUrl: url,
-            label: `Азимут ${heading}°`,
-          },
-        ];
-      }
+      if (target.nmpzFrame) return [nmpzObserveView(target.nmpzFrame)];
       return Promise.all(
         observeFrames(target, size, opts.fakeMode).map(async (frame) =>
           renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame),

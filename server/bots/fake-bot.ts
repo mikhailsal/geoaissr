@@ -174,8 +174,7 @@ export async function runFakeBotSequence(opts: {
 
   const base = { ids, slot, dispatch, thumbIds };
   const near = (d: number) => ({ lat: clampLat(target.lat + d), lng: target.lng + d });
-  const frame = { panoId: target.panoId, lat: target.lat, lng: target.lng };
-  const common = { ...frame, size: slot.imageSize, fakeSceneIndex: target.fakeSceneIndex };
+  const common = { ...target, size: slot.imageSize };
 
   // Step 1: look. Its call carries the finding about the observe frames and the first point.
   await fakeStep(base, {
