@@ -256,6 +256,28 @@ function validInvitation(ctx: CoordCtx, ws: ServerWebSocket<WsClientData>, token
   ws.close(4003, 'invalid_token');
   return false;
 }
+function canRestoreSeat(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  existing: { id: string; secret: string },
+  role: StoredProfile['role'],
+): boolean {
+  const state = ctx.shell.getState();
+  const currentSeat = state.players[existing.id];
+  if (!currentSeat || !safeTokenMatch(currentSeat.secret, existing.secret)) {
+    profileError(ws, 'profile_store_unavailable');
+    return false;
+  }
+  if (
+    currentSeat.leftRoom &&
+    !checkNewJoinEligibility(state, role, ctx.pendingJoinRoles.values())
+  ) {
+    profileError(ws, 'room_full');
+    return false;
+  }
+  return true;
+}
+
 export async function handleHelloMsg(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
@@ -313,19 +335,7 @@ export async function handleHelloMsg(
       }
     }
     if (!ctx.sockets.has(ws)) return;
-    const state = ctx.shell.getState();
-    const currentSeat = state.players[existing.id];
-    if (!currentSeat || !safeTokenMatch(currentSeat.secret, existing.secret)) {
-      profileError(ws, 'profile_store_unavailable');
-      return;
-    }
-    if (
-      currentSeat.leftRoom &&
-      !checkNewJoinEligibility(state, profile.role, ctx.pendingJoinRoles.values())
-    ) {
-      profileError(ws, 'room_full');
-      return;
-    }
+    if (!canRestoreSeat(ctx, ws, existing, profile.role)) return;
     restoredId = existing.id;
     ws.data.playerId = existing.id;
     ws.data.role = profile.role;
