@@ -172,12 +172,21 @@
       <input
         type="checkbox"
         checked={view.moveEnabled}
-        disabled={!canEdit}
+        disabled={!canEdit || view.nmpz}
         onchange={(e) => {
           onUpdateLobby({ moveEnabled: e.currentTarget.checked });
         }}
       />
       <span>{RU.lobby.moveLabel}</span>
+    </label>
+    <label class="check-option full-span">
+      <input
+        type="checkbox"
+        checked={view.nmpz ?? false}
+        disabled={!canEdit}
+        onchange={(e) => onUpdateLobby({ nmpz: e.currentTarget.checked })}
+      />
+      <span>{RU.lobby.nmpzLabel}</span>
     </label>
   </div>
 

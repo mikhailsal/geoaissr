@@ -19,7 +19,7 @@ export const DETECTIVE_MIN_BUDGET_SEC = 90;
 export const EYES_EFFORT: EffortLevel = 'low';
 
 /** Why a bot set to Detective plays Intuit in this match. */
-export type PlayStyleFallback = 'budget';
+export type PlayStyleFallback = 'budget' | 'nmpz';
 
 export interface ResolvedPlayStyle {
   style: PlayStyle;
@@ -104,10 +104,11 @@ export function visionSubject(slot: RoleSlot): RoleModel & { effort: EffortLevel
 export function styleFallbacks(
   slots: ReadonlyArray<StyleSlot & { id: string }>,
   roundDurationSec: number,
+  nmpz = false,
 ): Record<string, PlayStyleFallback> {
   const out: Record<string, PlayStyleFallback> = {};
   for (const slot of slots) {
-    const { fallback } = resolvePlayStyle(slot, roundDurationSec);
+    const { fallback } = resolvePlayStyle(slot, roundDurationSec, nmpz);
     if (fallback) out[slot.id] = fallback;
   }
   return out;
@@ -117,8 +118,13 @@ export function styleFallbacks(
  * The style a slot really plays. The round duration caps the bot's budget, so a Detective bot in
  * a round shorter than the minimum plays Intuit for that match.
  */
-export function resolvePlayStyle(slot: StyleSlot, roundDurationSec: number): ResolvedPlayStyle {
+export function resolvePlayStyle(
+  slot: StyleSlot,
+  roundDurationSec: number,
+  nmpz = false,
+): ResolvedPlayStyle {
   if (slot.playStyle !== 'detective') return { style: 'intuit' };
+  if (nmpz) return { style: 'intuit', fallback: 'nmpz' };
   if (Math.min(slot.budgetSec, roundDurationSec) < DETECTIVE_MIN_BUDGET_SEC) {
     return { style: 'intuit', fallback: 'budget' };
   }
@@ -133,7 +139,8 @@ export function roundHarnessProblem(
   slot: RoleSlot & StyleSlot,
   roundDurationSec: number,
   catalog: readonly Pick<HarnessCatalogEntry, 'id' | 'available' | 'reason'>[],
+  nmpz = false,
 ): string | undefined {
-  const { style } = resolvePlayStyle(slot, roundDurationSec);
+  const { style } = resolvePlayStyle(slot, roundDurationSec, nmpz);
   return harnessProblem({ ...slot, playStyle: style }, catalog);
 }

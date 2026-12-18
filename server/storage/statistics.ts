@@ -75,6 +75,7 @@ function matchSummary(record: MatchRecord, participant: Participant): Statistics
     map: record.map,
     region: record.region,
     moveEnabled: record.moveEnabled,
+    ...(record.nmpz && { nmpz: record.nmpz }),
     plannedRounds: record.plannedRounds,
     playedRounds: record.playedRounds,
     roundGrowth: record.roundGrowth,
@@ -291,7 +292,7 @@ export function getStatisticsOverview(
   const opponents = playerId === 'self' ? opponentStatistics(subjectKey) : undefined;
   const modes = new Map<
     string,
-    Pick<MatchRecord, 'map' | 'region' | 'moveEnabled'> & { games: number; totals: Totals }
+    Pick<MatchRecord, 'map' | 'region' | 'moveEnabled' | 'nmpz'> & { games: number; totals: Totals }
   >();
   const matches: StatisticsMatch[] = [];
   let count = 0;
@@ -304,11 +305,12 @@ export function getStatisticsOverview(
     count++;
     const result = matchTotals(record, participant, countries, opponents, accuracy);
     addTotals(totals, result);
-    const key = `${record.map}:${record.region}:${record.moveEnabled}`;
+    const key = `${record.map}:${record.region}:${record.nmpz ? 'nmpz' : record.moveEnabled}`;
     const mode = modes.get(key) ?? {
       map: record.map,
       region: record.region,
       moveEnabled: record.moveEnabled,
+      ...(record.nmpz && { nmpz: record.nmpz }),
       games: 0,
       totals: emptyTotals(),
     };

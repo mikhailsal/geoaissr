@@ -45,6 +45,7 @@ export interface ModeStatistics extends StatisticsMetrics {
   map: MapId;
   region: RegionId;
   moveEnabled: boolean;
+  nmpz?: true;
   games: number;
 }
 
@@ -54,6 +55,7 @@ export interface StatisticsMatch {
   map: MapId;
   region: RegionId;
   moveEnabled: boolean;
+  nmpz?: true;
   plannedRounds: number;
   playedRounds: number;
   /** The match's round growth; absent when its rounds did not grow. */

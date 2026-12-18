@@ -119,8 +119,8 @@ export const MCP_TOOL_TIMEOUT_SEC = 120;
  * Every tool name the bridge may list for a launch: the tools of a Detective role, or of a camera
  * bot. Movement is included either way; a tool the bridge does not list is never called.
  */
-export function geoToolNames(role: DetectiveRole | undefined): string[] {
-  return role ? getDetectiveToolNames(role) : getBotToolDefinitions().map((t) => t.name);
+export function geoToolNames(role: DetectiveRole | undefined, nmpz = false): string[] {
+  return role ? getDetectiveToolNames(role) : getBotToolDefinitions(true, nmpz).map((t) => t.name);
 }
 
 export function buildSharedMcpEnv(opts: {
@@ -128,6 +128,7 @@ export function buildSharedMcpEnv(opts: {
   botToken: string;
   deliveryMode: 'mcp' | 'file';
   moveEnabled: boolean;
+  nmpz?: boolean;
   workDir: string;
   role?: DetectiveRole | undefined;
 }): Record<string, string> {
@@ -136,6 +137,7 @@ export function buildSharedMcpEnv(opts: {
     GEO_BOT_TOKEN: opts.botToken,
     GEO_DELIVERY_MODE: opts.deliveryMode,
     GEO_MOVE_ENABLED: opts.moveEnabled ? 'true' : 'false',
+    ...(opts.nmpz && { GEO_NMPZ: 'true' }),
     ...(opts.deliveryMode === 'file' ? { GEO_WORK_DIR: opts.workDir } : {}),
     ...(opts.role ? { GEO_BOT_ROLE: opts.role } : {}),
   };

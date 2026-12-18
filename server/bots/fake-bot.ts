@@ -167,6 +167,11 @@ export async function runFakeBotSequence(opts: {
   await pause(stepDelayMs);
   if (isStopped()) return;
 
+  if (target.nmpzFrame) {
+    finishFakeBot(ids, slot, target, dispatch);
+    return;
+  }
+
   const base = { ids, slot, dispatch, thumbIds };
   const near = (d: number) => ({ lat: clampLat(target.lat + d), lng: target.lng + d });
   const frame = { panoId: target.panoId, lat: target.lat, lng: target.lng };

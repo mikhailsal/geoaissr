@@ -294,3 +294,58 @@ test('fake frame enlarges the same sign when fov narrows', async () => {
   expect(normal).toBeGreaterThan(1000);
   expect(zoomed).toBeGreaterThan(normal * 3);
 });
+
+// Value: protects=one billed JPEG with the requested physical dimensions goes to humans and all bots;
+// fails_when=bot resolution settings cause rerenders or JPEG bytes differ; seam=Static API fetch and live thumbnail store.
+test('NMPZ shares exactly one Static API image regardless of the bot size', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-'));
+  try {
+    const size = { width: 448, height: 252 };
+    const jpeg = await sharp({ create: { ...size, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer();
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const thumbs = createThumbStore();
+    const requests: URL[] = [];
+    const svc = createBotImageService({
+      serverKey: 'test',
+      fakeMode: false,
+      quotaManager: quota,
+      thumbStore: thumbs,
+      fetchImpl: (url) => {
+        requests.push(new URL(url));
+        return Promise.resolve(new Response(new Uint8Array(jpeg)));
+      },
+    });
+    const target = {
+      panoId: 'shared-pano',
+      lat: 50,
+      lng: 10,
+      countryId: '276',
+      countryNameRu: 'Германия',
+      map: 'standard' as const,
+      region: 'europe' as const,
+      fakeSceneIndex: 0,
+    };
+    const nmpzFrame = await svc.prepareNmpzFrame(target, size, () => true);
+    expect(nmpzFrame).toBeDefined();
+    const round = { ...target, nmpzFrame };
+    const [smallBot, largeBot] = await Promise.all([
+      svc.getObserveViews({ target: round, size: 256 }),
+      svc.getObserveViews({ target: round, size: 640 }),
+    ]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.searchParams.get('pano')).toBe(target.panoId);
+    expect(requests[0]?.searchParams.get('pitch')).toBe('0');
+    expect(requests[0]?.searchParams.get('fov')).toBe('90');
+    expect(requests[0]?.searchParams.get('size')).toBe('448x252');
+    expect(quota.getState().staticRequests).toBe(1);
+    expect(nmpzFrame?.jpeg).toEqual(jpeg);
+    expect(smallBot).toEqual(largeBot);
+    expect(smallBot).toHaveLength(1);
+    expect(smallBot[0]).toMatchObject({ jpeg, fullUrl: nmpzFrame?.url, thumbUrl: nmpzFrame?.url });
+    expect(thumbs.get(smallBot[0]?.fullId ?? '')).toEqual(jpeg);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

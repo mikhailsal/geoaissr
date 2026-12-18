@@ -453,7 +453,8 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     region: state.settings.region,
     plannedRounds: state.settings.rounds,
     playedRounds: state.playedRounds.length,
-    moveEnabled: state.settings.moveEnabled,
+    moveEnabled: !state.settings.nmpz && state.settings.moveEnabled,
+    ...(state.settings.nmpz && { nmpz: true }),
     roundGrowth: archivedRoundGrowth(state.settings),
     participants,
     humanVsAi: {

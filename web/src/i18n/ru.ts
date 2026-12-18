@@ -72,6 +72,7 @@ export const RU = {
     roundsLabel: 'Раунды',
     durationLabel: 'Время раунда (с)',
     moveLabel: 'Движение по панораме',
+    nmpzLabel: 'NMPZ — один кадр для всех, без движения, поворота и приближения',
     showMatchStandings: 'Показывать рейтинг между раундами',
     countryBonusEnabled: 'Множитель за угаданную страну',
     countryMultiplier: 'Множитель',
@@ -129,6 +130,7 @@ export const RU = {
     },
   },
   round: {
+    nmpzFrame: 'Общий кадр панорамы NMPZ',
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
     /** The round's total growth over round 1: at 5 % round 3 reads «очки +10,3%». */
     growthTag: (factor: number) => `очки +${formatPercentRu((factor - 1) * 100)}%`,
@@ -178,6 +180,7 @@ export const RU = {
     detectiveHint:
       'Два процесса: «глаза» видят кадры и описывают их, «мозг» кадров не видит, рассуждает по описаниям и ставит точку. Токены считаются за оба. «Проверить зрение» проверяет глаза',
     minBudgetHint: (minSec: number) => `Детективу нужно не меньше ${minSec} с`,
+    fallbackNmpz: 'В NMPZ Детектив играет как Интуит: доступен только один кадр.',
     fallbackBudget: (roundSec: number, minSec: number) =>
       `Раунд длится ${roundSec} с, а Детективу нужно не меньше ${minSec} с: в этой партии бот сыграет как Интуит`,
     eyesLegend: 'Глаза детектива',

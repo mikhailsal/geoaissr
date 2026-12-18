@@ -126,6 +126,7 @@ export const settingsFileSchema = z.object({
   rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS),
   roundDurationSec: z.number().int().min(30).max(600),
   moveEnabled: z.boolean(),
+  nmpz: z.boolean().optional(),
   /** The pool of places a round can start in. */
   map: z.enum(MAP_IDS),
   /** Narrows the map to the world, a continent or one country. */
@@ -309,6 +310,7 @@ const currentMatchRecordSchema = z.object({
   plannedRounds: z.number().int().positive(),
   playedRounds: z.number().int().nonnegative(),
   moveEnabled: z.boolean(),
+  nmpz: z.literal(true).optional(),
   /** Present only when later rounds grew; absent in matches without growth and older ones. */
   roundGrowth: roundGrowthSettingsSchema.optional(),
   participants: z.array(matchParticipantSummarySchema),

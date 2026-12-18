@@ -172,6 +172,7 @@ export function buildQuotaSummaryForState(quotaManager: QuotaManager, state?: Ro
     rounds: state?.settings.rounds,
     humanCount: state?.playerOrder.length,
     botMoveLimits,
+    nmpz: state?.settings.nmpz,
   });
 }
 
@@ -235,6 +236,7 @@ export function buildConfiguredShell(opts: {
     prepareRound: createPrepareRound({
       locationService: opts.locationService,
       prepareStartViews: (target) => opts.imageService.prepareStartViews(target),
+      prepareNmpzFrame: opts.imageService.prepareNmpzFrame,
       getState: () => shellRef?.getState(),
     }),
     startBotProcesses: (arg) => {

@@ -13,8 +13,8 @@ export function formatMatchDate(iso: string): string {
   return Number.isFinite(date.getTime()) ? matchDate.format(date) : 'Дата неизвестна';
 }
 
-export function formatStatsMode(map: MapId, moveEnabled: boolean): string {
-  return `${MAP_LABELS_RU[map]} · ${moveEnabled ? 'с перемещением' : 'без перемещения'}`;
+export function formatStatsMode(map: MapId, moveEnabled: boolean, nmpz?: boolean): string {
+  return `${MAP_LABELS_RU[map]} · ${nmpz ? 'NMPZ' : moveEnabled ? 'с перемещением' : 'без перемещения'}`;
 }
 
 export function archivedCountryBonusPoints(

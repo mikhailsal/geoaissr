@@ -1,3 +1,4 @@
+import { chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
@@ -24,12 +25,14 @@ function buildInitialBotsForRound(state: RoomState): {
   const duration = state.settings.roundDurationSec;
   // A bot plays only when every harness of the style it plays is ready: a Detective may need two.
   const enabledBots = state.settings.bots.filter(
-    (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) === undefined,
+    (b) =>
+      b.enabled &&
+      roundHarnessProblem(b, duration, state.availableHarnesses, state.settings.nmpz) === undefined,
   );
 
   const bots: Record<string, BotRoundState> = {};
   for (const bot of enabledBots) {
-    const { style } = resolvePlayStyle(bot, duration);
+    const { style } = resolvePlayStyle(bot, duration, state.settings.nmpz);
     bots[bot.id] = {
       ...(style === 'detective' ? { playStyle: style } : {}),
       slotId: bot.id,
@@ -37,7 +40,7 @@ function buildInitialBotsForRound(state: RoomState): {
       color: bot.color,
       harness: bot.harness,
       model: bot.model,
-      moveLimit: bot.moveLimit,
+      moveLimit: state.settings.nmpz ? 0 : bot.moveLimit,
       turnsUsed: 0,
       status: 'thinking',
       terminationReason: 'в процессе',
@@ -111,6 +114,9 @@ export function createLoadingStateForRound(
         region: nextState.settings.region,
         excludeCountryIds: [...nextState.usedCountryIds],
         withBots: enabledCount > 0,
+        ...(state.settings.nmpz && {
+          nmpzSize: chooseNmpzFrameSize(getPlayingConnected(nextState).map((p) => p.viewport)),
+        }),
       },
       {
         type: 'schedule_pano_timeout',
@@ -256,7 +262,7 @@ function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffec
       gen,
       roundNumber,
       bots,
-      moveEnabled: state.settings.moveEnabled,
+      moveEnabled: !state.settings.nmpz && state.settings.moveEnabled,
     },
   ];
 }

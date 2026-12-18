@@ -111,6 +111,7 @@ export const claudeAdapter: HarnessAdapter = {
       botToken: opts.botToken,
       deliveryMode: 'mcp',
       moveEnabled: opts.moveEnabled,
+      nmpz: opts.nmpz,
       workDir: cwd,
       role: opts.role,
     });

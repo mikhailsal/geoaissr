@@ -50,6 +50,7 @@ function startBotExecution(
     regionLabelRu: describePlayAreaRu(target),
     moveEnabled,
     moveLimit: slot.moveLimit,
+    nmpz: !!target.nmpzFrame,
     budgetSec: slot.budgetSec,
     personalityPreset: slot.personalityPreset,
     personalityText: slot.personalityText,
@@ -129,6 +130,7 @@ export function launchBotProcess(ctx: RunnerCtx, params: RoundBotParams): void {
     moveLimit: slot.moveLimit,
     moveEnabled,
     requireCompleteReasoning: true,
+    nmpz: !!target.nmpzFrame,
     ...queueDiagnostics(ctx, params),
     handlers: buildRoundHandlers(ctx, params, {
       tracker,

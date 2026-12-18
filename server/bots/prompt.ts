@@ -39,13 +39,14 @@ export function buildBotRoundPrompt(opts: {
   botName: string;
   regionLabelRu: string;
   moveEnabled: boolean;
+  nmpz?: boolean;
   moveLimit: number;
   budgetSec: number;
   personalityPreset: PersonalityPreset;
   personalityText: string;
   deliveryMode: 'mcp' | 'file';
 }): string {
-  return loadPrompt('intuit.txt', {
+  return loadPrompt(opts.nmpz ? 'nmpz.txt' : 'intuit.txt', {
     botName: sanitizeSingleLine(opts.botName, 24) || 'Bot',
     regionLabel: opts.regionLabelRu,
     moveEnabled: opts.moveEnabled,

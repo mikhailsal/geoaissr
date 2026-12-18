@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import type { BotImageSize } from '../../shared/bot-tools.ts';
+import type { FrameSize } from '../../shared/nmpz.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
@@ -90,10 +91,12 @@ async function fetchStaticWithRetry(
   fetchImpl: FetchLike,
   quotaManager: QuotaManager,
   replay?: { keepForMatch: number },
+  stillWanted = () => true,
 ): Promise<Buffer> {
   const attempts = replay ? 1 : 2;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (!stillWanted()) throw new Error('Подготовка раунда отменена');
     if (!quotaManager.tryReserveStatic(1, replay)) {
       throw new GeoError({
         code: 'GEO_QUOTA_CEILING',
@@ -168,18 +171,26 @@ interface CameraFrame {
   pitch: number;
   fov: number;
   fakeSceneIndex?: number;
+  dimensions?: FrameSize;
 }
 
 async function fetchRawFrame(
   deps: RawFrameDeps,
   params: CameraFrame,
   replay?: { keepForMatch: number },
+  stillWanted?: () => boolean,
 ): Promise<Buffer> {
   const heading = normalizeHeadingDeg(params.heading);
   const pitch = Math.round(params.pitch);
   const fov = Math.round(params.fov);
   if (params.fakeSceneIndex !== undefined) {
-    return createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov);
+    const fake = await createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov);
+    return params.dimensions
+      ? sharp(fake)
+          .resize({ ...params.dimensions, fit: 'cover' })
+          .jpeg()
+          .toBuffer()
+      : fake;
   }
   if (!deps.serverKey) {
     throw new GeoError({
@@ -188,7 +199,7 @@ async function fetchRawFrame(
     });
   }
   const qs = new URLSearchParams({
-    size: '640x640',
+    size: params.dimensions ? `${params.dimensions.width}x${params.dimensions.height}` : '640x640',
     pano: params.panoId,
     heading: String(heading),
     pitch: String(pitch),
@@ -202,6 +213,7 @@ async function fetchRawFrame(
     deps.fetchImpl,
     deps.quotaManager,
     replay,
+    stillWanted,
   );
 }
 
@@ -245,6 +257,11 @@ export function createBotImageService(opts: {
   thumbStore: ThumbStore;
   fetchImpl?: FetchLike;
 }): BotImageService & {
+  prepareNmpzFrame: (
+    target: RoundTarget,
+    size: FrameSize,
+    stillWanted: () => boolean,
+  ) => Promise<RoundTarget['nmpzFrame']>;
   renderReplayFrame: (frame: ReplayFrame, keepForMatch?: number) => Promise<Buffer>;
 } {
   const deps: RawFrameDeps = {
@@ -255,12 +272,49 @@ export function createBotImageService(opts: {
   };
 
   return {
+    async prepareNmpzFrame(target, dimensions, stillWanted) {
+      // Use a fresh random direction, independent of the scene and its coordinates.
+      const heading = Math.floor(Math.random() * 360);
+      const jpeg = await fetchRawFrame(
+        deps,
+        {
+          panoId: target.panoId,
+          heading,
+          pitch: 0,
+          fov: 90,
+          dimensions,
+          fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
+        },
+        undefined,
+        stillWanted,
+      );
+      const { width, height, format } = await sharp(jpeg).metadata();
+      if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
+        throw new Error('Street View вернул неподходящий кадр NMPZ');
+      }
+      if (!stillWanted()) return undefined;
+      return { ...dimensions, heading, jpeg, url: `/thumb/${opts.thumbStore.put(jpeg)}` };
+    },
     async prepareStartViews(target) {
       await Promise.all(
         observeFrames(target, 640, opts.fakeMode).map((frame) => fetchRawCached(deps, frame)),
       );
     },
-    getObserveViews({ target, size }) {
+    async getObserveViews({ target, size }) {
+      if (target.nmpzFrame) {
+        const { jpeg, url, heading } = target.nmpzFrame;
+        const id = url.slice('/thumb/'.length);
+        return [
+          {
+            jpeg,
+            thumbId: id,
+            thumbUrl: url,
+            fullId: id,
+            fullUrl: url,
+            label: `Азимут ${heading}°`,
+          },
+        ];
+      }
       return Promise.all(
         observeFrames(target, size, opts.fakeMode).map(async (frame) =>
           renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame),

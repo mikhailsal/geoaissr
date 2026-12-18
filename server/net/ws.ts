@@ -51,6 +51,7 @@ export interface WsClientData {
   connId: string;
   accountRoom?: { profileId: string; roomId: string; sessionId: string };
   lastGestureAt?: number;
+  lastViewportAt?: number;
   spinBudgetAt?: number;
   turnBudgetAt?: number;
   finalCardBudgetAt?: number;
@@ -325,7 +326,13 @@ function routeRawWsMessage(
     return;
   }
   if (msg.type === 'ping') {
-    sendJson(ws, { type: 'pong', serverNow: Date.now(), clientNow: msg.clientNow });
+    const now = Date.now();
+    const { playerId } = ws.data;
+    if (playerId && msg.viewport && (ws.data.lastViewportAt ?? -Infinity) + 150 <= now) {
+      ws.data.lastViewportAt = now;
+      ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
+    }
+    sendJson(ws, { type: 'pong', serverNow: now, clientNow: msg.clientNow });
     return;
   }
   if (msg.type === 'join') {

@@ -24,6 +24,7 @@ export interface BotLaunchOptions {
   apiUrl: string;
   botToken: string;
   moveEnabled: boolean;
+  nmpz?: boolean;
   /** Set for the two processes of a Detective bot: the bridge then lists that role's tools. */
   role?: DetectiveRole;
   mcpScriptPath?: string;

@@ -44,6 +44,7 @@ import {
   type HarnessId,
   type RegionId,
 } from './storage-schemas.ts';
+import { nmpzViewportSchema, type NmpzFrameView } from './nmpz.ts';
 import type { MapId } from './maps.ts';
 import { updateLobbyMessageSchema } from './lobby-messages.ts';
 export {
@@ -100,6 +101,7 @@ export type AckResult =
 export const pingMessageSchema = z.object({
   type: z.literal('ping'),
   clientNow: z.number().finite(),
+  viewport: nmpzViewportSchema.optional(),
 });
 
 export const simpleSeqMessageSchema = z.object({
@@ -329,6 +331,7 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
   totalRounds: number;
   roundDurationSec: number;
   moveEnabled: boolean;
+  nmpz?: boolean;
   map: MapId;
   region: RegionId;
   aiWaitWindowSec: number;
@@ -348,7 +351,7 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
   players: PlayerView[];
   bots: BotSlotLobbyView[];
   availableHarnesses: HarnessCatalogEntry[];
-  loading?: {
+  loading?: RoundCameraView & {
     waitingFor: string[];
     /** Server timestamp at which round loading began. */
     startedLoadingAt: number;
@@ -356,12 +359,8 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
     countdownStartsAt: number | null;
     countdownSeconds: number | null;
     prepError?: string;
-    panoId?: string;
-    fakeSceneIndex?: number;
   };
-  active?: {
-    panoId: string;
-    fakeSceneIndex: number;
+  active?: RoundCameraView & {
     endsAt: number;
     allHumansConfirmed: boolean;
     myPin: { lat: number; lng: number } | null;

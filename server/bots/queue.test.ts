@@ -258,3 +258,42 @@ test('move passes distance_m through, clamped to the advertised range', async ()
   expect(bad.text).toContain('Ход не списан');
   expect(turns).toBe(4);
 });
+
+// Value: protects=the fixed camera even against a direct bot tool call, bypassing MCP discovery;
+// fails_when=look/move is dispatched or consumes a turn; seam=server tool queue.
+test('NMPZ rejects direct camera tool calls but allows observing and guessing', async () => {
+  const calls: string[] = [];
+  const q = createBotToolQueue({
+    nmpz: true,
+    moveLimit: 10,
+    moveEnabled: true,
+    handlers: makeHandlers({
+      executeLook: () => {
+        calls.push('look');
+        return Promise.resolve({ text: 'look' });
+      },
+      executeMove: () => {
+        calls.push('move');
+        return Promise.resolve({ text: 'move' });
+      },
+      onGuess: () => {
+        calls.push('guess');
+      },
+    }),
+  });
+  expect((await q.dispatch('observe', {})).isError).toBeUndefined();
+  expect((await q.dispatch('look', { heading: 90 })).isError).toBe(true);
+  expect((await q.dispatch('move', { heading: 90 })).isError).toBe(true);
+  expect(q.getTurnsUsed()).toBe(0);
+  expect(
+    (
+      await q.dispatch('final_guess', {
+        lat: 1,
+        lng: 2,
+        finding: 'В кадре дорога',
+        summary: 'Я вижу дорогу',
+      })
+    ).isError,
+  ).toBeUndefined();
+  expect(calls).toEqual(['guess']);
+});

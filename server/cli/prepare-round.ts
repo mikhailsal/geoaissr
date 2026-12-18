@@ -1,3 +1,4 @@
+import type { FrameSize } from '../../shared/nmpz.ts';
 import type { MapId } from '../../shared/maps.ts';
 import type { RegionId } from '../../shared/region-ids.ts';
 import type { RoomState, RoundTarget } from '../engine/types.ts';
@@ -11,6 +12,7 @@ export interface PrepareRoundRequest {
   region: RegionId;
   excludeCountryIds: string[];
   withBots: boolean;
+  nmpzSize?: FrameSize;
 }
 
 /**
@@ -21,21 +23,34 @@ export interface PrepareRoundRequest {
 export function createPrepareRound(deps: {
   locationService: LocationService;
   prepareStartViews: (target: RoundTarget) => Promise<void>;
+  prepareNmpzFrame?: (
+    target: RoundTarget,
+    size: FrameSize,
+    stillWanted: () => boolean,
+  ) => Promise<RoundTarget['nmpzFrame']>;
   /** The room as it is now; undefined before the shell exists. */
   getState: () => RoomState | undefined;
 }): (request: PrepareRoundRequest) => Promise<RoundTarget> {
-  return async ({ matchId, gen, map, region, excludeCountryIds, withBots }) => {
+  return async ({ matchId, gen, map, region, excludeCountryIds, withBots, nmpzSize }) => {
     const target = await deps.locationService.prepareRoundLocation({
       map,
       region,
       excludeCountryIds,
     });
-    if (!withBots) return target;
-    const state = deps.getState();
-    const stillWanted =
-      !state || (state.matchId === matchId && state.gen === gen && state.phase === 'ROUND_LOADING');
+    const stillWanted = () => {
+      const state = deps.getState();
+      return (
+        !state ||
+        (state.matchId === matchId && state.gen === gen && state.phase === 'ROUND_LOADING')
+      );
+    };
     // The engine drops the result of a round it no longer waits for, with or without frames.
-    if (stillWanted) await deps.prepareStartViews(target);
+    if (!stillWanted()) return target;
+    if (nmpzSize) {
+      if (!deps.prepareNmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
+      const nmpzFrame = await deps.prepareNmpzFrame(target, nmpzSize, stillWanted);
+      if (nmpzFrame) return { ...target, nmpzFrame };
+    } else if (withBots) await deps.prepareStartViews(target);
     return target;
   };
 }

@@ -37,6 +37,7 @@ export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): 
     rounds: st.settings.rounds,
     humanCount: st.playerOrder.length,
     botMoveLimits,
+    nmpz: st.settings.nmpz,
   });
   const quotaWarning = quotaManager.needsResetConfirm()
     ? (quotaManager.hasWriteError() ??
@@ -67,7 +68,7 @@ export function handlePanoLoadedMsg(deps: {
   // Spectators may be seated during automatic loading; account for their real load once.
   const mayPlay =
     !player.isSpectator || (st.phase === 'ROUND_LOADING' && st.settings.pauseEveryRounds !== 1);
-  if (msg.countedLoad && !fakeMode && mayPlay) {
+  if (msg.countedLoad && !fakeMode && !st.settings.nmpz && mayPlay) {
     const matchKey = `${st.matchId}:${st.matchStartedAt ?? 'unstarted'}`;
     const panoKey = `${matchKey}:${msg.roundNumber}:${playerId}`;
     if (!countedPanoKeys.has(panoKey)) {

@@ -76,8 +76,12 @@ function buildAgyAuditLines(): string[] {
  * where the frames land. The brain of a Detective gets no file at all: its frames go to the eyes,
  * whose work directory is a sibling, not a child, of the brain's.
  */
-function buildAgyGuardScript(realWorkDir: string, role: DetectiveRole | undefined): string {
-  const geoTools = geoToolNames(role).map((t) => `mcp_geo_geo_${t}`);
+function buildAgyGuardScript(
+  realWorkDir: string,
+  role: DetectiveRole | undefined,
+  nmpz?: boolean,
+): string {
+  const geoTools = geoToolNames(role, nmpz).map((t) => `mcp_geo_geo_${t}`);
   const readsFiles = role !== 'brain';
   return [
     `import path from 'node:path';`,
@@ -172,6 +176,7 @@ export const agyAdapter: HarnessAdapter = {
       botToken: opts.botToken,
       deliveryMode: 'file',
       moveEnabled: opts.moveEnabled,
+      nmpz: opts.nmpz,
       workDir: realWd,
       role: opts.role,
     });
@@ -188,7 +193,7 @@ export const agyAdapter: HarnessAdapter = {
     );
 
     const guardPath = path.join(pluginDir, 'guard.ts');
-    writeFileSync(guardPath, buildAgyGuardScript(realWd, opts.role), 'utf8');
+    writeFileSync(guardPath, buildAgyGuardScript(realWd, opts.role, opts.nmpz), 'utf8');
     writeJsonFile(path.join(pluginDir, 'hooks.json'), {
       'geo-only': {
         PreToolUse: [

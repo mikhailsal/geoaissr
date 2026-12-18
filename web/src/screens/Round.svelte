@@ -3,6 +3,7 @@
   import GuessMap from '../components/GuessMap.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import CompassTape from '../components/CompassTape.svelte';
+  import NmpzStill from '../components/NmpzStill.svelte';
   import PanoView from '../components/PanoView.svelte';
   import PlayerList from '../components/PlayerList.svelte';
   import RoundChip from '../components/RoundChip.svelte';
@@ -66,6 +67,7 @@
   let hudHeight = $state(0);
 
   const myColor = $derived(view.players.find((p) => p.id === view.viewerId)?.color ?? 'p-1');
+  const nmpzFrame = $derived(view.active?.nmpzFrame ?? view.loading?.nmpzFrame);
   const panoId = $derived(view.active?.panoId ?? view.loading?.panoId ?? '');
   const fakeSceneIndex = $derived(
     view.active?.fakeSceneIndex ?? view.loading?.fakeSceneIndex ?? view.roundNumber - 1,
@@ -101,7 +103,11 @@
 </script>
 
 <main class="round-stage" style:--hud-height={`${hudHeight}px`}>
-  {#if panoId}
+  {#if nmpzFrame}
+    {#key nmpzFrame.url}
+      <NmpzStill frame={nmpzFrame} {covered} onload={() => onPanoLoaded(view.roundNumber, false)} />
+    {/key}
+  {:else if panoId}
     <PanoView
       fakeMode={view.fakeMode}
       {browserMapsKey}
@@ -127,7 +133,7 @@
 
     <div class="hud-center">
       {#if playing}
-        <CompassTape {heading} />
+        <CompassTape heading={nmpzFrame?.heading ?? heading} />
         <TimerRing
           {remainingMs}
           totalMs={view.roundDurationSec * 1000}

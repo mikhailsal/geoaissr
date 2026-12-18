@@ -1,3 +1,4 @@
+import type { FrameSize } from '../../shared/nmpz.ts';
 import {
   resolvePlayStyle,
   styleFallbacks,
@@ -39,6 +40,7 @@ export interface ShellDeps {
     region: RegionId;
     excludeCountryIds: string[];
     withBots: boolean;
+    nmpzSize?: FrameSize;
   }) => Promise<RoundTarget>;
   startBotProcesses: (opts: {
     matchId: string;
@@ -163,6 +165,7 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
         region: effect.region,
         excludeCountryIds: effect.excludeCountryIds,
         withBots: effect.withBots,
+        ...(effect.nmpzSize && { nmpzSize: effect.nmpzSize }),
       })
       .then((target) => {
         if (!ctx.isDisposed()) {
@@ -307,6 +310,7 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
     case 'start_bot_processes': {
       const target = currentState.loadingOrActive?.target;
       if (target) {
+        const { nmpz, roundDurationSec } = currentState.settings;
         ctx.deps.startBotProcesses({
           matchId: effect.matchId,
           gen: effect.gen,
@@ -314,12 +318,12 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
           target,
           bots: effect.bots.map((bot) => ({
             ...bot,
-            budgetSec: Math.min(bot.budgetSec, currentState.settings.roundDurationSec),
+            budgetSec: Math.min(bot.budgetSec, roundDurationSec),
             // The runner launches the style the engine resolved, never the raw setting.
-            playStyle: resolvePlayStyle(bot, currentState.settings.roundDurationSec).style,
+            playStyle: resolvePlayStyle(bot, roundDurationSec, nmpz).style,
           })),
           moveEnabled: effect.moveEnabled,
-          styleFallbacks: styleFallbacks(effect.bots, currentState.settings.roundDurationSec),
+          styleFallbacks: styleFallbacks(effect.bots, roundDurationSec, nmpz),
         });
       }
       return;

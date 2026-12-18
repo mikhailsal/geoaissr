@@ -22,6 +22,7 @@ import type {
 } from '../../shared/bot-journal.ts';
 import type { GuessConfidence } from '../../shared/detective-tools.ts';
 import type { MapId } from '../../shared/maps.ts';
+import type { FrameSize, NmpzFrameView } from '../../shared/nmpz.ts';
 import type { PlayStyle } from '../../shared/play-style.ts';
 import type {
   BotRoundTelemetry,
@@ -30,7 +31,9 @@ import type {
   RegionId,
   SettingsFile,
 } from '../../shared/storage-schemas.ts';
+
 export interface PlayerState {
+  viewport?: FrameSize;
   avatar?: AvatarAppearance;
   profileId?: string;
   id: string;
@@ -53,6 +56,7 @@ export interface PlayerState {
   totalDistanceKm: number;
 }
 export interface RoundTarget {
+  nmpzFrame?: NmpzFrameView & { jpeg: Buffer };
   panoId: string;
   lat: number;
   lng: number;
@@ -257,6 +261,7 @@ export type EngineEvent =
   | { type: 'confirm_quota_reset'; playerId: string }
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
+  | { type: 'player_viewport'; playerId: string; viewport: FrameSize }
   | { type: 'lobby_ready'; playerId: string; gen: number }
   | {
       type: 'start_match';
@@ -389,6 +394,7 @@ export type EngineEffect =
       region: RegionId;
       excludeCountryIds: string[];
       withBots: boolean;
+      nmpzSize?: FrameSize;
     }
   | { type: 'schedule_pano_timeout'; matchId: string; gen: number; atMs: number }
   | { type: 'schedule_guest_seat_expiry'; playerId: string; atMs: number }

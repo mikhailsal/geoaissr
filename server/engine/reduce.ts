@@ -427,6 +427,19 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
       return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'reconnect', ...event }), now);
     case 'player_reclaim_nick':
       return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event }), now);
+    case 'player_viewport': {
+      const p = state.players[event.playerId];
+      const { viewport } = event;
+      if (
+        !p?.connected ||
+        (p.viewport?.width === viewport.width && p.viewport.height === viewport.height)
+      )
+        return { state, effects: [] };
+      return {
+        state: { ...state, players: { ...state.players, [p.id]: { ...p, viewport } } },
+        effects: [],
+      };
+    }
     case 'player_disconnect':
       return handlePlayerDisconnect(state, event, now);
     case 'expire_disconnected_guest':

@@ -31,7 +31,9 @@ export function computeStartBlockedReasons(state: RoomState): string[] {
   // The same check as the round start: a Detective needs the harness of its eyes as well.
   const duration = state.settings.roundDurationSec;
   const unavailableBot = state.settings.bots.find(
-    (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) !== undefined,
+    (b) =>
+      b.enabled &&
+      roundHarnessProblem(b, duration, state.availableHarnesses, state.settings.nmpz) !== undefined,
   );
   if (unavailableBot) {
     reasons.push(`ИИ-бот «${unavailableBot.name}» недоступен в текущей среде`);
@@ -71,6 +73,15 @@ function projectPlayers(state: RoomState): PlayerView[] {
   return players;
 }
 
+function projectRoundCamera(target: NonNullable<RoomState['loadingOrActive']>['target']) {
+  if (!target) return {};
+  if (target.nmpzFrame) {
+    const { width, height, heading, url } = target.nmpzFrame;
+    return { nmpzFrame: { width, height, heading, url } };
+  }
+  return { panoId: target.panoId, fakeSceneIndex: target.fakeSceneIndex };
+}
+
 function projectLoading(state: RoomState): ClientViewState['loading'] {
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_LOADING' || !active) return undefined;
@@ -87,8 +98,7 @@ function projectLoading(state: RoomState): ClientViewState['loading'] {
     countdownSeconds:
       active.countdownStartsAt !== null ? (state.timing?.countdownMs ?? COUNTDOWN_MS) / 1000 : null,
     prepError: active.prepError,
-    panoId: active.target?.panoId,
-    fakeSceneIndex: active.target?.fakeSceneIndex,
+    ...projectRoundCamera(active.target),
   };
 }
 
@@ -100,8 +110,7 @@ function projectActive(state: RoomState, viewerId: string): ClientViewState['act
   const confirmedCount = playingHumans.filter((p) => active.humanGuesses[p.id]?.confirmed).length;
 
   return {
-    panoId: active.target.panoId,
-    fakeSceneIndex: active.target.fakeSceneIndex,
+    ...projectRoundCamera(active.target),
     endsAt: active.endsAt ?? active.roundDeadlineAt ?? 0,
     allHumansConfirmed: active.allHumansConfirmedAt !== null,
     myPin: myGuess?.pin ?? null,
@@ -321,7 +330,8 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     roundNumber: match.roundNumber,
     totalRounds: settings.rounds,
     roundDurationSec: settings.roundDurationSec,
-    moveEnabled: settings.moveEnabled,
+    moveEnabled: !settings.nmpz && settings.moveEnabled,
+    nmpz: settings.nmpz,
     map: settings.map,
     region: settings.region,
     aiWaitWindowSec: settings.aiWaitWindowSec,

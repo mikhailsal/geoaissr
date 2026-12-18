@@ -79,7 +79,7 @@ async function main(): Promise<void> {
 
   const tools = ROLE
     ? getDetectiveToolDefinitions(ROLE, MOVE_ENABLED)
-    : getBotToolDefinitions(MOVE_ENABLED);
+    : getBotToolDefinitions(MOVE_ENABLED, process.env.GEO_NMPZ === 'true');
 
   mcp.server.setRequestHandler(ListToolsRequestSchema, () => Promise.resolve({ tools }));
 

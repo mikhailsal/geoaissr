@@ -51,7 +51,15 @@ export function calculateWorstCaseMatchCost(opts: {
   rounds: number;
   humanCount: number;
   botMoveLimits: readonly number[];
+  nmpz?: boolean;
 }): WorstCaseCost {
+  if (opts.nmpz) {
+    return {
+      staticRequests: opts.rounds * 2,
+      panoLoads: 0,
+      mapLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
+    };
+  }
   const staticPerBotSum = opts.botMoveLimits.reduce((sum, limit) => sum + (limit + 3) * 4, 0);
   const hasBots = opts.botMoveLimits.length > 0;
   return {
@@ -78,6 +86,7 @@ export interface QuotaManager {
     rounds: number;
     humanCount: number;
     botMoveLimits: readonly number[];
+    nmpz?: boolean;
   }) => QuotaCheckResult;
   tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
   recordPanoLoad: (count?: number) => void;
@@ -142,7 +151,7 @@ function checkWorstCaseReasons(
   state: QuotaFile,
   resetConfirmNeeded: boolean,
   ceilings: QuotaCeilings,
-  opts: { rounds: number; humanCount: number; botMoveLimits: readonly number[] },
+  opts: Parameters<QuotaManager['canStartMatch']>[0],
 ): QuotaCheckResult {
   const worstCase = calculateWorstCaseMatchCost(opts);
   const reasons: string[] = [];
@@ -150,7 +159,7 @@ function checkWorstCaseReasons(
     reasons.push('Требуется подтверждение сброса счётчика квоты');
   }
   if (
-    opts.botMoveLimits.length > 0 &&
+    worstCase.staticRequests > 0 &&
     state.staticRequests + worstCase.staticRequests > ceilings.staticRequests
   ) {
     reasons.push(
@@ -189,7 +198,12 @@ export function buildQuotaMetric(
 /** Build a summary view from a QuotaManager and current room match configuration. */
 export function buildQuotaSummaryForRoom(
   quotaManager: QuotaManager,
-  opts?: { rounds?: number; humanCount?: number; botMoveLimits?: readonly number[] },
+  opts?: {
+    rounds?: number;
+    humanCount?: number;
+    botMoveLimits?: readonly number[];
+    nmpz?: boolean;
+  },
 ): QuotaSummaryView {
   const q = quotaManager.getState();
   const ceilings = quotaManager.getCeilings();
@@ -198,6 +212,7 @@ export function buildQuotaSummaryForRoom(
     rounds: opts?.rounds ?? 5,
     humanCount: Math.max(1, opts?.humanCount ?? 1),
     botMoveLimits: opts?.botMoveLimits ?? [],
+    nmpz: opts?.nmpz,
   });
   return {
     metrics: {
