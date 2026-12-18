@@ -4,6 +4,8 @@ import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigat
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
+  await expect(page.getByLabel('Ваше имя')).toBeVisible();
+  await expect.poll(() => page.url()).not.toContain('#t=');
   await page.getByLabel('Ваше имя').fill(name);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
@@ -15,24 +17,29 @@ async function join(page: Page, url: string, name: string): Promise<void> {
 // fails_when=room size uses CSS pixels or viewers can fetch a different camera; seam=real WS/HTTP and browser.
 test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-round', async ({
   browser,
+  page: host,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const host = await browser.newPage({
-    viewport: { width: 500, height: 690 },
-    deviceScaleFactor: 1,
-  });
   const guest = await browser.newPage({
     viewport: { width: 360, height: 690 },
     deviceScaleFactor: 2,
   });
   try {
-    await Promise.all([join(host, server.hostUrl, 'Оля'), join(guest, server.guestUrl, 'Дима')]);
+    host.setDefaultTimeout(8_000);
+    guest.setDefaultTimeout(8_000);
+    await host.setViewportSize({ width: 500, height: 690 });
+    await join(host, server.hostUrl, 'Оля');
+    await join(guest, server.guestUrl, 'Дима');
     const settings = await openLobbyDialog(host, 'Настройки партии');
-    await settings.getByRole('checkbox', { name: /^NMPZ/ }).check();
+    const mode = settings.getByRole('checkbox', { name: /^NMPZ/ });
+    await expect(mode).toBeEnabled();
+    await mode.check();
     await expect(settings.getByRole('checkbox', { name: 'Движение по панораме' })).toBeDisabled();
     await closeLobbyDialog(settings);
     await readyInLobby(host, guest);
-    await host.getByRole('button', { name: 'Начать', exact: true }).click();
+    const start = host.getByRole('button', { name: 'Начать', exact: true });
+    await expect(start).toBeEnabled();
+    await start.click();
 
     const frame = (p: Page) => p.getByRole('img', { name: 'Общий кадр панорамы NMPZ' });
     await expect(frame(host)).toBeVisible({ timeout: 12_000 });
@@ -54,7 +61,10 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
     await expect(frame(guest)).toHaveAttribute('src', src ?? 'missing');
     await expect(frame(host)).toHaveCSS('width', '496px');
   } finally {
-    await Promise.all([host.close(), guest.close()]);
-    await server.stop();
+    try {
+      await guest.close();
+    } finally {
+      await server.stop();
+    }
   }
 });
