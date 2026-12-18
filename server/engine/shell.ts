@@ -1,24 +1,23 @@
-import type { FrameSize } from '../../shared/nmpz.ts';
 import {
   resolvePlayStyle,
   styleFallbacks,
   type PlayStyleFallback,
 } from '../../shared/play-style.ts';
-import type { MapId } from '../../shared/maps.ts';
 import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/protocol.ts';
 import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
-import type {
-  BotSlotConfig,
-  MatchRecord,
-  RegionId,
-  SettingsFile,
-} from '../../shared/storage-schemas.ts';
+import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
 import { createSettingsWrites } from './settings-writes.ts';
 import { buildMatchRecord } from './results.ts';
 import { createWinsClock } from './wins.ts';
 import { reduce } from './reduce.ts';
-import type { EngineEffect, EngineEvent, RoomState, RoundTarget } from './types.ts';
+import type {
+  EngineEffect,
+  EngineEvent,
+  PrepareRoundRequest,
+  RoomState,
+  RoundTarget,
+} from './types.ts';
 import { projectView } from './view.ts';
 export interface ShellDeps {
   now?: () => number;
@@ -32,16 +31,7 @@ export interface ShellDeps {
   saveSettingsForReset?: (settings: SettingsFile) => Promise<void>;
   confirmQuotaReset: () => Promise<QuotaSummaryView>;
   recalculateQuotaSummary?: (state: RoomState) => QuotaSummaryView;
-  prepareRound: (opts: {
-    matchId: string;
-    gen: number;
-    roundNumber: number;
-    map: MapId;
-    region: RegionId;
-    excludeCountryIds: string[];
-    withBots: boolean;
-    nmpzSize?: FrameSize;
-  }) => Promise<RoundTarget>;
+  prepareRound: (opts: PrepareRoundRequest) => Promise<RoundTarget>;
   startBotProcesses: (opts: {
     matchId: string;
     gen: number;

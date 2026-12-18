@@ -1,4 +1,7 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
+  import { MAP_LABELS_RU } from '$shared/maps';
+  import { getRegionLabelRu } from '$shared/regions';
   import { expoOut } from 'svelte/easing';
   import type { TransitionConfig } from 'svelte/transition';
   import type { ClientViewState } from '$shared/protocol';
@@ -16,19 +19,16 @@
   interface Props {
     view: ClientViewState;
     countdownSeconds: number | null;
-    /** The map and the region of the match, as the lobby names them. */
-    mapTitle: string;
     onRetryRound: (gen: number) => void;
     onEndMatch: () => void;
   }
 
-  let { view, countdownSeconds, mapTitle, onRetryRound, onEndMatch }: Props = $props();
+  let { view, countdownSeconds, onRetryRound, onEndMatch }: Props = $props();
 
   // The leaves keep their last content while they slide away, after `view.loading` is gone.
   const loading = $derived(view.loading);
   const rules = $derived(
     [
-      mapTitle,
       formatTimerClock(view.roundDurationSec * 1000),
       view.nmpz ? 'NMPZ' : view.moveEnabled ? null : 'без движения',
     ].filter((rule): rule is string => !!rule),
@@ -67,6 +67,8 @@
         {RU.round.roundTitle(view.roundNumber, view.totalRounds)}
       </p>
       <p class="rules">
+        <span>{MAP_LABELS_RU[view.map]} · <CountryName name={getRegionLabelRu(view.region)} /></span
+        >
         {#each rules as rule (rule)}<span>{rule}</span>{/each}
         <RoundGrowthTag roundNumber={view.roundNumber} settings={view} />
       </p>
@@ -203,6 +205,7 @@
   }
 
   .rules {
+    overflow-wrap: anywhere;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;

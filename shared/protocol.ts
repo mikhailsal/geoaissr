@@ -318,6 +318,8 @@ export interface TunnelStatusView {
 
 export type BotSlotLobbyView = BotSlotConfig & { wins6h: number };
 
+type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIndex?: number };
+
 export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettings {
   matchId: string;
   gen: number;

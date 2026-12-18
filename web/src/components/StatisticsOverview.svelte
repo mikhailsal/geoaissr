@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import { MAX_ROUND_SCORE } from '$shared/score';
   import { getRegionLabelRu } from '$shared/regions';
   import type { PinHighlight, StatisticsMetrics, StatisticsOverview } from '$shared/statistics';
@@ -138,7 +139,7 @@
           <tr>
             <th scope="row">
               {formatStatsMode(mode.map, mode.moveEnabled, mode.nmpz)}
-              <small>{getRegionLabelRu(mode.region)}</small>
+              <small><CountryName name={getRegionLabelRu(mode.region)} /></small>
             </th>
             <td>{mode.rounds}</td>
             <td>{averageScore(mode.averageScore)}</td>

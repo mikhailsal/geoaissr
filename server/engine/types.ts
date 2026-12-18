@@ -381,21 +381,22 @@ export type EngineEvent =
   | { type: 'match_write_result'; ok: true; record: MatchRecord }
   | { type: 'match_write_result'; ok: false; finalGen: number; error: string };
 
+export interface PrepareRoundRequest {
+  matchId: string;
+  gen: number;
+  roundNumber: number;
+  map: MapId;
+  region: RegionId;
+  excludeCountryIds: string[];
+  withBots: boolean;
+  nmpzSize?: FrameSize;
+}
+
 export type EngineEffect =
   | { type: 'save_settings'; settings: SettingsFile }
   | { type: 'persist_bot_wins_reset'; botId: string; at: string }
   | { type: 'confirm_quota_reset' }
-  | {
-      type: 'prepare_round';
-      matchId: string;
-      gen: number;
-      roundNumber: number;
-      map: MapId;
-      region: RegionId;
-      excludeCountryIds: string[];
-      withBots: boolean;
-      nmpzSize?: FrameSize;
-    }
+  | ({ type: 'prepare_round' } & PrepareRoundRequest)
   | { type: 'schedule_pano_timeout'; matchId: string; gen: number; atMs: number }
   | { type: 'schedule_guest_seat_expiry'; playerId: string; atMs: number }
   | { type: 'cancel_guest_seat_expiry'; playerId: string }

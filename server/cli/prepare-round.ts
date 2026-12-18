@@ -1,19 +1,6 @@
 import type { FrameSize } from '../../shared/nmpz.ts';
-import type { MapId } from '../../shared/maps.ts';
-import type { RegionId } from '../../shared/region-ids.ts';
-import type { RoomState, RoundTarget } from '../engine/types.ts';
+import type { PrepareRoundRequest, RoomState, RoundTarget } from '../engine/types.ts';
 import type { LocationService } from '../location.ts';
-
-export interface PrepareRoundRequest {
-  matchId: string;
-  gen: number;
-  roundNumber: number;
-  map: MapId;
-  region: RegionId;
-  excludeCountryIds: string[];
-  withBots: boolean;
-  nmpzSize?: FrameSize;
-}
 
 /**
  * Finds the place of a round and, for a round with bots, fetches their start frames. The search
