@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
   isPinInBoundaries,
   isPinInCountry,
+  mayBeWithinWaterLimit,
   type CountryBoundaries,
   type CountryPolygon,
 } from './country-boundaries.ts';
@@ -139,4 +140,17 @@ test('the water limit works across the antimeridian', () => {
   };
   expect(isPinInBoundaries({ lat: 0, lng: -179.9 }, 'island', data)).toBe(true);
   expect(isPinInBoundaries({ lat: 0, lng: -179.7 }, 'island', data)).toBe(false);
+});
+
+test('wide polar polygons prune distant latitudes without excluding poleward arcs', () => {
+  const antarctica: CountryPolygon['bbox'] = [-180, -90, 180, -63.21478];
+  const north: CountryPolygon['bbox'] = [-180, 63.21478, 180, 90];
+  expect(mayBeWithinWaterLimit({ lat: 55.803, lng: 11.839 }, antarctica)).toBe(false);
+  expect(mayBeWithinWaterLimit({ lat: -55.803, lng: 11.839 }, north)).toBe(false);
+  expect(mayBeWithinWaterLimit({ lat: -63.1, lng: 11.839 }, antarctica)).toBe(true);
+  expect(mayBeWithinWaterLimit({ lat: 63.1, lng: 11.839 }, north)).toBe(true);
+  expect(mayBeWithinWaterLimit({ lat: -89, lng: 11.839 }, antarctica)).toBe(true);
+  expect(mayBeWithinWaterLimit({ lat: 89, lng: 11.839 }, north)).toBe(true);
+  expect(mayBeWithinWaterLimit({ lat: 73.9, lng: 0 }, [-60, 60, 60, 60])).toBe(true);
+  expect(mayBeWithinWaterLimit({ lat: -73.9, lng: 0 }, [-60, -60, 60, -60])).toBe(true);
 });

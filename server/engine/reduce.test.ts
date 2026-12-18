@@ -1,35 +1,11 @@
 import { expect, test } from 'bun:test';
 import { COUNTDOWN_MS, DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
-import { matchRecordSchema, type SettingsFile } from '../../shared/storage-schemas.ts';
+import { matchRecordSchema } from '../../shared/storage-schemas.ts';
 import { reduce } from './reduce.ts';
 import { buildMatchRecord } from './results.ts';
 import { projectView } from './view.ts';
 import { type RoomState } from './types.ts';
-import { makeSettings, makeRoom, makeTarget } from './reduce-test-fixtures.ts';
-
-function startActiveBotRound(settings: SettingsFile): RoomState {
-  let state = makeRoom({ settings });
-  state = reduce(
-    state,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
-    100,
-  ).state;
-  state = reduce(state, { type: 'add_bot', playerId: 'h' }, 110).state;
-  state = reduce(state, { type: 'start_match', playerId: 'h' }, 1000).state;
-  state = reduce(
-    state,
-    {
-      type: 'round_prepared',
-      matchId: 'm1',
-      gen: state.gen,
-      roundNumber: 1,
-      target: makeTarget(1),
-    },
-    1100,
-  ).state;
-  state = reduce(state, { type: 'pano_loaded', playerId: 'h', roundNumber: 1 }, 1200).state;
-  return reduce(state, { type: 'countdown_done', matchId: 'm1', gen: state.gen }, 10_000).state;
-}
+import { makeSettings, makeRoom, makeTarget, startActiveBotRound } from './reduce-test-fixtures.ts';
 
 test('addBot enforces >= 60s duration and max 3 bots', () => {
   let s = makeRoom({ settings: makeSettings({ roundDurationSec: 30 }) });

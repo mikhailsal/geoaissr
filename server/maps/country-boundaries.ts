@@ -73,8 +73,16 @@ function distanceToRing(pin: Vector, ring: Ring): number {
 }
 
 /** Reject polygons that cannot meet the water limit, even across the antimeridian. */
-function mayBeNearby(pin: LatLng, bbox: CountryPolygon['bbox']): boolean {
+export function mayBeWithinWaterLimit(pin: LatLng, bbox: CountryPolygon['bbox']): boolean {
   const [west, south, east, north] = bbox;
+  // Minor great-circle arcs within one hemisphere cannot bow toward the equator.
+  // Reject distant latitudes even for polygons spanning 180 degrees or more.
+  if (
+    (north <= 0 && pin.lat > north + WATER_LIMIT_DEG) ||
+    (south >= 0 && pin.lat < south - WATER_LIMIT_DEG)
+  ) {
+    return false;
+  }
   const width = east - west;
   if (width >= 180) return true;
   // Great-circle edges can bow poleward outside their vertices' bounding box.
@@ -93,7 +101,7 @@ function mayBeNearby(pin: LatLng, bbox: CountryPolygon['bbox']): boolean {
 function distanceToBoundaries(pin: LatLng, vector: Vector, polygons: CountryPolygon[]): number {
   let nearest = Infinity;
   for (const polygon of polygons) {
-    if (!mayBeNearby(pin, polygon.bbox)) continue;
+    if (!mayBeWithinWaterLimit(pin, polygon.bbox)) continue;
     for (const ring of polygon.rings) {
       nearest = Math.min(nearest, distanceToRing(vector, ring));
     }
