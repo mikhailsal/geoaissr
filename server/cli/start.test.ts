@@ -492,10 +492,9 @@ test('migrated host must restart in rooms mode and can sign back in', async () =
       },
       (error: unknown) => error,
     );
-    expect(refusal).toMatchObject({
-      code: 'GEO_INVALID_ARGS',
-      causeDetail: expect.stringContaining('--rooms'),
-    });
+    if (!(refusal instanceof GeoError)) throw new Error('Expected a legacy startup refusal');
+    expect(refusal.code).toBe('GEO_INVALID_ARGS');
+    expect(refusal.causeDetail).toContain('--rooms');
     const reopened = await launch(true);
     try {
       const response = await post(reopened.baseUrl, 'login', credentials);

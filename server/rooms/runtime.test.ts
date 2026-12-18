@@ -210,9 +210,13 @@ test('full rooms admit returning members only and closing rooms retain their slo
     const [full, peer] = ids;
     if (!full || !peer) throw new Error('Missing test rooms');
     for (let i = 1; i < MAX_HUMANS; i++) dir.join(actor(`guest-${i}`), full);
-    expect(() => dir.join(actor('visitor'), full)).toThrow('Комната заполнена');
+    expect(() => {
+      dir.join(actor('visitor'), full);
+    }).toThrow('Комната заполнена');
     dir.join(actor('guest-1'), full);
-    expect(() => dir.join(actor('guest-1'), peer)).toThrow('Сначала выйдите');
+    expect(() => {
+      dir.join(actor('guest-1'), peer);
+    }).toThrow('Сначала выйдите');
     const listing = dir.list('guest-1');
     expect(listing.activeRoomId).toBe(full);
     expect(listing.rooms.find((r) => r.id === full)?.players).toBe(MAX_HUMANS);
