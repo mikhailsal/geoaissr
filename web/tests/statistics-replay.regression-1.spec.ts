@@ -145,8 +145,8 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
           countryNameRu: country,
           answers: participants.map((p) => ({
             id: p.id,
-            lat: point.lat,
-            lng: point.lng,
+            lat: index < 6 ? point.lat : 52.52,
+            lng: index < 6 ? point.lng : 13.405,
             distanceKm: p.totalDistanceKm,
             roundScore: score,
             correctCountry: index < 6,
@@ -220,6 +220,248 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await replay.getByRole('button', { name: /^Раунд 2/ }).click();
     await expect(replay.getByText('Германия', { exact: true })).toBeVisible();
     await expect(replay.getByText(explanation, { exact: true })).toHaveCount(0);
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=mobile overview navigation straight to the highlighted round;
+// fails_when=legacy data is treated as zero, the round resets to one or the summary overflows;
+// why_new=history tests only click matches; seam=stored archive and fake game UI;
+// no_claim=live Street View rendering.
+test('mobile stats explain accuracy and open the second round from a pin highlight', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    const second = match.rounds[1];
+    if (!second) throw new Error('Missing round');
+    second.answers = [
+      {
+        id: 'old-host-seat',
+        lat: 52.52,
+        lng: 13.405,
+        distanceKm: 0,
+        roundScore: 3200,
+        correctCountry: true,
+        privateGuessTrail: [point, { lat: 52.52, lng: 13.405 }],
+        privatePinFeedback: { pointsChange: 300, bestEarlierGain: 0 },
+      },
+    ];
+    writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
+    await server.restart();
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика' });
+    const summary = dialog.getByRole('region', { name: 'Сводка' });
+    await expect(summary).toContainText(/5\s000 из 5\s000/);
+    await expect(summary).toContainText('В архиве есть неполные данные');
+    await expect(summary).toContainText('Точное число пропусков неизвестно');
+    await expect(summary).not.toContainText('Без ответа:');
+    await summary.getByText('Как считаются результаты').click();
+    await expect(summary.getByText(/Учтено ответов: 1 из 1/)).toBeVisible();
+    const pins = dialog.getByRole('region', { name: 'Перемещения метки' });
+    await expect(pins).toContainText('Последняя выгоднее');
+    await expect(pins).toContainText('ближе к цели');
+    await expect(dialog.getByText('Над чем поработать')).toHaveCount(0);
+    await expect(pins).toContainText('+300 очков за 1 раунд');
+    for (const panel of [summary, pins]) {
+      expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    }
+    await assertAxeClean(page, 'Mobile statistics overview');
+    await page.route('**/api/statistics/matches/*', (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
+    await pins.getByRole('button', { name: /Самый большой выигрыш.*Германия/ }).click();
+    await dialog.getByRole('button', { name: 'Повторить' }).click();
+    const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(dialog.locator('.replay-slot')).toBeFocused();
+    await expect(replay.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await dialog.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await replay.getByRole('button', { name: /Раунд 2 · Германия/ }).click();
+    await replay.getByRole('button', { name: /Раунд 1 · Чад/ }).click();
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=legacy guesses are neither scored as ties nor included in point means;
+// fails_when=missing feedback is treated as zero or the verdict ignores mixed samples;
+// why_new=coverage of old and recent rounds together; seam=real statistics route and overview;
+// no_claim=the chart does not predict the next round.
+for (const [label, delta] of [
+  ['a legacy pin', undefined],
+  ['a tie', 0],
+  ['a loss', -200],
+] as const) {
+  test(`${label} retains separate comparison samples`, async ({ page }) => {
+    const server = await startIsolatedFakeServer();
+    try {
+      await joinHost(page, server.hostUrl);
+      const { match } = seedLegacyMatch(server);
+      const [first, second] = match.rounds;
+      if (!first || !second) throw new Error('Missing rounds');
+      const answer = {
+        id: 'old-host-seat',
+        lat: 50,
+        lng: 13,
+        distanceKm: 50,
+        roundScore: 3200,
+        correctCountry: false,
+        privateGuessTrail: [point, { lat: 50, lng: 13 }],
+      };
+      first.answers = [answer];
+      const history = path.join(server.dataDir, 'matches.jsonl');
+
+      if (delta !== undefined)
+        second.answers = [
+          { ...answer, privatePinFeedback: { pointsChange: delta, bestEarlierGain: -delta } },
+        ];
+      writeFileSync(history, JSON.stringify(match) + '\n');
+      await server.restart();
+      await page.goto(server.hostUrl);
+      await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Статистика' });
+      const pins = dialog.getByRole('region', { name: 'Перемещения метки' });
+      if (delta === undefined) {
+        await expect(pins).toContainText('сохранились расстояния');
+        await expect(pins).not.toContainText('Очки равны');
+        await expect(pins).toContainText('дальше от цели');
+      } else {
+        await expect(pins).toContainText('Для части раундов известны только расстояния');
+        await expect(pins).toContainText(delta === 0 ? 'По сумме ничья' : 'Первая выгоднее');
+        await expect(pins).toContainText(delta === 0 ? /Очки равны\s*1/ : /Первая лучше\s*1/);
+      }
+      if (delta === -200) {
+        await pins.getByRole('button', { name: /Самая большая потеря/ }).click();
+        await expect(dialog.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+      }
+    } finally {
+      await server.stop();
+    }
+  });
+}
+
+// Value: protects=closing statistics while loading a replay does not focus a removed dialog;
+// fails_when=the aborted request resumes after unmount and reads dialog.open;
+// why_new=the retry test leaves the modal mounted; seam=browser fetch; no_claim=server cancellation.
+test('closing statistics cancels a pending replay cleanly', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    seedLegacyMatch(server);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    const errors: Error[] = [];
+    page.on('pageerror', (e) => {
+      errors.push(e);
+    });
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика' });
+    await dialog.getByRole('button', { name: 'Прошлые игры' }).click();
+    const url = '**/api/statistics/matches/*';
+    await page.route(
+      url,
+      () => {
+        /* Leave the request pending until the dialog aborts it. */
+      },
+      { times: 1 },
+    );
+    const started = page.waitForRequest(url);
+    const stopped = page.waitForEvent('requestfailed', (r) =>
+      r.url().includes('/api/statistics/matches/'),
+    );
+    await dialog.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
+    await started;
+    await page.keyboard.press('Escape');
+    await stopped;
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Статистика', exact: true })).toBeFocused();
+    expect(errors).toEqual([]);
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=mobile country labels, sample counts and changing the comparison set;
+// fails_when=country cards show unlabelled averages or comparison uses another player's history;
+// why_new=the legacy test checks only ranking order; seam=seeded server history; no_claim=real player data.
+test('country results and opponent comparisons explain shared rounds at phone width', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    seedOverviewMatches(server, match);
+    await server.restart();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    const countries = dialog.getByRole('region', { name: 'Результаты по странам' });
+    const france = countries.getByRole('heading', { name: 'Сильные страны' }).locator('..');
+    await expect(france).toContainText('6 раз');
+    await expect(france).toContainText('6 из 6 · 100%');
+    await expect(france).toContainText('40 км');
+    await expect(france).toContainText('Очков за раунд');
+    const comparison = dialog.getByRole('region', { name: 'Сравнение с соперниками' });
+    await expect(comparison).toContainText('Общих раундов: 12');
+    await expect(comparison).toContainText('Где вы впереди');
+    const select = comparison.getByRole('combobox', { name: 'С кем сравнить' });
+    await select.selectOption({ label: 'Архивный ИИ · ИИ' });
+    await expect(comparison).toContainText('Вы впереди: 12');
+    await comparison.getByText('Разница по всем странам', { exact: false }).click();
+    await expect(comparison).toContainText('Норвегия');
+    await expect(dialog.getByRole('heading', { name: 'Какие страны вы путаете' })).toBeVisible();
+    await assertAxeClean(page, 'Mobile country and opponent comparisons');
+    await dialog
+      .getByRole('combobox', { name: 'Чьи результаты' })
+      .selectOption({ label: 'Архивный ИИ · ИИ' });
+    await expect(comparison).toHaveCount(0);
+    await expect(dialog.getByRole('heading', { name: 'Какие страны вы путаете' })).toHaveCount(0);
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=two same-named opponents can be chosen independently; fails_when=labels collapse;
+// why_new=the normal comparator has unique names; seam=separate bot identities on one map.
+test('comparison distinguishes two bots sharing the same display name', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    const other = match.participants.find((p) => p.isAi);
+    if (!other) throw new Error('Missing bot');
+    match.participants.push({ ...other, id: 'bot-copy', color: 'p-7', totalDistanceKm: 0 });
+    seedOverviewMatches(server, match);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const comparison = page.getByRole('region', { name: 'Сравнение с соперниками' });
+    const select = comparison.getByRole('combobox', { name: 'С кем сравнить' });
+    await select.selectOption({ label: 'Архивный ИИ · ИИ · фиолетовый' });
+    await expect(comparison).toContainText('Вы впереди: 12');
+    await select.selectOption({ label: 'Архивный ИИ · ИИ · изумрудный' });
+    await expect(comparison).toContainText('Вы позади: 12');
   } finally {
     await server.stop();
   }

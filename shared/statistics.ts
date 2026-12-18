@@ -23,6 +23,22 @@ export interface StatisticsMetrics {
 
 export interface CountryStatistics extends StatisticsMetrics {
   country: string;
+  medianDistanceKm: number | null;
+  mixups: { country: string; count: number }[];
+}
+
+export interface RoundComparison {
+  rounds: number;
+  ahead: number;
+  behind: number;
+  myAverage: number;
+  theirAverage: number;
+}
+
+export interface OpponentComparison extends RoundComparison {
+  /** all, people, bots, or the opaque id from the shared player directory. */
+  opponentId: string;
+  countries: (RoundComparison & { country: string })[];
 }
 
 export interface ModeStatistics extends StatisticsMetrics {
@@ -56,11 +72,39 @@ export interface PinStatistics {
   pointsImproved: number;
 }
 
+export interface PinHighlight {
+  matchId: string;
+  roundNumber: number;
+  country: string;
+  pointsChange: number;
+}
+
+export interface PinComparison {
+  /** JSON cannot carry bigint. Preserve exact totals as decimal strings. */
+  totalChange: string;
+  firstWins: number;
+  ties: number;
+  best?: PinHighlight;
+  worst?: PinHighlight;
+}
+
+export interface AnswerAccuracy {
+  answered: number;
+  distances: number;
+  medianDistanceKm: number | null;
+  scored: number;
+  averageBaseScore: number | null;
+}
+
 export interface StatisticsOverview {
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
   metrics: StatisticsMetrics;
+  incompleteHistory?: boolean;
+  accuracy: AnswerAccuracy;
   pinChanges?: PinStatistics;
+  pinComparison?: PinComparison;
+  comparisons?: OpponentComparison[];
   /** Some counted rounds grew (`roundGrowth*` settings); the scores above leave that growth out. */
   roundGrowthExcluded: boolean;
   countries: CountryStatistics[];

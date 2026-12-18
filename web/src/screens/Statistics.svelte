@@ -1,7 +1,11 @@
 <script lang="ts">
   import { ArrowLeft } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
-  import type { StatisticsMatchDetail, StatisticsOverview as Overview } from '$shared/statistics';
+  import type {
+    PinHighlight,
+    StatisticsMatchDetail,
+    StatisticsOverview as Overview,
+  } from '$shared/statistics';
   import Avatar from '../components/Avatar.svelte';
   import InlineState from '../components/InlineState.svelte';
   import StatisticsMatches from '../components/StatisticsMatches.svelte';
@@ -32,6 +36,7 @@
   let activeMatch = $state<string | null>(null);
   let matchDetail = $state<StatisticsMatchDetail | null>(null);
   let matchError = $state(false);
+  let highlightRound = $state<number | undefined>();
 
   let overviewRequest: AbortController | undefined;
   let matchRequest: AbortController | undefined;
@@ -78,12 +83,14 @@
     matchRequest?.abort();
     matchRequest = undefined;
     activeMatch = null;
+    highlightRound = undefined;
     matchDetail = null;
     matchError = false;
     void loadOverview();
   }
 
-  async function openMatch(id: string): Promise<void> {
+  async function openMatch(id: string, round?: number): Promise<void> {
+    highlightRound = round;
     matchRequest?.abort();
     const request = new AbortController();
     matchRequest = request;
@@ -94,10 +101,18 @@
       const detail = await fetchStatisticsMatch(id, profileToken, request.signal);
       if (request.signal.aborted) return;
       matchDetail = detail;
-      await tick();
-      if (matchRequest === request && tab === 'history' && dialog.open) replayFocus?.focus();
     } catch {
-      if (!request.signal.aborted) matchError = true;
+      if (request.signal.aborted) return;
+      matchError = true;
+    }
+    await tick();
+    focusReplay(request, round);
+  }
+
+  function focusReplay(request: AbortController, round?: number): void {
+    if (!request.signal.aborted && matchRequest === request && tab === 'history' && dialog.open) {
+      replayFocus?.focus();
+      if (round !== undefined) replayFocus?.scrollIntoView({ block: 'start' });
     }
   }
 </script>
@@ -199,26 +214,39 @@
               </div>
             </div>
             {#if tab === 'overview'}
-              <StatisticsOverview {overview} />
+              <StatisticsOverview
+                {overview}
+                onReplay={({ matchId, roundNumber }: PinHighlight) => {
+                  tab = 'history';
+                  void openMatch(matchId, roundNumber);
+                }}
+              />
             {:else}
-              <div class="history">
-                <StatisticsMatches
-                  matches={overview.matches}
-                  selectedId={activeMatch}
-                  hasMore={overview.nextOffset !== null}
-                  {loadingMore}
-                  {moreError}
-                  onOpen={(id: string) => {
-                    void openMatch(id);
-                  }}
-                  onMore={() => {
-                    void loadOverview(true);
-                  }}
-                />
+              <div class="history" class:highlight={highlightRound !== undefined}>
+                {#snippet list(data: Overview)}
+                  <StatisticsMatches
+                    matches={data.matches}
+                    selectedId={activeMatch}
+                    hasMore={data.nextOffset !== null}
+                    {loadingMore}
+                    {moreError}
+                    onOpen={(id: string) => {
+                      void openMatch(id);
+                    }}
+                    onMore={() => {
+                      void loadOverview(true);
+                    }}
+                  />
+                {/snippet}
+                {#if highlightRound === undefined}{@render list(overview)}{/if}
                 <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
                   {#if matchDetail}
                     {#key matchDetail.id}
-                      <StatisticsReplay match={matchDetail} {profileToken} />
+                      <StatisticsReplay
+                        match={matchDetail}
+                        {profileToken}
+                        initialRound={highlightRound}
+                      />
                     {/key}
                   {:else if matchError && activeMatch}
                     {@const id = activeMatch}
@@ -227,7 +255,7 @@
                       message="Не удалось загрузить партию."
                       actionLabel="Повторить"
                       onAction={() => {
-                        void openMatch(id);
+                        void openMatch(id, highlightRound);
                       }}
                     />
                   {:else if activeMatch}
@@ -236,6 +264,7 @@
                     <InlineState message="Выберите партию, чтобы открыть карту и ответы." />
                   {/if}
                 </div>
+                {#if highlightRound !== undefined}{@render list(overview)}{/if}
               </div>
             {/if}
           {/if}
@@ -380,6 +409,9 @@
     grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr);
     gap: var(--sp-4);
     align-items: start;
+  }
+  .highlight {
+    grid-template-columns: minmax(0, 1fr);
   }
   @media (max-width: 1020px) {
     .layout {

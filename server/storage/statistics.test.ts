@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { haversineDistanceKm } from '../../shared/score.ts';
+import { getRegionDiagonalKm } from '../../shared/regions.ts';
+import { calculateRoundScore, haversineDistanceKm } from '../../shared/score.ts';
 import {
   MATCH_RECORD_VERSION,
   matchRecordSchema,
@@ -415,4 +416,278 @@ test('pin statistics distinguish no data, gains, losses, and ties', () => {
       2 * haversineDistanceKm({ lat: 0, lng: 0 }, target)) /
       3,
   );
+});
+
+// Value: protects=distance-only scores and skips use different denominators;
+// fails_when=bonus points, growth, unanswered rounds or the world scale leak into accuracy;
+// why_new=existing averages exercise the actual match score, not the normalized score;
+// seam=archived answers to overview; no_claim=no UI formatting.
+test('accuracy follows each region, excludes skips and resists one distant miss', () => {
+  const game = record('10', [player('seat', viewer.profileId)]);
+  game.region = 'europe';
+  const perfect = grownRecord('11');
+  const miss = record('12', [player('seat', viewer.profileId)]);
+  const skip = record('13', [
+    { ...player('seat', viewer.profileId), totalScore: 0, totalDistanceKm: 0, answeredRounds: 0 },
+  ]);
+  const skippedRound = skip.rounds[0];
+  const near = perfect.rounds[0]?.answers?.[0];
+  const far = miss.rounds[0]?.answers?.[0];
+  if (!near || !far || !skippedRound) throw new Error('Missing fixture round');
+  near.distanceKm = 0;
+  near.countryBonusPoints = 600;
+  far.distanceKm = 14000;
+  far.correctCountry = false;
+  skippedRound.answers = [
+    { id: 'seat', lat: null, lng: null, distanceKm: null, roundScore: 0, correctCountry: false },
+  ];
+  const stats = getStatisticsOverview([game, perfect, miss, skip], viewer, 'self', 0);
+  expect(stats?.metrics).toMatchObject({
+    rounds: 4,
+    averageScore: 3000,
+    countryHits: 2,
+    countryAttempts: 3,
+  });
+  expect(stats?.accuracy).toEqual({
+    answered: 3,
+    distances: 3,
+    medianDistanceKm: 12,
+    scored: 3,
+    averageBaseScore:
+      (calculateRoundScore(12, getRegionDiagonalKm('europe')) +
+        5000 +
+        calculateRoundScore(14000, getRegionDiagonalKm('world'))) /
+      3,
+  });
+  expect(getStatisticsOverview([skip], viewer, 'self', 0)?.accuracy).toEqual({
+    answered: 0,
+    distances: 0,
+    medianDistanceKm: null,
+    scored: 0,
+    averageBaseScore: null,
+  });
+});
+
+// Value: protects=the median and its sample sizes on incomplete archives;
+// fails_when=totals become invented distances or retired regions get the world curve;
+// why_new=the old tests only cover fallback averages; seam=overview; no_claim=dataset migrations.
+test('only saved distances enter the median and only known regions enter base points', () => {
+  const missing = record('12', [player('seat', viewer.profileId)]);
+  missing.rounds = [];
+  const retired = record('13', [player('seat', viewer.profileId)]);
+  retired.region = 'country:MISSING';
+  const answer = retired.rounds[0]?.answers?.[0];
+  if (!answer) throw new Error('Missing fixture answer');
+  answer.distanceKm = 30;
+  const current = record('14', [player('seat', viewer.profileId)]);
+  const stats = getStatisticsOverview([current, missing, retired], viewer, 'self', 0);
+  expect(stats?.incompleteHistory).toBe(true);
+  expect(stats?.accuracy).toEqual({
+    answered: 3,
+    distances: 2,
+    medianDistanceKm: 21,
+    scored: 1,
+    averageBaseScore: calculateRoundScore(12, getRegionDiagonalKm('world')),
+  });
+});
+
+// Value: protects=the viewer can open an older highlight without loading every page;
+// fails_when=the most common outcome is mistaken for the net score or pointers target a reused seat;
+// why_new=the existing pin mean has no replay identity; seam=overview to authorized replay;
+// no_claim=no browser navigation.
+test('first vs last counts ties and keeps the actual biggest swings beyond the first page', () => {
+  const records = Array.from({ length: 14 }, (_, i) => {
+    const match = record(String(i + 1).padStart(2, '0'), [
+      player('seat', viewer.profileId),
+      player('bob', 'peer', 'Боб'),
+    ]);
+    const answer = match.rounds[0]?.answers?.[0];
+    if (!answer) throw new Error('Missing fixture answer');
+    const pointsChange = [-100, 30, 10, 0][i];
+    if (pointsChange !== undefined) {
+      answer.privateGuessTrail = [
+        { lat: 0, lng: 0 },
+        { lat: 1, lng: 1 },
+      ];
+      answer.privatePinFeedback = { pointsChange, bestEarlierGain: Math.max(0, -pointsChange) };
+    }
+    return match;
+  });
+  const overview = getStatisticsOverview(records, viewer, 'self', 0);
+  const comparison = overview?.pinComparison;
+  const peer = overview?.players.find((p) => p.name === 'Боб');
+  if (!comparison?.best || !comparison.worst || !peer)
+    throw new Error('Missing highlights or peer');
+  expect(comparison).toMatchObject({
+    totalChange: '-60',
+    firstWins: 1,
+    ties: 1,
+    best: { pointsChange: 30 },
+    worst: { pointsChange: -100 },
+  });
+  expect(overview?.pinChanges?.pointsImproved).toBe(2);
+  expect(overview?.matches.map((m) => m.id)).not.toContain(comparison.worst.matchId);
+  for (const item of [comparison.best, comparison.worst]) {
+    const game = getStatisticsMatch(records, viewer.profileId, item.matchId);
+    expect(
+      game?.rounds.find((r) => r.roundNumber === item.roundNumber)?.answers[0]?.pinFeedback
+        ?.pointsChange,
+    ).toBe(item.pointsChange);
+  }
+  expect(getStatisticsOverview(records, viewer, peer.id, 0)?.pinComparison).toBeUndefined();
+  expect(getStatisticsOverview(records.slice(3), viewer, 'self', 0)?.pinComparison).toEqual({
+    totalChange: '0',
+    ties: 1,
+    firstWins: 0,
+  });
+});
+
+// Value: protects=an exact signed total even after large cancelling gains and losses;
+// fails_when=the intermediate sum loses the deciding point; why_new=normal scores are small;
+// seam=archived point feedback to JSON; no_claim=the game awards these values.
+test('pin comparisons keep the deciding point when large gains and losses cancel', () => {
+  const records = [-Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER, 1].map(
+    (pointsChange, i) => {
+      const game = record(`1${i}`, [player('seat', viewer.profileId)]);
+      const answer = game.rounds[0]?.answers?.[0];
+      if (!answer) throw new Error('Missing fixture answer');
+      answer.privateGuessTrail = [
+        { lat: 0, lng: 0 },
+        { lat: 1, lng: 1 },
+      ];
+      answer.privatePinFeedback = { pointsChange, bestEarlierGain: Math.max(0, -pointsChange) };
+      return game;
+    },
+  );
+  expect(getStatisticsOverview(records, viewer, 'self', 0)?.pinComparison?.totalChange).toBe('2');
+  expect(
+    getStatisticsOverview(records.slice(2), viewer, 'self', 0)?.pinComparison?.totalChange,
+  ).toBe('9007199254740992');
+});
+
+function pairedGame(hour: string, mine: number | null, other: number | null, bot?: number) {
+  const roster = [player('seat', viewer.profileId), player(`r${hour}`, 'peer', 'Вера')];
+  if (bot !== undefined) roster.push({ ...player('ai', 'machine', 'Бот'), isAi: true });
+  const game = record(hour, roster);
+  const answers = game.rounds[0]?.answers;
+  if (!answers) throw new Error('Missing answers');
+  answers.forEach((answer, i) => {
+    answer.distanceKm = [mine, other, bot][i] ?? null;
+    answer.roundScore = i === 0 ? 20 : 15000;
+    answer.growthPoints = i === 0 ? 10 : 10000;
+  });
+  return game;
+}
+
+// Value: protects=each common round counts once, no matter how busy the room;
+// fails_when=pooling seats rather than rounds or comparing actual boosted points;
+// why_new=ordinary overview metrics are not paired; seam=none; no_claim=rating skill across maps.
+test('compares distance points on paired rounds and follows profiles across changing seats', () => {
+  const duel = pairedGame('10', 0, 20000);
+  const room = pairedGame('11', 20000, 0, 20000);
+  const tie = pairedGame('12', 0, 0);
+  const foreign = record('13', [player('outside', 'peer'), player('x', 'other')]);
+  const stats = getStatisticsOverview([duel, room, tie, foreign], viewer, 'self', 0);
+  const peer = stats?.players.find((p) => p.name === 'Вера');
+  const find = (id: string) => stats?.comparisons?.find((row) => row.opponentId === id);
+  if (!peer) throw new Error('Missing opponent');
+  expect(find('all')).toMatchObject({
+    rounds: 3,
+    ahead: 1,
+    behind: 1,
+    myAverage: 10000 / 3,
+    theirAverage: 2500,
+    countries: [{ country: 'Франция', rounds: 3, ahead: 1, behind: 1 }],
+  });
+  expect(find('people')).toMatchObject({ rounds: 3, ahead: 1, behind: 1, theirAverage: 10000 / 3 });
+  expect(find('bots')).toMatchObject({ rounds: 1, ahead: 0, behind: 0, theirAverage: 0 });
+  expect(find(peer.id)?.countries).toEqual(find('people')?.countries);
+  expect(getStatisticsOverview([duel, room], viewer, peer.id, 0)?.comparisons).toBeUndefined();
+  expect(JSON.stringify(stats?.comparisons)).not.toContain('peer');
+});
+
+// Value: protects=unknown regions, skipped answers and absent seats never create free wins;
+// fails_when=rounds are inferred from roster presence; why_new=tests both sides of pairing;
+// seam=none; no_claim=country recognition.
+test('comparisons need two saved distances on a known scale, including beyond page one', () => {
+  const partial = pairedGame('11', 12, 30);
+  partial.rounds[0]?.answers?.pop();
+  const unknown = pairedGame('13', 1, 300);
+  unknown.region = 'country:UNKNOWN';
+  const games = [pairedGame('09', null, 1), pairedGame('10', 0, null), partial, unknown];
+  expect(getStatisticsOverview(games, viewer, 'self', 0)?.comparisons).toEqual([]);
+  const europe = pairedGame('01', 45, 700);
+  europe.region = 'europe';
+  const page = getStatisticsOverview(
+    [...games, ...Array.from({ length: 10 }, () => pairedGame('19', 1, null)), europe],
+    viewer,
+    'self',
+    12,
+  );
+  const scale = getRegionDiagonalKm('europe');
+  expect(page?.comparisons?.find((c) => c.opponentId === 'all')).toMatchObject({
+    rounds: 1,
+    ahead: 1,
+    myAverage: calculateRoundScore(45, scale),
+    theirAverage: calculateRoundScore(700, scale),
+  });
+});
+
+// Value: protects=country medians and confusion counts use actual final pins and only known hits;
+// fails_when=sea guesses, missing country flags or other profiles get labelled as mistakes;
+// why_new=no earlier overview resolves final coordinates; seam=local polygons; no_claim=every border case.
+test('country breakdown keeps the denominators distinct and never invents a country at sea', () => {
+  const games = [12, 16, 1000, 20, null].map((distance, i) => {
+    const game = pairedGame(`1${i}`, distance, 10);
+    const answer = game.rounds[0]?.answers?.[0];
+    if (!answer) throw new Error('Missing guess');
+    answer.lat = i === 2 ? 0 : 52.52;
+    answer.lng = i === 2 ? 0 : 13.405;
+    answer.correctCountry = i === 3 ? undefined : false;
+    return game;
+  });
+  const stats = getStatisticsOverview(games, viewer, 'self', 0);
+  expect(stats?.countries[0]).toMatchObject({
+    rounds: 5,
+    medianDistanceKm: 18,
+    countryHits: 0,
+    countryAttempts: 3,
+    mixups: [{ country: 'Германия', count: 2 }],
+  });
+  const game = games[0];
+  if (!game?.participants[0]) throw new Error('Missing participant');
+  game.participants[0].answeredRounds = 0;
+  expect(getStatisticsOverview([game], viewer, 'self', 0)?.accuracy).toMatchObject({
+    answered: 1,
+    distances: 1,
+  });
+});
+
+// Value: protects=country highlights do not turn a tie into a lead from floating point residue;
+// fails_when=averages of thirds accumulate rounding error; why_new=ordinary scores use whole points; seam=none.
+test('three fractional field averages that cancel leave no country advantage', () => {
+  const records = [1, 7, 1].map((points, index) => {
+    const game = record(`1${index}`, [
+      player('me', viewer.profileId),
+      player('a', 'a'),
+      player('b', 'b'),
+      player('c', 'c'),
+    ]);
+    const scores = [1, points, 0, 0];
+    game.rounds[0]?.answers?.forEach((answer, i) => {
+      const desired = scores[i] ?? 0;
+      answer.distanceKm = desired
+        ? (-Math.log(desired / 5000) * getRegionDiagonalKm('world')) / 10
+        : 20000;
+    });
+    return game;
+  });
+  const group = getStatisticsOverview(records, viewer, 'self', 0)?.comparisons?.find(
+    (row) => row.opponentId === 'all',
+  );
+  expect(group).toMatchObject({
+    myAverage: 1,
+    theirAverage: 1,
+    countries: [{ country: 'Франция', myAverage: 1, theirAverage: 1 }],
+  });
 });

@@ -2,6 +2,23 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.3] - 2026-12-18
+
+### Fixed
+
+- Replay and results maps no longer show the crosshair used to place a guess. You can still pan and zoom.
+
+## [0.6.2] - 2026-12-18
+
+### Added
+
+- **Where do you beat the field?** Compare your accuracy with a specific player, the humans, the AI or everyone who answered the same rounds. See your strongest leads and deficits by country, plus the countries you mistake for one another.
+- **Did moving your pin pay off?** Your lobby statistics compare the first and final guesses in rounds where you changed your answer. See how many times each won, how many tied and how many points you gained or lost overall. Open the biggest gain or loss to replay that round.
+
+### Changed
+
+- **Separate accuracy from the score.** The overview now shows distance points out of 5,000 and the median miss beside your average distance and points per round. Skips still cost points, but no longer count as wrong-country guesses. The overview tells you when older matches lack individual results.
+
 ## [0.6.1] - 2026-12-18
 
 ### Fixed

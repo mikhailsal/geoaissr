@@ -137,3 +137,16 @@ export function isPinInCountry(pin: LatLng, countryId: string): boolean {
   boundaries ??= readBoundaries();
   return isPinInBoundaries(pin, countryId, boundaries);
 }
+
+/** Attribute only unambiguous land pins. The stored hit flag, not a new water ruling,
+ * determines whether a historic guess was right. Parent/territory overlaps are skipped. */
+export function uniquePinCountryId(pin: LatLng): string | null {
+  boundaries ??= readBoundaries();
+  let match: string | null = null;
+  for (const id of Object.keys(boundaries)) {
+    if (!boundaries[id]?.some((polygon) => containsPin(pin, polygon))) continue;
+    if (match !== null) return null;
+    match = id;
+  }
+  return match;
+}
