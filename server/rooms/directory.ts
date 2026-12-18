@@ -16,6 +16,7 @@ export type Room = {
 };
 export class Directory {
   readonly rooms = new Map<string, Room>();
+  private readonly revokedRooms = new Map<string, { id: string; name: string }>();
   private readonly closing = new Set<Promise<void>>();
   constructor(
     private readonly factory: Factory,
@@ -50,6 +51,7 @@ export class Directory {
         capacity: MAX_HUMANS,
         phase: r.runtime.shell.getState().phase,
       })),
+      revokedRoom: this.revokedRooms.get(id),
       activeRoomId: this.current(id)?.id ?? null,
     };
   }
@@ -105,8 +107,15 @@ export class Directory {
     if (!room) throw new HttpError(404, 'Комната закрыта или не существует.');
     return room;
   }
-  close(r: Room) {
+  acknowledgeRevocation(profileId: string, roomId: string) {
+    if (this.revokedRooms.get(profileId)?.id === roomId) this.revokedRooms.delete(profileId);
+  }
+  close(r: Room, reason: 'ordinary' | 'host-revoked' = 'ordinary') {
     if (!this.rooms.delete(r.id)) return Promise.resolve();
+    if (reason === 'host-revoked') {
+      this.occupants(r); // Prune expired reservations, but exclude players who explicitly left.
+      for (const id of r.members.keys()) this.revokedRooms.set(id, { id: r.id, name: r.name });
+    }
     this.disconnect(r.id);
     const pending = r.runtime.dispose();
     this.closing.add(pending);

@@ -33,7 +33,8 @@
   function stale() {
     playing = false;
     history.replaceState(null, '', '/');
-    error = 'Комната закрыта или место больше не доступно.';
+    error =
+      directory?.revokedRoom?.id === target ? '' : 'Комната закрыта или место больше не доступно.';
   }
   function failed(e: unknown) {
     if (e instanceof RequestError && e.status === 401) signedOut();
@@ -179,7 +180,7 @@
             archive = false;
           }}
         />{/if}
-      <Rooms {account} {directory} {exit} />
+      <Rooms {account} {directory} {exit} {refresh} />
       <Settings {account} />
     {/if}
   </main>{/if}

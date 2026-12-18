@@ -4,7 +4,9 @@
     account,
     directory,
     exit,
+    refresh,
   }: {
+    refresh: () => Promise<void>;
     account: Account;
     directory: Directory | null;
     exit: (action: 'close' | 'leave', id: string) => Promise<void>;
@@ -18,6 +20,29 @@
   };
   let busy = $state(false),
     error = $state('');
+  async function confirmQuotaReset() {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      await api('rooms/confirm-quota-reset', {});
+      await refresh();
+    } catch (e) {
+      error = describeError(e);
+    } finally {
+      busy = false;
+    }
+  }
+  let revokedName = $state('');
+  $effect(() => {
+    const room = directory?.revokedRoom;
+    if (!room) return;
+    revokedName = room.name;
+    // A discarded poll or a socket redirect must not consume the notice before the directory mounts.
+    void api('rooms/ack-revocation', { roomId: room.id }).catch(() => {
+      // The next directory refresh will retry.
+    });
+  });
   async function create(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
@@ -37,7 +62,22 @@
 <header>
   <p>{account.nick} · {account.login}</p>
   <h1 class="display-title">Комнаты</h1>
+  <div role="status">
+    {#if revokedName}<p class="panel account-card">
+        Комната «{revokedName}» закрыта: у ведущего отозваны права хоста.
+      </p>{/if}
+  </div>
 </header>
+{#if account.isOwner && directory?.needsResetConfirm}
+  <section class="panel account-card">
+    <h2>Сброс квоты для всех комнат</h2>
+    <p>
+      Расход за месяц может быть неполным. Перед подтверждением сверьте расход в Google Cloud
+      Console.
+    </p>
+    <button class="btn" disabled={busy} onclick={confirmQuotaReset}>Подтвердить сброс квоты</button>
+  </section>
+{/if}
 {#if account.canHost || account.isOwner}<form
     class="panel account-card"
     method="post"

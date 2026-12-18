@@ -1,6 +1,8 @@
 import type { RoomShell } from '../engine/shell.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
+import { createFakeRawFrame } from '../images/bot-image-service.ts';
+import { annotateStreetViewImage, formatImageLabel } from '../images/label.ts';
 import { GeoError } from '../errors.ts';
 import type { LegacyAnswers } from '../storage/legacy-answers.ts';
 import type { LegacyJournals } from '../storage/legacy-journals.ts';
@@ -15,6 +17,37 @@ const headers = { 'cache-control': 'no-store' };
 const error = (status: number) => new Response(null, { status, headers });
 
 type RenderFrame = (frame: ReplayFrame) => Promise<Buffer>;
+
+async function renderFakeFrame(frame: ReplayFrame): Promise<Buffer> {
+  if (frame.fakeSceneIndex === undefined) throw new Error('Expected a synthetic frame');
+  const raw = await createFakeRawFrame(
+    frame.fakeSceneIndex,
+    frame.heading,
+    Math.round(frame.pitch),
+    Math.round(frame.fov),
+  );
+  return annotateStreetViewImage(
+    raw,
+    frame.size,
+    formatImageLabel(frame.action, frame.heading, frame.step),
+  );
+}
+
+// The UI uses replay metadata to enable previews. Apply the same restriction to
+// direct frame requests without modifying stored or recovered journals.
+function fakeOnlyDetail(detail: StatisticsMatchDetail): StatisticsMatchDetail {
+  const copy = structuredClone(detail);
+  for (const round of copy.rounds) {
+    for (const answer of round.answers) {
+      for (const step of answer.bot?.journal?.steps ?? []) {
+        for (const frame of step.frames) {
+          if (frame.replay?.fakeSceneIndex === undefined) delete frame.replay;
+        }
+      }
+    }
+  }
+  return copy;
+}
 
 async function serveReplayFrame(renderFrame: RenderFrame, frame: ReplayFrame): Promise<Response> {
   try {
@@ -44,10 +77,11 @@ export function createStatisticsHandler(
   profiles: ProfileStore,
   rateLimiter: RateLimiter,
   recoveredAnswers: LegacyAnswers,
-  renderFrame?: RenderFrame,
+  renderer?: RenderFrame | 'fake-only',
   recoveredJournals?: LegacyJournals,
   resolveProfile?: (req: Request) => StoredProfile | undefined,
 ) {
+  const renderFrame = renderer === 'fake-only' ? renderFakeFrame : renderer;
   const detailPrefix = `${statisticsPath}/matches/`;
   async function queryStatistics(url: URL, profile: StoredProfile): Promise<Response> {
     await shell.flushMatchWrites();
@@ -55,14 +89,15 @@ export function createStatisticsHandler(
       const parts = url.pathname.slice(detailPrefix.length).split('/');
       const [matchId, subresource, round, id] = parts;
       if (!matchId || !opaqueIdPattern.test(matchId)) return error(404);
-      const detail = getStatisticsMatch(
+      const match = getStatisticsMatch(
         shell.getMatchRecords(),
         profile.profileId,
         matchId,
         recoveredAnswers,
         recoveredJournals,
       );
-      if (!detail) return error(404);
+      if (!match) return error(404);
+      const detail = renderer === 'fake-only' ? fakeOnlyDetail(match) : match;
       if (parts.length === 1) return Response.json(detail, { headers });
       if (
         parts.length !== 4 ||

@@ -53,18 +53,27 @@ test('revoking hosting closes both live seats in that room but not the neighbour
       (await hostSocket).waitForEvent('close'),
       (await guestSocket).waitForEvent('close'),
     ]);
+    const acknowledged = [host, guest].map((seat) =>
+      seat.waitForResponse((r) => r.url().endsWith('/api/rooms/ack-revocation') && r.ok()),
+    );
     admin.once('dialog', (d) => {
       void d.accept();
     });
     await player.getByRole('button', { name: 'Отозвать права хоста' }).click();
     await disconnected;
+    const notice = 'Комната «Север» закрыта: у ведущего отозваны права хоста.';
     for (const seat of [host, guest]) {
       await seat.bringToFront();
       await expect(seat.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
       await expect(seat.getByRole('heading', { name: 'Север', exact: true })).toHaveCount(0);
       await expect(seat.getByRole('link', { name: 'Вернуться в комнату' })).toHaveCount(0);
       await expect(seat.getByRole('button', { name: 'Создать комнату' })).toHaveCount(0);
+      await expect(seat.getByRole('status').filter({ hasText: notice })).toBeVisible();
     }
+    await Promise.all(acknowledged);
+    await guest.reload();
+    await expect(guest.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+    await expect(guest.getByText(notice)).toHaveCount(0);
     await page.bringToFront();
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
     const south = admin
@@ -72,6 +81,7 @@ test('revoking hosting closes both live seats in that room but not the neighbour
       .filter({ has: admin.getByRole('heading', { name: 'Юг' }) });
     await admin.bringToFront();
     await expect(south).toContainText(/Подготовка|Идёт раунд|Итоги раунда/);
+    await expect(admin.getByText(notice)).toHaveCount(0);
   } finally {
     await Promise.all([admin.close(), host.close(), guest.close()]);
     await server.stop();

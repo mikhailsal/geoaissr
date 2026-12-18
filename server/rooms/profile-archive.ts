@@ -17,13 +17,13 @@ export function createProfileArchive(
     getMatchRecords: () => readMatchRecords(file).records,
   };
   return (profile: StoredProfile, req: Request, url: URL, ip?: string) => {
-    // No renderer: directory requests cannot spend another room's reserved quota.
+    // Without a room reservation, only local synthetic frames are available.
     return createStatisticsHandler(
       history,
       profiles,
       limiter,
       replay.answers,
-      undefined,
+      'fake-only',
       replay.journals,
       () => profile,
     )(req, url, ip);

@@ -12,6 +12,10 @@ interface Lease extends WorstCaseCost {
   notify: () => void;
 }
 const pools = new WeakMap<QuotaManager, Set<Lease>>();
+export function refreshRoomQuotas(base: QuotaManager): void {
+  for (const lease of pools.get(base) ?? []) lease.notify();
+}
+
 const empty = () => ({ staticRequests: 0, panoLoads: 0, mapLoads: 0, bots: 0 });
 function held(pool: Set<Lease>, except: Lease) {
   const total = empty();
@@ -80,6 +84,7 @@ function roomManager(
         replay && { keepForMatch: keep + Math.max(own.staticRequests, replay.keepForMatch) },
       );
       if (ok && !replay) own.staticRequests -= count;
+      if (ok && replay) queueMicrotask(() => refreshRoomQuotas(base));
       return ok;
     },
     recordPanoLoad(count = 1) {

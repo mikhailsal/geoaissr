@@ -15,7 +15,9 @@ export interface Room {
   phase: string;
 }
 export interface Directory {
+  needsResetConfirm?: boolean;
   rooms: Room[];
+  revokedRoom?: Pick<Room, 'id' | 'name'>;
   activeRoomId: string | null;
 }
 export class RequestError extends Error {

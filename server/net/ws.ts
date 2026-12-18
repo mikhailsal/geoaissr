@@ -149,14 +149,16 @@ function handleAuthenticatedAction(
   msg: AuthenticatedAction,
   playerId: string,
 ): void | Promise<void> {
+  if (ws.data.accountRoom && msg.type === 'confirm_quota_reset') {
+    acknowledgeAction(ws, playerId, msg.seq, 'forbidden');
+    return;
+  }
   if (msg.type === 'round_pins_sent') {
     ctx.onRoundPinsSent?.(ws, msg.gen);
     acknowledgeAction(ws, playerId, msg.seq, 'ok');
     return;
   }
-  const botAppearance = msg.type === 'update_bot' && msg.patch.avatar !== undefined;
-
-  if (botAppearance) {
+  if (msg.type === 'update_bot' && msg.patch.avatar !== undefined) {
     return ctx.shell.saveBotAppearance({ ...msg, playerId }).then((result) => {
       acknowledgeAction(ws, playerId, msg.seq, result, 'bot_appearance');
     });

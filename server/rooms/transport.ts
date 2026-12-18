@@ -5,6 +5,8 @@ import type { RateLimiter } from '../net/rate-limit.ts';
 import { AccountStore } from '../accounts/store.ts';
 import { createAccountHttp } from '../accounts/http.ts';
 import { HttpError, readObject, reply, text } from '../accounts/http-request.ts';
+import type { QuotaManager } from '../storage/quota.ts';
+import { refreshRoomQuotas } from './runtime-quota.ts';
 import { Directory } from './directory.ts';
 import type { createRoomRuntime } from './runtime.ts';
 import type { createProfileArchive } from './profile-archive.ts';
@@ -12,6 +14,7 @@ import type { createProfileArchive } from './profile-archive.ts';
 type Socket = ServerWebSocket<WsClientData>;
 type Factory = (id: string, ownerId: string, name: string) => ReturnType<typeof createRoomRuntime>;
 interface Options {
+  quotaManager: QuotaManager;
   profiles: ProfileStore;
   bootstrap: string;
   publicOrigin: string | null;
@@ -48,7 +51,7 @@ export function createRoomTransport(opts: Options) {
     },
     onHostRevoked(id) {
       const r = directory.own(id);
-      if (r) void directory.close(r);
+      if (r) void directory.close(r, 'host-revoked');
     },
   });
   const service = new RoomHttp(opts, auth, directory);
@@ -131,7 +134,11 @@ class RoomHttp {
     const actor = this.auth.identify(req)?.account;
     if (!actor) throw new HttpError(401, 'Сначала войдите в аккаунт.');
     if (req.method === 'GET') {
-      if (url.pathname === '/api/rooms') return reply(this.directory.list(actor.profileId));
+      if (url.pathname === '/api/rooms')
+        return reply({
+          ...this.directory.list(actor.profileId),
+          ...(actor.isOwner && { needsResetConfirm: this.opts.quotaManager.needsResetConfirm() }),
+        });
       const r = this.directory.current(actor.profileId),
         p = this.opts.profiles.getById(actor.profileId);
       if (p && url.pathname.startsWith('/api/statistics')) {
@@ -154,8 +161,23 @@ class RoomHttp {
     const body = await readObject(req);
     const fresh = this.auth.identify(req)?.account;
     if (!fresh) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (url.pathname === '/api/rooms/confirm-quota-reset') {
+      if (!fresh.isOwner)
+        throw new HttpError(403, 'Только владелец сервера может подтвердить сброс квоты.');
+      const quota = this.opts.quotaManager;
+      if (!quota.needsResetConfirm()) throw new HttpError(409, 'Сброс квоты не требуется.');
+      quota.confirmReset();
+      if (quota.needsResetConfirm())
+        throw new HttpError(500, 'Не удалось сохранить подтверждение сброса квоты.');
+      refreshRoomQuotas(quota);
+      return reply({ ok: true });
+    }
     if (url.pathname === '/api/rooms/create')
       return reply({ roomId: this.directory.create(fresh, text(body, 'name')) });
+    if (url.pathname === '/api/rooms/ack-revocation') {
+      this.directory.acknowledgeRevocation(fresh.profileId, text(body, 'roomId'));
+      return reply({ ok: true });
+    }
     const r = this.directory.require(text(body, 'roomId'));
     switch (url.pathname) {
       case '/api/rooms/join':

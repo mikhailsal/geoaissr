@@ -17,7 +17,7 @@ import type { FinalMatchState, RoomState } from './types.ts';
 export function computeStartBlockedReasons(state: RoomState): string[] {
   const reasons: string[] = [];
   if (state.quotaSummary.needsResetConfirm) {
-    reasons.push('Подтвердите сброс квот за новый месяц перед стартом');
+    reasons.push('До старта требуется подтверждение сброса квоты');
   } else if (!state.quotaSummary.sufficient) {
     reasons.push(state.quotaSummary.exceedsMessage ?? 'Недостаточно квот Google API на партию');
   }

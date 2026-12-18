@@ -58,6 +58,7 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await page.getByRole('button', { name: 'Закрыть комнату' }).click();
     await guest.bringToFront();
     await expect(guest.getByText('Пока нет открытых комнат')).toBeVisible({ timeout: 10000 });
+    await expect(guest.getByText(/отозваны права хоста/)).toHaveCount(0);
     await guest.getByRole('button', { name: 'Выйти из аккаунта' }).click();
     await expect(guest.getByRole('heading', { name: 'Вход в GeoAIssr' })).toBeVisible();
     await guest.goto(address);

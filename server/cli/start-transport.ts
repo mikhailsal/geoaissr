@@ -72,6 +72,7 @@ function roomService(
 ) {
   return opts.cli.rooms
     ? createRoomTransport({
+        quotaManager: opts.quotaManager,
         profiles,
         archive: createProfileArchive(
           opts.optsInput.paths.matchesFile,

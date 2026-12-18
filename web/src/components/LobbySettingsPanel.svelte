@@ -11,6 +11,7 @@
   import type { RegionId } from '$shared/region-ids';
   import { MAX_MATCH_ROUNDS, PUSH_SECONDS_MAX, PUSH_SECONDS_MIN } from '$shared/storage-schemas';
   import { RU } from '../i18n/ru';
+  import { accountRoomId } from '../lib/account-room';
   import { readLobbyNumber } from '../lib/lobby-number';
   import LobbyScoringRules from './LobbyScoringRules.svelte';
   import QuotaMetric from './QuotaMetric.svelte';
@@ -285,11 +286,15 @@
     {/if}
     {#if view.quota.needsResetConfirm}
       <div class="notice" role="alert">
-        <p>{RU.lobby.quotaResetPrompt}</p>
-        {#if view.viewerIsHost}
+        {#if accountRoomId()}
+          <p>Только владелец сервера может подтвердить сброс общей квоты в списке комнат.</p>
+        {:else if view.viewerIsHost}
+          <p>{RU.lobby.quotaResetPrompt}</p>
           <button type="button" class="btn" disabled={!canEdit} onclick={onConfirmQuotaReset}>
             {RU.lobby.quotaResetAction}
           </button>
+        {:else}
+          <p>{RU.lobby.quotaResetPrompt}</p>
         {/if}
       </div>
     {/if}

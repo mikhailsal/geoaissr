@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
@@ -11,16 +11,22 @@ import { ProfileStore } from '../storage/profiles.ts';
 import { createQuotaManager } from '../storage/quota.ts';
 import { createRoomRuntime } from './runtime.ts';
 import { createRoomTools } from './runtime-tools.ts';
+import { createRoomTransport } from './transport.ts';
+import { createProfileArchive } from './profile-archive.ts';
 import { Directory } from './directory.ts';
 import { MAX_HUMANS } from '../../shared/protocol.ts';
 
-function fixture(mapCeiling = 10000) {
+function fixture(mapCeiling = 10000, pendingReset = false) {
   const root = mkdtempSync(path.join(tmpdir(), 'room-runtime-'));
   const paths = resolveAppPaths({
     GEOAISSR_CONFIG_DIR: path.join(root, 'config'),
     GEOAISSR_DATA_DIR: path.join(root, 'data'),
   });
   const profiles = new ProfileStore(paths.profilesFile);
+  if (pendingReset) {
+    mkdirSync(path.dirname(paths.quotaFile), { recursive: true });
+    writeFileSync(`${paths.quotaFile}.reset-pending`, 'pending');
+  }
   const quotaManager = createQuotaManager(paths.quotaFile, Date.now, {
     ceilings: { mapLoads: mapCeiling },
   });
@@ -54,6 +60,7 @@ function fixture(mapCeiling = 10000) {
   return {
     a,
     b,
+    base,
     factory: (id: string, ownerId: string, name: string) =>
       createRoomRuntime({ ...base, id, ownerId, name }),
     profiles,
@@ -234,5 +241,89 @@ test('full rooms admit returning members only and closing rooms retain their slo
     } finally {
       await f.close();
     }
+  }
+});
+
+function quotaRequests(f: ReturnType<typeof fixture>) {
+  const { paths, profiles, rateLimiter, quotaManager } = f.base;
+  const transport = createRoomTransport({
+    profiles,
+    rateLimiter,
+    quotaManager,
+    factory: f.factory,
+    publicOrigin: null,
+    bootstrap: 'owner-proof',
+    archive: createProfileArchive(paths.matchesFile, profiles, rateLimiter, {
+      answers: {},
+      journals: new Map(),
+    }),
+  });
+  async function request(route: string, cookie: string, body?: Record<string, string>) {
+    const origin = 'http://localhost';
+    const url = new URL(`/api/${route}`, origin);
+    const response = await transport.handle(
+      new Request(url, {
+        method: body ? 'POST' : 'GET',
+        headers: { origin, cookie, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      url,
+    );
+    if (!response) throw new Error('Missing room response');
+    return response;
+  }
+  return {
+    async enroll(login: string, proof: Record<string, string>) {
+      const response = await request('account/enroll', '', {
+        login,
+        password: 'synthetic-only-password',
+        ...proof,
+      });
+      const cookie = response.headers.get('set-cookie')?.split(';')[0];
+      if (!cookie) throw new Error('Missing account session');
+      return cookie;
+    },
+    list: async (cookie: string): Promise<unknown> => (await request('rooms', cookie)).json(),
+    confirm: (cookie: string) => request('rooms/confirm-quota-reset', cookie, {}),
+  };
+}
+
+// Value: protects=installation-wide reset authority and durability; fails_when=a room host can
+// confirm, failed persistence unlocks play or peer lobbies stay blocked; seam=local HTTP requests.
+test('only the owner can confirm a pending reset and unblock all rooms after persistence', async () => {
+  const f = fixture(10000, true);
+  try {
+    const { profiles, paths, quotaManager } = f.base;
+    const host = await profiles.create({
+      profileId: 'alice',
+      nick: 'Alice',
+      role: 'host',
+      color: 'p-1',
+    });
+    const api = quotaRequests(f);
+    const ordinary = await api.enroll('alice', { code: host.profileToken });
+    const owner = await api.enroll('owner', { bootstrap: 'owner-proof' });
+    expect(await api.list(ordinary)).not.toHaveProperty('needsResetConfirm');
+    expect(await api.list(owner)).toMatchObject({ needsResetConfirm: true });
+    expect((await api.confirm(ordinary)).status).toBe(403);
+    expect(quotaManager.needsResetConfirm()).toBe(true);
+    // Block the atomic ledger rename without relying on filesystem permissions.
+    mkdirSync(paths.quotaFile);
+    expect((await api.confirm(owner)).status).toBe(500);
+    for (const room of [f.a, f.b])
+      expect(room.shell.getState().quotaSummary.needsResetConfirm).toBe(true);
+    expect(start(f.a, 'alice')).toBe('invalid');
+    expect(existsSync(`${paths.quotaFile}.reset-pending`)).toBe(true);
+    rmSync(paths.quotaFile, { recursive: true });
+    expect((await api.confirm(owner)).status).toBe(200);
+    expect(await api.list(owner)).toMatchObject({ needsResetConfirm: false });
+    expect(existsSync(paths.quotaFile)).toBe(true);
+    expect(createQuotaManager(paths.quotaFile).needsResetConfirm()).toBe(false);
+    for (const room of [f.a, f.b])
+      expect(room.shell.getState().quotaSummary.needsResetConfirm).toBe(false);
+    expect((await api.confirm(owner)).status).toBe(409);
+    expect(start(f.b, 'boris')).toBe('ok');
+  } finally {
+    await f.close();
   }
 });

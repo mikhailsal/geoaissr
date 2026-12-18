@@ -5,6 +5,7 @@ import path from 'node:path';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { ProfileStore } from '../storage/profiles.ts';
+import { createQuotaManager } from '../storage/quota.ts';
 import { createRoomTransport } from './transport.ts';
 import { createProfileArchive } from './profile-archive.ts';
 import { roomArchive } from './runtime-archive.ts';
@@ -66,6 +67,7 @@ test('cookie-authenticated directory archive follows durable results without ope
     await writer.append(result('unrelated', 'another-profile'));
     const rateLimiter = createAuthRateLimiter('local');
     const transport = createRoomTransport({
+      quotaManager: createQuotaManager(path.join(root, 'quota.json')),
       profiles,
       rateLimiter,
       bootstrap: '',
