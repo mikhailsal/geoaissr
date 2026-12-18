@@ -4,6 +4,7 @@ import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigat
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
+  await page.getByRole('button', { name: 'Всё равно войти', exact: true }).click();
   await expect(page.getByLabel('Ваше имя')).toBeVisible();
   await expect.poll(() => page.url()).not.toContain('#t=');
   await page.getByLabel('Ваше имя').fill(name);
