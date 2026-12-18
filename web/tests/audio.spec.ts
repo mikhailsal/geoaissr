@@ -309,18 +309,21 @@ async function expectColdLobbyMusic(page: Page, requests: string[]): Promise<Aud
 }
 
 async function holdLoadingPhase(page: Page): Promise<void> {
-  await page.routeWebSocket('**/ws', (socket) => {
-    const room = socket.connectToServer();
-    room.onMessage((message) => {
-      const frame = JSON.parse(message.toString()) as ServerMessage;
-      if (frame.type === 'state') {
-        const { phase, loading } = frame.view;
-        // Keep the client in loading while the native decoder advances through the playlist.
-        if (phase === 'ROUND_ACTIVE' || loading?.countdownStartsAt != null) return;
-      }
-      socket.send(message);
-    });
-  });
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (socket) => {
+      const room = socket.connectToServer();
+      room.onMessage((message) => {
+        const frame = JSON.parse(message.toString()) as ServerMessage;
+        if (frame.type === 'state') {
+          const { phase, loading } = frame.view;
+          // Keep the client in loading while the native decoder advances through the playlist.
+          if (phase === 'ROUND_ACTIVE' || loading?.countdownStartsAt != null) return;
+        }
+        socket.send(message);
+      });
+    },
+  );
 }
 
 // Value: protects=a single quiet lobby track without prefetching alternate music, sample-aligned music handoffs, all seven tracks, wrap, and queued-source cancellation on mute; fails_when=lobby downloads or plays more music, the match skips a track, or a muted queued source can start; why_new=full-length native assets cannot wrap within one browser test; seam=the native decoder reads each packaged OGG in full and music only plays a copied half-second of its decoded samples; no_claim=this accelerated case does not measure full-length playback or perceived sound quality.

@@ -6,30 +6,33 @@ import { reachResults } from './results-fixture';
 async function holdAction(page: Page, ...actions: ClientMessage['type'][]) {
   type Response = 'forward' | 'drop' | AckResult;
   const held = new Map<string, Array<(response: Response) => void>>();
-  await page.routeWebSocket('**/ws', (socket) => {
-    const upstream = socket.connectToServer();
-    socket.onMessage((message) => {
-      const frame = typeof message === 'string' ? (JSON.parse(message) as ClientMessage) : null;
-      if (frame && 'seq' in frame && actions.includes(frame.type)) {
-        const queue = held.get(frame.type) ?? [];
-        queue.push((response) => {
-          if (response === 'forward') upstream.send(message);
-          else if (response !== 'drop') {
-            const ack: ServerMessage = {
-              type: 'ack',
-              seq: frame.seq,
-              result: response,
-              serverNow: Date.now(),
-            };
-            socket.send(JSON.stringify(ack));
-          }
-        });
-        held.set(frame.type, queue);
-      } else {
-        upstream.send(message);
-      }
-    });
-  });
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (socket) => {
+      const upstream = socket.connectToServer();
+      socket.onMessage((message) => {
+        const frame = typeof message === 'string' ? (JSON.parse(message) as ClientMessage) : null;
+        if (frame && 'seq' in frame && actions.includes(frame.type)) {
+          const queue = held.get(frame.type) ?? [];
+          queue.push((response) => {
+            if (response === 'forward') upstream.send(message);
+            else if (response !== 'drop') {
+              const ack: ServerMessage = {
+                type: 'ack',
+                seq: frame.seq,
+                result: response,
+                serverNow: Date.now(),
+              };
+              socket.send(JSON.stringify(ack));
+            }
+          });
+          held.set(frame.type, queue);
+        } else {
+          upstream.send(message);
+        }
+      });
+    },
+  );
   return {
     count: (type: string) => held.get(type)?.length ?? 0,
     release: (type: string, response: Response = 'forward') => {

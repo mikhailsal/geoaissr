@@ -25,29 +25,32 @@ async function holdReconnectAuth(page: Page) {
   let initial: WebSocketRoute | undefined;
   let authHeld = false;
   let release: (() => void) | undefined;
-  await page.routeWebSocket('**/ws', (socket) => {
-    const upstream = socket.connectToServer();
-    if (!initial) {
-      initial = socket;
-      return;
-    }
-    let held = true;
-    const buffered: (string | Buffer)[] = [];
-    socket.onMessage((message) => {
-      if (!held) {
-        upstream.send(message);
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (socket) => {
+      const upstream = socket.connectToServer();
+      if (!initial) {
+        initial = socket;
         return;
       }
-      buffered.push(message);
-      const frame = typeof message === 'string' ? (JSON.parse(message) as ClientMessage) : null;
-      if (frame?.type === 'hello' || frame?.type === 'profile_login') authHeld = true;
-    });
-    release = () => {
-      held = false;
-      for (const message of buffered) upstream.send(message);
-      buffered.length = 0;
-    };
-  });
+      let held = true;
+      const buffered: (string | Buffer)[] = [];
+      socket.onMessage((message) => {
+        if (!held) {
+          upstream.send(message);
+          return;
+        }
+        buffered.push(message);
+        const frame = typeof message === 'string' ? (JSON.parse(message) as ClientMessage) : null;
+        if (frame?.type === 'hello' || frame?.type === 'profile_login') authHeld = true;
+      });
+      release = () => {
+        held = false;
+        for (const message of buffered) upstream.send(message);
+        buffered.length = 0;
+      };
+    },
+  );
   return {
     disconnect: async () => {
       if (!initial) throw new Error('Missing initial game socket');
@@ -122,22 +125,25 @@ test('countdown holds at zero until the active phase arrives', async ({ page }) 
   const server = await startIsolatedFakeServer({ rounds: 1 });
   try {
     let revealActive: (() => void) | undefined;
-    await page.routeWebSocket('**/ws', (socket) => {
-      const upstream = socket.connectToServer();
-      upstream.onMessage((message) => {
-        const frame = typeof message === 'string' ? (JSON.parse(message) as ServerMessage) : null;
-        if (frame?.type === 'state' && frame.view.phase === 'ROUND_ACTIVE') {
-          revealActive = () => {
+    await page.routeWebSocket(
+      (url) => url.pathname === '/ws',
+      (socket) => {
+        const upstream = socket.connectToServer();
+        upstream.onMessage((message) => {
+          const frame = typeof message === 'string' ? (JSON.parse(message) as ServerMessage) : null;
+          if (frame?.type === 'state' && frame.view.phase === 'ROUND_ACTIVE') {
+            revealActive = () => {
+              socket.send(message);
+              upstream.onMessage((next) => {
+                socket.send(next);
+              });
+            };
+          } else {
             socket.send(message);
-            upstream.onMessage((next) => {
-              socket.send(next);
-            });
-          };
-        } else {
-          socket.send(message);
-        }
-      });
-    });
+          }
+        });
+      },
+    );
     await page.clock.install();
     await join(page, server.hostUrl, 'Оля');
     await page.getByRole('button', { name: 'Начать', exact: true }).click();

@@ -18,15 +18,18 @@ async function watchConfetti(page: Page): Promise<void> {
 }
 
 async function chooseGuess(page: Page, lat: number, lng: number): Promise<void> {
-  await page.routeWebSocket('**/ws', (socket) => {
-    const upstream = socket.connectToServer();
-    socket.onMessage((message) => {
-      const frame = typeof message === 'string' ? (JSON.parse(message) as ClientMessage) : null;
-      upstream.send(
-        frame?.type === 'submit_guess' ? JSON.stringify({ ...frame, lat, lng }) : message,
-      );
-    });
-  });
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (socket) => {
+      const upstream = socket.connectToServer();
+      socket.onMessage((message) => {
+        const frame = typeof message === 'string' ? (JSON.parse(message) as ClientMessage) : null;
+        upstream.send(
+          frame?.type === 'submit_guess' ? JSON.stringify({ ...frame, lat, lng }) : message,
+        );
+      });
+    },
+  );
 }
 
 // Regression: ISSUE-001 — losing viewers saw the winner's confetti.
