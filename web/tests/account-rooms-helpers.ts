@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { expect, type Page } from '@playwright/test';
+
+import type { StoredProfile } from '../../shared/storage-schemas';
 
 // Run the Bun startup API in its own process; Playwright itself runs on Node.
 const launcher = `
@@ -13,8 +15,17 @@ const options = parseStartArgs(['--rooms', '--fake', '--no-tunnel', '--no-open']
 const server = await startGeoServer({...options, port: 0}, {skipClientBuild:true,installProcessHandlers:true});
 console.log('ROOM_TEST_READY ' + server.hostUrl);
 `;
-export async function startRooms() {
+export async function startRooms(legacyGuest?: StoredProfile) {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-rooms-e2e-'));
+  if (legacyGuest) {
+    const data = path.join(dir, 'data');
+    mkdirSync(data);
+    writeFileSync(
+      path.join(data, 'profiles.json'),
+      JSON.stringify({ version: 1, profiles: [legacyGuest] }),
+      { mode: 0o600 },
+    );
+  }
   const child = spawn('bun', ['-e', launcher], {
     stdio: ['ignore', 'pipe', 'ignore'],
     env: {
