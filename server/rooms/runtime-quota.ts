@@ -97,7 +97,10 @@ function roomManager(
       if (base.getState().staticRequests + reserved + count > base.getCeilings().staticRequests)
         return false;
       const ok = base.tryReserveStatic(count);
-      if (ok) queueMicrotask(() => refreshRoomQuotas(base));
+      if (ok)
+        queueMicrotask(() => {
+          refreshRoomQuotas(base);
+        });
       return ok;
     },
     recordPanoLoad(count = 1) {

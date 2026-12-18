@@ -273,6 +273,21 @@ function dispatchOrderedAction(
   void pending.then(clear, clear);
 }
 
+function handlePing(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: Extract<ClientMessage, { type: 'ping' }>,
+): void {
+  const now = Date.now();
+  const { playerId } = ws.data;
+  if (msg.viewport && (ws.data.lastViewportAt ?? -Infinity) + 150 <= now) {
+    ws.data.lastViewportAt = now;
+    ws.data.viewport = msg.viewport;
+    if (playerId) ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
+  }
+  sendJson(ws, { type: 'pong', serverNow: now, clientNow: msg.clientNow });
+}
+
 function routeRawWsMessage(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
@@ -328,15 +343,7 @@ function routeRawWsMessage(
     return;
   }
   if (msg.type === 'ping') {
-    const now = Date.now();
-    const { playerId } = ws.data;
-    if (msg.viewport && (ws.data.lastViewportAt ?? -Infinity) + 150 <= now) {
-      ws.data.lastViewportAt = now;
-      ws.data.viewport = msg.viewport;
-      if (playerId)
-        ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
-    }
-    sendJson(ws, { type: 'pong', serverNow: now, clientNow: msg.clientNow });
+    handlePing(ctx, ws, msg);
     return;
   }
   if (msg.type === 'join') {

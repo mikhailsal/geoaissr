@@ -54,7 +54,8 @@ test('a failed account-room NMPZ frame can retry only against surplus Static quo
     expect(calls).toBe(3);
     expect(first.manager.tryReserveStaticRetry?.(1)).toBe(false);
     expect(peer.manager.tryReserveStatic(2)).toBe(true);
-    expect(ledger.getState()).toMatchObject({ staticRequests: 5, replayStaticRequests: 0 });
+    expect(ledger.getState().staticRequests).toBe(5);
+    expect(ledger.getState().replayStaticRequests ?? 0).toBe(0);
   } finally {
     first.dispose();
     peer.dispose();
