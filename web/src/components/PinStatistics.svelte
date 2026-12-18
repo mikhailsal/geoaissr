@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CountryName from './CountryName.svelte';
   import { ChevronRight } from '@lucide/svelte';
   import type { PinComparison, PinHighlight, PinStatistics } from '$shared/statistics';
   import { formatDistanceRu, formatRoundsRu, formatPointsRu } from '../i18n/format';
@@ -40,7 +41,8 @@
       onReplay(item);
     }}
   >
-    <span>{label}<small>{item.country} · Раунд {item.roundNumber}</small></span>
+    <span>{label}<small><CountryName name={item.country} /> · Раунд {item.roundNumber}</small></span
+    >
     <strong>{number.format(item.pointsChange)}</strong>
     <ChevronRight size={18} aria-hidden="true" />
   </button>

@@ -51,6 +51,7 @@ test('the host picks a map and a country and the round is played there', async (
     await expect(guestRegion).toHaveAttribute('data-value', 'country:JPN');
     await expect(guestRegion).toHaveText('Япония');
     await expect(guestRegion).toBeDisabled();
+    await expect(guestRegion.locator('img')).toHaveAttribute('alt', '');
     await closeLobbyDialog(guestSettings);
     await expect(guest.getByRole('status').filter({ hasText: 'Ждём хоста' })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Настройки партии' })).toContainText(
@@ -63,6 +64,7 @@ test('the host picks a map and a country and the round is played there', async (
     await guess(page);
     await guess(guest);
     await expect(page.getByText('Правильный ответ: Япония')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Правильный ответ: Япония').locator('img')).toBeVisible();
     await expect(guest.getByText('Правильный ответ: Япония')).toBeVisible({ timeout: 15_000 });
   } finally {
     await guest.close();
@@ -171,6 +173,50 @@ test('the region list is filtered by typing and works from the keyboard', async 
     await search.press('Enter');
     await expect(region).toHaveAttribute('data-value', 'europe');
     await expect(region).toHaveText('Европа');
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=country text stays put as the flag loads; fails_when=intrinsic SVG size moves the label;
+// why_new=region tests only checked text; seam=remove and reload the image; no_claim=other browser engines.
+test('a country flag reserves its space at phone and desktop widths', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ rounds: 1 });
+  try {
+    await join(page, server.hostUrl, 'Оля');
+    const settings = await openLobbyDialog(page, 'Настройки партии');
+    const region = settings.getByTestId('region-select');
+    await expect(region.locator('img')).toHaveCount(0);
+    await settings.getByTestId('map-select').selectOption('capitals');
+    await pickRegion(settings, 'Япония');
+    const flag = region.locator('img');
+    await expect(flag).toHaveAttribute('src', /\/jp[.-]/);
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const result = await flag.evaluate(async (image: HTMLImageElement) => {
+        await document.fonts.ready;
+        const range = document.createRange();
+        range.selectNodeContents(image.parentElement ?? image);
+        range.setStartAfter(image);
+        const measure = () => {
+          const text = range.getBoundingClientRect();
+          const box = image.getBoundingClientRect();
+          return [text.x, text.y, box.width, box.height];
+        };
+        const src = image.src;
+        image.removeAttribute('src');
+        const before = measure();
+        image.src = src;
+        await image.decode();
+        return {
+          before,
+          after: measure(),
+          fits: range.getBoundingClientRect().right <= innerWidth,
+        };
+      });
+      expect(result.after).toEqual(result.before);
+      expect(result.fits).toBe(true);
+    }
   } finally {
     await server.stop();
   }

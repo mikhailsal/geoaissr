@@ -11,9 +11,7 @@
   import TimerRing from '../components/TimerRing.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
   import { RU } from '../i18n/ru';
-  import { MAP_LABELS_RU } from '$shared/maps';
   import { frameMeter } from '../lib/orbit/frame-meter.svelte';
-  import { getRegionLabelRu } from '$shared/regions';
   import type { MapSize } from '../lib/round-map-size';
 
   interface Props {
@@ -91,7 +89,6 @@
   const preloadAllowed = $derived(
     !!loading && !loading.prepError && (countdownSeconds === null || countdownSeconds > 1),
   );
-  const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
 
   function submitCurrentPin(): void {
     if (view.phase !== 'ROUND_ACTIVE' || !view.active) return;
@@ -220,7 +217,7 @@
   {/if}
 
   {#if covered}
-    <RoundShutter {view} {countdownSeconds} {mapTitle} {onRetryRound} {onEndMatch} />
+    <RoundShutter {view} {countdownSeconds} {onRetryRound} {onEndMatch} />
   {/if}
 </main>
 
