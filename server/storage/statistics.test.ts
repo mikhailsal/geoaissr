@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { haversineDistanceKm } from '../../shared/score.ts';
+import { getRegionDiagonalKm } from '../../shared/regions.ts';
+import { calculateRoundScore, haversineDistanceKm } from '../../shared/score.ts';
 import {
   MATCH_RECORD_VERSION,
   matchRecordSchema,
@@ -415,4 +416,127 @@ test('pin statistics distinguish no data, gains, losses, and ties', () => {
       2 * haversineDistanceKm({ lat: 0, lng: 0 }, target)) /
       3,
   );
+});
+
+// Value: protects=distance-only scores and skips use different denominators;
+// fails_when=bonus points, growth, unanswered rounds or the world scale leak into accuracy;
+// why_new=existing averages exercise the actual match score, not the normalized score;
+// seam=archived answers to overview; no_claim=no UI formatting.
+test('accuracy follows each region, excludes skips and resists one distant miss', () => {
+  const game = record('10', [player('seat', viewer.profileId)]);
+  game.region = 'europe';
+  const perfect = grownRecord('11');
+  const miss = record('12', [player('seat', viewer.profileId)]);
+  const skip = record('13', [
+    { ...player('seat', viewer.profileId), totalScore: 0, totalDistanceKm: 0, answeredRounds: 0 },
+  ]);
+  const skippedRound = skip.rounds[0];
+  const near = perfect.rounds[0]?.answers?.[0];
+  const far = miss.rounds[0]?.answers?.[0];
+  if (!near || !far || !skippedRound) throw new Error('Missing fixture round');
+  near.distanceKm = 0;
+  near.countryBonusPoints = 600;
+  far.distanceKm = 14000;
+  far.correctCountry = false;
+  skippedRound.answers = [
+    { id: 'seat', lat: null, lng: null, distanceKm: null, roundScore: 0, correctCountry: false },
+  ];
+  const stats = getStatisticsOverview([game, perfect, miss, skip], viewer, 'self', 0);
+  expect(stats?.metrics).toMatchObject({
+    rounds: 4,
+    averageScore: 3000,
+    countryHits: 2,
+    countryAttempts: 3,
+  });
+  expect(stats?.accuracy).toEqual({
+    answered: 3,
+    distances: 3,
+    medianDistanceKm: 12,
+    scored: 3,
+    averageBaseScore:
+      (calculateRoundScore(12, getRegionDiagonalKm('europe')) +
+        5000 +
+        calculateRoundScore(14000, getRegionDiagonalKm('world'))) /
+      3,
+  });
+  expect(getStatisticsOverview([skip], viewer, 'self', 0)?.accuracy).toEqual({
+    answered: 0,
+    distances: 0,
+    medianDistanceKm: null,
+    scored: 0,
+    averageBaseScore: null,
+  });
+});
+
+// Value: protects=the median and its sample sizes on incomplete archives;
+// fails_when=totals become invented distances or retired regions get the world curve;
+// why_new=the old tests only cover fallback averages; seam=overview; no_claim=dataset migrations.
+test('only saved distances enter the median and only known regions enter base points', () => {
+  const missing = record('12', [player('seat', viewer.profileId)]);
+  missing.rounds = [];
+  const retired = record('13', [player('seat', viewer.profileId)]);
+  retired.region = 'country:MISSING';
+  const answer = retired.rounds[0]?.answers?.[0];
+  if (!answer) throw new Error('Missing fixture answer');
+  answer.distanceKm = 30;
+  const current = record('14', [player('seat', viewer.profileId)]);
+  const stats = getStatisticsOverview([current, missing, retired], viewer, 'self', 0);
+  expect(stats?.accuracy).toEqual({
+    answered: 3,
+    distances: 2,
+    medianDistanceKm: 21,
+    scored: 1,
+    averageBaseScore: calculateRoundScore(12, getRegionDiagonalKm('world')),
+  });
+});
+
+// Value: protects=the viewer can open an older highlight without loading every page;
+// fails_when=the most common outcome is mistaken for the net score or pointers target a reused seat;
+// why_new=the existing pin mean has no replay identity; seam=overview to authorized replay;
+// no_claim=no browser navigation.
+test('first vs last counts ties and keeps the actual biggest swings beyond the first page', () => {
+  const records = Array.from({ length: 14 }, (_, i) => {
+    const match = record(String(i + 1).padStart(2, '0'), [
+      player('seat', viewer.profileId),
+      player('bob', 'peer', 'Боб'),
+    ]);
+    const answer = match.rounds[0]?.answers?.[0];
+    if (!answer) throw new Error('Missing fixture answer');
+    const pointsChange = [-100, 30, 10, 0][i];
+    if (pointsChange !== undefined) {
+      answer.privateGuessTrail = [
+        { lat: 0, lng: 0 },
+        { lat: 1, lng: 1 },
+      ];
+      answer.privatePinFeedback = { pointsChange, bestEarlierGain: Math.max(0, -pointsChange) };
+    }
+    return match;
+  });
+  const overview = getStatisticsOverview(records, viewer, 'self', 0);
+  const comparison = overview?.pinComparison;
+  const peer = overview?.players.find((p) => p.name === 'Боб');
+  if (!comparison?.best || !comparison.worst || !peer)
+    throw new Error('Missing highlights or peer');
+  expect(comparison).toMatchObject({
+    totalChange: -60,
+    firstWins: 1,
+    ties: 1,
+    best: { pointsChange: 30 },
+    worst: { pointsChange: -100 },
+  });
+  expect(overview?.pinChanges?.pointsImproved).toBe(2);
+  expect(overview?.matches.map((m) => m.id)).not.toContain(comparison.worst.matchId);
+  for (const item of [comparison.best, comparison.worst]) {
+    const game = getStatisticsMatch(records, viewer.profileId, item.matchId);
+    expect(
+      game?.rounds.find((r) => r.roundNumber === item.roundNumber)?.answers[0]?.pinFeedback
+        ?.pointsChange,
+    ).toBe(item.pointsChange);
+  }
+  expect(getStatisticsOverview(records, viewer, peer.id, 0)?.pinComparison).toBeUndefined();
+  expect(getStatisticsOverview(records.slice(3), viewer, 'self', 0)?.pinComparison).toEqual({
+    totalChange: 0,
+    ties: 1,
+    firstWins: 0,
+  });
 });

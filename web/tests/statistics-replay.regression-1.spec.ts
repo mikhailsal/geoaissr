@@ -224,3 +224,61 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await server.stop();
   }
 });
+
+// Value: protects=mobile overview navigation straight to the highlighted round;
+// fails_when=legacy data is treated as zero, the round resets to one or the summary overflows;
+// why_new=history tests only click matches; seam=stored archive and fake game UI;
+// no_claim=live Street View rendering.
+test('mobile stats explain accuracy and open the second round from a pin highlight', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    const second = match.rounds[1];
+    if (!second) throw new Error('Missing round');
+    second.answers = [
+      {
+        id: 'old-host-seat',
+        lat: 52.52,
+        lng: 13.405,
+        distanceKm: 0,
+        roundScore: 3200,
+        correctCountry: true,
+        privateGuessTrail: [point, { lat: 52.52, lng: 13.405 }],
+        privatePinFeedback: { pointsChange: 300, bestEarlierGain: 0 },
+      },
+    ];
+    writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
+    await server.restart();
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика' });
+    const summary = dialog.getByRole('region', { name: 'Сводка' });
+    await expect(summary).toContainText(/5\s000 из 5\s000/);
+    await summary.getByText('Как считаются результаты').click();
+    await expect(summary.getByText(/Учтено ответов: 1 из 1/)).toBeVisible();
+    const pins = dialog.getByRole('region', { name: 'Перемещения метки' });
+    await expect(pins).toContainText('Последняя выгоднее');
+    await expect(pins).toContainText('+300 очков за 1 раунд');
+    for (const panel of [summary, pins]) {
+      expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    }
+    await assertAxeClean(page, 'Mobile statistics overview');
+    await pins.getByRole('button', { name: /Самый большой выигрыш.*Германия/ }).click();
+    const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(replay.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await replay.getByRole('button', { name: /Раунд 1 · Чад/ }).click();
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  } finally {
+    await server.stop();
+  }
+});

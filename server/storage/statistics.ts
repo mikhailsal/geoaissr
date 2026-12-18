@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
+import { getRegionDiagonalKm, isKnownRegion } from '../../shared/regions.ts';
+import { calculateRoundScore } from '../../shared/score.ts';
 import type {
+  AnswerAccuracy,
   StatisticsAnswer,
   StatisticsMatch,
   StatisticsMatchDetail,
@@ -123,7 +126,7 @@ function addAnswer(totals: Totals, answer: ArchivedAnswer): void {
     totals.answered++;
     totals.distanceKm += answer.distanceKm;
   }
-  if (answer.correctCountry !== undefined) {
+  if (answer.distanceKm !== null && answer.correctCountry !== undefined) {
     totals.countryAttempts++;
     totals.countryHits += Number(answer.correctCountry);
   }
@@ -139,16 +142,48 @@ function metrics(totals: Totals): StatisticsMetrics {
   };
 }
 
+// Match totals cannot reconstruct individual misses or undo overlapping bonuses.
+// Use only saved distances and the region's distance curve for these two measures.
+function accuracySample() {
+  const distances: number[] = [];
+  let scored = 0;
+  let score = 0;
+  return {
+    add(distance: number, diagonal: number | null) {
+      distances.push(distance);
+      if (diagonal !== null) {
+        score += calculateRoundScore(distance, diagonal);
+        scored++;
+      }
+    },
+    summary(answered: number): AnswerAccuracy {
+      distances.sort((a, b) => a - b);
+      const left = distances[Math.floor((distances.length - 1) / 2)];
+      const right = distances[Math.floor(distances.length / 2)];
+      return {
+        answered,
+        distances: distances.length,
+        medianDistanceKm: left === undefined || right === undefined ? null : (left + right) / 2,
+        scored,
+        averageBaseScore: scored ? score / scored : null,
+      };
+    },
+  };
+}
+
 function matchTotals(
   record: MatchRecord,
   participant: Participant,
   countries: Map<string, Totals>,
+  accuracy: ReturnType<typeof accuracySample>,
 ): Totals {
+  const diagonal = isKnownRegion(record.region) ? getRegionDiagonalKm(record.region) : null;
   const totals = emptyTotals();
   for (const round of record.rounds) {
     const answers = round.answers ?? (participant.isAi ? legacyAnswers(round) : []);
     const answer = answers.find((entry) => entry.id === participant.id);
     if (!answer) continue;
+    if (answer.distanceKm !== null) accuracy.add(answer.distanceKm, diagonal);
     const country = countries.get(round.countryNameRu) ?? emptyTotals();
     addAnswer(country, answer);
     countries.set(round.countryNameRu, country);
@@ -214,6 +249,7 @@ export function getStatisticsOverview(
   const selectedPlayer = players.find((player) => player.id === playerId);
   if (!selectedPlayer) return null;
   const totals = emptyTotals();
+  const accuracy = accuracySample();
   const countries = new Map<string, Totals>();
   const modes = new Map<
     string,
@@ -228,7 +264,7 @@ export function getStatisticsOverview(
     if (count >= offset && matches.length < PAGE_SIZE)
       matches.push(matchSummary(record, participant));
     count++;
-    const result = matchTotals(record, participant, countries);
+    const result = matchTotals(record, participant, countries, accuracy);
     addTotals(totals, result);
     const key = `${record.map}:${record.region}:${record.moveEnabled}`;
     const mode = modes.get(key) ?? {
@@ -246,7 +282,8 @@ export function getStatisticsOverview(
     players,
     selectedPlayer,
     metrics: metrics(totals),
-    pinChanges: playerId === 'self' ? getPinStatistics(games) : undefined,
+    accuracy: accuracy.summary(totals.answered),
+    ...(playerId === 'self' ? getPinStatistics(games, matchKey) : {}),
     roundGrowthExcluded: totals.growth > 0,
     countries: [...countries].map(([country, result]) => ({ country, ...metrics(result) })),
     modes: [...modes.values()].map(({ totals: result, ...mode }) => ({

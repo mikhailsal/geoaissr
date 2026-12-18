@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { MAX_ROUND_SCORE } from '$shared/score';
   import { getRegionLabelRu } from '$shared/regions';
   import type {
     CountryStatistics,
+    PinHighlight,
     StatisticsMetrics,
     StatisticsOverview,
   } from '$shared/statistics';
@@ -9,7 +11,14 @@
   import PinStatistics from './PinStatistics.svelte';
   import { formatStatsMode } from '../lib/statistics';
 
-  let { overview }: { overview: StatisticsOverview } = $props();
+  let {
+    overview,
+    onReplay,
+  }: {
+    overview: StatisticsOverview;
+    onReplay: (highlight: PinHighlight) => void;
+  } = $props();
+  const accuracy = $derived(overview.accuracy);
   const minimumRounds = 3;
   const qualified = $derived(
     overview.countries
@@ -40,54 +49,84 @@
   }
 </script>
 
-<dl class="metrics panel" aria-label="Сводка">
-  <div>
-    <dt>Партий</dt>
-    <dd>{overview.selectedPlayer.games}</dd>
-  </div>
-  <div>
-    <dt>Очков за раунд</dt>
-    <dd>{averageScore(metrics.averageScore)}</dd>
-  </div>
-  <div>
-    <dt>В нужной стране</dt>
-    <dd>{countryRate(metrics)}</dd>
-    {#if metrics.countryAttempts}
-      <small>{metrics.countryHits} из {metrics.countryAttempts}</small>
-    {/if}
-  </div>
-  <div>
-    <dt>Средняя дистанция</dt>
-    <dd>{distance(metrics.averageDistanceKm)}</dd>
-  </div>
-</dl>
-{#if overview.roundGrowthExcluded}
-  <p class="muted growth-note" data-testid="growth-excluded-note">
-    Очки за раунд здесь посчитаны без роста очков к концу партии, чтобы раунды разных партий
-    сравнивались честно. Итоги партий в «Прошлых играх» — с ростом.
+<section class="panel summary" aria-label="Сводка">
+  <p class="sample">
+    {overview.selectedPlayer.id === 'self' ? 'Все партии' : 'Совместные партии'}: {overview
+      .selectedPlayer.games}
+    · {formatRoundsRu(metrics.rounds)} · Без ответа: {metrics.rounds - accuracy.answered}
   </p>
-{/if}
+  <dl class="metrics">
+    <div>
+      <dt>За точность</dt>
+      <dd>
+        {averageScore(accuracy.averageBaseScore)}
+        <small>из {formatNumberRu(MAX_ROUND_SCORE)}</small>
+      </dd>
+      <small>Среднее без бонусов</small>
+    </div>
+    <div>
+      <dt>До цели</dt>
+      <dd>{distance(accuracy.medianDistanceKm)}</dd>
+      <small>Медиана · в среднем {distance(metrics.averageDistanceKm)}</small>
+    </div>
+    <div>
+      <dt>В нужной стране</dt>
+      <dd>{countryRate(metrics)}</dd>
+      <small
+        >{metrics.countryAttempts
+          ? `${metrics.countryHits} из ${metrics.countryAttempts}`
+          : 'Нет данных'}</small
+      >
+    </div>
+    <div>
+      <dt>Очков за раунд</dt>
+      <dd>{averageScore(metrics.averageScore)}</dd>
+      <small>С бонусом за страну и пропусками</small>
+    </div>
+  </dl>
+  {#if overview.roundGrowthExcluded}
+    <p class="muted growth-note" data-testid="growth-excluded-note">
+      Средние — без роста очков к концу партии. В «Прошлых играх» — фактический счёт.
+    </p>
+  {/if}
+  <details>
+    <summary>Как считаются результаты</summary>
+    <p>
+      <strong>За точность</strong> — средние очки за расстояние по шкале региона. Чем меньше регион,
+      тем дороже тот же промах. Без пропусков, бонусов и роста. Учтено ответов: {accuracy.scored} из {accuracy.answered}.
+    </p>
+    <p>
+      <strong>Медиана</strong> делит промахи пополам: половина не дальше этой отметки. Один очень
+      далёкий ответ меньше влияет на неё, чем на среднее. Сохранено расстояний: {accuracy.distances} из
+      {accuracy.answered}.
+    </p>
+    <p>
+      <strong>В нужной стране</strong> — доля попаданий среди ответов, для которых известен результат
+      проверки страны.
+    </p>
+    <p>
+      <strong>Очков за раунд</strong> — среднее по раундам, а не по партиям. Бонус за страну учитывается,
+      если он действовал. Пропуск даёт ноль. Так же считаются очки по странам и режимам.
+    </p>
+  </details>
+</section>
 
 {#if overview.pinChanges}
-  <PinStatistics changes={overview.pinChanges} />
+  <PinStatistics changes={overview.pinChanges} comparison={overview.pinComparison} {onReplay} />
 {/if}
 
 {#snippet countryList(title: string, rows: CountryStatistics[])}
   <section class="panel block">
     <h3>{title}</h3>
-    {#if rows.length}
-      <ul>
-        {#each rows as row (row.country)}
-          <li>
-            <span>{row.country}<small>{formatRoundsRu(row.rounds)}</small></span><strong
-              >{averageScore(row.averageScore)}</strong
-            >
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <p class="muted">Пока мало данных</p>
-    {/if}
+    <ul>
+      {#each rows as row (row.country)}
+        <li>
+          <span>{row.country}<small>{formatRoundsRu(row.rounds)}</small></span><strong
+            >{averageScore(row.averageScore)}</strong
+          >
+        </li>
+      {/each}
+    </ul>
   </section>
 {/snippet}
 
@@ -98,10 +137,12 @@
       Лучший средний результат — {best.country}, {formatPointsRu(best.averageScore)} за раунд.
     </p>
   {/if}
-  <div class="country-grid">
-    {@render countryList('Сильные страны', strong)}
-    {@render countryList('Над чем поработать', weak)}
-  </div>
+  {#if strong.length}
+    <div class="country-grid">
+      {@render countryList('Сильные страны', strong)}
+      {#if weak.length}{@render countryList('Над чем поработать', weak)}{/if}
+    </div>
+  {/if}
   <p class="muted">
     Места определяются по среднему числу очков{overview.roundGrowthExcluded ? ' без роста' : ''}.
     Для каждой страны нужно от {minimumRounds} раундов.
@@ -155,6 +196,29 @@
 </section>
 
 <style>
+  .summary {
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+  }
+  .sample,
+  .summary details,
+  .growth-note {
+    padding-inline: var(--sp-4);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
+  }
+  .sample {
+    margin: 0;
+    padding-block: var(--sp-2);
+    background: var(--asphalt-700);
+  }
+  .summary details {
+    border-top: 1px solid var(--line);
+  }
+  summary,
+  .summary strong {
+    color: var(--paper);
+  }
   .metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -174,6 +238,11 @@
     color: var(--paper-dim);
     font-size: var(--text-xs);
   }
+  dd small {
+    display: inline;
+    font-family: var(--font-ui);
+    font-weight: 400;
+  }
   dd {
     margin: var(--sp-1) 0 0;
     font: 650 var(--text-lg) / 1.3 var(--font-display);
@@ -181,6 +250,9 @@
   }
   small {
     display: block;
+  }
+  .country-grid > :only-child {
+    grid-column: 1 / -1;
   }
   .country-section {
     margin-block: var(--sp-6);
@@ -212,7 +284,7 @@
     margin-block: var(--sp-2) var(--sp-3);
   }
   .growth-note {
-    margin: var(--sp-2) 0 0;
+    margin: 0 0 var(--sp-3);
   }
   .block > .muted {
     margin-bottom: 0;
@@ -238,7 +310,7 @@
     min-height: var(--control-h);
     align-content: center;
   }
-  details {
+  details.block {
     padding-block: 0;
   }
   details[open] {
@@ -271,6 +343,29 @@
     border: 0;
   }
   @media (max-width: 640px) {
+    .summary {
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+    .sample,
+    .summary details,
+    .growth-note {
+      padding-inline: var(--sp-4);
+      font-size: var(--text-xs);
+      color: var(--paper-dim);
+    }
+    .sample {
+      margin: 0;
+      padding-block: var(--sp-2);
+      background: var(--asphalt-700);
+    }
+    .summary details {
+      border-top: 1px solid var(--line);
+    }
+    summary,
+    .summary strong {
+      color: var(--paper);
+    }
     .metrics {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

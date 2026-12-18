@@ -56,11 +56,36 @@ export interface PinStatistics {
   pointsImproved: number;
 }
 
+export interface PinHighlight {
+  matchId: string;
+  roundNumber: number;
+  country: string;
+  pointsChange: number;
+}
+
+export interface PinComparison {
+  totalChange: number;
+  firstWins: number;
+  ties: number;
+  best?: PinHighlight;
+  worst?: PinHighlight;
+}
+
+export interface AnswerAccuracy {
+  answered: number;
+  distances: number;
+  medianDistanceKm: number | null;
+  scored: number;
+  averageBaseScore: number | null;
+}
+
 export interface StatisticsOverview {
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
   metrics: StatisticsMetrics;
+  accuracy: AnswerAccuracy;
   pinChanges?: PinStatistics;
+  pinComparison?: PinComparison;
   /** Some counted rounds grew (`roundGrowth*` settings); the scores above leave that growth out. */
   roundGrowthExcluded: boolean;
   countries: CountryStatistics[];
