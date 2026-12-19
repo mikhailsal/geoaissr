@@ -288,6 +288,8 @@ export function getStatisticsOverview(
   profile: { profileId: string; nick: string; color: StatisticsPlayer['color'] },
   playerId: string,
   offset: number,
+  // Keep the baseline overview stable across builds. The UI also needs chart samples.
+  options: { includeMatchMetrics?: boolean } = {},
 ): StatisticsOverview | null {
   const games = sharedMatches(records, profile.profileId).sort((a, b) =>
     b.record.endedAt.localeCompare(a.record.endedAt),
@@ -313,8 +315,11 @@ export function getStatisticsOverview(
       playerId === 'self' ? self : record.participants.find((p) => subjectKey(p) === playerId);
     if (!participant) continue;
     const result = matchTotals(record, participant, countries, opponents, accuracy);
-    if (count >= offset && matches.length < PAGE_SIZE)
-      matches.push({ ...matchSummary(record, participant), metrics: metrics(result) });
+    if (count >= offset && matches.length < PAGE_SIZE) {
+      const summary = matchSummary(record, participant);
+      if (options.includeMatchMetrics) summary.metrics = metrics(result);
+      matches.push(summary);
+    }
     count++;
     addTotals(totals, result);
     const key = statisticsModeKey(record);

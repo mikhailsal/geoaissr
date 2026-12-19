@@ -115,7 +115,9 @@ export function createStatisticsHandler(
       offset < 0
     )
       return error(400);
-    const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset);
+    const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
+      includeMatchMetrics: true,
+    });
     return overview ? Response.json(overview, { headers }) : error(404);
   }
   return (req: Request, url: URL, socketIp?: string): Response | Promise<Response> | undefined => {

@@ -169,7 +169,11 @@ test('uses archived answers for weighted score and distance metrics', () => {
   round.answers = [
     { id: 'b', lat: 1, lng: 2, distanceKm: 30, roundScore: 1000, correctCountry: false },
   ];
-  const result = getStatisticsOverview([one, two], viewer, 'self', 0);
+  const result = getStatisticsOverview([one, two], viewer, 'self', 0, {
+    includeMatchMetrics: true,
+  });
+  const baseline = getStatisticsOverview([one, two], viewer, 'self', 0);
+  expect(baseline?.matches[0]).not.toHaveProperty('metrics');
   expect(result?.matches.map((m) => m.metrics)).toEqual([
     { rounds: 1, averageScore: 1000, averageDistanceKm: 30, countryHits: 0, countryAttempts: 1 },
     { rounds: 1, averageScore: 4000, averageDistanceKm: 12, countryHits: 1, countryAttempts: 1 },
@@ -215,7 +219,9 @@ test('legacy bot telemetry contributes a country row without inventing country h
   ];
   const result = getStatisticsOverview([legacy], viewer, 'self', 0);
   const ai = result?.players.find((player) => player.isAi);
-  const aiStats = ai ? getStatisticsOverview([legacy], viewer, ai.id, 0) : null;
+  const aiStats = ai
+    ? getStatisticsOverview([legacy], viewer, ai.id, 0, { includeMatchMetrics: true })
+    : null;
   expect(aiStats?.metrics).toMatchObject({ rounds: 1, averageScore: 3000, averageDistanceKm: 15 });
   expect(aiStats?.countries).toMatchObject([{ country: 'Франция', rounds: 1, averageScore: 3000 }]);
   expect(aiStats?.countries[0]?.countryAttempts).toBe(0);
@@ -309,7 +315,9 @@ function grownRecord(hour: string): MatchRecord {
 // no_claim=the note's wording (lobby-settings-invite.spec.ts)
 test('statistics average rounds without their growth and flag it', () => {
   const plain = record('10', [player('seat', viewer.profileId)]);
-  const overview = getStatisticsOverview([plain, grownRecord('11')], viewer, 'self', 0);
+  const overview = getStatisticsOverview([plain, grownRecord('11')], viewer, 'self', 0, {
+    includeMatchMetrics: true,
+  });
   expect(overview?.metrics.averageScore).toBe(4000);
   expect(overview?.matches.map((m) => m.metrics?.averageScore)).toEqual([4000, 4000]);
   expect(overview?.countries).toMatchObject([{ country: 'Франция', averageScore: 4000 }]);
