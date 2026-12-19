@@ -50,6 +50,8 @@ export interface ModeStatistics extends StatisticsMetrics {
 }
 
 export interface StatisticsMatch {
+  /** Overview only. Same scoring and sample rules as the full statistics. */
+  metrics?: StatisticsMetrics;
   id: string;
   endedAt: string;
   map: MapId;

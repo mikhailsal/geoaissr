@@ -6,16 +6,20 @@
   import FinalReplay from '../components/FinalReplay.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import Leaderboard from '../components/Leaderboard.svelte';
-  import ReplayPlace from '../components/ReplayPlace.svelte';
-  import ReplayScore from '../components/ReplayScore.svelte';
-  import VersionMeter from '../components/VersionMeter.svelte';
-  import { formatNumberRu } from '../i18n/format';
+  import ResultsBrand from '../components/ResultsBrand.svelte';
+  import ResultsFigure from '../components/ResultsFigure.svelte';
+  import TeamScores from '../components/TeamScores.svelte';
+  import FinalMatrix from '../components/FinalMatrix.svelte';
+  import Statistics from './Statistics.svelte';
+  import { ChartNoAxesColumn, House } from '@lucide/svelte';
+  import { formatPointsRu } from '../i18n/format';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
   import { buildReplayStandings } from '../lib/replay-standings';
 
   interface Props {
+    profileToken?: string;
     view: ClientViewState;
     connected: boolean;
     actionState: 'idle' | 'pending' | 'failed';
@@ -28,6 +32,7 @@
 
   let {
     view,
+    profileToken,
     connected,
     actionState,
     onPlayAgain,
@@ -40,6 +45,8 @@
   let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
   let confettiPlayed = false;
+  let statsOpen = $state(false);
+  let replay: FinalReplay | undefined = $state();
 
   const fin = $derived(view.final);
   const pending = $derived(actionState === 'pending');
@@ -50,6 +57,14 @@
   );
   const me = $derived(view.players.find((p) => p.id === view.viewerId));
   const topWinners = $derived(fin ? fin.standings.filter((s) => s.rank === 1) : []);
+  const champion = $derived(
+    topWinners.length === 1 && fin?.playedRounds ? topWinners[0] : undefined,
+  );
+  const appearance = $derived(
+    champion?.isAi
+      ? view.bots.find((b) => b.id === champion?.id)?.avatar
+      : view.players.find((p) => p.id === champion?.id)?.avatar,
+  );
   const bestHuman = $derived(fin?.standings.find((s) => !s.isAi) ?? null);
   const viewerWon = $derived(
     (fin?.playedRounds ?? 0) > 0 && topWinners.some((w) => !w.isAi && w.id === view.viewerId),
@@ -103,10 +118,7 @@
 {#if fin}
   <main class="final-page">
     <header class="top-bar">
-      <div>
-        <h1 class="display-title brand">{RU.appName}</h1>
-        <VersionMeter />
-      </div>
+      <ResultsBrand />
       <HostMenu
         onOpenProfile={onEditProfile}
         fakeMode={view.fakeMode}
@@ -119,101 +131,97 @@
       />
     </header>
 
-    <section class="panel hero">
-      <h2 class="display-title winner-line">{headline}</h2>
-      {#if topWinners.length === 1 && topWinners[0]?.isAi && bestHuman}
-        <p class="sub-line">{RU.final.bestHuman(bestHuman.name)}</p>
-      {/if}
-      {#if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}
-        <p class="sub-line">{RU.final.earlyFinish(fin.playedRounds, fin.plannedRounds)}</p>
-      {/if}
-      {#if fin.humanVsAi.visible}
-        <p class="hva-total">
-          Люди · ИИ за партию:
-          <strong
-            >{formatNumberRu(fin.humanVsAi.humansTotal)} : {formatNumberRu(
-              fin.humanVsAi.aiTotal,
-            )}</strong
-          >
-        </p>
-      {/if}
-      {#if view.matchWriteError}
-        <p class="warn-line" role="status">{RU.final.matchWriteErr}</p>
-      {/if}
-    </section>
-
-    {#if fin.standings.length > 0 && fin.playedRounds > 0}
-      <Leaderboard standings={fin.standings} />
-
-      <section class="panel matrix-wrap" aria-label="Очки по раундам">
-        <header class="matrix-heading">
-          <h2>Очки по раундам</h2>
-          <p>Счёт после раунда · + за раунд</p>
-        </header>
-        <div class="table-scroll">
-          <table class="rounds-matrix">
-            <thead>
-              <tr>
-                <th scope="col" class="sticky-col">Участник</th>
-                {#each roundNums as rn (rn)}
-                  <th scope="col" aria-label={`Раунд ${rn}`}>Р{rn}</th>
-                {/each}
-                <th scope="col">Итого</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each fin.standings as row (row.id)}
-                <tr>
-                  <td class="sticky-col">
-                    <div class="who">
-                      <span class="rk">#{row.rank}</span>
-                      <Avatar
-                        wins6h={row.wins6h}
-                        name={row.name}
-                        colorId={row.color}
-                        isAi={row.isAi}
-                        size="sm"
-                      />
-                      <span class="participant-name">{row.name}</span>
-                    </div>
-                  </td>
-                  {#each roundNums as rn (rn)}
-                    {@const cell = row.perRound.find((pr) => pr.roundNumber === rn)}
-                    {@const standing = replayStandings.get(rn)?.get(row.id)}
-                    {#snippet score()}
-                      <ReplayScore total={standing?.totalScore} earned={cell?.score ?? undefined} />
-                      <ReplayPlace {standing} />
-                    {/snippet}
-                    <td>
-                      {#if row.isAi && cell?.played && cell.score !== null}
-                        <button
-                          type="button"
-                          class="cell-btn"
-                          title="Открыть мысли бота в этом раунде"
-                          onclick={(e) => {
-                            lastTriggerBtn = e.currentTarget;
-                            audioPlayer.cue('click');
-                            inspectedCard = { roundNumber: rn, botId: row.id };
-                          }}
-                        >
-                          {@render score()}
-                        </button>
-                      {:else}
-                        <div class="cell-static">{@render score()}</div>
-                      {/if}
-                    </td>
-                  {/each}
-                  <td><strong>{formatNumberRu(row.totalScore)}</strong></td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+    <div class="overview" class:solo={!fin.standings.length || !fin.playedRounds}>
+      <section class="panel hero">
+        {#if champion}<div class="figure">
+            <ResultsFigure player={champion} {appearance} />
+          </div>{/if}
+        <div class="winner">
+          <h1>Итоги матча</h1>
+          <h2 class="display-title winner-line">{headline}</h2>
+          {#if fin.playedRounds && topWinners[0]}<strong
+              >{formatPointsRu(topWinners[0].totalScore)}</strong
+            >{/if}
+          {#if topWinners.length === 1 && topWinners[0]?.isAi && bestHuman}
+            <p class="sub-line">{RU.final.bestHuman(bestHuman.name)}</p>
+          {/if}
+          {#if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}
+            <p class="sub-line">{RU.final.earlyFinish(fin.playedRounds, fin.plannedRounds)}</p>
+          {/if}
         </div>
       </section>
+      {#if fin.standings.length && fin.playedRounds}
+        <Leaderboard standings={fin.standings} rounds={roundNums} places={replayStandings} />
+      {/if}
+    </div>
+    {#if view.matchWriteError}
+      <p class="warn-line" role="status">{RU.final.matchWriteErr}</p>
     {/if}
-
+    {#if fin.standings.length && fin.playedRounds}
+      <FinalMatrix
+        {fin}
+        {roundNums}
+        {replayStandings}
+        growth={view}
+        onReplay={(rn) => replay?.openRound(rn)}
+        onInspect={(button, roundNumber, botId) => {
+          lastTriggerBtn = button;
+          audioPlayer.cue('click');
+          inspectedCard = { roundNumber, botId };
+        }}
+      />
+    {/if}
+    <div class="actions">
+      {#if fin.humanVsAi.visible}<div class="teams panel">
+          <TeamScores humans={fin.humanVsAi.humansTotal} ai={fin.humanVsAi.aiTotal} />
+        </div>{/if}
+      <div class="buttons">
+        {#if profileToken}
+          <button
+            class="btn"
+            onclick={() => {
+              statsOpen = true;
+            }}><ChartNoAxesColumn size={18} aria-hidden="true" />Статистика</button
+          >
+        {/if}
+        <footer class="final-footer">
+          <span class="failure" role="status">
+            {#if actionState === 'failed'}{RU.results.actionFailed}{/if}
+            {#if pending}<span class="sr-only">{RU.final.lobbyPending}</span>{/if}
+          </span>
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={!connected || pending}
+            aria-busy={pending}
+            onclick={() => {
+              onPlayAgain(view.gen);
+            }}
+            ><House size={18} aria-hidden="true" />{pending
+              ? RU.final.lobbyPending
+              : RU.final.backToLobby}</button
+          >
+        </footer>
+      </div>
+    </div>
+    {#if statsOpen && profileToken}
+      <Statistics
+        {profileToken}
+        ownAvatar={me?.avatar}
+        backLabel="К итогам"
+        onClose={() => {
+          statsOpen = false;
+        }}
+      />
+    {/if}
     {#if fin.rounds.length > 0}
-      <FinalReplay rounds={fin.rounds} standings={replayStandings} growth={view} {loadBotCard} />
+      <FinalReplay
+        bind:this={replay}
+        rounds={fin.rounds}
+        standings={replayStandings}
+        growth={view}
+        {loadBotCard}
+      />
     {/if}
 
     <section class="panel profile-controls" aria-label="Профиль и победы ИИ">
@@ -244,22 +252,6 @@
         />
       </section>
     {/if}
-
-    <footer class="final-footer">
-      <span class="failure" role="status">
-        {#if actionState === 'failed'}{RU.results.actionFailed}{/if}
-        {#if pending}<span class="sr-only">{RU.final.lobbyPending}</span>{/if}
-      </span>
-      <button
-        type="button"
-        class="btn btn-primary"
-        disabled={!connected || pending}
-        aria-busy={pending}
-        onclick={() => {
-          onPlayAgain(view.gen);
-        }}>{pending ? RU.final.lobbyPending : RU.final.backToLobby}</button
-      >
-    </footer>
   </main>
 {/if}
 
@@ -269,8 +261,6 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-    padding-top: var(--sp-2);
-    border-top: 1px solid var(--line);
   }
   .final-footer button[aria-busy='true'] {
     cursor: progress;
@@ -281,7 +271,7 @@
   }
 
   .final-page {
-    max-width: 1080px;
+    max-width: 1376px;
     margin: 0 auto;
     padding: var(--sp-4);
     display: flex;
@@ -297,19 +287,64 @@
     flex-wrap: wrap;
   }
 
-  .brand {
-    font-size: 1.75rem;
-    color: var(--paint);
+  .top-bar {
+    background: var(--asphalt-800);
+    border-bottom: 1px solid var(--line);
+    padding: var(--sp-2) var(--sp-3);
   }
-
+  .overview {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(0, 2.25fr);
+    gap: var(--sp-4);
+  }
+  .overview.solo {
+    grid-template-columns: 1fr;
+  }
   .hero {
-    padding: var(--sp-4);
-    text-align: center;
+    background: var(--asphalt-800) url('../assets/rooms/aurora.svg') center / cover;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
+    justify-content: end;
+    align-items: center;
+    min-height: 290px;
+    min-width: 0;
+    overflow: hidden;
   }
-
+  .figure {
+    height: clamp(180px, 16vw, 240px);
+    width: 180px;
+  }
+  .winner {
+    width: 100%;
+    background: var(--asphalt-800);
+    padding: var(--sp-4);
+    overflow-wrap: anywhere;
+    display: grid;
+    gap: var(--sp-1);
+  }
+  .winner strong {
+    font: 650 var(--text-lg)/1.4 var(--font-display);
+    color: var(--paint);
+  }
+  h1 {
+    margin: 0;
+    font: 500 var(--text-xs)/1.4 var(--font-ui);
+    color: var(--paper-dim);
+  }
+  .buttons,
+  .actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+  .buttons {
+    margin-left: auto;
+  }
+  .teams {
+    width: min(460px, 100%);
+    padding: var(--sp-3) var(--sp-4);
+  }
   .profile-controls {
     padding: var(--sp-4);
     display: flex;
@@ -328,12 +363,11 @@
   }
 
   .winner-line {
-    font-size: 1.7rem;
+    font-size: clamp(20px, 2vw, 26px);
     color: var(--paper);
   }
 
-  .sub-line,
-  .hva-total {
+  .sub-line {
     margin: 0;
     color: var(--paper-dim);
   }
@@ -346,100 +380,47 @@
     font-size: 0.88rem;
   }
 
-  .matrix-wrap {
-    padding: var(--sp-3);
-    --replay-score-size: var(--text-base);
+  @media (max-width: 920px) {
+    .overview {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hero {
+      flex-direction: row-reverse;
+      justify-content: space-between;
+      min-height: 160px;
+      align-items: end;
+    }
+    .figure {
+      height: 170px;
+      width: 40%;
+      flex-shrink: 0;
+    }
+    .winner {
+      width: fit-content;
+      max-width: 75%;
+      border-top-right-radius: var(--radius-md);
+    }
+    .teams {
+      width: 100%;
+    }
   }
-
-  .matrix-heading {
-    padding: var(--sp-1) var(--sp-2) var(--sp-2);
-  }
-
-  .matrix-heading h2 {
-    margin: 0;
-    font: 650 var(--text-lg) / 1.3 var(--font-display);
-  }
-
-  .matrix-heading p {
-    margin: var(--sp-1) 0 0;
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
-  }
-
-  .table-scroll {
-    overflow-x: auto;
-  }
-
-  .rounds-matrix {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-  }
-
-  .rounds-matrix th,
-  .rounds-matrix td {
-    padding: var(--sp-2);
-    border-bottom: 1px solid var(--line);
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .rounds-matrix th:first-child,
-  .rounds-matrix td:first-child {
-    text-align: left;
-  }
-
-  .sticky-col {
-    position: sticky;
-    left: 0;
-    background-color: var(--asphalt-800);
-    z-index: 2;
-  }
-
-  .who {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-  }
-
-  .participant-name {
-    min-inline-size: 4ch;
-    overflow-wrap: anywhere;
-  }
-
-  .rk {
-    font-family: var(--font-display);
-    color: var(--paint);
-    white-space: nowrap;
-  }
-
-  .cell-static,
-  .cell-btn {
-    display: inline-grid;
-    justify-items: end;
-    gap: 2px;
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-sm);
-  }
-
-  .cell-btn {
-    min-height: var(--control-h);
-    min-width: var(--control-h);
-    padding: var(--sp-1);
-    cursor: pointer;
-    border: 1px solid var(--line);
-  }
-
-  .cell-btn:hover {
-    border-color: var(--paint);
-  }
-
-  @media (max-width: 420px) {
-    .matrix-heading,
-    .rounds-matrix th,
-    .rounds-matrix td {
+  @media (max-width: 540px) {
+    .final-page {
+      padding: var(--sp-2);
+      gap: var(--sp-3);
+    }
+    .top-bar {
       padding-inline: var(--sp-1);
+    }
+    .winner {
+      padding: var(--sp-3);
+    }
+    .buttons :global(.btn) {
+      padding-inline: var(--sp-2);
+    }
+    .buttons,
+    .final-footer {
+      gap: var(--sp-2);
     }
   }
 </style>

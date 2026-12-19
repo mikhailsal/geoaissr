@@ -300,10 +300,10 @@ export function getStatisticsOverview(
     const participant =
       playerId === 'self' ? self : record.participants.find((p) => subjectKey(p) === playerId);
     if (!participant) continue;
-    if (count >= offset && matches.length < PAGE_SIZE)
-      matches.push(matchSummary(record, participant));
-    count++;
     const result = matchTotals(record, participant, countries, opponents, accuracy);
+    if (count >= offset && matches.length < PAGE_SIZE)
+      matches.push({ ...matchSummary(record, participant), metrics: metrics(result) });
+    count++;
     addTotals(totals, result);
     const key = `${record.map}:${record.region}:${record.nmpz ? 'nmpz' : record.moveEnabled}`;
     const mode = modes.get(key) ?? {

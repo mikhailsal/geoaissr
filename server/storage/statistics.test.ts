@@ -306,6 +306,7 @@ test('statistics average rounds without their growth and flag it', () => {
   const plain = record('10', [player('seat', viewer.profileId)]);
   const overview = getStatisticsOverview([plain, grownRecord('11')], viewer, 'self', 0);
   expect(overview?.metrics.averageScore).toBe(4000);
+  expect(overview?.matches.map((m) => m.metrics?.averageScore)).toEqual([4000, 4000]);
   expect(overview?.countries).toMatchObject([{ country: 'Франция', averageScore: 4000 }]);
   expect(overview?.modes).toMatchObject([{ games: 2, averageScore: 4000 }]);
   expect(overview?.roundGrowthExcluded).toBe(true);

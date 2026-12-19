@@ -1,84 +1,225 @@
 <script lang="ts">
-  import { flip } from 'svelte/animate';
-  import type { ParticipantColorId } from '$shared/colors';
-  import { prefersReducedMotion } from '../lib/keys';
+  import type { FinalEntryView } from '$shared/protocol';
+  import type { ReplayStandings } from '../lib/replay-standings';
   import { formatPointsRu, formatRoundsRu } from '../i18n/format';
   import Avatar from './Avatar.svelte';
-
-  export interface StandingRow {
-    id: string;
-    wins6h: number;
-    name: string;
-    color: ParticipantColorId;
-    isAi: boolean;
-    rank: number;
-    totalScore: number;
-    answeredRounds: number;
+  let {
+    standings,
+    rounds,
+    places,
+  }: {
+    standings: FinalEntryView[];
+    rounds: number[];
+    places: ReplayStandings;
+  } = $props();
+  let selected = $state<string | null>(null);
+  const tracks = $derived(
+    standings.map((player) => ({
+      player,
+      ranks: rounds.map((r) => places.get(r)?.get(player.id)?.rank ?? null),
+    })),
+  );
+  const step = 46;
+  const width = $derived(Math.max(330, rounds.length * 55));
+  const height = $derived(Math.max(124, standings.length * step));
+  function x(index: number) {
+    return rounds.length === 1 ? width / 2 : 44 + (index * (width - 70)) / (rounds.length - 1);
   }
-
-  interface Props {
-    standings: readonly StandingRow[];
+  function y(rank: number) {
+    return standings.length === 1
+      ? height / 2
+      : step / 2 + ((rank - 1) * (height - step)) / (standings.length - 1);
   }
-
-  let { standings }: Props = $props();
-
-  const topThree = $derived(standings.slice(0, 3));
-  const flipDuration = $derived(prefersReducedMotion() ? 0 : 250);
 </script>
 
-<div class="podium-grid" role="list" aria-label="Подиум итогов">
-  {#each topThree as row (row.id)}
-    <div
-      class="podium-card panel rank-{row.rank}"
-      role="listitem"
-      animate:flip={{ duration: flipDuration }}
-    >
-      <span class="place">#{row.rank}</span>
-      <Avatar wins6h={row.wins6h} name={row.name} colorId={row.color} isAi={row.isAi} size="lg" />
-      <span class="name">{row.name}</span>
-      <strong class="score">{formatPointsRu(row.totalScore)}</strong>
-      <span class="sub">{formatRoundsRu(row.answeredRounds)} с ответом</span>
+<section class="panel race" aria-label="Места после раундов">
+  <h2>Место после каждого раунда</h2>
+  <div class="body">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Long matches scroll independently.) -->
+    <div class="plot" tabindex="0" role="region" aria-label="График мест">
+      <svg
+        viewBox={`0 0 ${width} ${height + 30}`}
+        preserveAspectRatio="none"
+        style:min-width={`${width}px`}
+        style:height={`${height + 30}px`}
+        aria-hidden="true"
+      >
+        {#each standings as player, i (player.id)}
+          <line class="guide" x1="29" x2={width - 8} y1={y(i + 1)} y2={y(i + 1)} />
+        {/each}
+        {#each tracks as track (track.player.id)}
+          <g
+            style:--line-color={`var(--${track.player.color})`}
+            class:dim={selected !== null && selected !== track.player.id}
+          >
+            {#each track.ranks as rank, i (i)}
+              {@const prev = track.ranks[i - 1]}
+              {#if rank !== null}
+                {#if prev != null}
+                  <line x1={x(i - 1)} x2={x(i)} y1={y(prev)} y2={y(rank)} />
+                {/if}
+              {/if}
+            {/each}
+          </g>
+        {/each}
+      </svg>
+      <div class="overlay" style:min-width={`${width}px`}>
+        {#each standings as player, i (player.id)}
+          <span class="place" style:top={`${y(i + 1)}px`}>{i + 1}</span>
+        {/each}
+        {#each rounds as rn, i (rn)}
+          <span class="round" style:left={`${(100 * x(i)) / width}%`}>Р{rn}</span>
+        {/each}
+        {#each tracks as { player, ranks } (player.id)}
+          {#each ranks as rank, i (i)}
+            {#if rank !== null}
+              <span
+                class="dot"
+                class:dim={selected !== null && selected !== player.id}
+                style:--line-color={`var(--${player.color})`}
+                style:left={`${(100 * x(i)) / width}%`}
+                style:top={`${y(rank)}px`}
+                title={`${player.name} · раунд ${rounds[i]} · место ${rank}`}
+              ></span>
+            {/if}
+          {/each}
+        {/each}
+      </div>
     </div>
-  {/each}
-</div>
+    <div class="podium-grid" role="group" aria-label="Выделить игрока на графике">
+      {#each standings as row (row.id)}
+        <button
+          type="button"
+          aria-pressed={selected === row.id}
+          style:--line-color={`var(--${row.color})`}
+          onclick={() => {
+            selected = selected === row.id ? null : row.id;
+          }}
+        >
+          <Avatar
+            wins6h={row.wins6h}
+            name={row.name}
+            colorId={row.color}
+            isAi={row.isAi}
+            size="sm"
+          />
+          <span>#{row.rank} {row.name}</span>
+          <span class="sr-only"
+            >{formatPointsRu(row.totalScore)} · {formatRoundsRu(row.answeredRounds)} с ответом</span
+          >
+        </button>
+      {/each}
+    </div>
+  </div>
+</section>
 
 <style>
-  .podium-grid {
+  .race {
+    padding: var(--sp-4);
+    min-width: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    align-content: center;
     gap: var(--sp-3);
   }
-
-  .podium-card {
-    padding: var(--sp-4);
-    display: flex;
-    flex-direction: column;
+  h2 {
+    margin: 0;
+    font: 650 var(--text-lg)/1.35 var(--font-display);
+    letter-spacing: -0.035em;
+  }
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(165px, 24%);
+    gap: var(--sp-3);
     align-items: center;
-    gap: 0.5rem;
-    text-align: center;
   }
-
-  .rank-1 {
-    border-color: var(--paint);
-  }
-
-  .place {
-    font-family: var(--font-display);
-    font-size: 1.1rem;
-    color: var(--paint);
-  }
-
-  .name {
-    font-weight: 700;
-  }
-
-  .score {
-    font-family: var(--font-display);
-    font-size: 1.35rem;
-  }
-
-  .sub {
-    font-size: 0.8rem;
+  .plot {
+    position: relative;
+    overflow: auto;
+    font-size: var(--text-xs);
     color: var(--paper-dim);
+  }
+  svg {
+    display: block;
+    width: 100%;
+  }
+  line {
+    stroke: color-mix(in srgb, var(--line-color) 76%, var(--paper));
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
+  }
+  .guide {
+    stroke: var(--line);
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .place,
+  .round,
+  .dot {
+    position: absolute;
+    transform: translate(-50%, -50%);
+  }
+  .place {
+    left: 12px;
+  }
+  .round {
+    bottom: -6px;
+  }
+  .dot {
+    width: 14px;
+    height: 14px;
+    background: color-mix(in srgb, var(--line-color) 76%, var(--paper));
+    border-radius: 50%;
+    border: 2px solid var(--asphalt-800);
+    pointer-events: auto;
+    z-index: 1;
+  }
+  .dim {
+    opacity: 0.15;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .podium-grid {
+    display: grid;
+    gap: 2px;
+    padding-bottom: 30px;
+  }
+  button {
+    border: 1px solid transparent;
+    border-left: 4px solid color-mix(in srgb, var(--line-color) 76%, var(--paper));
+    border-radius: var(--radius-sm);
+    background: none;
+    padding: var(--sp-1);
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    font-size: var(--text-xs);
+    font-weight: 650;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  button:hover,
+  button[aria-pressed='true'] {
+    background: var(--asphalt-700);
+  }
+  button[aria-pressed='true'] {
+    border-color: var(--paper-dim);
+  }
+  @media (max-width: 850px) {
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .podium-grid {
+      grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+      gap: var(--sp-2);
+      padding: 0;
+    }
+    .race {
+      padding: var(--sp-3);
+    }
   }
 </style>

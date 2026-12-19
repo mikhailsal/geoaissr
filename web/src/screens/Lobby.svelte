@@ -231,6 +231,7 @@
   </LobbyDialog>
 {:else if roomDialog === 'statistics' && profileToken}
   <Statistics
+    ownAvatar={view.players.find((player) => player.id === view.viewerId)?.avatar}
     {profileToken}
     onClose={() => {
       roomDialog = null;

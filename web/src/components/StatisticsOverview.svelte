@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { Flag, Route, Target, Trophy } from '@lucide/svelte';
+  import type { AvatarAppearance } from '$shared/avatar';
+  import ResultsFigure from './ResultsFigure.svelte';
+  import StatisticsTrend from './StatisticsTrend.svelte';
   import CountryName from './CountryName.svelte';
   import { MAX_ROUND_SCORE } from '$shared/score';
   import { getRegionLabelRu } from '$shared/regions';
@@ -11,9 +15,13 @@
 
   let {
     overview,
+    ownAvatar,
+    onOpen,
     onReplay,
   }: {
     overview: StatisticsOverview;
+    ownAvatar?: AvatarAppearance;
+    onOpen: (id: string) => void;
     onReplay: (highlight: PinHighlight) => void;
   } = $props();
   const accuracy = $derived(overview.accuracy);
@@ -36,15 +44,26 @@
 </script>
 
 <section class="panel summary" aria-label="Сводка">
-  <p class="sample">
-    {overview.selectedPlayer.id === 'self' ? 'Все партии' : 'Совместные партии'}: {overview
-      .selectedPlayer.games}
-    · {formatRoundsRu(metrics.rounds)} · {#if overview.incompleteHistory}Ответов: {accuracy.answered}{:else}Без
-      ответа: {metrics.rounds - accuracy.answered}{/if}
-  </p>
+  <div class="portrait">
+    <div class="figure">
+      <ResultsFigure
+        player={overview.selectedPlayer}
+        appearance={overview.selectedPlayer.id === 'self' ? ownAvatar : undefined}
+      />
+    </div>
+    <div class="plate">
+      <h2>{overview.selectedPlayer.name}</h2>
+      <p class="sample">
+        {overview.selectedPlayer.id === 'self' ? 'Все партии' : 'Совместные партии'}: {overview
+          .selectedPlayer.games}
+        · {formatRoundsRu(metrics.rounds)} · {#if overview.incompleteHistory}Ответов: {accuracy.answered}{:else}Без
+          ответа: {metrics.rounds - accuracy.answered}{/if}
+      </p>
+    </div>
+  </div>
   <dl class="metrics">
     <div>
-      <dt>За точность</dt>
+      <dt><Target size={18} aria-hidden="true" />За точность</dt>
       <dd>
         {averageScore(accuracy.averageBaseScore)}
         <small>из {formatNumberRu(MAX_ROUND_SCORE)}</small>
@@ -52,7 +71,7 @@
       </dd>
     </div>
     <div>
-      <dt>До цели</dt>
+      <dt><Route size={18} aria-hidden="true" />До цели</dt>
       <dd>
         {distance(accuracy.medianDistanceKm)}<small class="note"
           >Медиана · в среднем {distance(metrics.averageDistanceKm)}</small
@@ -60,7 +79,7 @@
       </dd>
     </div>
     <div>
-      <dt>В нужной стране</dt>
+      <dt><Flag size={18} aria-hidden="true" />В нужной стране</dt>
       <dd>
         {countryRate(metrics)}
         <small class="note"
@@ -71,7 +90,7 @@
       </dd>
     </div>
     <div>
-      <dt>Очков за раунд</dt>
+      <dt><Trophy size={18} aria-hidden="true" />Очков за раунд</dt>
       <dd>
         {averageScore(metrics.averageScore)}<small class="note">С учётом бонусов и пропусков</small>
       </dd>
@@ -110,6 +129,10 @@
     </p>
   </details>
 </section>
+
+{#if overview.matches.length}
+  <StatisticsTrend matches={overview.matches} countries={overview.countries} {onOpen} />
+{/if}
 
 {#if overview.pinChanges}
   <PinStatistics changes={overview.pinChanges} comparison={overview.pinComparison} {onReplay} />
@@ -157,18 +180,59 @@
     margin-bottom: var(--sp-4);
     font-variant-numeric: tabular-nums;
   }
-  .sample,
   .summary details,
   .growth-note {
     padding-inline: var(--sp-4);
     font-size: var(--text-xs);
     color: var(--paper-dim);
   }
-  .sample {
+  .portrait {
     border-radius: var(--radius-md) var(--radius-md) 0 0;
+    background: var(--asphalt-700) url('../assets/rooms/coast.svg') center 40% / cover no-repeat;
+    min-height: clamp(150px, 15vw, 200px);
+    display: flex;
+    align-items: end;
+    padding: var(--sp-2) clamp(8px, 2vw, 28px) 0;
+  }
+  .figure {
+    height: clamp(140px, 14vw, 194px);
+    width: clamp(78px, 12vw, 156px);
+    flex: none;
+  }
+  .plate {
+    padding: var(--sp-3) var(--sp-4);
+    margin-bottom: var(--sp-4);
+    background: var(--asphalt-900);
+    border-radius: var(--radius-md);
+    overflow-wrap: anywhere;
+  }
+  .plate h2 {
+    font-size: clamp(17px, 2vw, 26px);
+  }
+  .sample {
     margin: 0;
-    padding-block: var(--sp-2);
-    background: var(--asphalt-700);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
+  }
+  dt {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  dt :global(svg) {
+    color: var(--paint);
+    flex: none;
+  }
+  @media (max-width: 520px) {
+    .plate {
+      padding: var(--sp-2);
+    }
+    dt {
+      gap: var(--sp-1);
+    }
+    .sample {
+      line-height: 1.3;
+    }
   }
   .summary details {
     font-size: var(--text-base);
@@ -209,7 +273,7 @@
   }
   dd {
     margin: var(--sp-1) 0 0;
-    font: 650 var(--text-lg) / 1.3 var(--font-display);
+    font: 650 clamp(20px, 2vw, 28px) / 1.3 var(--font-display);
     overflow-wrap: anywhere;
   }
   small {

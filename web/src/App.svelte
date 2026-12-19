@@ -378,6 +378,7 @@
   {:else}
     {#key view.gen}
       <Final
+        profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
         {view}
         connected={store.connectionState === 'connected'}
         actionState={store.resultsAction}

@@ -6,6 +6,8 @@
     StatisticsMatchDetail,
     StatisticsOverview as Overview,
   } from '$shared/statistics';
+  import type { AvatarAppearance } from '$shared/avatar';
+  import ResultsBrand from '../components/ResultsBrand.svelte';
   import Avatar from '../components/Avatar.svelte';
   import InlineState from '../components/InlineState.svelte';
   import StatisticsMatches from '../components/StatisticsMatches.svelte';
@@ -15,10 +17,12 @@
 
   let {
     profileToken,
+    ownAvatar,
     onClose,
     backLabel = 'В лобби',
   }: {
     profileToken: string;
+    ownAvatar?: AvatarAppearance;
     onClose: () => void;
     backLabel?: string;
   } = $props();
@@ -120,21 +124,42 @@
 <dialog bind:this={dialog} aria-labelledby={titleId} onclose={onClose}>
   <header class="top">
     <div class="top-inner">
+      <ResultsBrand diagnostic={false} />
       <button
         class="btn"
         onclick={() => {
           dialog.close();
         }}><ArrowLeft size={17} aria-hidden="true" />{backLabel}</button
       >
-      <h1 class="display-title" id={titleId}>Статистика</h1>
     </div>
   </header>
 
   <div class="body">
     <div class="layout">
+      <div class="section-bar">
+        <h1 class="display-title" id={titleId}>Статистика</h1>
+        {#if overview?.selectedPlayer.games}
+          <div class="sections" role="group" aria-label="Раздел статистики">
+            <button
+              class="btn"
+              aria-pressed={tab === 'overview'}
+              onclick={() => {
+                tab = 'overview';
+              }}>Обзор</button
+            >
+            <button
+              class="btn"
+              aria-pressed={tab === 'history'}
+              onclick={() => {
+                tab = 'history';
+              }}>Прошлые игры</button
+            >
+          </div>
+        {/if}
+      </div>
       {#if overview?.players.length}
-        <aside class="panel players" aria-labelledby={`${titleId}-players`}>
-          <h2 id={`${titleId}-players`}>Чьи результаты</h2>
+        <aside class="players" aria-labelledby={`${titleId}-players`}>
+          <h2 class="sr-only" id={`${titleId}-players`}>Чьи результаты</h2>
           <select
             class="player-select"
             aria-labelledby={`${titleId}-players`}
@@ -151,7 +176,7 @@
           </select>
           <div class="player-list">
             {#each overview.players as player, index (player.id)}
-              {#if index === 1}<h3>Сыграли с вами</h3>{/if}
+              {#if index === 1}<span class="rule" aria-hidden="true"></span>{/if}
               <button
                 class="player"
                 aria-pressed={playerId === player.id}
@@ -194,28 +219,15 @@
               }}
             />
           {:else}
-            <div class="section-bar">
-              <h2>{overview.selectedPlayer.name}</h2>
-              <div class="sections" role="group" aria-label="Раздел статистики">
-                <button
-                  class="btn"
-                  aria-pressed={tab === 'overview'}
-                  onclick={() => {
-                    tab = 'overview';
-                  }}>Обзор</button
-                >
-                <button
-                  class="btn"
-                  aria-pressed={tab === 'history'}
-                  onclick={() => {
-                    tab = 'history';
-                  }}>Прошлые игры</button
-                >
-              </div>
-            </div>
+            {#if tab === 'history'}<h2 class="history-name">{overview.selectedPlayer.name}</h2>{/if}
             {#if tab === 'overview'}
               <StatisticsOverview
                 {overview}
+                {ownAvatar}
+                onOpen={(id: string) => {
+                  tab = 'history';
+                  void openMatch(id);
+                }}
                 onReplay={({ matchId, roundNumber }: PinHighlight) => {
                   tab = 'history';
                   void openMatch(matchId, roundNumber);
@@ -306,10 +318,12 @@
   .top-inner {
     display: flex;
     align-items: center;
-    gap: var(--sp-4);
+    gap: var(--sp-2);
+    justify-content: space-between;
+    flex-wrap: wrap;
   }
   h1 {
-    font-size: clamp(1.1rem, 3.3vw, var(--text-xl));
+    font-size: clamp(1.45rem, 3.3vw, 32px);
   }
   .top .btn {
     white-space: nowrap;
@@ -320,49 +334,36 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
-  .layout {
-    display: grid;
-    grid-template-columns: minmax(175px, 218px) minmax(0, 1fr);
-    gap: var(--sp-6);
-    align-items: start;
-    padding-block: var(--sp-6);
-  }
-  .content:only-child {
-    grid-column: 1 / -1;
-  }
   .players {
-    padding: var(--sp-3);
+    margin-bottom: var(--sp-4);
+    min-width: 0;
   }
   .player-select {
     display: none;
   }
   .player-list {
-    max-height: 62dvh;
-    overflow-y: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    overflow: auto;
+    padding: var(--sp-1);
   }
-  .players h2,
-  .players h3 {
-    margin: 0 0 var(--sp-2);
-    font-size: var(--text-xs);
-  }
-  .players h3 {
-    color: var(--paper-dim);
-    margin-top: var(--sp-3);
+  .rule {
+    height: 32px;
+    border-left: 1px solid var(--line);
+    margin: 0 var(--sp-1);
   }
   .player {
     display: flex;
     align-items: center;
-    width: 100%;
+    flex-shrink: 0;
     gap: var(--sp-2);
-    text-align: start;
-    cursor: pointer;
-    background: none;
-    border: 1px solid transparent;
-    color: var(--paper);
-    padding: var(--sp-2);
-  }
-  .player {
-    border-radius: var(--radius-sm);
+    background: var(--asphalt-800);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: var(--sp-1) var(--sp-3);
+    text-align: left;
+    max-width: 100%;
     overflow-wrap: anywhere;
   }
   .player:hover,
@@ -396,11 +397,11 @@
     gap: var(--sp-2);
   }
   .section-bar {
-    justify-content: space-between;
+    gap: var(--sp-4);
     margin-bottom: var(--sp-4);
   }
-  .section-bar h2 {
-    margin: 0;
+  .history-name {
+    margin: 0 0 var(--sp-3);
     font: 650 var(--text-lg) / 1.3 var(--font-display);
     overflow-wrap: anywhere;
   }
@@ -412,28 +413,6 @@
   }
   .highlight {
     grid-template-columns: minmax(0, 1fr);
-  }
-  @media (max-width: 1020px) {
-    .layout {
-      grid-template-columns: 1fr;
-      gap: var(--sp-4);
-    }
-    .player-list {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--sp-1) var(--sp-2);
-    }
-    .players h2 {
-      width: 100%;
-      margin: 0;
-    }
-    .players h3 {
-      margin: 0;
-    }
-    .player {
-      width: auto;
-    }
   }
   @media (max-width: 680px) {
     .player-list {
@@ -447,8 +426,8 @@
       border-radius: var(--radius-sm);
       background: var(--asphalt-700);
     }
-    .players h2 {
-      margin-bottom: var(--sp-2);
+    .sections .btn {
+      padding-inline: var(--sp-2);
     }
     .history {
       grid-template-columns: 1fr;

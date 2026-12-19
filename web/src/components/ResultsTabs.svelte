@@ -48,23 +48,27 @@
   .results-tabs {
     display: flex;
     gap: var(--sp-1);
-    border-bottom: 1px solid var(--line);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 2px;
+    background: var(--asphalt-900);
   }
 
   .results-tabs button {
     min-height: 44px;
     padding: 0 var(--sp-2);
     border: 0;
-    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--paper-dim);
     font: inherit;
-    font-weight: 700;
+    font-size: var(--text-xs);
+    font-weight: 600;
     cursor: pointer;
   }
 
   .results-tabs button[aria-selected='true'] {
-    border-bottom-color: var(--signal);
+    background: var(--asphalt-700);
     color: var(--paper);
   }
 </style>

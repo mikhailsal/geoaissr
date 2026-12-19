@@ -31,6 +31,13 @@
   const selected = $derived(entries.find((entry) => entry.id === selectedId));
   const titleId = $props.id();
 
+  let region: HTMLElement;
+  export function openRound(next: number): void {
+    selectRound(next);
+    region.focus();
+    region.scrollIntoView({ block: 'start' });
+  }
+
   function selectRound(next: number): void {
     roundNumber = next;
     selectedId = null;
@@ -45,7 +52,7 @@
   }
 </script>
 
-<section class="panel replay" aria-labelledby={titleId}>
+<section bind:this={region} tabindex="-1" class="panel replay" aria-labelledby={titleId}>
   <ReplayMap
     {titleId}
     {round}

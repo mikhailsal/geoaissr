@@ -182,6 +182,20 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   await expect(legend).toHaveCount(0);
 }
 
+async function inspectTrend(statistics: Locator): Promise<void> {
+  const chart = statistics.getByRole('region', { name: 'Динамика результатов' });
+  await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(1);
+  await chart.getByRole('button', { name: 'Дистанция' }).click();
+  await expect(chart.getByRole('button', { name: /Открыть игру.*Средняя дистанция/ })).toHaveCount(
+    1,
+  );
+  await chart.getByRole('button', { name: 'Страны' }).click();
+  await expect(chart.getByRole('button', { name: 'Страны' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+}
+
 // Value: protects=real pin feedback persists across restart and is visible only to its owner;
 // fails_when=the match writer drops feedback, replay or stats ignore it, or the peer sees it;
 // why_new=existing archive assertions only covered geometry and injected metadata; seam=none;
@@ -214,6 +228,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
 
     const statistics = await openStatistics(host);
     await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
+    await inspectTrend(statistics);
     const pinStats = statistics.getByRole('region', { name: 'Перемещения метки' });
     await expect(pinStats).toContainText(`Очки по правилам партии: ${formatNumberRu(-lostPoints)}`);
     await expect(pinStats).toContainText('Очков стало больше: 0% (0 из 1)');
@@ -301,6 +316,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
     const firstScore = Number((await first.locator('.earned').innerText()).replace(/\D/g, ''));
     const secondScore = Number((await second.locator('.earned').innerText()).replace(/\D/g, ''));
     expect(firstScore).toBe(2601);
+    await verifyMatrixBonus(matrix, first, second);
     const total = firstScore + secondScore;
 
     await host.setViewportSize({ width: 375, height: 812 });
@@ -346,3 +362,10 @@ test('the final screen shows the country bonus and the replay recovers it from o
     await server.stop();
   }
 });
+
+async function verifyMatrixBonus(matrix: Locator, first: Locator, second: Locator): Promise<void> {
+  await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
+  await expect(second.getByText(/за страну/)).toHaveCount(0);
+  await matrix.getByRole('button', { name: 'Накопительно' }).click();
+  await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
+}
