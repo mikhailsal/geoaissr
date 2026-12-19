@@ -71,7 +71,8 @@ export function handlePanoLoadedMsg(deps: {
     !player.isSpectator || (st.phase === 'ROUND_LOADING' && st.settings.pauseEveryRounds !== 1);
   const frame = st.loadingOrActive?.target?.nmpzFrame;
   const hasPanorama = !st.settings.nmpz || (!!frame && frame.tiles === undefined);
-  if (msg.countedLoad && !fakeMode && hasPanorama && mayPlay) {
+  const billable = msg.countedLoad && !fakeMode && hasPanorama && mayPlay;
+  if (billable) {
     const matchKey = `${st.matchId}:${st.matchStartedAt ?? 'unstarted'}`;
     const panoKey = `${matchKey}:${msg.roundNumber}:${playerId}`;
     if (!countedPanoKeys.has(panoKey)) {
@@ -79,9 +80,10 @@ export function handlePanoLoadedMsg(deps: {
       quotaManager.recordPanoLoad(1);
       syncQuotaToShell(shell, quotaManager);
     }
-    if (quotaManager.hasWriteError()) return 'invalid';
   }
-  return shell.dispatch({ type: 'pano_loaded', playerId, roundNumber: msg.roundNumber }) ?? 'ok';
+  // The panorama is ready even when recording the charge failed.
+  const ack = shell.dispatch({ type: 'pano_loaded', playerId, roundNumber: msg.roundNumber });
+  return billable && quotaManager.hasWriteError() ? 'invalid' : (ack ?? 'ok');
 }
 
 /** Validate phase, deduplicate tab map loads, and cap per-match quota impact per player. */

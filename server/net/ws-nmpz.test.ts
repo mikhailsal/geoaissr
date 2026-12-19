@@ -133,6 +133,8 @@ test('a rejected usage journal keeps incurred loads exactly once across restart'
     };
     for (let i = 0; i < 2; i++) {
       expect(handlePanoLoadedMsg(pano)).toBe('invalid');
+      expect(shell.getState().players.host?.panoLoaded).toBe(true);
+      expect(shell.getState().quotaWarning).toBeTruthy();
       expect(handleMapLoadedMsg(map)).toBe('invalid');
     }
     expect(quotaManager.needsResetConfirm()).toBe(true);
