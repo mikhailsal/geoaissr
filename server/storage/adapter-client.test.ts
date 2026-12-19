@@ -1,0 +1,85 @@
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { resolveAppPaths } from '../paths.ts';
+import { AdapterClient } from './adapter-client.ts';
+
+function fixture(): { dir: string; client: AdapterClient } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'adapter-transport-'));
+  mkdirSync(path.join(dir, 'server/cli'), { recursive: true });
+  writeFileSync(
+    path.join(dir, 'server/cli/storage-adapter.ts'),
+    `
+import { createInterface } from 'node:readline';
+let count = 0;
+for await (const line of createInterface({ input: process.stdin })) {
+  const request = JSON.parse(line);
+  count++;
+  if (request.op === 'hang') continue;
+  if (request.op === 'exit') process.exit(1);
+  if (request.op === 'bad') { console.log('not json'); continue; }
+  if (request.op === 'reject') { console.log(JSON.stringify({ok:false,code:'rejected'})); continue; }
+  console.log(JSON.stringify({ok:true,value:{count,request,config:process.env.GEOAISSR_CONFIG_DIR,data:process.env.GEOAISSR_DATA_DIR,secret:process.env.ADAPTER_TEST_SECRET ?? null}}));
+}
+`,
+  );
+  const paths = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(dir, 'config'),
+    GEOAISSR_DATA_DIR: path.join(dir, 'data'),
+  });
+  return { dir, client: new AdapterClient(dir, paths) };
+}
+
+// Value: protects=persistent isolated child and protocol framing; fails_when=requests lose order or inherit secrets; no_claim=adapter business logic.
+test('reuses one private adapter with only disposable roots', () => {
+  process.env.ADAPTER_TEST_SECRET = 'must-not-leak';
+  const { dir, client } = fixture();
+  try {
+    expect(client.request('describe', undefined, undefined, 5000)).toEqual({
+      count: 1,
+      request: { v: 1, op: 'describe' },
+      config: path.join(dir, 'config'),
+      data: path.join(dir, 'data'),
+      secret: null,
+    });
+    expect(client.request('project', { n: 1 }, 'profiles', 5000)).toEqual({
+      count: 2,
+      request: { v: 1, op: 'project', store: 'profiles', payload: { n: 1 } },
+      config: path.join(dir, 'config'),
+      data: path.join(dir, 'data'),
+      secret: null,
+    });
+  } finally {
+    client.close();
+    delete process.env.ADAPTER_TEST_SECRET;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=fail-closed protocol and process handling; fails_when=invalid replies or exit are accepted; no_claim=storage compatibility.
+test('rejects malformed replies, explicit rejections and child exits', () => {
+  for (const op of ['bad', 'reject', 'exit']) {
+    const { dir, client } = fixture();
+    try {
+      expect(() => client.request(op, undefined, undefined, 5000)).toThrow();
+      expect(() => client.request('describe', undefined, undefined, 100)).toThrow();
+    } finally {
+      client.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+// Value: protects=bounded per-write wait and cleanup; fails_when=a stalled adapter blocks or can be reused; no_claim=production deadline scheduling.
+test('times out a stalled write and closes the transport', () => {
+  const { dir, client } = fixture();
+  try {
+    client.request('describe', undefined, undefined, 5000);
+    expect(() => client.request('hang', undefined, undefined, 50)).toThrow();
+    expect(() => client.request('describe', undefined, undefined, 50)).toThrow();
+  } finally {
+    client.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

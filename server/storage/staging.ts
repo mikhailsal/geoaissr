@@ -21,7 +21,7 @@ import {
   writePair,
 } from './installation.ts';
 import { canonicalPath, present, roots, separate } from './locks.ts';
-import { copySnapshot, inventory, snapshot, verify, type Manifest } from './snapshots.ts';
+import { copySnapshot, inventory, snapshot, verify } from './snapshots.ts';
 import { validateFiles } from './preflight.ts';
 
 export function pairAt(parent: string): AppPaths {
@@ -41,9 +41,7 @@ export function destination(paths: AppPaths, state: State, out: string): string 
   );
   return root;
 }
-export function manifestDigest(manifest: Pick<Manifest, 'files' | 'absent'>) {
-  return digest({ files: manifest.files, absent: manifest.absent });
-}
+import { checkReceipt, manifestDigest } from './receipts.ts';
 const sealSchema = z
   .object({
     source: hashSchema,
@@ -120,7 +118,14 @@ export function activate(
     record.staged !== manifestDigest(inventory(final))
   )
     fail('lossy');
-  if (next.stableBuild !== record.build || next.receiptId) fail('unproven');
+  if (next.stableBuild !== record.build) {
+    const receipt = checkReceipt(paths, next, record.build);
+    if (
+      receipt.sourceGeneration !== state.generation ||
+      receipt.sourceManifestDigest !== record.source
+    )
+      fail('unproven');
+  } else if (next.receiptId) fail('unproven');
   fault?.('before-pointer');
   publishPointer(next, record.build);
   fault?.('after-pointer');

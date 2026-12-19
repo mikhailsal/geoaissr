@@ -128,10 +128,13 @@ export function admit(paths: AppPaths, build: string, mode: State['mode']): Stat
     return adopt(paths, mode, build, false);
   const state = readPair(paths);
   const active = activeBuild(state);
-  if (state.mode === 'live' && (active !== build || state.stableBuild !== build || state.receiptId))
+  if (
+    state.mode === 'live' &&
+    (active !== build || (state.stableBuild === build) === Boolean(state.receiptId))
+  )
     fail('unproven');
   if (mode === 'rehearsal' && state.mode !== 'rehearsal') fail('mixed_pair');
-  requireHistory(state.applied);
+  if (state.mode === 'live') requireHistory(state.applied);
   inspectInstallation(paths, state);
   return state;
 }
