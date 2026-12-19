@@ -182,6 +182,19 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   await expect(legend).toHaveCount(0);
 }
 
+async function expectBotOverview(statistics: Locator): Promise<void> {
+  await statistics
+    .getByRole('combobox', { name: 'Чьи результаты' })
+    .selectOption({ label: 'Клод · ИИ' });
+  await expect(statistics.getByRole('heading', { name: 'Клод', exact: true })).toBeVisible();
+  await statistics.getByRole('button', { name: 'Обзор', exact: true }).click();
+  await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
+  await expect(statistics.locator('[data-avatar-base]')).toHaveAttribute(
+    'data-avatar-base',
+    'robot',
+  );
+}
+
 // Value: protects=real pin feedback persists across restart and is visible only to its owner;
 // fails_when=the match writer drops feedback, replay or stats ignore it, or the peer sees it;
 // why_new=existing archive assertions only covered geometry and injected metadata; seam=none;
@@ -251,17 +264,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     expect(await replay.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(
       320,
     );
-    await statistics
-      .getByRole('combobox', { name: 'Чьи результаты' })
-      .selectOption({ label: 'Клод · ИИ' });
-    await expect(statistics.getByRole('heading', { name: 'Клод', exact: true })).toBeVisible();
-    await statistics.getByRole('button', { name: 'Обзор', exact: true }).click();
-    await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
-
-    await expect(statistics.locator('[data-avatar-base]')).toHaveAttribute(
-      'data-avatar-base',
-      'robot',
-    );
+    await expectBotOverview(statistics);
     await expectPeerArchiveWithoutFeedback(guest, server.guestUrl);
     const response = await host.request.get(`${server.baseUrl}/api/statistics`);
     expect(response.status()).toBe(401);
