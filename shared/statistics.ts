@@ -1,3 +1,4 @@
+import type { AvatarAppearance } from './avatar.ts';
 import type { ParticipantColorId } from './colors.ts';
 import type { PinPointFeedback } from './guess-trail.ts';
 import type { MapId } from './maps.ts';
@@ -107,6 +108,8 @@ export interface AnswerAccuracy {
 export interface StatisticsOverview {
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
+  /** Current lobby appearance. Historical match records do not contain wardrobe snapshots. */
+  selectedAvatar?: AvatarAppearance;
   metrics: StatisticsMetrics;
   incompleteHistory?: boolean;
   accuracy: AnswerAccuracy;

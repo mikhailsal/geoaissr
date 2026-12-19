@@ -7,7 +7,6 @@
     StatisticsMatchDetail,
     StatisticsOverview as Overview,
   } from '$shared/statistics';
-  import type { AvatarAppearance } from '$shared/avatar';
   import AppHeader from '../components/AppHeader.svelte';
   import Avatar from '../components/Avatar.svelte';
   import InlineState from '../components/InlineState.svelte';
@@ -18,12 +17,10 @@
 
   let {
     profileToken,
-    ownAvatar,
     onClose,
     backLabel = 'В лобби',
   }: {
     profileToken: string;
-    ownAvatar?: AvatarAppearance;
     onClose: () => void;
     backLabel?: string;
   } = $props();
@@ -213,7 +210,6 @@
             {#if tab === 'overview'}
               <StatisticsOverview
                 {overview}
-                {ownAvatar}
                 onOpen={(id: string) => {
                   tab = 'history';
                   void openMatch(id);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { DoorOpen } from '@lucide/svelte';
   import { tick, type Snippet } from 'svelte';
-  import { defaultAvatar, type AvatarAppearance } from '$shared/avatar';
+  import { lobbyAppearance, type AvatarAppearance } from '$shared/avatar';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
   import ProfileEditor from '../components/ProfileEditor.svelte';
   import AvatarWardrobe from '../components/AvatarWardrobe.svelte';
@@ -130,7 +130,7 @@
             ? 'profile'
             : 'appearance'),
       name: member.name,
-      appearance: member.avatar ?? defaultAvatar(bot),
+      appearance: lobbyAppearance(member, bot),
     };
   }
   export function openProfile(event: MouseEvent): void {
@@ -231,7 +231,6 @@
   </LobbyDialog>
 {:else if roomDialog === 'statistics' && profileToken}
   <Statistics
-    ownAvatar={view.players.find((player) => player.id === view.viewerId)?.avatar}
     {profileToken}
     onClose={() => {
       roomDialog = null;

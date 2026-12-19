@@ -258,6 +258,10 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await statistics.getByRole('button', { name: 'Обзор', exact: true }).click();
     await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
 
+    await expect(statistics.locator('[data-avatar-base]')).toHaveAttribute(
+      'data-avatar-base',
+      'robot',
+    );
     await expectPeerArchiveWithoutFeedback(guest, server.guestUrl);
     const response = await host.request.get(`${server.baseUrl}/api/statistics`);
     expect(response.status()).toBe(401);

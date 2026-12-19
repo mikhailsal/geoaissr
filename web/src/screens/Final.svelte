@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { lobbyAppearance } from '$shared/avatar';
   import confetti from 'canvas-confetti';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
@@ -62,11 +63,13 @@
   const champion = $derived(
     topWinners.length === 1 && fin?.playedRounds ? topWinners[0] : undefined,
   );
-  const appearance = $derived(
-    champion?.isAi
-      ? view.bots.find((b) => b.id === champion.id)?.avatar
-      : view.players.find((p) => p.id === champion?.id)?.avatar,
-  );
+  const appearance = $derived.by(() => {
+    if (!champion) return undefined;
+    const member = champion.isAi
+      ? view.bots.find((b) => b.id === champion.id)
+      : view.players.find((p) => p.id === champion.id);
+    return member && lobbyAppearance(member, champion.isAi);
+  });
   const bestHuman = $derived(fin?.standings.find((s) => !s.isAi) ?? null);
   const viewerWon = $derived(
     (fin?.playedRounds ?? 0) > 0 && topWinners.some((w) => !w.isAi && w.id === view.viewerId),
@@ -214,7 +217,6 @@
     {#if statsOpen && profileToken}
       <Statistics
         {profileToken}
-        ownAvatar={me?.avatar}
         backLabel="К итогам"
         onClose={() => {
           statsOpen = false;

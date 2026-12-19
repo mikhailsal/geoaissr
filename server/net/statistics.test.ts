@@ -1,10 +1,11 @@
+import { defaultAvatar } from '../../shared/avatar.ts';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
-import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
+import type { StatisticsMatchDetail, StatisticsOverview } from '../../shared/statistics.ts';
 import { makeThumb } from '../bots/thumbs.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
@@ -391,6 +392,59 @@ test('an NMPZ observation survives the live cache in match history', async () =>
     expect(await sharp(jpeg).metadata()).toMatchObject({ ...dimensions, format: 'jpeg' });
     expect(jpeg.equals(nmpzFrame.jpeg)).toBe(true);
     expect(quota.getState().staticRequests).toBe(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: a current portrait follows a profile across renames. A seat, a bot or a namesake
+// must never inherit another user's wardrobe from the same match.
+test('statistics resolve only the selected profile and reflect wardrobe changes', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'statistics-portrait-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const owner = await profiles.create({ nick: 'Owner', role: 'host', color: 'p-1' });
+    const peer = await profiles.create({
+      nick: 'Twin',
+      role: 'guest',
+      color: 'p-2',
+      avatar: { ...defaultAvatar(false), outfit: 'poncho' },
+    });
+    const record = matchRecord(owner.profileId, 'a'.repeat(32));
+    const seat = record.participants[0];
+    if (!seat) throw new Error('Fixture needs a human seat');
+    record.participants.push(
+      { ...seat, id: 'c', name: 'Owner', profileId: peer.profileId, color: 'p-3' },
+      { ...seat, id: 'd', name: 'Owner', profileId: undefined, color: 'p-4' },
+    );
+    const handler = createStatisticsHandler(
+      { getMatchRecords: () => [record], flushMatchWrites: () => Promise.resolve() },
+      profiles,
+      createAuthRateLimiter('local'),
+      {},
+    );
+    async function overview(id = 'self') {
+      const url = new URL(`http://localhost/api/statistics?player=${id}`);
+      const req = new Request(url, { headers: { authorization: `Bearer ${owner.profileToken}` } });
+      const response = await handler(req, url, '127.0.0.1');
+      if (!response?.ok) throw new Error('Missing statistics response');
+      const data = (await response.json()) as StatisticsOverview;
+      expect(JSON.stringify(data)).not.toContain(peer.profileId);
+      expect(JSON.stringify(data)).not.toContain(peer.profileToken);
+      return data;
+    }
+    const own = await overview();
+    expect(own.selectedAvatar).toEqual(owner.avatar);
+    const id = own.players.find((p) => p.color === 'p-3')?.id;
+    const legacy = own.players.find((p) => p.color === 'p-4')?.id;
+    if (!id || !legacy) throw new Error('Missing namesakes');
+    expect((await overview(id)).selectedAvatar).toEqual(peer.avatar);
+    const edited = await profiles.edit(peer.profileId, 'New name', 'p-5', {
+      ...defaultAvatar(true),
+      outfit: 'moto',
+    });
+    expect((await overview(id)).selectedAvatar).toEqual(edited.avatar);
+    expect((await overview(legacy)).selectedAvatar).toBeUndefined();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,3 +1,4 @@
+import { lobbyAppearance } from '../../shared/avatar.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
@@ -69,7 +70,8 @@ function replayFrame(
 }
 
 export function createStatisticsHandler(
-  shell: Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'>,
+  shell: Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'> &
+    Partial<Pick<RoomShell, 'getState'>>,
   profiles: ProfileStore,
   rateLimiter: RateLimiter,
   recoveredAnswers: LegacyAnswers,
@@ -117,6 +119,13 @@ export function createStatisticsHandler(
       return error(400);
     const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
       includeMatchMetrics: true,
+      avatarFor: ({ isAi, id, profileId }) => {
+        if (isAi) {
+          const bot = shell.getState?.().settings.bots.find((slot) => slot.id === id);
+          return bot && lobbyAppearance(bot, true);
+        }
+        return profileId ? profiles.getById(profileId)?.avatar : undefined;
+      },
     });
     return overview ? Response.json(overview, { headers }) : error(404);
   }

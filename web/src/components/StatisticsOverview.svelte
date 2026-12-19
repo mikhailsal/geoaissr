@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Flag, Route, Target, Trophy } from '@lucide/svelte';
-  import type { AvatarAppearance } from '$shared/avatar';
   import ResultsFigure from './ResultsFigure.svelte';
   import StatisticsTrend from './StatisticsTrend.svelte';
   import CountryName from './CountryName.svelte';
@@ -16,12 +15,10 @@
 
   let {
     overview,
-    ownAvatar,
     onOpen,
     onReplay,
   }: {
     overview: StatisticsOverview;
-    ownAvatar?: AvatarAppearance;
     onOpen: (id: string) => void;
     onReplay: (highlight: PinHighlight) => void;
   } = $props();
@@ -47,10 +44,7 @@
 <section class="panel summary" aria-label="Сводка">
   <div class="portrait">
     <div class="figure">
-      <ResultsFigure
-        player={overview.selectedPlayer}
-        appearance={overview.selectedPlayer.id === 'self' ? ownAvatar : undefined}
-      />
+      <ResultsFigure player={overview.selectedPlayer} appearance={overview.selectedAvatar} />
     </div>
     <div class="plate">
       <h2>{overview.selectedPlayer.name}</h2>

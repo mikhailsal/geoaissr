@@ -79,6 +79,7 @@ function roomService(
           profiles,
           rateLimiter,
           replay,
+          opts.shell.getState,
         ),
         bootstrap: opts.optsInput.hostToken,
         publicOrigin: opts.cli.publicUrl,
