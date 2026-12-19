@@ -1,18 +1,162 @@
-# Moving an existing group to accounts and rooms
+# Storage, accounts and rooms: operator guide
 
-The original launcher stays in single-room mode unless the operator enables `--rooms`. A client refresh cannot convert an installation. Finish the current game before cutover. Use a stable HTTPS origin in production; opening a registration or reset link is not a substitute for signing in.
+The original launcher remains single-room unless started with `--rooms`. Finish
+running matches before any cutover; open rooms do not survive restart. Account
+claims retire personal codes. A snapshot is disaster recovery, **not proof of a
+lossless rollback**. Never put credentials, codes, private links or snapshot
+contents in public logs.
 
-## Rehearse without changing the installation
+## Scope and prerequisites
 
-1. With operator permission, take a consistent, private copy of the **configuration and data directories together**. The data includes the profile registry, matches, quota counters and logs. Treat the entire copy as private. Keep the backup untouched and make a separate working copy for the trial. Never point a rehearsal at the live paths.
-2. From the candidate checkout, point `GEOAISSR_CONFIG_DIR` and `GEOAISSR_DATA_DIR` at the two working directories. Run `bun run start -- --rooms --fake --no-tunnel --no-open` on an unused local port. The fake mode needs no paid maps or bot services. Do not share the bootstrap link or a personal code. If the working copy is not safe to exercise, stop: a synthetic test is not a rehearsal of installation data.
-3. Record a returning player's profile ID, completed-match count and historical totals privately before the trial. Claim the player's profile using its personal code, then sign out and sign back in with the new login and password. Compare the same ID and the same archived results, not just the display name or recent trophy badge. Repeating the check after a restart should give the same result; **open rooms do not survive restart**.
-4. On the trial installation, grant hosting to an existing player and sign the owner out. Start two independent rooms and finish a match as that returning player. Verify that prior results and the new result are attached to the same profile, and that ending the other room did not interrupt play.
+Issue #108 is delivered in stages. Live experimental play requires all of its
+admission, write-contract, proof and return safeguards, not just backups or a
+successful rehearsal. If a command or guard below is unavailable in your build,
+stop: do not substitute a manual copy or an older executable as a live bypass.
+Use the exact operator-trusted, guarded stable checkout and keep it and the
+candidate checkout available. A branch name or `--fake` is not a trust decision.
+Pre-guard executables cannot enforce active-generation protection and must never
+run on upgraded live roots.
 
-## Check the actual password manager
+Set both `GEOAISSR_CONFIG_DIR` and `GEOAISSR_DATA_DIR` to the current pair.
+Choose a private backup directory outside both roots and **pass the same explicit
+`--backup-root` to every storage command and server start**, including after
+changing generations. The default is a sibling of the data directory and would
+otherwise change when the data path changes. Keep the control directory adjacent
+to the original data directory private and intact; it identifies the one active
+live generation. Do not manually edit its pointer or the paired metadata.
 
-Use a disposable account, a stable **test** origin and the browser/password manager the group intends to use. Enable password saving in a normal browser profile (not private browsing). Complete account creation, accept the browser's save offer, sign out, and reopen the sign-in page on the same origin. Select the saved login and submit **without typing or pasting the password again**. Record only the browser/manager version and whether save and autofill worked; no screenshots of credentials, links or codes. Passing Playwright form tests alone does not confirm this check.
+All storage commands run offline under the installation and root locks; stop the
+server and other writers first. The examples use shell variables `STABLE`,
+`CANDIDATE`, `BACKUPS` and distinct, absent destination paths; set them to
+absolute paths appropriate to your installation. Output roots must not overlap
+source or backup paths, including through symlinks. The storage command supports
+`--json` for machine-readable status without records or secrets.
 
-## At the approved cutover
+## Adopt and back up the stable installation
 
-Wait for all matches to finish, stop writes, and take a fresh, compatible backup of both directories before starting the candidate with rooms enabled. Keep the old executable/version with the backup. Use the private operator link for the initial owner, and invite new users individually. A room link grants neither an account nor hosting rights. Do not roll back by replacing a live registry or history with a stale backup; if new results or claims exist, stop and reconcile them first.
+1. Stop the old server. From the trusted guarded stable checkout, run
+   `bun run storage -- init --backup-root "$BACKUPS"` against both original
+   roots. This validates legacy data without converting profiles, takes a
+   pre-adoption snapshot and pins that exact build. Nonempty legacy roots need
+   explicit adoption; a partial or mismatched metadata pair needs recovery.
+   Only genuinely empty roots with no prior snapshot catalog can initialize on
+   first start. A deliberate reset uses fresh empty roots, never a force flag.
+2. Run `bun run storage -- backup --backup-root "$BACKUPS"`, then
+   `bun run storage -- list --backup-root "$BACKUPS"` and
+   `bun run storage -- verify <id> --backup-root "$BACKUPS"`. Keep a verified,
+   private copy on separate storage. Snapshots include both roots, metadata,
+   persistent state and dated replay logs; checksums detect corruption, not disk
+   failure or unauthorized changes. Snapshot files contain sensitive data.
+3. `bun run storage -- remove <id> --confirm <id> --backup-root "$BACKUPS"`
+   deletes explicitly; the last verified recovery point and snapshots referenced
+   by an active receipt are protected. Scheduled snapshots run at 00:00 UTC,
+   catch up on startup, and retain daily points for 14 days and weekly points
+   for eight weeks; manual and transition snapshots do not expire automatically.
+   If online capture times out, stop the server and take an offline snapshot.
+   A failed mandatory snapshot blocks migration or restoration.
+
+## Rehearse on a disposable pair
+
+From the stable checkout, clone a verified snapshot to an absent destination:
+
+```sh
+bun run storage -- clone <id> --out "$TRIAL" --backup-root "$BACKUPS"
+GEOAISSR_CONFIG_DIR="$TRIAL/config"
+GEOAISSR_DATA_DIR="$TRIAL/data"
+export GEOAISSR_CONFIG_DIR GEOAISSR_DATA_DIR
+cd "$CANDIDATE"
+bun run start -- --rooms --fake --no-tunnel --no-open --backup-root "$BACKUPS"
+```
+
+The clone has its own identity and is rehearsal-only: it binds to loopback,
+rejects public URL and tunnel options, and disables scheduled snapshots and
+catch-up. Never point it at live paths. `start --fake` alone does not isolate
+paths. `dev --fake` without path overrides uses `.geoaissr-dev` in rehearsal
+mode; explicit overrides must themselves be safe. Use a disposable account and
+keep the bootstrap link private.
+
+To adopt an existing, unguarded local development fixture, stop dev and run
+the following from the project directory. This creates rehearsal metadata and a
+private pre-adoption snapshot. Existing live metadata cannot be reset this way.
+
+```sh
+GEOAISSR_CONFIG_DIR="$PWD/.geoaissr-dev/config" GEOAISSR_DATA_DIR="$PWD/.geoaissr-dev/data" bun run storage -- init --rehearsal
+```
+
+Record a returning player's ID and historical totals privately, claim the
+profile, sign out and sign in with the new password, then restart and compare.
+Grant hosting to a player, exercise two rooms and finish a match; check that
+old and new results remain attached to the same ID. Separately test the actual
+password manager on a stable test origin in a normal browser profile: save a
+disposable login, sign out, and autofill it without retyping. Record only the
+browser/manager version and outcome. A rehearsal or form test does not prove
+live admission or real password-manager behavior.
+
+## Prove, stage and activate a candidate
+
+Stop all writers and restore the environment to the **current active** roots.
+Inspect the candidate from the active build. Run proof from the candidate, then stage and activate from the active build.
+
+```sh
+cd "$STABLE"
+bun run storage -- plan --target "$CANDIDATE" --dry-run --backup-root "$BACKUPS"
+cd "$CANDIDATE"
+bun run storage -- prove --target "$STABLE" --backup-root "$BACKUPS"
+cd "$STABLE"
+bun run storage -- migrate --target "$CANDIDATE" --out "$NEXT" --backup-root "$BACKUPS"
+bun run storage -- activate --out "$NEXT" --backup-root "$BACKUPS"
+```
+
+Proof must cover the exact builds, migration chain, writer contracts, source
+snapshot and reserved output generation. It exercises both directions and a
+stable restart on disposable data, including post-migration writes. Changed
+source data invalidates proof before activation. An unverified, irreversible or
+lossy return path blocks live admission even if a backup exists; use rehearsal
+only. Each enabled writer must preserve the target representation or reject the
+write before publication. For changed writer contracts, start the candidate
+with `--stable-build "$STABLE"` so the pinned target adapter remains available.
+Pass the same option to `bun run test:harness -- --stable-build "$STABLE"`
+when recording a harness verification with the server stopped. If the adapter
+exits or times out, the current save fails. The next save starts a fresh
+adapter and checks the pinned build and writer contracts again.
+
+Activation is a separate atomic pointer switch, not a consequence of staging or
+changing environment variables. Only after it succeeds set **both** roots to
+`$NEXT/config` and `$NEXT/data`, then start the chosen guarded build with the
+same `--backup-root`. Never start a writer on retired roots, even if locks are
+free. To return after live writes, stop, snapshot the **current** generation,
+use the pinned stable target and a fresh output, verify the return transition,
+activate it, and start stable on both new roots. Never restore an old pointer.
+A new stable release requires an explicit offline
+`migrate --target <build-dir> --out <root> --promote-stable` from the pinned
+stable generation after snapshot, dry run and round-trip comparison; it is not
+a fallback for failed candidate admission.
+
+## Recovery and failure handling
+
+`bun run storage -- restore <id> --out "$RECOVERY" --backup-root "$BACKUPS"`
+stages a verified snapshot without overwriting active files. A stale restore is
+published only as rehearsal with a `lossy` blocker, never activated live. Any
+difference in player, authorization, match, configuration or usage state, or
+an unreadable source, prevents automatic live cutover; log-only differences are
+warnings. Preserve original bytes and independently retained records, reconcile
+on staging, and reverify. Do not claim lossless recovery when the source cannot
+be checked. Accepting unknown loss is a separate disaster-recovery decision, not
+an admission bypass.
+
+Compare profile IDs, claimed accounts, password verifier state, owner and host
+rights, invitations and resets privately; compare complete match records as a
+multiset and check historical totals and usage counters. Check that current
+passwords work and revoked grants and retired codes stay revoked. Never publish
+these comparisons or manually replay changes as proof.
+
+On contention (`GEO_ALREADY_RUNNING`), stop the other writer. On missing or
+corrupt registry, metadata or backup, preserve the originals and recover; on
+newer or divergent formats, use a compatible guarded build rather than rewriting
+them. `unproven`, `lossy`, `irreversible`, `retired_generation`, `mixed_pair`,
+`path_overlap` and `write_rejected` blockers require investigation, not a force
+flag. A write rejection must not be acknowledged as saved. Snapshot I/O failures
+and invalid backups require a fresh verified recovery point. JSON results include
+`ok`, `code` and, when applicable, snapshot ID, roots, steps, blockers and counts;
+exit codes are 0 success, 1 usage, 2 known storage failure and 70 unexpected
+failure. See [error codes](errors.md).

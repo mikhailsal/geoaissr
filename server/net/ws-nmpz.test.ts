@@ -5,15 +5,14 @@ import path from 'node:path';
 import { makeRoom, makeSettings, makeTarget } from '../engine/reduce-test-fixtures.ts';
 import { createRoomShell } from '../engine/shell.ts';
 import { createQuotaManager } from '../storage/quota.ts';
-import { handlePanoLoadedMsg } from './ws-actions.ts';
+import { resolveAppPaths } from '../paths.ts';
+import { installGuard } from '../storage/write-contract.ts';
+import { Barrier } from '../storage/barrier.ts';
+import { handleMapLoadedMsg, handlePanoLoadedMsg } from './ws-actions.ts';
 
-// Value: protects=the JPEG fallback is unbilled and a prepared HD viewer is counted once;
-// fails_when=reported pano telemetry before frame preparation or duplicate messages burn quota; seam=WebSocket action.
-test('only a prepared HD viewer debits panorama quota once in NMPZ', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'geo-sec-nmpz-'));
-  const quota = createQuotaManager(path.join(dir, 'quota.json'));
-  const initial = makeRoom({ settings: makeSettings({ nmpz: true }) });
-  const shell = createRoomShell(initial, {
+function loadShell(nmpz: boolean) {
+  const initial = makeRoom({ settings: makeSettings({ nmpz }) });
+  return createRoomShell(initial, {
     saveSettings: () => undefined,
     confirmQuotaReset: () => Promise.resolve(initial.quotaSummary),
     prepareRound: () => Promise.resolve(makeTarget()),
@@ -26,6 +25,14 @@ test('only a prepared HD viewer debits panorama quota once in NMPZ', () => {
     appendMatchRecord: () => Promise.resolve(),
     logRoundEnd: () => undefined,
   });
+}
+
+// Value: protects=the JPEG fallback is unbilled and a prepared HD viewer is counted once;
+// fails_when=reported pano telemetry before frame preparation or duplicate messages burn quota; seam=WebSocket action.
+test('only a prepared HD viewer debits panorama quota once in NMPZ', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-sec-nmpz-'));
+  const quota = createQuotaManager(path.join(dir, 'quota.json'));
+  const shell = loadShell(true);
   try {
     shell.dispatch({
       type: 'player_join',
@@ -77,6 +84,66 @@ test('only a prepared HD viewer debits panorama quota once in NMPZ', () => {
     expect(quota.getState().panoLoads).toBe(1);
     expect(countedPanoKeys.size).toBe(1);
   } finally {
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=already incurred browser charges when usage projection fails; fails_when=loads are acknowledged, lost or double counted after retry;
+// why_new=static reservations precede billing whereas these notifications follow it; seam=none; no_claim=external provider counters.
+test('a rejected usage journal keeps incurred loads exactly once across restart', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-browser-usage-'));
+  const paths = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(dir, 'config'),
+    GEOAISSR_DATA_DIR: dir,
+  });
+  const quotaManager = createQuotaManager(paths.quotaFile, Date.now, {
+    apiUsageFile: paths.apiUsageFile,
+  });
+  const release = installGuard(paths, {
+    barrier: new Barrier(),
+    beforeProfile() {},
+    beforeEnrollment: () => Promise.resolve(),
+    project: (store, data) => (store === 'usage' ? null : data),
+  });
+  const shell = loadShell(false);
+  try {
+    const playerId = 'host';
+    shell.dispatch({
+      type: 'player_join',
+      playerId,
+      name: 'Host',
+      secret: 'h',
+      color: 'p-1',
+      isHost: true,
+    });
+    expect(shell.dispatch({ type: 'start_match', playerId })).toBe('ok');
+    const common = { shell, playerId, quotaManager, fakeMode: false };
+    const pano = {
+      ...common,
+      countedPanoKeys: new Set<string>(),
+      msg: { type: 'pano_loaded', seq: 1, roundNumber: 1, countedLoad: true } as const,
+    };
+    const map = {
+      ...common,
+      connId: 'tab',
+      countedMapKindsByConnId: new Map<string, Set<string>>(),
+      countedMapCountsByMatchPlayer: new Map<string, number>(),
+      msg: { type: 'map_loaded', seq: 2, kind: 'guess' } as const,
+    };
+    for (let i = 0; i < 2; i++) {
+      expect(handlePanoLoadedMsg(pano)).toBe('invalid');
+      expect(shell.getState().players.host?.panoLoaded).toBe(true);
+      expect(shell.getState().quotaWarning).toBeTruthy();
+      expect(handleMapLoadedMsg(map)).toBe('invalid');
+    }
+    expect(quotaManager.needsResetConfirm()).toBe(true);
+    expect(createQuotaManager(paths.quotaFile).getState()).toMatchObject({
+      panoLoads: 1,
+      mapLoads: 1,
+    });
+  } finally {
+    release();
     shell.dispose();
     rmSync(dir, { recursive: true, force: true });
   }

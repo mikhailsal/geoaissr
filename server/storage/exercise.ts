@@ -1,0 +1,223 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { z } from 'zod';
+import {
+  MATCH_RECORD_VERSION,
+  type MatchRecord,
+  type StoredProfile,
+} from '../../shared/storage-schemas.ts';
+import { AccountStore } from '../accounts/store.ts';
+import { privateProfilesSchema } from '../accounts/store-schema.ts';
+import type { AppPaths } from '../paths.ts';
+import { canonical, fail } from './identity.ts';
+import { appendMatchRecord, readMatchRecords } from './matches.ts';
+import { ProfileStore } from './profiles.ts';
+import { getStatisticsOverview } from './statistics.ts';
+
+function serialized(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value)) as unknown;
+}
+const password = 'synthetic-exercise-password';
+const bootstrap = 'synthetic-exercise-bootstrap';
+const resultSchema = z
+  .object({
+    stage: z.enum(['seed', 'play']),
+    ownerId: z.string(),
+    retiredCode: z.string(),
+    playerIds: z.array(z.string()),
+    profiles: z.unknown(),
+    matches: z.unknown(),
+    statistics: z.unknown(),
+  })
+  .strict();
+type Result = z.infer<typeof resultSchema>;
+
+function requireCondition(value: unknown): asserts value {
+  if (!value) fail('exercise_mismatch');
+}
+
+function fixture(profile: StoredProfile, id: string): MatchRecord {
+  return {
+    version: MATCH_RECORD_VERSION,
+    matchId: id,
+    startedAt: '2024-01-01T00:00:00.000Z',
+    endedAt: '2024-01-01T00:01:00.000Z',
+    map: 'standard',
+    region: 'world',
+    plannedRounds: 1,
+    playedRounds: 1,
+    moveEnabled: false,
+    participants: [
+      {
+        profileId: profile.profileId,
+        id: 'seat',
+        name: profile.nick,
+        isAi: false,
+        color: profile.color,
+        totalScore: 321,
+        rank: 1,
+        answeredRounds: 1,
+        totalDistanceKm: 12,
+      },
+    ],
+    humanVsAi: { visible: false, humansTotal: 321, aiTotal: 0 },
+    rounds: [
+      {
+        roundNumber: 1,
+        targetLat: 55,
+        targetLng: 37,
+        countryNameRu: 'Россия',
+        humanWaitMs: 10,
+        bots: [],
+      },
+    ],
+  };
+}
+
+function snapshot(
+  paths: AppPaths,
+  result: Pick<Result, 'stage' | 'ownerId' | 'retiredCode' | 'playerIds'>,
+): Result {
+  const profiles = new ProfileStore(paths.profilesFile);
+  requireCondition(profiles.isAvailable());
+  const archive = readMatchRecords(paths.matchesFile);
+  requireCondition(!archive.skippedInvalid && !archive.skippedNewer);
+  const rawMatches = readFileSync(paths.matchesFile, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0)
+    .map((line): unknown => JSON.parse(line) as unknown);
+  requireCondition(canonical(rawMatches) === canonical(archive.records));
+  const statistics = [result.ownerId, ...result.playerIds].map((id) => {
+    const profile = profiles.getById(id);
+    requireCondition(profile);
+    return getStatisticsOverview(archive.records, profile, 'self', 0);
+  });
+  return {
+    ...result,
+    profiles: JSON.parse(readFileSync(paths.profilesFile, 'utf8')) as unknown,
+    matches: archive.records,
+    statistics: serialized(statistics),
+  };
+}
+
+function validateScenario(paths: AppPaths, result: Result): void {
+  const document = privateProfilesSchema.parse(result.profiles);
+  const profiles = new ProfileStore(paths.profilesFile);
+  const owner = profiles.getById(result.ownerId);
+  requireCondition(
+    owner && document.profiles.length === 3 && document.registry.accounts.length === 3,
+  );
+  requireCondition(document.registry.invites.length === 0 && document.registry.resets.length === 0);
+  const first = profiles.getById(result.playerIds[0] ?? '');
+  const second = profiles.getById(result.playerIds[1] ?? '');
+  requireCondition(first && second && first.nick === 'Edited player' && first.color === 'p-3');
+  requireCondition(new Set([owner.profileId, first.profileId, second.profileId]).size === 3);
+  const expected = [fixture({ ...owner, nick: 'Historical host' }, 'exercise-historical')];
+  for (let i = 0; i < 50; i++) {
+    expected.push(fixture(i % 2 === 0 ? first : second, `exercise-match-${i + 1}`));
+  }
+  requireCondition(canonical(result.matches) === canonical(expected));
+  const statistics = [owner, first, second].map((profile) =>
+    getStatisticsOverview(expected, profile, 'self', 0),
+  );
+  requireCondition(canonical(result.statistics) === canonical(serialized(statistics)));
+  requireCondition(
+    statistics[0]?.metrics.rounds === 1 &&
+      statistics[1]?.metrics.rounds === 25 &&
+      statistics[2]?.metrics.rounds === 25,
+  );
+}
+
+async function authenticate(paths: AppPaths, result: Result): Promise<void> {
+  const profiles = new ProfileStore(paths.profilesFile);
+  const accounts = new AccountStore(profiles, bootstrap);
+  requireCondition(!profiles.getByToken(result.retiredCode));
+  const ids = [result.ownerId, ...result.playerIds];
+  const names = ['exercise-owner', ...result.playerIds.map((_, i) => `exercise-player-${i + 1}`)];
+  requireCondition(accounts.list().length === ids.length);
+  for (const [i, name] of names.entries()) {
+    const account = await accounts.login(name, password);
+    requireCondition(account.profileId === ids[i]);
+    if (i === 0) requireCondition(account.isOwner && account.canHost);
+    if (i === 1 && result.stage === 'play') requireCondition(!account.canHost);
+  }
+}
+
+async function seed(paths: AppPaths): Promise<Result> {
+  requireCondition(!existsSync(paths.profilesFile) && !existsSync(paths.matchesFile));
+  const profiles = new ProfileStore(paths.profilesFile);
+  const legacy = await profiles.create({ nick: 'Historical host', color: 'p-2', role: 'host' });
+  await appendMatchRecord(paths.matchesFile, fixture(legacy, 'exercise-historical'));
+  const account = await new AccountStore(profiles, bootstrap).enroll({
+    login: 'exercise-owner',
+    password,
+    code: legacy.profileToken,
+    bootstrap,
+  });
+  requireCondition(account.profileId === legacy.profileId);
+  const result = snapshot(paths, {
+    stage: 'seed',
+    ownerId: account.profileId,
+    retiredCode: legacy.profileToken,
+    playerIds: [],
+  });
+  await authenticate(paths, result);
+  return result;
+}
+
+async function play(paths: AppPaths, previous: Result): Promise<Result> {
+  requireCondition(previous.stage === 'seed' && previous.playerIds.length === 0);
+  requireCondition(canonical(snapshot(paths, previous)) === canonical(previous));
+  await authenticate(paths, previous);
+  const profiles = new ProfileStore(paths.profilesFile);
+  const accounts = new AccountStore(profiles, bootstrap);
+  const players = [];
+  for (let i = 1; i <= 2; i++) {
+    const invite = await accounts.createInvite(previous.ownerId);
+    players.push(
+      await accounts.enroll({
+        login: `exercise-player-${i}`,
+        password,
+        invite,
+        nick: `Player ${i}`,
+      }),
+    );
+  }
+  const first = players[0];
+  requireCondition(first);
+  await accounts.setHost(previous.ownerId, first.profileId, true);
+  await accounts.createInvite(first.profileId);
+  await accounts.setHost(previous.ownerId, first.profileId, false);
+  await profiles.edit(first.profileId, 'Edited player', 'p-3');
+  for (let i = 0; i < 50; i++) {
+    const player = players[i % 2];
+    requireCondition(player);
+    const profile = profiles.getById(player.profileId);
+    requireCondition(profile);
+    await appendMatchRecord(paths.matchesFile, fixture(profile, `exercise-match-${i + 1}`));
+  }
+  const result = snapshot(paths, {
+    ...previous,
+    stage: 'play',
+    playerIds: players.map((p) => p.profileId),
+  });
+  await authenticate(paths, result);
+  validateScenario(paths, result);
+  return result;
+}
+
+/** Run only on a disposable synthetic pair; the returned value travels over private stdio. */
+export async function exercise(
+  paths: AppPaths,
+  phase: 'seed' | 'play' | 'verify',
+  previous: unknown,
+): Promise<unknown> {
+  if (phase === 'seed') return seed(paths);
+  const parsed = resultSchema.safeParse(previous);
+  requireCondition(parsed.success);
+  if (phase === 'play') return play(paths, parsed.data);
+  requireCondition(parsed.data.stage === 'play' && parsed.data.playerIds.length === 2);
+  requireCondition(canonical(snapshot(paths, parsed.data)) === canonical(parsed.data));
+  await authenticate(paths, parsed.data);
+  validateScenario(paths, parsed.data);
+  return parsed.data;
+}

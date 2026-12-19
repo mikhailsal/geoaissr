@@ -18,6 +18,7 @@ import { verifyDetective } from './test-harness-detective.ts';
 
 interface HarnessArgs {
   only?: HarnessId;
+  stableBuild?: string;
   /** `--detective`: one Detective round instead of the Intuit checks. */
   detective: boolean;
   /** `--eyes <harness>`: where the Detective's eyes run; the brain runs on `--only`. */
@@ -30,9 +31,14 @@ function flagValue(argv: readonly string[], flag: string): HarnessId | undefined
 }
 
 function parseArgs(argv: readonly string[]): HarnessArgs {
+  const stableIndex = argv.indexOf('--stable-build');
+  const stableBuild = stableIndex < 0 ? undefined : argv[stableIndex + 1];
+  if (stableIndex >= 0 && (!stableBuild || stableBuild.startsWith('--')))
+    throw new Error('Укажите путь после --stable-build');
   const only = flagValue(argv, '--only');
   const eyes = flagValue(argv, '--eyes');
   return {
+    ...(stableBuild ? { stableBuild } : {}),
     ...(only ? { only } : {}),
     ...(eyes ? { eyes } : {}),
     detective: argv.includes('--detective'),
@@ -114,6 +120,7 @@ async function verifyOneHarness(
   id: HarnessId,
   root: string,
   cliVersion: string | undefined,
+  stableBuild?: string,
 ): Promise<boolean> {
   const adapter = getHarnessAdapter(id);
   const sub = path.join(root, id);
@@ -171,12 +178,15 @@ async function verifyOneHarness(
 
     const ok = vision.passed && guessed && isolated;
     if (ok && cliVersion) {
-      withOfflineWriter(resolveAppPaths(process.env), (paths) =>
-        saveHarnessVerifiedEntry(paths.harnessVerifiedFile, id, {
-          cliVersion,
-          verifiedAt: new Date().toISOString(),
-          deliveryMode: adapter.deliveryMode,
-        }),
+      withOfflineWriter(
+        resolveAppPaths(process.env),
+        (paths) =>
+          saveHarnessVerifiedEntry(paths.harnessVerifiedFile, id, {
+            cliVersion,
+            verifiedAt: new Date().toISOString(),
+            deliveryMode: adapter.deliveryMode,
+          }),
+        stableBuild,
       );
     }
     return ok;
@@ -200,7 +210,7 @@ async function main(): Promise<void> {
     }
     let allOk = true;
     for (const h of targets) {
-      const ok = await verifyOneHarness(h.id, root, versions[h.id]);
+      const ok = await verifyOneHarness(h.id, root, versions[h.id], args.stableBuild);
       if (!ok) allOk = false;
     }
     process.exit(allOk ? 0 : 3);

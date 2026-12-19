@@ -1,3 +1,5 @@
+import { plan, migrate } from '../storage/transitions.ts';
+import { protectedIds } from '../storage/receipts.ts';
 import { ERROR_REGISTRY, GeoError } from '../errors.ts';
 import { resolveAppPaths, type AppPaths } from '../paths.ts';
 import { buildId, fail, StorageError, type Roots } from '../storage/identity.ts';
@@ -17,10 +19,14 @@ export interface Result {
   snapshots?: { id: string; kind: string; createdAtUtc: string }[];
   roots?: Roots;
   steps?: string[];
+  warnings?: string[];
   blockers?: string[];
   counts?: Record<string, number>;
 }
 const options: Record<string, string[]> = {
+  plan: ['--target'],
+  prove: ['--target'],
+  migrate: ['--target', '--out'],
   init: [],
   backup: [],
   list: [],
@@ -44,7 +50,9 @@ function parse(argv: string[]) {
       continue;
     }
     if (flags.has(token)) usage();
-    const value = token === '--json' ? 'true' : args[++i];
+    const value = ['--json', '--dry-run', '--promote-stable', '--rehearsal'].includes(token)
+      ? 'true'
+      : args[++i];
     if (!value || value.startsWith('-')) usage();
     flags.set(token, value);
   }
@@ -53,7 +61,16 @@ function parse(argv: string[]) {
   const required = options[command] ?? [];
   const needsId = ['verify', 'remove', 'clone', 'restore'].includes(command);
   if (positional.length !== (needsId ? 2 : 1) || required.some((k) => !flags.has(k))) usage();
-  for (const k of flags.keys()) if (![...required, '--json', '--backup-root'].includes(k)) usage();
+  const optional =
+    command === 'init'
+      ? ['--rehearsal']
+      : command === 'plan'
+        ? ['--dry-run']
+        : command === 'migrate'
+          ? ['--promote-stable']
+          : [];
+  for (const k of flags.keys())
+    if (![...required, ...optional, '--json', '--backup-root'].includes(k)) usage();
   if (command === 'remove' && id !== flags.get('--confirm')) usage();
   return { command, id, flags, out: flags.get('--out') ?? '' };
 }
@@ -61,7 +78,11 @@ function parse(argv: string[]) {
 export function runStorage(argv: string[], input = resolveAppPaths()): Result {
   const args = parse(argv);
   const paths = storagePaths(input, args.flags.get('--backup-root') ?? input.backupRoot);
-  if (args.command === 'init') return { roots: initInstallation(paths).roots };
+  if (args.command === 'init')
+    return {
+      roots: initInstallation(paths, args.flags.has('--rehearsal') ? 'rehearsal' : 'live', true)
+        .roots,
+    };
   const lock = lockInstallation(paths);
   try {
     return execute(paths, args);
@@ -70,7 +91,7 @@ export function runStorage(argv: string[], input = resolveAppPaths()): Result {
   }
 }
 
-function execute(paths: AppPaths, { command, id, out }: ReturnType<typeof parse>): Result {
+function execute(paths: AppPaths, { command, id, out, flags }: ReturnType<typeof parse>): Result {
   const state = readPair(paths);
   const active = activeBuild(state);
   const build = buildId();
@@ -85,9 +106,14 @@ function execute(paths: AppPaths, { command, id, out }: ReturnType<typeof parse>
   if (command === 'verify' || command === 'remove') {
     if (verify(paths, id).installationId !== state.installationId)
       fail('mixed_pair', 'GEO_BACKUP_INVALID');
-    if (command === 'remove') remove(paths, id, new Set());
+    if (command === 'remove') remove(paths, id, protectedIds(paths, state));
     return { snapshotId: id };
   }
+  const target = flags.get('--target') ?? '';
+  if (command === 'plan' || command === 'prove')
+    return plan(paths, state, target, flags.has('--dry-run'), command === 'prove');
+  if (command === 'migrate')
+    return migrate(paths, state, target, out, flags.has('--promote-stable'));
   if (state.mode === 'live' && active !== build) fail('unproven');
   requireHistory(state.applied);
   inspectInstallation(paths, state);

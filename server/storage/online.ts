@@ -1,3 +1,4 @@
+import { liveProjection, protectedIds } from './receipts.ts';
 import type { AppPaths } from '../paths.ts';
 import type { StartCliOptions } from '../cli/preflight.ts';
 import { Barrier } from './barrier.ts';
@@ -28,7 +29,7 @@ function schedule(paths: AppPaths, state: State, build: string, barrier: Barrier
       await barrier.withSnapshot((deadline) => {
         if (!stopped) snapshot(paths, state, build, 'scheduled', deadline);
       });
-      if (!stopped) prune(paths);
+      if (!stopped) prune(paths, protectedIds(paths, state));
       arm(false);
     } catch {
       console.warn(warning);
@@ -88,13 +89,16 @@ export function openStorage(paths: AppPaths, cli: StartCliOptions, rehearsal = f
     const state = admit(paths, build, mode);
     if (state.mode === 'rehearsal' && (!cli.noTunnel || cli.publicUrl))
       fail('rehearsal_only', 'GEO_INVALID_ARGS');
+    const projection = liveProjection(paths, state, build, cli.stableBuild);
     const guard = guardForInstallation(paths, state, build);
+    guard.project = projection?.project;
     const uninstall = installGuard(paths, guard);
     const stop = state.mode === 'live' ? schedule(paths, state, build, guard.barrier) : undefined;
     return {
       lockFile: lock.lockFile,
       release() {
         stop?.();
+        projection?.close();
         uninstall();
         lock.release();
       },
@@ -105,16 +109,25 @@ export function openStorage(paths: AppPaths, cli: StartCliOptions, rehearsal = f
   }
 }
 
-export function withOfflineWriter(input: AppPaths, fn: (paths: AppPaths) => void) {
+export function withOfflineWriter(
+  input: AppPaths,
+  fn: (paths: AppPaths) => void,
+  stableDir?: string,
+) {
   const paths = storagePaths(input);
   const lock = lockInstallation(paths);
   try {
     const build = buildId();
     const state = admit(paths, build, 'live');
-    const uninstall = installGuard(paths, guardForInstallation(paths, state, build));
+    const projection = liveProjection(paths, state, build, stableDir);
+    const uninstall = installGuard(paths, {
+      ...guardForInstallation(paths, state, build),
+      project: projection?.project,
+    });
     try {
       fn(paths);
     } finally {
+      projection?.close();
       uninstall();
     }
   } finally {

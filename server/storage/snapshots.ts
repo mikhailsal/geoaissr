@@ -197,6 +197,7 @@ function checkLayout(dir: string, manifest: Manifest): void {
   }
 }
 function verifyDir(dir: string, id: string): Manifest {
+  if (!regular(path.join(dir, 'manifest.json'))) fail('manifest', 'GEO_BACKUP_INVALID');
   const manifest = manifestSchema.parse(
     JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')),
   );

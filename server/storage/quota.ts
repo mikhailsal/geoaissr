@@ -316,14 +316,39 @@ function canReserveStatic(
   );
 }
 
-function appendUsageBestEffort(file: string, api: QuotaApi, count: number, nowMs: number): void {
+function appendUsageBestEffort(file: string, row: object): void {
   try {
-    const row = { ts: new Date(nowMs).toISOString(), api, count };
-    syncWrite(file, 'usage', row, () => {
-      appendFileSync(file, JSON.stringify(row) + '\n');
+    appendFileSync(file, JSON.stringify(row) + '\n');
+  } catch {
+    /* Usage logging is best effort after both projections have succeeded. */
+  }
+}
+
+function withUsage(
+  file: string | undefined,
+  row: { ts: string; api: QuotaApi; count: number },
+  commit: () => boolean,
+  reject: () => void,
+) {
+  if (!file) return commit();
+  try {
+    // Browser loads have already incurred a charge. Save the authoritative
+    // debit even if the separate usage journal cannot represent its row.
+    if (row.api === 'pano' || row.api === 'map') {
+      const saved = commit();
+      syncWrite(file, 'usage', row, () => {
+        appendUsageBestEffort(file, row);
+      });
+      return saved;
+    }
+    return syncWrite(file, 'usage', row, () => {
+      const saved = commit();
+      if (saved) appendUsageBestEffort(file, row);
+      return saved;
     });
   } catch {
-    /* Usage logging is best effort. */
+    reject();
+    return false;
   }
 }
 
@@ -336,6 +361,17 @@ function saveQuota(file: string, next: QuotaFile): string | null {
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
+}
+
+function recordLoad(
+  api: 'pano' | 'map',
+  rollover: () => void,
+  debit: (api: QuotaApi, count: number) => boolean,
+) {
+  return (count = 1) => {
+    rollover();
+    debit(api, count);
+  };
 }
 
 export function createQuotaManager(
@@ -364,20 +400,21 @@ export function createQuotaManager(
   const debit = (api: QuotaApi, count: number, replay = false): boolean => {
     const nowMs = nowFn();
     const next = applyDebit(state, USAGE_FIELD[api], count, nowMs, replay);
-    const saved = persist(next);
-    if (saved || !replay) state = next;
-    if ((saved || api !== 'static') && options.apiUsageFile) {
-      appendUsageBestEffort(options.apiUsageFile, api, count, nowMs);
-    }
-    return saved;
+    const row = { ts: new Date(nowMs).toISOString(), api, count };
+    return withUsage(
+      options.apiUsageFile,
+      row,
+      () => {
+        const saved = persist(next);
+        if (saved || !replay) state = next;
+        return saved;
+      },
+      () => {
+        resetConfirmNeeded = true;
+        writeErrorMsg = 'Не удалось сохранить расход.';
+      },
+    );
   };
-
-  const recordLoad =
-    (api: 'pano' | 'map') =>
-    (count = 1) => {
-      rolloverIfNeeded();
-      debit(api, count);
-    };
 
   return {
     getCeilings: () => ({ ...ceilings }),
@@ -412,7 +449,7 @@ export function createQuotaManager(
         debit('static', count, Boolean(replay))
       );
     },
-    recordPanoLoad: recordLoad('pano'),
-    recordMapLoad: recordLoad('map'),
+    recordPanoLoad: recordLoad('pano', rolloverIfNeeded, debit),
+    recordMapLoad: recordLoad('map', rolloverIfNeeded, debit),
   };
 }

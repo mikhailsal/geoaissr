@@ -105,6 +105,23 @@ test('marker contents remain opaque', () => {
   }
 });
 
+// Value: protects=lossless reading of opaque reset markers; fails_when=invalid bytes become replacement characters or a leading BOM disappears;
+// why_new=plain ASCII markers survive either decoder; seam=none; no_claim=repair of damaged files.
+test('preflight preserves a marker BOM and refuses malformed UTF-8 without rewriting it', () => {
+  const { dir, paths } = fixture();
+  const marker = `${paths.quotaFile}.reset-pending`;
+  try {
+    writeFileSync(marker, '\uFEFFpending');
+    expect(validateFiles(paths).quotaReset).toBe('\uFEFFpending');
+    const invalid = Buffer.from([0xc3, 0x28]);
+    writeFileSync(marker, invalid);
+    expect(() => validateFiles(paths)).toThrow();
+    expect(readFileSync(marker)).toEqual(invalid);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('explicit settings defaults are lossless', () => {
   // Value: protects=older settings with omitted defaults; fails_when=default additions are rejected; no_claim=arbitrary transformations.
   const settings = createDefaultSettings();

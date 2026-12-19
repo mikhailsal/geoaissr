@@ -2,6 +2,21 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.10] - 2026-12-19
+
+### Added
+
+- **Hosts can try a new build on a private copy of their game.** The storage commands create and verify snapshots, isolate rehearsals and restore a snapshot to a separate pair of directories.
+- **Players can keep their progress when a host returns to the stable build.** Before an experimental build can accept live players, it must prove that the stable build can recover new accounts, profile edits, permissions and match results. Incompatible writes fail before publication.
+
+### Changed
+
+- **Existing installations need a one-time setup before the next start.** Stop the server and follow the [storage guide](docs/rooms-migration.md) to back up and register both directories with `bun run storage -- init`. The server refuses incompatible data and retired directories.
+
+### Fixed
+
+- Browser map and panorama loads still count toward quota if the separate usage log rejects an entry. The player can start the round once the panorama loads.
+
 ## [0.6.9] - 2026-12-19
 
 ### Fixed

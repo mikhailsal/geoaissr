@@ -1,3 +1,4 @@
+import { splitLegacyRegion } from '../../shared/storage-schemas.ts';
 import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AppPaths } from '../paths.ts';
@@ -18,7 +19,9 @@ function readRegular(file: string): string | null {
     }
   }
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(absolute));
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      readFileSync(absolute),
+    );
   } catch {
     return fail('corrupt');
   }
@@ -94,5 +97,22 @@ export function validateFiles(paths: AppPaths, rehearsal = false): Record<string
     usage: readRows('usage', paths.apiUsageFile),
     legacyAnswers: readDocument('legacyAnswers', paths.legacyAnswersFile),
     legacyJournals: readDocument('legacyJournals', paths.legacyJournalsFile),
+  };
+}
+
+// Both legacy map encodings have the same meaning. Keep all other keys,
+// including omitted defaults, and compare the unadapted data again on return.
+function mapVersion(value: unknown) {
+  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== 1)
+    return value;
+  const row = value as Record<string, unknown>;
+  return { ...row, ...splitLegacyRegion(row.region), version: 2 };
+}
+export function normalizedInventory(paths: AppPaths) {
+  const files = validateFiles(paths);
+  return {
+    ...files,
+    settings: mapVersion(files.settings),
+    matches: (files.matches as unknown[]).map(mapVersion),
   };
 }
