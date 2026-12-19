@@ -59,7 +59,7 @@
 </script>
 
 {#if frame.tilePlan && !failed}
-  <div class="frame" class:covered>
+  <div class="frame" class:covered role="img" aria-label={RU.round.nmpzFrame}>
     <NmpzTiles
       plan={frame.tilePlan}
       frameUrl={frame.url}

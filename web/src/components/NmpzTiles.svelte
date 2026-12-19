@@ -3,7 +3,6 @@
   import { devicePixelRatio } from 'svelte/reactivity/window';
   import type { NmpzTilePlan } from '$shared/nmpz-tiles';
   import { PANO_LOAD_TIMEOUT_MS } from '$shared/round-timing';
-  import { RU } from '../i18n/ru';
   import { renderNmpzTiles } from '../lib/nmpz-tiles';
   import { nmpzDisplayWidth } from '../lib/nmpz-viewport';
 
@@ -48,8 +47,7 @@
   bind:this={canvas}
   class:pending={!painted}
   data-testid="nmpz-tiles"
-  role="img"
-  aria-label={RU.round.nmpzFrame}
+  aria-hidden="true"
   width={plan.width}
   height={plan.height}
   style:width={nmpzDisplayWidth(plan, devicePixelRatio.current || 1)}

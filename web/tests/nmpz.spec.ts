@@ -4,9 +4,16 @@ import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { expectedTileRequests, readHdFrame, serveSyntheticTiles } from './nmpz-tiles';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 
-async function join(page: Page, url: string, name: string): Promise<void> {
+async function join(
+  page: Page,
+  url: string,
+  name: string,
+  layout: 'narrow' | 'desktop' = 'narrow',
+): Promise<void> {
   await page.goto(url);
-  await page.getByRole('button', { name: 'Всё равно войти', exact: true }).click();
+  const warning = page.getByRole('button', { name: 'Всё равно войти', exact: true });
+  if (layout === 'narrow') await warning.click();
+  else await expect(warning).toHaveCount(0);
   await expect(page.getByLabel('Ваше имя')).toBeVisible();
   await expect.poll(() => page.url()).not.toContain('#t=');
   await page.getByLabel('Ваше имя').fill(name);
@@ -256,7 +263,7 @@ test('NMPZ projects identical synthetic HD tiles at 1x and 2x without reselectin
     const guestViews = watchViews(guest);
     const hostRequests = await serveSyntheticTiles(host);
     const guestRequests = await serveSyntheticTiles(guest);
-    await join(host, server.hostUrl, 'Оля');
+    await join(host, server.hostUrl, 'Оля', 'desktop');
     await join(guest, server.guestUrl, 'Дима');
     await startNmpz(host, guest);
     const original = await readHdFrame(host, 1280);
