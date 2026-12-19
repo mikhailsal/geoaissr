@@ -204,7 +204,7 @@ See [the tunnel manager](server/tunnel/cloudflared.ts) and [the startup flow](se
 **What:** Four things the round screen redesign left open.
 
 1. The results screen still lays five controls (sound, music, «Профиль», the invitation, the host menu) over its map. Give it the round's one menu button (`collapsed` on `HostMenu`).
-2. The live guess map has no keyboard way to put the pin, and on a phone its full-screen sheet opens without a label or focus handling. Add a keyboard pin action, name the sheet as a dialog, move the focus into it and back.
+2. Add a keyboard action to place a pin on the live guess map and announce the full-screen map as a named dialog.
 3. The player list and the timer use sizes below the 14 px minimum of `DESIGN.md` (statuses 0.75rem, the timer caption 0.78rem). Raise them together with the lobby captions above.
 4. The round's components break at different widths (599, 899 and 1279px here; 600 and 700px elsewhere). Agree on one set and name it in `DESIGN.md`.
 

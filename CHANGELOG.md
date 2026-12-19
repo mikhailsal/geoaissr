@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.11] - 2026-12-19
+
+### Fixed
+
+- **Enter can no longer end a match through the full-screen map.** On narrow screens, opening the map moves keyboard focus away from the hidden «Завершить» button. Escape closes the map and returns focus to the previous control if it is still available.
+
 ## [0.6.10] - 2026-12-19
 
 ### Added
