@@ -21,19 +21,37 @@ function still(page: Page) {
 
 async function startNmpz(host: Page, guest: Page): Promise<void> {
   const settings = await openLobbyDialog(host, 'Настройки партии');
-  const mode = settings.getByRole('checkbox', { name: /^NMPZ/ });
-  const movement = settings.getByRole('checkbox', { name: 'Движение по панораме' });
+  const camera = settings.getByRole('group', { name: 'Режим панорамы' });
+  const mode = camera.getByRole('radio', { name: 'NMPZ', exact: true });
+  const movement = camera.getByRole('radio', { name: 'С движением', exact: true });
+  const stationary = camera.getByRole('radio', { name: 'Без движения', exact: true });
   await expect(mode).toBeEnabled();
   await mode.check();
-  await expect(movement).toBeDisabled();
-  await mode.uncheck();
+  await expect(
+    camera.getByText('Один кадр для всех, без движения, поворота и приближения.'),
+  ).toBeVisible();
   await expect(movement).toBeEnabled();
+  await movement.check();
+  await expect(movement).toBeChecked();
+  await expect(mode).not.toBeChecked();
+  await expect(camera.getByText(/^Можно перемещаться по улице/)).toBeVisible();
+  await expect(stationary).toBeEnabled();
+  await stationary.check();
+  await expect(stationary).toBeChecked();
+  await expect(movement).not.toBeChecked();
+  await expect(
+    camera.getByText(/^Можно поворачивать и приближать панораму, но нельзя перемещаться/),
+  ).toBeVisible();
   await mode.check();
+  await expect(mode).toBeChecked();
   await closeLobbyDialog(settings);
   const readOnly = await openLobbyDialog(guest, 'Настройки партии');
-  const guestMode = readOnly.getByRole('checkbox', { name: /^NMPZ/ });
+  const guestCamera = readOnly.getByRole('group', { name: 'Режим панорамы' });
+  const guestMode = guestCamera.getByRole('radio', { name: 'NMPZ', exact: true });
   await expect(guestMode).toBeChecked();
-  await expect(guestMode).toBeDisabled();
+  for (const name of ['NMPZ', 'С движением', 'Без движения']) {
+    await expect(guestCamera.getByRole('radio', { name, exact: true })).toBeDisabled();
+  }
   await closeLobbyDialog(readOnly);
   await readyInLobby(host, guest);
   const start = host.getByRole('button', { name: 'Начать', exact: true });
@@ -118,6 +136,27 @@ async function recoverStill(page: Page, urls: string[]): Promise<void> {
   ).toHaveCount(0);
 }
 
+async function expectViewportScaling(host: Page, guest: Page, src: string): Promise<void> {
+  for (const [p, cssWidth] of [
+    [host, '500px'],
+    [guest, '360px'],
+  ] as const) {
+    await expect(still(p)).toHaveAttribute('src', src);
+    await expect(still(p)).toHaveJSProperty('naturalWidth', 496);
+    await expect(still(p)).toHaveJSProperty('naturalHeight', 279);
+    await expect(still(p)).toHaveCSS('width', cssWidth);
+    await expect(p.locator('.pano-root')).toHaveCount(0);
+  }
+  await guest.setViewportSize({ width: 240, height: 690 });
+  await expect(still(guest)).toHaveCSS('width', '240px');
+  await expect(still(guest)).toHaveAttribute('src', src);
+  await host.setViewportSize({ width: 1440, height: 720 });
+  await expect(still(host)).toHaveCSS('width', '1280px');
+  await expect(still(host)).toHaveCSS('height', '720px');
+  await expect(still(host)).toHaveAttribute('src', src);
+  await expect(still(host)).toHaveJSProperty('naturalWidth', 496);
+}
+
 // Value: protects=host-only mode, shared image across DPRs, no panorama UI, no new image on resize;
 // fails_when=room size uses CSS pixels or viewers can fetch a different camera; seam=real WS/HTTP and browser.
 test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-round', async ({
@@ -149,20 +188,7 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
     )?.loading;
     expect(loadingCamera?.nmpzFrame).toBeDefined();
     expect(loadingCamera).not.toHaveProperty('panoId');
-    for (const [p, cssWidth] of [
-      [host, '496px'],
-      [guest, '248px'],
-    ] as const) {
-      await expect(still(p)).toHaveAttribute('src', src ?? 'missing');
-      await expect(still(p)).toHaveJSProperty('naturalWidth', 496);
-      await expect(still(p)).toHaveJSProperty('naturalHeight', 279);
-      await expect(still(p)).toHaveCSS('width', cssWidth);
-      await expect(p.locator('.pano-root')).toHaveCount(0);
-    }
-    await guest.setViewportSize({ width: 240, height: 690 });
-    await expect(still(guest)).toHaveCSS('width', '240px');
-    await expect(still(guest)).toHaveAttribute('src', src ?? 'missing');
-    await expect(still(host)).toHaveCSS('width', '496px');
+    await expectViewportScaling(host, guest, src ?? 'missing');
 
     // A fresh connection must restore the current still, not use its smaller viewport yet.
     const reconnected = watchViews(guest);

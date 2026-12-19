@@ -33,6 +33,13 @@
     view.startBlockedReasons.filter((reason) => reason !== view.quota.exceedsMessage),
   );
 
+  const cameraModes = [
+    { id: 'moving', label: RU.lobby.cameraMoving, nmpz: false, moveEnabled: true },
+    { id: 'stationary', label: RU.lobby.cameraStationary, nmpz: false, moveEnabled: false },
+    { id: 'nmpz', label: RU.lobby.cameraNmpz, nmpz: true, moveEnabled: false },
+  ] as const;
+  const cameraMode = $derived(view.nmpz ? 'nmpz' : view.moveEnabled ? 'moving' : 'stationary');
+
   function commitNumber(
     input: HTMLInputElement,
     setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds' | 'pauseEveryRounds',
@@ -168,28 +175,36 @@
       />
     </label>
 
-    <label class="check-option full-span">
-      <input
-        type="checkbox"
-        checked={view.moveEnabled}
-        disabled={!canEdit || view.nmpz}
-        onchange={(e) => {
-          onUpdateLobby({ moveEnabled: e.currentTarget.checked });
-        }}
-      />
-      <span>{RU.lobby.moveLabel}</span>
-    </label>
-    <label class="check-option full-span">
-      <input
-        type="checkbox"
-        checked={view.nmpz ?? false}
-        disabled={!canEdit}
-        onchange={(e) => {
-          onUpdateLobby({ nmpz: e.currentTarget.checked });
-        }}
-      />
-      <span>{RU.lobby.nmpzLabel}</span>
-    </label>
+    <fieldset
+      class="camera-modes full-span"
+      disabled={!canEdit}
+      aria-describedby={`${uid}-camera-hint`}
+    >
+      <legend class="lbl">{RU.lobby.cameraMode}</legend>
+      <div class="camera-options">
+        {#each cameraModes as mode (mode.id)}
+          <label class="check-option">
+            <input
+              type="radio"
+              name={`${uid}-camera-mode`}
+              value={mode.id}
+              checked={cameraMode === mode.id}
+              onchange={() => {
+                onUpdateLobby({ nmpz: mode.nmpz, moveEnabled: mode.moveEnabled });
+              }}
+            />
+            <span>{mode.label}</span>
+          </label>
+        {/each}
+      </div>
+      <p class="hint" id={`${uid}-camera-hint`}>
+        {cameraMode === 'nmpz'
+          ? RU.lobby.cameraNmpzHint
+          : cameraMode === 'stationary'
+            ? RU.lobby.cameraStationaryHint
+            : RU.lobby.cameraMovingHint}
+      </p>
+    </fieldset>
   </div>
 
   <details>
@@ -329,6 +344,19 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+  }
+
+  .camera-modes {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .camera-options {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--sp-4);
   }
 
   .check-option {

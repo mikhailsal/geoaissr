@@ -11,7 +11,6 @@
     covered: boolean;
     onload: () => void;
   } = $props();
-  let dpr = $state(1);
   let loadAttempt = $state(0);
   let failed = $state(false);
 
@@ -19,19 +18,6 @@
     failed = false;
     loadAttempt += 1;
   }
-
-  // Browser zoom and switching displays may change DPR without changing the window bounds.
-  $effect(() => {
-    dpr = window.devicePixelRatio || 1;
-    const query = window.matchMedia(`(resolution: ${dpr}dppx)`);
-    const update = () => {
-      dpr = window.devicePixelRatio || 1;
-    };
-    query.addEventListener('change', update);
-    return () => {
-      query.removeEventListener('change', update);
-    };
-  });
 </script>
 
 <div class="frame" class:covered>
@@ -46,7 +32,7 @@
       }}
       width={frame.width}
       height={frame.height}
-      style:width={`min(${frame.width / dpr}px, 100vw, ${(100 * frame.width) / frame.height}dvh)`}
+      style:width={`min(100%, ${(100 * frame.width) / frame.height}dvh)`}
     />
   {/key}
 </div>
@@ -62,8 +48,9 @@
   .frame {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     pointer-events: none;
     user-select: none;
   }
