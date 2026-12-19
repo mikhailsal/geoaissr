@@ -262,7 +262,9 @@ export function buildQuotaSummaryForRoom(
 function writeSentinelBestEffort(sentinelFile: string, nowMs: number): string | null {
   try {
     const value = new Date(nowMs).toISOString() + '\n';
-    syncWrite(sentinelFile, 'quotaReset', value, () => atomicWriteFile(sentinelFile, value));
+    syncWrite(sentinelFile, 'quotaReset', value, () => {
+      atomicWriteFile(sentinelFile, value);
+    });
     return null;
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
@@ -272,7 +274,9 @@ function writeSentinelBestEffort(sentinelFile: string, nowMs: number): string | 
 function clearSentinelChecked(sentinelFile: string): string | null {
   try {
     if (existsSync(sentinelFile))
-      syncWrite(sentinelFile, 'quotaReset', null, () => rmSync(sentinelFile, { force: true }));
+      syncWrite(sentinelFile, 'quotaReset', null, () => {
+        rmSync(sentinelFile, { force: true });
+      });
     return null;
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
@@ -315,7 +319,9 @@ function canReserveStatic(
 function appendUsageBestEffort(file: string, api: QuotaApi, count: number, nowMs: number): void {
   try {
     const row = { ts: new Date(nowMs).toISOString(), api, count };
-    syncWrite(file, 'usage', row, () => appendFileSync(file, JSON.stringify(row) + '\n'));
+    syncWrite(file, 'usage', row, () => {
+      appendFileSync(file, JSON.stringify(row) + '\n');
+    });
   } catch {
     /* Usage logging is best effort. */
   }
@@ -323,9 +329,9 @@ function appendUsageBestEffort(file: string, api: QuotaApi, count: number, nowMs
 
 function saveQuota(file: string, next: QuotaFile): string | null {
   try {
-    syncWrite(file, 'quota', next, () =>
-      atomicWriteFile(file, `${JSON.stringify(next, null, 2)}\n`),
-    );
+    syncWrite(file, 'quota', next, () => {
+      atomicWriteFile(file, `${JSON.stringify(next, null, 2)}\n`);
+    });
     return null;
   } catch (err) {
     return err instanceof Error ? err.message : String(err);

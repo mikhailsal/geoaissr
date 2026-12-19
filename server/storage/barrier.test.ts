@@ -47,7 +47,7 @@ test('the drain consumes the capture budget', async () => {
   now = 5001;
   gate.open();
   await first;
-  await expect(copy).rejects.toMatchObject({ code: 'GEO_BACKUP_FAILED' });
+  expect(await copy.catch((error: unknown) => error)).toMatchObject({ code: 'GEO_BACKUP_FAILED' });
   expect(copied).toBe(false);
   expect(await save).toBe(42);
 });

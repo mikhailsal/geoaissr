@@ -83,7 +83,9 @@ test('expired deadline leaves no published snapshot', () => {
 test('refuses deletion of the last verified backup', () => {
   const f = fixture();
   const m = backup(f);
-  expect(() => remove(f.paths, m.id, new Set())).toThrow();
+  expect(() => {
+    remove(f.paths, m.id, new Set());
+  }).toThrow();
   expect(verify(f.paths, m.id).id).toBe(m.id);
 });
 // Value: protects=receipt references; fails_when=protected backup is removed; no_claim=receipt discovery.
@@ -91,7 +93,9 @@ test('honors protected backup identifiers', () => {
   const f = fixture();
   const m = backup(f);
   backup(f);
-  expect(() => remove(f.paths, m.id, new Set([m.id]))).toThrow();
+  expect(() => {
+    remove(f.paths, m.id, new Set([m.id]));
+  }).toThrow();
 });
 // Value: protects=recovery payloads; fails_when=copy differs from verified snapshot; no_claim=activation or metadata rebinding.
 test('copies verified files into a separate staging pair', () => {

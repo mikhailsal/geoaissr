@@ -12,7 +12,7 @@ import { requireHistory } from '../storage/migrations/registry.ts';
 import { list, remove, snapshot, verify } from '../storage/snapshots.ts';
 import { activate, recover } from '../storage/staging.ts';
 
-interface Result {
+export interface Result {
   snapshotId?: string;
   snapshots?: { id: string; kind: string; createdAtUtc: string }[];
   roots?: Roots;

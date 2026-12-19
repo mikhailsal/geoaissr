@@ -69,7 +69,7 @@ export function saveSettings(
     });
   }
   const validated = settingsFileSchema.parse(settings);
-  syncWrite(settingsFile, 'settings', settings, () =>
-    atomicWriteFile(settingsFile, `${JSON.stringify(validated, null, 2)}\n`),
-  );
+  syncWrite(settingsFile, 'settings', settings, () => {
+    atomicWriteFile(settingsFile, `${JSON.stringify(validated, null, 2)}\n`);
+  });
 }

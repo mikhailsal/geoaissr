@@ -33,8 +33,8 @@ export function saveHarnessVerifiedEntry(
       [harness]: entry,
     },
   };
-  syncWrite(filePath, 'harness', next, () =>
-    atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`),
-  );
+  syncWrite(filePath, 'harness', next, () => {
+    atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`);
+  });
   return next;
 }

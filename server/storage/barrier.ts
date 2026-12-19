@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { fail } from './identity.ts';
+import { fail, StorageError } from './identity.ts';
 
 // Writes run concurrently until a snapshot reaches the head of the queue.
 // Nested appends belong to their parent's batch, including unawaited appends.
@@ -25,7 +25,7 @@ export class Barrier {
             try {
               resolve(await fn());
             } catch (error) {
-              reject(error);
+              reject(error instanceof Error ? error : new Error('Storage operation failed'));
             } finally {
               token.open = false;
               this.active--;
@@ -61,7 +61,7 @@ export class Barrier {
             if (this.now() >= deadline) fail('deadline', 'GEO_BACKUP_FAILED');
             resolve(fn(deadline));
           } catch (error) {
-            reject(error);
+            reject(error instanceof Error ? error : new Error('Storage operation failed'));
           } finally {
             this.capturing = false;
           }
@@ -71,11 +71,7 @@ export class Barrier {
         const index = this.queue.indexOf(entry);
         if (index < 0) return;
         this.queue.splice(index, 1);
-        try {
-          fail('deadline', 'GEO_BACKUP_FAILED');
-        } catch (error) {
-          reject(error);
-        }
+        reject(new StorageError('deadline', 'GEO_BACKUP_FAILED'));
         this.pump();
       }, budget);
       this.queue.push(entry);

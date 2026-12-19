@@ -111,7 +111,9 @@ export function createServerLogger(
       ),
     );
     const file = path.join(logsDir, `${formatUtcDate(nowMs)}.jsonl`);
-    syncWrite(file, 'logs', null, () => appendFileSync(file, `${safeLine}\n`, 'utf8'));
+    syncWrite(file, 'logs', null, () => {
+      appendFileSync(file, `${safeLine}\n`, 'utf8');
+    });
   };
 
   const writeCrash = (err: unknown): string => {

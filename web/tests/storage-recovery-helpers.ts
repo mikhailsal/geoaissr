@@ -51,13 +51,16 @@ async function start(roots: Roots) {
   child.stderr.on('data', (data: Buffer) => {
     stderr += data.toString();
   });
-  const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+  const closed = new Promise<void>((resolve) =>
+    child.once('close', () => {
+      resolve();
+    }),
+  );
   const lines = createInterface({ input: child.stdout });
   const url = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`Recovery server timed out: ${stderr}`)),
-      20000,
-    );
+    const timer = setTimeout(() => {
+      reject(new Error(`Recovery server timed out: ${stderr}`));
+    }, 20000);
     lines.on('line', (line: string) => {
       if (line.startsWith('RECOVERY_READY ')) {
         clearTimeout(timer);

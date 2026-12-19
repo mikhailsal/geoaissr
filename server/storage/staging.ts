@@ -171,11 +171,11 @@ export function recover(
     if (source) snapshot(paths, state, build, 'pre-restore');
   }
   let counts: Record<string, number> = {};
-  let lossless = false;
+  const comparison = { lossless: false };
   const output = stage(paths, state, out, id, (tmp, final) => {
     const files = validateFiles(tmp);
     counts = source ? changes(source, files) : {};
-    lossless =
+    comparison.lossless =
       !!source &&
       !Object.keys(counts).length &&
       canonical(manifest.applied) === canonical(state.applied);
@@ -184,7 +184,7 @@ export function recover(
       roots: roots(final),
       profileExpected: present(tmp.profilesFile),
     };
-    if (lossless) return { state: { ...state, ...common }, build };
+    if (comparison.lossless) return { state: { ...state, ...common }, build };
     return {
       state: {
         ...common,
@@ -197,5 +197,5 @@ export function recover(
       build,
     };
   });
-  return { roots: output, counts, blockers: restore && !lossless ? ['lossy'] : [] };
+  return { roots: output, counts, blockers: restore && !comparison.lossless ? ['lossy'] : [] };
 }

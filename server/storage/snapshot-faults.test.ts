@@ -102,7 +102,9 @@ test('last snapshot is protected per installation', () => {
   const f = fixture();
   const first = snapshot(f.paths, f.state, 'a'.repeat(64), 'pre-adoption');
   snapshot(f.paths, { ...f.state, installationId: randomUUID() }, 'a'.repeat(64), 'pre-adoption');
-  expect(() => remove(f.paths, first.id, new Set())).toThrow();
+  expect(() => {
+    remove(f.paths, first.id, new Set());
+  }).toThrow();
   expect(verify(f.paths, first.id)).toEqual(first);
 });
 // Value: protects=per-installation retention; fails_when=another installation consumes the daily and weekly slots; no_claim=scheduled backup timing.
