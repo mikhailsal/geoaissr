@@ -36,7 +36,7 @@ if (Atomics.load(control, 0) === -2) {
   port.close();
 }
 let pending = false;
-let buffer = Buffer.alloc(0);
+
 child.on('error', abort);
 child.on('exit', () => {
   Atomics.store(control, 1, 0);
@@ -45,26 +45,35 @@ child.on('exit', () => {
 child.stdin.on('error', abort);
 child.stdout.on('error', abort);
 child.stdout.on('data', (chunk: Buffer) => {
-  if (!pending || buffer.length + chunk.length > bytes.length) {
+  const end = chunk.indexOf(10);
+  if (!pending || (end >= 0 && end !== chunk.length - 1)) {
     abort();
     return;
   }
-  buffer = Buffer.concat([buffer, chunk]);
-  const end = buffer.indexOf(10);
-  if (end < 0) return;
-  if (end !== buffer.length - 1) {
-    abort();
-    return;
+  // Transfer the line in bounded pieces. Only a newline ends a reply, even
+  // when the installation inventory spans many stdout reads.
+  const size = end < 0 ? chunk.length : end;
+  for (let start = 0; start <= size; start += bytes.length) {
+    const length = Math.min(bytes.length, size - start);
+    const final = end >= 0 && start + length === size;
+    bytes.set(chunk.subarray(start, start + length));
+    Atomics.store(control, 2, length);
+    if (Atomics.compareExchange(control, 0, 0, final ? 1 : 2) !== 0) {
+      abort();
+      return;
+    }
+    Atomics.notify(control, 0);
+    if (final) {
+      pending = false;
+      return;
+    }
+    Atomics.wait(control, 0, 2, 30_000);
+    if (Atomics.load(control, 0) !== 0) {
+      abort();
+      return;
+    }
+    if (start + length === size) return;
   }
-  bytes.set(buffer.subarray(0, end));
-  Atomics.store(control, 2, end);
-  buffer = Buffer.alloc(0);
-  pending = false;
-  if (Atomics.compareExchange(control, 0, 0, 1) !== 0) {
-    abort();
-    return;
-  }
-  Atomics.notify(control, 0);
 });
 port.on('message', (message: unknown) => {
   if (typeof message !== 'string' || pending || Atomics.load(control, 0) !== 0) {

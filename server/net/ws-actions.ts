@@ -79,6 +79,7 @@ export function handlePanoLoadedMsg(deps: {
       quotaManager.recordPanoLoad(1);
       syncQuotaToShell(shell, quotaManager);
     }
+    if (quotaManager.hasWriteError()) return 'invalid';
   }
   return shell.dispatch({ type: 'pano_loaded', playerId, roundNumber: msg.roundNumber }) ?? 'ok';
 }
@@ -124,6 +125,7 @@ export function handleMapLoadedMsg(deps: {
       quotaManager.recordMapLoad(1);
       syncQuotaToShell(shell, quotaManager);
     }
+    if (quotaManager.hasWriteError()) return 'invalid';
   }
   return 'ok';
 }

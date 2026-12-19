@@ -17,6 +17,11 @@ for await (const line of createInterface({ input: process.stdin })) {
   const request = JSON.parse(line);
   count++;
   if (request.op === 'hang') continue;
+  if (request.op === 'large') { console.log(JSON.stringify({ok:true,value:'я'.repeat(9 * 1024 * 1024)})); continue; }
+  if (request.op === 'project' && request.payload === 'invalid') {
+    console.log(JSON.stringify({ok:false,code:'write_rejected'}));
+    continue;
+  }
   if (request.op === 'exit') process.exit(1);
   if (request.op === 'bad') { console.log('not json'); continue; }
   if (request.op === 'duplicate') { process.stdout.write('{"ok":true,"value":1}\\n{"ok":true,"value":2}\\n'); continue; }
@@ -80,6 +85,23 @@ test('times out a stalled write and closes the transport', () => {
     client.request('describe', undefined, undefined, 5000);
     expect(() => client.request('hang', undefined, undefined, 50)).toThrow();
     expect(() => client.request('describe', undefined, undefined, 50)).toThrow();
+  } finally {
+    client.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=large inventories and independent write decisions; fails_when=reply truncation or one rejected write prevents later projections;
+// why_new=malformed frames terminate the channel while valid refusals must not; seam=none; no_claim=unbounded memory.
+test('large inventories and refused writes leave the adapter available', () => {
+  const { dir, client } = fixture();
+  try {
+    expect(client.request('large')).toEqual('я'.repeat(9 * 1024 * 1024));
+    expect(() => client.request('project', 'invalid', 'usage')).toThrow();
+    expect(client.request('project', { n: 1 }, 'profiles')).toMatchObject({
+      count: 3,
+      request: { store: 'profiles', payload: { n: 1 } },
+    });
   } finally {
     client.close();
     rmSync(dir, { recursive: true, force: true });

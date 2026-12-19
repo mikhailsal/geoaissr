@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { resolveAppPaths } from '../paths.ts';
 import { exercise } from '../storage/exercise.ts';
-import { buildId, fail } from '../storage/identity.ts';
+import { buildId, fail, StorageError } from '../storage/identity.ts';
 import { migrations, history } from '../storage/migrations/registry.ts';
 import { normalizedInventory, validateFiles, validateWrite } from '../storage/preflight.ts';
 import { writers } from '../storage/write-contract.ts';
@@ -64,8 +64,12 @@ if (import.meta.main) {
     try {
       const value = await handle(request.parse(JSON.parse(line)));
       process.stdout.write(JSON.stringify({ ok: true, value }) + '\n');
-    } catch {
-      process.stdout.write('{"ok":false,"code":"GEO_STORAGE_INCOMPATIBLE"}\n');
+    } catch (error) {
+      const code =
+        error instanceof StorageError && error.blocker === 'write_rejected'
+          ? 'write_rejected'
+          : 'GEO_STORAGE_INCOMPATIBLE';
+      process.stdout.write(JSON.stringify({ ok: false, code }) + '\n');
     }
   }
 }

@@ -332,9 +332,18 @@ function withUsage(
 ) {
   if (!file) return commit();
   try {
+    // Browser loads have already incurred a charge. Save the authoritative
+    // debit even if the separate usage journal cannot represent its row.
+    if (row.api === 'pano' || row.api === 'map') {
+      const saved = commit();
+      syncWrite(file, 'usage', row, () => {
+        appendUsageBestEffort(file, row);
+      });
+      return saved;
+    }
     return syncWrite(file, 'usage', row, () => {
       const saved = commit();
-      if (saved || row.api !== 'static') appendUsageBestEffort(file, row);
+      if (saved) appendUsageBestEffort(file, row);
       return saved;
     });
   } catch {
