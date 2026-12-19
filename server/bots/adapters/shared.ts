@@ -120,7 +120,9 @@ export const MCP_TOOL_TIMEOUT_SEC = 120;
  * bot. Movement is included either way; a tool the bridge does not list is never called.
  */
 export function geoToolNames(role: DetectiveRole | undefined, nmpz = false): string[] {
-  return role ? getDetectiveToolNames(role) : getBotToolDefinitions(true, nmpz).map((t) => t.name);
+  return role
+    ? getDetectiveToolNames(role, true, nmpz)
+    : getBotToolDefinitions(true, nmpz).map((t) => t.name);
 }
 
 export function buildSharedMcpEnv(opts: {

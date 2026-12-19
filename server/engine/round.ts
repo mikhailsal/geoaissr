@@ -25,14 +25,12 @@ function buildInitialBotsForRound(state: RoomState): {
   const duration = state.settings.roundDurationSec;
   // A bot plays only when every harness of the style it plays is ready: a Detective may need two.
   const enabledBots = state.settings.bots.filter(
-    (b) =>
-      b.enabled &&
-      roundHarnessProblem(b, duration, state.availableHarnesses, state.settings.nmpz) === undefined,
+    (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) === undefined,
   );
 
   const bots: Record<string, BotRoundState> = {};
   for (const bot of enabledBots) {
-    const { style } = resolvePlayStyle(bot, duration, state.settings.nmpz);
+    const { style } = resolvePlayStyle(bot, duration);
     bots[bot.id] = {
       ...(style === 'detective' ? { playStyle: style } : {}),
       slotId: bot.id,

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
   DETECTIVE_BUDGET_HINT,
+  detectiveFrameNote,
   fallbackNote,
   minBudgetSec,
   playedStyle,
@@ -44,11 +45,13 @@ test('the lobby line names the eyes only when they run on another model', () => 
   expect(styleSuffix({ ...split, playStyle: 'intuit' }, 120)).toBe('');
 });
 
-// Value: protects=the lobby explains that NMPZ prevents the usual Detective play even on a long round;
-// fails_when=the note disappears or misleadingly attributes the fallback to budget; seam=UI style text.
-test('NMPZ explains the one-frame fallback independently of the budget', () => {
-  expect(fallbackNote(DETECTIVE, 120, true)).toBe(
-    'В NMPZ Детектив играет как Интуит: доступен только один кадр.',
+// Value: protects=the editor explains one-frame cooperation without claiming a style fallback;
+// fails_when=normal games or a bot that won't play Detective get the NMPZ note; seam=UI style text.
+test('NMPZ explains the shared frame only when both Detective roles will play', () => {
+  expect(detectiveFrameNote(DETECTIVE, 120, true)).toBe(
+    'В NMPZ глаза описывают один общий кадр, а мозг ставит точку по описанию.',
   );
-  expect(fallbackNote({ ...DETECTIVE, playStyle: 'intuit' }, 120, true)).toBeNull();
+  expect(detectiveFrameNote(DETECTIVE, 120, false)).toBeNull();
+  expect(detectiveFrameNote(DETECTIVE, 60, true)).toBeNull();
+  expect(detectiveFrameNote({ ...DETECTIVE, playStyle: 'intuit' }, 120, true)).toBeNull();
 });

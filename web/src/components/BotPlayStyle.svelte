@@ -4,7 +4,7 @@
   import type { BotSlotConfig } from '$shared/storage-schemas';
   import BotEyesPicker from './BotEyesPicker.svelte';
   import { RU } from '../i18n/ru';
-  import { DETECTIVE_BUDGET_HINT, fallbackNote } from '../lib/play-style';
+  import { DETECTIVE_BUDGET_HINT, detectiveFrameNote, fallbackNote } from '../lib/play-style';
 
   /** The play style of a bot slot: Intuit or Detective, with what the choice means in this match. */
   interface Props {
@@ -26,7 +26,8 @@
   }: Props = $props();
 
   const selected = $derived<PlayStyle>(slot.playStyle ?? 'intuit');
-  const fallback = $derived(fallbackNote(slot, roundDurationSec, nmpz));
+  const fallback = $derived(fallbackNote(slot, roundDurationSec));
+  const frameNote = $derived(detectiveFrameNote(slot, roundDurationSec, nmpz));
 </script>
 
 <div class="slot-group" role="group" aria-label={RU.playStyle.label}>
@@ -56,6 +57,8 @@
   </span>
   {#if fallback}
     <p class="slot-warn" role="note">{fallback}</p>
+  {:else if frameNote}
+    <span class="slot-hint">{frameNote}</span>
   {/if}
   {#if selected === 'detective'}
     <BotEyesPicker config={slot} {availableHarnesses} {isHost} {onUpdate} />

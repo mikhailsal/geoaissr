@@ -31,9 +31,7 @@ export function computeStartBlockedReasons(state: RoomState): string[] {
   // The same check as the round start: a Detective needs the harness of its eyes as well.
   const duration = state.settings.roundDurationSec;
   const unavailableBot = state.settings.bots.find(
-    (b) =>
-      b.enabled &&
-      roundHarnessProblem(b, duration, state.availableHarnesses, state.settings.nmpz) !== undefined,
+    (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) !== undefined,
   );
   if (unavailableBot) {
     reasons.push(`ИИ-бот «${unavailableBot.name}» недоступен в текущей среде`);

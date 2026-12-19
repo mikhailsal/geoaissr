@@ -73,7 +73,12 @@ async function fakeAnswer(
   // One text stays unreadable and one answer is unsure, so the card shows both marks.
   if (q.kind === 'text') {
     return q.target.includes('вывеска')
-      ? { n, value: 'MAGAZIN 24 | +00 555 0100', confidence: 'sure', frame: 2 }
+      ? {
+          n,
+          value: 'MAGAZIN 24 | +00 555 0100',
+          confidence: 'sure',
+          frame: run.params.target.nmpzFrame ? 1 : 2,
+        }
       : { n, value: 'unreadable' };
   }
   if (q.topic.includes('почва')) {
@@ -94,7 +99,15 @@ async function runFakeEyes(run: DetectiveRun, stepDelayMs: number): Promise<void
   await pause(stepDelayMs);
   if (turnsLeft(s) > 0) await call('look', { heading: 90, pitch: 0, fov: 30 });
   await pause(stepDelayMs);
-  if ((await call('report', FAKE_REPORT)).isError) return;
+  const sections = run.params.target.nmpzFrame
+    ? Object.fromEntries(
+        Object.entries(FAKE_REPORT.sections).map(([section, lines]) => [
+          section,
+          lines.map((line) => ({ ...line, frame: 1 })),
+        ]),
+      )
+    : FAKE_REPORT.sections;
+  if ((await call('report', { sections })).isError) return;
   while (!roundOver(s)) {
     if ((await call('next_request')).isError) return;
     const request = s.broker.current();
@@ -122,7 +135,7 @@ function fakeAsks(run: DetectiveRun): Array<Record<string, unknown>> {
       current_guess: near(target, 1.5),
       requests: [
         { kind: 'describe', topic: 'дорожная разметка: цвет осевой и краевых линий' },
-        { kind: 'text', target: 'вывеска над входом, кадр 2' },
+        { kind: 'text', target: `вывеска над входом, кадр ${target.nmpzFrame ? 1 : 2}` },
       ],
     },
     {
@@ -136,7 +149,9 @@ function fakeAsks(run: DetectiveRun): Array<Record<string, unknown>> {
     },
     {
       hypothesis: 'Версия держится на цвете обочин; проверяю его ещё раз перед ответом.',
-      finding: 'Новое место показало синий указатель и такие же дома; номер машины не разобрать.',
+      finding: target.nmpzFrame
+        ? 'В единственном кадре видны провода и опоры; номер машины не разобрать.'
+        : 'Новое место показало синий указатель и такие же дома; номер машины не разобрать.',
       current_guess: near(target, 0.5),
       control: true,
       requests: [{ kind: 'describe', topic: 'почва и обочины: цвет' }],

@@ -77,9 +77,10 @@ async function main(): Promise<void> {
 
   const mcp = new McpServer({ name: 'geo', version: '0.1.0' }, { capabilities: { tools: {} } });
 
+  const nmpz = process.env.GEO_NMPZ === 'true';
   const tools = ROLE
-    ? getDetectiveToolDefinitions(ROLE, MOVE_ENABLED)
-    : getBotToolDefinitions(MOVE_ENABLED, process.env.GEO_NMPZ === 'true');
+    ? getDetectiveToolDefinitions(ROLE, MOVE_ENABLED, nmpz)
+    : getBotToolDefinitions(MOVE_ENABLED, nmpz);
 
   mcp.server.setRequestHandler(ListToolsRequestSchema, () => Promise.resolve({ tools }));
 

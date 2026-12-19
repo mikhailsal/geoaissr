@@ -17,6 +17,7 @@ export interface DetectivePromptOptions {
   moveLimit: number;
   /** The eyes can drive along the road this round. */
   canMove: boolean;
+  nmpz?: boolean;
   personalityPreset: PersonalityPreset;
   personalityText: string;
 }
@@ -31,13 +32,14 @@ export function buildDetectiveBrainPrompt(opts: DetectivePromptOptions): string 
     moveDistanceMax: MOVE_DISTANCE_MAX_M,
     quipMaxLen: QUIP_MAX_LEN,
     toneLine: buildToneLine(opts.personalityPreset, opts.personalityText),
-    moveEnabled: opts.canMove,
-    hasTurns: opts.moveLimit > 0,
+    nmpz: opts.nmpz ?? false,
+    moveEnabled: !opts.nmpz && opts.canMove,
+    hasTurns: !opts.nmpz && opts.moveLimit > 0,
   });
 }
 
 export function buildDetectiveEyesPrompt(
-  opts: Pick<DetectivePromptOptions, 'moveLimit' | 'canMove'> & {
+  opts: Pick<DetectivePromptOptions, 'moveLimit' | 'canMove' | 'nmpz'> & {
     /** The eyes' harness saves frames as files (agy) instead of sending them in the reply. */
     fileDelivery: boolean;
   },
@@ -46,8 +48,9 @@ export function buildDetectiveEyesPrompt(
     moveLimit: opts.moveLimit,
     preReportActions: Math.min(PRE_REPORT_ACTIONS, opts.moveLimit),
     moveDistanceMax: MOVE_DISTANCE_MAX_M,
-    moveEnabled: opts.canMove,
-    hasTurns: opts.moveLimit > 0,
+    nmpz: opts.nmpz ?? false,
+    moveEnabled: !opts.nmpz && opts.canMove,
+    hasTurns: !opts.nmpz && opts.moveLimit > 0,
     fileDelivery: opts.fileDelivery,
   });
 }

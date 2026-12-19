@@ -26,15 +26,14 @@ const target: RoundTarget = {
   nmpzFrame: { heading: 70, width: 448, height: 252, url: '/thumb/frame', jpeg: Buffer.from([1]) },
 };
 
-// Value: protects=the game starts a one-process Intuit fallback when the Detective's eyes harness
-// is unavailable, with a locked camera and preserved lobby preference; seam=room shell runner launch.
-test('NMPZ launches a configured Detective as Intuit without needing its eyes harness', () => {
+// Value: protects=the game keeps both Detective roles and their harness requirements in NMPZ,
+// with a locked camera and preserved lobby preference; seam=room shell runner launch.
+test('NMPZ keeps Detective and still requires the eyes harness', () => {
   const seeded = reduce(lobby(), { type: 'add_bot', playerId: 'host' }, 1).state;
   const slot = seeded.settings.bots[0];
   if (!slot) throw new Error('Missing bot slot');
   const state = {
     ...seeded,
-    availableHarnesses: seeded.availableHarnesses.filter((h) => h.id === slot.harness),
     settings: {
       ...seeded.settings,
       bots: [
@@ -42,12 +41,18 @@ test('NMPZ launches a configured Detective as Intuit without needing its eyes ha
           ...slot,
           playStyle: 'detective' as const,
           budgetSec: 120,
-          eyes: { harness: 'agy' as const, model: 'x' },
+          eyes: { harness: 'codex' as const, model: 'gpt-6-luna' },
         },
       ],
     },
   };
-  expect(computeStartBlockedReasons(state)).toHaveLength(1);
+  expect(
+    computeStartBlockedReasons({
+      ...state,
+      settings: { ...state.settings, nmpz: true },
+      availableHarnesses: state.availableHarnesses.filter((h) => h.id !== 'codex'),
+    }),
+  ).toHaveLength(1);
   const launches: Parameters<ShellDeps['startBotProcesses']>[0][] = [];
   const shell = createRoomShell(state, {
     now: () => 0,
@@ -79,18 +84,19 @@ test('NMPZ launches a configured Detective as Intuit without needing its eyes ha
     expect(shell.getView('host').active?.botProgress).toEqual([
       expect.objectContaining({ id: slot.id, moveLimit: 0, turnsUsed: 0 }),
     ]);
-    expect(shell.getView('host').active?.botProgress[0]?.playStyle).toBeUndefined();
+    expect(shell.getView('host').active?.botProgress[0]?.playStyle).toBe('detective');
     expect(launches).toHaveLength(1);
     expect(launches[0]).toMatchObject({
       target,
       moveEnabled: false,
-      styleFallbacks: { [slot.id]: 'nmpz' },
+      styleFallbacks: {},
     });
     expect(launches[0]?.bots).toHaveLength(1);
     expect(launches[0]?.bots[0]).toMatchObject({
       id: slot.id,
       harness: slot.harness,
-      playStyle: 'intuit',
+      playStyle: 'detective',
+      eyes: { harness: 'codex', model: 'gpt-6-luna' },
     });
     expect(shell.dispatch({ ...msg, patch: { nmpz: false } })).toBe('forbidden');
     expect(shell.getView('host').nmpz).toBe(true);

@@ -35,7 +35,7 @@ Principles:
 
 ## NMPZ evaluation
 
-Pass `--nmpz` to use the game's NMPZ prompt and tool list. The bot gets one licensed dataset frame through the same `observe` path used in a room, with no `look` or `move`. `--image-size` is the width of a centred 16:9 crop (640 × 360 by default). For each spot the evaluator starts at a deterministic quadrant and cycles through all four over four repeats. The same dataset, spot, and repeat always produce the same view. To avoid giving a bot a false azimuth, dataset runs select only spots with a known `headingDeg`; explicitly requesting another spot is an error.
+Pass `--nmpz` to use the game's Intuit NMPZ prompt and tool list. This evaluator does not run the two-process Detective style. The bot gets one licensed dataset frame through the same `observe` path used in a room, with no `look` or `move`. `--image-size` is the width of a centred 16:9 crop (640 × 360 by default). For each spot the evaluator starts at a deterministic quadrant and cycles through all four over four repeats. The same dataset, spot, and repeat always produce the same view. To avoid giving a bot a false azimuth, dataset runs select only spots with a known `headingDeg`; explicitly requesting another spot is an error.
 
 Run the zero-token smoke check used by CI:
 

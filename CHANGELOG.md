@@ -6,7 +6,7 @@ Notable changes to this locally run application are recorded here. Releases are 
 
 ### Added
 
-- Hosts can turn on NMPZ to give everyone the same Street View still. Players and bots cannot move, pan or zoom. Resizing or reconnecting keeps the current view until the next round. Detective bots play as Intuit in this mode.
+- Hosts can turn on NMPZ to give everyone the same Street View still. Players and bots cannot move, pan or zoom. Resizing or reconnecting keeps the current view until the next round. A Detective’s eyes describe that one still; its brain guesses from their report and follow-up descriptions.
 - Match history can reopen a bot’s NMPZ view after its live thumbnail expires. Each NMPZ round uses Static API quota even when only humans play.
 - Run `eval:bots` with `--nmpz` to test bots on one repeatable, compass-aligned image per round.
 

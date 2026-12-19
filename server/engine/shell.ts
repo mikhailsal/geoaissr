@@ -276,7 +276,7 @@ function startBotProcesses(
 ): void {
   const target = state.loadingOrActive?.target;
   if (!target) return;
-  const { nmpz, roundDurationSec } = state.settings;
+  const { roundDurationSec } = state.settings;
   deps.startBotProcesses({
     matchId: effect.matchId,
     gen: effect.gen,
@@ -286,10 +286,10 @@ function startBotProcesses(
       ...bot,
       budgetSec: Math.min(bot.budgetSec, roundDurationSec),
       // The runner launches the style the engine resolved, never the raw setting.
-      playStyle: resolvePlayStyle(bot, roundDurationSec, nmpz).style,
+      playStyle: resolvePlayStyle(bot, roundDurationSec).style,
     })),
     moveEnabled: effect.moveEnabled,
-    styleFallbacks: styleFallbacks(effect.bots, roundDurationSec, nmpz),
+    styleFallbacks: styleFallbacks(effect.bots, roundDurationSec),
   });
 }
 

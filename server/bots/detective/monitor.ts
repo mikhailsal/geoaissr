@@ -160,7 +160,11 @@ async function onBrainExit(
 export function startDetectiveProcesses(run: DetectiveRun, graceMs = EYES_GRACE_MS): void {
   const { ctx, params, handle } = run;
   const { slot, target } = params;
-  const shared = { moveLimit: slot.moveLimit, canMove: run.canMove };
+  const shared = {
+    moveLimit: run.session.state.opts.moveLimit,
+    canMove: run.canMove,
+    nmpz: !!target.nmpzFrame,
+  };
   const models = roleModels(slot);
   const brainPrompt = buildDetectiveBrainPrompt({
     ...shared,

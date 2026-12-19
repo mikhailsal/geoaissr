@@ -250,7 +250,7 @@ function brainTools(moveEnabled: boolean): DetectiveToolDefinition[] {
     },
     {
       name: 'ask',
-      description: `Отправить напарнику до ${MAX_REQUESTS} просьб: ${kinds}. Блокирует до ответа (не дольше 30 с, с проездом — 45 с). Бесплатно. В каждом вызове обязательны finding и current_guess.`,
+      description: `Отправить напарнику до ${MAX_REQUESTS} просьб: ${kinds}. Блокирует до ответа (не дольше ${moveEnabled ? '30 с, с проездом — 45 с' : '30 с'}). Бесплатно. В каждом вызове обязательны finding и current_guess.`,
       inputSchema: toToolJsonSchema(askSchema(moveEnabled)),
     },
     {
@@ -262,7 +262,7 @@ function brainTools(moveEnabled: boolean): DetectiveToolDefinition[] {
   ];
 }
 
-function eyesTools(moveEnabled: boolean): DetectiveToolDefinition[] {
+function eyesTools(moveEnabled: boolean, nmpz: boolean): DetectiveToolDefinition[] {
   const move: DetectiveToolDefinition = {
     name: 'move',
     description: `Проехать по дороге в сторону heading и получить новый кадр с номером. Без distance_m — короткий шаг около 20 м; с distance_m — дальний ход до ${MOVE_DISTANCE_MAX_M} м, кадр смотрит по ходу движения. Стоит 1 ход. Следующие look снимаются с нового места.`,
@@ -271,16 +271,22 @@ function eyesTools(moveEnabled: boolean): DetectiveToolDefinition[] {
   return [
     {
       name: 'observe',
-      description: 'Получить 4 стартовых кадра (кадры 1–4: север, восток, юг, запад). Бесплатно.',
+      description: nmpz
+        ? 'Получить общий кадр NMPZ (кадр 1) и его азимут. Бесплатно.'
+        : 'Получить 4 стартовых кадра (кадры 1–4: север, восток, юг, запад). Бесплатно.',
       inputSchema: toToolJsonSchema(observeInputSchema),
     },
-    {
-      name: 'look',
-      description:
-        'Повернуть или приблизить камеру (heading, pitch, fov) и получить новый кадр с номером. Стоит 1 ход.',
-      inputSchema: toToolJsonSchema(eyesLookSchema),
-    },
-    ...(moveEnabled ? [move] : []),
+    ...(nmpz
+      ? []
+      : [
+          {
+            name: 'look',
+            description:
+              'Повернуть или приблизить камеру (heading, pitch, fov) и получить новый кадр с номером. Стоит 1 ход.',
+            inputSchema: toToolJsonSchema(eyesLookSchema),
+          },
+          ...(moveEnabled ? [move] : []),
+        ]),
     {
       name: 'report',
       description:
@@ -305,10 +311,15 @@ function eyesTools(moveEnabled: boolean): DetectiveToolDefinition[] {
 export function getDetectiveToolDefinitions(
   role: DetectiveRole,
   moveEnabled = true,
+  nmpz = false,
 ): DetectiveToolDefinition[] {
-  return role === 'brain' ? brainTools(moveEnabled) : eyesTools(moveEnabled);
+  return role === 'brain' ? brainTools(moveEnabled && !nmpz) : eyesTools(moveEnabled, nmpz);
 }
 
-export function getDetectiveToolNames(role: DetectiveRole, moveEnabled = true): string[] {
-  return getDetectiveToolDefinitions(role, moveEnabled).map((tool) => tool.name);
+export function getDetectiveToolNames(
+  role: DetectiveRole,
+  moveEnabled = true,
+  nmpz = false,
+): string[] {
+  return getDetectiveToolDefinitions(role, moveEnabled, nmpz).map((tool) => tool.name);
 }

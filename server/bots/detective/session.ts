@@ -53,6 +53,9 @@ function dispatchBrain(s: SessionState, tool: string, args: unknown): Promise<To
 }
 
 function dispatchEyes(s: SessionState, tool: string, args: unknown): Promise<ToolReply> {
+  if (s.opts.target.nmpzFrame && (tool === 'look' || tool === 'move')) {
+    return Promise.resolve(errorReply('В NMPZ доступен только общий кадр.'));
+  }
   switch (tool) {
     case 'observe':
       return handleObserve(s);
@@ -72,7 +75,9 @@ function dispatchEyes(s: SessionState, tool: string, args: unknown): Promise<Too
 }
 
 export function createDetectiveSession(opts: SessionOptions): DetectiveSession {
-  const s = createSessionState(opts);
+  const s = createSessionState(
+    opts.target.nmpzFrame ? { ...opts, moveEnabled: false, moveLimit: 0 } : opts,
+  );
   // One call at a time per role: frame numbers and paid turns never race.
   const tails: Record<DetectiveRole, Promise<unknown>> = {
     brain: Promise.resolve(),

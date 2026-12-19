@@ -24,17 +24,23 @@ export function playedStyle(slot: StyleSlot, roundDurationSec: number): PlayStyl
 }
 
 /** Why a slot set to Detective will play Intuit, in words; null when it plays what it is set to. */
-export function fallbackNote(
-  slot: StyleSlot,
-  roundDurationSec: number,
-  nmpz = false,
-): string | null {
-  const { fallback } = resolvePlayStyle(slot, roundDurationSec, nmpz);
-  if (fallback === 'nmpz') return RU.playStyle.fallbackNmpz;
+export function fallbackNote(slot: StyleSlot, roundDurationSec: number): string | null {
+  const { fallback } = resolvePlayStyle(slot, roundDurationSec);
   if (fallback === 'budget') {
     return RU.playStyle.fallbackBudget(roundDurationSec, DETECTIVE_MIN_BUDGET_SEC);
   }
   return null;
+}
+
+/** Explain the fixed frame only when both roles will actually play. */
+export function detectiveFrameNote(
+  slot: StyleSlot,
+  roundDurationSec: number,
+  nmpz?: boolean,
+): string | null {
+  return nmpz && playedStyle(slot, roundDurationSec) === 'detective'
+    ? RU.playStyle.detectiveNmpz
+    : null;
 }
 
 /**

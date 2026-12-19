@@ -116,6 +116,11 @@ function renderShipped(): string[] {
       out.push(buildDetectiveEyesPrompt({ moveLimit, canMove, fileDelivery }));
     }
   }
+  const fixed = { nmpz: true, moveLimit: 0, canMove: false };
+  out.push(buildDetectiveBrainPrompt({ ...BRAIN, ...fixed }));
+  for (const fileDelivery of [true, false]) {
+    out.push(buildDetectiveEyesPrompt({ ...fixed, fileDelivery }));
+  }
   return out;
 }
 
@@ -164,6 +169,24 @@ test('the Detective prompts follow the movement setting', () => {
   const none = { moveLimit: 0, canMove: false, fileDelivery: false };
   expect(buildDetectiveBrainPrompt({ ...BRAIN, ...none })).toContain('нет платных ходов');
   expect(buildDetectiveEyesPrompt(none)).toContain('Платных ходов в этой партии нет');
+});
+
+// Value: protects=the two Detective prompts match the single-frame tools even for a slot configured to move;
+// fails_when=they suggest a second frame, a camera action or a forbidden file read; seam=rendered prompts.
+test('the NMPZ Detective prompts use only frame 1 and no camera actions', () => {
+  const opts = { nmpz: true, moveLimit: 4, canMove: true };
+  const brain = buildDetectiveBrainPrompt({ ...BRAIN, ...opts });
+  expect(brain).toContain('Ты НЕ видишь кадров');
+  expect(brain).toContain('вывеска над входом, кадр 1');
+  expect(brain).not.toMatch(/Кадры 1–4|приблизить конкретный|"drive"/);
+  const eyes = buildDetectiveEyesPrompt({ ...opts, fileDelivery: false });
+  expect(eyes).toContain('observe, report, next_request и answer');
+  expect(eyes).toContain('Указывай frame: 1');
+  expect(eyes).toContain('unreadable');
+  expect(eyes).not.toMatch(/\b(?:look|move|read_file)\b|4 стартовых кадра/);
+  const files = buildDetectiveEyesPrompt({ ...opts, fileDelivery: true });
+  expect(files).toContain('Сразу открой выданный файл кадра через read_file');
+  expect(files).not.toMatch(/\b(?:look|move)\b/);
 });
 
 test('the eyes on agy are told to open the frame files, and only those', () => {

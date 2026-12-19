@@ -79,7 +79,7 @@
         ? `ИИ №${index + 1} · ${bot.name}`
         : null,
       note:
-        fallbackNote(bot, view.roundDurationSec, view.nmpz) ??
+        fallbackNote(bot, view.roundDurationSec) ??
         styleSuffix(bot, view.roundDurationSec).replace(/^ · /, ''),
       appearance: bot.avatar ?? defaultAvatar(true),
       ai: true,

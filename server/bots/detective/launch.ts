@@ -102,7 +102,7 @@ function createRun(ctx: RunnerCtx, params: RoundBotParams): DetectiveRun {
   const { matchId, gen, roundNumber, target, slot, moveEnabled } = params;
   const workDir = joinUnder(ctx.runDir, matchId, `r${roundNumber}-g${gen}`, slot.id);
   mkdirSync(workDir, { recursive: true });
-  const canMove = moveEnabled && slot.moveLimit > 0;
+  const canMove = !target.nmpzFrame && moveEnabled && slot.moveLimit > 0;
   const clock: { startedAt: number; deadlineAt: number | null } = {
     startedAt: Date.now(),
     deadlineAt: null,
