@@ -107,6 +107,7 @@ const fixture = `<script>
   let preloadAllowed = $state(startsCovered);
   let heading = $state(0);
   let view = $state(${JSON.stringify(loadingView)});
+  if (params.has('blink')) view.blinkSeconds = 1;
   let countdownSeconds = $state(null);
   let shutterHeld = $state(false);
   const noop = () => {};
@@ -117,6 +118,7 @@ const fixture = `<script>
   window.countDownTo = async (seconds) => { countdownSeconds = seconds; await tick(); };
   window.activateRound = async () => {
     view = { ...view, phase: 'ROUND_ACTIVE', loading: undefined, active: ${JSON.stringify(activeRound)} };
+    if (view.blinkSeconds) view.active.blinkEndsAt = Date.now() + 1000;
     shutterHeld = true;
     countdownSeconds = 0;
     await tick();
@@ -135,6 +137,7 @@ const fixture = `<script>
   {#await roundComponent then Round}
     <Round {view} browserMapsKey="test" localPin={null} submittingGuess={false}
       offlinePinWarning={false} mapsJsFatalError={null} remainingMs={60_000} {countdownSeconds}
+      blinkRemainingMs={view.active?.blinkEndsAt ? view.active.blinkEndsAt - Date.now() : null}
       {shutterHeld} pinnedMapSize={null} onPanoLoaded={report} onClientError={reportError}
       onEditProfile={noop} onMapLoaded={noop} onSetPin={noop} onSubmitGuess={noop}
       onRetryRound={noop} onEndMatch={noop} />
@@ -369,7 +372,7 @@ test('skips the sweep when the panorama becomes ready after the shutter opens', 
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).turns)).toEqual([0]);
 });
 
-async function mountRound(page: Page): Promise<void> {
+async function mountRound(page: Page, blink = false): Promise<void> {
   const origin = new URL(panoUrl).origin;
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -395,7 +398,7 @@ async function mountRound(page: Page): Promise<void> {
   });
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(60_000);
-  await page.goto(`${panoUrl}?round-screen`);
+  await page.goto(`${panoUrl}?round-screen${blink ? '&blink' : ''}`);
   await expect
     .poll(() => page.evaluate(() => (window as unknown as Partial<MockPanoWindow>).camera?.pano))
     .toBe('first');
@@ -605,4 +608,27 @@ test('sweeps a cached panorama and retires its pending turn on rebind', async ({
     [1, true],
     [2, true],
   ]);
+});
+
+test('one-second Blink opens immediately and removes only the camera at the deadline', async ({
+  page,
+}) => {
+  await mountRound(page, true);
+  await emitReady(page);
+  await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
+  await page.clock.runFor(1);
+  await expect(page.locator('.loading-veil')).toHaveCount(0);
+  const map = page.locator('.map-dock:not([inert])');
+  await expect(map).toBeVisible();
+  await clickStreetViewAtItsCoordinates(page);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).pointerClicks)).toBe(1);
+  await page.clock.runFor(998);
+  await expect(page.getByTestId('street-view-control')).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
+  await expect(page.getByTestId('street-view-control')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
+    { status: 0, pov: 0 },
+  );
+  await expect(map).toBeVisible();
 });

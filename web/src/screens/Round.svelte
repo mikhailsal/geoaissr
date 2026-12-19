@@ -110,7 +110,8 @@
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
   const loading = $derived(view.phase === 'ROUND_LOADING' ? view.loading : null);
-  const covered = $derived(!!loading || shutterHeld);
+  // Even a one-second Blink round needs the whole window for looking and placing pins.
+  const covered = $derived(!!loading || (shutterHeld && blinkEndsAt === undefined));
   // Reserve the last second for Street View to render the restored starting view.
   const preloadAllowed = $derived(
     !!loading && !loading.prepError && (countdownSeconds === null || countdownSeconds > 1),
@@ -205,11 +206,7 @@
     <p class="closing panel" role="status">{RU.round.loadingResults}</p>
   {:else if view.phase === 'ROUND_ACTIVE' && view.active}
     {@const active = view.active}
-    <RoundMapDock
-      bind:pinnedSize={pinnedMapSize}
-      covered={shutterHeld}
-      onSubmitGuess={submitCurrentPin}
-    >
+    <RoundMapDock bind:pinnedSize={pinnedMapSize} {covered} onSubmitGuess={submitCurrentPin}>
       <GuessMap
         fakeMode={view.fakeMode}
         {browserMapsKey}
