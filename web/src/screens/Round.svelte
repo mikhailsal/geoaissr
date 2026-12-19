@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
   import GuessMap from '../components/GuessMap.svelte';
   import HostMenu from '../components/HostMenu.svelte';
@@ -16,6 +17,7 @@
   import type { MapSize } from '../lib/round-map-size';
 
   interface Props {
+    roomActions?: Snippet<[dismiss?: () => void]>;
     onEditProfile: (event: MouseEvent) => void;
     view: ClientViewState;
     browserMapsKey: string | null;
@@ -40,6 +42,7 @@
   }
 
   let {
+    roomActions,
     onEditProfile,
     view,
     browserMapsKey,
@@ -148,6 +151,7 @@
     </div>
 
     <HostMenu
+      {roomActions}
       collapsed
       onOpenProfile={onEditProfile}
       fakeMode={view.fakeMode}

@@ -161,20 +161,29 @@
 </script>
 
 {#if playing && account && !loading}
-  <nav class="account-game-nav panel" aria-label="Навигация комнаты">
-    <a href="/" class="btn" onclick={toggleDirectory}>К комнатам</a>
-    {#if current && target}
-      {#if current.ownerId !== account.profileId}<button
-          class="btn"
-          onclick={() => exit('leave', current.id)}>Покинуть комнату</button
-        >{/if}
-      {#if current.ownerId === account.profileId || account.isOwner}<button
-          class="btn btn-danger"
-          onclick={() => exit('close', current.id)}>Закрыть комнату</button
-        >{/if}{/if}
-    {#if error}<span role="alert">{error}</span>{/if}
-  </nav>
-  <App bind:this={game} {retainedPano} />
+  {#snippet roomActions(dismiss?: () => void)}
+    <nav class="account-game-nav" aria-label="Навигация комнаты">
+      <a
+        href="/"
+        class="btn"
+        onclick={(event) => {
+          toggleDirectory(event);
+          if (retainedPano) dismiss?.();
+        }}>К комнатам</a
+      >
+      {#if current && target}
+        {#if current.ownerId !== account.profileId}<button
+            class="btn"
+            onclick={() => exit('leave', current.id)}>Покинуть комнату</button
+          >{/if}
+        {#if current.ownerId === account.profileId || account.isOwner}<button
+            class="btn btn-danger"
+            onclick={() => exit('close', current.id)}>Закрыть комнату</button
+          >{/if}{/if}
+      {#if error}<span role="alert">{error}</span>{/if}
+    </nav>
+  {/snippet}
+  <App bind:this={game} {retainedPano} {roomActions} />
   {#if retainedPano}
     <dialog
       class="room-directory"

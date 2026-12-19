@@ -30,8 +30,7 @@
 .account-player {
   margin-top: var(--sp-3);
 }
-.account-actions,
-.account-game-nav {
+.account-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -42,9 +41,10 @@
   text-decoration: none;
 }
 .account-game-nav {
-  position: relative;
-  z-index: 90;
-  padding: var(--sp-2);
-  width: fit-content;
-  max-width: 100%;
+  display: grid;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+.account-game-nav .btn {
+  justify-content: flex-start;
 }

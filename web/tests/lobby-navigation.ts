@@ -1,6 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-export async function openLobbyDialog(page: Page, name: 'Настройки партии'): Promise<Locator> {
+export async function openLobbyDialog(
+  page: Page,
+  name: 'Настройки партии' | 'Комната',
+): Promise<Locator> {
   await page.getByRole('button', { name, exact: true }).click();
   const dialog = page.getByRole('dialog', { name, exact: true });
   await expect(dialog).toBeVisible();

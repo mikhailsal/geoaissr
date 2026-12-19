@@ -3,7 +3,7 @@ import { MAX_HUMANS, type ClientViewState, type ServerMessage } from '../../shar
 import type { StatisticsOverview } from '../../shared/statistics';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { enroll, startRooms } from './account-rooms-helpers';
-import { roundMapReady } from './helpers';
+import { openRoundMenu, roundMapReady } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 import { showFinal } from './results-fixture';
 
@@ -88,10 +88,12 @@ async function visitDirectory(page: Page, game: ReturnType<typeof observe>) {
   const generation = game.generation();
   await expect.poll(game.panoLoads).toBe(1);
   for (let i = 0; i < 2; i++) {
+    await openRoundMenu(page);
     await page.getByRole('link', { name: 'К комнатам' }).click();
     const directory = page.getByRole('dialog', { name: 'Комнаты' });
     await directory.getByRole('link', { name: 'Вернуться в комнату' }).click();
     await expect(directory).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Навигация комнаты' })).toBeHidden();
     expect(await canvas.evaluate((node, first) => node === first, original)).toBe(true);
     expect(game.generation()).toBe(generation);
     expect(game.panoLoads()).toBe(1);

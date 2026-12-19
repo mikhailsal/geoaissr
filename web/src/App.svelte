@@ -13,7 +13,7 @@
       if (response.ok) location.replace('/');
     });
   }
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, type Snippet } from 'svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
   import {
@@ -36,7 +36,13 @@
   import Round from './screens/Round.svelte';
   import RoundResults from './screens/RoundResults.svelte';
 
-  let { retainedPano = null }: { retainedPano?: string | null } = $props();
+  let {
+    retainedPano = null,
+    roomActions,
+  }: {
+    retainedPano?: string | null;
+    roomActions?: Snippet<[dismiss?: () => void]>;
+  } = $props();
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
   });
@@ -213,6 +219,10 @@
   {/if}
 {/snippet}
 
+{#if roomActions && (!inGamePhase || view?.phase === 'ROUND_RESULTS' || view?.phase === 'FINAL')}
+  <div class="room-bar panel">{@render roomActions()}</div>
+{/if}
+
 <div class="app-shell">
   {#if hasProfile && !inGamePhase}<button type="button" class="btn owner-menu" onclick={openProfile}
       >Профиль</button
@@ -267,6 +277,7 @@
   {:else if view.phase === 'LOBBY'}
     <Lobby
       bind:this={lobby}
+      {roomActions}
       {view}
       {profileNotice}
       avatars={store.avatars}
@@ -315,6 +326,7 @@
     </Lobby>
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
     <Round
+      {roomActions}
       {view}
       closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
       onEditProfile={openProfile}
@@ -391,6 +403,17 @@
 {/if}
 
 <style>
+  .room-bar {
+    position: relative;
+    z-index: 90;
+    width: fit-content;
+    max-width: 100%;
+    padding: var(--sp-2);
+  }
+  .room-bar :global(nav) {
+    display: flex;
+    flex-wrap: wrap;
+  }
   .owner-menu {
     margin: var(--sp-3);
   }

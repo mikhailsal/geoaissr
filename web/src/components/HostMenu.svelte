@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { Check, Copy, Menu, MoreVertical } from '@lucide/svelte';
   import type { GamePhase } from '$shared/protocol';
   import { RU } from '../i18n/ru';
@@ -9,6 +10,7 @@
   import { frameMeter } from '../lib/orbit/frame-meter.svelte';
 
   interface Props {
+    roomActions?: Snippet<[dismiss?: () => void]>;
     fakeMode: boolean;
     viewerIsHost: boolean;
     phase: GamePhase;
@@ -24,6 +26,7 @@
   }
 
   let {
+    roomActions,
     fakeMode,
     viewerIsHost,
     phase,
@@ -93,6 +96,10 @@
     if (covered()) return;
     // One Escape closes one thing: the screen's own shortcuts skip a key that is already taken.
     event.preventDefault();
+    dismissMenu();
+  }
+
+  function dismissMenu(): void {
     menuOpen = false;
     confirmEnd = false;
     if (collapsed) root?.querySelector<HTMLButtonElement>('.menu-trigger')?.focus();
@@ -246,6 +253,7 @@
               >Профиль</button
             >{/if}
           {@render invite()}
+          {@render roomActions?.(dismissMenu)}
           <!-- Once switched on, the meter shows on the screen itself and is switched off there. -->
           {#if !frameMeter.enabled}
             <div class="sheet-row">
