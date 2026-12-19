@@ -13,7 +13,7 @@
       if (response.ok) location.replace('/');
     });
   }
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, type Snippet } from 'svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
   import {
@@ -36,7 +36,13 @@
   import Round from './screens/Round.svelte';
   import RoundResults from './screens/RoundResults.svelte';
 
-  let { retainedPano = null }: { retainedPano?: string | null } = $props();
+  let {
+    retainedPano = null,
+    roomActions,
+  }: {
+    retainedPano?: string | null;
+    roomActions?: Snippet<[dismiss?: () => void]>;
+  } = $props();
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
   });
@@ -44,6 +50,8 @@
     if (frameMeter.enabled) return watchFrames();
   });
   let editingProfile = $state(false);
+  let hudHeight = $state(0);
+  let lobbyHeaderHeight = $state(0);
   let pinnedMapSize = $state<MapSize | null>(null);
   let profileTrigger: HTMLElement | null = null;
   let lobby = $state<{ openProfile: (event: MouseEvent) => void }>();
@@ -213,13 +221,24 @@
   {/if}
 {/snippet}
 
+{#if roomActions && (!inGamePhase || view?.phase === 'ROUND_RESULTS' || view?.phase === 'FINAL')}
+  <div class="room-bar panel">{@render roomActions()}</div>
+{/if}
+
 <div class="app-shell">
   {#if hasProfile && !inGamePhase}<button type="button" class="btn owner-menu" onclick={openProfile}
       >Профиль</button
     >{/if}
   {#if inGamePhase && view}
     {#if view.phase !== 'LOBBY'}{@render profileNotice()}{/if}
-    <div class="global-banner">
+    <div
+      class="global-banner"
+      class:lobby-status={roomActions && view.phase === 'LOBBY'}
+      class:round-status={roomActions &&
+        (view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE')}
+      style:--hud-height={`${hudHeight}px`}
+      style:--lobby-header-height={`${lobbyHeaderHeight}px`}
+    >
       <StatusBanner
         connectionState={store.connectionState}
         reconnectAttempt={store.reconnectAttempt}
@@ -267,6 +286,8 @@
   {:else if view.phase === 'LOBBY'}
     <Lobby
       bind:this={lobby}
+      bind:headerHeight={lobbyHeaderHeight}
+      {roomActions}
       {view}
       {profileNotice}
       avatars={store.avatars}
@@ -315,6 +336,8 @@
     </Lobby>
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
     <Round
+      {roomActions}
+      bind:hudHeight
       {view}
       closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
       onEditProfile={openProfile}
@@ -391,6 +414,17 @@
 {/if}
 
 <style>
+  .room-bar {
+    position: relative;
+    z-index: 90;
+    width: fit-content;
+    max-width: 100%;
+    padding: var(--sp-2);
+  }
+  .room-bar :global(nav) {
+    display: flex;
+    flex-wrap: wrap;
+  }
   .owner-menu {
     margin: var(--sp-3);
   }
@@ -411,6 +445,18 @@
     z-index: 80;
     width: min(560px, calc(100vw - 2rem));
     pointer-events: none;
+  }
+
+  /* Clear both rows of the HUD and stay above the mobile map unless the menu is open. */
+  .round-status {
+    top: calc(var(--hud-height) + 2 * var(--sp-3));
+  }
+  .lobby-status {
+    top: var(--lobby-header-height);
+    z-index: 27;
+  }
+  .app-shell:has(:global(.menu-popover)) .round-status {
+    z-index: 27;
   }
 
   .global-banner :global(button) {

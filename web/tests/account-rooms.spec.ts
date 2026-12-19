@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { enroll, startRooms } from './account-rooms-helpers';
 import type { ServerMessage } from '../../shared/protocol';
 
@@ -31,19 +32,23 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await expect(guest.getByRole('button', { name: 'Создать комнату' })).toHaveCount(0);
     await page.getByLabel('Название комнаты').fill('Атлас');
     await page.getByRole('button', { name: 'Создать комнату' }).click();
+    const actions = await openLobbyDialog(page, 'Комната');
     const directory = page.getByRole('link', { name: 'К комнатам' });
     await expect(directory).toBeVisible();
+    await closeLobbyDialog(actions);
     await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
     const address = page.url();
     const seats = watchGuestSeat(guest);
     await guest.goto(address);
     await expect.poll(() => seats.length).toBe(1);
+    await openLobbyDialog(guest, 'Комната');
     await guest.getByRole('link', { name: 'К комнатам' }).click();
     await guest.getByRole('link', { name: 'Вернуться в комнату' }).click();
     await expect.poll(() => seats.length).toBe(2);
     await guest.reload();
     await expect.poll(() => seats.length).toBe(3);
     expect(new Set(seats).size).toBe(1);
+    await openLobbyDialog(guest, 'Комната');
     await expect(guest.getByRole('button', { name: 'Покинуть комнату' })).toBeVisible();
     await guest.getByRole('link', { name: 'К комнатам' }).click();
     const room = guest.getByRole('article').filter({ hasText: 'Атлас' });
@@ -52,6 +57,7 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await expect(room).toContainText('Игроки: 1/');
     await room.getByRole('link', { name: 'Войти в комнату' }).click();
     await expect.poll(() => seats.length).toBe(4);
+    await openLobbyDialog(page, 'Комната');
     page.once('dialog', (d) => {
       void d.accept();
     });
@@ -72,6 +78,34 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await server.stop();
   }
 });
+
+// Value: protects=the site owner can leave a delegated room without closing it;
+// fails_when=either action disappears or an error prevents retry; why_new=ordinary players
+// cannot close a room; seam=none; no_claim=network behavior beyond a single failed leave.
+async function visitDelegatedRoom(page: Page) {
+  await page.getByRole('link', { name: 'Войти в комнату' }).click();
+  const dialog = await openLobbyDialog(page, 'Комната');
+  page.once('dialog', (prompt) => {
+    void prompt.dismiss();
+  });
+  await dialog.getByRole('button', { name: 'Закрыть комнату' }).click();
+  const leave = dialog.getByRole('button', { name: 'Покинуть комнату' });
+  await page.route(
+    '**/api/rooms/leave',
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: 'Повторите попытку.' },
+      }),
+    { times: 1 },
+  );
+  await leave.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Повторите попытку.');
+  await leave.click();
+  const room = page.getByRole('article').filter({ hasText: 'Восток' });
+  await expect(room).toContainText('Игроки: 1/');
+  await expect(room.getByRole('link', { name: 'Войти в комнату' })).toBeVisible();
+}
 
 test('owner grants hosting and resets an invited account without sharing credentials', async ({
   page,
@@ -95,12 +129,15 @@ test('owner grants hosting and resets an invited account without sharing credent
     await page.getByLabel('Название комнаты').fill('Запад');
     await page.getByRole('button', { name: 'Создать комнату' }).click();
     await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
+    await openLobbyDialog(page, 'Комната');
     page.once('dialog', (d) => {
       void d.accept();
     });
     await page.getByRole('button', { name: 'Закрыть комнату' }).click();
     await expect(page.getByRole('heading', { name: 'Восток' })).toBeVisible();
+    await visitDelegatedRoom(page);
     await expect(guest.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
+    await openLobbyDialog(guest, 'Комната');
     guest.once('dialog', (d) => {
       void d.accept();
     });

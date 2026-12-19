@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DoorOpen } from '@lucide/svelte';
   import { tick, type Snippet } from 'svelte';
   import { defaultAvatar, type AvatarAppearance } from '$shared/avatar';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
@@ -16,7 +17,9 @@
   import Statistics from './Statistics.svelte';
 
   interface Props {
+    headerHeight?: number;
     profileNotice: Snippet;
+    roomActions?: Snippet;
     view: ClientViewState;
     avatars: LobbyAvatars;
     connected: boolean;
@@ -42,7 +45,9 @@
   }
 
   let {
+    headerHeight = $bindable(0),
     profileNotice,
+    roomActions,
     view,
     avatars,
     connected,
@@ -68,7 +73,7 @@
   }: Props = $props();
 
   type CharacterTab = 'appearance' | 'profile' | 'bot';
-  let roomDialog = $state<'settings' | 'statistics' | null>(null);
+  let roomDialog = $state<'settings' | 'statistics' | 'room' | null>(null);
   interface OpenCharacter {
     id: string;
     bot: boolean;
@@ -159,6 +164,7 @@
 
 <main bind:this={stageRoot}>
   <LobbyStage
+    bind:headerHeight
     {view}
     {avatars}
     {connected}
@@ -180,6 +186,18 @@
     {profileNotice}
   >
     {#snippet menu()}
+      {#if roomActions}
+        <button
+          type="button"
+          class="btn room-trigger"
+          aria-label="Комната"
+          title="Комната"
+          aria-haspopup="dialog"
+          onclick={() => {
+            roomDialog = 'room';
+          }}><DoorOpen size={18} aria-hidden="true" /><span>Комната</span></button
+        >
+      {/if}
       <HostMenu
         fakeMode={view.fakeMode}
         viewerIsHost={view.viewerIsHost}
@@ -193,7 +211,16 @@
   </LobbyStage>
 </main>
 
-{#if roomDialog === 'settings'}
+{#if roomDialog === 'room' && roomActions}
+  <LobbyDialog
+    title="Комната"
+    onClose={() => {
+      roomDialog = null;
+    }}
+  >
+    {@render roomActions()}
+  </LobbyDialog>
+{:else if roomDialog === 'settings'}
   <LobbyDialog
     title="Настройки партии"
     onClose={() => {
@@ -286,6 +313,15 @@
 {/if}
 
 <style>
+  @media (max-width: 1080px) {
+    .room-trigger {
+      width: var(--control-h);
+      padding: 0;
+    }
+    .room-trigger span {
+      display: none;
+    }
+  }
   .seat-note {
     margin-block: var(--sp-2);
     color: var(--paper-dim);

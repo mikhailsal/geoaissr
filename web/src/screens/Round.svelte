@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
   import GuessMap from '../components/GuessMap.svelte';
   import HostMenu from '../components/HostMenu.svelte';
@@ -16,6 +17,8 @@
   import type { MapSize } from '../lib/round-map-size';
 
   interface Props {
+    hudHeight?: number;
+    roomActions?: Snippet<[dismiss?: () => void]>;
     onEditProfile: (event: MouseEvent) => void;
     view: ClientViewState;
     browserMapsKey: string | null;
@@ -40,6 +43,8 @@
   }
 
   let {
+    hudHeight = $bindable(0),
+    roomActions,
     onEditProfile,
     view,
     browserMapsKey,
@@ -62,7 +67,6 @@
   }: Props = $props();
 
   let heading = $state(0);
-  let hudHeight = $state(0);
 
   const myColor = $derived(view.players.find((p) => p.id === view.viewerId)?.color ?? 'p-1');
   const nmpzFrame = $derived(view.active?.nmpzFrame ?? view.loading?.nmpzFrame);
@@ -148,6 +152,7 @@
     </div>
 
     <HostMenu
+      {roomActions}
       collapsed
       onOpenProfile={onEditProfile}
       fakeMode={view.fakeMode}

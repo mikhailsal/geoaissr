@@ -15,6 +15,11 @@
     type Directory,
   } from './api';
   import './accounts.css';
+  let roomNav = $state<HTMLElement>();
+  let refreshError = $state('');
+  function revealError(node: HTMLElement) {
+    node.scrollIntoView({ block: 'nearest' });
+  }
   let ticket = $state(captureTicket());
   let account = $state<Account | null>(null),
     directory = $state<Directory | null>(null),
@@ -42,6 +47,7 @@
   let generation = 0;
   function signedOut() {
     generation++;
+    refreshError = '';
     account = null;
     archive = false;
     directory = null;
@@ -67,6 +73,7 @@
         api<{ account: Account | null }>('account/me'),
       ]);
       if (seq !== generation) return;
+      refreshError = '';
       if (!session.account) {
         signedOut();
         return;
@@ -80,7 +87,9 @@
       if (playing && (data.activeRoomId !== target || !data.rooms.some((r) => r.id === target)))
         stale();
     } catch (e) {
-      if (seq === generation) failed(e);
+      if (seq !== generation) return;
+      if (e instanceof RequestError && e.status === 401) failed(e);
+      else refreshError = describeError(e);
     }
   });
   async function ready(a: Account) {
@@ -161,20 +170,42 @@
 </script>
 
 {#if playing && account && !loading}
-  <nav class="account-game-nav panel" aria-label="Навигация комнаты">
-    <a href="/" class="btn" onclick={toggleDirectory}>К комнатам</a>
-    {#if current && target}
-      {#if current.ownerId !== account.profileId}<button
-          class="btn"
-          onclick={() => exit('leave', current.id)}>Покинуть комнату</button
-        >{/if}
-      {#if current.ownerId === account.profileId || account.isOwner}<button
-          class="btn btn-danger"
-          onclick={() => exit('close', current.id)}>Закрыть комнату</button
-        >{/if}{/if}
-    {#if error}<span role="alert">{error}</span>{/if}
-  </nav>
-  <App bind:this={game} {retainedPano} />
+  {#snippet roomActions(dismiss?: () => void)}
+    <nav bind:this={roomNav} class="account-game-nav" aria-label="Навигация комнаты">
+      <a
+        href="/"
+        class="btn"
+        onclick={(event) => {
+          toggleDirectory(event);
+          if (retainedPano) dismiss?.();
+        }}>К комнатам</a
+      >
+      {#if current && target && account}
+        {#if current.ownerId !== account.profileId}<button
+            class="btn btn-danger"
+            onclick={() => exit('leave', current.id)}>Покинуть комнату</button
+          >{/if}
+        {#if current.ownerId === account.profileId || account.isOwner}<button
+            class="btn btn-danger"
+            onclick={() => exit('close', current.id)}>Закрыть комнату</button
+          >{/if}{/if}
+      {#if error || refreshError}
+        <span role="alert" use:revealError>{error || refreshError}</span>
+      {/if}
+    </nav>
+  {/snippet}
+  <App bind:this={game} {retainedPano} {roomActions} />
+  {#if error && !roomNav && !retainedPano}
+    <div class="panel room-error">
+      <span role="alert">{error}</span>
+      <button
+        class="btn"
+        onclick={() => {
+          error = '';
+        }}>Понятно</button
+      >
+    </div>
+  {/if}
   {#if retainedPano}
     <dialog
       class="room-directory"
@@ -194,7 +225,9 @@
 
 {#snippet directoryPage()}
   <main class="account-shell">
-    {#if error}<p class="panel account-card" role="alert">{error}</p>{/if}
+    {#if error || refreshError}
+      <p class="panel account-card" role="alert">{error || refreshError}</p>
+    {/if}
     {#if loading}<p role="status">Загрузка…</p>
     {:else if !account}<Auth
         {ticket}
@@ -230,6 +263,20 @@
 {/snippet}
 
 <style>
+  .room-error {
+    position: fixed;
+    z-index: 80;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(24rem, calc(100% - 2 * var(--sp-3)));
+    max-height: 80dvh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+  }
   .room-directory {
     position: fixed;
     inset: 0;

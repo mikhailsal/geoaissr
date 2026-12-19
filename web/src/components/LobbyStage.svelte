@@ -23,6 +23,7 @@
   import LobbyPerformer from './LobbyPerformer.svelte';
   import VersionMeter from './VersionMeter.svelte';
   let {
+    headerHeight = $bindable(0),
     view,
     avatars,
     connected,
@@ -38,6 +39,7 @@
     profileNotice,
     menu,
   }: {
+    headerHeight?: number;
     view: ClientViewState;
     avatars: LobbyAvatars;
     connected: boolean;
@@ -159,7 +161,7 @@
 </script>
 
 <section bind:this={scene} class="scene" aria-label="Сцена лобби">
-  <header inert={covered}>
+  <header bind:clientHeight={headerHeight} inert={covered}>
     <div class="brand">
       <h1>{RU.appName}</h1>
       <VersionMeter showFigures />

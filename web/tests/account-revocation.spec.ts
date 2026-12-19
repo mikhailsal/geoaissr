@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openLobbyDialog } from './lobby-navigation';
 import { enroll, startRooms } from './account-rooms-helpers';
 
 async function openRoom(page: Page, name: string) {
@@ -47,6 +48,7 @@ test('revoking hosting closes both live seats in that room but not the neighbour
     await openRoom(host, 'Север');
     const guestSocket = guest.waitForEvent('websocket');
     await guest.goto(host.url());
+    await openLobbyDialog(guest, 'Комната');
     await expect(guest.getByRole('button', { name: 'Покинуть комнату' })).toBeVisible();
     await openRoom(page, 'Юг');
     const disconnected = Promise.all([
