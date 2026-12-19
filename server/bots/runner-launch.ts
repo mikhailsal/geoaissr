@@ -21,7 +21,7 @@ function startBotExecution(
   ctx: RunnerCtx,
   params: RoundBotParams,
   handle: ActiveBotHandle,
-  waitOnce: () => Promise<void>,
+  gate: ReturnType<typeof createGatePair>,
   didSubmitGuess: () => boolean,
 ): void {
   const { matchId, gen, roundNumber, target, slot, moveEnabled } = params;
@@ -34,7 +34,8 @@ function startBotExecution(
       target,
       moveEnabled,
       imageService: ctx.imageService,
-      observePromise: waitOnce(),
+      observePromise: gate.waitOnce(),
+      blinkExpired: gate.blinkExpired,
       dispatch: ctx.dispatch,
       stepDelayMs: ctx.fakeStepDelayMs ?? 250,
       api: ctx.api,
@@ -135,6 +136,8 @@ export function launchBotProcess(ctx: RunnerCtx, params: RoundBotParams): void {
     handlers: buildRoundHandlers(ctx, params, {
       tracker,
       waitObserveRelease: gate.waitObserveRelease,
+      blinkExpired: gate.blinkExpired,
+      blinkSignal: gate.blinkSignal,
       getTurnsUsed: () => queueState.instance?.getTurnsUsed() ?? 0,
       getStartedAt: () => roundRef.startedAt,
       getRoundDeadlineAt: () => roundRef.deadlineAt,
@@ -171,7 +174,7 @@ export function launchBotProcess(ctx: RunnerCtx, params: RoundBotParams): void {
   }
   ctx.activeHandles.set(slot.id, handle);
   try {
-    startBotExecution(ctx, params, handle, gate.waitOnce, () => roundRef.submittedGuess);
+    startBotExecution(ctx, params, handle, gate, () => roundRef.submittedGuess);
   } catch (err) {
     cleanupBotHandle(ctx.api, ctx.activeHandles, handle);
     dispatchLaunchFailure(ctx, params, err, handle.token);

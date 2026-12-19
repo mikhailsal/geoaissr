@@ -38,7 +38,7 @@ export interface ActiveBotHandle {
   abortQueue: (reason: string) => void;
   proc?: ManagedProcess;
   stopped: boolean;
-  releaseObserve: () => void;
+  releaseObserve: (blinkEndsAt?: number) => void;
   setStartedAt: (ms: number) => void;
   /** Engine round end (epoch ms) when it is earlier than the slot budget, e.g. after early confirmation. */
   setRoundDeadline?: (atMs: number) => void;
@@ -78,7 +78,9 @@ export function cleanupBotHandle(
 
 export function createGatePair(): {
   waitObserveRelease: (signal: AbortSignal) => Promise<void>;
-  releaseObserve: () => void;
+  releaseObserve: (blinkEndsAt?: number) => void;
+  blinkExpired: () => boolean;
+  blinkSignal: () => AbortSignal | undefined;
   waitOnce: () => Promise<void>;
 } {
   let released = false;
@@ -102,11 +104,21 @@ export function createGatePair(): {
       waiters.push(resolve);
     });
   };
-  const releaseObserve = (): void => {
+  let blinkEndsAt: number | undefined;
+  let cameraSignal: AbortSignal | undefined;
+  const blinkSignal = () => cameraSignal;
+  const blinkExpired = () =>
+    blinkEndsAt !== undefined && (cameraSignal?.aborted || Date.now() >= blinkEndsAt);
+  const releaseObserve = (deadline?: number): void => {
+    if (released) return;
+    blinkEndsAt = deadline;
+    if (deadline !== undefined) {
+      cameraSignal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
+    }
     released = true;
     while (waiters.length > 0) waiters.shift()?.();
   };
-  return { waitObserveRelease, releaseObserve, waitOnce };
+  return { waitObserveRelease, releaseObserve, waitOnce, blinkExpired, blinkSignal };
 }
 
 export function resolveInstalledCliVersions(

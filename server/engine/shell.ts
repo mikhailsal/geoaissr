@@ -7,6 +7,7 @@ import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/
 import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
 import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
+import { startsBlink } from './camera.ts';
 import { createSettingsWrites } from './settings-writes.ts';
 import { buildMatchRecord } from './results.ts';
 import { createWinsClock } from './wins.ts';
@@ -42,7 +43,7 @@ export interface ShellDeps {
     /** Slots set to Detective that play Intuit this round, with the reason; for the log. */
     styleFallbacks?: Record<string, PlayStyleFallback>;
   }) => void;
-  releaseBotObserve: (matchId: string, gen: number, roundNumber: number) => void;
+  releaseBotObserve: (matchId: string, gen: number, round: number, blinkEndsAt?: number) => void;
   /** Optional: tells running bots that the round now ends at `atMs` (epoch ms). */
   setBotRoundDeadline?: (matchId: string, gen: number, roundNumber: number, atMs: number) => void;
   stopBotProcess: (matchId: string, gen: number, botId: string, reason: string) => void;
@@ -317,7 +318,12 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
       startBotProcesses(ctx.deps, effect, currentState);
       return;
     case 'release_bot_observe':
-      ctx.deps.releaseBotObserve(effect.matchId, effect.gen, effect.roundNumber);
+      ctx.deps.releaseBotObserve(
+        effect.matchId,
+        effect.gen,
+        effect.roundNumber,
+        currentState.loadingOrActive?.blinkEndsAt,
+      );
       return;
     case 'set_bot_round_deadline':
       ctx.deps.setBotRoundDeadline?.(effect.matchId, effect.gen, effect.roundNumber, effect.atMs);
@@ -416,6 +422,7 @@ export function createRoomShell(
   const nowFn = deps.now ?? (() => Date.now());
   let state = initialState;
   let version = 1;
+  const notify = deps.onStateChange ?? (() => {});
   let disposed = false;
   const records = [...(matchRecords ?? [])];
   // The wins clock prunes its input. Statistics keep the full match archive.
@@ -426,7 +433,7 @@ export function createRoomShell(
     () => Object.fromEntries(state.settings.bots.map((b) => [b.id, b.winResetAt])),
     (wins6h, broadcast) => {
       state = { ...state, wins6h };
-      if (broadcast) deps.onStateChange?.(state, ++version);
+      if (broadcast) notify(state, ++version);
     },
   );
   winsClock.refresh();
@@ -456,16 +463,13 @@ export function createRoomShell(
     const historyChanged = updateMatchHistory(event, records, winRecords);
     if (historyChanged) winsClock.refresh();
 
-    if (changed && prevState.gen !== nextState.gen) {
-      clearAllTimers(timers);
-    }
+    if (changed && prevState.gen !== nextState.gen) clearAllTimers(timers);
+    const published = startsBlink(prevState, nextState);
+    if (published) notify(state, ++version);
     for (const effect of out.effects) {
       if (!durable || effect.type !== 'save_settings') runSyncEffect(ctx, effect, nextState);
     }
-    if (changed || historyChanged) {
-      version += 1;
-      deps.onStateChange?.(state, version);
-    }
+    if (!published && (changed || historyChanged)) notify(state, ++version);
     return out.ack;
   }
 
@@ -473,7 +477,7 @@ export function createRoomShell(
     getState,
     getMatchRecords: () => records,
     getVersion: () => version,
-    getView: (viewerId) => projectView(state, viewerId),
+    getView: (viewerId) => projectView(state, viewerId, nowFn()),
     dispatch,
     saveBotAppearance: (event) =>
       settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),

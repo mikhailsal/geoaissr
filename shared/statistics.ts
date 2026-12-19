@@ -41,21 +41,25 @@ export interface OpponentComparison extends RoundComparison {
   countries: (RoundComparison & { country: string })[];
 }
 
-export interface ModeStatistics extends StatisticsMetrics {
+export interface StatisticsMode {
   map: MapId;
   region: RegionId;
   moveEnabled: boolean;
   nmpz?: true;
+  blinkSeconds?: number;
+}
+
+export function statisticsModeKey(mode: StatisticsMode): string {
+  return `${mode.map}:${mode.region}:${mode.blinkSeconds ?? (mode.nmpz ? 'nmpz' : mode.moveEnabled)}`;
+}
+
+export interface ModeStatistics extends StatisticsMetrics, StatisticsMode {
   games: number;
 }
 
-export interface StatisticsMatch {
+export interface StatisticsMatch extends StatisticsMode {
   id: string;
   endedAt: string;
-  map: MapId;
-  region: RegionId;
-  moveEnabled: boolean;
-  nmpz?: true;
   plannedRounds: number;
   playedRounds: number;
   /** The match's round growth; absent when its rounds did not grow. */

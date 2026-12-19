@@ -322,8 +322,11 @@ export async function mountReusableStreetView(
   apiKey: string,
   container: HTMLElement,
   moveEnabled: boolean,
-): Promise<google.maps.StreetViewPanorama> {
+  stillWanted: () => boolean,
+): Promise<google.maps.StreetViewPanorama | null> {
   const libs = await loadGoogleMapsLibraries(apiKey);
+  // The Blink window can close while the SDK loads. Avoid creating or moving a stale camera.
+  if (!stillWanted()) return null;
   const movementOptions = { linksControl: moveEnabled, clickToGo: moveEnabled };
   if (cachedPano) {
     if (cachedPano.host.parentElement !== container) {

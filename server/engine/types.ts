@@ -121,6 +121,7 @@ export interface ActiveRoundState {
   prepError?: string;
   target: RoundTarget | null;
   roundStartedAt: number | null;
+  blinkEndsAt?: number;
   roundDeadlineAt: number | null;
   endsAt: number | null;
   allHumansConfirmedAt: number | null;

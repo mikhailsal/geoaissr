@@ -297,3 +297,59 @@ test('NMPZ rejects direct camera tool calls but allows observing and guessing', 
   ).toBeUndefined();
   expect(calls).toEqual(['guess']);
 });
+
+test('Blink blocks cached and in-flight frames while keeping final_guess open', async () => {
+  let closed = false;
+  let answered = false;
+  const q = createBotToolQueue({
+    moveLimit: 3,
+    moveEnabled: true,
+    handlers: makeHandlers({
+      blinkExpired: () => closed,
+      executeLook: () => {
+        closed = true;
+        return Promise.resolve({ text: 'late frame' });
+      },
+      onGuess: (_guess, finalized) => {
+        answered = finalized;
+      },
+    }),
+  });
+  expect((await q.dispatch('observe', {})).text).toContain('observe-ok');
+  expect((await q.dispatch('look', { heading: 0 })).text).toContain('по памяти');
+  expect((await q.dispatch('observe', {})).text).toContain('по памяти');
+  expect((await q.dispatch('move', { heading: 90 })).text).toContain('по памяти');
+  expect(q.getTurnsUsed()).toBe(0);
+  expect(q.getFailedCalls()).toBe(0);
+  await q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Горы', finding: 'Горы' });
+  expect(answered).toBe(true);
+});
+
+// Value: protects=final guesses behind a stalled first frame; fails_when=the camera keeps the queue after Blink; why_new=no earlier call stays unresolved; seam=none; no_claim=network delivery.
+test('Blink releases a queued final guess without waiting for the first image', async () => {
+  const camera = new AbortController();
+  let answered = false;
+  const q = createBotToolQueue({
+    moveLimit: 2,
+    moveEnabled: true,
+    handlers: makeHandlers({
+      blinkExpired: () => camera.signal.aborted,
+      blinkSignal: () => camera.signal,
+      executeObserve: () => {
+        queueMicrotask(() => {
+          camera.abort();
+        });
+        return new Promise(() => {});
+      },
+      onGuess: (_guess, finalized) => {
+        answered = finalized;
+      },
+    }),
+  });
+  const observe = q.dispatch('observe', {});
+  const guess = q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Горы' });
+  expect((await observe).text).toContain('по памяти');
+  expect((await guess).isError).toBeUndefined();
+  expect(answered).toBe(true);
+  expect(q.getTurnsUsed()).toBe(0);
+});
