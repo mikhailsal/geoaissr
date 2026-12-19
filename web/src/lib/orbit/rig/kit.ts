@@ -27,7 +27,7 @@ export const CREAM = '#ffedcb';
 
 export type Vec3 = readonly [number, number, number];
 /** How a part reflects light. */
-export type Surface = 'soft' | 'gloss' | 'metal';
+export type Surface = 'soft' | 'gloss' | 'metal' | 'doubleSidedCloth';
 export type Paint = ColorRepresentation;
 
 export interface PartData {

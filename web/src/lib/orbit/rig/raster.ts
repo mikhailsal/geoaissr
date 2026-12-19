@@ -39,6 +39,7 @@ interface Projected {
   matrix: Matrix4;
   version: number;
   vertices: Float32Array;
+  back: Float32Array | null;
 }
 
 interface Target {
@@ -74,6 +75,7 @@ function project(
   m: Matrix4,
   normalMatrix: Matrix3,
   vertices: Float32Array,
+  direction: 1 | -1,
   { width: w, height: h }: Target,
 ): void {
   const { geometry, material } = mesh;
@@ -106,7 +108,7 @@ function project(
       let nx = normal[0] * a + normal[3] * v + normal[6] * d,
         ny = normal[1] * a + normal[4] * v + normal[7] * d,
         nz = normal[2] * a + normal[5] * v + normal[8] * d;
-      const il = uniform || 1 / Math.sqrt(nx * nx + ny * ny + nz * nz || 1);
+      const il = direction * (uniform || 1 / Math.sqrt(nx * nx + ny * ny + nz * nz || 1));
       nx *= il;
       ny *= il;
       nz *= il;
@@ -126,26 +128,27 @@ function project(
   }
 }
 
-/** Fills the triangles of the projected vertices `v`; the nearest pixel wins. */
+/** Fills the triangles of the projected mesh; the nearest pixel wins. */
 function fill(
-  v: Float32Array,
+  { vertices, back }: Projected,
   index: ArrayLike<number> | undefined,
   limit: number,
-  cull: boolean,
   { width: w, height: h, pixels: rgba, depth }: Target,
 ): void {
   for (let i = 0; i < limit; i += 3) {
     const a = (index ? (index[i] ?? 0) : i) * STRIDE,
       b = (index ? (index[i + 1] ?? 0) : i + 1) * STRIDE,
       c = (index ? (index[i + 2] ?? 0) : i + 2) * STRIDE;
-    const ax = v[a] ?? 0,
-      ay = v[a + 1] ?? 0,
-      bx = v[b] ?? 0,
-      by = v[b + 1] ?? 0,
-      cx = v[c] ?? 0,
-      cy = v[c + 1] ?? 0;
+    const ax = vertices[a] ?? 0,
+      ay = vertices[a + 1] ?? 0,
+      bx = vertices[b] ?? 0,
+      by = vertices[b + 1] ?? 0,
+      cx = vertices[c] ?? 0,
+      cy = vertices[c + 1] ?? 0;
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-    if (Math.abs(den) < 0.017 || (den >= 0 && cull)) continue;
+    // Adjacent triangles can share a vertex but show opposite sides of a fold.
+    const v = den > 0 ? back : vertices;
+    if (!v || Math.abs(den) < 0.017) continue;
     const minX = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)),
       maxX = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx) - 0.5));
     const minY = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)),
@@ -227,21 +230,24 @@ export class Rasterizer implements Target {
     if (!p || !plain(geometry.getAttribute('normal')) || material.opacity < 0.05) return;
     const m = this.transform.multiplyMatrices(this.projectionView, mesh.matrixWorld);
     let cache = this.cache.get(mesh);
-    if (!cache) {
+    const twoSided = material.side !== FrontSide;
+    if (!cache || twoSided !== Boolean(cache.back)) {
       cache = {
         matrix: new Matrix4().makeScale(0, 0, 0),
         version: -1,
         vertices: new Float32Array(p.count * STRIDE),
+        back: twoSided ? new Float32Array(p.count * STRIDE) : null,
       };
       this.cache.set(mesh, cache);
     }
-    // A draped skirt moves its vertices, which the matrix alone does not show.
+    // Draping moves vertices without changing the matrix.
     if (!cache.matrix.equals(m) || cache.version !== p.version) {
       cache.matrix.copy(m);
       cache.version = p.version;
-      project(mesh, m, this.normal, cache.vertices, this);
+      project(mesh, m, this.normal, cache.vertices, 1, this);
+      if (cache.back) project(mesh, m, this.normal, cache.back, -1, this);
     }
     const index = geometry.index?.array;
-    fill(cache.vertices, index, index ? index.length : p.count, material.side === FrontSide, this);
+    fill(cache, index, index ? index.length : p.count, this);
   }
 }

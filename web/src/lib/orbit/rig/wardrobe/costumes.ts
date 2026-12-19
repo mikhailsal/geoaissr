@@ -169,7 +169,7 @@ function patternedCloth(layer: Group, col: Paint, point: (u: number, t: number) 
     return point(u, t + zig * (1 - Math.abs(((u * 12) % 1) * 2 - 1)));
   });
   fabric.setAttribute('color', new BufferAttribute(colors, 3));
-  mesh(layer, fabric, col);
+  mesh(layer, fabric, col, 'doubleSidedCloth');
 }
 
 export function poncho(root: Object3D, col: Paint): void {
@@ -204,6 +204,7 @@ export function poncho(root: Object3D, col: Paint): void {
     return [(rx + fold) * sn, y, (rz + fold * 0.63) * cs];
   };
   patternedCloth(layer, col, point);
+  // Keep the tassels in the same mesh so the drape moves them with the hem.
   for (let i = 0; i < 32; i++) {
     const u = (i + 0.5) / 32;
     const a = TAU * u;
@@ -219,7 +220,7 @@ export function poncho(root: Object3D, col: Paint): void {
       ],
       [0.009, 0.009, 0.004],
       i % 2 ? ivory : pale(col, 0.22),
-      { sides: 5, steps: 5 },
+      { sides: 5, steps: 5, surface: 'doubleSidedCloth' },
     );
   }
   profile(
