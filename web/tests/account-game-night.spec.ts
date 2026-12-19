@@ -40,6 +40,7 @@ async function invite(owner: Page, actor: Page, login: string) {
     `${new URL(owner.url()).origin}/#invite=${encodeURIComponent(token)}`,
   );
   await enroll(actor, await link.inputValue(), login);
+  await owner.keyboard.press('Escape');
 }
 
 async function grant(owner: Page, login: string) {
@@ -154,6 +155,7 @@ test('two invited groups finish independent matches after the returning host rec
     await invite(owner, second, 'second');
     await invite(owner, newcomer, 'newcomer');
     await invite(owner, peer, 'peer');
+    await owner.getByRole('button', { name: /^Аккаунт ·/ }).click();
     await owner.getByText('Управление игроками', { exact: true }).click();
     await grant(owner, 'returner');
     await grant(owner, 'second');
@@ -244,6 +246,10 @@ test('a full room refuses one more authenticated invitee', async ({ page: owner,
     await expect(room).toContainText(`Игроки: ${MAX_HUMANS}/${MAX_HUMANS}`);
     await expect(room).toContainText('Нет свободных мест');
     await expect(room.getByRole('link', { name: 'Войти в комнату' })).toHaveCount(0);
+    await extra.getByRole('button', { name: 'Есть места' }).click();
+    await expect(extra.getByText('Нет комнат со свободными местами')).toBeVisible();
+    await extra.getByRole('button', { name: 'Показать все' }).click();
+    await expect(room).toBeVisible();
     const denied = await extra.request.post(`${origin}/api/rooms/join`, {
       headers,
       data: { roomId },

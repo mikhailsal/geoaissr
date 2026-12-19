@@ -67,6 +67,7 @@ test('a legacy guest can claim by code and sign back into the same guest profile
     await page.getByRole('button', { name: 'Создать аккаунт' }).click();
     await expectGuestSession(page);
 
+    await page.getByRole('button', { name: /^Аккаунт ·/ }).click();
     await page.getByRole('button', { name: 'Выйти из аккаунта' }).click();
     const signIn = await credentialFields(page, 'login');
     await signIn.username.fill(login);

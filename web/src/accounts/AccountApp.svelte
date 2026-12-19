@@ -5,7 +5,7 @@
   import Statistics from '../screens/Statistics.svelte';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
-  import Settings from './Settings.svelte';
+  import DirectoryHeader from './DirectoryHeader.svelte';
   import {
     api,
     captureTicket,
@@ -224,7 +224,15 @@
 {/if}
 
 {#snippet directoryPage()}
-  <main class="account-shell">
+  <main class="account-shell" class:directory-shell={account && !loading}>
+    {#if account && !loading}
+      <DirectoryHeader
+        {account}
+        onStats={() => {
+          archive = true;
+        }}
+      />
+    {/if}
     {#if error || refreshError}
       <p class="panel account-card" role="alert">{error || refreshError}</p>
     {/if}
@@ -237,12 +245,6 @@
         done={ready}
       />
     {:else}
-      <button
-        class="btn"
-        onclick={() => {
-          archive = true;
-        }}>Статистика</button
-      >
       {#if archive}<Statistics
           profileToken=""
           backLabel="К комнатам"
@@ -257,7 +259,6 @@
         {refresh}
         onReturn={retainedPano ? toggleDirectory : undefined}
       />
-      <Settings {account} />
     {/if}
   </main>
 {/snippet}
