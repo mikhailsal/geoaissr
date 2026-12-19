@@ -69,6 +69,12 @@ Curve: `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
 - `300ms` — the 0 of the round count holds the shutter closed
 - With `prefers-reduced-motion: reduce`, motion and animations are turned off, leaving an instant change of states.
 
+## Room directory
+
+The account directory uses a full-width header with the game name, package version, statistics, invitation and account controls. At narrow widths the account and navigation buttons keep their accessible names and drop secondary text. The illustrated panorama pairs a sunset road with a separate asphalt panel. It shows the reserved room and a yellow return link whenever the viewer has a seat. Otherwise hosts see an editable name and the yellow create action. The suggestion is scoped to the profile on this device and changes only after successful creation. Guests without a seat go straight to the room list.
+
+Other rooms appear as illustrated cards in three columns, switching to horizontal rows on smaller screens. The images are local artwork, independent of the round location. Actions for leaving and closing live behind **…**. A full room still lets seated players return. Opening the directory during a live round keeps the existing panorama mounted.
+
 ## Room navigation
 
 In account games, the lobby header has a «Комната» button that opens a dialog. The round menu contains the same actions, including during preparation. Joining, results and final standings keep the room bar above the page.

@@ -28,6 +28,7 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await enroll(page, server.url, 'owner');
     await page.getByRole('button', { name: 'Пригласить игрока' }).click();
     const invitation = await page.getByLabel('Одноразовая ссылка').inputValue();
+    await page.keyboard.press('Escape');
     await enroll(guest, invitation, 'player');
     await expect(guest.getByRole('button', { name: 'Создать комнату' })).toHaveCount(0);
     await page.getByLabel('Название комнаты').fill('Атлас');
@@ -53,6 +54,7 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await guest.getByRole('link', { name: 'К комнатам' }).click();
     const room = guest.getByRole('article').filter({ hasText: 'Атлас' });
     await expect(room).toContainText('Игроки: 2/');
+    await room.getByRole('button', { name: 'Действия с комнатой «Атлас»' }).click();
     await room.getByRole('button', { name: 'Покинуть комнату' }).click();
     await expect(room).toContainText('Игроки: 1/');
     await room.getByRole('link', { name: 'Войти в комнату' }).click();
@@ -65,6 +67,7 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await guest.bringToFront();
     await expect(guest.getByText('Пока нет открытых комнат')).toBeVisible({ timeout: 10000 });
     await expect(guest.getByText(/отозваны права хоста/)).toHaveCount(0);
+    await guest.getByRole('button', { name: /^Аккаунт ·/ }).click();
     await guest.getByRole('button', { name: 'Выйти из аккаунта' }).click();
     await expect(guest.getByRole('heading', { name: 'Вход в GeoAIssr' })).toBeVisible();
     await guest.goto(address);
@@ -121,6 +124,7 @@ test('owner grants hosting and resets an invited account without sharing credent
     const player = page.getByRole('article').filter({ hasText: 'player' });
     await player.getByRole('button', { name: 'Дать права хоста' }).click();
     await expect(player.getByRole('button', { name: 'Отозвать права хоста' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await guest.reload();
     await expect(guest.getByRole('button', { name: 'Создать комнату' })).toBeVisible();
     await guest.getByLabel('Название комнаты').fill('Восток');
@@ -143,6 +147,7 @@ test('owner grants hosting and resets an invited account without sharing credent
     });
     await guest.getByRole('button', { name: 'Закрыть комнату' }).click();
     await expect(guest.getByText('Пока нет открытых комнат')).toBeVisible();
+    await page.getByRole('button', { name: /^Аккаунт ·/ }).click();
     await page.getByText('Управление игроками', { exact: true }).click();
     await player.getByRole('button', { name: 'Выдать ссылку сброса' }).click();
     const resetUrl = await page.getByLabel('Одноразовая ссылка').inputValue();

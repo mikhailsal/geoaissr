@@ -18,3 +18,59 @@ test('directory statistics open and return without creating a room', async ({ pa
     await server.stop();
   }
 });
+
+// Value: the suggested name survives a successful creation but never replaces an edit on refresh.
+test('the panorama offers a profile default, then the last room name on this device', async ({
+  page,
+}) => {
+  const server = await startRooms();
+  try {
+    await enroll(page, server.url, 'explorer');
+    const field = page.getByLabel('Название комнаты');
+    await expect(field).toHaveValue('Комната · explorer');
+    await expect(page.getByText('geoaissr', { exact: true })).toBeVisible();
+    await expect(page.getByTitle('Версия игры')).toHaveText(/^v\d+\.\d+\.\d+$/);
+    const art = page.locator('img.landscape');
+    await expect
+      .poll(() => art.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+    await field.fill('  Перевал  ');
+    const refresh = page.waitForResponse((r) => r.url().endsWith('/api/rooms'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await refresh;
+    await expect(field).toHaveValue('  Перевал  ');
+    await page.getByRole('button', { name: 'Создать комнату' }).click();
+    await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
+    await page.goto(new URL('/', server.url).href);
+    await expect(page.getByRole('heading', { name: 'Перевал' })).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 740 });
+    await expect(page.getByRole('link', { name: 'Вернуться в комнату' })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(page.getByRole('button', { name: /^Аккаунт ·/ })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Новая комната' }).click();
+    await expect(field).toHaveValue('Перевал');
+    await page.getByRole('button', { name: 'По умолчанию' }).click();
+    await expect(field).toHaveValue('Комната · explorer');
+    await page.getByRole('button', { name: 'Последнее' }).click();
+    await expect(field).toHaveValue('Перевал');
+    await field.fill('Дальняя дорога');
+    page.once('dialog', (d) => {
+      void d.dismiss();
+    });
+    await page.getByRole('button', { name: 'Закрыть комнату' }).click();
+    await expect(page.getByRole('dialog', { name: 'Новая комната' })).toBeVisible();
+    await expect(field).toHaveValue('Дальняя дорога');
+    page.once('dialog', (d) => {
+      void d.accept();
+    });
+    await page.getByRole('button', { name: 'Закрыть комнату' }).click();
+    await expect(page.getByText('Пока нет открытых комнат')).toBeVisible();
+    await expect(field).toHaveValue('Дальняя дорога');
+    await page.reload();
+    await expect(field).toHaveValue('Перевал');
+    await expect(page.getByRole('button', { name: 'Создать комнату' })).toBeEnabled();
+  } finally {
+    await server.stop();
+  }
+});

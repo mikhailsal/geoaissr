@@ -5,7 +5,8 @@
   import Statistics from '../screens/Statistics.svelte';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
-  import Settings from './Settings.svelte';
+  import { carryRoomDraft } from '../lib/room-name';
+  import DirectoryHeader from './DirectoryHeader.svelte';
   import {
     api,
     captureTicket,
@@ -13,6 +14,7 @@
     RequestError,
     type Account,
     type Directory,
+    type ExitRoom,
   } from './api';
   import './accounts.css';
   let roomNav = $state<HTMLElement>();
@@ -125,11 +127,14 @@
       loading = false;
     }
   }
-  async function exit(action: 'leave' | 'close', roomId: string) {
+  const exit: ExitRoom = async (action, roomId, options) => {
     if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
+    options?.onConfirmed?.();
     try {
       await api(`rooms/${action}`, { roomId });
       if (playing && roomId === target) {
+        if (account && options?.draft !== undefined)
+          carryRoomDraft(account.profileId, options.draft);
         location.replace('/');
         return;
       }
@@ -137,7 +142,7 @@
     } catch (e) {
       failed(e);
     }
-  }
+  };
   onMount(() => {
     void init();
     const poll = () => {
@@ -224,7 +229,15 @@
 {/if}
 
 {#snippet directoryPage()}
-  <main class="account-shell">
+  <main class="account-shell" class:directory-shell={account && !loading}>
+    {#if account && !loading}
+      <DirectoryHeader
+        {account}
+        onStats={() => {
+          archive = true;
+        }}
+      />
+    {/if}
     {#if error || refreshError}
       <p class="panel account-card" role="alert">{error || refreshError}</p>
     {/if}
@@ -237,12 +250,6 @@
         done={ready}
       />
     {:else}
-      <button
-        class="btn"
-        onclick={() => {
-          archive = true;
-        }}>Статистика</button
-      >
       {#if archive}<Statistics
           profileToken=""
           backLabel="К комнатам"
@@ -257,7 +264,6 @@
         {refresh}
         onReturn={retainedPano ? toggleDirectory : undefined}
       />
-      <Settings {account} />
     {/if}
   </main>
 {/snippet}
