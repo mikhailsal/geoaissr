@@ -52,7 +52,6 @@ export interface WsClientData {
   connId: string;
   accountRoom?: { profileId: string; roomId: string; sessionId: string };
   lastGestureAt?: number;
-  lastViewportAt?: number;
   viewport?: FrameSize;
   spinBudgetAt?: number;
   turnBudgetAt?: number;
@@ -280,8 +279,7 @@ function handlePing(
 ): void {
   const now = Date.now();
   const { playerId } = ws.data;
-  if (msg.viewport && (ws.data.lastViewportAt ?? -Infinity) + 150 <= now) {
-    ws.data.lastViewportAt = now;
+  if (msg.viewport) {
     ws.data.viewport = msg.viewport;
     if (playerId) ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
   }

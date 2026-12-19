@@ -71,8 +71,10 @@ function finishFakeBot(
   dispatchFinding(
     dispatch,
     ids,
-    2,
-    `Шаг по дороге показал знаки и разметку, которые подтверждают версию: ${target.countryNameRu}.`,
+    target.nmpzFrame ? 0 : 2,
+    target.nmpzFrame
+      ? `На кадре видны знаки и разметка, которые подтверждают версию: ${target.countryNameRu}.`
+      : `Шаг по дороге показал знаки и разметку, которые подтверждают версию: ${target.countryNameRu}.`,
     {
       shifts: [
         {

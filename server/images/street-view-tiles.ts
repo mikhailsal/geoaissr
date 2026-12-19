@@ -35,7 +35,7 @@ interface Camera {
   stillWanted: () => boolean;
 }
 export interface TileAccess {
-  forViewer: (id: string) => NmpzTilePlan | undefined;
+  forViewer: (id: string, admitParticipant?: boolean) => NmpzTilePlan | undefined;
   read: (
     tile: string,
     ticket: string,
@@ -89,7 +89,15 @@ async function source(opts: Options, camera: Camera, signal: AbortSignal) {
   };
 }
 
-/** Reserve one complete view per participant, with at most one unreserved reconnect. */
+function createViewer() {
+  return {
+    ticket: randomBytes(18).toString('hex'),
+    counts: new Map<string, number>(),
+    reloadHeld: false,
+  };
+}
+
+/** Each initial, returning or repeat view must fit before its first billable tile. */
 function authorize(
   camera: Camera,
   provider: NonNullable<Awaited<ReturnType<typeof source>>>,
@@ -98,16 +106,18 @@ function authorize(
 ): TileAccess {
   const { plan, load } = provider;
   const allowed = new Set(plan.tiles.map(({ x, y }) => `${plan.zoom}/${x}/${y}`));
-  const viewers = new Map(
-    camera.players.map((id) => [
-      id,
-      { ticket: randomBytes(18).toString('hex'), counts: new Map<string, number>() },
-    ]),
-  );
+  const viewers = new Map(camera.players.map((id) => [id, createViewer()]));
   return {
-    forViewer(id) {
-      const entry = viewers.get(id);
-      if (entry && !signal.aborted) return { ...plan, ticket: entry.ticket };
+    forViewer(id, admitParticipant = false) {
+      if (signal.aborted) return;
+      let entry = viewers.get(id);
+      if (!entry) {
+        // Absent seats did not affect the frozen camera or reserve tiles at round start.
+        if (!admitParticipant || !lease.extend(plan.tiles.length)) return;
+        entry = createViewer();
+        viewers.set(id, entry);
+      }
+      return { ...plan, ticket: entry.ticket };
     },
     async read(tile, ticket, viewerId, client) {
       if (signal.aborted || client.aborted || !allowed.has(tile)) return miss();
@@ -117,7 +127,13 @@ function authorize(
           : viewers.get(viewerId);
       if (!entry || entry.ticket !== ticket) return miss();
       const count = entry.counts.get(tile) ?? 0;
-      if (count >= 2 || !lease.take(count > 0)) return miss();
+      if (count >= 2) return miss();
+      // Fetches run in parallel. Claim the entire reload synchronously before starting any of them.
+      if (count === 1 && !entry.reloadHeld) {
+        if (!lease.extend(plan.tiles.length)) return miss();
+        entry.reloadHeld = true;
+      }
+      if (!lease.take()) return miss();
       entry.counts.set(tile, count + 1);
       try {
         return await load(tile, AbortSignal.any([client, signal, AbortSignal.timeout(5000)]));

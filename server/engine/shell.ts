@@ -360,6 +360,7 @@ function updateLobbyQuota(state: RoomState, event: EngineEvent, deps: ShellDeps)
   if (
     deps.recalculateQuotaSummary &&
     state.phase === 'LOBBY' &&
+    event.type !== 'player_viewport' &&
     event.type !== 'quota_updated' &&
     event.type !== 'confirm_quota_reset'
   ) {
@@ -449,7 +450,8 @@ export function createRoomShell(
     const { prevState, nextState, out } = applyShellEvent(state, event, deps, nowFn());
     // Persist and publish in the same JS turn, after all older settings writes finish.
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
-    const changed = nextState !== prevState;
+    // Save the latest private viewport for the next round without broadcasting every resize.
+    const changed = nextState !== prevState && event.type !== 'player_viewport';
     state = nextState;
     const historyChanged = updateMatchHistory(event, records, winRecords);
     if (historyChanged) winsClock.refresh();

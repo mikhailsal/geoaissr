@@ -353,3 +353,27 @@ test('reloading six tiles with only five spare starts no upstream requests', asy
   expect(quotaManager.getState().streetViewTiles).toBe(12);
   service.clear();
 });
+
+// Value: protects=a complete reload holds its remaining requests without displacing another seat.
+test('the first duplicate secures the full reload and clearing releases only unused tiles', async () => {
+  const { service, quotaManager } = fixture(18);
+  const access = await service.prepare(camera);
+  const plan = access?.forViewer('h');
+  const ticket = plan?.ticket;
+  if (!access || !plan || !ticket) throw new Error('No plan');
+  const signal = new AbortController().signal;
+  const paths = plan.tiles.map(({ x, y }) => `${plan.zoom}/${x}/${y}`);
+  const read = (tile: string) => access.read(tile, ticket, 'h', signal);
+  for (const tile of paths) expect((await read(tile)).status).toBe(200);
+  const first = paths[0];
+  if (!first) throw new Error('No tile');
+  const pending = read(first);
+  expect(quotaManager.holdTiles?.(1)).toBeUndefined();
+  expect((await pending).status).toBe(200);
+  expect((await read(first)).status).toBe(404);
+  for (const tile of paths.slice(1)) expect((await read(tile)).status).toBe(200);
+  expect(quotaManager.getState().streetViewTiles).toBe(12);
+  service.clear();
+  expect(access.forViewer('late', true)).toBeUndefined();
+  expect(quotaManager.holdTiles?.(6)).toBeDefined();
+});

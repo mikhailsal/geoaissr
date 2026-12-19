@@ -79,7 +79,17 @@ function projectRoundCamera(
   if (!target) return {};
   if (target.nmpzFrame) {
     const { width, height, heading, url, displaySize, tiles } = target.nmpzFrame;
-    const tilePlan = state.fakeMode ? target.nmpzFrame.tilePlan : tiles?.forViewer(viewerId);
+    const player = state.players[viewerId];
+    const participating =
+      player?.connected &&
+      !player.leftRoom &&
+      !player.isSpectator &&
+      state.loadingOrActive?.humanGuesses[viewerId] !== undefined;
+    const tilePlan = state.fakeMode
+      ? target.nmpzFrame.tilePlan
+      : participating
+        ? tiles?.forViewer(viewerId, true)
+        : undefined;
     return {
       nmpzFrame: {
         width,

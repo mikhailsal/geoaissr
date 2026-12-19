@@ -141,6 +141,7 @@ export async function runEvalRound(opts: {
       fakeSceneIndex: 0,
     };
     const target = await images.prepare(initialTarget);
+    if (opts.signal.aborted) return null;
     rig.runner.startRoundBots({
       matchId: paths.matchId,
       gen: 1,

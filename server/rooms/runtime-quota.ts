@@ -150,6 +150,11 @@ export function createRoomQuota(base: QuotaManager, notify: () => void) {
       if (!running) own.nmpzRound = undefined;
       else if (state.settings.nmpz && own.nmpzRound?.number !== state.roundNumber) {
         // A retry changes the generation, not the round number. Never reset its allowance.
+        // The match budget already includes the new round; only the old unused hold expires.
+        if (own.nmpzRound?.remaining) {
+          own.staticRequests -= own.nmpzRound.remaining;
+          changed();
+        }
         own.nmpzRound = { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS };
       }
       if (running === active) return;
