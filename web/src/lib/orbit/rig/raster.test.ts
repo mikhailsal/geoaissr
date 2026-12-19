@@ -3,10 +3,12 @@
 import { expect, test } from 'bun:test';
 import {
   BufferGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   OrthographicCamera,
   type Object3D,
 } from 'three';
@@ -65,4 +67,42 @@ test('a back face and a hidden mesh draw nothing', () => {
   const hidden = triangle(0xff0000, 0);
   hidden.visible = false;
   expect(centre(draw(hidden))[3]).toBe(0);
+});
+
+test('a turned sheet lights its inside with the reversed normal', () => {
+  const sheet = triangle(0xffffff, 0);
+  sheet.material = new MeshStandardMaterial({ color: 0x999999, side: DoubleSide });
+  const normal = sheet.geometry.getAttribute('normal');
+  for (let i = 0; i < 3; i++) normal.setXYZ(i, 0, 0.8, 0.6);
+  const outside = centre(draw(sheet));
+  sheet.rotation.y = Math.PI;
+  const inside = centre(draw(sheet));
+  expect(inside[3]).toBe(255);
+  expect(inside[0]).toBeLessThan(outside[0] ?? 0);
+
+  // Turning the sheet over makes its inside face the camera and slope down.
+  sheet.rotation.y = 0;
+  for (let i = 0; i < 3; i++) normal.setXYZ(i, 0, -0.8, 0.6);
+  expect(inside).toEqual(centre(draw(sheet)));
+});
+
+// Value: protects=inside lighting during draping; fails_when=the cached back keeps its old normals;
+// why_new=the turned sheet uses a fresh renderer; seam=none; no_claim=WebGL cache behavior.
+test('the cached inside follows a fold even when the camera and mesh stay still', () => {
+  const sheet = triangle(0xffffff, 0, true);
+  sheet.material = new MeshStandardMaterial({ color: 0x999999, side: DoubleSide });
+  sheet.geometry.computeVertexNormals();
+  const camera = new OrthographicCamera(-2, 2, 2, -2, 0.1, 30);
+  camera.position.z = 5;
+  const raster = new Rasterizer();
+  raster.setSize(SIZE, SIZE);
+  const before = centre(raster.render(sheet, camera));
+
+  const position = sheet.geometry.getAttribute('position');
+  position.setZ(1, 1);
+  position.needsUpdate = true;
+  sheet.geometry.computeVertexNormals();
+  const after = centre(raster.render(sheet, camera));
+  expect(after).not.toEqual(before);
+  expect(after).toEqual(centre(draw(sheet)));
 });
