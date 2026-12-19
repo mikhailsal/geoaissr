@@ -58,7 +58,7 @@ export function calculateWorstCaseMatchCost(opts: {
   if (opts.nmpz) {
     return {
       staticRequests: opts.rounds * STATIC_FRAME_ATTEMPTS,
-      panoLoads: 0,
+      panoLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
       mapLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
     };
   }

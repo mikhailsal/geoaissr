@@ -27,6 +27,7 @@ export function createPrepareRound(deps: {
     excludeCountryIds,
     withBots,
     nmpzSize,
+    nmpzDisplaySize,
     manualRetry,
   }) => {
     const target = await deps.locationService.prepareRoundLocation({
@@ -47,7 +48,7 @@ export function createPrepareRound(deps: {
       const nmpzFrame = await deps.prepareNmpzFrame?.(target, nmpzSize, stillWanted, manualRetry);
       if (!stillWanted()) return target;
       if (!nmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
-      return { ...target, nmpzFrame };
+      return { ...target, nmpzFrame: { ...nmpzFrame, displaySize: nmpzDisplaySize ?? nmpzSize } };
     } else if (withBots) await deps.prepareStartViews(target);
     return target;
   };

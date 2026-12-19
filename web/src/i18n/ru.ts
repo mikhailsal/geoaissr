@@ -136,6 +136,7 @@ export const RU = {
   },
   round: {
     nmpzFrame: 'Общий кадр панорамы NMPZ',
+    nmpzHdFallback: 'Детальная панорама не загрузилась. Показан запасной кадр.',
     nmpzDownloadError: 'Не удалось загрузить общий кадр',
     nmpzDownloadRetry: 'Загрузить кадр снова',
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,

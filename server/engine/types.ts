@@ -393,6 +393,7 @@ export interface PrepareRoundRequest {
   excludeCountryIds: string[];
   withBots: boolean;
   nmpzSize?: FrameSize;
+  nmpzDisplaySize?: FrameSize;
   manualRetry?: boolean;
 }
 

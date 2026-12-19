@@ -3,7 +3,7 @@
   import GuessMap from '../components/GuessMap.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import CompassTape from '../components/CompassTape.svelte';
-  import NmpzStill from '../components/NmpzStill.svelte';
+  import NmpzView from '../components/NmpzView.svelte';
   import PanoView from '../components/PanoView.svelte';
   import PlayerList from '../components/PlayerList.svelte';
   import RoundChip from '../components/RoundChip.svelte';
@@ -102,11 +102,12 @@
 <main class="round-stage" style:--hud-height={`${hudHeight}px`}>
   {#if nmpzFrame}
     {#key nmpzFrame.url}
-      <NmpzStill
+      <NmpzView
         frame={nmpzFrame}
+        {browserMapsKey}
         {covered}
-        onload={() => {
-          onPanoLoaded(view.roundNumber, false);
+        onReady={(countedLoad) => {
+          onPanoLoaded(view.roundNumber, countedLoad);
         }}
       />
     {/key}

@@ -1,11 +1,11 @@
-import { NMPZ_MAX_HEIGHT, NMPZ_MAX_WIDTH, type FrameSize } from '$shared/nmpz';
+import { NMPZ_VIEWPORT_LIMIT, type FrameSize, type NmpzFrameView } from '$shared/nmpz';
 
-/** Only send the usable capacity; dimensions above the Static API cap do not affect the room. */
+/** Report device pixels, not CSS pixels; this limit is independent of the bot JPEG. */
 export function viewportInDevicePixels(): FrameSize {
   const dpr = window.devicePixelRatio || 1;
   return {
-    width: Math.max(1, Math.min(NMPZ_MAX_WIDTH, Math.floor(window.innerWidth * dpr))),
-    height: Math.max(1, Math.min(NMPZ_MAX_HEIGHT, Math.floor(window.innerHeight * dpr))),
+    width: Math.max(1, Math.min(NMPZ_VIEWPORT_LIMIT, Math.floor(window.innerWidth * dpr))),
+    height: Math.max(1, Math.min(NMPZ_VIEWPORT_LIMIT, Math.floor(window.innerHeight * dpr))),
   };
 }
 
@@ -17,4 +17,12 @@ export function socketUrl(protocol: 'ws:' | 'wss:', room: string | null): URL {
   url.searchParams.set('vh', String(height));
   if (room) url.searchParams.set('room', room);
   return url;
+}
+
+/** A 16:9 view may downscale locally, but it must not exceed either shared pixel bound. */
+export function nmpzDisplayWidth(frame: NmpzFrameView, dpr: number): string {
+  const { displaySize = frame } = frame;
+  const ratio = frame.width / frame.height;
+  const maxPhysicalWidth = Math.min(displaySize.width, displaySize.height * ratio);
+  return `min(100%, ${ratio * 100}dvh, ${maxPhysicalWidth / dpr}px)`;
 }

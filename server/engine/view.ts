@@ -71,11 +71,23 @@ function projectPlayers(state: RoomState): PlayerView[] {
   return players;
 }
 
-function projectRoundCamera(target: NonNullable<RoomState['loadingOrActive']>['target']) {
+function projectRoundCamera(
+  state: RoomState,
+  target: NonNullable<RoomState['loadingOrActive']>['target'],
+) {
   if (!target) return {};
   if (target.nmpzFrame) {
-    const { width, height, heading, url } = target.nmpzFrame;
-    return { nmpzFrame: { width, height, heading, url } };
+    const { width, height, heading, url, displaySize } = target.nmpzFrame;
+    return {
+      nmpzFrame: {
+        width,
+        height,
+        heading,
+        url,
+        ...(displaySize && { displaySize }),
+        ...(!state.fakeMode && { panoramaId: target.panoId }),
+      },
+    };
   }
   return { panoId: target.panoId, fakeSceneIndex: target.fakeSceneIndex };
 }
@@ -96,7 +108,7 @@ function projectLoading(state: RoomState): ClientViewState['loading'] {
     countdownSeconds:
       active.countdownStartsAt !== null ? (state.timing?.countdownMs ?? COUNTDOWN_MS) / 1000 : null,
     prepError: active.prepError,
-    ...projectRoundCamera(active.target),
+    ...projectRoundCamera(state, active.target),
   };
 }
 
@@ -108,7 +120,7 @@ function projectActive(state: RoomState, viewerId: string): ClientViewState['act
   const confirmedCount = playingHumans.filter((p) => active.humanGuesses[p.id]?.confirmed).length;
 
   return {
-    ...projectRoundCamera(active.target),
+    ...projectRoundCamera(state, active.target),
     endsAt: active.endsAt ?? active.roundDeadlineAt ?? 0,
     allHumansConfirmed: active.allHumansConfirmedAt !== null,
     myPin: myGuess?.pin ?? null,

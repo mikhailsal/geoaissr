@@ -103,7 +103,13 @@ async function expectStillOnly(page: Page, views: ClientViewState[], url: string
   const frame = active?.nmpzFrame;
   if (!frame) throw new Error('Missing active NMPZ frame');
   const { heading } = frame;
-  expect(frame).toEqual({ url, heading, width: 496, height: 279 });
+  expect(frame).toEqual({
+    url,
+    heading,
+    width: 496,
+    height: 279,
+    displaySize: { width: 500, height: 690 },
+  });
   const direction = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(heading / 45) % 8];
   const degrees = (Math.round(heading / 5) * 5) % 360;
   await expect(
@@ -139,7 +145,7 @@ async function recoverStill(page: Page, urls: string[]): Promise<void> {
 async function expectViewportScaling(host: Page, guest: Page, src: string): Promise<void> {
   for (const [p, cssWidth] of [
     [host, '500px'],
-    [guest, '360px'],
+    [guest, '250px'],
   ] as const) {
     await expect(still(p)).toHaveAttribute('src', src);
     await expect(still(p)).toHaveJSProperty('naturalWidth', 496);
@@ -151,8 +157,8 @@ async function expectViewportScaling(host: Page, guest: Page, src: string): Prom
   await expect(still(guest)).toHaveCSS('width', '240px');
   await expect(still(guest)).toHaveAttribute('src', src);
   await host.setViewportSize({ width: 1440, height: 720 });
-  await expect(still(host)).toHaveCSS('width', '1280px');
-  await expect(still(host)).toHaveCSS('height', '720px');
+  await expect(still(host)).toHaveCSS('width', '500px');
+  await expect(still(host)).toHaveCSS('height', '281.25px');
   await expect(still(host)).toHaveAttribute('src', src);
   await expect(still(host)).toHaveJSProperty('naturalWidth', 496);
 }
@@ -196,7 +202,7 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
     await guest.reload();
     const params = new URL((await socketOpened).url()).searchParams;
     expect(params.get('vw')).toBe('480');
-    expect(params.get('vh')).toBe('360');
+    expect(params.get('vh')).toBe('1380');
     await expect(still(guest)).toBeVisible();
     await expect(still(guest)).toHaveAttribute('src', src ?? 'missing');
     await expect(still(guest)).toHaveJSProperty('naturalWidth', 496);
@@ -217,6 +223,8 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
       'src',
       (await still(host).getAttribute('src')) ?? 'missing',
     );
+    await expect(still(host)).toHaveCSS('width', '480px');
+    await expect(still(guest)).toHaveCSS('width', '240px');
   } finally {
     try {
       await guest.close();

@@ -1,6 +1,12 @@
 import sharp from 'sharp';
 import type { BotImageSize } from '../../shared/bot-tools.ts';
-import { NMPZ_MAX_HEIGHT, NMPZ_MAX_WIDTH, type FrameSize } from '../../shared/nmpz.ts';
+import {
+  NMPZ_FOV,
+  NMPZ_MAX_HEIGHT,
+  NMPZ_MAX_WIDTH,
+  NMPZ_PITCH,
+  type FrameSize,
+} from '../../shared/nmpz.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
@@ -300,8 +306,8 @@ async function prepareNmpzFrame(
   const replay: ReplayFrame = {
     panoId: target.panoId,
     heading,
-    pitch: 0,
-    fov: 90,
+    pitch: NMPZ_PITCH,
+    fov: NMPZ_FOV,
     size: 640,
     dimensions,
     action: 'observe',

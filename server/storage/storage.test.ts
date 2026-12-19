@@ -490,30 +490,31 @@ test('configured worst case ceilings independently enforce all three API limits'
   }
 });
 
-// Value: protects=human-only NMPZ reserves Static retry budget and can play at the interactive pano ceiling;
-// fails_when=the mode bypasses Static quota, charges pano estimates, or forgets map loads; seam=quota admission.
-test('human-only NMPZ requires Static and map quota, but no interactive pano quota', () => {
+// Value: protects=human-only NMPZ reserves both the fallback still and the locked panorama;
+// fails_when=the mode forgets either Static API or Dynamic Street View usage; seam=quota admission.
+test('human-only NMPZ reserves Static, panorama, and map quota', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-quota-'));
   try {
     const manager = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
-      ceilings: { staticRequests: 4, panoLoads: 1, mapLoads: 8 },
+      ceilings: { staticRequests: 4, panoLoads: 8, mapLoads: 8 },
     });
     const opts = { rounds: 2, humanCount: 2, botMoveLimits: [] };
-    manager.recordPanoLoad();
     const nmpz = { ...opts, nmpz: true };
     expect(manager.canStartMatch(nmpz)).toEqual({
       allowed: true,
       reasons: [],
-      worstCase: { staticRequests: 4, panoLoads: 0, mapLoads: 8 },
+      worstCase: { staticRequests: 4, panoLoads: 8, mapLoads: 8 },
     });
     expect(manager.canStartMatch({ ...nmpz, botMoveLimits: [6, 6, 6] }).worstCase).toEqual(
       manager.canStartMatch(nmpz).worstCase,
     );
-    expect(manager.canStartMatch(opts).reasons).toEqual(['Панорамы: 1 + 8 > 1']);
+    manager.recordPanoLoad();
+    expect(manager.canStartMatch(opts).reasons).toEqual(['Панорамы: 1 + 8 > 8']);
     expect(manager.tryReserveStatic(1)).toBe(true);
     manager.recordMapLoad();
     expect(manager.canStartMatch(nmpz).reasons).toEqual([
       'Static API: 1 + 4 > 4',
+      'Панорамы: 1 + 8 > 8',
       'Карты: 1 + 8 > 8',
     ]);
   } finally {

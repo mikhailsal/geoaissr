@@ -1,4 +1,4 @@
-import { chooseNmpzFrameSize } from '../../shared/nmpz.ts';
+import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
@@ -101,6 +101,9 @@ export function createLoadingStateForRound(
     results: null,
   };
 
+  const viewports = state.settings.nmpz
+    ? getPlayingConnected(nextState).map((p) => p.viewport)
+    : null;
   return {
     nextState,
     effects: [
@@ -113,8 +116,9 @@ export function createLoadingStateForRound(
         region: nextState.settings.region,
         excludeCountryIds: [...nextState.usedCountryIds],
         withBots: enabledCount > 0,
-        ...(state.settings.nmpz && {
-          nmpzSize: chooseNmpzFrameSize(getPlayingConnected(nextState).map((p) => p.viewport)),
+        ...(viewports && {
+          nmpzSize: chooseNmpzFrameSize(viewports),
+          nmpzDisplaySize: chooseNmpzDisplaySize(viewports),
           ...(manualRetry && { manualRetry }),
         }),
       },
