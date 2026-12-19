@@ -16,6 +16,7 @@
   } from './api';
   import './accounts.css';
   let roomNav = $state<HTMLElement>();
+  let refreshError = $state('');
   function revealError(node: HTMLElement) {
     node.scrollIntoView({ block: 'nearest' });
   }
@@ -46,6 +47,7 @@
   let generation = 0;
   function signedOut() {
     generation++;
+    refreshError = '';
     account = null;
     archive = false;
     directory = null;
@@ -71,6 +73,7 @@
         api<{ account: Account | null }>('account/me'),
       ]);
       if (seq !== generation) return;
+      refreshError = '';
       if (!session.account) {
         signedOut();
         return;
@@ -84,7 +87,9 @@
       if (playing && (data.activeRoomId !== target || !data.rooms.some((r) => r.id === target)))
         stale();
     } catch (e) {
-      if (seq === generation) failed(e);
+      if (seq !== generation) return;
+      if (e instanceof RequestError && e.status === 401) failed(e);
+      else refreshError = describeError(e);
     }
   });
   async function ready(a: Account) {
@@ -184,7 +189,9 @@
             class="btn btn-danger"
             onclick={() => exit('close', current.id)}>Закрыть комнату</button
           >{/if}{/if}
-      {#if error}<span role="alert" use:revealError>{error}</span>{/if}
+      {#if error || refreshError}
+        <span role="alert" use:revealError>{error || refreshError}</span>
+      {/if}
     </nav>
   {/snippet}
   <App bind:this={game} {retainedPano} {roomActions} />
@@ -218,7 +225,9 @@
 
 {#snippet directoryPage()}
   <main class="account-shell">
-    {#if error}<p class="panel account-card" role="alert">{error}</p>{/if}
+    {#if error || refreshError}
+      <p class="panel account-card" role="alert">{error || refreshError}</p>
+    {/if}
     {#if loading}<p role="status">Загрузка…</p>
     {:else if !account}<Auth
         {ticket}

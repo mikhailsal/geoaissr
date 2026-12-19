@@ -51,6 +51,7 @@
   });
   let editingProfile = $state(false);
   let hudHeight = $state(0);
+  let lobbyHeaderHeight = $state(0);
   let pinnedMapSize = $state<MapSize | null>(null);
   let profileTrigger: HTMLElement | null = null;
   let lobby = $state<{ openProfile: (event: MouseEvent) => void }>();
@@ -236,6 +237,7 @@
       class:round-status={roomActions &&
         (view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE')}
       style:--hud-height={`${hudHeight}px`}
+      style:--lobby-header-height={`${lobbyHeaderHeight}px`}
     >
       <StatusBanner
         connectionState={store.connectionState}
@@ -284,6 +286,7 @@
   {:else if view.phase === 'LOBBY'}
     <Lobby
       bind:this={lobby}
+      bind:headerHeight={lobbyHeaderHeight}
       {roomActions}
       {view}
       {profileNotice}
@@ -448,14 +451,12 @@
   .round-status {
     top: calc(var(--hud-height) + 2 * var(--sp-3));
   }
-  .lobby-status,
-  .app-shell:has(:global(.menu-popover)) .round-status {
+  .lobby-status {
+    top: var(--lobby-header-height);
     z-index: 27;
   }
-  @media (max-width: 1080px) {
-    .lobby-status {
-      top: calc(var(--control-h) + 2 * var(--sp-4));
-    }
+  .app-shell:has(:global(.menu-popover)) .round-status {
+    z-index: 27;
   }
 
   .global-banner :global(button) {

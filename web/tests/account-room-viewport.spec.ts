@@ -64,6 +64,23 @@ async function checkActions(page: Page, owner: boolean, phase: 'lobby' | 'round'
   }
 }
 
+async function checkDirectoryRecovery(guest: Page) {
+  const rooms = '**/api/rooms';
+  const refresh = () => guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await guest.route(rooms, (route) => route.abort());
+  await refresh();
+  await openRoundMenu(guest);
+  const alert = guest.getByRole('alert');
+  await expect(alert).toContainText('Нет связи с сервером');
+  await guest.keyboard.press('Escape');
+  await expect(alert).toHaveCount(0);
+  await guest.unroute(rooms);
+  await openRoundMenu(guest);
+  await refresh();
+  await expect(alert).toHaveCount(0);
+  await guest.keyboard.press('Escape');
+}
+
 async function exitFromRound(owner: Page, guest: Page) {
   await openRoundMenu(owner);
   owner.once('dialog', (prompt) => {
@@ -136,6 +153,7 @@ test('room navigation fits the lobby and live round for the owner and player', a
     await page.keyboard.press('Escape');
     await Promise.all([roundMapReady(page), roundMapReady(guest)]);
     await Promise.all([checkActions(page, true, 'round'), checkActions(guest, false, 'round')]);
+    await checkDirectoryRecovery(guest);
     await exitFromRound(page, guest);
   } finally {
     await guest.close();
