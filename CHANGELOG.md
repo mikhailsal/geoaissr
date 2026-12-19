@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.9] - 2026-12-19
+
+### Fixed
+
+- **The poncho stays visible as an avatar turns or waves.** In the lobby and wardrobe preview, you can now see the inside of the cloth behind the arm, with the tassels attached to the hem.
+
 ## [0.6.8] - 2026-12-19
 
 ### Fixed
