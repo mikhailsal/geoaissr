@@ -381,6 +381,12 @@ async function mountRound(page: Page): Promise<void> {
         contentType: 'text/javascript',
         body: `export async function mountReusableGuessMap() {
           return { setClickHandler() {}, resetView() {}, setPin() {}, triggerResize() {} };
+        }
+        export function loadGoogleMapsLibraries() {
+          throw new Error('The ordinary panorama must use its Vite mock');
+        }
+        export function subscribeMapsAuthFailure() {
+          throw new Error('The ordinary panorama must not mount the NMPZ viewer');
         }`,
       });
     } else {

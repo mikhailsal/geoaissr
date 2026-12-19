@@ -106,7 +106,7 @@
         frame={nmpzFrame}
         {browserMapsKey}
         {covered}
-        onReady={(countedLoad) => {
+        onReady={(countedLoad: boolean) => {
           onPanoLoaded(view.roundNumber, countedLoad);
         }}
       />

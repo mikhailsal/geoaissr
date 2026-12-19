@@ -84,7 +84,8 @@ export async function mountNmpzPanorama(
   const status = (): void => {
     pinCamera();
     const state = pano.getStatus();
-    if (state && (state !== 'OK' || pano.getPano() === panoramaId)) onStatus(state === 'OK');
+    if (state === 'OK' && pano.getPano() === panoramaId) onStatus(true);
+    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS') onStatus(false);
   };
   const listeners = ['pano_changed', 'pov_changed', 'zoom_changed'].map((name) =>
     pano.addListener(name, pinCamera),
@@ -105,6 +106,6 @@ export async function mountNmpzPanorama(
     },
     { once: true },
   );
-  // Some loads are already available by the first status read; an empty status is still pending.
-  if (pano.getStatus()) status();
+  // Some loads are already available by the first status read.
+  status();
 }
