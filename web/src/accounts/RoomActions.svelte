@@ -41,13 +41,19 @@
     >
       <div class="account-actions">
         {#if seated && !owned}
-          <button class="btn" onclick={(event) => act('leave', event.currentTarget)}
-            >Покинуть комнату</button
+          <button
+            class="btn"
+            onclick={(event) => {
+              act('leave', event.currentTarget);
+            }}>Покинуть комнату</button
           >
         {/if}
         {#if account.isOwner || owned}
-          <button class="btn btn-danger" onclick={(event) => act('close', event.currentTarget)}
-            >Закрыть комнату</button
+          <button
+            class="btn btn-danger"
+            onclick={(event) => {
+              act('close', event.currentTarget);
+            }}>Закрыть комнату</button
           >
         {/if}
       </div>

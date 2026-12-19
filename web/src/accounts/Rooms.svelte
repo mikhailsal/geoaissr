@@ -9,7 +9,7 @@
   import aurora from '../assets/rooms/aurora.svg';
   import RoomActions from './RoomActions.svelte';
   import './rooms.css';
-  import { previousRoomName, rememberRoomName, takeRoomDraft } from './room-name';
+  import { previousRoomName, rememberRoomName, takeRoomDraft } from '../lib/room-name';
   import {
     api,
     describeError,

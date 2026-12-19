@@ -5,7 +5,7 @@
   import Statistics from '../screens/Statistics.svelte';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
-  import { carryRoomDraft } from './room-name';
+  import { carryRoomDraft } from '../lib/room-name';
   import DirectoryHeader from './DirectoryHeader.svelte';
   import {
     api,
