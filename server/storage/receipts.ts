@@ -123,26 +123,54 @@ export function liveProjection(paths: AppPaths, state: State, build: string, sta
   if (stableDir && buildId(stableDir) !== state.stableBuild) fail('unproven');
   if (target.contract === record.writeContractDigest) return;
   if (!stableDir) fail('unproven');
-  const temp = disposable();
-  try {
-    const { client, info } = connect(stableDir, temp.paths, state.stableBuild);
-    const close = () => {
-      client.close();
+  return stableProjector(stableDir, state.stableBuild, target.contract);
+}
+
+export function stableProjector(dir: string, build: string, contract: string) {
+  function open(deadline: number) {
+    if (buildId(dir) !== build) fail('unproven');
+    const temp = disposable();
+    try {
+      const { client, info } = connect(dir, temp.paths, build, deadline - performance.now());
+      if (contractDigest(info.writers) !== contract) {
+        client.close();
+        fail('unproven');
+      }
+      return {
+        client,
+        close() {
+          client.close();
+          temp.close();
+        },
+      };
+    } catch (error) {
       temp.close();
-    };
-    if (contractDigest(info.writers) !== target.contract) {
-      close();
-      fail('unproven');
+      throw error;
     }
-    return {
-      close,
-      project: (store: string, value: unknown) => {
-        const back = client.request('project', value, store, 2000);
-        return validateWrite(store, back);
-      },
-    };
-  } catch (error) {
-    temp.close();
-    throw error;
   }
+
+  let session = open(performance.now() + 30_000);
+  let closed = false;
+  return {
+    close() {
+      closed = true;
+      session.close();
+    },
+    project(store: string, value: unknown) {
+      if (closed) fail('write_rejected');
+      const deadline = performance.now() + 2000;
+      // Never replay a failed write. A later write can open a new verified
+      // session, with the handshake and projection sharing its time budget.
+      try {
+        if (!session.client.available) {
+          session.close();
+          session = open(deadline);
+        }
+        const back = session.client.request('project', value, store, deadline - performance.now());
+        return validateWrite(store, back);
+      } catch {
+        return fail('write_rejected');
+      }
+    },
+  };
 }

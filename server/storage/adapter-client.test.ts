@@ -3,6 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolveAppPaths } from '../paths.ts';
+import { buildId } from './identity.ts';
+import { stableProjector } from './receipts.ts';
+import { contractDigest, writers } from './write-contract.ts';
 import { AdapterClient } from './adapter-client.ts';
 
 function fixture(): { dir: string; client: AdapterClient } {
@@ -104,6 +107,47 @@ test('large inventories and refused writes leave the adapter available', () => {
     });
   } finally {
     client.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=independent saves after an adapter exits; fails_when=a dead session disables later saves or reconnect trusts changed code;
+// why_new=the low-level client must stay closed but the live writer needs a fresh verified session; seam=private child; no_claim=retrying a failed write.
+test('a new write reconnects after child exit only to the pinned stable build', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'adapter-reconnect-'));
+  try {
+    mkdirSync(path.join(dir, 'server/cli'), { recursive: true });
+    mkdirSync(path.join(dir, 'shared'));
+    for (const file of ['bun.lock', 'shared/schema.ts', 'package.json'])
+      writeFileSync(path.join(dir, file), '{}');
+    const contracts = writers();
+    writeFileSync(
+      path.join(dir, 'server/cli/storage-adapter.ts'),
+      `
+import { createInterface } from 'node:readline';
+import { buildId } from ${JSON.stringify(path.join(import.meta.dir, 'identity.ts'))};
+for await (const line of createInterface({ input: process.stdin })) {
+  const { op, payload } = JSON.parse(line);
+  if (payload === 'exit') process.exit(1);
+  const value = op === 'describe'
+    ? {v:1, build:buildId(process.cwd()), writers:${JSON.stringify(contracts)}, migrations:[], irreversible:[]}
+    : payload;
+  console.log(JSON.stringify({ok:true,value}));
+}
+`,
+    );
+    const projector = stableProjector(dir, buildId(dir), contractDigest(contracts));
+    const entry = { version: 1, harnesses: {} };
+    try {
+      expect(() => projector.project('harness', 'exit')).toThrow();
+      expect(projector.project('harness', entry)).toEqual(entry);
+      expect(() => projector.project('harness', 'exit')).toThrow();
+      writeFileSync(path.join(dir, 'shared/schema.ts'), '// changed');
+      expect(() => projector.project('harness', entry)).toThrow();
+    } finally {
+      projector.close();
+    }
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

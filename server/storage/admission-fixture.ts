@@ -52,10 +52,14 @@ export const migration = { id: 'synthetic', from: 1, to: 2, up: change, down: ${
     join(dir, 'server/storage/admission-runner.ts'),
     `
 import { resolveAppPaths } from '../paths.ts';
-import { openStorage } from './online.ts';
+import { openStorage, withOfflineWriter } from './online.ts';
+import { saveHarnessVerifiedEntry } from './harness-verified.ts';
 import { exercise } from './exercise.ts';
 const paths = resolveAppPaths();
 paths.backupRoot = process.env.TEST_BACKUP_ROOT!;
+withOfflineWriter(paths, (pair) => saveHarnessVerifiedEntry(pair.harnessVerifiedFile, 'codex', {
+  cliVersion: 'fixture', verifiedAt: new Date().toISOString(), deliveryMode: 'mcp',
+}), process.env.TEST_STABLE_BUILD);
 const lock = openStorage(paths, { noTunnel: true, stableBuild: process.env.TEST_STABLE_BUILD } as never);
 try {
   const payload = JSON.parse(await Bun.stdin.text());

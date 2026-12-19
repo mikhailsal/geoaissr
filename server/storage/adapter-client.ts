@@ -22,6 +22,10 @@ export class AdapterClient {
     }
   }
 
+  get available(): boolean {
+    return !this.closed && Atomics.load(this.control, 0) === 0;
+  }
+
   private receive(timeout: number): unknown {
     const deadline = performance.now() + timeout;
     const chunks: Buffer[] = [];
@@ -43,12 +47,7 @@ export class AdapterClient {
 
   request(op: string, payload?: unknown, store?: string, timeout = 30_000): unknown {
     const blocker = op === 'project' || timeout <= 2_000 ? 'write_rejected' : 'unproven';
-    if (
-      this.closed ||
-      Atomics.load(this.control, 0) !== 0 ||
-      !Number.isFinite(timeout) ||
-      timeout <= 0
-    ) {
+    if (!this.available || !Number.isFinite(timeout) || timeout <= 0) {
       this.close();
       return fail(blocker);
     }

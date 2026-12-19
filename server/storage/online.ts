@@ -109,13 +109,17 @@ export function openStorage(paths: AppPaths, cli: StartCliOptions, rehearsal = f
   }
 }
 
-export function withOfflineWriter(input: AppPaths, fn: (paths: AppPaths) => void) {
+export function withOfflineWriter(
+  input: AppPaths,
+  fn: (paths: AppPaths) => void,
+  stableDir?: string,
+) {
   const paths = storagePaths(input);
   const lock = lockInstallation(paths);
   try {
     const build = buildId();
     const state = admit(paths, build, 'live');
-    const projection = liveProjection(paths, state, build);
+    const projection = liveProjection(paths, state, build, stableDir);
     const uninstall = installGuard(paths, {
       ...guardForInstallation(paths, state, build),
       project: projection?.project,

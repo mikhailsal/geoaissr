@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { exercise } from './exercise.ts';
+import { loadHarnessVerified } from './harness-verified.ts';
 import { openStorage } from './online.ts';
 import { candidate, child, contents, play, stable } from './admission-fixture.ts';
 import { disposable, pathsAt } from './recovery-fixture.ts';
@@ -42,6 +43,9 @@ test('admitted candidate returns all live activity to a fresh stable generation'
     success(child(build, next, backup, 'activate', '--out', returned));
     const lock = guard(returned, backup);
     try {
+      expect(
+        loadHarnessVerified(pathsAt(returned).harnessVerifiedFile).harnesses.codex?.cliVersion,
+      ).toBe('fixture');
       expect(await exercise(pathsAt(returned), 'verify', played)).toEqual(played);
     } finally {
       lock.release();

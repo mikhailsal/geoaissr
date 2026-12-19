@@ -36,10 +36,12 @@ export function disposable() {
   }
 }
 
-export function connect(dir: string, paths: AppPaths, expected = buildId(dir)) {
+export function connect(dir: string, paths: AppPaths, expected = buildId(dir), timeout = 30_000) {
   const client = new AdapterClient(path.resolve(dir), paths);
   try {
-    const described = descriptionSchema.safeParse(client.request('describe'));
+    const described = descriptionSchema.safeParse(
+      client.request('describe', undefined, undefined, timeout),
+    );
     if (!described.success || described.data.build !== expected) fail('unknown_build');
     const info = described.data;
     if (info.writers.some((w) => w.adapterId !== 'identity-v1')) fail('lossy');

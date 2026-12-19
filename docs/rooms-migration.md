@@ -115,6 +115,10 @@ lossy return path blocks live admission even if a backup exists; use rehearsal
 only. Each enabled writer must preserve the target representation or reject the
 write before publication. For changed writer contracts, start the candidate
 with `--stable-build "$STABLE"` so the pinned target adapter remains available.
+Pass the same option to `bun run test:harness -- --stable-build "$STABLE"`
+when recording a harness verification with the server stopped. If the adapter
+exits or times out, the current save fails. The next save starts a fresh
+adapter and checks the pinned build and writer contracts again.
 
 Activation is a separate atomic pointer switch, not a consequence of staging or
 changing environment variables. Only after it succeeds set **both** roots to
