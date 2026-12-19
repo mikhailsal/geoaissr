@@ -155,7 +155,8 @@ let status = 'OK';
 window.turns = [];
 const listeners = new Map();
 function emit(event) { listeners.get(event)?.forEach(callback => callback()); }
-window.panoReady = () => emit('status_changed');
+window.delayStatus = () => { status = null; };
+window.panoReady = () => { status ??= 'OK'; emit('status_changed'); };
 window.setPanoStatus = (next) => { status = next; emit('status_changed'); };
 window.listenerCounts = () => ({
   status: listeners.get('status_changed')?.size ?? 0,
@@ -284,6 +285,7 @@ interface MockPanoWindow {
   turns: number[];
   reports: [number, boolean][];
   panoReady: () => void;
+  delayStatus: () => void;
   stopPreload: () => Promise<void>;
   openShutter: () => Promise<void>;
   countDownTo: (seconds: number) => Promise<void>;
@@ -643,12 +645,24 @@ test('one-second Blink opens immediately and removes only the camera at the dead
 
 // Value: protects=usage accounting across Blink expiry; fails_when=an outstanding load is lost or counted twice; why_new=earlier tests delivered status before expiry; seam=none; no_claim=real provider billing.
 test('Blink accounts once for a pending panorama and detaches its listeners', async ({ page }) => {
+  await checkBlinkLoad(page, false);
+});
+
+test('Blink counts a delayed status only when the panorama closes', async ({ page }) => {
+  await checkBlinkLoad(page, true);
+});
+
+async function checkBlinkLoad(page: Page, delayed: boolean): Promise<void> {
   await mountRound(page, true);
+  if (delayed) await page.evaluate(() => (window as unknown as MockPanoWindow).delayStatus());
   await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
   await page.clock.runFor(1);
   await expect(page.locator('.loading-veil')).toHaveCount(0);
   await page.clock.runFor(998);
   await expect(page.getByTestId('street-view-control')).toBeVisible();
+  if (delayed) {
+    expect(await page.evaluate(() => (window as unknown as MockPanoWindow).reports)).toEqual([]);
+  }
   await page.clock.runFor(1);
   await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
   await emitReady(page);
@@ -658,4 +672,4 @@ test('Blink accounts once for a pending panorama and detaches its listeners', as
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
     { status: 0, pov: 0 },
   );
-});
+}

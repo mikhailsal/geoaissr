@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Navigation } from '@lucide/svelte';
+  import { onDestroy } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { renderFakePanoCanvas } from '../lib/fake-canvas';
   import { mountReusableStreetView } from '../lib/maps-loader';
@@ -49,12 +50,19 @@
   let resetForRound = -1;
   let hadPanoError = false;
   let shownPanoKey = '';
+  let pendingBlinkRound: number | null = null;
   let preloadedKey = '';
   let stopPreload: (() => void) | undefined;
 
   const loadedRounds = new SvelteSet<string>();
   let dragging = false;
   let lastX = 0;
+
+  // Switching from loading to active can reattach the listeners for the same panorama.
+  // Only count an outstanding request when the camera itself goes away.
+  onDestroy(() => {
+    if (pendingBlinkRound !== null) onPanoLoaded(pendingBlinkRound, true);
+  });
 
   function resetCamera(pano: StreetView): void {
     pano.setPov({ heading: 0, pitch: 0 });
@@ -153,8 +161,6 @@
     let povListener: { remove: () => void } | null = null;
     const id = panoId;
     const requestedRound = roundNumber;
-    const countOnDetach = blink;
-    let pending = false;
     const loadKey = `${roundNumber}:${id}`;
     void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled, () => !cancelled)
       .then((pano) => {
@@ -162,7 +168,7 @@
         const notifyStatus = (): void => {
           if (cancelled) return;
           const status = pano.getStatus();
-          pending = false;
+          pendingBlinkRound = null;
           if (status === 'OK') {
             panoErr = null;
             if (hadPanoError) {
@@ -189,7 +195,7 @@
         // Keep the player's camera when options change within the same round.
         if (shownPanoKey !== loadKey) {
           shownPanoKey = loadKey;
-          pending = true;
+          pendingBlinkRound = blink ? requestedRound : null;
           pano.setPano(id);
           resetCamera(pano);
         }
@@ -200,7 +206,7 @@
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        pending = false;
+        pendingBlinkRound = null;
         const msg = err instanceof Error ? err.message : RU.round.panoError;
         panoErr = RU.round.panoError;
         hadPanoError = true;
@@ -213,9 +219,6 @@
       statusListener = null;
       povListener?.remove();
       povListener = null;
-      // Blink can detach the camera before Street View reports status. Account for the
-      // initiated load conservatively. The server deduplicates it per player and round.
-      if (pending && countOnDetach) onPanoLoaded(requestedRound, true);
     };
   });
 
