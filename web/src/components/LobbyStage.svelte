@@ -1,6 +1,7 @@
 <script lang="ts">
+  import StatisticsButton from './StatisticsButton.svelte';
   import CountryName from './CountryName.svelte';
-  import { ChartNoAxesCombined, Plus, Settings2 } from '@lucide/svelte';
+  import { Plus, Settings2 } from '@lucide/svelte';
   import { onMount, type Snippet } from 'svelte';
   import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
   import {
@@ -181,14 +182,7 @@
     <div class="utilities">
       {@render menu()}
       {#if onOpenStatistics}
-        <button
-          type="button"
-          class="btn icon"
-          aria-haspopup="dialog"
-          aria-label="Статистика"
-          title="Статистика"
-          onclick={onOpenStatistics}><ChartNoAxesCombined size={18} aria-hidden="true" /></button
-        >
+        <StatisticsButton iconOnly onclick={onOpenStatistics} />
       {/if}
     </div>
   </header>
@@ -344,10 +338,6 @@
     align-items: center;
     gap: var(--sp-1);
     min-width: 0;
-  }
-  .icon {
-    width: var(--control-h);
-    padding-inline: 0;
   }
   .profile-notice {
     position: absolute;

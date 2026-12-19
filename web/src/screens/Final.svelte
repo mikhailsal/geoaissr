@@ -5,14 +5,14 @@
   import Avatar from '../components/Avatar.svelte';
   import FinalBotCard from '../components/FinalBotCard.svelte';
   import FinalReplay from '../components/FinalReplay.svelte';
-  import HostMenu from '../components/HostMenu.svelte';
+  import StatisticsButton from '../components/StatisticsButton.svelte';
   import Leaderboard from '../components/Leaderboard.svelte';
-  import ResultsBrand from '../components/ResultsBrand.svelte';
+  import ResultsHeader from '../components/ResultsHeader.svelte';
   import ResultsFigure from '../components/ResultsFigure.svelte';
   import TeamScores from '../components/TeamScores.svelte';
   import FinalMatrix from '../components/FinalMatrix.svelte';
   import Statistics from './Statistics.svelte';
-  import { ChartNoAxesColumn, House } from '@lucide/svelte';
+  import { House } from '@lucide/svelte';
   import { formatPointsRu } from '../i18n/format';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
@@ -119,20 +119,7 @@
 
 {#if fin}
   <main class="final-page">
-    <header class="top-bar">
-      <ResultsBrand />
-      <HostMenu
-        onOpenProfile={onEditProfile}
-        fakeMode={view.fakeMode}
-        viewerIsHost={view.viewerIsHost}
-        phase={view.phase}
-        inviteUrl={view.tunnel.inviteUrl}
-        roundNumber={view.roundNumber}
-        totalRounds={view.totalRounds}
-        {onEndMatch}
-      />
-    </header>
-
+    <ResultsHeader {view} {onEditProfile} {onEndMatch} />
     <div class="overview" class:solo={!fin.standings.length || !fin.playedRounds}>
       <section class="panel hero">
         {#if champion}<div class="figure">
@@ -198,12 +185,11 @@
         </div>{/if}
       <div class="buttons">
         {#if profileToken}
-          <button
-            class="btn"
+          <StatisticsButton
             onclick={() => {
               statsOpen = true;
-            }}><ChartNoAxesColumn size={18} aria-hidden="true" />Статистика</button
-          >
+            }}
+          />
         {/if}
         <footer class="final-footer">
           <span class="failure" role="status">
@@ -289,16 +275,6 @@
     gap: var(--sp-4);
   }
 
-  .top-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    flex-wrap: wrap;
-    background: var(--asphalt-800);
-    border-bottom: 1px solid var(--line);
-    padding: var(--sp-2) var(--sp-3);
-  }
   .overview {
     display: grid;
     grid-template-columns: minmax(300px, 1fr) minmax(0, 2.25fr);
@@ -415,9 +391,6 @@
     .final-page {
       padding: var(--sp-2);
       gap: var(--sp-3);
-    }
-    .top-bar {
-      padding-inline: var(--sp-1);
     }
     .winner {
       padding: var(--sp-3);

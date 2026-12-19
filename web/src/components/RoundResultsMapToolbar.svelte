@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ResultsBrand from './ResultsBrand.svelte';
+  import ResultsHeader from './ResultsHeader.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
   import CountryBonus from './CountryBonus.svelte';
   import PinFeedback from './PinFeedback.svelte';
@@ -7,7 +7,6 @@
   import CountryName from './CountryName.svelte';
   import type { ClientViewState } from '$shared/protocol';
   import { RU } from '../i18n/ru';
-  import HostMenu from './HostMenu.svelte';
   import ReplayLocationLinks from './ReplayLocationLinks.svelte';
 
   let {
@@ -26,20 +25,8 @@
   const mine = $derived(result.entries.find((e) => e.id === view.viewerId));
 </script>
 
-<header>
-  <div class="top-bar">
-    <ResultsBrand />
-    <HostMenu
-      onOpenProfile={onEditProfile}
-      fakeMode={view.fakeMode}
-      viewerIsHost={view.viewerIsHost}
-      phase={view.phase}
-      inviteUrl={view.tunnel.inviteUrl}
-      roundNumber={view.roundNumber}
-      totalRounds={view.totalRounds}
-      {onEndMatch}
-    />
-  </div>
+<div class="round-header">
+  <ResultsHeader {view} {onEditProfile} {onEndMatch} />
   {#if showLocation}
     <div class="summary">
       <div>
@@ -72,17 +59,16 @@
     </div>
     <ReplayLocationLinks lat={result.targetLat} lng={result.targetLng} />
   {/if}
-</header>
+</div>
 
 <style>
-  header {
+  .round-header {
     position: relative;
     z-index: 20;
     grid-column: 1/-1;
     grid-row: 1;
     min-width: 0;
   }
-  .top-bar,
   .summary,
   .score {
     display: flex;
@@ -90,11 +76,6 @@
     gap: var(--sp-2);
     flex-wrap: wrap;
     justify-content: space-between;
-  }
-  .top-bar {
-    padding: var(--sp-2) var(--sp-3);
-    background: var(--asphalt-800);
-    border-bottom: 1px solid var(--line);
   }
   .summary {
     padding-top: var(--sp-4);
@@ -136,15 +117,8 @@
     .personal {
       justify-items: start;
     }
-    .top-bar {
-      padding-inline: 0;
-    }
     .summary {
       padding-top: var(--sp-2);
     }
-  }
-  .top-bar > :global(.host-menu-bar) {
-    margin-inline-start: auto;
-    justify-content: flex-end;
   }
 </style>

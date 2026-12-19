@@ -8,8 +8,11 @@ test('directory statistics open and return without creating a room', async ({ pa
   const server = await startRooms();
   try {
     await enroll(page, server.url, 'archive-owner');
+    const version = await page.getByTitle('Версия игры').innerText();
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Статистика' });
+    await expect(dialog.getByText('geoaissr', { exact: true })).toBeVisible();
+    await expect(dialog.getByTitle('Версия игры')).toHaveText(version);
     await expect(dialog.getByText(/Сыграйте первую партию/)).toBeVisible();
     await dialog.getByRole('button', { name: 'К комнатам' }).first().click();
     await expect(dialog).toHaveCount(0);

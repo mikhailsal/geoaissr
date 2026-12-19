@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SegmentedControl from './SegmentedControl.svelte';
   import type { ClientViewState } from '$shared/protocol';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { ReplayStandings } from '../lib/replay-standings';
@@ -32,20 +33,14 @@
 <section class="panel matrix-wrap" aria-label="Очки по раундам">
   <header class="matrix-heading">
     <h2>Очки по раундам</h2>
-    <div class="tabs" role="group" aria-label="Основной счёт">
-      <button
-        aria-pressed={!cumulative}
-        onclick={() => {
-          cumulative = false;
-        }}>По раундам</button
-      >
-      <button
-        aria-pressed={cumulative}
-        onclick={() => {
-          cumulative = true;
-        }}>Накопительно</button
-      >
-    </div>
+    <SegmentedControl
+      label="Основной счёт"
+      options={[
+        { label: 'По раундам', value: false },
+        { label: 'Накопительно', value: true },
+      ]}
+      bind:value={cumulative}
+    />
     <p>Счёт после раунда · + за раунд · место и его изменение</p>
   </header>
   <div class="table-scroll">
@@ -226,26 +221,14 @@
     border-color: var(--paint);
   }
 
-  .tabs {
-    display: flex;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--asphalt-900);
-    padding: 2px;
-  }
   button {
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
     font-size: var(--text-xs);
   }
-  .tabs button:hover,
-  button[aria-pressed='true'],
   .round-link:hover {
     background: var(--asphalt-700);
-  }
-  .tabs button {
-    padding-inline: var(--sp-3);
   }
   .round-link {
     display: inline-flex;

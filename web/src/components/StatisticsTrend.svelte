@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SegmentedControl from './SegmentedControl.svelte';
   import type { StatisticsMatch, CountryStatistics } from '$shared/statistics';
   import { formatNumberRu, formatDistanceRu, pluralizeRu, formatRoundsRu } from '../i18n/format';
   import { formatMatchDate, formatStatsMode } from '../lib/statistics';
@@ -14,7 +15,7 @@
     countries: CountryStatistics[];
     onOpen: (id: string) => void;
   } = $props();
-  const labels = ['Очки', 'Дистанция', 'Страны'];
+  const metrics = ['Очки', 'Дистанция', 'Страны'].map((label, value) => ({ label, value }));
   const descriptions = ['Очков за раунд', 'Средняя дистанция', 'В нужной стране'];
   let metric = $state(0);
   const games = $derived(matches.slice(0, 12).reverse());
@@ -60,16 +61,7 @@
   <section class="panel" aria-label="Динамика результатов">
     <header>
       <h2>Динамика · {pluralizeRu(games.length, 'игра', 'игры', 'игр')}</h2>
-      <div class="tabs" role="group" aria-label="Показатель графика">
-        {#each labels as label, i (label)}
-          <button
-            aria-pressed={metric === i}
-            onclick={() => {
-              metric = i;
-            }}>{label}</button
-          >
-        {/each}
-      </div>
+      <SegmentedControl label="Показатель графика" options={metrics} bind:value={metric} />
     </header>
     <div class="sub">
       {descriptions[metric]}{#if metric === 0}
@@ -246,8 +238,7 @@
   }
   header,
   .dates,
-  .country,
-  .tabs {
+  .country {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -273,23 +264,12 @@
   .sub {
     margin: var(--sp-3) 0 var(--sp-1);
   }
-  .tabs {
-    background: var(--asphalt-900);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    gap: 0;
-    padding: 2px;
-  }
   button {
     border: 0;
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
     background: transparent;
     padding-inline: var(--sp-3);
-  }
-  .tabs button:hover,
-  .tabs [aria-pressed='true'] {
-    background: var(--asphalt-700);
   }
   .plot {
     display: flex;
@@ -403,9 +383,6 @@
   @container (max-width:360px) {
     .bar {
       display: none;
-    }
-    .tabs button {
-      padding-inline: var(--sp-2);
     }
   }
 </style>

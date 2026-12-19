@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SegmentedControl from '../components/SegmentedControl.svelte';
   import { ArrowLeft } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
   import type {
@@ -7,7 +8,7 @@
     StatisticsOverview as Overview,
   } from '$shared/statistics';
   import type { AvatarAppearance } from '$shared/avatar';
-  import ResultsBrand from '../components/ResultsBrand.svelte';
+  import AppHeader from '../components/AppHeader.svelte';
   import Avatar from '../components/Avatar.svelte';
   import InlineState from '../components/InlineState.svelte';
   import StatisticsMatches from '../components/StatisticsMatches.svelte';
@@ -122,39 +123,28 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby={titleId} onclose={onClose}>
-  <header class="top">
-    <div class="top-inner">
-      <ResultsBrand diagnostic={false} />
-      <button
-        class="btn"
-        onclick={() => {
-          dialog.close();
-        }}><ArrowLeft size={17} aria-hidden="true" />{backLabel}</button
-      >
-    </div>
-  </header>
+  <AppHeader>
+    <button
+      class="btn back"
+      onclick={() => {
+        dialog.close();
+      }}><ArrowLeft size={17} aria-hidden="true" />{backLabel}</button
+    >
+  </AppHeader>
 
   <div class="body">
     <div class="layout">
       <div class="section-bar">
         <h1 class="display-title" id={titleId}>Статистика</h1>
         {#if overview?.selectedPlayer.games}
-          <div class="sections" role="group" aria-label="Раздел статистики">
-            <button
-              class="btn"
-              aria-pressed={tab === 'overview'}
-              onclick={() => {
-                tab = 'overview';
-              }}>Обзор</button
-            >
-            <button
-              class="btn"
-              aria-pressed={tab === 'history'}
-              onclick={() => {
-                tab = 'history';
-              }}>Прошлые игры</button
-            >
-          </div>
+          <SegmentedControl
+            label="Раздел статистики"
+            options={[
+              { label: 'Обзор', value: 'overview' },
+              { label: 'Прошлые игры', value: 'history' },
+            ]}
+            bind:value={tab}
+          />
         {/if}
       </div>
       {#if overview?.players.length}
@@ -305,27 +295,15 @@
     display: flex;
     flex-direction: column;
   }
-  .top {
-    border-bottom: 1px solid var(--line);
-    background: var(--asphalt-800);
-  }
-  .top-inner,
   .layout {
-    width: min(100%, 1440px);
+    width: var(--page-width);
     margin-inline: auto;
-    padding: var(--sp-4) clamp(var(--sp-3), 3vw, var(--sp-8));
-  }
-  .top-inner {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    justify-content: space-between;
-    flex-wrap: wrap;
+    padding-block: var(--sp-4);
   }
   h1 {
     font-size: clamp(1.45rem, 3.3vw, 32px);
   }
-  .top .btn {
+  .back {
     white-space: nowrap;
   }
   .body {
@@ -367,11 +345,8 @@
     overflow-wrap: anywhere;
   }
   .player:hover,
-  [aria-pressed='true'] {
+  .player[aria-pressed='true'] {
     background: var(--asphalt-700);
-  }
-  .player[aria-pressed='true'],
-  .sections [aria-pressed='true'] {
     border-color: var(--paper-dim);
   }
   small,
@@ -389,14 +364,10 @@
   .replay-slot {
     min-width: 0;
   }
-  .section-bar,
-  .sections {
+  .section-bar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  .section-bar {
     gap: var(--sp-4);
     margin-bottom: var(--sp-4);
   }
@@ -426,16 +397,10 @@
       border-radius: var(--radius-sm);
       background: var(--asphalt-700);
     }
-    .sections .btn {
-      padding-inline: var(--sp-2);
-    }
     .history {
       grid-template-columns: 1fr;
     }
-    .top-inner {
-      gap: var(--sp-2);
-    }
-    .top .btn {
+    .back {
       padding-inline: var(--sp-2);
     }
   }
