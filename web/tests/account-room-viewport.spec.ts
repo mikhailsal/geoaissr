@@ -71,6 +71,26 @@ async function exitFromRound(owner: Page, guest: Page) {
   });
   await owner.getByRole('button', { name: 'Закрыть комнату' }).click();
   await expect(owner.getByRole('link', { name: 'К комнатам' })).toBeVisible();
+  await owner.close();
+  const notice = guest.getByText('Хост отключился. Ждём его возвращения');
+  await expect(notice).toBeVisible();
+  for (const width of [768, 320]) {
+    await guest.setViewportSize({ width, height: 568 });
+    await expect
+      .poll(() =>
+        guest.evaluate(() => {
+          const hud = document.querySelector('.hud-top')?.getBoundingClientRect();
+          const banner = document.querySelector('.status-banner')?.getBoundingClientRect();
+          return hud && banner && banner.top >= hud.bottom;
+        }),
+      )
+      .toBe(true);
+  }
+  await guest.getByRole('button', { name: 'Карта', exact: true }).click();
+  await expect(guest.getByRole('button', { name: 'Скрыть карту' })).toBeVisible();
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(guest.locator('.global-banner')).toHaveCSS('z-index', '80');
+  await guest.getByRole('button', { name: 'Скрыть карту' }).click();
   await openRoundMenu(guest);
   await guest.route('**/api/rooms/leave', (route) => route.abort(), { times: 1 });
   const leave = guest.getByRole('button', { name: 'Покинуть комнату' });

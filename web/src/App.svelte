@@ -50,6 +50,7 @@
     if (frameMeter.enabled) return watchFrames();
   });
   let editingProfile = $state(false);
+  let hudHeight = $state(0);
   let pinnedMapSize = $state<MapSize | null>(null);
   let profileTrigger: HTMLElement | null = null;
   let lobby = $state<{ openProfile: (event: MouseEvent) => void }>();
@@ -231,8 +232,10 @@
     {#if view.phase !== 'LOBBY'}{@render profileNotice()}{/if}
     <div
       class="global-banner"
-      class:room-status={roomActions &&
-        (view.phase === 'LOBBY' || view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE')}
+      class:lobby-status={roomActions && view.phase === 'LOBBY'}
+      class:round-status={roomActions &&
+        (view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE')}
+      style:--hud-height={`${hudHeight}px`}
     >
       <StatusBanner
         connectionState={store.connectionState}
@@ -331,6 +334,7 @@
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
     <Round
       {roomActions}
+      bind:hudHeight
       {view}
       closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
       onEditProfile={openProfile}
@@ -440,12 +444,16 @@
     pointer-events: none;
   }
 
-  /* Keep account navigation above connection notices, including the round's open menu. */
-  .room-status {
+  /* Clear both rows of the HUD and stay above the mobile map unless the menu is open. */
+  .round-status {
+    top: calc(var(--hud-height) + 2 * var(--sp-3));
+  }
+  .lobby-status,
+  .app-shell:has(:global(.menu-popover)) .round-status {
     z-index: 27;
   }
   @media (max-width: 1080px) {
-    .room-status {
+    .lobby-status {
       top: calc(var(--control-h) + 2 * var(--sp-4));
     }
   }

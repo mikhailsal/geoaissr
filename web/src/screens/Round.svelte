@@ -17,6 +17,7 @@
   import type { MapSize } from '../lib/round-map-size';
 
   interface Props {
+    hudHeight?: number;
     roomActions?: Snippet<[dismiss?: () => void]>;
     onEditProfile: (event: MouseEvent) => void;
     view: ClientViewState;
@@ -42,6 +43,7 @@
   }
 
   let {
+    hudHeight = $bindable(0),
     roomActions,
     onEditProfile,
     view,
@@ -65,7 +67,6 @@
   }: Props = $props();
 
   let heading = $state(0);
-  let hudHeight = $state(0);
 
   const myColor = $derived(view.players.find((p) => p.id === view.viewerId)?.color ?? 'p-1');
   const nmpzFrame = $derived(view.active?.nmpzFrame ?? view.loading?.nmpzFrame);
