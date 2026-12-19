@@ -58,6 +58,7 @@ function finishFakeBot(
   slot: BotSlotConfig,
   target: RoundTarget,
   dispatch: Dispatch,
+  turn: number,
 ): void {
   const summary = `Я увидел дорожную разметку и ландшафт, характерный для ${target.countryNameRu}, проверил соседние версии и остановился на этой точке.`;
   const offset = slot.harness === 'claude' ? 0.4 : slot.harness === 'codex' ? -0.6 : 0.9;
@@ -71,8 +72,8 @@ function finishFakeBot(
   dispatchFinding(
     dispatch,
     ids,
-    target.nmpzFrame ? 0 : 2,
-    target.nmpzFrame
+    turn,
+    turn < 2
       ? `На кадре видны знаки и разметка, которые подтверждают версию: ${target.countryNameRu}.`
       : `Шаг по дороге показал знаки и разметку, которые подтверждают версию: ${target.countryNameRu}.`,
     {
@@ -119,16 +120,21 @@ async function fakeStep(
     ids: FakeIds;
     slot: BotSlotConfig;
     dispatch: Dispatch;
+    turns: number;
+    blinkExpired?: () => boolean;
     thumbIds: { matchId: string; gen: number; roundNumber: number };
   },
   step: FakeStep,
 ): Promise<void> {
+  if (base.blinkExpired?.()) return;
   const { ids, slot, dispatch, thumbIds } = base;
   dispatchFinding(dispatch, ids, step.turn - 1, step.previous.finding, {
     shifts: step.previous.shifts,
     point: step.previous.point,
   });
   const view = await step.render();
+  if (base.blinkExpired?.()) return;
+  base.turns = step.turn;
   dispatch({ type: 'bot_turns_updated', ...thumbIds, botId: slot.id, turnsUsed: step.turn });
   dispatch({
     type: 'bot_thumb_added',
@@ -143,38 +149,46 @@ async function fakeStep(
 
 const pause = (ms: number): Promise<unknown> => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Simulates a full journal without a CLI: observe, a look and a move (a second look when moves
- * are off, as in eval-bots), each with a reason and a finding, one shift of every effect, a
- * current point that moves, and a final summary.
- */
-export async function runFakeBotSequence(opts: {
+interface FakeSequenceOptions {
   ids: FakeIds;
   isStopped: () => boolean;
   moveEnabled?: boolean;
+  blinkExpired?: () => boolean;
   slot: BotSlotConfig;
   target: RoundTarget;
   imageService: BotImageService;
   observePromise: Promise<void>;
   dispatch: Dispatch;
   stepDelayMs: number;
-}): Promise<void> {
+}
+
+/**
+ * Simulates a full journal without a CLI: observe, a look and a move (a second look when moves
+ * are off, as in eval-bots), each with a reason and a finding, one shift of every effect, a
+ * current point that moves, and a final summary.
+ */
+export async function runFakeBotSequence(opts: FakeSequenceOptions): Promise<void> {
   const { ids, isStopped, slot, target, observePromise, dispatch, stepDelayMs } = opts;
   await observePromise;
   if (isStopped()) return;
 
   const thumbIds = { matchId: ids.matchId, gen: ids.gen, roundNumber: ids.roundNumber };
+  if (opts.blinkExpired?.()) {
+    finishFakeBot(ids, slot, target, dispatch, 0);
+    return;
+  }
   const views = await opts.imageService.getObserveViews({ target, size: slot.imageSize });
-  dispatchObserveThumbs(dispatch, { ...thumbIds, botId: slot.id }, 0, views);
+  if (!opts.blinkExpired?.())
+    dispatchObserveThumbs(dispatch, { ...thumbIds, botId: slot.id }, 0, views);
   await pause(stepDelayMs);
   if (isStopped()) return;
 
-  if (target.nmpzFrame) {
-    finishFakeBot(ids, slot, target, dispatch);
+  if (target.nmpzFrame || opts.blinkExpired?.()) {
+    finishFakeBot(ids, slot, target, dispatch, 0);
     return;
   }
 
-  const base = { ids, slot, dispatch, thumbIds };
+  const base = { ids, slot, dispatch, thumbIds, turns: 0, blinkExpired: opts.blinkExpired };
   const near = (d: number) => ({ lat: clampLat(target.lat + d), lng: target.lng + d });
   const common = { ...target, size: slot.imageSize };
 
@@ -226,7 +240,7 @@ export async function runFakeBotSequence(opts: {
         : opts.imageService.getLookView({ ...common, heading: 270, pitch: 0, fov: 60 }),
   });
   await pause(stepDelayMs);
-  if (!isStopped()) finishFakeBot(ids, slot, target, dispatch);
+  if (!isStopped()) finishFakeBot(ids, slot, target, dispatch, base.turns);
 }
 
 /** Run simulated fake bot sequence with failure fallback and handle cleanup. */
@@ -237,6 +251,7 @@ export function startMonitoredFakeBot(opts: {
   slot: BotSlotConfig;
   target: RoundTarget;
   moveEnabled?: boolean;
+  blinkExpired?: () => boolean;
   imageService: BotImageService;
   observePromise: Promise<void>;
   dispatch: (event: EngineEvent) => void;
@@ -257,6 +272,7 @@ export function startMonitoredFakeBot(opts: {
   void runFakeBotSequence({
     ids: { matchId, gen, roundNumber, slotId: slot.id },
     isStopped: () => handle.stopped,
+    blinkExpired: opts.blinkExpired,
     ...(opts.moveEnabled !== undefined ? { moveEnabled: opts.moveEnabled } : {}),
     slot,
     target: opts.target,

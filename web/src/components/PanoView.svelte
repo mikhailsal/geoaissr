@@ -1,11 +1,12 @@
 <script lang="ts">
   import { Navigation } from '@lucide/svelte';
+  import { onDestroy } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { renderFakePanoCanvas } from '../lib/fake-canvas';
   import { mountReusableStreetView } from '../lib/maps-loader';
   import { RU } from '../i18n/ru';
 
-  type StreetView = Awaited<ReturnType<typeof mountReusableStreetView>>;
+  type StreetView = NonNullable<Awaited<ReturnType<typeof mountReusableStreetView>>>;
 
   interface Props {
     fakeMode: boolean;
@@ -16,6 +17,7 @@
     moveEnabled: boolean;
     covered: boolean;
     preloadAllowed: boolean;
+    blink?: boolean;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onClientError: (source: 'maps_js' | 'pano', code: string, message: string) => void;
     /** Camera heading in degrees, for the compass tape. */
@@ -31,6 +33,7 @@
     moveEnabled,
     covered,
     preloadAllowed,
+    blink = false,
     onPanoLoaded,
     onClientError,
     heading = $bindable(0),
@@ -47,12 +50,19 @@
   let resetForRound = -1;
   let hadPanoError = false;
   let shownPanoKey = '';
+  let pendingBlinkRound: number | null = null;
   let preloadedKey = '';
   let stopPreload: (() => void) | undefined;
 
   const loadedRounds = new SvelteSet<string>();
   let dragging = false;
   let lastX = 0;
+
+  // Switching from loading to active can reattach the listeners for the same panorama.
+  // Only count an outstanding request when the camera itself goes away.
+  onDestroy(() => {
+    if (pendingBlinkRound !== null) onPanoLoaded(pendingBlinkRound, true);
+  });
 
   function resetCamera(pano: StreetView): void {
     pano.setPov({ heading: 0, pitch: 0 });
@@ -150,13 +160,15 @@
     let statusListener: { remove: () => void } | null = null;
     let povListener: { remove: () => void } | null = null;
     const id = panoId;
+    const requestedRound = roundNumber;
     const loadKey = `${roundNumber}:${id}`;
-    void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled)
+    void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled, () => !cancelled)
       .then((pano) => {
-        if (cancelled) return;
+        if (cancelled || !pano) return;
         const notifyStatus = (): void => {
           if (cancelled) return;
           const status = pano.getStatus();
+          pendingBlinkRound = null;
           if (status === 'OK') {
             panoErr = null;
             if (hadPanoError) {
@@ -183,6 +195,7 @@
         // Keep the player's camera when options change within the same round.
         if (shownPanoKey !== loadKey) {
           shownPanoKey = loadKey;
+          pendingBlinkRound = blink ? requestedRound : null;
           pano.setPano(id);
           resetCamera(pano);
         }
@@ -193,6 +206,7 @@
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        pendingBlinkRound = null;
         const msg = err instanceof Error ? err.message : RU.round.panoError;
         panoErr = RU.round.panoError;
         hadPanoError = true;

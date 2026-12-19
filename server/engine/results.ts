@@ -1,3 +1,4 @@
+import { cameraRules } from './camera.ts';
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
 import { autoAdvancesAtResults } from '../../shared/round-pacing.ts';
 import { humanPinScorer, scorePinChanges } from './pin-scoring.ts';
@@ -462,8 +463,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     region: state.settings.region,
     plannedRounds: state.settings.rounds,
     playedRounds: state.playedRounds.length,
-    moveEnabled: !state.settings.nmpz && state.settings.moveEnabled,
-    ...(state.settings.nmpz && { nmpz: true }),
+    ...cameraRules(state.settings),
     roundGrowth: archivedRoundGrowth(state.settings),
     participants,
     humanVsAi: {

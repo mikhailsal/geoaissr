@@ -697,3 +697,23 @@ test('three fractional field averages that cancel leave no country advantage', (
     countries: [{ country: 'Франция', myAverage: 1, theirAverage: 1 }],
   });
 });
+
+test('Blink durations are distinct from ordinary moving games in statistics and replays', () => {
+  const players = [player('seat', viewer.profileId)];
+  const games = [undefined, 5, 10, 5].map((blinkSeconds, i) =>
+    matchRecordSchema.parse({
+      ...record(String(10 + i), players),
+      moveEnabled: true,
+      blinkSeconds,
+    }),
+  );
+  const overview = getStatisticsOverview(games, viewer, 'self', 0);
+  expect(overview?.modes.map((m) => [m.blinkSeconds, m.games])).toEqual([
+    [5, 2],
+    [10, 1],
+    [undefined, 1],
+  ]);
+  const latest = overview?.matches[0];
+  expect(latest?.blinkSeconds).toBe(5);
+  expect(getStatisticsMatch(games, viewer.profileId, latest?.id ?? '')?.blinkSeconds).toBe(5);
+});

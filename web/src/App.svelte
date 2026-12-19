@@ -347,6 +347,9 @@
       offlinePinWarning={store.offlinePinWarning}
       mapsJsFatalError={store.mapsJsFatalError}
       remainingMs={roundRemainingMs}
+      blinkRemainingMs={view.active?.blinkEndsAt === undefined
+        ? null
+        : store.remainingMs(view.active.blinkEndsAt)}
       countdownSeconds={count.numeral}
       shutterHeld={count.held}
       bind:pinnedMapSize

@@ -3,6 +3,7 @@ import { MAP_IDS } from './maps.ts';
 import { regionIdSchema } from './region-ids.ts';
 import {
   MAX_MATCH_ROUNDS,
+  blinkSecondsSchema,
   countryBonusSettingsSchema,
   pauseEveryRoundsSchema,
   pushSecondsSchema,
@@ -15,6 +16,8 @@ export const lobbySettingsPatchSchema = z.object({
   roundDurationSec: z.number().int().min(30).max(600).optional(),
   moveEnabled: z.boolean().optional(),
   nmpz: z.boolean().optional(),
+  blink: z.boolean().optional(),
+  blinkSeconds: blinkSecondsSchema.optional(),
   map: z.enum(MAP_IDS).optional(),
   region: regionIdSchema.optional(),
   aiWaitWindowSec: z.number().int().min(0).max(120).optional(),

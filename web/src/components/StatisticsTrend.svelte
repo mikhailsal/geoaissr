@@ -151,7 +151,7 @@
         <span class="info">
           <small>{formatMatchDate(game.endedAt)}</small>
           <strong
-            >{formatStatsMode(game.map, game.moveEnabled, game.nmpz)} · <CountryName
+            >{formatStatsMode(game)} · <CountryName
               name={getRegionLabelRu(game.region)}
             /></strong
           >

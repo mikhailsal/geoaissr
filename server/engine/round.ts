@@ -1,3 +1,4 @@
+import { blinkDeadline, cameraRules } from './camera.ts';
 import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
@@ -266,7 +267,7 @@ function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffec
       gen,
       roundNumber,
       bots,
-      moveEnabled: !state.settings.nmpz && state.settings.moveEnabled,
+      moveEnabled: cameraRules(state.settings).moveEnabled,
     },
   ];
 }
@@ -360,6 +361,7 @@ export function handleCountdownDone(
       loadingOrActive: {
         ...active,
         roundStartedAt: now,
+        blinkEndsAt: blinkDeadline(state.settings, now),
         roundDeadlineAt,
         endsAt: roundDeadlineAt,
         bots: updatedBots,

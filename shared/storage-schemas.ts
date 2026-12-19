@@ -18,6 +18,9 @@ import { regionIdSchema } from './region-ids.ts';
 
 export { AREA_REGION_IDS, type AreaRegionId, type RegionId } from './region-ids.ts';
 
+export const DEFAULT_BLINK_SECONDS = 10;
+export const blinkSecondsSchema = z.number().int().min(1).max(599);
+
 export const PUSH_SECONDS_MIN = 1;
 export const PUSH_SECONDS_MAX = 60;
 const DEFAULT_PUSH_SECONDS = 15;
@@ -127,6 +130,8 @@ export const settingsFileSchema = z.object({
   roundDurationSec: z.number().int().min(30).max(600),
   moveEnabled: z.boolean(),
   nmpz: z.boolean().optional(),
+  blink: z.boolean().optional(),
+  blinkSeconds: blinkSecondsSchema.optional(),
   /** The pool of places a round can start in. */
   map: z.enum(MAP_IDS),
   /** Narrows the map to the world, a continent or one country. */
@@ -314,6 +319,7 @@ const currentMatchRecordSchema = z.object({
   playedRounds: z.number().int().nonnegative(),
   moveEnabled: z.boolean(),
   nmpz: z.literal(true).optional(),
+  blinkSeconds: blinkSecondsSchema.optional(),
   /** Present only when later rounds grew; absent in matches without growth and older ones. */
   roundGrowth: roundGrowthSettingsSchema.optional(),
   participants: z.array(matchParticipantSummarySchema),

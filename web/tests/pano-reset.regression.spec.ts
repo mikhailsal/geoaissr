@@ -107,6 +107,9 @@ const fixture = `<script>
   let preloadAllowed = $state(startsCovered);
   let heading = $state(0);
   let view = $state(${JSON.stringify(loadingView)});
+  if (params.has('blink')) view.blinkSeconds = 1;
+  let clockOffset = $state(0);
+  window.adjustClock = async (ms) => { clockOffset = ms; await tick(); };
   let countdownSeconds = $state(null);
   let shutterHeld = $state(false);
   const noop = () => {};
@@ -117,6 +120,7 @@ const fixture = `<script>
   window.countDownTo = async (seconds) => { countdownSeconds = seconds; await tick(); };
   window.activateRound = async () => {
     view = { ...view, phase: 'ROUND_ACTIVE', loading: undefined, active: ${JSON.stringify(activeRound)} };
+    if (view.blinkSeconds) view.active.blinkEndsAt = Date.now() + 1000;
     shutterHeld = true;
     countdownSeconds = 0;
     await tick();
@@ -135,6 +139,7 @@ const fixture = `<script>
   {#await roundComponent then Round}
     <Round {view} browserMapsKey="test" localPin={null} submittingGuess={false}
       offlinePinWarning={false} mapsJsFatalError={null} remainingMs={60_000} {countdownSeconds}
+      blinkRemainingMs={view.active?.blinkEndsAt ? view.active.blinkEndsAt - Date.now() - clockOffset : null}
       {shutterHeld} pinnedMapSize={null} onPanoLoaded={report} onClientError={reportError}
       onEditProfile={noop} onMapLoaded={noop} onSetPin={noop} onSubmitGuess={noop}
       onRetryRound={noop} onEndMatch={noop} />
@@ -150,7 +155,8 @@ let status = 'OK';
 window.turns = [];
 const listeners = new Map();
 function emit(event) { listeners.get(event)?.forEach(callback => callback()); }
-window.panoReady = () => emit('status_changed');
+window.delayStatus = () => { status = null; };
+window.panoReady = () => { status ??= 'OK'; emit('status_changed'); };
 window.setPanoStatus = (next) => { status = next; emit('status_changed'); };
 window.listenerCounts = () => ({
   status: listeners.get('status_changed')?.size ?? 0,
@@ -279,10 +285,12 @@ interface MockPanoWindow {
   turns: number[];
   reports: [number, boolean][];
   panoReady: () => void;
+  delayStatus: () => void;
   stopPreload: () => Promise<void>;
   openShutter: () => Promise<void>;
   countDownTo: (seconds: number) => Promise<void>;
   activateRound: () => Promise<void>;
+  adjustClock: (ms: number) => Promise<void>;
   revealRound: () => Promise<void>;
   pointerClicks: number;
   panoErrors: [string, string, string][];
@@ -369,7 +377,7 @@ test('skips the sweep when the panorama becomes ready after the shutter opens', 
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).turns)).toEqual([0]);
 });
 
-async function mountRound(page: Page): Promise<void> {
+async function mountRound(page: Page, blink = false): Promise<void> {
   const origin = new URL(panoUrl).origin;
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -395,7 +403,7 @@ async function mountRound(page: Page): Promise<void> {
   });
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(60_000);
-  await page.goto(`${panoUrl}?round-screen`);
+  await page.goto(`${panoUrl}?round-screen${blink ? '&blink' : ''}`);
   await expect
     .poll(() => page.evaluate(() => (window as unknown as Partial<MockPanoWindow>).camera?.pano))
     .toBe('first');
@@ -606,3 +614,66 @@ test('sweeps a cached panorama and retires its pending turn on rebind', async ({
     [2, true],
   ]);
 });
+
+// Value: protects=the Blink cutoff across clock corrections; fails_when=the camera returns after a backwards clock adjustment; why_new=the original clock only moved forward; seam=none; no_claim=real network timing.
+test('one-second Blink opens immediately and removes only the camera at the deadline', async ({
+  page,
+}) => {
+  await mountRound(page, true);
+  await emitReady(page);
+  await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
+  await page.clock.runFor(1);
+  await expect(page.locator('.loading-veil')).toHaveCount(0);
+  const map = page.locator('.map-dock:not([inert])');
+  await expect(map).toBeVisible();
+  await clickStreetViewAtItsCoordinates(page);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).pointerClicks)).toBe(1);
+  await page.clock.runFor(998);
+  await expect(page.getByTestId('street-view-control')).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
+  await expect(page.getByTestId('street-view-control')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
+    { status: 0, pov: 0 },
+  );
+  await expect(map).toBeVisible();
+  await page.evaluate(() => (window as unknown as MockPanoWindow).adjustClock(-500));
+  await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
+  await expect(page.getByTestId('street-view-control')).toHaveCount(0);
+  await expect(map).toBeVisible();
+});
+
+// Value: protects=usage accounting across Blink expiry; fails_when=an outstanding load is lost or counted twice; why_new=earlier tests delivered status before expiry; seam=none; no_claim=real provider billing.
+test('Blink accounts once for a pending panorama and detaches its listeners', async ({ page }) => {
+  await checkBlinkLoad(page, false);
+});
+
+test('Blink counts a delayed status only when the panorama closes', async ({ page }) => {
+  await checkBlinkLoad(page, true);
+});
+
+async function checkBlinkLoad(page: Page, delayed: boolean): Promise<void> {
+  await mountRound(page, true);
+  if (delayed) {
+    await page.evaluate(() => {
+      (window as unknown as MockPanoWindow).delayStatus();
+    });
+  }
+  await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
+  await page.clock.runFor(1);
+  await expect(page.locator('.loading-veil')).toHaveCount(0);
+  await page.clock.runFor(998);
+  await expect(page.getByTestId('street-view-control')).toBeVisible();
+  if (delayed) {
+    expect(await page.evaluate(() => (window as unknown as MockPanoWindow).reports)).toEqual([]);
+  }
+  await page.clock.runFor(1);
+  await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
+  await emitReady(page);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).reports)).toEqual([
+    [1, true],
+  ]);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
+    { status: 0, pov: 0 },
+  );
+}

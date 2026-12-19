@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.12] - 2026-12-19
+
+### Added
+
+- **Blink gives players a brief look at a moving panorama.** The host sets the viewing time, which defaults to 10 seconds. Players can place, move and confirm a pin from the start. When the panorama disappears, the map stays open for guesses from memory. The round timer and push rules still apply.
+
 ## [0.6.11] - 2026-12-19
 
 ### Fixed

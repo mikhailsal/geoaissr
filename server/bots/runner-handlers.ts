@@ -1,3 +1,4 @@
+import { BLINK_EXPIRED } from './queue-state.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import type { RenderedBotImage } from '../images/bot-image-service.ts';
 import { normalizeHeadingDeg } from '../images/label.ts';
@@ -23,6 +24,7 @@ async function runLookTool(
   turnNum: number,
   args: { heading: number; pitch: number; fov: number; hypothesis?: string },
   signal: AbortSignal,
+  blinkExpired?: () => boolean,
 ): Promise<ToolResponsePayload> {
   const pos = tracker.getPosition();
   try {
@@ -36,6 +38,8 @@ async function runLookTool(
       size: params.slot.imageSize,
       fakeSceneIndex: pos.fakeSceneIndex,
     });
+    const images = toImageBlocks([view]);
+    if (blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
     if (signal.aborted) return { text: 'Раунд уже завершён.', isError: true };
     ctx.dispatch({
       type: 'bot_thumb_added',
@@ -52,7 +56,7 @@ async function runLookTool(
         ...(args.hypothesis ? { hypothesis: args.hypothesis } : {}),
       }),
     });
-    return { text: view.label, images: toImageBlocks([view]) };
+    return { text: view.label, images };
   } catch (err) {
     return { text: err instanceof Error ? err.message : String(err), isError: true };
   }
@@ -79,6 +83,7 @@ async function runMoveTool(
   turnNum: number,
   args: { heading: number; distance_m?: number; hypothesis?: string },
   signal: AbortSignal,
+  blinkExpired?: () => boolean,
 ): Promise<ToolResponsePayload> {
   const prevPos = tracker.getPosition();
   const far = args.distance_m !== undefined;
@@ -90,10 +95,10 @@ async function runMoveTool(
       ...(args.distance_m !== undefined ? { distanceM: args.distance_m } : {}),
     });
     if (!res.ok) return { text: res.message ?? 'Тупик', isError: true };
-    if (roundOver()) {
-      // The round ended during the last lookup: the frame is the billed request, so none is made.
+    if (roundOver() || blinkExpired?.()) {
+      // Skip the billed frame if the camera closed during the last lookup.
       tracker.restorePosition(prevPos);
-      return { text: 'Раунд уже завершён.', isError: true };
+      return { text: roundOver() ? 'Раунд уже завершён.' : BLINK_EXPIRED, isError: true };
     }
     // A short step keeps looking where the bot asked; a long move looks along the road it took.
     const viewHeading = far ? (res.headingDeg ?? args.heading) : args.heading;
@@ -107,6 +112,8 @@ async function runMoveTool(
         size: params.slot.imageSize,
         fakeSceneIndex: res.position.fakeSceneIndex,
       });
+      const images = toImageBlocks([view]);
+      if (blinkExpired?.()) throw new Error(BLINK_EXPIRED);
       if (roundOver()) throw new Error('Раунд уже завершён.');
       ctx.dispatch({
         type: 'bot_thumb_added',
@@ -123,7 +130,7 @@ async function runMoveTool(
           ...(args.hypothesis ? { hypothesis: args.hypothesis } : {}),
         }),
       });
-      return { text: moveReplyText(view.label, res, far), images: toImageBlocks([view]) };
+      return { text: moveReplyText(view.label, res, far), images };
     } catch (err) {
       tracker.restorePosition(prevPos);
       throw err;
@@ -154,6 +161,8 @@ export function buildRoundHandlers(
   params: RoundBotParams,
   deps: {
     tracker: MoveTracker;
+    blinkExpired?: () => boolean;
+    blinkSignal?: () => AbortSignal | undefined;
     waitObserveRelease: (signal: AbortSignal) => Promise<void>;
     getTurnsUsed: () => number;
     getStartedAt: () => number;
@@ -162,38 +171,35 @@ export function buildRoundHandlers(
   },
 ): BotSessionHandlers {
   const { matchId, gen, roundNumber, target, slot } = params;
+  const ids = { matchId, gen, roundNumber, botId: slot.id };
+  const nextTurn = () => deps.getTurnsUsed() + 1;
   return {
     waitObserveRelease: deps.waitObserveRelease,
+    blinkExpired: deps.blinkExpired,
+    blinkSignal: deps.blinkSignal,
     async executeObserve(): Promise<ToolResponsePayload> {
       try {
         const views = await ctx.imageService.getObserveViews({ target, size: slot.imageSize });
-        // The start frames are always step 0, even when a paid call came first.
-        dispatchObserveThumbs(
-          ctx.dispatch,
-          { matchId, gen, roundNumber, botId: slot.id },
-          0,
-          views,
-        );
+        const images = toImageBlocks(views);
+        if (deps.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
+        dispatchObserveThumbs(ctx.dispatch, ids, 0, views);
         return {
           text: `${target.nmpzFrame ? `Общий кадр NMPZ. Азимут: ${target.nmpzFrame.heading}°` : 'Стартовые 4 кадра (С, В, Ю, З)'}. Регион: ${describePlayAreaRu(target)}, макс. масштаб D ≈ ${Math.round(getRegionDiagonalKm(target.region))} км.`,
-          images: toImageBlocks(views),
+          images,
         };
       } catch (err) {
         return { text: err instanceof Error ? err.message : String(err), isError: true };
       }
     },
     executeLook: (args, signal) =>
-      runLookTool(ctx, params, deps.tracker, deps.getTurnsUsed() + 1, args, signal),
+      runLookTool(ctx, params, deps.tracker, nextTurn(), args, signal, deps.blinkExpired),
     executeMove: (args, signal) =>
-      runMoveTool(ctx, params, deps.tracker, deps.getTurnsUsed() + 1, args, signal),
+      runMoveTool(ctx, params, deps.tracker, nextTurn(), args, signal, deps.blinkExpired),
     onGuess(guess, finalized) {
       deps.onSubmittedGuess();
       ctx.dispatch({
         type: 'bot_guess_recorded',
-        matchId,
-        gen,
-        roundNumber,
-        botId: slot.id,
+        ...ids,
         guess,
         finalized,
       });
@@ -201,10 +207,7 @@ export function buildRoundHandlers(
     onFinding: ({ turn, ...rest }) => {
       ctx.dispatch({
         type: 'bot_finding',
-        matchId,
-        gen,
-        roundNumber,
-        botId: slot.id,
+        ...ids,
         turn,
         ...rest,
       });
@@ -212,10 +215,7 @@ export function buildRoundHandlers(
     onTurnsChanged: (turnsUsed) => {
       ctx.dispatch({
         type: 'bot_turns_updated',
-        matchId,
-        gen,
-        roundNumber,
-        botId: slot.id,
+        ...ids,
         turnsUsed,
       });
     },
