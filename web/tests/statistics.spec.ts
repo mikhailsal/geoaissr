@@ -182,20 +182,6 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   await expect(legend).toHaveCount(0);
 }
 
-async function inspectTrend(statistics: Locator): Promise<void> {
-  const chart = statistics.getByRole('region', { name: 'Динамика результатов' });
-  await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(1);
-  await chart.getByRole('button', { name: 'Дистанция' }).click();
-  await expect(chart.getByRole('button', { name: /Открыть игру.*Средняя дистанция/ })).toHaveCount(
-    1,
-  );
-  await chart.getByRole('button', { name: 'Страны' }).click();
-  await expect(chart.getByRole('button', { name: 'Страны' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-}
-
 // Value: protects=real pin feedback persists across restart and is visible only to its owner;
 // fails_when=the match writer drops feedback, replay or stats ignore it, or the peer sees it;
 // why_new=existing archive assertions only covered geometry and injected metadata; seam=none;
@@ -228,7 +214,6 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
 
     const statistics = await openStatistics(host);
     await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
-    await inspectTrend(statistics);
     const pinStats = statistics.getByRole('region', { name: 'Перемещения метки' });
     await expect(pinStats).toContainText(`Очки по правилам партии: ${formatNumberRu(-lostPoints)}`);
     await expect(pinStats).toContainText('Очков стало больше: 0% (0 из 1)');
@@ -241,6 +226,9 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await expect(map).toBeVisible();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
     await expect(replay.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
+    await expect(
+      replay.getByRole('group', { name: 'Раунд', exact: true }).getByRole('button'),
+    ).toHaveAccessibleName('Раунд 1 · Россия');
     await assertReplayDesktopHeader(replay);
     await showOwnTrail(replay);
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });

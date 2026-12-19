@@ -466,3 +466,39 @@ test('comparison distinguishes two bots sharing the same display name', async ({
     await server.stop();
   }
 });
+
+// The first page covers twelve recent matches. Each dot must open its own game, including a miss.
+test('the overview switches metrics for the same twelve matches and opens the newest round', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    seedOverviewMatches(server, match);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    const chart = dialog.getByRole('region', { name: 'Динамика результатов' });
+    await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(
+      12,
+    );
+    await chart.getByRole('button', { name: 'Дистанция' }).click();
+    await expect(
+      chart.getByRole('button', { name: /Открыть игру.*Средняя дистанция/ }),
+    ).toHaveCount(12);
+    await chart.getByRole('button', { name: 'Страны' }).click();
+    const points = chart.getByRole('button', { name: /Открыть игру.*В нужной стране/ });
+    await expect(points).toHaveCount(12);
+    await expect(points.first()).toHaveAccessibleName(/100%$/);
+    await expect(points.last()).toHaveAccessibleName(/· 0%$/);
+    await points.last().click();
+    const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(
+      replay.getByRole('button', { name: 'Раунд 1 · Норвегия', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await server.stop();
+  }
+});

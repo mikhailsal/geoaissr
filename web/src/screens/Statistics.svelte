@@ -110,13 +110,13 @@
       matchError = true;
     }
     await tick();
-    focusReplay(request, round);
+    focusReplay(request);
   }
 
-  function focusReplay(request: AbortController, round?: number): void {
+  function focusReplay(request: AbortController): void {
     if (!request.signal.aborted && matchRequest === request && tab === 'history' && dialog.open) {
       replayFocus?.focus();
-      if (round !== undefined) replayFocus?.scrollIntoView({ block: 'start' });
+      replayFocus?.scrollIntoView({ block: 'start' });
     }
   }
 </script>
