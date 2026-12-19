@@ -8,6 +8,7 @@
 
   interface Props {
     pinnedSize: MapSize | null;
+    mobileMapOpen: boolean;
     onSubmitGuess: () => void;
     /** The round shutter still hides the map: it is mounted, and no key or focus reaches it. */
     covered?: boolean;
@@ -17,6 +18,7 @@
 
   let {
     pinnedSize = $bindable(),
+    mobileMapOpen = $bindable(),
     onSubmitGuess,
     covered = false,
     children,
@@ -25,7 +27,8 @@
   let mapHovered = $state(false);
   let hoverSize = $state<MapSize>('medium');
   let previewSize = $state<MapSize | null>(null);
-  let mobileMapOpen = $state(false);
+  let returnFocus: HTMLElement | null = null;
+  let mapButton: HTMLButtonElement;
   let dock: HTMLElement;
   const desktopSize = $derived(pinnedSize ?? previewSize ?? (mapHovered ? hoverSize : 'small'));
 
@@ -55,9 +58,39 @@
     }
   }
 
+  function toggleMobileMap(opener: Element | null = document.activeElement): void {
+    audioPlayer.cue('click');
+    // Capture focus before the round controls become inert.
+    if (!mobileMapOpen) {
+      returnFocus = opener instanceof HTMLElement && opener !== document.body ? opener : mapButton;
+    }
+    mobileMapOpen = !mobileMapOpen;
+  }
+
+  $effect(() => {
+    if (mobileMapOpen) {
+      dock.focus({ preventScroll: true });
+    } else if (returnFocus) {
+      // A pointer press on the map may have dismissed the menu that opened it.
+      const target = returnFocus.isConnected ? returnFocus : mapButton;
+      target.focus({ preventScroll: true });
+      returnFocus = null;
+    }
+  });
+
   $effect(() => {
     const narrowScreen = matchMedia('(max-width: 899px)');
-    return attachGlobalKeys(() => (covered ? {} : mapKeys(narrowScreen)));
+    const detach = attachGlobalKeys(() => (covered ? {} : mapKeys(narrowScreen)));
+    // A resize or the end of the round can remove the sheet without a close key.
+    const close = (): void => {
+      mobileMapOpen = false;
+    };
+    narrowScreen.addEventListener('change', close);
+    return () => {
+      narrowScreen.removeEventListener('change', close);
+      detach();
+      close();
+    };
   });
 
   function mapKeys(narrowScreen: MediaQueryList): GlobalKeyHandlers {
@@ -65,8 +98,7 @@
       onEnter: onSubmitGuess,
       onToggleMap: () => {
         if (narrowScreen.matches) {
-          audioPlayer.cue('click');
-          mobileMapOpen = !mobileMapOpen;
+          toggleMobileMap();
         } else {
           togglePin(desktopSize === 'small' ? hoverSize : desktopSize);
         }
@@ -92,11 +124,9 @@
 <button
   type="button"
   class="btn btn-primary mobile-map-fab"
-  inert={covered}
-  onclick={() => {
-    audioPlayer.cue('click');
-    mobileMapOpen = true;
-  }}
+  bind:this={mapButton}
+  inert={covered || mobileMapOpen}
+  onclick={(event) => toggleMobileMap(event.currentTarget)}
 >
   <MapIcon size={18} />
   <span>{RU.round.openMapBtn}</span>
@@ -109,6 +139,7 @@
   class:mobile-open={mobileMapOpen}
   inert={covered}
   aria-label="Карта догадки"
+  tabindex={mobileMapOpen ? -1 : undefined}
   bind:this={dock}
   onmouseleave={() => (mapHovered = false)}
 >
@@ -170,14 +201,7 @@
   <div class="map-panel panel" role="group" onmouseenter={() => (mapHovered = true)}>
     <div class="mobile-sheet-head">
       <span>Карта (M)</span>
-      <button
-        type="button"
-        class="btn"
-        onclick={() => {
-          audioPlayer.cue('click');
-          mobileMapOpen = false;
-        }}
-      >
+      <button type="button" class="btn" onclick={() => toggleMobileMap()}>
         <X size={16} />
         <span>{RU.round.closeMapBtn}</span>
       </button>
