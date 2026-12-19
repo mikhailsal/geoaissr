@@ -191,7 +191,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
   page: host,
   browser,
 }) => {
-  const server = await startIsolatedFakeServer({ rounds: 1, seedBot: true });
+  const server = await startIsolatedFakeServer({ rounds: 1, seedBot: true, shortRoundIntro: true });
   const guest = await browser.newPage();
   try {
     await submitAt(host, [wrongPin], moscow);
@@ -208,7 +208,10 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await finishMatch(host, guest, 1, true);
     const final = host.getByRole('region', { name: 'Разбор партии' });
     await expect(final.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
-    await showOwnTrail(final);
+    await test.step('Inspect the live final trail', () => showOwnTrail(final));
+    // This checks cold archive reads. Disconnect both live matches before the server
+    // releases its port so a reconnect cannot replace the newly opened archive.
+    await Promise.all([host.goto('about:blank'), guest.goto('about:blank')]);
     await server.restart();
     await host.goto(server.hostUrl);
 
@@ -230,7 +233,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
       replay.getByRole('group', { name: 'Раунд', exact: true }).getByRole('button'),
     ).toHaveAccessibleName('Раунд 1 · Россия');
     await assertReplayDesktopHeader(replay);
-    await showOwnTrail(replay);
+    await test.step('Inspect the archived trail', () => showOwnTrail(replay));
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
     await clickArchivedPin(map, 'p-2');
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');

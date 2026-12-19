@@ -13,6 +13,7 @@
     yaw = 0,
     followPointer = false,
     paused = false,
+    still = false,
   }: {
     appearance: AvatarAppearance;
     label: string;
@@ -20,6 +21,8 @@
     yaw?: number;
     followPointer?: boolean;
     paused?: boolean;
+    /** Render a portrait once, without a continuous animation loop. */
+    still?: boolean;
   } = $props();
 
   let canvas: HTMLCanvasElement;
@@ -85,7 +88,7 @@
   });
 
   $effect(() => {
-    if (followPointer && visible && !reduced && !paused) {
+    if (followPointer && visible && !reduced && !still && !paused) {
       return trackPointerGaze(canvas, (x, y) => {
         gazeX = x;
         gazeY = y;
@@ -103,7 +106,7 @@
       gazeY,
       width,
       height,
-      reduced,
+      reduced: still || reduced,
       visible: visible && !paused && width > 0 && height > 0,
     });
   });

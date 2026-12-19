@@ -14,7 +14,7 @@
 </script>
 
 <div style:--orbit-pedestal={`var(${color.cssVar})`}>
-  <OrbitAvatar appearance={figure} label={player.name} />
+  <OrbitAvatar still appearance={figure} label={player.name} />
 </div>
 
 <style>
