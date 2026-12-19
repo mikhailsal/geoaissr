@@ -104,7 +104,9 @@
     <button
       type="button"
       class="btn"
-      onclick={() => showRound(round?.roundNumber ?? 1)}
+      onclick={() => {
+        showRound(round?.roundNumber ?? 1);
+      }}
       disabled={!round}>К разбору</button
     >
   </div>
@@ -132,8 +134,10 @@
       {roundNums}
       replayStandings={standings}
       growth={match.roundGrowth}
-      onReplay={(n: number) => showRound(n)}
-      onInspect={(_button: HTMLButtonElement, n: number, id: string) => showRound(n, id)}
+      onReplay={showRound}
+      onInspect={(_button: HTMLButtonElement, n: number, id: string) => {
+        showRound(n, id);
+      }}
     />
   {/if}
 </section>

@@ -54,7 +54,9 @@ test('invited player returns to a reserved seat and sees the directory after clo
     await guest.getByRole('link', { name: 'К комнатам' }).click();
     const room = guest.getByRole('article').filter({ hasText: 'Атлас' });
     await expect(room).toContainText('Игроки: 2/');
-    await room.getByRole('button', { name: 'Действия с комнатой «Атлас»' }).click();
+    await expect(room.getByRole('button', { name: 'Покинуть комнату' })).toBeInViewport({
+      ratio: 1,
+    });
     await room.getByRole('button', { name: 'Покинуть комнату' }).click();
     await expect(room).toContainText('Игроки: 1/');
     await room.getByRole('link', { name: 'Войти в комнату' }).click();

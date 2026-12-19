@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { expect, test } from '@playwright/test';
 import { enroll, startRooms } from './account-rooms-helpers';
 
@@ -51,7 +52,12 @@ test('the panorama offers a profile default, then the last room name on this dev
     await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
     await page.goto(new URL('/', server.url).href);
     await expect(page.getByRole('heading', { name: 'Перевал' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Закрыть комнату' })).toBeInViewport({
+      ratio: 1,
+    });
+    await capture(page, 'rooms-seated');
     await page.setViewportSize({ width: 360, height: 740 });
+    await capture(page, 'rooms-seated-phone');
     await expect(page.getByRole('link', { name: 'Вернуться в комнату' })).toBeInViewport({
       ratio: 1,
     });
@@ -66,13 +72,19 @@ test('the panorama offers a profile default, then the last room name on this dev
     page.once('dialog', (d) => {
       void d.dismiss();
     });
-    await page.getByRole('button', { name: 'Закрыть комнату' }).click();
+    await page
+      .getByRole('dialog', { name: 'Новая комната' })
+      .getByRole('button', { name: 'Закрыть комнату' })
+      .click();
     await expect(page.getByRole('dialog', { name: 'Новая комната' })).toBeVisible();
     await expect(field).toHaveValue('Дальняя дорога');
     page.once('dialog', (d) => {
       void d.accept();
     });
-    await page.getByRole('button', { name: 'Закрыть комнату' }).click();
+    await page
+      .getByRole('dialog', { name: 'Новая комната' })
+      .getByRole('button', { name: 'Закрыть комнату' })
+      .click();
     await expect(page.getByText('Пока нет открытых комнат')).toBeVisible();
     await expect(field).toHaveValue('Дальняя дорога');
     await page.reload();

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Ellipsis } from '@lucide/svelte';
-  import LobbyDialog from '../components/LobbyDialog.svelte';
+  import { DoorClosed } from '@lucide/svelte';
   import type { Account, Room, ExitRoom } from './api';
 
   let {
@@ -14,60 +13,37 @@
     seated: boolean;
     exit: ExitRoom;
   } = $props();
-  let open = $state(false);
   const owned = $derived(room.ownerId === account.profileId);
-  function act(action: 'close' | 'leave', button: HTMLButtonElement) {
-    void exit(action, room.id, { onConfirmed: () => button.closest('dialog')?.close() });
-  }
 </script>
 
-{#if seated || owned || account.isOwner}
-  <button
-    class="btn more"
-    aria-label="Действия с комнатой «{room.name}»"
-    aria-haspopup="dialog"
-    onclick={() => {
-      open = true;
-    }}
-  >
-    <Ellipsis size={24} aria-hidden="true" />
-  </button>
-  {#if open}
-    <LobbyDialog
-      title={room.name}
-      onClose={() => {
-        open = false;
-      }}
+{#if seated && !owned}
+  <button type="button" class="btn" onclick={() => exit('leave', room.id)}>Покинуть комнату</button>
+{/if}
+{#if account.isOwner || owned}
+  {#if seated}
+    <button type="button" class="btn btn-danger" onclick={() => exit('close', room.id)}
+      >Закрыть комнату</button
     >
-      <div class="account-actions">
-        {#if seated && !owned}
-          <button
-            class="btn"
-            onclick={(event) => {
-              act('leave', event.currentTarget);
-            }}>Покинуть комнату</button
-          >
-        {/if}
-        {#if account.isOwner || owned}
-          <button
-            class="btn btn-danger"
-            onclick={(event) => {
-              act('close', event.currentTarget);
-            }}>Закрыть комнату</button
-          >
-        {/if}
-      </div>
-    </LobbyDialog>
+  {:else}
+    <button
+      type="button"
+      class="btn close-room"
+      aria-label="Закрыть комнату «{room.name}»"
+      title="Закрыть комнату «{room.name}»"
+      onclick={() => exit('close', room.id)}
+    >
+      <DoorClosed size={18} aria-hidden="true" />
+    </button>
   {/if}
 {/if}
 
 <style>
-  .more {
+  .close-room {
     width: var(--control-h);
     padding: 0;
-    background: var(--asphalt-800);
+    flex-shrink: 0;
   }
-  .account-actions {
-    overflow-wrap: anywhere;
+  .close-room:hover {
+    color: var(--signal);
   }
 </style>

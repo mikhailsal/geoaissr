@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { expect, test, type Page } from '@playwright/test';
 import { enroll, startRooms } from './account-rooms-helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
@@ -5,15 +6,6 @@ import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 const desktop = { width: 1508, height: 905 };
 const phone = { width: 360, height: 740 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-
-async function capture(page: Page, name: string) {
-  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return;
-  await page.evaluate(() => document.fonts.ready.then(() => true));
-  await page.screenshot({
-    path: 'test-results/room-screens/' + name + '.png',
-    animations: 'disabled',
-  });
-}
 
 async function startSolo(page: Page, url: string) {
   await page.setViewportSize(desktop);
@@ -51,18 +43,31 @@ async function checkActions(page: Page, name: string, screen: string) {
   await expect(next).toBeVisible();
   for (const size of [desktop, phone]) {
     await page.setViewportSize(size);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     await expect(button(page, 'Комната')).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('link', { name: 'К комнатам' })).toBeHidden();
-    await capture(page, screen + '-' + size.width);
+    if (screen === 'final' && size === desktop)
+      await expect(page.locator('.hero canvas[data-avatar-renderer]')).toBeVisible();
+    if (screen === 'round' && size === desktop) {
+      const table = await page.locator('.table-pane').boundingBox();
+      const map = await page.locator('.map-frame').boundingBox();
+      expect(table?.y).toBeGreaterThan((map?.y ?? 0) + (map?.height ?? 0));
+    }
+    await capture(page, screen + '-' + String(size.width));
     await expect(next).toBeInViewport({ ratio: 1 });
     if (screen === 'round' && size === desktop) await menuLayout(page);
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
     await expect(next).toBeInViewport({ ratio: 1 });
-    if (screen === 'final') await capture(page, screen + '-bottom-' + size.width);
+    if (screen === 'final') await capture(page, screen + '-bottom-' + String(size.width));
   }
   await page.setViewportSize(desktop);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   const menu = await openLobbyDialog(page, 'Комната');
   await expect(menu.getByRole('link', { name: 'К комнатам' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Закрыть комнату' })).toBeVisible();
@@ -82,11 +87,13 @@ test('room results keep the next action visible through the replay', async ({ pa
     await button(page, 'Статистика').click();
     const dialog = page.getByRole('dialog', { name: 'Статистика' });
     await expect(dialog.getByRole('region', { name: 'Сводка' })).toBeVisible();
+    await expect(dialog.locator('canvas[data-avatar-renderer]')).toBeVisible();
     await capture(page, 'statistics');
     await button(page, 'Прошлые игры').click();
     await capture(page, 'history');
     await dialog.getByRole('region', { name: 'Прошлые игры' }).getByRole('button').first().click();
     await expect(dialog.getByRole('region', { name: 'Итоги матча' })).toBeVisible();
+    await expect(dialog.locator('canvas[data-avatar-renderer]')).toBeVisible();
     await capture(page, 'archive');
     await dialog.getByRole('button', { name: 'К разбору' }).click();
     await expect(dialog.getByText('geoaissr', { exact: true })).toBeInViewport({ ratio: 1 });

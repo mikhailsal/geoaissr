@@ -21,7 +21,12 @@
     archive?: boolean;
   } = $props();
 
-  const showRace = $derived(fin.playedRounds > 0 && fin.standings.length > 1);
+  const showRace = $derived(
+    fin.standings.length > 1 &&
+      roundNums.some((number) =>
+        fin.standings.some((player) => replayStandings.get(number)?.get(player.id)?.rank != null),
+      ),
+  );
   const topWinners = $derived(fin.standings.filter((s) => s.rank === 1));
   const champion = $derived(
     topWinners.length === 1 && fin.playedRounds ? topWinners[0] : undefined,
@@ -127,7 +132,7 @@
       margin-inline: 10%;
     }
     .solo .winner {
-      background: none;
+      background: linear-gradient(90deg, var(--asphalt-800), transparent);
       padding: var(--sp-6);
       min-width: 0;
     }

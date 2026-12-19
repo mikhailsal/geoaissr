@@ -81,6 +81,8 @@
     justify-content: space-between;
   }
   .summary {
+    justify-content: flex-start;
+    column-gap: clamp(24px, 5vw, 84px);
     min-height: 72px;
     padding-top: var(--sp-4);
   }
@@ -99,7 +101,7 @@
   .personal {
     display: grid;
     gap: var(--sp-1);
-    justify-items: end;
+    justify-items: start;
     color: var(--paper-dim);
     font-size: var(--text-xs);
   }

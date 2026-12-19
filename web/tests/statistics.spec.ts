@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { readyInLobby } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { calculateRoundScore, haversineDistanceKm, WORLD_DIAGONAL_KM } from '../../shared/score';
@@ -38,6 +39,7 @@ async function finishMatch(host: Page, guest: Page, rounds = 1, checkPin = false
     await guess(guest, 180, 125);
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
     if (checkPin) await expectPrivatePinFeedback(host, guest);
+    if (rounds === 2 && round === 1) await capture(host, 'round-bonus');
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
     await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
     await host
@@ -94,6 +96,7 @@ async function assertArchiveRunningScores(
       .getByText('+600 за страну', { exact: true })
       .first(),
   ).toBeVisible();
+  await capture(host, 'archive-bonus');
   await assertLocationLinks(replay, 55.7558, 37.6173);
   const answer = replay.getByRole('button', { name: /Дима.*Игрок/ });
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first));
@@ -333,6 +336,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
     const secondScore = Number((await second.locator('.earned').innerText()).replace(/\D/g, ''));
     expect(firstScore).toBe(2601);
     await verifyMatrixBonus(matrix, first, second);
+    await capture(host, 'final-bonus');
     const total = firstScore + secondScore;
 
     await host.setViewportSize({ width: 375, height: 812 });

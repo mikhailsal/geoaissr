@@ -74,17 +74,18 @@
     gap: var(--sp-3) var(--sp-6);
   }
   .actions {
+    flex-wrap: wrap;
     gap: var(--sp-3);
     margin-top: var(--sp-8);
   }
   .actions .btn-primary {
-    padding-inline: 22px;
-    gap: 20px;
+    padding-inline: var(--sp-3);
+    gap: var(--sp-2);
     min-height: 50px;
   }
-  .actions .more {
+  .actions .btn {
     min-height: 50px;
-    width: 50px;
+    padding-inline: var(--sp-3);
   }
   form {
     max-width: 340px;
@@ -162,7 +163,7 @@
     letter-spacing: 0.12em;
     color: var(--paper-dim);
   }
-  h2 {
+  .intro > h2 {
     font-size: clamp(32px, 3.1vw, 48px);
     font-weight: 700;
     line-height: 1.13;
@@ -267,7 +268,7 @@
     position: absolute;
     inset: 0;
   }
-  .more {
+  .close-room {
     position: relative;
   }
   .empty {
@@ -321,7 +322,7 @@
       margin-top: 0;
       min-height: 300px;
     }
-    .panorama h2 {
+    .panorama .intro > h2 {
       font-size: 36px;
     }
     .panorama .intro {
@@ -382,7 +383,7 @@
     .panorama form {
       max-width: none;
     }
-    .panorama h2 {
+    .panorama .intro > h2 {
       font-size: 24px;
       margin: 10px 0 12px;
     }
@@ -397,9 +398,10 @@
       padding: 0 var(--sp-2);
       min-height: 46px;
     }
-    .panorama .actions .more {
+    .panorama .actions .btn {
+      width: 100%;
+      flex: auto;
       min-height: 46px;
-      width: 46px;
     }
     .rooms .list-head {
       margin: 0 0 var(--sp-3);

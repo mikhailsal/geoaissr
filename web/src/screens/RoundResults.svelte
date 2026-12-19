@@ -134,7 +134,7 @@
 {:else if res}
   <main
     class="results-layout"
-    class:solo={res.entries.length === 1 && !matchStandings.length && !res.entries[0]?.isAi}
+    class:solo={res.entries.length === 1 && matchStandings.length <= 1 && !res.entries[0]?.isAi}
   >
     <section class="map-pane" aria-label="Карта результатов">
       <RoundResultsMapToolbar {roomActions} {view} result={res} {onEditProfile} {onEndMatch} />
@@ -279,6 +279,10 @@
       flex-direction: row;
       align-items: center;
       gap: var(--sp-6);
+    }
+    .solo .summary-head {
+      flex-direction: column;
+      align-items: start;
     }
     .solo .tab-panel {
       min-width: 0;
