@@ -1,3 +1,4 @@
+import type { StatisticsOverview } from '../../shared/statistics';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -104,6 +105,11 @@ async function prepareAccounts(owner: Page, player: Page, url: string) {
   await player.getByLabel('Код профиля', { exact: true }).fill(legacy.profileToken);
   await player.getByRole('button', { name: 'Создать аккаунт' }).click();
   await expect(player.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+  const response = await player.request.get(origin + '/api/statistics');
+  await expect(response).toBeOK();
+  const history = (await response.json()) as StatisticsOverview;
+  const matchIds = history.matches.map((match) => match.id).sort();
+  expect(new Set(matchIds).size).toBe(2);
   for (const canHost of [true, false]) {
     await expect(
       await post(owner, origin, 'host', { profileId: legacy.profileId, canHost }),
@@ -112,6 +118,7 @@ async function prepareAccounts(owner: Page, player: Page, url: string) {
   await expect(
     await post(player, origin, 'password', { oldPassword, newPassword: currentPassword }),
   ).toBeOK();
+  return matchIds;
 }
 
 export async function recoveredFixture(owner: Page, player: Page) {
@@ -149,7 +156,7 @@ export async function recoveredFixture(owner: Page, player: Page) {
     );
     command(source, 'init');
     server = await start(source);
-    await prepareAccounts(owner, player, server.url);
+    const matchIds = await prepareAccounts(owner, player, server.url);
     await server.stop();
     server = undefined;
     const snapshot = command(source, 'backup').snapshotId;
@@ -158,7 +165,7 @@ export async function recoveredFixture(owner: Page, player: Page) {
     command(source, 'restore', snapshot, '--out', output);
     command(source, 'activate', '--out', output);
     server = await start(restored);
-    return { url: server.url, dispose };
+    return { url: server.url, dispose, matchIds };
   } catch (error) {
     await dispose();
     throw error;
