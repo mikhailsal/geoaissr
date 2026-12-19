@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ProfileStore } from '../storage/profiles.ts';
+import { Barrier } from '../storage/barrier.ts';
+import { installGuard } from '../storage/write-contract.ts';
+import { resolveAppPaths } from '../paths.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { AccountStore } from './store.ts';
 import { createAccountHttp } from './http.ts';
@@ -46,7 +49,7 @@ function setup(publicOrigin: string | null = null) {
     if (!res) throw new Error('Route did not match');
     return res;
   }
-  return { api, accounts, revoked, hosts, request };
+  return { api, accounts, revoked, hosts, request, dir };
 }
 function cookieOf(res: Response) {
   expect(res.status).toBe(200);
@@ -60,6 +63,35 @@ async function tokenOf(res: Response) {
   expect(typeof data.token).toBe('string');
   return data.token;
 }
+
+// Value: protects=failed storage writes cannot acknowledge enrollment; fails_when=a rejected profile issues a session or returns a generic input error;
+// why_new=ordinary account requests use writable storage; seam=none; no_claim=external adapter availability.
+test('a rejected enrollment reports storage failure without issuing a session', async () => {
+  const { dir, request } = setup();
+  const paths = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: join(dir, 'config'),
+    GEOAISSR_DATA_DIR: dir,
+  });
+  const release = installGuard(paths, {
+    barrier: new Barrier(),
+    beforeProfile() {},
+    beforeEnrollment: () => Promise.resolve(),
+    project: () => null,
+  });
+  const credentials = { login: 'owner', password, bootstrap: 'owner-proof' };
+  try {
+    const res = await request('enroll', credentials);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await res.json()).toMatchObject({
+      code: 'GEO_STORAGE_INCOMPATIBLE',
+      blocker: 'write_rejected',
+    });
+  } finally {
+    release();
+  }
+  expect((await request('enroll', credentials)).status).toBe(200);
+});
 
 test('account routes enforce origin, bounded JSON and namespace isolation', async () => {
   const { api, request } = setup();
