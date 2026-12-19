@@ -139,6 +139,7 @@ test('room navigation fits the lobby and live round for the owner and player', a
     await enroll(page, server.url, 'owner');
     await page.getByRole('button', { name: 'Пригласить игрока' }).click();
     await enroll(guest, await page.getByLabel('Одноразовая ссылка').inputValue(), 'player');
+    await page.keyboard.press('Escape');
     await page.getByLabel('Название комнаты').fill('Атлас');
     await page.getByRole('button', { name: 'Создать комнату' }).click();
     const start = page.getByRole('button', { name: 'Начать', exact: true });

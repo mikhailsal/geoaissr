@@ -14,6 +14,12 @@ export interface Room {
   capacity: number;
   phase: string;
 }
+export type ExitRoom = (
+  action: 'close' | 'leave',
+  id: string,
+  options?: { draft?: string; onConfirmed?: () => void },
+) => Promise<void>;
+
 export interface Directory {
   needsResetConfirm?: boolean;
   rooms: Room[];
