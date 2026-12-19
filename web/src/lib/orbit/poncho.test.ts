@@ -1,12 +1,23 @@
 import { expect, test } from 'bun:test';
-import { BufferAttribute, Group, Matrix4, Raycaster, Vector3 } from 'three';
+import {
+  BufferAttribute,
+  DoubleSide,
+  FrontSide,
+  Group,
+  Matrix4,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  Raycaster,
+  Vector3,
+} from 'three';
 import { AVATAR_GESTURES, defaultAvatar } from '../../../../shared/avatar';
 import { avatarChoices } from '../../../../shared/avatar-catalog';
 import { Animator } from './animator';
+import { frameCamera, measureRig } from './framing';
 import { isMesh } from './hull';
 import { Poncho } from './poncho';
 import { PALM, Reach } from './reach';
-import { createAvatar } from './rig';
+import { createAvatar, Rasterizer } from './rig';
 import { gestureDuration } from './types';
 
 /** The outer radius of each ring of the actual sleeve, in joint space. */
@@ -210,6 +221,43 @@ test('the raised arm leaves the front shoulder band outside the lining', () => {
     const hit = ray.intersectObject(shirt, false)[0];
     if (!hit) throw new Error('The shoulder probe missed the lining');
     expect(hit.distance).toBeGreaterThan(outside.distanceTo(p));
+  } finally {
+    rig.dispose();
+  }
+});
+
+test('the far poncho panel fills the gap by the arm when turned at rest and mid-wave', () => {
+  const rig = createAvatar({ ...defaultAvatar(true), outfit: 'poncho' });
+  try {
+    const { chest, poncho } = rig.bindings;
+    const cloth = poncho?.children.find(isMesh)?.material;
+    const shirt = chest.children.find(isMesh)?.material;
+    if (!(cloth instanceof MeshStandardMaterial) || !(shirt instanceof MeshStandardMaterial))
+      throw new Error('Missing poncho or lining material');
+    expect(poncho?.children.filter(isMesh)).toHaveLength(1);
+    expect(cloth.side).toBe(DoubleSide);
+    expect(shirt.side).toBe(FrontSide);
+
+    const camera = new OrthographicCamera(-2, 2, 2, -2, 0.1, 30);
+    frameCamera(camera, measureRig(rig), 208 / 320);
+    const raster = new Rasterizer();
+    raster.setSize(208, 320);
+    const animator = new Animator(rig);
+    for (const gesture of [null, { kind: 'wave' as const, at: 0 }]) {
+      for (const degrees of [-150, -45, 45, 150]) {
+        const yaw = (degrees * Math.PI) / 180;
+        animator.pose({ gesture, yaw, reduced: true, gazeX: 0, gazeY: 0 }, 1000, 1);
+        const dressed = raster.render(rig.root, camera).slice();
+        // Reproduce the original hole with the same pose, lighting and camera.
+        cloth.side = FrontSide;
+        const open = raster.render(rig.root, camera);
+        cloth.side = DoubleSide;
+        let filled = 0;
+        for (let i = 3; i < dressed.length; i += 4)
+          if (dressed[i] === 255 && open[i] === 0) filled++;
+        expect(filled).toBeGreaterThan(0);
+      }
+    }
   } finally {
     rig.dispose();
   }

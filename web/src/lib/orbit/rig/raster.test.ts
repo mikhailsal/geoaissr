@@ -3,10 +3,12 @@
 import { expect, test } from 'bun:test';
 import {
   BufferGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   OrthographicCamera,
   type Object3D,
 } from 'three';
@@ -65,4 +67,21 @@ test('a back face and a hidden mesh draw nothing', () => {
   const hidden = triangle(0xff0000, 0);
   hidden.visible = false;
   expect(centre(draw(hidden))[3]).toBe(0);
+});
+
+test('a turned sheet lights its inside with the reversed normal', () => {
+  const sheet = triangle(0xffffff, 0);
+  sheet.material = new MeshStandardMaterial({ color: 0x999999, side: DoubleSide });
+  const normal = sheet.geometry.getAttribute('normal');
+  for (let i = 0; i < 3; i++) normal.setXYZ(i, 0, 0.8, 0.6);
+  const outside = centre(draw(sheet));
+  sheet.rotation.y = Math.PI;
+  const inside = centre(draw(sheet));
+  expect(inside[3]).toBe(255);
+  expect(inside[0]).toBeLessThan(outside[0] ?? 0);
+
+  // Turning the sheet over makes its inside face the camera and slope down.
+  sheet.rotation.y = 0;
+  for (let i = 0; i < 3; i++) normal.setXYZ(i, 0, -0.8, 0.6);
+  expect(inside).toEqual(centre(draw(sheet)));
 });
