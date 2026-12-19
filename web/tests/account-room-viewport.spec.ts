@@ -7,11 +7,13 @@ async function expectViewport(page: Page) {
   await expect
     .poll(() =>
       page.evaluate(() => ({
-        overflow: document.documentElement.scrollHeight - window.innerHeight,
-        scroll: window.scrollY,
+        overflowX: document.documentElement.scrollWidth - window.innerWidth,
+        overflowY: document.documentElement.scrollHeight - window.innerHeight,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
       })),
     )
-    .toEqual({ overflow: 0, scroll: 0 });
+    .toEqual({ overflowX: 0, overflowY: 0, scrollX: 0, scrollY: 0 });
 }
 
 async function checkActions(page: Page, owner: boolean, phase: 'lobby' | 'round') {

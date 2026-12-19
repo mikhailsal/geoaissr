@@ -171,7 +171,7 @@
           if (retainedPano) dismiss?.();
         }}>К комнатам</a
       >
-      {#if current && target}
+      {#if current && target && account}
         {#if current.ownerId !== account.profileId}<button
             class="btn"
             onclick={() => exit('leave', current.id)}>Покинуть комнату</button
