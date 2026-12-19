@@ -69,6 +69,7 @@
   }: Props = $props();
 
   let heading = $state(0);
+  let mobileMapOpen = $state(false);
 
   const myColor = $derived(view.players.find((p) => p.id === view.viewerId)?.color ?? 'p-1');
   const nmpzFrame = $derived(view.active?.nmpzFrame ?? view.loading?.nmpzFrame);
@@ -112,6 +113,7 @@
   const loading = $derived(view.phase === 'ROUND_LOADING' ? view.loading : null);
   // Even a one-second Blink round needs the whole window for looking and placing pins.
   const covered = $derived(!!loading || (shutterHeld && blinkEndsAt === undefined));
+  const sceneCovered = $derived(covered || mobileMapOpen);
   // Reserve the last second for Street View to render the restored starting view.
   const preloadAllowed = $derived(
     !!loading && !loading.prepError && (countdownSeconds === null || countdownSeconds > 1),
@@ -134,7 +136,7 @@
       <NmpzView
         frame={nmpzFrame}
         {browserMapsKey}
-        {covered}
+        covered={sceneCovered}
         onReady={(countedLoad: boolean) => {
           onPanoLoaded(view.roundNumber, countedLoad);
         }}
@@ -148,7 +150,7 @@
       {fakeSceneIndex}
       roundNumber={view.roundNumber}
       moveEnabled={view.moveEnabled}
-      {covered}
+      covered={sceneCovered}
       {preloadAllowed}
       {onPanoLoaded}
       bind:heading
@@ -157,7 +159,7 @@
   {/if}
 
   <!-- Before the round starts the shutter names the round; only the menu stays on top of it. -->
-  <header class="hud-top" bind:clientHeight={hudHeight}>
+  <header class="hud-top" bind:clientHeight={hudHeight} inert={mobileMapOpen}>
     <div class="hud-chip">
       {#if playing}
         <RoundChip roundNumber={view.roundNumber} totalRounds={view.totalRounds} growth={view} />
@@ -191,7 +193,7 @@
     />
   </header>
 
-  <div class="hud-left" class:metered={frameMeter.enabled}>
+  <div class="hud-left" class:metered={frameMeter.enabled} inert={mobileMapOpen}>
     {#if frameMeter.enabled}<div class="panel round-meter"><VersionMeter /></div>{/if}
     {#if view.phase === 'ROUND_ACTIVE' && view.active}
       <PlayerList players={view.players} botProgress={view.active.botProgress} />
@@ -206,7 +208,12 @@
     <p class="closing panel" role="status">{RU.round.loadingResults}</p>
   {:else if view.phase === 'ROUND_ACTIVE' && view.active}
     {@const active = view.active}
-    <RoundMapDock bind:pinnedSize={pinnedMapSize} {covered} onSubmitGuess={submitCurrentPin}>
+    <RoundMapDock
+      bind:pinnedSize={pinnedMapSize}
+      bind:mobileMapOpen
+      {covered}
+      onSubmitGuess={submitCurrentPin}
+    >
       <GuessMap
         fakeMode={view.fakeMode}
         {browserMapsKey}

@@ -8,6 +8,7 @@
 
   interface Props {
     pinnedSize: MapSize | null;
+    mobileMapOpen: boolean;
     onSubmitGuess: () => void;
     /** The round shutter still hides the map: it is mounted, and no key or focus reaches it. */
     covered?: boolean;
@@ -17,6 +18,7 @@
 
   let {
     pinnedSize = $bindable(),
+    mobileMapOpen = $bindable(),
     onSubmitGuess,
     covered = false,
     children,
@@ -25,7 +27,8 @@
   let mapHovered = $state(false);
   let hoverSize = $state<MapSize>('medium');
   let previewSize = $state<MapSize | null>(null);
-  let mobileMapOpen = $state(false);
+  let returnFocus: HTMLElement | null = null;
+  let mapButton: HTMLButtonElement;
   let dock: HTMLElement;
   const desktopSize = $derived(pinnedSize ?? previewSize ?? (mapHovered ? hoverSize : 'small'));
 
@@ -55,9 +58,39 @@
     }
   }
 
+  function toggleMobileMap(opener: Element | null = document.activeElement): void {
+    audioPlayer.cue('click');
+    // Capture focus before the round controls become inert.
+    if (!mobileMapOpen) {
+      returnFocus = opener instanceof HTMLElement && opener !== document.body ? opener : mapButton;
+    }
+    mobileMapOpen = !mobileMapOpen;
+  }
+
+  $effect(() => {
+    if (mobileMapOpen) {
+      dock.focus({ preventScroll: true });
+    } else if (returnFocus) {
+      // A pointer press on the map may have dismissed the menu that opened it.
+      const target = returnFocus.isConnected ? returnFocus : mapButton;
+      target.focus({ preventScroll: true });
+      returnFocus = null;
+    }
+  });
+
   $effect(() => {
     const narrowScreen = matchMedia('(max-width: 899px)');
-    return attachGlobalKeys(() => (covered ? {} : mapKeys(narrowScreen)));
+    const detach = attachGlobalKeys(() => (covered ? {} : mapKeys(narrowScreen)));
+    // A key can open the map before the browser delivers the change to a narrow viewport.
+    const closeOnDesktop = (): void => {
+      if (!narrowScreen.matches) mobileMapOpen = false;
+    };
+    narrowScreen.addEventListener('change', closeOnDesktop);
+    return () => {
+      narrowScreen.removeEventListener('change', closeOnDesktop);
+      detach();
+      mobileMapOpen = false;
+    };
   });
 
   function mapKeys(narrowScreen: MediaQueryList): GlobalKeyHandlers {
@@ -65,8 +98,7 @@
       onEnter: onSubmitGuess,
       onToggleMap: () => {
         if (narrowScreen.matches) {
-          audioPlayer.cue('click');
-          mobileMapOpen = !mobileMapOpen;
+          toggleMobileMap();
         } else {
           togglePin(desktopSize === 'small' ? hoverSize : desktopSize);
         }
@@ -92,10 +124,10 @@
 <button
   type="button"
   class="btn btn-primary mobile-map-fab"
-  inert={covered}
-  onclick={() => {
-    audioPlayer.cue('click');
-    mobileMapOpen = true;
+  bind:this={mapButton}
+  inert={covered || mobileMapOpen}
+  onclick={(event) => {
+    toggleMobileMap(event.currentTarget);
   }}
 >
   <MapIcon size={18} />
@@ -109,6 +141,7 @@
   class:mobile-open={mobileMapOpen}
   inert={covered}
   aria-label="Карта догадки"
+  tabindex="-1"
   bind:this={dock}
   onmouseleave={() => (mapHovered = false)}
 >
@@ -174,8 +207,7 @@
         type="button"
         class="btn"
         onclick={() => {
-          audioPlayer.cue('click');
-          mobileMapOpen = false;
+          toggleMobileMap();
         }}
       >
         <X size={16} />

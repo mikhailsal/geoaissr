@@ -231,9 +231,33 @@ async function assertRoundMenuEdges(page: Page): Promise<void> {
     ratio: 1,
   });
   expect(await page.locator('.round-stage').evaluate((stage) => stage.scrollTop)).toBe(0);
+  // M must move focus off the destructive confirmation before Enter can activate it (#85).
+  const confirm = page.getByRole('button', { name: 'Завершить', exact: true });
+  await confirm.focus();
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('KeyM');
+  await expect(dock).toHaveClass(/mobile-open/);
+  await page.keyboard.press('Enter');
+  await expect(dock).toBeFocused();
+  // Even an explicit focus request cannot reach the covered menu.
+  await trigger.focus();
+  await expect(dock).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeFocused();
   await page.getByRole('button', { name: 'Отмена', exact: true }).click();
   await closeRoundMenu(page);
+
+  const openMap = page.getByRole('button', { name: 'Карта', exact: true });
+  await openMap.click();
+  await expect(dock).toBeFocused();
+  await page.getByRole('button', { name: 'Скрыть карту' }).click();
+  await expect(openMap).toBeFocused();
+  await page.keyboard.press('KeyM');
+  await expect(dock).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(dock).not.toHaveClass(/mobile-open/);
+  await trigger.focus();
+  await expect(trigger).toBeFocused();
 }
 
 async function assertBotCardInteractions(hostPage: Page): Promise<void> {
