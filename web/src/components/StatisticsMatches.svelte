@@ -37,7 +37,7 @@
     >
       <span>
         <strong>{formatMatchDate(game.endedAt)}</strong>
-        <small>{formatStatsMode(game.map, game.moveEnabled, game.nmpz)}</small>
+        <small>{formatStatsMode(game)}</small>
         <small
           ><CountryName name={getRegionLabelRu(game.region)} /> · {formatRoundsRu(
             game.playedRounds,

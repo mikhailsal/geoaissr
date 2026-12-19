@@ -30,7 +30,13 @@
   const rules = $derived(
     [
       formatTimerClock(view.roundDurationSec * 1000),
-      view.nmpz ? 'NMPZ' : view.moveEnabled ? null : 'без движения',
+      view.blinkSeconds
+        ? `Blink · ${view.blinkSeconds} с`
+        : view.nmpz
+          ? 'NMPZ'
+          : view.moveEnabled
+            ? null
+            : 'без движения',
     ].filter((rule): rule is string => !!rule),
   );
 
@@ -42,7 +48,7 @@
   function part(node: HTMLElement, { direction }: { direction: -1 | 1 }): TransitionConfig {
     markParting(node);
     return {
-      duration: prefersReducedMotion() ? 0 : 400,
+      duration: view.blinkSeconds || prefersReducedMotion() ? 0 : 400,
       easing: expoOut,
       css: (_t, u) => `transform: translateY(${String(direction * u * 100)}%)`,
     };
@@ -53,7 +59,7 @@
     markParting(node);
     const grow = prefersReducedMotion() ? 0 : 0.25;
     return {
-      duration: 400,
+      duration: view.blinkSeconds ? 0 : 400,
       css: (t, u) =>
         `opacity: ${String(Math.min(1, t / 0.75))}; transform: scale(${String(1 + grow * expoOut(u))})`,
     };

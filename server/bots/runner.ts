@@ -93,11 +93,11 @@ export function createBotRunner(opts: {
         }
       }
     },
-    releaseObserve(matchId, gen, roundNumber) {
+    releaseObserve(matchId, gen, roundNumber, blinkEndsAt) {
       const now = Date.now();
       for (const h of roundHandles(ctx, matchId, gen, roundNumber)) {
         h.setStartedAt(now);
-        h.releaseObserve();
+        h.releaseObserve(blinkEndsAt);
       }
     },
     setRoundDeadline(matchId, gen, roundNumber, atMs) {

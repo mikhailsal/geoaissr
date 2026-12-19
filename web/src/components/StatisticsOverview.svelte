@@ -2,6 +2,7 @@
   import CountryName from './CountryName.svelte';
   import { MAX_ROUND_SCORE } from '$shared/score';
   import { getRegionLabelRu } from '$shared/regions';
+  import { statisticsModeKey } from '$shared/statistics';
   import type { PinHighlight, StatisticsMetrics, StatisticsOverview } from '$shared/statistics';
   import { formatDistanceRu, formatNumberRu, formatRoundsRu } from '../i18n/format';
   import CountryStatistics from './CountryStatistics.svelte';
@@ -135,10 +136,10 @@
         </tr>
       </thead>
       <tbody>
-        {#each modes as mode (`${mode.map}:${mode.region}:${mode.nmpz ? 'nmpz' : mode.moveEnabled}`)}
+        {#each modes as mode (statisticsModeKey(mode))}
           <tr>
             <th scope="row">
-              {formatStatsMode(mode.map, mode.moveEnabled, mode.nmpz)}
+              {formatStatsMode(mode)}
               <small><CountryName name={getRegionLabelRu(mode.region)} /></small>
             </th>
             <td>{mode.rounds}</td>

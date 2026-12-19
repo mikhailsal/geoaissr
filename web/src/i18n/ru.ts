@@ -75,6 +75,10 @@ export const RU = {
     cameraMoving: 'С движением',
     cameraStationary: 'Без движения',
     cameraNmpz: 'NMPZ',
+    cameraBlink: 'Blink',
+    blinkSeconds: 'Время просмотра панорамы (с)',
+    cameraBlinkHint:
+      'Сначала можно двигаться по улице, потом панорама исчезнет. Ставить точку и отвечать можно с начала раунда.',
     cameraMovingHint: 'Можно перемещаться по улице, поворачивать и приближать панораму.',
     cameraStationaryHint: 'Можно поворачивать и приближать панораму, но нельзя перемещаться.',
     cameraNmpzHint: 'Один кадр для всех, без движения, поворота и приближения.',
@@ -135,6 +139,8 @@ export const RU = {
     },
   },
   round: {
+    blinkTimer: (seconds: number) => `Панорама · ${seconds} с`,
+    blinkExpired: 'Время вышло, дальше по памяти',
     nmpzFrame: 'Общий кадр панорамы NMPZ',
     nmpzReport: 'Сообщить о проблеме с изображением',
     nmpzHdFallback: 'Детальная панорама не загрузилась. Показан запасной кадр.',
