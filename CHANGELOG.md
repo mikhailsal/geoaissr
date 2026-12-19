@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.8] - 2026-12-19
+
+### Fixed
+
+- Room controls no longer push the lobby or panorama below the bottom of the screen. Open «Комната» in the lobby or the top-right menu during a round to return to the room list, leave or close a room.
+
 ## [0.6.7] - 2026-12-19
 
 ### Added
