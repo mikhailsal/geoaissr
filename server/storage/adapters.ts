@@ -74,10 +74,10 @@ export function applySteps(from: Adapter, to: Adapter) {
 }
 
 const filesSchema = z.record(z.unknown());
-export function validate(adapter: Adapter) {
+export function validate(adapter: Adapter, raw = false) {
   let value: unknown;
   try {
-    value = adapter.client.request('validate');
+    value = adapter.client.request('validate', raw ? 'raw' : undefined);
   } catch {
     fail('lossy');
   }

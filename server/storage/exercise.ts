@@ -215,9 +215,7 @@ export async function exercise(
   const parsed = resultSchema.safeParse(previous);
   requireCondition(parsed.success);
   if (phase === 'play') return play(paths, parsed.data);
-  requireCondition(
-    phase === 'verify' && parsed.data.stage === 'play' && parsed.data.playerIds.length === 2,
-  );
+  requireCondition(parsed.data.stage === 'play' && parsed.data.playerIds.length === 2);
   requireCondition(canonical(snapshot(paths, parsed.data)) === canonical(parsed.data));
   await authenticate(paths, parsed.data);
   validateScenario(paths, parsed.data);

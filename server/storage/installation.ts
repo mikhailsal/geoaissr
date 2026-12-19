@@ -73,7 +73,13 @@ function hasCatalog(paths: AppPaths) {
     containsFiles(paths.controlRoot, ['live.lock'])
   );
 }
-function adopt(paths: AppPaths, mode: State['mode'], build: string, explicit: boolean): State {
+function adopt(
+  paths: AppPaths,
+  mode: State['mode'],
+  build: string,
+  explicit: boolean,
+  snapshotRehearsal = false,
+): State {
   if (present(paths.stateFile) || present(paths.pairFile) || hasCatalog(paths))
     recovery('mixed_pair');
   const fresh = empty(paths);
@@ -92,18 +98,23 @@ function adopt(paths: AppPaths, mode: State['mode'], build: string, explicit: bo
   };
   if (mode === 'live') {
     if ((statSync(paths.controlRoot).mode & 0o077) !== 0) recovery('permissions');
-    if (!fresh) snapshot(paths, state, build, 'pre-adoption');
   }
+  if (!fresh && (mode === 'live' || snapshotRehearsal))
+    snapshot(paths, state, build, 'pre-adoption');
   writePair(paths, state);
   if (mode === 'live') publishPointer(state, build);
   return state;
 }
 
-export function initInstallation(input: AppPaths, mode: State['mode'] = 'live'): State {
+export function initInstallation(
+  input: AppPaths,
+  mode: State['mode'] = 'live',
+  snapshotRehearsal = false,
+): State {
   const paths = storagePaths(input, input.backupRoot);
   const lock = lockInstallation(paths, mode);
   try {
-    return adopt(paths, mode, buildId(), true);
+    return adopt(paths, mode, buildId(), true, snapshotRehearsal);
   } finally {
     lock.release();
   }

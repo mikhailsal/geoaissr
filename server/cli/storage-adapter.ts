@@ -4,7 +4,7 @@ import { resolveAppPaths } from '../paths.ts';
 import { exercise } from '../storage/exercise.ts';
 import { buildId, fail } from '../storage/identity.ts';
 import { migrations, history } from '../storage/migrations/registry.ts';
-import { validateFiles, validateWrite } from '../storage/preflight.ts';
+import { normalizedInventory, validateFiles, validateWrite } from '../storage/preflight.ts';
 import { writers } from '../storage/write-contract.ts';
 
 const request = z
@@ -32,7 +32,7 @@ async function handle({ op, store, payload }: z.infer<typeof request>) {
         irreversible: migrations.filter((m) => !m.down).map((m) => m.descriptor.id),
       };
     case 'validate':
-      return validateFiles(paths);
+      return payload === 'raw' ? validateFiles(paths) : normalizedInventory(paths);
     case 'project':
       return validateWrite(store ?? '', payload);
     case 'exercise': {

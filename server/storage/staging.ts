@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, readdirSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { resolveAppPaths, type AppPaths } from '../paths.ts';
 import {
   canonical,
-  digest,
+  buildId,
+  checkout,
   fail,
   hashSchema,
   readJson,
@@ -48,6 +49,7 @@ const sealSchema = z
     staged: hashSchema,
     sourceGeneration: z.string().uuid(),
     build: hashSchema,
+    checkout: z.string(),
   })
   .strict();
 function seal(state: State) {
@@ -55,12 +57,24 @@ function seal(state: State) {
   return path.join(state.controlRoot, state.generation + '.json');
 }
 
+// Steps may replace files after the verified copy. Flush their final bytes too.
+function flushTree(dir: string) {
+  for (const name of readdirSync(dir)) {
+    const file = path.join(dir, name);
+    const stat = lstatSync(file);
+    if (stat.isDirectory()) flushTree(file);
+    else if (stat.isFile() && stat.nlink === 1) syncDir(file);
+    else fail('path_overlap');
+  }
+  syncDir(dir);
+}
+
 export function stage(
   paths: AppPaths,
   state: State,
   out: string,
   id: string,
-  transform: (tmp: AppPaths, final: AppPaths) => { state: State; build: string },
+  transform: (tmp: AppPaths, final: AppPaths) => { state: State; build: string; checkout?: string },
   fault?: (step: string) => void,
 ) {
   const root = destination(paths, state, out);
@@ -74,7 +88,7 @@ export function stage(
     copySnapshot(paths, id, tmp);
     const next = transform(tmp, final);
     writePair(tmp, next.state);
-    syncDir(dir);
+    flushTree(dir);
     fault?.('staged');
     if (next.state.mode === 'live') {
       if (
@@ -87,6 +101,7 @@ export function stage(
         staged: manifestDigest(inventory(tmp)),
         sourceGeneration: state.generation,
         build: next.build,
+        checkout: next.checkout ?? checkout,
       });
     }
     if (present(root)) fail('path_overlap');
@@ -118,6 +133,7 @@ export function activate(
     record.staged !== manifestDigest(inventory(final))
   )
     fail('lossy');
+  if (buildId(record.checkout) !== record.build) fail('unknown_build');
   if (next.stableBuild !== record.build) {
     const receipt = checkReceipt(paths, next, record.build);
     if (
@@ -175,6 +191,9 @@ export function recover(
     }
     if (source) snapshot(paths, state, build, 'pre-restore');
   }
+  const logFiles = (files: typeof manifest.files) =>
+    canonical(files.filter((f) => f.path.startsWith('data/logs/')));
+  const logsChanged = source && logFiles(manifest.files) !== logFiles(inventory(paths).files);
   let counts: Record<string, number> = {};
   const comparison = { lossless: false };
   const output = stage(paths, state, out, id, (tmp, final) => {
@@ -202,5 +221,11 @@ export function recover(
       build,
     };
   });
-  return { roots: output, counts, blockers: restore && !comparison.lossless ? ['lossy'] : [] };
+  if (logsChanged) counts.logs = 1;
+  return {
+    roots: output,
+    counts,
+    ...(logsChanged ? { warnings: ['logs_changed'] } : {}),
+    blockers: restore && !comparison.lossless ? ['lossy'] : [],
+  };
 }

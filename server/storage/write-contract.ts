@@ -1,6 +1,10 @@
-import { readFileSync } from 'node:fs';
+import type { Barrier } from './barrier.ts';
+import type { AppPaths } from '../paths.ts';
+import path from 'node:path';
+import { validateWrite } from './preflight.ts';
+
 import { z } from 'zod';
-import { byteOrder, digest, fail, hashSchema, sha256 } from './identity.ts';
+import { buildFiles, byteOrder, digest, fail, hashSchema } from './identity.ts';
 
 const formats = {
   profiles: 'v1+v2',
@@ -25,14 +29,19 @@ export type Writer = z.infer<typeof writerSchema>;
 const stores = Object.keys(formats).sort(byteOrder) as Store[];
 
 export function writers(): Writer[] {
+  // Include transitive schema dependencies. A different reader must prove every write.
   const adapterDigest = digest(
-    [
-      './preflight-schemas.ts',
-      '../accounts/store-schema.ts',
-      '../../shared/storage-schemas.ts',
-      './legacy-answers.ts',
-      './legacy-journals.ts',
-    ].map((file) => sha256(readFileSync(new URL(file, import.meta.url)))),
+    buildFiles().filter(
+      ([file]) =>
+        file === 'bun.lock' ||
+        file.startsWith('shared/') ||
+        file.startsWith('server/accounts/') ||
+        file === 'server/cli/storage-adapter.ts' ||
+        (file.startsWith('server/storage/') &&
+          !file.startsWith('server/storage/migrations/') &&
+          !file.endsWith('.test.ts') &&
+          !file.endsWith('-runner.ts')),
+    ),
   );
   return stores.map((store) => ({
     store,
@@ -47,11 +56,6 @@ export function contractDigest(list: Writer[]): string {
     fail('unproven');
   return digest(sorted);
 }
-
-import type { Barrier } from './barrier.ts';
-import type { AppPaths } from '../paths.ts';
-import path from 'node:path';
-import { validateWrite } from './preflight.ts';
 
 export interface Guard {
   barrier: Barrier;

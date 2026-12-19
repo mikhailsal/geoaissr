@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AppPaths } from '../paths.ts';
 import {
@@ -56,11 +57,12 @@ function checkSource(state: State, source: Description, target: Description) {
 // Check the target representation and then the entire reverse suffix on the same
 // scratch pair. Only the final forward pass may become a published generation.
 function roundTrip(source: Adapter, target: Adapter, forward: boolean) {
+  const raw = validate(source, true);
   const original = validate(source);
   applySteps(source, target);
   same(original, validate(target));
   applySteps(target, source);
-  same(original, validate(source));
+  same(raw, validate(source, true));
   if (forward) {
     applySteps(source, target);
     same(original, validate(target));
@@ -181,7 +183,7 @@ export function migrate(paths: AppPaths, state: State, dir: string, out: string,
         receiptId: proof ? digest(proof) : undefined,
       };
       if (proof) recordTarget(next, source.info);
-      return { state: next, build: builds.to };
+      return { state: next, build: builds.to, checkout: path.resolve(builds.target) };
     }),
   );
   return { steps, roots: output, snapshotId: file.id };

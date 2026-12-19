@@ -75,6 +75,14 @@ paths. `dev --fake` without path overrides uses `.geoaissr-dev` in rehearsal
 mode; explicit overrides must themselves be safe. Use a disposable account and
 keep the bootstrap link private.
 
+To adopt an existing, unguarded local development fixture, stop dev and run
+the following from the project directory. This creates rehearsal metadata and a
+private pre-adoption snapshot. Existing live metadata cannot be reset this way.
+
+```sh
+GEOAISSR_CONFIG_DIR="$PWD/.geoaissr-dev/config" GEOAISSR_DATA_DIR="$PWD/.geoaissr-dev/data" bun run storage -- init --rehearsal
+```
+
 Record a returning player's ID and historical totals privately, claim the
 profile, sign out and sign in with the new password, then restart and compare.
 Grant hosting to a player, exercise two rooms and finish a match; check that

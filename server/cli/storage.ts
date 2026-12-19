@@ -19,6 +19,7 @@ export interface Result {
   snapshots?: { id: string; kind: string; createdAtUtc: string }[];
   roots?: Roots;
   steps?: string[];
+  warnings?: string[];
   blockers?: string[];
   counts?: Record<string, number>;
 }
@@ -49,7 +50,9 @@ function parse(argv: string[]) {
       continue;
     }
     if (flags.has(token)) usage();
-    const value = ['--json', '--dry-run', '--promote-stable'].includes(token) ? 'true' : args[++i];
+    const value = ['--json', '--dry-run', '--promote-stable', '--rehearsal'].includes(token)
+      ? 'true'
+      : args[++i];
     if (!value || value.startsWith('-')) usage();
     flags.set(token, value);
   }
@@ -59,7 +62,13 @@ function parse(argv: string[]) {
   const needsId = ['verify', 'remove', 'clone', 'restore'].includes(command);
   if (positional.length !== (needsId ? 2 : 1) || required.some((k) => !flags.has(k))) usage();
   const optional =
-    command === 'plan' ? ['--dry-run'] : command === 'migrate' ? ['--promote-stable'] : [];
+    command === 'init'
+      ? ['--rehearsal']
+      : command === 'plan'
+        ? ['--dry-run']
+        : command === 'migrate'
+          ? ['--promote-stable']
+          : [];
   for (const k of flags.keys())
     if (![...required, ...optional, '--json', '--backup-root'].includes(k)) usage();
   if (command === 'remove' && id !== flags.get('--confirm')) usage();
@@ -69,7 +78,11 @@ function parse(argv: string[]) {
 export function runStorage(argv: string[], input = resolveAppPaths()): Result {
   const args = parse(argv);
   const paths = storagePaths(input, args.flags.get('--backup-root') ?? input.backupRoot);
-  if (args.command === 'init') return { roots: initInstallation(paths).roots };
+  if (args.command === 'init')
+    return {
+      roots: initInstallation(paths, args.flags.has('--rehearsal') ? 'rehearsal' : 'live', true)
+        .roots,
+    };
   const lock = lockInstallation(paths);
   try {
     return execute(paths, args);

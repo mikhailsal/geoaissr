@@ -44,20 +44,32 @@ child.on('exit', () => {
 child.stdin.on('error', abort);
 child.stdout.on('error', abort);
 child.stdout.on('data', (chunk: Buffer) => {
-  if (!pending || buffer.length + chunk.length > bytes.length) return abort();
+  if (!pending || buffer.length + chunk.length > bytes.length) {
+    abort();
+    return;
+  }
   buffer = Buffer.concat([buffer, chunk]);
   const end = buffer.indexOf(10);
   if (end < 0) return;
-  if (end !== buffer.length - 1) return abort();
+  if (end !== buffer.length - 1) {
+    abort();
+    return;
+  }
   bytes.set(buffer.subarray(0, end));
   Atomics.store(control, 2, end);
   buffer = Buffer.alloc(0);
   pending = false;
-  if (Atomics.compareExchange(control, 0, 0, 1) !== 0) return abort();
+  if (Atomics.compareExchange(control, 0, 0, 1) !== 0) {
+    abort();
+    return;
+  }
   Atomics.notify(control, 0);
 });
 port.on('message', (message: unknown) => {
-  if (typeof message !== 'string' || pending || Atomics.load(control, 0) !== 0) return abort();
+  if (typeof message !== 'string' || pending || Atomics.load(control, 0) !== 0) {
+    abort();
+    return;
+  }
   pending = true;
   child.stdin.write(`${message}\n`);
 });

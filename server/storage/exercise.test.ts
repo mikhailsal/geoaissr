@@ -37,8 +37,8 @@ test('exercise rejects duplicate matches and resurrected grants', async () => {
     const seed = await exercise(p, 'seed', null);
     const played = await exercise(p, 'play', seed);
     const matches = readFileSync(p.matchesFile, 'utf8');
-    appendFileSync(p.matchesFile, matches.split('\n')[0] + '\n');
-    await expect(exercise(p, 'verify', played)).rejects.toThrow();
+    appendFileSync(p.matchesFile, (matches.split('\n')[0] ?? '') + '\n');
+    expect(await exercise(p, 'verify', played).catch((e: unknown) => e)).toBeInstanceOf(Error);
     writeFileSync(p.matchesFile, matches);
     const document = JSON.parse(readFileSync(p.profilesFile, 'utf8')) as {
       registry: { accounts: { canHost: boolean }[] };
@@ -47,7 +47,7 @@ test('exercise rejects duplicate matches and resurrected grants', async () => {
     if (!player) throw new Error('Missing fixture account');
     player.canHost = true;
     writeFileSync(p.profilesFile, JSON.stringify(document));
-    await expect(exercise(p, 'verify', played)).rejects.toThrow();
+    expect(await exercise(p, 'verify', played).catch((e: unknown) => e)).toBeInstanceOf(Error);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -94,7 +94,7 @@ test.each(['irreversible', 'lossy'] as const)(
       const before = contents(source);
       const result = child(build, source, backup, 'prove', '--target', process.cwd());
       expect(result.status).toBe(2);
-      expect(result.output).toMatchObject({ ok: false, blockers: expect.arrayContaining([kind]) });
+      expect(result.output).toMatchObject({ ok: false, blockers: [kind] });
       expect(contents(source)).toEqual(before);
     });
   },

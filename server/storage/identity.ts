@@ -106,7 +106,7 @@ export function digest(value: unknown): string {
 }
 
 export const checkout = path.resolve(import.meta.dir, '../..');
-export function buildId(dir = checkout): string {
+export function buildFiles(dir = checkout) {
   const files: [string, string][] = [];
   function visit(relative: string, directory?: boolean) {
     const file = path.join(dir, relative);
@@ -123,10 +123,14 @@ export function buildId(dir = checkout): string {
     visit('package.json', false);
     visit('server', true);
     visit('shared', true);
-    return digest(files.sort(([a], [b]) => byteOrder(a, b)));
+    return files.sort(([a], [b]) => byteOrder(a, b));
   } catch {
     return fail('unknown_build');
   }
+}
+
+export function buildId(dir = checkout): string {
+  return digest(buildFiles(dir));
 }
 
 export function readJson<T extends z.ZodTypeAny>(file: string, schema: T): z.output<T> {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { AppPaths } from '../paths.ts';
 import { connect, disposable, type Description } from './adapters.ts';
-import { digest, fail, hashSchema, readJson, writeJson, type State } from './identity.ts';
+import { buildId, digest, fail, hashSchema, readJson, writeJson, type State } from './identity.ts';
 import { canonicalPath, present } from './locks.ts';
 import { validateWrite } from './preflight.ts';
 import { list, type Manifest } from './snapshots.ts';
@@ -110,6 +110,7 @@ export function liveProjection(paths: AppPaths, state: State, build: string, sta
     z.object({ build: hashSchema, contract: hashSchema }).strict(),
   );
   if (target.build !== state.stableBuild) fail('unproven');
+  if (stableDir && buildId(stableDir) !== state.stableBuild) fail('unproven');
   if (target.contract === record.writeContractDigest) return;
   if (!stableDir) fail('unproven');
   const temp = disposable();
@@ -125,7 +126,7 @@ export function liveProjection(paths: AppPaths, state: State, build: string, sta
     }
     return {
       close,
-      project(store: string, value: unknown) {
+      project(this: void, store: string, value: unknown) {
         const back = client.request('project', value, store, 2000);
         return validateWrite(store, back);
       },
