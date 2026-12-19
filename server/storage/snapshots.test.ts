@@ -1,0 +1,154 @@
+import { afterEach, expect, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { resolveAppPaths } from '../paths';
+import type { State } from './identity';
+import { copySnapshot, inventory, list, prune, remove, snapshot, verify } from './snapshots';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+function fixture() {
+  const root = mkdtempSync(path.join(tmpdir(), 'geoaissr-snapshot-'));
+  roots.push(root);
+  const paths = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(root, 'config'),
+    GEOAISSR_DATA_DIR: path.join(root, 'data'),
+  });
+  mkdirSync(paths.configDir);
+  mkdirSync(paths.dataDir);
+  const state: State = {
+    version: 1,
+    installationId: randomUUID(),
+    generation: randomUUID(),
+    mode: 'live',
+    stableBuild: 'a'.repeat(64),
+    profileExpected: false,
+    roots: { config: paths.configDir, data: paths.dataDir },
+    applied: [],
+  };
+  return { root, paths, state };
+}
+function backup(f: ReturnType<typeof fixture>) {
+  return snapshot(f.paths, f.state, 'a'.repeat(64), 'pre-adoption');
+}
+
+// Value: protects=complete recovery points; fails_when=valid backups cannot be verified; no_claim=live migration safety.
+test('creates and verifies a snapshot', () => {
+  const f = fixture();
+  const m = backup(f);
+  expect(verify(f.paths, m.id)).toEqual(m);
+  expect(list(f.paths)).toHaveLength(1);
+  expect(m.absent).toContain('data/profiles.json');
+});
+// Value: protects=integrity; fails_when=modified payload is accepted; no_claim=authenticity against a malicious operator.
+test('rejects corrupted payload', () => {
+  const f = fixture();
+  mkdirSync(f.paths.logsDir);
+  writeFileSync(path.join(f.paths.logsDir, '2020-01-02.jsonl'), 'original');
+  const m = backup(f);
+  writeFileSync(path.join(f.paths.backupRoot, m.id, 'data/logs/2020-01-02.jsonl'), 'changed');
+  expect(() => verify(f.paths, m.id)).toThrow();
+  expect(list(f.paths)).toHaveLength(0);
+});
+// Value: protects=path confinement; fails_when=traversal identifiers are accepted; no_claim=host filesystem security.
+test('rejects traversal identifiers', () => {
+  const f = fixture();
+  expect(() => verify(f.paths, '../outside')).toThrow();
+});
+// Value: protects=manifest completeness; fails_when=undeclared files are accepted; no_claim=external backup durability.
+test('rejects undeclared payloads', () => {
+  const f = fixture();
+  const m = backup(f);
+  writeFileSync(path.join(f.paths.backupRoot, m.id, 'extra'), 'x');
+  expect(() => verify(f.paths, m.id)).toThrow();
+});
+// Value: protects=private source boundaries; fails_when=symlinked payload is copied; no_claim=concurrent adversarial filesystem changes.
+test('rejects a symlink in source', () => {
+  const f = fixture();
+  symlinkSync('/etc/passwd', f.paths.profilesFile);
+  expect(() => backup(f)).toThrow();
+  expect(list(f.paths)).toHaveLength(0);
+});
+// Value: protects=online time budget; fails_when=expired capture publishes a backup; no_claim=write barrier behavior.
+test('expired deadline leaves no published snapshot', () => {
+  const f = fixture();
+  expect(() => snapshot(f.paths, f.state, 'a'.repeat(64), 'scheduled', -1)).toThrow();
+  expect(list(f.paths)).toHaveLength(0);
+});
+// Value: protects=last recovery point; fails_when=the only verified backup is deleted; no_claim=offsite redundancy.
+test('refuses deletion of the last verified backup', () => {
+  const f = fixture();
+  const m = backup(f);
+  expect(() => {
+    remove(f.paths, m.id, new Set());
+  }).toThrow();
+  expect(verify(f.paths, m.id).id).toBe(m.id);
+});
+// Value: protects=receipt references; fails_when=protected backup is removed; no_claim=receipt discovery.
+test('honors protected backup identifiers', () => {
+  const f = fixture();
+  const m = backup(f);
+  backup(f);
+  expect(() => {
+    remove(f.paths, m.id, new Set([m.id]));
+  }).toThrow();
+});
+// Value: protects=recovery payloads; fails_when=copy differs from verified snapshot; no_claim=activation or metadata rebinding.
+test('copies verified files into a separate staging pair', () => {
+  const f = fixture();
+  mkdirSync(f.paths.logsDir);
+  writeFileSync(path.join(f.paths.logsDir, '2021-02-03.jsonl'), 'log');
+  const m = backup(f);
+  const dest = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(f.root, 'out/config'),
+    GEOAISSR_DATA_DIR: path.join(f.root, 'out/data'),
+  });
+  copySnapshot(f.paths, m.id, dest);
+  expect(readFileSync(path.join(dest.logsDir, '2021-02-03.jsonl'), 'utf8')).toBe('log');
+  expect(inventory(dest)).toEqual(inventory(f.paths));
+});
+// Value: protects=manual backups; fails_when=retention expires manual snapshots; no_claim=scheduled retention by calendar.
+test('prune preserves transition snapshots', () => {
+  const f = fixture();
+  backup(f);
+  backup(f);
+  prune(f.paths);
+  expect(list(f.paths)).toHaveLength(2);
+});
+// Value: protects=failed backup isolation; fails_when=filesystem publication failure produces a recovery point; no_claim=all interruption points.
+test('fails closed when backup root is a file', () => {
+  const f = fixture();
+  writeFileSync(f.paths.backupRoot, 'not a directory');
+  expect(() => backup(f)).toThrow();
+});
+
+// Value: protects=retention coverage; fails_when=older scheduled backups displace daily recovery points; no_claim=offsite retention.
+test('retains the latest scheduled backup for each day and week', () => {
+  const f = fixture();
+  const state: State = { ...f.state, controlRoot: path.join(f.root, 'control') };
+  writeFileSync(f.paths.stateFile, JSON.stringify(state));
+  writeFileSync(
+    f.paths.pairFile,
+    JSON.stringify({
+      version: 1,
+      installationId: state.installationId,
+      generation: state.generation,
+    }),
+  );
+  const ids: string[] = [];
+  for (let day = 0; day < 17; day++) {
+    const m = snapshot(f.paths, state, 'a'.repeat(64), 'scheduled');
+    ids.push(m.id);
+    const file = path.join(f.paths.backupRoot, m.id, 'manifest.json');
+    const changed = { ...m, createdAtUtc: new Date(Date.UTC(2025, 0, 1 + day)).toISOString() };
+    writeFileSync(file, JSON.stringify(changed));
+  }
+  prune(f.paths);
+  const kept = new Set(list(f.paths).map((m) => m.id));
+  for (const id of ids.slice(-14)) expect(kept.has(id)).toBe(true);
+  expect(kept.size).toBeLessThan(17);
+});

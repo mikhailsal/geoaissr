@@ -1,3 +1,4 @@
+import { syncWrite } from './write-contract.ts';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isKnownRegion } from '../../shared/regions.ts';
@@ -68,5 +69,7 @@ export function saveSettings(
     });
   }
   const validated = settingsFileSchema.parse(settings);
-  atomicWriteFile(settingsFile, `${JSON.stringify(validated, null, 2)}\n`);
+  syncWrite(settingsFile, 'settings', settings, () => {
+    atomicWriteFile(settingsFile, `${JSON.stringify(validated, null, 2)}\n`);
+  });
 }

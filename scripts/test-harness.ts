@@ -1,3 +1,4 @@
+import { withOfflineWriter } from '../server/storage/online.ts';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -170,12 +171,13 @@ async function verifyOneHarness(
 
     const ok = vision.passed && guessed && isolated;
     if (ok && cliVersion) {
-      const paths = resolveAppPaths(process.env);
-      saveHarnessVerifiedEntry(paths.harnessVerifiedFile, id, {
-        cliVersion,
-        verifiedAt: new Date().toISOString(),
-        deliveryMode: adapter.deliveryMode,
-      });
+      withOfflineWriter(resolveAppPaths(process.env), (paths) =>
+        saveHarnessVerifiedEntry(paths.harnessVerifiedFile, id, {
+          cliVersion,
+          verifiedAt: new Date().toISOString(),
+          deliveryMode: adapter.deliveryMode,
+        }),
+      );
     }
     return ok;
   } finally {

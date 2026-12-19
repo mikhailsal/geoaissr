@@ -24,8 +24,8 @@ const schemas: Record<string, z.ZodTypeAny> = {
   quota: quotaFileSchema,
   harness: harnessVerifiedFileSchema,
   usage: usageSchema,
-  legacyAnswers: answersSchema,
-  legacyJournals: journalsSchema,
+  legacyAnswers: z.lazy(() => answersSchema),
+  legacyJournals: z.lazy(() => journalsSchema),
 };
 
 // Defaults may add fields, but every persisted field and value must survive parsing.
