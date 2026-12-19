@@ -1,13 +1,11 @@
 import { expect, test } from 'bun:test';
 import { ASK, FINAL, TARGET, makeSession, stubImageService } from './test-helpers.ts';
 
-// Value: protects=the eyes get the shared bytes, exchange text with an image-blind brain, and
-// cannot spend a camera action even when the slot has turns; seam=two-role tool session.
-test('an NMPZ Detective observes one still, exchanges descriptions, and guesses', async () => {
+function fixedRound() {
   const url = '/thumb/shared';
   const jpeg = Buffer.from('shared-image');
   const target = { ...TARGET, nmpzFrame: { url, width: 480, height: 270, heading: 127, jpeg } };
-  const { session, log } = makeSession({
+  const round = makeSession({
     target,
     moveEnabled: true,
     moveLimit: 4,
@@ -36,6 +34,13 @@ test('an NMPZ Detective observes one still, exchanges descriptions, and guesses'
       },
     },
   });
+  return { ...round, url, jpeg };
+}
+
+// Value: protects=the eyes get the shared bytes, exchange text with an image-blind brain, and
+// cannot spend a camera action even when the slot has turns; seam=two-role tool session.
+test('an NMPZ Detective observes one still, exchanges descriptions, and guesses', async () => {
+  const { session, log, url, jpeg } = fixedRound();
   try {
     const still = await session.call('eyes', 'observe', {});
     expect(still.text).toContain('Кадр 1 — общий кадр NMPZ. Азимут: 127°');

@@ -8,9 +8,15 @@ import {
   journalRequests,
 } from './format.ts';
 import { createSessionState, type SessionOptions } from './state.ts';
+import { TARGET } from './test-helpers.ts';
 
 function stateWith(leftMs: number, moveEnabled = true) {
-  const opts = { getRemainingMs: () => leftMs, moveLimit: 4, moveEnabled } as SessionOptions;
+  const opts = {
+    target: TARGET,
+    getRemainingMs: () => leftMs,
+    moveLimit: 4,
+    moveEnabled,
+  } as SessionOptions;
   const s = createSessionState(opts);
   s.turnsUsed = 1;
   s.frames.push(
