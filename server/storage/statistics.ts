@@ -1,3 +1,4 @@
+import { statisticsModeKey } from '../../shared/statistics.ts';
 import { createHash } from 'node:crypto';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { getRegionDiagonalKm, isKnownRegion } from '../../shared/regions.ts';
@@ -76,6 +77,7 @@ function matchSummary(record: MatchRecord, participant: Participant): Statistics
     region: record.region,
     moveEnabled: record.moveEnabled,
     ...(record.nmpz && { nmpz: record.nmpz }),
+    ...(record.blinkSeconds && { blinkSeconds: record.blinkSeconds }),
     plannedRounds: record.plannedRounds,
     playedRounds: record.playedRounds,
     roundGrowth: record.roundGrowth,
@@ -292,7 +294,10 @@ export function getStatisticsOverview(
   const opponents = playerId === 'self' ? opponentStatistics(subjectKey) : undefined;
   const modes = new Map<
     string,
-    Pick<MatchRecord, 'map' | 'region' | 'moveEnabled' | 'nmpz'> & { games: number; totals: Totals }
+    Pick<MatchRecord, 'map' | 'region' | 'moveEnabled' | 'nmpz' | 'blinkSeconds'> & {
+      games: number;
+      totals: Totals;
+    }
   >();
   const matches: StatisticsMatch[] = [];
   let count = 0;
@@ -305,12 +310,13 @@ export function getStatisticsOverview(
     count++;
     const result = matchTotals(record, participant, countries, opponents, accuracy);
     addTotals(totals, result);
-    const key = `${record.map}:${record.region}:${record.nmpz ? 'nmpz' : record.moveEnabled}`;
+    const key = statisticsModeKey(record);
     const mode = modes.get(key) ?? {
       map: record.map,
       region: record.region,
       moveEnabled: record.moveEnabled,
       ...(record.nmpz && { nmpz: record.nmpz }),
+      ...(record.blinkSeconds && { blinkSeconds: record.blinkSeconds }),
       games: 0,
       totals: emptyTotals(),
     };

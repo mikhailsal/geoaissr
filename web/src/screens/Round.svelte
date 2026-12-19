@@ -27,6 +27,7 @@
     offlinePinWarning: boolean;
     mapsJsFatalError: string | null;
     remainingMs: number;
+    blinkRemainingMs: number | null;
     countdownSeconds: number | null;
     /** The round has arrived and the shutter still shows the 0 of the count. */
     shutterHeld: boolean;
@@ -53,6 +54,7 @@
     offlinePinWarning,
     mapsJsFatalError,
     remainingMs,
+    blinkRemainingMs,
     countdownSeconds,
     shutterHeld,
     closing = false,
@@ -82,10 +84,26 @@
   const anyBotThinking = $derived(
     view.active?.botProgress.some((b) => b.status === 'thinking') ?? false,
   );
+  const blinkEndsAt = $derived(view.active?.blinkEndsAt);
+  let expiredAt = $state<number>();
+  // Close between clock ticks and never reopen on a backwards clock correction.
+  $effect(() => {
+    if (blinkRemainingMs === null || blinkEndsAt === undefined) return;
+    const deadline = blinkEndsAt;
+    const timer = window.setTimeout(() => {
+      expiredAt = deadline;
+    }, blinkRemainingMs);
+    return () => window.clearTimeout(timer);
+  });
+  const blinkExpired = $derived(
+    blinkEndsAt !== undefined && (!panoId || blinkRemainingMs === 0 || expiredAt === blinkEndsAt),
+  );
   const timerSubLabel = $derived(
-    view.active?.allHumansConfirmed && anyBotThinking
-      ? RU.round.allHumansAnsweredAiThinking
-      : undefined,
+    blinkRemainingMs !== null && !blinkExpired
+      ? RU.round.blinkTimer(Math.ceil(blinkRemainingMs / 1000))
+      : view.active?.allHumansConfirmed && anyBotThinking
+        ? RU.round.allHumansAnsweredAiThinking
+        : undefined,
   );
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
@@ -104,7 +122,11 @@
 </script>
 
 <main class="round-stage" style:--hud-height={`${hudHeight}px`}>
-  {#if nmpzFrame}
+  {#if blinkExpired}
+    <div class="memory" role="status">
+      <p class="display-title">{RU.round.blinkExpired}</p>
+    </div>
+  {:else if nmpzFrame}
     {#key nmpzFrame.url}
       <NmpzView
         frame={nmpzFrame}
@@ -141,7 +163,7 @@
 
     <div class="hud-center">
       {#if playing}
-        <CompassTape heading={nmpzFrame?.heading ?? heading} />
+        {#if !blinkExpired}<CompassTape heading={nmpzFrame?.heading ?? heading} />{/if}
         <TimerRing
           {remainingMs}
           totalMs={view.roundDurationSec * 1000}
@@ -292,6 +314,20 @@
     justify-items: start;
     gap: var(--sp-2);
     pointer-events: none;
+  }
+  .memory {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    pointer-events: none;
+  }
+  .memory p {
+    max-width: min(18ch, 72vw);
+    font-size: clamp(var(--text-lg), 4vw, var(--text-2xl));
+    line-height: 1.25;
+    text-wrap: balance;
   }
   .closing {
     position: absolute;

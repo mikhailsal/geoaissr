@@ -37,12 +37,27 @@
     { id: 'moving', label: RU.lobby.cameraMoving, nmpz: false, moveEnabled: true },
     { id: 'stationary', label: RU.lobby.cameraStationary, nmpz: false, moveEnabled: false },
     { id: 'nmpz', label: RU.lobby.cameraNmpz, nmpz: true, moveEnabled: false },
+    { id: 'blink', label: RU.lobby.cameraBlink, nmpz: false, moveEnabled: true },
   ] as const;
-  const cameraMode = $derived(view.nmpz ? 'nmpz' : view.moveEnabled ? 'moving' : 'stationary');
+  const cameraMode = $derived(
+    view.blinkSeconds !== undefined
+      ? 'blink'
+      : view.nmpz
+        ? 'nmpz'
+        : view.moveEnabled
+          ? 'moving'
+          : 'stationary',
+  );
 
   function commitNumber(
     input: HTMLInputElement,
-    setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds' | 'pauseEveryRounds',
+    setting:
+      | 'blinkSeconds'
+      | 'rounds'
+      | 'roundDurationSec'
+      | 'aiWaitWindowSec'
+      | 'pushSeconds'
+      | 'pauseEveryRounds',
     current: number,
   ): void {
     const accepted = readLobbyNumber(input, current, true);
@@ -190,7 +205,11 @@
               value={mode.id}
               checked={cameraMode === mode.id}
               onchange={() => {
-                onUpdateLobby({ nmpz: mode.nmpz, moveEnabled: mode.moveEnabled });
+                onUpdateLobby({
+                  blink: mode.id === 'blink',
+                  nmpz: mode.nmpz,
+                  moveEnabled: mode.moveEnabled,
+                });
               }}
             />
             <span>{mode.label}</span>
@@ -198,12 +217,30 @@
         {/each}
       </div>
       <p class="hint" id={`${uid}-camera-hint`}>
-        {cameraMode === 'nmpz'
-          ? RU.lobby.cameraNmpzHint
-          : cameraMode === 'stationary'
-            ? RU.lobby.cameraStationaryHint
-            : RU.lobby.cameraMovingHint}
+        {cameraMode === 'blink'
+          ? RU.lobby.cameraBlinkHint
+          : cameraMode === 'nmpz'
+            ? RU.lobby.cameraNmpzHint
+            : cameraMode === 'stationary'
+              ? RU.lobby.cameraStationaryHint
+              : RU.lobby.cameraMovingHint}
       </p>
+      {#if view.blinkSeconds !== undefined}
+        {@const seconds = view.blinkSeconds}
+        <label class="field blink-time">
+          <span class="lbl">{RU.lobby.blinkSeconds}</span>
+          <input
+            type="number"
+            class="field-input"
+            min={1}
+            max={view.roundDurationSec - 1}
+            value={seconds}
+            onchange={(e) => {
+              commitNumber(e.currentTarget, 'blinkSeconds', seconds);
+            }}
+          />
+        </label>
+      {/if}
     </fieldset>
   </div>
 
@@ -354,6 +391,10 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+
+  .blink-time {
+    margin-top: var(--sp-2);
   }
 
   .camera-options {

@@ -1,3 +1,4 @@
+import { cameraRules } from './camera.ts';
 import { playingHumansInRound } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
@@ -126,7 +127,7 @@ function projectLoading(state: RoomState, viewerId: string): ClientViewState['lo
   };
 }
 
-function projectActive(state: RoomState, viewerId: string): ClientViewState['active'] {
+function projectActive(state: RoomState, viewerId: string, now: number): ClientViewState['active'] {
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_ACTIVE' || !active || !active.target) return undefined;
   const myGuess = active.humanGuesses[viewerId];
@@ -134,7 +135,10 @@ function projectActive(state: RoomState, viewerId: string): ClientViewState['act
   const confirmedCount = playingHumans.filter((p) => active.humanGuesses[p.id]?.confirmed).length;
 
   return {
-    ...projectRoundCamera(state, viewerId, active.target),
+    ...(active.blinkEndsAt === undefined || now < active.blinkEndsAt
+      ? projectRoundCamera(state, viewerId, active.target)
+      : {}),
+    blinkEndsAt: active.blinkEndsAt,
     endsAt: active.endsAt ?? active.roundDeadlineAt ?? 0,
     allHumansConfirmed: active.allHumansConfirmedAt !== null,
     myPin: myGuess?.pin ?? null,
@@ -331,7 +335,7 @@ function projectBlock(
   };
 }
 
-export function projectView(state: RoomState, viewerId: string): ClientViewState {
+export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
   const final = finalForViewer(state, viewerId);
@@ -354,8 +358,7 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     roundNumber: match.roundNumber,
     totalRounds: settings.rounds,
     roundDurationSec: settings.roundDurationSec,
-    moveEnabled: !settings.nmpz && settings.moveEnabled,
-    nmpz: settings.nmpz,
+    ...cameraRules(settings),
     map: settings.map,
     region: settings.region,
     aiWaitWindowSec: settings.aiWaitWindowSec,
@@ -382,7 +385,7 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     bots: settings.bots.map((b) => ({ ...b, wins6h: state.wins6h.byBotId[b.id] ?? 0 })),
     availableHarnesses: state.availableHarnesses,
     loading: projectLoading(state, viewerId),
-    active: projectActive(state, viewerId),
+    active: projectActive(state, viewerId, now),
     results: projectResults(state, viewerId, viewerIsHost),
     final: final ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h) : undefined,
   };

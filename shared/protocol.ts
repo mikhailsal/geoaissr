@@ -330,6 +330,7 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
   roundDurationSec: number;
   moveEnabled: boolean;
   nmpz?: boolean;
+  blinkSeconds?: number;
   map: MapId;
   region: RegionId;
   aiWaitWindowSec: number;
@@ -359,6 +360,7 @@ export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettin
     prepError?: string;
   };
   active?: RoundCameraView & {
+    blinkEndsAt?: number;
     endsAt: number;
     allHumansConfirmed: boolean;
     myPin: { lat: number; lng: number } | null;

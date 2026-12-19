@@ -68,7 +68,7 @@
   const subtitle = $derived(
     [
       formatMatchDate(match.endedAt),
-      formatStatsMode(match.map, match.moveEnabled, match.nmpz),
+      formatStatsMode(match),
       ...(match.roundGrowth ? [RU.round.growthRule(match.roundGrowth)] : []),
     ].join(' · '),
   );

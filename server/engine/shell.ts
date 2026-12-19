@@ -473,7 +473,7 @@ export function createRoomShell(
     getState,
     getMatchRecords: () => records,
     getVersion: () => version,
-    getView: (viewerId) => projectView(state, viewerId),
+    getView: (viewerId) => projectView(state, viewerId, nowFn()),
     dispatch,
     saveBotAppearance: (event) =>
       settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),

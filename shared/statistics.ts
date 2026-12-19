@@ -41,11 +41,18 @@ export interface OpponentComparison extends RoundComparison {
   countries: (RoundComparison & { country: string })[];
 }
 
+export function statisticsModeKey(
+  mode: Pick<StatisticsMatch, 'map' | 'region' | 'moveEnabled' | 'nmpz' | 'blinkSeconds'>,
+): string {
+  return `${mode.map}:${mode.region}:${mode.blinkSeconds ?? (mode.nmpz ? 'nmpz' : mode.moveEnabled)}`;
+}
+
 export interface ModeStatistics extends StatisticsMetrics {
   map: MapId;
   region: RegionId;
   moveEnabled: boolean;
   nmpz?: true;
+  blinkSeconds?: number;
   games: number;
 }
 
@@ -56,6 +63,7 @@ export interface StatisticsMatch {
   region: RegionId;
   moveEnabled: boolean;
   nmpz?: true;
+  blinkSeconds?: number;
   plannedRounds: number;
   playedRounds: number;
   /** The match's round growth; absent when its rounds did not grow. */

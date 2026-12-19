@@ -1,9 +1,13 @@
 import { accountRoomId } from './account-room';
-import { MAP_LABELS_RU, type MapId } from '../../../shared/maps';
+import { MAP_LABELS_RU } from '../../../shared/maps';
 import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
 import { calculateRoundScore } from '../../../shared/score';
-import type { StatisticsMatchDetail, StatisticsOverview } from '../../../shared/statistics';
+import type {
+  StatisticsMatch,
+  StatisticsMatchDetail,
+  StatisticsOverview,
+} from '../../../shared/statistics';
 import type { ArchivedAnswer } from '../../../shared/storage-schemas';
 
 const matchDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
@@ -13,7 +17,13 @@ export function formatMatchDate(iso: string): string {
   return Number.isFinite(date.getTime()) ? matchDate.format(date) : 'Дата неизвестна';
 }
 
-export function formatStatsMode(map: MapId, moveEnabled: boolean, nmpz?: boolean): string {
+export function formatStatsMode({
+  map,
+  moveEnabled,
+  nmpz,
+  blinkSeconds,
+}: Pick<StatisticsMatch, 'map' | 'moveEnabled' | 'nmpz' | 'blinkSeconds'>): string {
+  if (blinkSeconds) return `${MAP_LABELS_RU[map]} · Blink · ${blinkSeconds} с`;
   return `${MAP_LABELS_RU[map]} · ${nmpz ? 'NMPZ' : moveEnabled ? 'с перемещением' : 'без перемещения'}`;
 }
 
