@@ -12,7 +12,8 @@ async function main(): Promise<void> {
     process.env,
   );
 
-  if (wantsFake && !process.env.GEOAISSR_DATA_DIR && !process.env.GEOAISSR_CONFIG_DIR) {
+  const rehearsal = wantsFake && !process.env.GEOAISSR_DATA_DIR && !process.env.GEOAISSR_CONFIG_DIR;
+  if (rehearsal) {
     const devRoot = path.resolve(import.meta.dir, '../../.geoaissr-dev');
     const cfg = path.join(devRoot, 'config');
     const data = path.join(devRoot, 'data');
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
 
   const running = await startGeoServer(cli, {
     skipClientBuild: true,
+    rehearsal,
     installProcessHandlers: false,
   });
 

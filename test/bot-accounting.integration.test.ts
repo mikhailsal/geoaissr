@@ -8,6 +8,8 @@ import type { BotTokenUsage } from '../shared/bot-results.ts';
 import type { ServerMessage } from '../shared/protocol.ts';
 import { parseStartArgs } from '../server/cli/preflight.ts';
 import { startGeoServer } from '../server/cli/start.ts';
+import { resolveAppPaths } from '../server/paths.ts';
+import { initInstallation } from '../server/storage/installation.ts';
 import { saveSettings } from '../server/storage/settings.ts';
 
 async function connect(baseUrl: string, token: string, nick: string): Promise<TestClient> {
@@ -116,6 +118,7 @@ test('CLI exposes usage and delayed pricing to host and guest result views', asy
   process.env.GEOAISSR_CONFIG_DIR = path.join(root, 'config');
   process.env.GEOAISSR_DATA_DIR = path.join(root, 'data');
   seedSettings(process.env.GEOAISSR_CONFIG_DIR);
+  initInstallation(resolveAppPaths(), 'rehearsal');
   let resolveEstimate: ((value: { costUsd: number; matchedModelId: string }) => void) | undefined;
   const pending = new Promise<{ costUsd: number; matchedModelId: string }>((resolve) => {
     resolveEstimate = resolve;

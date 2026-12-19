@@ -1,3 +1,4 @@
+import { syncWrite } from './storage/write-contract.ts';
 import {
   appendFileSync,
   existsSync,
@@ -110,7 +111,7 @@ export function createServerLogger(
       ),
     );
     const file = path.join(logsDir, `${formatUtcDate(nowMs)}.jsonl`);
-    appendFileSync(file, `${safeLine}\n`, 'utf8');
+    syncWrite(file, 'logs', null, () => appendFileSync(file, `${safeLine}\n`, 'utf8'));
   };
 
   const writeCrash = (err: unknown): string => {
@@ -123,7 +124,8 @@ export function createServerLogger(
     return file;
   };
 
-  const pruneOld = (): number => cleanupOldLogs(logsDir, nowFn());
+  const pruneOld = (): number =>
+    syncWrite(logsDir, 'logs', null, () => cleanupOldLogs(logsDir, nowFn()));
 
   const registerSecrets = (
     newSecrets: readonly string[],

@@ -1,3 +1,4 @@
+import { syncWrite } from './write-contract.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import {
   harnessVerifiedFileSchema,
@@ -32,6 +33,8 @@ export function saveHarnessVerifiedEntry(
       [harness]: entry,
     },
   };
-  atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`);
+  syncWrite(filePath, 'harness', next, () =>
+    atomicWriteFile(filePath, `${JSON.stringify(next, null, 2)}\n`),
+  );
   return next;
 }

@@ -11,8 +11,11 @@ import type { StoredProfile, MatchRecord } from '../../shared/storage-schemas';
 const launcher = `
 import { parseStartArgs } from './server/cli/preflight.ts';
 import { startGeoServer } from './server/cli/start.ts';
+import { resolveAppPaths } from './server/paths.ts';
+import { initInstallation } from './server/storage/installation.ts';
+initInstallation(resolveAppPaths(), 'rehearsal');
 const options = parseStartArgs(['--rooms', '--fake', '--no-tunnel', '--no-open']);
-const server = await startGeoServer({...options, port: 0}, {skipClientBuild:true,installProcessHandlers:true});
+const server = await startGeoServer({...options, port: 0}, {skipClientBuild:true,installProcessHandlers:true,rehearsal:true});
 console.log('ROOM_TEST_READY ' + server.hostUrl);
 `;
 export async function startRooms(legacyGuest?: StoredProfile, history: MatchRecord[] = []) {
@@ -29,6 +32,9 @@ export async function startRooms(legacyGuest?: StoredProfile, history: MatchReco
   if (history.length) {
     const data = path.join(dir, 'data');
     mkdirSync(data, { recursive: true });
+    if (!legacyGuest) {
+      writeFileSync(path.join(data, 'profiles.json'), JSON.stringify({ version: 1, profiles: [] }));
+    }
     writeFileSync(
       path.join(data, 'matches.jsonl'),
       history.map((record) => JSON.stringify(record)).join('\n') + '\n',

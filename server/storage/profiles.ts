@@ -1,3 +1,4 @@
+import { asyncWrite, checkWrite, guardFor } from './write-contract.ts';
 import {
   emptyRegistry,
   privateProfilesSchema,
@@ -115,6 +116,11 @@ export class ProfileStore {
   }
   private async commit(profiles: StoredProfile[], registry = this.registry): Promise<void> {
     if (!this.available) throw new Error(PROFILE_STORE_ERROR);
+    checkWrite(
+      this.file,
+      'profiles',
+      registry.accounts.length ? { version: 2, profiles, registry } : { version: 1, profiles },
+    );
     const document = registry.accounts.length
       ? privateProfilesSchema.parse({ version: 2, profiles, registry })
       : profilesFileSchema.parse({ version: 1, profiles });
@@ -173,7 +179,12 @@ export class ProfileStore {
     if (pending >= MAX_PENDING_WRITES_PER_PROFILE)
       return Promise.reject(new Error(PROFILE_STORE_ERROR));
     this.pendingWrites.set(profileId, pending + 1);
-    const write = this.writeTail.then(operation);
+    const write = this.writeTail.then(async () => {
+      // Take the exclusive snapshot outside the write batch to avoid waiting for ourselves.
+      if (profileId === Symbol.for('account-registry') && !this.hasAccounts())
+        await guardFor(this.file)?.beforeEnrollment();
+      return asyncWrite(this.file, operation);
+    });
     this.writeTail = write.then(
       () => undefined,
       () => undefined,

@@ -18,9 +18,8 @@ import { createFakeLocationService, createLocationService } from '../location.ts
 import { createServerLogger, type ServerLogger } from '../log.ts';
 import { createWsRoomCoordinator } from '../net/ws.ts';
 import { resolveAppPaths, type AppPaths } from '../paths.ts';
-import { lockInstallation, storagePaths, present } from '../storage/locks.ts';
-import { validateFiles } from '../storage/preflight.ts';
-import { fail } from '../storage/identity.ts';
+import { storagePaths } from '../storage/locks.ts';
+import { openStorage } from '../storage/online.ts';
 import { cleanupOrphanedChildren } from '../proc/registry.ts';
 import { createConfiguredQuotaManager, formatQuotaUsageLine } from './quota.ts';
 import { waitPublicUrlReady } from '../tunnel/public-url.ts';
@@ -272,7 +271,7 @@ function finalizeServerHandle(opts: {
   guestToken: string;
   hostUrl: string;
   logger: ServerLogger;
-  dataLock: ReturnType<typeof lockInstallation>;
+  dataLock: ReturnType<typeof openStorage>;
   tunnelRef: { mgr: TunnelManager | null };
   stop: () => Promise<void>;
   deps: StartGeoServerDeps;
@@ -309,7 +308,7 @@ async function initializeAndLaunchServer(opts: {
   serverKey: string | null;
   whichCf: () => string | null;
   tStart: number;
-  dataLock: ReturnType<typeof lockInstallation>;
+  dataLock: ReturnType<typeof openStorage>;
   tunnelRef: { mgr: TunnelManager | null };
   setPipeline: (p: ReturnType<typeof createServerPipeline>) => void;
   stop: () => Promise<void>;
@@ -394,8 +393,8 @@ export async function startGeoServer(
     });
   }
 
-  const paths = storagePaths(resolveAppPaths(env));
-  const dataLock = lockInstallation(paths, deps.rehearsal ? 'rehearsal' : 'live');
+  const paths = storagePaths(resolveAppPaths(env), cli.backupRoot);
+  const dataLock = openStorage(paths, cli, deps.rehearsal);
   const pipelineRef: { current: ReturnType<typeof createServerPipeline> | null } = {
     current: null,
   };
@@ -416,8 +415,6 @@ export async function startGeoServer(
   registerSignalHandlers({ install: Boolean(deps.installProcessHandlers), stop: shutdown });
 
   try {
-    if (present(paths.stateFile) || present(paths.pairFile)) fail('unproven');
-    validateFiles(paths, deps.rehearsal);
     await assertPortAvailable(cli.port);
     return await initializeAndLaunchServer({
       cli,

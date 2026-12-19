@@ -3,6 +3,8 @@ import { GeoError } from '../errors.ts';
 
 export interface StartCliOptions {
   rooms?: boolean;
+  backupRoot?: string;
+  stableBuild?: string;
   fake: boolean;
   noTunnel: boolean;
   noOpen: boolean;
@@ -10,7 +12,7 @@ export interface StartCliOptions {
   publicUrl: string | null;
 }
 
-const VALUE_FLAGS = new Set(['--port', '--public-url']);
+const VALUE_FLAGS = new Set(['--port', '--public-url', '--backup-root', '--stable-build']);
 
 /**
  * Flags that once set match settings for one start. They leaked into settings.json on the first
@@ -36,6 +38,8 @@ function parseDefaultPort(env: Record<string, string | undefined>): number {
 }
 
 function applyValueFlag(opts: StartCliOptions, arg: string, val: string): void {
+  if (arg === '--backup-root') opts.backupRoot = val;
+  if (arg === '--stable-build') opts.stableBuild = val;
   if (arg === '--port') {
     opts.port = parsePositiveInt(val, '--port', 1, 65535);
     return;
