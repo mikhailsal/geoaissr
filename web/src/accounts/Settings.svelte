@@ -76,6 +76,10 @@
       notice = 'Права обновлены.';
     });
   }
+  function revealLink(input: HTMLInputElement) {
+    input.focus();
+    input.select();
+  }
   async function reset(p: Account) {
     await run(async () => {
       const { token } = await api<{ token: string }>('account/issue-reset', {
@@ -133,6 +137,7 @@
           >Одноразовая ссылка<input
             class="field-input"
             readonly
+            use:revealLink
             value={result}
             onclick={(e) => {
               e.currentTarget.select();

@@ -47,17 +47,26 @@ test('the panorama offers a profile default, then the last room name on this dev
     await expect(page.getByRole('link', { name: 'Вернуться в комнату' })).toBeInViewport({
       ratio: 1,
     });
+    await expect(page.getByRole('button', { name: /^Аккаунт ·/ })).toBeInViewport({ ratio: 1 });
     await page.getByRole('button', { name: 'Новая комната' }).click();
     await expect(field).toHaveValue('Перевал');
     await page.getByRole('button', { name: 'По умолчанию' }).click();
     await expect(field).toHaveValue('Комната · explorer');
     await page.getByRole('button', { name: 'Последнее' }).click();
     await expect(field).toHaveValue('Перевал');
+    await field.fill('Дальняя дорога');
+    page.once('dialog', (d) => {
+      void d.dismiss();
+    });
+    await page.getByRole('button', { name: 'Закрыть комнату' }).click();
+    await expect(page.getByRole('dialog', { name: 'Новая комната' })).toBeVisible();
+    await expect(field).toHaveValue('Дальняя дорога');
     page.once('dialog', (d) => {
       void d.accept();
     });
     await page.getByRole('button', { name: 'Закрыть комнату' }).click();
     await expect(page.getByText('Пока нет открытых комнат')).toBeVisible();
+    await expect(field).toHaveValue('Дальняя дорога');
     await page.reload();
     await expect(field).toHaveValue('Перевал');
     await expect(page.getByRole('button', { name: 'Создать комнату' })).toBeEnabled();

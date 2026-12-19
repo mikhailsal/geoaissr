@@ -2,6 +2,12 @@
   grid-template-columns: minmax(0, 1fr);
   --room-gap: var(--sp-6);
 }
+.directory-shell .revocation:empty {
+  position: absolute;
+}
+.directory-shell .revocation p {
+  margin: 0;
+}
 .directory-shell .panorama,
 .directory-shell .rooms {
   h2,
@@ -176,6 +182,7 @@
     border-radius: var(--radius-sm);
   }
   .filter {
+    position: relative;
     font-size: var(--text-xs);
     white-space: nowrap;
   }
@@ -191,7 +198,7 @@
   .filter::after {
     content: '';
     position: absolute;
-    margin-left: 4px;
+    left: 4px;
     background: var(--paper-dim);
     border-radius: 50%;
     width: 12px;
@@ -201,7 +208,7 @@
     background: var(--ok);
   }
   .filter[aria-pressed='true']::after {
-    margin-left: 18px;
+    left: 18px;
     background: var(--asphalt-900);
   }
   .cards {
