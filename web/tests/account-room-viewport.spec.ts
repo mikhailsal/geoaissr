@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll, startRooms } from './account-rooms-helpers';
-import { roundMapReady } from './helpers';
+import { openRoundMenu, roundMapReady } from './helpers';
 import { readyInLobby } from './lobby-navigation';
 
 async function expectViewport(page: Page) {
@@ -64,6 +64,25 @@ async function checkActions(page: Page, owner: boolean, phase: 'lobby' | 'round'
   }
 }
 
+async function exitFromRound(owner: Page, guest: Page) {
+  await openRoundMenu(owner);
+  owner.once('dialog', (prompt) => {
+    void prompt.dismiss();
+  });
+  await owner.getByRole('button', { name: 'Закрыть комнату' }).click();
+  await expect(owner.getByRole('link', { name: 'К комнатам' })).toBeVisible();
+  await openRoundMenu(guest);
+  await guest.route('**/api/rooms/leave', (route) => route.abort(), { times: 1 });
+  const leave = guest.getByRole('button', { name: 'Покинуть комнату' });
+  await leave.click();
+  const nav = guest.getByRole('navigation', { name: 'Навигация комнаты' });
+  await expect(nav.getByRole('alert')).toContainText('Нет связи с сервером');
+  await expectViewport(guest);
+  await leave.click();
+  await expect(guest.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+  await expect(guest.getByRole('link', { name: 'Вернуться в комнату' })).toHaveCount(0);
+}
+
 // Value: protects=room controls and full-height play for both roles; fails_when=the room bar
 // displaces the game or hides an action; why_new=single-game fixtures have no account navigation;
 // seam=isolated fake rooms; no_claim=live Street View.
@@ -87,6 +106,7 @@ test('room navigation fits the lobby and live round for the owner and player', a
     await start.click();
     await Promise.all([roundMapReady(page), roundMapReady(guest)]);
     await Promise.all([checkActions(page, true, 'round'), checkActions(guest, false, 'round')]);
+    await exitFromRound(page, guest);
   } finally {
     await guest.close();
     await server.stop();
