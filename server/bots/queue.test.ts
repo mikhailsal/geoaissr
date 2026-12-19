@@ -336,7 +336,9 @@ test('Blink releases a queued final guess without waiting for the first image', 
       blinkExpired: () => camera.signal.aborted,
       blinkSignal: () => camera.signal,
       executeObserve: () => {
-        queueMicrotask(() => camera.abort());
+        queueMicrotask(() => {
+          camera.abort();
+        });
         return new Promise(() => {});
       },
       onGuess: (_guess, finalized) => {

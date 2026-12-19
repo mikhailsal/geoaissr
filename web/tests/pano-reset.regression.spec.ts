@@ -645,7 +645,11 @@ test('one-second Blink opens immediately and removes only the camera at the dead
 test('Blink accounts once for a pending panorama and detaches its listeners', async ({ page }) => {
   await mountRound(page, true);
   await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
-  await page.clock.runFor(1000);
+  await page.clock.runFor(1);
+  await expect(page.locator('.loading-veil')).toHaveCount(0);
+  await page.clock.runFor(998);
+  await expect(page.getByTestId('street-view-control')).toBeVisible();
+  await page.clock.runFor(1);
   await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
   await emitReady(page);
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).reports)).toEqual([

@@ -7,6 +7,7 @@ import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/
 import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
 import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
+import { startsBlink } from './camera.ts';
 import { createSettingsWrites } from './settings-writes.ts';
 import { buildMatchRecord } from './results.ts';
 import { createWinsClock } from './wins.ts';
@@ -414,16 +415,6 @@ function updateMatchHistory(
   return true;
 }
 
-// Publish the camera before synchronous bot launch can consume a short Blink window.
-// The observation gate still opens after launch.
-function startsBlink(prev: RoomState, next: RoomState): boolean {
-  return (
-    prev.phase === 'ROUND_LOADING' &&
-    next.phase === 'ROUND_ACTIVE' &&
-    next.loadingOrActive?.blinkEndsAt !== undefined
-  );
-}
-
 export function createRoomShell(
   initialState: RoomState,
   { matchRecords, ...deps }: ShellDeps,
@@ -431,6 +422,7 @@ export function createRoomShell(
   const nowFn = deps.now ?? (() => Date.now());
   let state = initialState;
   let version = 1;
+  const notify = deps.onStateChange ?? (() => {});
   let disposed = false;
   const records = [...(matchRecords ?? [])];
   // The wins clock prunes its input. Statistics keep the full match archive.
@@ -441,7 +433,7 @@ export function createRoomShell(
     () => Object.fromEntries(state.settings.bots.map((b) => [b.id, b.winResetAt])),
     (wins6h, broadcast) => {
       state = { ...state, wins6h };
-      if (broadcast) deps.onStateChange?.(state, ++version);
+      if (broadcast) notify(state, ++version);
     },
   );
   winsClock.refresh();
@@ -471,15 +463,13 @@ export function createRoomShell(
     const historyChanged = updateMatchHistory(event, records, winRecords);
     if (historyChanged) winsClock.refresh();
 
-    if (changed && prevState.gen !== nextState.gen) {
-      clearAllTimers(timers);
-    }
+    if (changed && prevState.gen !== nextState.gen) clearAllTimers(timers);
     const published = startsBlink(prevState, nextState);
-    if (published) deps.onStateChange?.(state, ++version);
+    if (published) notify(state, ++version);
     for (const effect of out.effects) {
       if (!durable || effect.type !== 'save_settings') runSyncEffect(ctx, effect, nextState);
     }
-    if (!published && (changed || historyChanged)) deps.onStateChange?.(state, ++version);
+    if (!published && (changed || historyChanged)) notify(state, ++version);
     return out.ack;
   }
 

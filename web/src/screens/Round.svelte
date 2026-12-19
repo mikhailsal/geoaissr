@@ -154,7 +154,7 @@
       moveEnabled={view.moveEnabled}
       covered={sceneCovered}
       {preloadAllowed}
-      blinkExpired={() => blinkExpired}
+      blink={view.blinkSeconds !== undefined}
       {onPanoLoaded}
       bind:heading
       {onClientError}

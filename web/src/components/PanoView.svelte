@@ -5,7 +5,7 @@
   import { mountReusableStreetView } from '../lib/maps-loader';
   import { RU } from '../i18n/ru';
 
-  type StreetView = Awaited<ReturnType<typeof mountReusableStreetView>>;
+  type StreetView = NonNullable<Awaited<ReturnType<typeof mountReusableStreetView>>>;
 
   interface Props {
     fakeMode: boolean;
@@ -16,7 +16,7 @@
     moveEnabled: boolean;
     covered: boolean;
     preloadAllowed: boolean;
-    blinkExpired?: () => boolean;
+    blink?: boolean;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onClientError: (source: 'maps_js' | 'pano', code: string, message: string) => void;
     /** Camera heading in degrees, for the compass tape. */
@@ -32,7 +32,7 @@
     moveEnabled,
     covered,
     preloadAllowed,
-    blinkExpired,
+    blink = false,
     onPanoLoaded,
     onClientError,
     heading = $bindable(0),
@@ -153,11 +153,12 @@
     let povListener: { remove: () => void } | null = null;
     const id = panoId;
     const requestedRound = roundNumber;
+    const countOnDetach = blink;
     let pending = false;
     const loadKey = `${roundNumber}:${id}`;
-    void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled)
+    void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled, () => !cancelled)
       .then((pano) => {
-        if (cancelled) return;
+        if (cancelled || !pano) return;
         const notifyStatus = (): void => {
           if (cancelled) return;
           const status = pano.getStatus();
@@ -214,7 +215,7 @@
       povListener = null;
       // Blink can detach the camera before Street View reports status. Account for the
       // initiated load conservatively. The server deduplicates it per player and round.
-      if (pending && blinkExpired?.()) onPanoLoaded(requestedRound, true);
+      if (pending && countOnDetach) onPanoLoaded(requestedRound, true);
     };
   });
 

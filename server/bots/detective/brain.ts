@@ -56,7 +56,9 @@ function waitForReport(s: SessionState): Promise<void> {
     const expire = () => {
       if (s.frames.length === 0) wakeReportWaiters(s);
     };
-    const timer = setTimeout(() => wakeReportWaiters(s), waitMs);
+    const timer = setTimeout(() => {
+      wakeReportWaiters(s);
+    }, waitMs);
     blink?.addEventListener('abort', expire, { once: true });
     s.reportWaiters.push(() => {
       blink?.removeEventListener('abort', expire);

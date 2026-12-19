@@ -6,6 +6,7 @@ import {
   buildPinElement,
   buildStreetViewUrl,
   loadGoogleMapsLibraries,
+  mountReusableStreetView,
 } from './maps-loader';
 
 // Value: protects=exact pano URL and coordinates; fails_when=query keys or values change;
@@ -72,6 +73,12 @@ test('configures compact pins and English maps', async () => {
     expect(ai.style.width).toBe(ai.style.height);
     await loadGoogleMapsLibraries('test-key');
     expect(loader).toHaveBeenCalledTimes(3);
+    // Blink can expire between requesting the SDK and attaching the camera.
+    const host = document.createElement('div');
+    let wanted = true;
+    const pending = mountReusableStreetView('test-key', host, true, () => wanted);
+    wanted = false;
+    expect(await pending).toBeNull();
   } finally {
     loader.mockRestore();
     Object.assign(globalThis, { document: originalDocument, window: originalWindow });

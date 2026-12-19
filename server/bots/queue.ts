@@ -118,7 +118,9 @@ async function cameraReply(st: QueueState, pending: Promise<ToolResponsePayload>
   let expire: () => void = () => {};
   try {
     const cutoff = new Promise<undefined>((resolve) => {
-      expire = () => resolve(undefined);
+      expire = () => {
+        resolve(undefined);
+      };
     });
     if (blink.aborted) expire();
     else blink.addEventListener('abort', expire, { once: true });
