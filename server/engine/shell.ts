@@ -42,7 +42,7 @@ export interface ShellDeps {
     /** Slots set to Detective that play Intuit this round, with the reason; for the log. */
     styleFallbacks?: Record<string, PlayStyleFallback>;
   }) => void;
-  releaseBotObserve: (matchId: string, gen: number, roundNumber: number) => void;
+  releaseBotObserve: (matchId: string, gen: number, round: number, blinkEndsAt?: number) => void;
   /** Optional: tells running bots that the round now ends at `atMs` (epoch ms). */
   setBotRoundDeadline?: (matchId: string, gen: number, roundNumber: number, atMs: number) => void;
   stopBotProcess: (matchId: string, gen: number, botId: string, reason: string) => void;
@@ -317,7 +317,12 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
       startBotProcesses(ctx.deps, effect, currentState);
       return;
     case 'release_bot_observe':
-      ctx.deps.releaseBotObserve(effect.matchId, effect.gen, effect.roundNumber);
+      ctx.deps.releaseBotObserve(
+        effect.matchId,
+        effect.gen,
+        effect.roundNumber,
+        currentState.loadingOrActive?.blinkEndsAt,
+      );
       return;
     case 'set_bot_round_deadline':
       ctx.deps.setBotRoundDeadline?.(effect.matchId, effect.gen, effect.roundNumber, effect.atMs);

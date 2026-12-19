@@ -114,9 +114,11 @@ export function handleUpdateLobby(
     rounds,
   );
   // Switching camera modes keeps the last Blink duration for the host.
-  if (patch.nmpz || (patch.moveEnabled !== undefined && !patch.blink))
+  if (patch.nmpz || (patch.moveEnabled !== undefined && !patch.blink)) {
     patch = { ...patch, blink: false };
-  else if (patch.blink) patch = { ...patch, nmpz: false, moveEnabled: true };
+  } else if (patch.blink) {
+    patch = { ...patch, nmpz: false, moveEnabled: true };
+  }
   const nextSettings = clampRoundGrowthStart(
     { ...state.settings, ...patch, region, pauseEveryRounds, roundDurationSec: requestedDuration },
     notices,

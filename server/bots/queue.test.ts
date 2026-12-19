@@ -297,3 +297,30 @@ test('NMPZ rejects direct camera tool calls but allows observing and guessing', 
   ).toBeUndefined();
   expect(calls).toEqual(['guess']);
 });
+
+test('Blink blocks cached and in-flight frames while keeping final_guess open', async () => {
+  let closed = false;
+  let answered = false;
+  const q = createBotToolQueue({
+    moveLimit: 3,
+    moveEnabled: true,
+    handlers: makeHandlers({
+      blinkExpired: () => closed,
+      executeLook: () => {
+        closed = true;
+        return Promise.resolve({ text: 'late frame' });
+      },
+      onGuess: (_guess, finalized) => {
+        answered = finalized;
+      },
+    }),
+  });
+  expect((await q.dispatch('observe', {})).text).toContain('observe-ok');
+  expect((await q.dispatch('look', { heading: 0 })).text).toContain('по памяти');
+  expect((await q.dispatch('observe', {})).text).toContain('по памяти');
+  expect((await q.dispatch('move', { heading: 90 })).text).toContain('по памяти');
+  expect(q.getTurnsUsed()).toBe(0);
+  expect(q.getFailedCalls()).toBe(0);
+  await q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Горы', finding: 'Горы' });
+  expect(answered).toBe(true);
+});

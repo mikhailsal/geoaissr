@@ -1,0 +1,47 @@
+import { expect, test } from 'bun:test';
+import { createGatePair } from '../process.ts';
+import { FINAL, REPORT, makeSession, stubImageService } from './test-helpers.ts';
+
+test('Blink discards a late drive frame and the Detective can report and guess from memory', async () => {
+  let expired = false;
+  const images = stubImageService();
+  const { session, log } = makeSession({
+    blinkExpired: () => expired,
+    imageService: {
+      ...images,
+      getMoveView: (opts) => {
+        expired = true;
+        return images.getMoveView(opts);
+      },
+    },
+  });
+  const start = session.state.opts.tracker.getPosition();
+  await session.call('eyes', 'observe', {});
+  expect(log.frames).toHaveLength(4);
+  const move = await session.call('eyes', 'move', { heading: 90 });
+  expect(move.text).toContain('по памяти');
+  expect(move.images).toBeUndefined();
+  expect(session.state.opts.tracker.getPosition()).toEqual(start);
+  expect((await session.call('eyes', 'look', { heading: 90 })).isError).toBe(true);
+  expect((await session.call('eyes', 'observe', {})).isError).toBe(true);
+  expect(log.frames).toHaveLength(4);
+  expect(log.turns).toEqual([]);
+  await session.call('eyes', 'report', REPORT);
+  expect((await session.call('brain', 'briefing', {})).text).toContain('по памяти');
+  await session.call('brain', 'final_guess', FINAL);
+  expect(log.guesses[0]?.finalized).toBe(true);
+});
+
+test('a Detective that missed the entire Blink window can still answer', async () => {
+  const gate = createGatePair();
+  const { session, log } = makeSession({
+    waitStart: gate.waitObserveRelease,
+    blinkExpired: gate.blinkExpired,
+  });
+  const observing = session.call('eyes', 'observe', {});
+  gate.releaseObserve(Date.now() - 1);
+  expect((await observing).images).toBeUndefined();
+  expect((await session.call('brain', 'briefing', {})).text).toContain('final_guess');
+  await session.call('brain', 'final_guess', FINAL);
+  expect(log.guesses[0]?.finalized).toBe(true);
+});

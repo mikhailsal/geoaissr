@@ -34,20 +34,16 @@
   );
 
   const cameraModes = [
-    { id: 'moving', label: RU.lobby.cameraMoving, nmpz: false, moveEnabled: true },
-    { id: 'stationary', label: RU.lobby.cameraStationary, nmpz: false, moveEnabled: false },
-    { id: 'nmpz', label: RU.lobby.cameraNmpz, nmpz: true, moveEnabled: false },
-    { id: 'blink', label: RU.lobby.cameraBlink, nmpz: false, moveEnabled: true },
+    { id: 'moving', label: RU.lobby.cameraMoving, hint: RU.lobby.cameraMovingHint },
+    { id: 'stationary', label: RU.lobby.cameraStationary, hint: RU.lobby.cameraStationaryHint },
+    { id: 'nmpz', label: RU.lobby.cameraNmpz, hint: RU.lobby.cameraNmpzHint },
+    { id: 'blink', label: RU.lobby.cameraBlink, hint: RU.lobby.cameraBlinkHint },
   ] as const;
-  const cameraMode = $derived(
-    view.blinkSeconds !== undefined
-      ? 'blink'
-      : view.nmpz
-        ? 'nmpz'
-        : view.moveEnabled
-          ? 'moving'
-          : 'stationary',
-  );
+  const cameraMode = $derived.by(() => {
+    if (view.blinkSeconds !== undefined) return 'blink';
+    if (view.nmpz) return 'nmpz';
+    return view.moveEnabled ? 'moving' : 'stationary';
+  });
 
   function commitNumber(
     input: HTMLInputElement,
@@ -207,8 +203,8 @@
               onchange={() => {
                 onUpdateLobby({
                   blink: mode.id === 'blink',
-                  nmpz: mode.nmpz,
-                  moveEnabled: mode.moveEnabled,
+                  nmpz: mode.id === 'nmpz',
+                  moveEnabled: mode.id === 'moving' || mode.id === 'blink',
                 });
               }}
             />
@@ -217,13 +213,7 @@
         {/each}
       </div>
       <p class="hint" id={`${uid}-camera-hint`}>
-        {cameraMode === 'blink'
-          ? RU.lobby.cameraBlinkHint
-          : cameraMode === 'nmpz'
-            ? RU.lobby.cameraNmpzHint
-            : cameraMode === 'stationary'
-              ? RU.lobby.cameraStationaryHint
-              : RU.lobby.cameraMovingHint}
+        {cameraModes.find((mode) => mode.id === cameraMode)?.hint}
       </p>
       {#if view.blinkSeconds !== undefined}
         {@const seconds = view.blinkSeconds}

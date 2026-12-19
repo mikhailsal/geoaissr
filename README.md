@@ -177,7 +177,7 @@ On the final screen, **«Очки по раундам»** shows each player's ru
 
 Choose **Blink** under **«Настройки партии» → «Режим панорамы»**. The host sets how many seconds the moving panorama stays visible, starting when the round begins. The default is 10 seconds. The minimum is one second and the maximum is one second less than the round duration.
 
-Players can place, move and confirm a pin from the start. When the panorama disappears, the map keeps any unconfirmed pin editable. The round timer and push rules still govern answers. Reconnecting only gives the player the time left on the shared viewing clock.
+Players can place, move and confirm a pin from the start. When the panorama disappears, the map keeps any unconfirmed pin editable. The round timer and push rules still govern answers. Reconnecting only gives the player the time left on the shared viewing clock. AI opponents can request frames during that same window and use what they saw to guess afterward.
 
 ### NMPZ: one fixed view
 

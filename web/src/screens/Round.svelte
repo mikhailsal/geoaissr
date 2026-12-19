@@ -93,7 +93,9 @@
     const timer = window.setTimeout(() => {
       expiredAt = deadline;
     }, blinkRemainingMs);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+    };
   });
   const blinkExpired = $derived(
     blinkEndsAt !== undefined && (!panoId || blinkRemainingMs === 0 || expiredAt === blinkEndsAt),

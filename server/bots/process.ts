@@ -38,7 +38,7 @@ export interface ActiveBotHandle {
   abortQueue: (reason: string) => void;
   proc?: ManagedProcess;
   stopped: boolean;
-  releaseObserve: () => void;
+  releaseObserve: (blinkEndsAt?: number) => void;
   setStartedAt: (ms: number) => void;
   /** Engine round end (epoch ms) when it is earlier than the slot budget, e.g. after early confirmation. */
   setRoundDeadline?: (atMs: number) => void;
@@ -78,7 +78,8 @@ export function cleanupBotHandle(
 
 export function createGatePair(): {
   waitObserveRelease: (signal: AbortSignal) => Promise<void>;
-  releaseObserve: () => void;
+  releaseObserve: (blinkEndsAt?: number) => void;
+  blinkExpired: () => boolean;
   waitOnce: () => Promise<void>;
 } {
   let released = false;
@@ -102,11 +103,15 @@ export function createGatePair(): {
       waiters.push(resolve);
     });
   };
-  const releaseObserve = (): void => {
+  let blinkEndsAt: number | undefined;
+  const blinkExpired = () => blinkEndsAt !== undefined && Date.now() >= blinkEndsAt;
+  const releaseObserve = (deadline?: number): void => {
+    if (released) return;
+    blinkEndsAt = deadline;
     released = true;
     while (waiters.length > 0) waiters.shift()?.();
   };
-  return { waitObserveRelease, releaseObserve, waitOnce };
+  return { waitObserveRelease, releaseObserve, waitOnce, blinkExpired };
 }
 
 export function resolveInstalledCliVersions(

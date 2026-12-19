@@ -22,7 +22,10 @@ export interface FindingRecord {
   currentGuess?: CurrentGuess;
 }
 
+export const BLINK_EXPIRED = 'Время просмотра панорамы вышло. Дальше отвечай по памяти.';
+
 export interface BotSessionHandlers {
+  blinkExpired?: () => boolean;
   waitObserveRelease: (signal: AbortSignal) => Promise<void>;
   executeObserve: () => Promise<ToolResponsePayload>;
   /** `signal` aborts when the round ends: a late call must not emit thumbs. */

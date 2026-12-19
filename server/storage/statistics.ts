@@ -9,6 +9,7 @@ import type {
   StatisticsMatch,
   StatisticsMatchDetail,
   StatisticsMetrics,
+  StatisticsMode,
   StatisticsOverview,
   StatisticsPlayer,
 } from '../../shared/statistics.ts';
@@ -69,15 +70,21 @@ function sharedMatches(records: readonly MatchRecord[], profileId: string) {
   });
 }
 
-function matchSummary(record: MatchRecord, participant: Participant): StatisticsMatch {
+function matchMode(record: MatchRecord): StatisticsMode {
   return {
-    id: matchKey(record),
-    endedAt: record.endedAt,
     map: record.map,
     region: record.region,
     moveEnabled: record.moveEnabled,
     ...(record.nmpz && { nmpz: record.nmpz }),
     ...(record.blinkSeconds && { blinkSeconds: record.blinkSeconds }),
+  };
+}
+
+function matchSummary(record: MatchRecord, participant: Participant): StatisticsMatch {
+  return {
+    id: matchKey(record),
+    endedAt: record.endedAt,
+    ...matchMode(record),
     plannedRounds: record.plannedRounds,
     playedRounds: record.playedRounds,
     roundGrowth: record.roundGrowth,
@@ -294,7 +301,7 @@ export function getStatisticsOverview(
   const opponents = playerId === 'self' ? opponentStatistics(subjectKey) : undefined;
   const modes = new Map<
     string,
-    Pick<MatchRecord, 'map' | 'region' | 'moveEnabled' | 'nmpz' | 'blinkSeconds'> & {
+    StatisticsMode & {
       games: number;
       totals: Totals;
     }
@@ -312,11 +319,7 @@ export function getStatisticsOverview(
     addTotals(totals, result);
     const key = statisticsModeKey(record);
     const mode = modes.get(key) ?? {
-      map: record.map,
-      region: record.region,
-      moveEnabled: record.moveEnabled,
-      ...(record.nmpz && { nmpz: record.nmpz }),
-      ...(record.blinkSeconds && { blinkSeconds: record.blinkSeconds }),
+      ...matchMode(record),
       games: 0,
       totals: emptyTotals(),
     };

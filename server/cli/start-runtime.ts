@@ -249,8 +249,8 @@ export function buildConfiguredShell(opts: {
     startBotProcesses: (arg) => {
       opts.getBotRunner()?.startRoundBots(arg);
     },
-    releaseBotObserve: (matchId, gen, roundNumber) => {
-      opts.getBotRunner()?.releaseObserve(matchId, gen, roundNumber);
+    releaseBotObserve: (matchId, gen, roundNumber, blinkEndsAt) => {
+      opts.getBotRunner()?.releaseObserve(matchId, gen, roundNumber, blinkEndsAt);
     },
     setBotRoundDeadline: (matchId, gen, roundNumber, atMs) => {
       opts.getBotRunner()?.setRoundDeadline(matchId, gen, roundNumber, atMs);

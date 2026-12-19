@@ -1,3 +1,4 @@
+import { BLINK_EXPIRED } from '../queue-state.ts';
 import type { BotTurnThumbView } from '../../../shared/bot-results.ts';
 import { formatToolZodError } from '../../../shared/bot-tools.ts';
 import {
@@ -97,8 +98,15 @@ function afterObserveText(s: SessionState): string {
   return `Теперь охота за текстом: приближения look (fov 20–40) туда, где может быть текст${move}; платных ходов до отчёта: ${left}. Затем report.`;
 }
 
+function expiredCamera(s: SessionState): ToolReply {
+  // If the first frame arrived too late there can be no report for the brain to wait for.
+  if (s.frames.length === 0) wakeReportWaiters(s);
+  return errorReply(BLINK_EXPIRED);
+}
+
 export async function handleObserve(s: SessionState): Promise<ToolReply> {
   await s.opts.waitStart(s.abort.signal);
+  if (s.opts.blinkExpired?.()) return expiredCamera(s);
   if (roundOver(s)) return { text: ROUND_OVER_TEXT };
   const turn = eyesTurn(s);
   try {
@@ -107,6 +115,7 @@ export async function handleObserve(s: SessionState): Promise<ToolReply> {
       size: s.opts.imageSize,
     });
     if (roundOver(s)) return { text: ROUND_OVER_TEXT };
+    if (s.opts.blinkExpired?.()) return expiredCamera(s);
     const still = s.opts.target.nmpzFrame;
     if (still) {
       const [image] = views;
@@ -129,6 +138,7 @@ export async function handleObserve(s: SessionState): Promise<ToolReply> {
 
 /** Why a paid action cannot run now; null when it may. */
 function paidActionProblem(s: SessionState): ToolReply | null {
+  if (s.opts.blinkExpired?.()) return expiredCamera(s);
   if (s.frames.length === 0) return errorReply(OBSERVE_FIRST_TEXT);
   if (turnsLeft(s) === 0) {
     return errorReply(
@@ -179,6 +189,7 @@ export async function handleLook(s: SessionState, args: unknown): Promise<ToolRe
       fakeSceneIndex: pos.fakeSceneIndex,
     });
     if (roundOver(s)) return { text: ROUND_OVER_TEXT };
+    if (s.opts.blinkExpired?.()) return expiredCamera(s);
     chargeTurn(s);
     const params = {
       heading: normalizeHeadingDeg(heading),
@@ -214,17 +225,22 @@ export async function handleMove(s: SessionState, args: unknown): Promise<ToolRe
     if (!res.ok) return errorReply(res.message ?? 'В эту сторону проехать нельзя. Ход не списан.');
     // A short step keeps looking where the eyes asked; a long move looks along the road it took.
     const heading = far ? (res.headingDeg ?? parsed.data.heading) : parsed.data.heading;
-    const view = roundOver(s)
-      ? null
-      : await s.opts.imageService.getMoveView({
-          panoId: res.position.panoId,
-          lat: res.position.lat,
-          lng: res.position.lng,
-          heading,
-          step: res.position.steps,
-          size: s.opts.imageSize,
-          fakeSceneIndex: res.position.fakeSceneIndex,
-        });
+    const view =
+      roundOver(s) || s.opts.blinkExpired?.()
+        ? null
+        : await s.opts.imageService.getMoveView({
+            panoId: res.position.panoId,
+            lat: res.position.lat,
+            lng: res.position.lng,
+            heading,
+            step: res.position.steps,
+            size: s.opts.imageSize,
+            fakeSceneIndex: res.position.fakeSceneIndex,
+          });
+    if (s.opts.blinkExpired?.()) {
+      tracker.restorePosition(prev);
+      return expiredCamera(s);
+    }
     if (view === null || roundOver(s)) {
       tracker.restorePosition(prev);
       return { text: ROUND_OVER_TEXT };

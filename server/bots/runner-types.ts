@@ -29,7 +29,7 @@ export interface BotRunner {
     /** Slots set to Detective that play Intuit this round, with the reason; logged, not acted on. */
     styleFallbacks?: Record<string, PlayStyleFallback>;
   }) => void;
-  releaseObserve: (matchId: string, gen: number, roundNumber: number) => void;
+  releaseObserve: (matchId: string, gen: number, roundNumber: number, blinkEndsAt?: number) => void;
   /** The engine shortened the round: remaining time and the urgent nudge use `atMs` from now on. */
   setRoundDeadline: (matchId: string, gen: number, roundNumber: number, atMs: number) => void;
   stopBot: (matchId: string, gen: number, botId: string, reason: string) => void;

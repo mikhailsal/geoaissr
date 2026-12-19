@@ -21,6 +21,7 @@ import {
 } from './queue-journal.ts';
 import {
   awaitRoundStart,
+  BLINK_EXPIRED,
   recordQueueFailure,
   type BotSessionHandlers,
   type QueueState,
@@ -116,6 +117,7 @@ async function executePaidStep(
   if (!parsed.success) return recordQueueFailure(st, formatToolZodError(parsed.error));
   if (st.turnsUsed >= st.moveLimit) return limitReached(st);
   if (!(await awaitRoundStart(st))) return { text: 'Раунд уже завершён.', isError: true };
+  if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
   const bounced = reviewStep(st, tool, fields, enqueuedAt);
   if (bounced) return bounced;
 
@@ -128,6 +130,7 @@ async function executePaidStep(
     res = await st.handlers.executeMove(MOVE_ARGS.parse(optionalHypothesis(rest)), st.signal);
   }
   if (st.signal.aborted) return { text: 'Раунд уже завершён.', isError: true };
+  if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
   if (res.isError) return recordQueueFailure(st, res.text);
   st.frameDeliveredAt = performance.now();
   st.turnsUsed += 1;
@@ -138,9 +141,11 @@ async function executePaidStep(
 async function executeObserve(st: QueueState, rawArgs: unknown): Promise<ToolResponsePayload> {
   const parsed = observeInputSchema.safeParse(rawArgs ?? {});
   if (!parsed.success) return recordQueueFailure(st, formatToolZodError(parsed.error));
-  if (st.observeResponse) return st.observeResponse;
   if (!(await awaitRoundStart(st))) return { text: 'Раунд уже завершён.', isError: true };
+  if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
+  if (st.observeResponse) return st.observeResponse;
   const res = await st.handlers.executeObserve();
+  if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
   if (!res.isError && !st.signal.aborted) {
     st.observed = true;
     st.observeResponse = res;

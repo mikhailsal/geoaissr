@@ -31,6 +31,13 @@ test('only the host sets Blink, which restores movement and remembers its durati
   }
 });
 
+test('shortening the round leaves time to guess without changing the saved preference', () => {
+  const settings = makeSettings({ blink: true, blinkSeconds: 45, roundDurationSec: 30 });
+  expect(projectView(makeRoom({ settings }), 'h').blinkSeconds).toBe(29);
+  expect(settings.blinkSeconds).toBe(45);
+  expect(projectView(makeRoom(), 'h').blinkSeconds).toBeUndefined();
+});
+
 const pin = { type: 'set_pin', playerId: 'h', roundNumber: 1, lat: 12, lng: 15 } as const;
 
 test('Blink removes only the camera, even on reconnect, and keeps the existing pin editable', () => {

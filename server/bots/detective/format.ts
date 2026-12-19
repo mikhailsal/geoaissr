@@ -1,3 +1,4 @@
+import { BLINK_EXPIRED } from '../queue-state.ts';
 import type { JournalReportLine, JournalRequest } from '../../../shared/bot-journal.ts';
 import { REPORT_SECTIONS } from '../../../shared/detective-report.ts';
 import {
@@ -57,9 +58,11 @@ function itemLine(s: SessionState, item: SettledItem): string {
 export function brainStatusLines(s: SessionState): string[] {
   const left = secondsLeft(s);
   return [
-    s.opts.target.nmpzFrame
-      ? `Осталось времени: ${left} с. У напарника только кадр 1.`
-      : `Осталось времени: ${left} с. Платных ходов у напарника: ${turnsLeft(s)}.`,
+    s.opts.blinkExpired?.()
+      ? `Осталось времени: ${left} с. ${BLINK_EXPIRED}`
+      : s.opts.target.nmpzFrame
+        ? `Осталось времени: ${left} с. У напарника только кадр 1.`
+        : `Осталось времени: ${left} с. Платных ходов у напарника: ${turnsLeft(s)}.`,
     ...(left <= 15 ? ['Немедленно вызови final_guess с выводом по последним ответам.'] : []),
   ];
 }
@@ -109,9 +112,11 @@ export function formatRequestForEyes(s: SessionState, request: BrokerRequest): s
     `Запрос ${request.id}. Ответь через answer(request_id="${request.id}", answers=[{n, value, confidence, frame}]).`,
     ...request.questions.map((q, idx) => requestForEyes(q, idx + 1)),
     framesLine(s),
-    s.opts.target.nmpzFrame
-      ? `Отвечай только по кадру 1, не додумывай невидимое. На запрос до ${seconds} с.`
-      : `Осталось платных ходов (${actions}): ${turnsLeft(s)}. Мелкое сначала приблизь, потом отвечай; на запрос до ${seconds} с.`,
+    s.opts.blinkExpired?.()
+      ? `${BLINK_EXPIRED} На запрос до ${seconds} с.`
+      : s.opts.target.nmpzFrame
+        ? `Отвечай только по кадру 1, не додумывай невидимое. На запрос до ${seconds} с.`
+        : `Осталось платных ходов (${actions}): ${turnsLeft(s)}. Мелкое сначала приблизь, потом отвечай; на запрос до ${seconds} с.`,
   ].join('\n');
 }
 

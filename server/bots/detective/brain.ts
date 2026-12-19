@@ -72,9 +72,14 @@ export function onDeadlineMoved(s: SessionState): void {
 export async function handleBriefing(s: SessionState): Promise<ToolReply> {
   await s.opts.waitStart(s.abort.signal);
   if (roundOver(s)) return errorReply(ROUND_OVER_TEXT);
-  if (s.report === null && !s.eyesDown) await waitForReport(s);
+  const missedView = () => s.frames.length === 0 && s.opts.blinkExpired?.();
+  if (s.report === null && !s.eyesDown && !missedView()) await waitForReport(s);
   if (roundOver(s)) return errorReply(ROUND_OVER_TEXT);
   if (s.report === null) {
+    if (missedView())
+      return errorReply(
+        'Время просмотра вышло до первого кадра. Отправь лучшую догадку через final_guess.',
+      );
     if (s.eyesDown) {
       return errorReply(
         'Отчёта нет: процесс напарника завершился. Немедленно вызови final_guess с лучшей догадкой.',
@@ -245,7 +250,7 @@ export async function handleAsk(s: SessionState, args: unknown): Promise<ToolRep
  * accepted: the brain decides.
  */
 function controlReminder(s: SessionState, guess: { lat: number; lng: number }): ToolReply | null {
-  if (s.controlAsked || !s.briefed || s.eyesDown) return null;
+  if (s.controlAsked || !s.briefed || s.eyesDown || s.opts.blinkExpired?.()) return null;
   if (remainingMs(s) <= CONTROL_MIN_LEFT_MS || s.correctionsUsed.has('final:control')) return null;
   s.correctionsUsed.add('final:control');
   s.opts.sink.correction?.({

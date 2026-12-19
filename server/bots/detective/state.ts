@@ -59,6 +59,7 @@ export interface SessionOptions {
   /** Paid camera actions (look and move together) the eyes may spend in the round. */
   moveLimit: number;
   moveEnabled: boolean;
+  blinkExpired?: () => boolean;
   /** Milliseconds left for this bot: the earlier of its budget end and the round end. */
   getRemainingMs: () => number;
   /** Resolves when the round starts (the observe gate) or the signal aborts. */
@@ -148,7 +149,7 @@ export function roundOver(s: SessionState): boolean {
 }
 
 export function turnsLeft(s: SessionState): number {
-  return Math.max(0, s.opts.moveLimit - s.turnsUsed);
+  return s.opts.blinkExpired?.() ? 0 : Math.max(0, s.opts.moveLimit - s.turnsUsed);
 }
 
 export function errorReply(text: string): ToolReply {

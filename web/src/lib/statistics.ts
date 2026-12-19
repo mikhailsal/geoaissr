@@ -4,7 +4,7 @@ import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
 import { calculateRoundScore } from '../../../shared/score';
 import type {
-  StatisticsMatch,
+  StatisticsMode,
   StatisticsMatchDetail,
   StatisticsOverview,
 } from '../../../shared/statistics';
@@ -17,12 +17,7 @@ export function formatMatchDate(iso: string): string {
   return Number.isFinite(date.getTime()) ? matchDate.format(date) : 'Дата неизвестна';
 }
 
-export function formatStatsMode({
-  map,
-  moveEnabled,
-  nmpz,
-  blinkSeconds,
-}: Pick<StatisticsMatch, 'map' | 'moveEnabled' | 'nmpz' | 'blinkSeconds'>): string {
+export function formatStatsMode({ map, moveEnabled, nmpz, blinkSeconds }: StatisticsMode): string {
   if (blinkSeconds) return `${MAP_LABELS_RU[map]} · Blink · ${blinkSeconds} с`;
   return `${MAP_LABELS_RU[map]} · ${nmpz ? 'NMPZ' : moveEnabled ? 'с перемещением' : 'без перемещения'}`;
 }
