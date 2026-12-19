@@ -26,6 +26,7 @@ test('a returning legacy player retains identity and historical results after re
   const fixture = await recoveredFixture(page, player);
   try {
     await signIn(player, fixture.url, currentPassword);
+    await expect(player.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
     const me = await player.request.get(`${new URL(fixture.url).origin}/api/account/me`);
     expect(await me.json()).toMatchObject({
       account: { profileId: legacy.profileId, nick: legacy.nick },
@@ -35,10 +36,7 @@ test('a returning legacy player retains identity and historical results after re
     await expect(player.getByRole('region', { name: 'Сводка' })).toContainText('Все партии: 2');
     const history = await stats(player, fixture.url);
     expect(history.selectedPlayer).toMatchObject({ id: 'self', name: legacy.nick, games: 2 });
-    expect(history.matches.map((match) => match.id).sort()).toEqual([
-      'before-cutover',
-      'later-result',
-    ]);
+    expect(history.matches.map((match) => match.id).sort()).toEqual(fixture.matchIds);
     expect(history.matches.map((match) => match.score).sort((a, b) => a - b)).toEqual([321, 456]);
   } finally {
     await fixture.dispose();
@@ -97,10 +95,7 @@ test('a revoked host sees updated totals but cannot create a room after recovery
     await expect(player.getByRole('region', { name: 'Сводка' })).toContainText('Все партии: 2');
     const history = await stats(player, fixture.url);
     expect(history.selectedPlayer.games).toBe(2);
-    expect(history.matches.map((match) => match.id).sort()).toEqual([
-      'before-cutover',
-      'later-result',
-    ]);
+    expect(history.matches.map((match) => match.id).sort()).toEqual(fixture.matchIds);
   } finally {
     await fixture.dispose();
     await player.close();
