@@ -230,7 +230,10 @@ test('the far poncho panel fills the gap by the arm when turned at rest and mid-
   const rig = createAvatar({ ...defaultAvatar(true), outfit: 'poncho' });
   try {
     const { chest, poncho } = rig.bindings;
-    const cloth = poncho?.children.find(isMesh)?.material;
+    const panel = poncho?.children.find(isMesh);
+    const indices = panel?.geometry.index?.array;
+    if (!indices) throw new Error('Missing poncho triangles');
+    const cloth = panel?.material;
     const shirt = chest.children.find(isMesh)?.material;
     if (!(cloth instanceof MeshStandardMaterial) || !(shirt instanceof MeshStandardMaterial))
       throw new Error('Missing poncho or lining material');
@@ -250,12 +253,20 @@ test('the far poncho panel fills the gap by the arm when turned at rest and mid-
         const dressed = raster.render(rig.root, camera).slice();
         // Reproduce the original hole with the same pose, lighting and camera.
         cloth.side = FrontSide;
-        const open = raster.render(rig.root, camera);
+        const open = raster.render(rig.root, camera).slice();
+        // Reverse the winding to draw only the inside with ordinary front-face culling.
+        indices.reverse();
+        const inside = raster.render(rig.root, camera);
+        indices.reverse();
         cloth.side = DoubleSide;
-        let filled = 0;
-        for (let i = 3; i < dressed.length; i += 4)
-          if (dressed[i] === 255 && open[i] === 0) filled++;
-        expect(filled).toBeGreaterThan(0);
+        let gap = 0;
+        let missing = 0;
+        for (let i = 3; i < dressed.length; i += 4) {
+          if (open[i] === 0 && inside[i] === 255) gap++;
+          if (dressed[i] !== Math.max(open[i] ?? 0, inside[i] ?? 0)) missing++;
+        }
+        expect(gap).toBeGreaterThan(0);
+        expect(missing).toBe(0);
       }
     }
   } finally {
