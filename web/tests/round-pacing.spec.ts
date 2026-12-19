@@ -137,9 +137,13 @@ test('a block without standings still lets players read and close an earlier bot
     await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
     await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
     const close = journal.getByRole('button', { name: 'свернуть', exact: true });
-    await close.scrollIntoViewIfNeeded();
-    // Measure the sticky card and its panel in one layout after scrolling. Separate CDP box
-    // requests can return null even after Playwright has scrolled the visible close button.
+    // Scroll the sticky button in the document, without carrying a remote element handle
+    // across layout changes as the journal thumbnails load. It must still be fully visible.
+    await close.evaluate((button) => {
+      button.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    });
+    await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
+    // Measure the sticky card and its panel in one layout after scrolling.
     const [panelBox, cardBox] = await journal.evaluate(
       (card, panel) => {
         const bounds = (node: Element) => {
