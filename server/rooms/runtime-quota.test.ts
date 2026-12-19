@@ -141,3 +141,37 @@ test('manual NMPZ retry uses the failed round’s unused reservation before surp
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Value: protects=unused attempts expire at a round boundary, never on a retry or at peers' expense.
+test('a Static retry can spend an expired round hold but not future or peer holds', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-expire-'));
+  const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+    ceilings: { staticRequests: 8 },
+  });
+  const room = createRoomQuota(ledger, () => undefined);
+  const peer = createRoomQuota(ledger, () => undefined);
+  try {
+    const loading = makeRoom({
+      phase: 'ROUND_LOADING',
+      roundNumber: 1,
+      settings: makeSettings({ rounds: 3, nmpz: true }),
+    });
+    room.observe(loading);
+    peer.observe({ ...loading, settings: makeSettings({ rounds: 1, nmpz: true }) });
+    expect(room.manager.tryReserveStatic(1)).toBe(true);
+    room.observe({ ...loading, roundNumber: 2, gen: 2 });
+    expect(room.manager.tryReserveStatic(2)).toBe(true);
+    room.observe({ ...loading, roundNumber: 2, gen: 3 });
+    expect(room.manager.tryReserveStatic(1)).toBe(false);
+    expect(room.manager.tryReserveStaticRetry?.(1)).toBe(true);
+    expect(room.manager.tryReserveStaticRetry?.(1)).toBe(false);
+    room.observe({ ...loading, roundNumber: 3, gen: 4 });
+    expect(room.manager.tryReserveStatic(2)).toBe(true);
+    expect(peer.manager.tryReserveStatic(2)).toBe(true);
+    expect(ledger.getState().staticRequests).toBe(8);
+  } finally {
+    room.dispose();
+    peer.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

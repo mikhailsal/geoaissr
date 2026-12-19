@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createQuotaManager, buildQuotaSummaryForRoom } from '../storage/quota.ts';
 import { createStreetViewTiles, serveRoundTile } from './street-view-tiles.ts';
-import { makeSettings, makeTarget, startActiveBotRound } from '../engine/reduce-test-fixtures.ts';
+import {
+  makeRoom,
+  makeSettings,
+  makeTarget,
+  startActiveBotRound,
+} from '../engine/reduce-test-fixtures.ts';
+import { reduce } from '../engine/reduce.ts';
+import { createLoadingStateForRound } from '../engine/round.ts';
 import { projectView } from '../engine/view.ts';
 import { createPrepareRound } from '../cli/prepare-round.ts';
 
@@ -209,4 +216,140 @@ test('a tile room can still start when Dynamic Street View is exhausted', () => 
   expect(buildQuotaSummaryForRoom(quotaManager, { nmpz: false, tileViewer: true }).sufficient).toBe(
     false,
   );
+});
+
+// Value: protects=an absent seat can rejoin without changing the shared view or reserving for spectators.
+async function startWithAbsentGuest(ceiling: number) {
+  const { service, quotaManager } = fixture(ceiling);
+  let state = makeRoom({ settings: makeSettings({ nmpz: true, moveEnabled: false }) });
+  for (const id of camera.players) {
+    state = reduce(
+      state,
+      {
+        type: 'player_join',
+        playerId: id,
+        isHost: id === 'h',
+        secret: id,
+        name: id,
+        color: id === 'h' ? 'p-1' : 'p-2',
+        viewport: camera.bounds,
+      },
+      1,
+    ).state;
+  }
+  state = reduce(state, { type: 'player_disconnect', playerId: 'guest' }, 2).state;
+  const { nextState, effects } = createLoadingStateForRound(state, 2, 3);
+  const request = effects.find((e) => e.type === 'prepare_round');
+  if (!request) throw new Error('Missing round preparation');
+  const target = await createPrepareRound({
+    locationService: {
+      queryMetadata: () => Promise.resolve(null),
+      prepareRoundLocation: () => Promise.resolve(makeTarget()),
+    },
+    getState: () => nextState,
+    prepareStartViews: () => Promise.resolve(),
+    prepareNmpzFrame: () => Promise.resolve(frame),
+    tileService: service,
+  })(request);
+  const { matchId, gen } = nextState;
+  state = reduce(
+    nextState,
+    { type: 'round_prepared', matchId, gen, roundNumber: 2, target },
+    4,
+  ).state;
+  state = reduce(state, { type: 'pano_loaded', playerId: 'h', roundNumber: 2 }, 5).state;
+  state = reduce(state, { type: 'countdown_done', matchId, gen }, 10_000).state;
+  expect(state.phase).toBe('ROUND_ACTIVE');
+  expect(state.loadingOrActive?.humanGuesses.guest).toBeDefined();
+  const hostPlan = projectView(state, 'h').active?.nmpzFrame?.tilePlan;
+  if (!hostPlan?.ticket) throw new Error('Missing initial view');
+  expect(hostPlan.tiles).toHaveLength(6);
+  state = reduce(
+    state,
+    {
+      type: 'player_join',
+      playerId: 'late',
+      name: 'Late',
+      isHost: false,
+      secret: 'l',
+      color: 'p-3',
+    },
+    10_001,
+  ).state;
+  expect(projectView(state, 'late').active?.nmpzFrame?.tilePlan).toBeUndefined();
+  expect(projectView(state, 'guest').active?.nmpzFrame?.tilePlan).toBeUndefined();
+  const spare = quotaManager.holdTiles?.(ceiling - 6);
+  expect(spare).toBeDefined();
+  spare?.release();
+  state = reduce(
+    state,
+    {
+      type: 'player_reconnect',
+      playerId: 'guest',
+      isHost: false,
+      viewport: { width: 320, height: 180 },
+    },
+    10_002,
+  ).state;
+  return { state, hostPlan, service, quotaManager };
+}
+
+// Value: protects=the same full view goes to returning participants, not new spectators, if quota fits.
+test('a participant returning after round preparation gets the frozen HD view once', async () => {
+  const { state, hostPlan, service, quotaManager } = await startWithAbsentGuest(12);
+  const plan = projectView(state, 'guest').active?.nmpzFrame?.tilePlan;
+  expect(plan).toBeDefined();
+  if (!plan?.ticket) throw new Error('Missing returning ticket');
+  expect(plan.ticket).not.toBe(hostPlan.ticket);
+  expect(plan).toEqual({ ...hostPlan, ticket: plan.ticket });
+  expect(projectView(state, 'guest').active?.nmpzFrame?.tilePlan).toEqual(plan);
+  expect(quotaManager.holdTiles?.(1)).toBeUndefined();
+  const access = state.loadingOrActive?.target?.nmpzFrame?.tiles;
+  for (const { x, y } of plan.tiles) {
+    const result = await access?.read(
+      `${plan.zoom}/${x}/${y}`,
+      plan.ticket,
+      'guest',
+      new AbortController().signal,
+    );
+    expect(result?.status).toBe(200);
+  }
+  expect(quotaManager.getState().streetViewTiles).toBe(6);
+  service.clear();
+  expect(quotaManager.holdTiles?.(6)).toBeDefined();
+});
+
+// Value: protects=returning participants cannot displace another player's first view.
+test('an absent participant falls back without spending a partial view', async () => {
+  const { state, hostPlan, service, quotaManager } = await startWithAbsentGuest(11);
+  expect(projectView(state, 'guest').active?.nmpzFrame?.hdUnavailable).toBe(true);
+  expect(projectView(state, 'h').active?.nmpzFrame?.tilePlan).toEqual(hostPlan);
+  expect(quotaManager.holdTiles?.(5)).toBeDefined();
+  expect(quotaManager.getState().streetViewTiles).toBeUndefined();
+  service.clear();
+});
+
+// Value: protects=an impossible full reload consumes zero requests and leaves every other seat intact.
+test('reloading six tiles with only five spare starts no upstream requests', async () => {
+  const { service, requests, quotaManager } = fixture(17);
+  const access = await service.prepare(camera);
+  if (!access) throw new Error('No access');
+  const load = async (id: string) => {
+    const plan = access.forViewer(id);
+    const ticket = plan?.ticket;
+    if (!plan || !ticket) throw new Error('No plan');
+    const signal = new AbortController().signal;
+    const responses = await Promise.all(
+      plan.tiles.map(({ x, y }) => access.read(`${plan.zoom}/${x}/${y}`, ticket, id, signal)),
+    );
+    return responses.map((r) => r.status);
+  };
+  expect(await load('h')).toEqual([200, 200, 200, 200, 200, 200]);
+  const before = requests.length;
+  const repeat = await load('h');
+  expect(requests.length - before).toBe(0);
+  expect(repeat).toEqual([404, 404, 404, 404, 404, 404]);
+  expect(await load('guest')).toEqual([200, 200, 200, 200, 200, 200]);
+  expect(quotaManager.getState().streetViewTiles).toBe(12);
+  service.clear();
 });
