@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { readPair, activeBuild } from './installation.ts';
@@ -13,6 +13,7 @@ import { AccountStore } from '../accounts/store.ts';
 import { normalizedInventory, validateFiles } from './preflight.ts';
 import { checkWrite, installGuard } from './write-contract.ts';
 import { Barrier } from './barrier.ts';
+import { createQuotaManager } from './quota.ts';
 
 const cli = { fake: true, noTunnel: true, noOpen: true, port: 0, publicUrl: null };
 const step = { id: 'map-v2', from: 1, to: 2, digest: 'a'.repeat(64) };
@@ -111,7 +112,7 @@ test('failed mandatory backup leaves the legacy registry untouched', async () =>
           bootstrap: 'bootstrap',
           login: 'host',
           code: profile.profileToken,
-          password: 'password-2026',
+          password: crypto.randomUUID(),
         })
         .catch((e: unknown) => e);
       expect(result).toMatchObject({ code: 'GEO_BACKUP_FAILED' });
@@ -119,6 +120,33 @@ test('failed mandatory backup leaves the legacy registry untouched', async () =>
       expect(profiles.getByToken(profile.profileToken)).toBeDefined();
     } finally {
       lock.release();
+    }
+  });
+});
+
+// Value: protects=usage compatibility before quota publication; fails_when=a rejected usage row still debits quota;
+// why_new=the quota tests cover disk errors after validation; seam=none; no_claim=availability of the stable process.
+test('rejected usage blocks the reservation before either store changes', async () => {
+  await disposable((root) => {
+    const paths = pathsAt(root);
+    mkdirSync(paths.dataDir);
+    const release = installGuard(paths, {
+      barrier: new Barrier(),
+      beforeProfile() {},
+      beforeEnrollment: () => Promise.resolve(),
+      project: (store, data) => (store === 'usage' ? null : data),
+    });
+    try {
+      const quota = createQuotaManager(paths.quotaFile, Date.now, {
+        apiUsageFile: paths.apiUsageFile,
+      });
+      expect(quota.tryReserveStatic(1)).toBe(false);
+      expect(quota.needsResetConfirm()).toBe(true);
+      expect(quota.getState().staticRequests).toBe(0);
+      expect(existsSync(paths.quotaFile)).toBe(false);
+      expect(existsSync(paths.apiUsageFile)).toBe(false);
+    } finally {
+      release();
     }
   });
 });

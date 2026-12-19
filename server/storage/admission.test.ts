@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { exercise } from './exercise.ts';
 import { openStorage } from './online.ts';
@@ -118,5 +119,75 @@ test('a promoted release refuses a same-number candidate with a different migrat
     const result = child(other, promoted, backup, 'prove', '--target', main);
     expect(result).toMatchObject({ status: 2, output: { ok: false, blockers: ['divergent'] } });
     expect(contents(promoted)).toEqual(before);
+  });
+});
+
+// Value: protects=proof binding to the latest source data; fails_when=stale proof admits a changed match history; why_new=mutation occurs after a successful proof; seam=none; no_claim=concurrent mutation during migration.
+test('proof becomes stale when the original match history changes', async () => {
+  await disposable(async (root) => {
+    const source = join(root, 'a');
+    const output = join(root, 'b');
+    const backup = join(root, 'backups');
+    const build = candidate(root, 'reversible');
+    await exercise(pathsAt(source), 'seed', null);
+    stable(source, backup, 'init');
+    success(child(build, source, backup, 'prove', '--target', process.cwd()));
+    const matches = pathsAt(source).matchesFile;
+    const history = readFileSync(matches, 'utf8');
+    writeFileSync(matches, history + history);
+    const before = contents(source);
+    const result = child(
+      process.cwd(),
+      source,
+      backup,
+      'migrate',
+      '--target',
+      build,
+      '--out',
+      output,
+    );
+    expect(result).toMatchObject({ status: 2, output: { ok: false, blockers: ['unproven'] } });
+    expect(contents(source)).toEqual(before);
+    expect(existsSync(output)).toBe(false);
+  });
+});
+
+// Value: protects=active proof and its snapshot; fails_when=removal succeeds or startup accepts a missing or altered proof; why_new=checks persisted proof after activation; seam=none; no_claim=receipt authenticity against an attacker who can rewrite all metadata.
+test('active candidate refuses restart with a missing or altered receipt', async () => {
+  await disposable(async (root) => {
+    const source = join(root, 'a');
+    const next = join(root, 'b');
+    const backup = join(root, 'backups');
+    const build = candidate(root, 'reversible');
+    const seeded = await exercise(pathsAt(source), 'seed', null);
+    stable(source, backup, 'init');
+    success(child(build, source, backup, 'prove', '--target', process.cwd()));
+    stable(source, backup, 'migrate', '--target', build, '--out', next);
+    stable(source, backup, 'activate', '--out', next);
+    const snapshots = stable(next, backup, 'list').snapshots ?? [];
+    expect(snapshots.length).toBeGreaterThan(1);
+    const id = snapshots.find((item) => item.kind === 'pre-migration')?.id;
+    if (!id) throw new Error('Missing proof snapshot');
+    expect(child(build, next, backup, 'remove', id, '--confirm', id).output).toMatchObject({
+      ok: false,
+      blockers: ['last_snapshot'],
+    });
+    expect(stable(next, backup, 'verify', id).snapshotId).toBe(id);
+    const names = readdirSync(join(backup, 'proofs'));
+    expect(names).toHaveLength(1);
+    const [name] = names;
+    if (!name) throw new Error('Missing receipt');
+    const receipt = join(backup, 'proofs', name);
+    const original = readFileSync(receipt, 'utf8');
+    const before = contents(next);
+    const modified = JSON.parse(original) as { verifiedAt: string };
+    modified.verifiedAt = new Date(0).toISOString();
+    writeFileSync(receipt, JSON.stringify(modified));
+    expect(readFileSync(receipt, 'utf8')).not.toBe(original);
+    expect(() => play(build, next, backup, seeded)).toThrow();
+    expect(contents(next)).toEqual(before);
+    unlinkSync(receipt);
+    expect(() => play(build, next, backup, seeded)).toThrow();
+    expect(contents(next)).toEqual(before);
   });
 });
