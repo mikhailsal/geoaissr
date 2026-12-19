@@ -1,6 +1,8 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  DoubleSide,
+  FrontSide,
   Matrix3,
   Matrix4,
   Mesh,
@@ -22,6 +24,7 @@ import {
 function surfaceMaterial(key: Surface): MeshStandardMaterial {
   return new MeshStandardMaterial({
     vertexColors: true,
+    side: key === 'doubleSidedCloth' ? DoubleSide : FrontSide,
     color: 0xffffff,
     roughness: key === 'gloss' ? 0.23 : key === 'metal' ? 0.36 : 0.68,
     metalness: key === 'metal' ? 0.44 : key === 'gloss' ? 0.035 : 0,
