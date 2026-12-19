@@ -15,6 +15,10 @@
     type Directory,
   } from './api';
   import './accounts.css';
+  let roomNav = $state<HTMLElement>();
+  function revealError(node: HTMLElement) {
+    node.scrollIntoView({ block: 'nearest' });
+  }
   let ticket = $state(captureTicket());
   let account = $state<Account | null>(null),
     directory = $state<Directory | null>(null),
@@ -162,7 +166,7 @@
 
 {#if playing && account && !loading}
   {#snippet roomActions(dismiss?: () => void)}
-    <nav class="account-game-nav" aria-label="Навигация комнаты">
+    <nav bind:this={roomNav} class="account-game-nav" aria-label="Навигация комнаты">
       <a
         href="/"
         class="btn"
@@ -173,17 +177,28 @@
       >
       {#if current && target && account}
         {#if current.ownerId !== account.profileId}<button
-            class="btn"
+            class="btn btn-danger"
             onclick={() => exit('leave', current.id)}>Покинуть комнату</button
           >{/if}
         {#if current.ownerId === account.profileId || account.isOwner}<button
             class="btn btn-danger"
             onclick={() => exit('close', current.id)}>Закрыть комнату</button
           >{/if}{/if}
-      {#if error}<span role="alert">{error}</span>{/if}
+      {#if error}<span role="alert" use:revealError>{error}</span>{/if}
     </nav>
   {/snippet}
   <App bind:this={game} {retainedPano} {roomActions} />
+  {#if error && !roomNav && !retainedPano}
+    <div class="panel room-error">
+      <span role="alert">{error}</span>
+      <button
+        class="btn"
+        onclick={() => {
+          error = '';
+        }}>Понятно</button
+      >
+    </div>
+  {/if}
   {#if retainedPano}
     <dialog
       class="room-directory"
@@ -239,6 +254,20 @@
 {/snippet}
 
 <style>
+  .room-error {
+    position: fixed;
+    z-index: 80;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(24rem, calc(100% - 2 * var(--sp-3)));
+    max-height: 80dvh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+  }
   .room-directory {
     position: fixed;
     inset: 0;

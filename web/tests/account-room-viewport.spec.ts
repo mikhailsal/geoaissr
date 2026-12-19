@@ -77,7 +77,13 @@ async function exitFromRound(owner: Page, guest: Page) {
   await leave.click();
   const nav = guest.getByRole('navigation', { name: 'Навигация комнаты' });
   await expect(nav.getByRole('alert')).toContainText('Нет связи с сервером');
+  await expect(nav.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expectViewport(guest);
+  await guest.keyboard.press('Escape');
+  await expect(nav).toBeHidden();
+  await expect(guest.getByRole('alert')).toContainText('Нет связи с сервером');
+  await guest.getByRole('button', { name: 'Понятно' }).click();
+  await openRoundMenu(guest);
   await leave.click();
   await expect(guest.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
   await expect(guest.getByRole('link', { name: 'Вернуться в комнату' })).toHaveCount(0);
@@ -104,6 +110,10 @@ test('room navigation fits the lobby and live round for the owner and player', a
     await Promise.all([checkActions(page, true, 'lobby'), checkActions(guest, false, 'lobby')]);
     await readyInLobby(page, guest);
     await start.click();
+    const preparing = page.locator('.round-stage:has(.loading-veil)');
+    await preparing.getByRole('button', { name: 'Меню хоста' }).click();
+    await expect(preparing.getByRole('link', { name: 'К комнатам' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await Promise.all([roundMapReady(page), roundMapReady(guest)]);
     await Promise.all([checkActions(page, true, 'round'), checkActions(guest, false, 'round')]);
     await exitFromRound(page, guest);

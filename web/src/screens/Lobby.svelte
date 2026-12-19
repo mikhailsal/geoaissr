@@ -192,7 +192,7 @@
           aria-haspopup="dialog"
           onclick={() => {
             roomDialog = 'room';
-          }}><DoorOpen size={18} aria-hidden="true" /></button
+          }}><DoorOpen size={18} aria-hidden="true" /><span>Комната</span></button
         >
       {/if}
       <HostMenu
@@ -310,9 +310,14 @@
 {/if}
 
 <style>
-  .room-trigger {
-    width: var(--control-h);
-    padding: 0;
+  @media (max-width: 1080px) {
+    .room-trigger {
+      width: var(--control-h);
+      padding: 0;
+    }
+    .room-trigger span {
+      display: none;
+    }
   }
   .seat-note {
     margin-block: var(--sp-2);

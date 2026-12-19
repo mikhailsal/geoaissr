@@ -229,7 +229,11 @@
     >{/if}
   {#if inGamePhase && view}
     {#if view.phase !== 'LOBBY'}{@render profileNotice()}{/if}
-    <div class="global-banner">
+    <div
+      class="global-banner"
+      class:room-status={roomActions &&
+        (view.phase === 'LOBBY' || view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE')}
+    >
       <StatusBanner
         connectionState={store.connectionState}
         reconnectAttempt={store.reconnectAttempt}
@@ -434,6 +438,16 @@
     z-index: 80;
     width: min(560px, calc(100vw - 2rem));
     pointer-events: none;
+  }
+
+  /* Keep account navigation above connection notices, including the round's open menu. */
+  .room-status {
+    z-index: 27;
+  }
+  @media (max-width: 1080px) {
+    .room-status {
+      top: calc(var(--control-h) + 2 * var(--sp-4));
+    }
   }
 
   .global-banner :global(button) {

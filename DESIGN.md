@@ -69,6 +69,10 @@ Curve: `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
 - `300ms` — the 0 of the round count holds the shutter closed
 - With `prefers-reduced-motion: reduce`, motion and animations are turned off, leaving an instant change of states.
 
+## Room navigation
+
+In account games, the lobby header has a «Комната» button that opens a dialog. The round menu contains the same actions, including during preparation. Joining, results and final standings keep the room bar above the page.
+
 ## Round screen
 
 The panorama is the screen; the interface keeps to its edges and shows only what a player reads during a round.
