@@ -48,12 +48,17 @@ const FRAME: RenderedBotImage = {
  * Round handlers over a real walk on a road running east, with an image service that records the
  * heading of every move frame. `onLookup` runs before each metadata lookup, with its number.
  */
-async function handlersOnEastRoad(onLookup: (n: number) => void = () => {}) {
+async function handlersOnEastRoad(
+  onLookup: (n: number) => void = () => {},
+  blinkExpired?: () => boolean,
+  onFrame?: () => void,
+) {
   const frameHeadings: number[] = [];
   const events: EngineEvent[] = [];
   const imageService = {
     getMoveView: (opts: { heading: number }) => {
       frameHeadings.push(opts.heading);
+      onFrame?.();
       return Promise.resolve(FRAME);
     },
   } as unknown as BotImageService;
@@ -86,6 +91,7 @@ async function handlersOnEastRoad(onLookup: (n: number) => void = () => {}) {
     { matchId: 'm1', gen: 1, roundNumber: 1, target, slot: SLOT, moveEnabled: true },
     {
       tracker,
+      blinkExpired,
       waitObserveRelease: () => Promise.resolve(),
       getTurnsUsed: () => 0,
       getStartedAt: () => 0,
@@ -94,6 +100,29 @@ async function handlersOnEastRoad(onLookup: (n: number) => void = () => {}) {
   );
   return { handlers, frameHeadings, events, tracker };
 }
+
+// Value: protects=the last valid position and frame budget when Blink ends during movement; fails_when=a late lookup causes a frame request or a move; why_new=round cancellation uses a separate signal; seam=none; no_claim=provider billing.
+test('Blink cancels a step during a road lookup or frame request', async () => {
+  for (const stage of ['lookup', 'frame']) {
+    let expired = false;
+    const road = await handlersOnEastRoad(
+      () => {
+        expired = stage === 'lookup';
+      },
+      () => expired,
+      () => {
+        expired = true;
+      },
+    );
+    const start = road.tracker.getPosition();
+    const reply = await road.handlers.executeMove({ heading: 90 }, new AbortController().signal);
+    expect(reply.text).toContain('по памяти');
+    expect(reply.images).toBeUndefined();
+    expect(road.frameHeadings).toHaveLength(stage === 'lookup' ? 0 : 1);
+    expect(road.tracker.getPosition()).toEqual(start);
+    expect(road.events).toHaveLength(0);
+  }
+});
 
 // Value: protects=the frame of a long move looks along the road the walk ended on, and a short step keeps the heading the bot asked for; fails_when=the handler sends the asked heading to the image service after a long move, or the road bearing after a short step; why_new=fake mode reports the asked heading as the travel bearing, so the runner test through the bot API cannot tell the two apart; seam=none; no_claim=what a real Street View frame shows.
 test('a long move frames the road it took and a short step keeps the asked heading', async () => {

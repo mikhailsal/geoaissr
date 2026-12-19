@@ -108,6 +108,8 @@ const fixture = `<script>
   let heading = $state(0);
   let view = $state(${JSON.stringify(loadingView)});
   if (params.has('blink')) view.blinkSeconds = 1;
+  let clockOffset = $state(0);
+  window.adjustClock = async (ms) => { clockOffset = ms; await tick(); };
   let countdownSeconds = $state(null);
   let shutterHeld = $state(false);
   const noop = () => {};
@@ -137,7 +139,7 @@ const fixture = `<script>
   {#await roundComponent then Round}
     <Round {view} browserMapsKey="test" localPin={null} submittingGuess={false}
       offlinePinWarning={false} mapsJsFatalError={null} remainingMs={60_000} {countdownSeconds}
-      blinkRemainingMs={view.active?.blinkEndsAt ? view.active.blinkEndsAt - Date.now() : null}
+      blinkRemainingMs={view.active?.blinkEndsAt ? view.active.blinkEndsAt - Date.now() - clockOffset : null}
       {shutterHeld} pinnedMapSize={null} onPanoLoaded={report} onClientError={reportError}
       onEditProfile={noop} onMapLoaded={noop} onSetPin={noop} onSubmitGuess={noop}
       onRetryRound={noop} onEndMatch={noop} />
@@ -286,6 +288,7 @@ interface MockPanoWindow {
   openShutter: () => Promise<void>;
   countDownTo: (seconds: number) => Promise<void>;
   activateRound: () => Promise<void>;
+  adjustClock: (ms: number) => Promise<void>;
   revealRound: () => Promise<void>;
   pointerClicks: number;
   panoErrors: [string, string, string][];
@@ -610,6 +613,7 @@ test('sweeps a cached panorama and retires its pending turn on rebind', async ({
   ]);
 });
 
+// Value: protects=the Blink cutoff across clock corrections; fails_when=the camera returns after a backwards clock adjustment; why_new=the original clock only moved forward; seam=none; no_claim=real network timing.
 test('one-second Blink opens immediately and removes only the camera at the deadline', async ({
   page,
 }) => {
@@ -630,5 +634,9 @@ test('one-second Blink opens immediately and removes only the camera at the dead
   expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
     { status: 0, pov: 0 },
   );
+  await expect(map).toBeVisible();
+  await page.evaluate(() => (window as unknown as MockPanoWindow).adjustClock(-500));
+  await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
+  await expect(page.getByTestId('street-view-control')).toHaveCount(0);
   await expect(map).toBeVisible();
 });
