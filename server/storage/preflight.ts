@@ -19,7 +19,9 @@ function readRegular(file: string): string | null {
     }
   }
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(absolute));
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      readFileSync(absolute),
+    );
   } catch {
     return fail('corrupt');
   }

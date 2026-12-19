@@ -21,6 +21,9 @@ export function candidate(root: string, kind: CandidateKind): string {
   for (const name of ['server', 'shared', 'package.json', 'bun.lock'])
     cpSync(join(process.cwd(), name), join(dir, name), { recursive: true });
   symlinkSync(join(process.cwd(), 'node_modules'), join(dir, 'node_modules'), 'dir');
+  // Exercise the persistent target projector, even though the proposed values are identical.
+  const reader = join(dir, 'server/storage/preflight.ts');
+  writeFileSync(reader, readFileSync(reader, 'utf8') + '\n// Independent reader build.\n');
   const migration = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { AppPaths } from '../../paths.ts';
 function change(paths: AppPaths) {

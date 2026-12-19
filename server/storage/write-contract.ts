@@ -83,8 +83,10 @@ export function checkWrite(file: string, store: Store | 'quotaReset', data: unkn
   const value: unknown = JSON.parse(JSON.stringify(data));
   validateWrite(store, value);
   if (guard.project) {
+    const started = performance.now();
     const back = guard.project(store, value);
-    if (digest(back) !== digest(value)) fail('write_rejected');
+    if (digest(back) !== digest(value) || performance.now() - started >= 2000)
+      fail('write_rejected');
   }
   if (store === 'profiles') guard.beforeProfile();
 }

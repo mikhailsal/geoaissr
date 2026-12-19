@@ -23,6 +23,7 @@ const child = spawn(
     cwd: options.dir,
     env: {
       PATH: process.env.PATH ?? '/usr/bin:/bin',
+      GEOAISSR_ADAPTER_ROOT: path.dirname(options.config),
       GEOAISSR_CONFIG_DIR: options.config,
       GEOAISSR_DATA_DIR: options.data,
     },

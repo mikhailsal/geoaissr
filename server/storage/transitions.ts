@@ -182,7 +182,7 @@ export function migrate(paths: AppPaths, state: State, dir: string, out: string,
         applied: target.info.migrations,
         receiptId: proof ? digest(proof) : undefined,
       };
-      if (proof) recordTarget(next, source.info);
+      if (proof) recordTarget(next, source.info, paths.backupRoot);
       return { state: next, build: builds.to, checkout: path.resolve(builds.target) };
     }),
   );

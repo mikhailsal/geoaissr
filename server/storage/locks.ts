@@ -80,7 +80,11 @@ export function lockInstallation(
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       locks.push(acquireDataDirLock(path.join(dir, 'live.lock')));
     }
-    if (canonicalPath(paths.runDir) !== paths.runDir) fail('path_overlap');
+    if (
+      canonicalPath(paths.runDir) !== paths.runDir ||
+      canonicalPath(paths.logsDir) !== paths.logsDir
+    )
+      fail('path_overlap');
     for (const root of [paths.dataDir, paths.configDir])
       mkdirSync(root, { recursive: true, mode: 0o700 });
     locks.push(acquireDataDirLock(paths.lockFile));

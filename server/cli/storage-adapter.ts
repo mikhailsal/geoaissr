@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { resolveAppPaths } from '../paths.ts';
@@ -50,7 +51,15 @@ async function handle({ op, store, payload }: z.infer<typeof request>) {
 }
 
 if (import.meta.main) {
-  if (!process.env.GEOAISSR_CONFIG_DIR || !process.env.GEOAISSR_DATA_DIR) process.exit(1);
+  // Never run a step or exercise against the host's ordinary environment.
+  const root = process.env.GEOAISSR_ADAPTER_ROOT;
+  if (
+    !root ||
+    !/^(geoaissr-proof-|\.staging-)/.test(path.basename(root)) ||
+    process.env.GEOAISSR_CONFIG_DIR !== path.join(root, 'config') ||
+    process.env.GEOAISSR_DATA_DIR !== path.join(root, 'data')
+  )
+    process.exit(1);
   for await (const line of createInterface({ input: process.stdin })) {
     try {
       const value = await handle(request.parse(JSON.parse(line)));

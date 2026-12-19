@@ -99,3 +99,24 @@ test.each(['irreversible', 'lossy'] as const)(
     });
   },
 );
+
+// Value: protects=promotion and immutable history; fails_when=a same-number replacement can enter the live chain; no_claim=arbitrary branch merging.
+test('a promoted release refuses a same-number candidate with a different migration digest', async () => {
+  await disposable((root) => {
+    const source = join(root, 'a'),
+      promoted = join(root, 'new-main'),
+      backup = join(root, 'catalog');
+    const main = candidate(root, 'reversible');
+    const other = candidate(root, 'lossy');
+    stable(source, backup, 'init');
+    expect(stable(source, backup, 'plan', '--target', main, '--dry-run').steps).toEqual([
+      'synthetic',
+    ]);
+    stable(source, backup, 'migrate', '--target', main, '--out', promoted, '--promote-stable');
+    stable(source, backup, 'activate', '--out', promoted);
+    const before = contents(promoted);
+    const result = child(other, promoted, backup, 'prove', '--target', main);
+    expect(result).toMatchObject({ status: 2, output: { ok: false, blockers: ['divergent'] } });
+    expect(contents(promoted)).toEqual(before);
+  });
+});

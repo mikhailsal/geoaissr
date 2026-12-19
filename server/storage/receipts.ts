@@ -71,7 +71,7 @@ export function findReceipt(paths: AppPaths, state: State, candidate: Descriptio
 
 export function checkReceipt(paths: AppPaths, state: State, build: string) {
   if (!state.receiptId) fail('unproven');
-  const record = load(paths, state.receiptId);
+  const record = load(receiptPaths(paths, state), state.receiptId);
   if (
     record.installationId !== state.installationId ||
     record.outputGeneration !== state.generation ||
@@ -86,7 +86,7 @@ export function checkReceipt(paths: AppPaths, state: State, build: string) {
 export function protectedIds(paths: AppPaths, state: State) {
   const ids = new Set<string>();
   if (state.receiptId) {
-    const receipt = load(paths, state.receiptId);
+    const receipt = load(receiptPaths(paths, state), state.receiptId);
     for (const m of list(paths))
       if (receipt.sourceManifestDigest === manifestDigest(m)) ids.add(m.id);
   }
@@ -97,18 +97,28 @@ function targetFile(state: State) {
   if (!state.controlRoot) fail('unproven');
   return path.join(state.controlRoot, state.generation + '.target.json');
 }
-export function recordTarget(state: State, stable: Description) {
-  writeJson(targetFile(state), { build: stable.build, contract: contractDigest(stable.writers) });
+const targetSchema = z
+  .object({ build: hashSchema, contract: hashSchema, backupRoot: z.string() })
+  .strict();
+function receiptPaths(paths: AppPaths, state: State) {
+  const target = readJson(targetFile(state), targetSchema);
+  if (target.build !== state.stableBuild || canonicalPath(target.backupRoot) !== target.backupRoot)
+    fail('unproven');
+  return { ...paths, backupRoot: target.backupRoot };
+}
+export function recordTarget(state: State, stable: Description, backupRoot: string) {
+  writeJson(targetFile(state), {
+    build: stable.build,
+    contract: contractDigest(stable.writers),
+    backupRoot,
+  });
 }
 
 export function liveProjection(paths: AppPaths, state: State, build: string, stableDir?: string) {
   if (state.mode !== 'live' || build === state.stableBuild) return;
   const record = checkReceipt(paths, state, build);
   if (record.writeContractDigest !== contractDigest(writers())) fail('unproven');
-  const target = readJson(
-    targetFile(state),
-    z.object({ build: hashSchema, contract: hashSchema }).strict(),
-  );
+  const target = readJson(targetFile(state), targetSchema);
   if (target.build !== state.stableBuild) fail('unproven');
   if (stableDir && buildId(stableDir) !== state.stableBuild) fail('unproven');
   if (target.contract === record.writeContractDigest) return;
@@ -126,7 +136,7 @@ export function liveProjection(paths: AppPaths, state: State, build: string, sta
     }
     return {
       close,
-      project(this: void, store: string, value: unknown) {
+      project: (store: string, value: unknown) => {
         const back = client.request('project', value, store, 2000);
         return validateWrite(store, back);
       },
