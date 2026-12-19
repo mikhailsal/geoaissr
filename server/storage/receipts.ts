@@ -156,7 +156,7 @@ export function stableProjector(dir: string, build: string, contract: string) {
       closed = true;
       session.close();
     },
-    project(store: string, value: unknown) {
+    project(this: void, store: string, value: unknown) {
       if (closed) fail('write_rejected');
       const deadline = performance.now() + 2000;
       // Never replay a failed write. A later write can open a new verified
