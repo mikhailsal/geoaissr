@@ -193,6 +193,10 @@ function seedFixtureFiles(configDir: string, dataDir: string, opts?: FakeServerO
   if (opts?.initialMatches) {
     mkdirSync(dataDir, { recursive: true });
     writeFileSync(
+      path.join(dataDir, 'profiles.json'),
+      JSON.stringify({ version: 1, profiles: [] }),
+    );
+    writeFileSync(
       path.join(dataDir, 'matches.jsonl'),
       opts.initialMatches.map((r) => JSON.stringify(r)).join('\n') + '\n',
       'utf8',

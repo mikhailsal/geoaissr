@@ -39,7 +39,10 @@ const recoveredBotSchema = z.object({
   quip: z.string().optional(),
   recovered: z.literal(true),
 });
-const archiveSchema = z.object({ version: z.literal(1), journals: z.record(recoveredBotSchema) });
+export const archiveSchema = z.object({
+  version: z.literal(1),
+  journals: z.record(recoveredBotSchema),
+});
 type RecoveredBot = z.infer<typeof recoveredBotSchema>;
 export type LegacyJournals = ReadonlyMap<string, RecoveredBot>;
 

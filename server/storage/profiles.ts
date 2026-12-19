@@ -11,6 +11,7 @@ import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { starterAvatar } from '../../shared/avatar-starter.ts';
 import { profilesFileSchema, type StoredProfile } from '../../shared/storage-schemas.ts';
+import { validateWrite } from './preflight.ts';
 import { normalizeProfileToken } from '../../shared/profile-token.ts';
 
 export const PROFILE_STORE_ERROR = 'Profiles unavailable; inspect the private profile registry.';
@@ -51,7 +52,9 @@ export class ProfileStore {
     private readonly report: (message: string) => void = () => {},
   ) {
     try {
-      const document = readableProfilesSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+      const document = readableProfilesSchema.parse(
+        validateWrite('profiles', JSON.parse(readFileSync(file, 'utf8'))),
+      );
       if (document.version === 2) this.registry = document.registry;
       this.registerSecrets(document.profiles.map((p) => p.profileToken));
       chmodSync(file, 0o600);
