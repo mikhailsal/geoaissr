@@ -59,6 +59,7 @@ function budget(state: RoomState, botMoveLimits: number[]) {
       rounds: state.settings.rounds,
       humanCount: MAX_HUMANS,
       botMoveLimits,
+      tileViewer: true,
       nmpz: state.settings.nmpz,
     }),
     bots: botMoveLimits.length,

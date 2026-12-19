@@ -174,6 +174,7 @@ export function buildQuotaSummaryForState(quotaManager: QuotaManager, state?: Ro
     rounds: state?.settings.rounds,
     humanCount: state?.playerOrder.length,
     botMoveLimits,
+    tileViewer: true,
     nmpz: state?.settings.nmpz,
   });
 }

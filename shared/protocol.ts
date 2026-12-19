@@ -288,12 +288,7 @@ export interface QuotaMetricView {
 }
 
 export interface QuotaSummaryView {
-  metrics: {
-    static: QuotaMetricView;
-    pano: QuotaMetricView;
-    map: QuotaMetricView;
-    tiles?: QuotaMetricView;
-  };
+  metrics: Record<'static' | 'pano' | 'map', QuotaMetricView> & { tiles?: QuotaMetricView };
   staticUsed: number;
   staticCeiling: number;
   staticWorstCase: number;

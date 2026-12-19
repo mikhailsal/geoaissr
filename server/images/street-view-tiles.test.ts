@@ -196,3 +196,17 @@ test('a failed image request counts but a cancelled request does not', async () 
   expect(quotaManager.getState().streetViewTiles).toBe(1);
   service.clear();
 });
+
+// Value: protects=only interactive Street View needs Dynamic quota; neither tiles nor fallback do.
+test('a tile room can still start when Dynamic Street View is exhausted', () => {
+  const { quotaManager } = fixture();
+  quotaManager.recordPanoLoad(quotaManager.getCeilings().panoLoads);
+  const summary = buildQuotaSummaryForRoom(quotaManager, { nmpz: true, tileViewer: true });
+  expect(summary.panoWorstCase).toBe(0);
+  expect(summary.sufficient).toBe(true);
+  expect(summary.staticWorstCase).toBeGreaterThan(0);
+  expect(summary.mapWorstCase).toBeGreaterThan(0);
+  expect(buildQuotaSummaryForRoom(quotaManager, { nmpz: false, tileViewer: true }).sufficient).toBe(
+    false,
+  );
+});

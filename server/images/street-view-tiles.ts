@@ -16,7 +16,10 @@ const metadata = z.object({
   tilt: z.number(),
   roll: z.number(),
   copyright: z.string().min(1),
-  reportProblemLink: z.url().refine((link) => new URL(link).protocol === 'https:'),
+  reportProblemLink: z
+    .string()
+    .url()
+    .refine((link) => link.startsWith('https://')),
 });
 
 interface Options {

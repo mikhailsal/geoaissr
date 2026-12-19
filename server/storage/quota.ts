@@ -14,6 +14,7 @@ export const QUOTA_FREE_MONTHLY = {
   staticRequests: 10_000,
   panoLoads: 5_000,
   mapLoads: 10_000,
+  streetViewTiles: 100_000,
 } as const;
 
 export const QUOTA_CEILINGS = {
@@ -63,11 +64,12 @@ export function calculateWorstCaseMatchCost(opts: {
   humanCount: number;
   botMoveLimits: readonly number[];
   nmpz?: boolean;
+  tileViewer?: boolean;
 }): WorstCaseCost {
   if (opts.nmpz) {
     return {
       staticRequests: opts.rounds * STATIC_FRAME_ATTEMPTS,
-      panoLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
+      panoLoads: opts.tileViewer ? 0 : opts.rounds * Math.max(1, opts.humanCount) * 2,
       mapLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
     };
   }
@@ -98,6 +100,7 @@ export interface QuotaManager {
     humanCount: number;
     botMoveLimits: readonly number[];
     nmpz?: boolean;
+    tileViewer?: boolean;
   }) => QuotaCheckResult;
   holdTiles?: (count: number) => TileLease | undefined;
   tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
@@ -180,7 +183,7 @@ function checkWorstCaseReasons(
       `Static API: ${state.staticRequests} + ${worstCase.staticRequests} > ${ceilings.staticRequests}`,
     );
   }
-  if (state.panoLoads + worstCase.panoLoads > ceilings.panoLoads) {
+  if (worstCase.panoLoads > 0 && state.panoLoads + worstCase.panoLoads > ceilings.panoLoads) {
     reasons.push(`Панорамы: ${state.panoLoads} + ${worstCase.panoLoads} > ${ceilings.panoLoads}`);
   }
   if (state.mapLoads + worstCase.mapLoads > ceilings.mapLoads) {
@@ -217,6 +220,7 @@ export function buildQuotaSummaryForRoom(
     humanCount?: number;
     botMoveLimits?: readonly number[];
     nmpz?: boolean;
+    tileViewer?: boolean;
   },
 ): QuotaSummaryView {
   const q = quotaManager.getState();
@@ -227,6 +231,7 @@ export function buildQuotaSummaryForRoom(
     humanCount: Math.max(1, opts?.humanCount ?? 1),
     botMoveLimits: opts?.botMoveLimits ?? [],
     nmpz: opts?.nmpz,
+    tileViewer: opts?.tileViewer,
   });
   return {
     metrics: {
@@ -312,6 +317,15 @@ function appendUsageBestEffort(file: string, api: QuotaApi, count: number, nowMs
   }
 }
 
+function saveQuota(file: string, next: QuotaFile): string | null {
+  try {
+    atomicWriteFile(file, `${JSON.stringify(next, null, 2)}\n`);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 export function createQuotaManager(
   quotaFile: string,
   nowFn: () => number = () => Date.now(),
@@ -320,27 +334,19 @@ export function createQuotaManager(
   const ceilings = { ...QUOTA_CEILINGS, ...options.ceilings };
   const sentinelFile = `${quotaFile}.reset-pending`;
   const initial = loadInitialQuota(quotaFile, sentinelFile, nowFn());
-  let state = initial.state;
-  let resetConfirmNeeded = initial.resetConfirmNeeded;
+  let { state, resetConfirmNeeded } = initial;
   let writeErrorMsg: string | null = initial.shouldPersistSentinel
     ? writeSentinelBestEffort(sentinelFile, nowFn())
     : null;
 
   const rolloverIfNeeded = () => {
-    const curMonth = getUtcMonth(nowFn());
-    if (state.month !== curMonth) state = createEmptyQuota(nowFn());
+    if (state.month !== getUtcMonth(nowFn())) state = createEmptyQuota(nowFn());
   };
 
   const persist = (next = state): boolean => {
-    try {
-      atomicWriteFile(quotaFile, `${JSON.stringify(next, null, 2)}\n`);
-      writeErrorMsg = null;
-      return true;
-    } catch (err) {
-      writeErrorMsg = err instanceof Error ? err.message : String(err);
-      resetConfirmNeeded = true;
-      return false;
-    }
+    writeErrorMsg = saveQuota(quotaFile, next);
+    if (writeErrorMsg !== null) resetConfirmNeeded = true;
+    return writeErrorMsg === null;
   };
 
   const debit = (api: QuotaApi, count: number, replay = false): boolean => {
