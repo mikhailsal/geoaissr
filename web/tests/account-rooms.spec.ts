@@ -79,6 +79,34 @@ test('invited player returns to a reserved seat and sees the directory after clo
   }
 });
 
+// Value: protects=the site owner can leave a delegated room without closing it;
+// fails_when=either action disappears or an error prevents retry; why_new=ordinary players
+// cannot close a room; seam=none; no_claim=network behavior beyond a single failed leave.
+async function visitDelegatedRoom(page: Page) {
+  await page.getByRole('link', { name: 'Войти в комнату' }).click();
+  const dialog = await openLobbyDialog(page, 'Комната');
+  page.once('dialog', (prompt) => {
+    void prompt.dismiss();
+  });
+  await dialog.getByRole('button', { name: 'Закрыть комнату' }).click();
+  const leave = dialog.getByRole('button', { name: 'Покинуть комнату' });
+  await page.route(
+    '**/api/rooms/leave',
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: 'Повторите попытку.' },
+      }),
+    { times: 1 },
+  );
+  await leave.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Повторите попытку.');
+  await leave.click();
+  const room = page.getByRole('article').filter({ hasText: 'Восток' });
+  await expect(room).toContainText('Игроки: 1/');
+  await expect(room.getByRole('link', { name: 'Войти в комнату' })).toBeVisible();
+}
+
 test('owner grants hosting and resets an invited account without sharing credentials', async ({
   page,
   browser,
@@ -107,6 +135,7 @@ test('owner grants hosting and resets an invited account without sharing credent
     });
     await page.getByRole('button', { name: 'Закрыть комнату' }).click();
     await expect(page.getByRole('heading', { name: 'Восток' })).toBeVisible();
+    await visitDelegatedRoom(page);
     await expect(guest.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
     await openLobbyDialog(guest, 'Комната');
     guest.once('dialog', (d) => {

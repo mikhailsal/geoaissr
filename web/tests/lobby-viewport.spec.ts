@@ -103,6 +103,7 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
     await expect(stage.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
   }
   await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toHaveCount(0);
+  await expect(stage.getByRole('button', { name: 'Комната', exact: true })).toHaveCount(0);
   await checkSixAvatars(page);
   await checkLobbyMetadata(stage);
   const gestureStrip = stage.getByRole('group', { name: 'Жесты', exact: true });

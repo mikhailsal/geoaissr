@@ -122,8 +122,10 @@ async function guess(page: Page) {
 }
 async function finish(host: Page, guest: Page) {
   await Promise.all([guess(host), guess(guest)]);
+  await expect(guest.getByRole('button', { name: 'Покинуть комнату' })).toBeVisible();
   await showFinal(host, guest);
   await expect(host.locator('.rounds-matrix')).toBeVisible();
+  await expect(host.getByRole('link', { name: 'К комнатам' })).toBeVisible();
 }
 
 // Value: protects=delegated hosts can play independently after owner logout and a live reload;
