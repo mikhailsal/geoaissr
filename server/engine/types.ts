@@ -1,3 +1,4 @@
+import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
   BotTurnThumbView,
   ClientViewState,
@@ -22,7 +23,9 @@ import type {
 } from '../../shared/bot-journal.ts';
 import type { GuessConfidence } from '../../shared/detective-tools.ts';
 import type { MapId } from '../../shared/maps.ts';
+import type { FrameSize, NmpzFrameView } from '../../shared/nmpz.ts';
 import type { PlayStyle } from '../../shared/play-style.ts';
+import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type {
   BotRoundTelemetry,
   BotSlotConfig,
@@ -30,7 +33,9 @@ import type {
   RegionId,
   SettingsFile,
 } from '../../shared/storage-schemas.ts';
+
 export interface PlayerState {
+  viewport?: FrameSize;
   avatar?: AvatarAppearance;
   profileId?: string;
   id: string;
@@ -53,6 +58,7 @@ export interface PlayerState {
   totalDistanceKm: number;
 }
 export interface RoundTarget {
+  nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame; tiles?: TileAccess | null };
   panoId: string;
   lat: number;
   lng: number;
@@ -192,6 +198,7 @@ export type FinalMatchState = Pick<
 export type EngineEvent =
   | {
       type: 'player_join';
+      viewport?: FrameSize;
       avatar?: AvatarAppearance;
       profileId?: string;
       playerId: string;
@@ -202,6 +209,7 @@ export type EngineEvent =
     }
   | {
       type: 'player_reconnect';
+      viewport?: FrameSize;
       playerId: string;
       isHost: boolean;
       profileId?: string;
@@ -257,6 +265,7 @@ export type EngineEvent =
   | { type: 'confirm_quota_reset'; playerId: string }
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
+  | { type: 'player_viewport'; playerId: string; viewport: FrameSize }
   | { type: 'lobby_ready'; playerId: string; gen: number }
   | {
       type: 'start_match';
@@ -376,20 +385,25 @@ export type EngineEvent =
   | { type: 'match_write_result'; ok: true; record: MatchRecord }
   | { type: 'match_write_result'; ok: false; finalGen: number; error: string };
 
+export interface PrepareRoundRequest {
+  matchId: string;
+  gen: number;
+  roundNumber: number;
+  map: MapId;
+  region: RegionId;
+  excludeCountryIds: string[];
+  withBots: boolean;
+  nmpzSize?: FrameSize;
+  nmpzDisplaySize?: FrameSize;
+  nmpzViewers?: string[];
+  manualRetry?: boolean;
+}
+
 export type EngineEffect =
   | { type: 'save_settings'; settings: SettingsFile }
   | { type: 'persist_bot_wins_reset'; botId: string; at: string }
   | { type: 'confirm_quota_reset' }
-  | {
-      type: 'prepare_round';
-      matchId: string;
-      gen: number;
-      roundNumber: number;
-      map: MapId;
-      region: RegionId;
-      excludeCountryIds: string[];
-      withBots: boolean;
-    }
+  | ({ type: 'prepare_round' } & PrepareRoundRequest)
   | { type: 'schedule_pano_timeout'; matchId: string; gen: number; atMs: number }
   | { type: 'schedule_guest_seat_expiry'; playerId: string; atMs: number }
   | { type: 'cancel_guest_seat_expiry'; playerId: string }
@@ -429,7 +443,7 @@ export type EngineEffect =
       type: 'log_round_end';
       roundNumber: number;
       totalRounds: number;
-      target: RoundTarget;
+      target: Omit<RoundTarget, 'nmpzFrame'>;
       answeredNames: string[];
       abortedBots: Array<{ name: string; reason: string }>;
     };

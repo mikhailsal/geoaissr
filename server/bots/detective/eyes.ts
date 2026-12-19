@@ -30,7 +30,7 @@ import {
 /** Eyes tools: camera actions with frame numbers, the scene report and the request loop. */
 
 const ROUND_OVER_TEXT = 'Раунд окончен. Больше ничего не вызывай и заверши работу.';
-const OBSERVE_FIRST_TEXT = 'Сначала вызови observe: без стартовых кадров остальное не работает.';
+const OBSERVE_FIRST_TEXT = 'Сначала вызови observe, чтобы получить изображение.';
 const REPORT_FIRST_TEXT =
   'Сначала сдай отчёт о сцене: вызови report. Напарник ждёт его и без него не может начать.';
 /** A frame closer to the start than this counts as taken at the start. */
@@ -107,6 +107,16 @@ export async function handleObserve(s: SessionState): Promise<ToolReply> {
       size: s.opts.imageSize,
     });
     if (roundOver(s)) return { text: ROUND_OVER_TEXT };
+    const still = s.opts.target.nmpzFrame;
+    if (still) {
+      const [image] = views;
+      if (!image || views.length !== 1) return errorReply('Общий кадр NMPZ недоступен.');
+      if (s.frames.length === 0) addFrame(s, 'observe', image, { heading: still.heading }, turn);
+      return {
+        text: `Кадр 1 — общий кадр NMPZ. Азимут: ${still.heading}°. Сдай отчёт (report) только по этому кадру.`,
+        images: imageBlocks([image], 1),
+      };
+    }
     if (s.frames.length === 0) {
       views.forEach((view, idx) => addFrame(s, 'observe', view, { heading: idx * 90 }, turn));
     }

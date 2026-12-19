@@ -33,15 +33,16 @@ A multiplayer geography guessing game for 1–8 people and up to 3 AI opponents 
 2. Under **APIs & Services → Library**, enable:
    - **Maps JavaScript API**
    - **Street View Static API**
+   - **Map Tiles API** for high-resolution human NMPZ frames (optional)
 3. Create two separate API keys:
    - `GOOGLE_MAPS_BROWSER_KEY` — sent to the players' browsers to show maps and panoramas. In the key settings, set **Application restrictions → HTTP referrers** and add:
      - `http://localhost:*/*`
      - `http://127.0.0.1:*/*`
      - `https://*.trycloudflare.com/*` (or your own domain for `--public-url`)
        And restrict **API restrictions** to **Maps JavaScript API** only.
-   - `GOOGLE_MAPS_SERVER_KEY` — used **only by the host's server** (Street View Static API and Metadata API calls). Restrict it by API only (**Street View Static API**) and never share it with anyone.
-     Maintainers who run `bun run scan:places` also enable the **Map Tiles API** in the project and allow it in this key's API restrictions: the scan reads Google's Street View coverage layer (about 7,300 tiles a run, out of 15,000 a day and 100,000 a month free of charge). Gameplay does not call the Map Tiles API; the browser displays Street View through the Maps JavaScript API.
-     The app tracks quota use by UTC day. You can override its monthly ceilings in `settings.json` using the optional `quotaCeilings` object, with positive integer values for `staticRequests`, `panoLoads`, and `mapLoads`; omitted values keep the defaults above. Changes take effect after restarting the server. API usage events are also appended on a best-effort basis to `api-usage.jsonl` in the data directory. The lobby quota widget shows usage percentages and forecasts against the configured ceilings.
+   - `GOOGLE_MAPS_SERVER_KEY` — used **only by the host's server** (Street View Static API and Metadata API calls). Restrict it to the **Street View Static API** and, for HD NMPZ, the **Map Tiles API**. Never expose this key to browsers.
+     Maintainers who run `bun run scan:places` also enable the **Map Tiles API** in the project and allow it in this key's API restrictions: the scan reads Google's Street View coverage layer (about 7,300 tiles a run, out of 15,000 a day and 100,000 a month free of charge). Moving and no-move games still use the Maps JavaScript API.
+     The app tracks quota use by UTC day. You can override its monthly ceilings in `settings.json` using the optional `quotaCeilings` object, with positive integer values for `staticRequests`, `panoLoads`, and `mapLoads`; omitted values keep the defaults above. For NMPZ, `streetViewTiles` sets a separate installation-wide limit (80,000 tile requests per UTC month by default; set `0` for JPEG only). It does not know about other consumers of your Google project. Also set limits in Cloud Console. Changes take effect after restarting the server. API usage events are also appended on a best-effort basis to `api-usage.jsonl` in the data directory. The lobby quota widget shows usage percentages and forecasts against the configured ceilings.
 
 4. **Daily limits in Cloud Console (recommended safeguards):**
    So that a client bug cannot exhaust the monthly limit in a single evening, set daily limits in the Cloud Console quotas:
@@ -171,6 +172,16 @@ The results map shows **«Панорама»**, **«Google Earth»**, **«Топ
 After each round, open **Рейтинг за игру** to see the cumulative standings. The host can turn off **Показывать рейтинг между раундами** under **Настройки партии** to reveal the standings only at the end.
 
 On the final screen, **«Очки по раундам»** shows each player's running total, points earned in each round and changes in place. In **«Разбор партии»**, select a round to see the players ordered by their totals at the end of that round. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
+
+### NMPZ: one fixed view
+
+In **«Настройки партии» → «Режим панорамы»**, the host can choose **«С движением»**, **«Без движения»** (turning and zooming still work), or **NMPZ**. In NMPZ all players see the same panorama, heading, pitch and 90° horizontal field of view in a 16:9 frame. Movement, turning and zoom are disabled. At round start the server chooses one 16:9 render resolution within every connected player's physical viewport, using device pixel ratios, and the panorama's native 90° span. Each browser renders the same Street View tiles at the same zoom and bearing into that fixed buffer. Each screen scales the finished frame up or down to fit without cropping. For example, a 1280 × 720 buffer fills 1600 × 900 pixels of a 1920 × 900 window. Resizing never adds detail or changes the source until the next round.
+
+AI opponents get one Static API JPEG of that view, at up to 640 × 360 pixels, with no `look` or `move`. The JPEG uses the smallest reported device-pixel viewport at round setup, with a 320 × 180 default for missing or unusably small reports. For display sizing, reported small windows still limit the view; only missing reports use the default. The game also uses it as a fallback if the browser cannot load its panorama. A Detective keeps both roles: the eyes describe the still and the brain guesses from the report and follow-up descriptions. The usual 90-second minimum still applies.
+
+The server reserves the exact tile count for all participating humans at round setup, charges each tile before requesting it, and releases unused reservations at round end. One repeat per tile per player can use unreserved quota on reconnect. If the API is unavailable, the geometry is unsupported or the whole first load cannot fit, the room uses the Static fallback. A failed tile download falls back locally. The game streams tiles only for live viewing, with Google attribution and a report link; no tiles go to models or archives. The room budgets for the Static fallback even when there are no bots. Retrying a failed JPEG download uses the same URL without another Static API request. If the server cannot prepare the JPEG, the host can retry; in account rooms retries use the current round's remaining allowance before drawing on unreserved monthly quota.
+
+### Match options and results
 
 The trophy beside each avatar counts wins from the last six hours. Only complete matches with exactly one first-place finisher count; ties and early finishes do not. Human wins follow the profile UUID, and AI wins follow the bot slot even after a rename. The host can reset an individual bot's count in the lobby or final results. Matches and reset timestamps persist on the server; a storage error is reported in the room.
 

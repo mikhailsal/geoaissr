@@ -1,3 +1,4 @@
+import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
@@ -37,7 +38,7 @@ function buildInitialBotsForRound(state: RoomState): {
       color: bot.color,
       harness: bot.harness,
       model: bot.model,
-      moveLimit: bot.moveLimit,
+      moveLimit: state.settings.nmpz ? 0 : bot.moveLimit,
       turnsUsed: 0,
       status: 'thinking',
       terminationReason: 'в процессе',
@@ -57,6 +58,7 @@ export function createLoadingStateForRound(
   state: RoomState,
   roundNumber: number,
   now: number,
+  manualRetry = false,
 ): {
   nextState: RoomState;
   effects: EngineEffect[];
@@ -99,6 +101,8 @@ export function createLoadingStateForRound(
     results: null,
   };
 
+  const viewers = getPlayingConnected(nextState);
+  const viewports = state.settings.nmpz ? viewers.map((p) => p.viewport) : null;
   return {
     nextState,
     effects: [
@@ -111,6 +115,12 @@ export function createLoadingStateForRound(
         region: nextState.settings.region,
         excludeCountryIds: [...nextState.usedCountryIds],
         withBots: enabledCount > 0,
+        ...(viewports && {
+          nmpzSize: chooseNmpzFrameSize(viewports),
+          nmpzDisplaySize: chooseNmpzDisplaySize(viewports),
+          nmpzViewers: viewers.map((p) => p.id),
+          ...(manualRetry && { manualRetry }),
+        }),
       },
       {
         type: 'schedule_pano_timeout',
@@ -256,7 +266,7 @@ function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffec
       gen,
       roundNumber,
       bots,
-      moveEnabled: state.settings.moveEnabled,
+      moveEnabled: !state.settings.nmpz && state.settings.moveEnabled,
     },
   ];
 }

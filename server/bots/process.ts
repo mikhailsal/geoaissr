@@ -396,6 +396,7 @@ export function spawnAndMonitorBotProcess(opts: {
           apiUrl: opts.api.baseUrl,
           botToken: opts.handle.token,
           moveEnabled: opts.moveEnabled,
+          nmpz: !!opts.target.nmpzFrame,
         });
 
     const startedAtMs = logBotStart(opts, spec.cmd);

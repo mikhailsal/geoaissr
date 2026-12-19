@@ -5,6 +5,7 @@ import {
   detectiveAnswerSchema,
   detectiveAskSchema,
   eyesMoveSchema,
+  getDetectiveToolDefinitions,
   getDetectiveToolNames,
   hasQuestionForm,
   isAbstain,
@@ -23,6 +24,24 @@ test('the brain never gets camera tools and the eyes never get ask or final_gues
   const eyes = getDetectiveToolNames('eyes');
   expect(eyes).toEqual(['observe', 'look', 'move', 'report', 'next_request', 'answer']);
   expect(getDetectiveToolNames('eyes', false)).not.toContain('move');
+});
+
+// Value: protects=neither NMPZ role advertises a way to change the fixed camera;
+// fails_when=the usual eye camera calls or the brain drive branch enter the MCP schema; seam=tool discovery.
+test('in NMPZ the eyes receive one still and the brain cannot ask for a drive', () => {
+  expect(getDetectiveToolNames('eyes', true, true)).toEqual([
+    'observe',
+    'report',
+    'next_request',
+    'answer',
+  ]);
+  expect(getDetectiveToolDefinitions('eyes', true, true)[0]?.description).toContain('кадр 1');
+  expect(getDetectiveToolNames('brain', true, true)).toEqual(['briefing', 'ask', 'final_guess']);
+  const ask = getDetectiveToolDefinitions('brain', true, true).find((tool) => tool.name === 'ask');
+  expect(ask).toBeDefined();
+  expect(JSON.stringify(ask?.inputSchema)).not.toContain('"drive"');
+  expect(JSON.stringify(ask?.inputSchema)).toContain('"text"');
+  expect(ask?.description).not.toContain('проезд');
 });
 
 test('an ask takes 1 to 5 requests of known kinds and refuses extra keys', () => {

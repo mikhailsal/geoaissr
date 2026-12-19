@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { RoomState, RoundTarget } from '../engine/types.ts';
+import type { PrepareRoundRequest, RoomState, RoundTarget } from '../engine/types.ts';
 import type { LocationService, RoundLocationRequest } from '../location.ts';
-import { createPrepareRound, type PrepareRoundRequest } from './prepare-round.ts';
+import { createPrepareRound } from './prepare-round.ts';
 
 const TARGET: RoundTarget = {
   panoId: 'pano-1',
@@ -24,7 +24,10 @@ const REQUEST: PrepareRoundRequest = {
   withBots: true,
 };
 
-function harness(state: () => Partial<RoomState> | undefined) {
+function harness(
+  state: () => Partial<RoomState> | undefined,
+  prepareNmpzFrame?: Parameters<typeof createPrepareRound>[0]['prepareNmpzFrame'],
+) {
   const asked: RoundLocationRequest[] = [];
   const framed: RoundTarget[] = [];
   const locationService: LocationService = {
@@ -36,6 +39,7 @@ function harness(state: () => Partial<RoomState> | undefined) {
   };
   const prepare = createPrepareRound({
     locationService,
+    prepareNmpzFrame,
     prepareStartViews: (target) => {
       framed.push(target);
       return Promise.resolve();
@@ -78,4 +82,21 @@ test('prepare round skips the frames when the match moved on during the search',
   const early = harness(() => undefined);
   await early.prepare(REQUEST);
   expect(early.framed).toEqual([TARGET]);
+});
+
+// Value: protects=a current NMPZ round cannot fall back to interactive Street View if no still is available;
+// fails_when=missing or failed still preparation returns a playable target; seam=round preparation.
+test('NMPZ preparation fails closed instead of preparing the ordinary panorama', async () => {
+  const state = () => ({ matchId: 'm1', gen: 3, phase: 'ROUND_LOADING' as const });
+  const request = { ...REQUEST, nmpzSize: { width: 320, height: 180 } };
+  const missing = harness(state, () => Promise.resolve(undefined));
+  expect(await missing.prepare(request).catch((error: unknown) => error)).toMatchObject({
+    message: 'Не удалось подготовить кадр NMPZ',
+  });
+  expect(missing.framed).toEqual([]);
+  const failing = harness(state, () => Promise.reject(new Error('Static unavailable')));
+  expect(await failing.prepare(request).catch((error: unknown) => error)).toMatchObject({
+    message: 'Static unavailable',
+  });
+  expect(failing.framed).toEqual([]);
 });

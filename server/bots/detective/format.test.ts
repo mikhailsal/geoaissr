@@ -7,11 +7,12 @@ import {
   formatRequestForEyes,
   journalRequests,
 } from './format.ts';
-import { createSessionState, type SessionOptions } from './state.ts';
+import { makeSession } from './test-helpers.ts';
 
 function stateWith(leftMs: number, moveEnabled = true) {
-  const opts = { getRemainingMs: () => leftMs, moveLimit: 4, moveEnabled } as SessionOptions;
-  const s = createSessionState(opts);
+  const {
+    session: { state: s },
+  } = makeSession({ getRemainingMs: () => leftMs, moveLimit: 4, moveEnabled });
   s.turnsUsed = 1;
   s.frames.push(
     { n: 1, action: 'observe', heading: 0, fromStartM: 0, fromStartDir: null },
@@ -80,14 +81,11 @@ test('the request for the eyes names each kind, the frames, and the time it has 
   expect(drive).toContain('на запрос до 12 с');
   expect(drive).toContain('(look): 3');
   expect(
-    formatRequestForEyes(
-      createSessionState({
-        getRemainingMs: () => 1,
-        moveLimit: 1,
-        moveEnabled: true,
-      } as SessionOptions),
-      { id: 'r3', questions: [DESCRIBE], leftMs: 400 },
-    ),
+    formatRequestForEyes(makeSession({ getRemainingMs: () => 1, moveLimit: 1 }).session.state, {
+      id: 'r3',
+      questions: [DESCRIBE],
+      leftMs: 400,
+    }),
   ).toContain('Кадров пока нет');
 });
 

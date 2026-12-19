@@ -175,7 +175,7 @@ export function buildRoundHandlers(
           views,
         );
         return {
-          text: `Стартовые 4 кадра (С, В, Ю, З). Регион: ${describePlayAreaRu(target)}, макс. масштаб D ≈ ${Math.round(getRegionDiagonalKm(target.region))} км.`,
+          text: `${target.nmpzFrame ? `Общий кадр NMPZ. Азимут: ${target.nmpzFrame.heading}°` : 'Стартовые 4 кадра (С, В, Ю, З)'}. Регион: ${describePlayAreaRu(target)}, макс. масштаб D ≈ ${Math.round(getRegionDiagonalKm(target.region))} км.`,
           images: toImageBlocks(views),
         };
       } catch (err) {

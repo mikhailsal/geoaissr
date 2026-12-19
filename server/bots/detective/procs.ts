@@ -65,6 +65,7 @@ export function spawnRole(
         apiUrl: ctx.api.baseUrl,
         botToken: role.token,
         moveEnabled: role.canMove,
+        nmpz: !!params.target.nmpzFrame,
         role: role.role,
       });
   const parser = createUsageParser(role.harness);

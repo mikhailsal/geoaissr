@@ -223,6 +223,7 @@ export function createBotToolQueue(opts: {
   moveEnabled: boolean;
   handlers: BotSessionHandlers;
   requireCompleteReasoning?: boolean;
+  nmpz?: boolean;
   onCorrection?: QueueState['onCorrection'];
   onDispatch?: (audit: ToolDispatchAudit) => void;
 }): BotToolQueue {
@@ -238,7 +239,10 @@ export function createBotToolQueue(opts: {
       let result: ToolResponsePayload | undefined;
       let error: string | undefined;
       try {
-        const response = await executeQueuedTool(st, toolName, rawArgs, enqueuedAt);
+        const response =
+          opts.nmpz && (toolName === 'look' || toolName === 'move')
+            ? { text: 'В NMPZ доступен только общий кадр.', isError: true }
+            : await executeQueuedTool(st, toolName, rawArgs, enqueuedAt);
         const remaining = Math.max(0, Math.floor(st.handlers.getRemainingTimeSec()));
         const urgent = remaining <= 15 && !st.finalized && !st.signal.aborted;
         result = {

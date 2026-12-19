@@ -51,3 +51,36 @@ test('the fake bot produces a complete journal with every shift effect and a mov
   const final = events.find((e) => e.type === 'bot_guess_recorded' && e.finalized !== false);
   expect(final?.type === 'bot_guess_recorded' && final.guess.summary).toBeTruthy();
 });
+
+// Value: protects=the simulated Intuit records a finding on its only frame, with no invented move.
+test('fake NMPZ Intuit records a single observation at step zero', async () => {
+  const events: EngineEvent[] = [];
+  await runFakeBotSequence({
+    ids: { matchId: 'm', gen: 1, roundNumber: 1, slotId: 'b1' },
+    isStopped: () => false,
+    slot: slot as unknown as BotSlotConfig,
+    target: {
+      ...target,
+      nmpzFrame: { width: 320, height: 180, heading: 90, url: view.thumbUrl, jpeg: view.jpeg },
+    },
+    imageService: {
+      ...imageService,
+      getObserveViews: () => Promise.resolve([{ ...view, thumbId: 't', fullId: 'f' }]),
+    },
+    observePromise: Promise.resolve(),
+    dispatch: (event) => events.push(event),
+    stepDelayMs: 0,
+  });
+  let journal: ReturnType<typeof addThumbToJournal> = [];
+  for (const e of events) {
+    if (e.type === 'bot_thumb_added') journal = addThumbToJournal(journal, e.thumb, 0);
+    if (e.type === 'bot_finding') journal = addFindingToJournal(journal, e);
+  }
+  expect(journal).toHaveLength(1);
+  expect(journal[0]).toMatchObject({ index: 0, kind: 'observe', findingState: 'recorded' });
+  expect(journal[0]?.frames).toHaveLength(1);
+  expect(journal[0]?.finding).toBeTruthy();
+  expect(journal[0]?.finding).not.toMatch(/шаг по дороге|приближение|перемещение/i);
+  expect(events.some((e) => e.type === 'bot_turns_updated')).toBe(false);
+  expect(events.some((e) => e.type === 'bot_guess_recorded' && e.finalized !== false)).toBe(true);
+});

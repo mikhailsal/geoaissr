@@ -14,6 +14,7 @@ export const lobbySettingsPatchSchema = z.object({
   rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS).optional(),
   roundDurationSec: z.number().int().min(30).max(600).optional(),
   moveEnabled: z.boolean().optional(),
+  nmpz: z.boolean().optional(),
   map: z.enum(MAP_IDS).optional(),
   region: regionIdSchema.optional(),
   aiWaitWindowSec: z.number().int().min(0).max(120).optional(),

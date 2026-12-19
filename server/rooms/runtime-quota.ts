@@ -2,6 +2,7 @@ import { MAX_BOTS, MAX_HUMANS } from '../../shared/protocol.ts';
 import type { RoomState } from '../engine/types.ts';
 import {
   calculateWorstCaseMatchCost,
+  STATIC_FRAME_ATTEMPTS,
   type QuotaManager,
   type WorstCaseCost,
 } from '../storage/quota.ts';
@@ -9,6 +10,7 @@ import {
 interface Lease extends WorstCaseCost {
   bots: number;
   extraSlots: number;
+  nmpzRound?: { number: number; remaining: number };
   notify: () => void;
 }
 const pools = new WeakMap<QuotaManager, Set<Lease>>();
@@ -57,6 +59,8 @@ function budget(state: RoomState, botMoveLimits: number[]) {
       rounds: state.settings.rounds,
       humanCount: MAX_HUMANS,
       botMoveLimits,
+      tileViewer: true,
+      nmpz: state.settings.nmpz,
     }),
     bots: botMoveLimits.length,
   };
@@ -68,7 +72,7 @@ function roomManager(
   own: Lease,
   active: () => boolean,
 ): QuotaManager {
-  return {
+  const manager: QuotaManager = {
     ...base,
     confirmReset: () => {
       throw new Error('Сброс общей квоты доступен только оператору установки');
@@ -76,6 +80,7 @@ function roomManager(
     canStartMatch: (opts) => preflight(base, held(pool, own), opts),
     tryReserveStatic(count, replay) {
       if (!pool.has(own) || (!replay && (!active() || count > own.staticRequests))) return false;
+      if (!replay && own.nmpzRound && count > own.nmpzRound.remaining) return false;
       const keep = held(pool, own).staticRequests;
       if (base.getState().staticRequests + count + keep > base.getCeilings().staticRequests)
         return false;
@@ -83,11 +88,35 @@ function roomManager(
         count,
         replay && { keepForMatch: keep + Math.max(own.staticRequests, replay.keepForMatch) },
       );
-      if (ok && !replay) own.staticRequests -= count;
+      if (ok && !replay) {
+        own.staticRequests -= count;
+        if (own.nmpzRound) own.nmpzRound.remaining -= count;
+      }
       if (ok && replay)
         queueMicrotask(() => {
           refreshRoomQuotas(base);
         });
+      return ok;
+    },
+    tryReserveStaticRetry(count) {
+      const round = own.nmpzRound;
+      if (!active() || !pool.has(own) || !round) return false;
+      const fromRound = Math.min(count, round.remaining);
+      if (fromRound === count) return manager.tryReserveStatic(count);
+      const reserved = own.staticRequests + held(pool, own).staticRequests;
+      if (
+        base.getState().staticRequests + reserved + count - fromRound >
+        base.getCeilings().staticRequests
+      )
+        return false;
+      const ok = base.tryReserveStatic(count);
+      if (ok) {
+        own.staticRequests -= fromRound;
+        round.remaining -= fromRound;
+        queueMicrotask(() => {
+          refreshRoomQuotas(base);
+        });
+      }
       return ok;
     },
     recordPanoLoad(count = 1) {
@@ -99,6 +128,7 @@ function roomManager(
       own.mapLoads = Math.max(0, own.mapLoads - count);
     },
   };
+  return manager;
 }
 
 // The engine verifies start and publishes its new phase in one synchronous dispatch. Reserve
@@ -117,6 +147,16 @@ export function createRoomQuota(base: QuotaManager, notify: () => void) {
     manager,
     observe(state: RoomState) {
       const running = state.phase !== 'LOBBY' && state.phase !== 'FINAL';
+      if (!running) own.nmpzRound = undefined;
+      else if (state.settings.nmpz && own.nmpzRound?.number !== state.roundNumber) {
+        // A retry changes the generation, not the round number. Never reset its allowance.
+        // The match budget already includes the new round; only the old unused hold expires.
+        if (own.nmpzRound?.remaining) {
+          own.staticRequests -= own.nmpzRound.remaining;
+          changed();
+        }
+        own.nmpzRound = { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS };
+      }
       if (running === active) return;
       active = running;
       const bots = state.settings.bots.filter((b) => b.enabled);

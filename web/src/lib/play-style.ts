@@ -32,6 +32,17 @@ export function fallbackNote(slot: StyleSlot, roundDurationSec: number): string 
   return null;
 }
 
+/** Explain the fixed frame only when both roles will actually play. */
+export function detectiveFrameNote(
+  slot: StyleSlot,
+  roundDurationSec: number,
+  nmpz?: boolean,
+): string | null {
+  return nmpz && playedStyle(slot, roundDurationSec) === 'detective'
+    ? RU.playStyle.detectiveNmpz
+    : null;
+}
+
 /**
  * The style part of a bot's line in the lobby: « · Детектив», with the eyes' harness and model
  * when they differ from the brain's. Empty for a bot that plays Intuit in this match.

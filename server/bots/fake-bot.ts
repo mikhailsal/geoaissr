@@ -71,8 +71,10 @@ function finishFakeBot(
   dispatchFinding(
     dispatch,
     ids,
-    2,
-    `Шаг по дороге показал знаки и разметку, которые подтверждают версию: ${target.countryNameRu}.`,
+    target.nmpzFrame ? 0 : 2,
+    target.nmpzFrame
+      ? `На кадре видны знаки и разметка, которые подтверждают версию: ${target.countryNameRu}.`
+      : `Шаг по дороге показал знаки и разметку, которые подтверждают версию: ${target.countryNameRu}.`,
     {
       shifts: [
         {
@@ -167,10 +169,14 @@ export async function runFakeBotSequence(opts: {
   await pause(stepDelayMs);
   if (isStopped()) return;
 
+  if (target.nmpzFrame) {
+    finishFakeBot(ids, slot, target, dispatch);
+    return;
+  }
+
   const base = { ids, slot, dispatch, thumbIds };
   const near = (d: number) => ({ lat: clampLat(target.lat + d), lng: target.lng + d });
-  const frame = { panoId: target.panoId, lat: target.lat, lng: target.lng };
-  const common = { ...frame, size: slot.imageSize, fakeSceneIndex: target.fakeSceneIndex };
+  const common = { ...target, size: slot.imageSize };
 
   // Step 1: look. Its call carries the finding about the observe frames and the first point.
   await fakeStep(base, {

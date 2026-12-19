@@ -89,11 +89,16 @@ function waitForUrls(proc: ChildProcess): Promise<{ hostUrl: string; guestUrl: s
   });
 }
 
+type FakeProcessOptions = Pick<
+  FakeServerOptions,
+  'pagesAssetBase' | 'shortRoundIntro' | 'nmpzTiles'
+>;
+
 function launchFakeProcess(
   configDir: string,
   dataDir: string,
   port: number,
-  pagesAssetBase?: string,
+  opts?: FakeProcessOptions,
 ): ChildProcess {
   return spawn('bun', ['run', 'test/fixtures/browser-server.ts', String(port)], {
     cwd: process.cwd(),
@@ -101,7 +106,9 @@ function launchFakeProcess(
       ...process.env,
       GEOAISSR_CONFIG_DIR: configDir,
       GEOAISSR_DATA_DIR: dataDir,
-      GEOAISSR_FIXTURE_ASSET_BASE: pagesAssetBase,
+      GEOAISSR_FIXTURE_ASSET_BASE: opts?.pagesAssetBase,
+      GEOAISSR_FIXTURE_NMPZ_TILES: opts?.nmpzTiles ? '1' : undefined,
+      GEOAISSR_FIXTURE_SHORT_ROUND_INTRO: opts?.shortRoundIntro ? '1' : undefined,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -133,12 +140,12 @@ async function relaunchOnPort(
   configDir: string,
   dataDir: string,
   port: number,
-  pagesAssetBase?: string,
+  opts?: FakeProcessOptions,
 ): Promise<{ proc: ChildProcess; hostUrl: string; guestUrl: string }> {
   const attempts = 5;
   let lastError = '';
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const proc = launchFakeProcess(configDir, dataDir, port, pagesAssetBase);
+    const proc = launchFakeProcess(configDir, dataDir, port, opts);
     try {
       return { proc, ...(await waitForUrls(proc)) };
     } catch (err) {
@@ -154,6 +161,8 @@ async function relaunchOnPort(
 }
 
 interface FakeServerOptions {
+  nmpzTiles?: boolean;
+  shortRoundIntro?: boolean;
   pagesAssetBase?: string;
   seedBot?: boolean;
   rounds?: number;
@@ -207,7 +216,7 @@ export async function startIsolatedFakeServer(opts?: FakeServerOptions): Promise
   const root = mkdtempSync(path.join(tmpdir(), 'geo-pw-e2e-'));
   const [configDir, dataDir] = [path.join(root, 'config'), path.join(root, 'data')];
   seedFixtureFiles(configDir, dataDir, opts);
-  let proc = launchFakeProcess(configDir, dataDir, 0, opts?.pagesAssetBase);
+  let proc = launchFakeProcess(configDir, dataDir, 0, opts);
 
   let hostUrl = '';
   let guestUrl = '';
@@ -234,12 +243,7 @@ export async function startIsolatedFakeServer(opts?: FakeServerOptions): Promise
     restart: async () => {
       await stopFakeProcess(proc);
       const port = Number(parsed.port || 80);
-      ({ proc, hostUrl, guestUrl } = await relaunchOnPort(
-        configDir,
-        dataDir,
-        port,
-        opts?.pagesAssetBase,
-      ));
+      ({ proc, hostUrl, guestUrl } = await relaunchOnPort(configDir, dataDir, port, opts));
     },
     stop: async () => {
       await stopFakeProcess(proc);

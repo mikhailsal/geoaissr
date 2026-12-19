@@ -21,6 +21,7 @@
     isHost: boolean;
     /** The match's round duration: it caps the bot's budget and decides the play style. */
     roundDurationSec: number;
+    nmpz?: boolean;
     onUpdate: (patch: Record<string, unknown>) => void;
     onApplyPreset: (preset: Exclude<DifficultyPreset, 'custom'>) => void;
     onCheckVision: () => void;
@@ -36,6 +37,7 @@
     visionToast,
     isHost,
     roundDurationSec,
+    nmpz,
     onUpdate,
     onApplyPreset,
     onCheckVision,
@@ -215,7 +217,7 @@
     <p class="slot-warn" role="note">{RU.lobby.agyPrivacyWarning}</p>
   {/if}
 
-  <BotPlayStyle config={slot} {availableHarnesses} {roundDurationSec} {isHost} {onUpdate} />
+  <BotPlayStyle config={slot} {availableHarnesses} {roundDurationSec} {nmpz} {isHost} {onUpdate} />
 
   <div class="slot-group" role="group" aria-label="Уровень сложности бота">
     <span class="slot-label">Сложность ({PRESET_LABELS[slot.difficultyPreset]})</span>

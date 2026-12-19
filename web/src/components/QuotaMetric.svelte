@@ -1,9 +1,15 @@
 <script lang="ts">
-  import { Image, Map, Navigation } from '@lucide/svelte';
+  import { Image, Map, Navigation, Layers } from '@lucide/svelte';
   import type { QuotaMetricView } from '$shared/protocol';
 
-  let { kind, metric }: { kind: 'static' | 'pano' | 'map'; metric: QuotaMetricView } = $props();
-  const names = { static: 'Static Street View', pano: 'Dynamic Pano', map: 'Maps JS' };
+  let { kind, metric }: { kind: 'static' | 'pano' | 'map' | 'tiles'; metric: QuotaMetricView } =
+    $props();
+  const names = {
+    static: 'Static Street View',
+    pano: 'Dynamic Pano',
+    map: 'Maps JS',
+    tiles: 'Street View Tiles',
+  };
   let root: HTMLDivElement;
   let hovering = $state(false);
   let focused = $state(false);
@@ -111,6 +117,7 @@
     <span class="reading">
       {#if kind === 'static'}<Image size={17} aria-hidden="true" />
       {:else if kind === 'pano'}<Navigation size={17} aria-hidden="true" />
+      {:else if kind === 'tiles'}<Layers size={17} aria-hidden="true" />
       {:else}<Map size={17} aria-hidden="true" />{/if}
       <span>{metric.percent}%</span>
     </span>

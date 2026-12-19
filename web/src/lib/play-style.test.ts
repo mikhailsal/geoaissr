@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
   DETECTIVE_BUDGET_HINT,
+  detectiveFrameNote,
   fallbackNote,
   minBudgetSec,
   playedStyle,
@@ -42,4 +43,15 @@ test('the lobby line names the eyes only when they run on another model', () => 
   expect(styleSuffix(split, 120)).toBe(' · Детектив, глаза: codex · gpt-6-luna');
   expect(styleSuffix(split, 60)).toBe('');
   expect(styleSuffix({ ...split, playStyle: 'intuit' }, 120)).toBe('');
+});
+
+// Value: protects=the editor explains one-frame cooperation without claiming a style fallback;
+// fails_when=normal games or a bot that won't play Detective get the NMPZ note; seam=UI style text.
+test('NMPZ explains the shared frame only when both Detective roles will play', () => {
+  expect(detectiveFrameNote(DETECTIVE, 120, true)).toBe(
+    'В NMPZ глаза описывают один общий кадр, а мозг ставит точку по описанию.',
+  );
+  expect(detectiveFrameNote(DETECTIVE, 120, false)).toBeNull();
+  expect(detectiveFrameNote(DETECTIVE, 60, true)).toBeNull();
+  expect(detectiveFrameNote({ ...DETECTIVE, playStyle: 'intuit' }, 120, true)).toBeNull();
 });

@@ -239,12 +239,13 @@ export function toToolJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> 
 const JOURNAL_NOTE =
   ' finding — что показал ПРЕДЫДУЩИЙ кадр (после observe обязательно); hypothesis — зачем это следующее действие; current_guess — твоя лучшая точка сейчас.';
 
-export function getBotToolDefinitions(moveEnabled = true): BotToolDefinition[] {
-  return [
+export function getBotToolDefinitions(moveEnabled = true, nmpz = false): BotToolDefinition[] {
+  const tools: BotToolDefinition[] = [
     {
       name: 'observe',
-      description:
-        'Получить 4 стартовых снимка панорамы (север, восток, юг, запад). Бесплатно, ход не тратит.',
+      description: nmpz
+        ? 'Получить один общий кадр NMPZ. Бесплатно.'
+        : 'Получить 4 стартовых снимка панорамы (север, восток, юг, запад). Бесплатно, ход не тратит.',
       inputSchema: toToolJsonSchema(observeInputSchema),
     },
     {
@@ -266,6 +267,7 @@ export function getBotToolDefinitions(moveEnabled = true): BotToolDefinition[] {
       inputSchema: toToolJsonSchema(finalGuessInputSchema),
     },
   ];
+  return nmpz ? tools.filter((t) => t.name === 'observe' || t.name === 'final_guess') : tools;
 }
 
 export function formatToolZodError(err: z.ZodError): string {

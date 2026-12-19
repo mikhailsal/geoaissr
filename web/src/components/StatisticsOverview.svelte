@@ -135,10 +135,10 @@
         </tr>
       </thead>
       <tbody>
-        {#each modes as mode (`${mode.map}:${mode.region}:${mode.moveEnabled}`)}
+        {#each modes as mode (`${mode.map}:${mode.region}:${mode.nmpz ? 'nmpz' : mode.moveEnabled}`)}
           <tr>
             <th scope="row">
-              {formatStatsMode(mode.map, mode.moveEnabled)}
+              {formatStatsMode(mode.map, mode.moveEnabled, mode.nmpz)}
               <small><CountryName name={getRegionLabelRu(mode.region)} /></small>
             </th>
             <td>{mode.rounds}</td>

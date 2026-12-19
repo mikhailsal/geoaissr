@@ -71,7 +71,13 @@ export const RU = {
     copiedInvite: 'Скопировано',
     roundsLabel: 'Раунды',
     durationLabel: 'Время раунда (с)',
-    moveLabel: 'Движение по панораме',
+    cameraMode: 'Режим панорамы',
+    cameraMoving: 'С движением',
+    cameraStationary: 'Без движения',
+    cameraNmpz: 'NMPZ',
+    cameraMovingHint: 'Можно перемещаться по улице, поворачивать и приближать панораму.',
+    cameraStationaryHint: 'Можно поворачивать и приближать панораму, но нельзя перемещаться.',
+    cameraNmpzHint: 'Один кадр для всех, без движения, поворота и приближения.',
     showMatchStandings: 'Показывать рейтинг между раундами',
     countryBonusEnabled: 'Множитель за угаданную страну',
     countryMultiplier: 'Множитель',
@@ -129,6 +135,11 @@ export const RU = {
     },
   },
   round: {
+    nmpzFrame: 'Общий кадр панорамы NMPZ',
+    nmpzReport: 'Сообщить о проблеме с изображением',
+    nmpzHdFallback: 'Детальная панорама не загрузилась. Показан запасной кадр.',
+    nmpzDownloadError: 'Не удалось загрузить общий кадр',
+    nmpzDownloadRetry: 'Загрузить кадр снова',
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
     /** The round's total growth over round 1: at 5 % round 3 reads «очки +10,3%». */
     growthTag: (factor: number) => `очки +${formatPercentRu((factor - 1) * 100)}%`,
@@ -178,6 +189,7 @@ export const RU = {
     detectiveHint:
       'Два процесса: «глаза» видят кадры и описывают их, «мозг» кадров не видит, рассуждает по описаниям и ставит точку. Токены считаются за оба. «Проверить зрение» проверяет глаза',
     minBudgetHint: (minSec: number) => `Детективу нужно не меньше ${minSec} с`,
+    detectiveNmpz: 'В NMPZ глаза описывают один общий кадр, а мозг ставит точку по описанию.',
     fallbackBudget: (roundSec: number, minSec: number) =>
       `Раунд длится ${roundSec} с, а Детективу нужно не меньше ${minSec} с: в этой партии бот сыграет как Интуит`,
     eyesLegend: 'Глаза детектива',

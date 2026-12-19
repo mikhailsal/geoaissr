@@ -1,3 +1,4 @@
+import { createTilePool, type TileLease } from './tile-quota.ts';
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import type { QuotaMetricView, QuotaSummaryView } from '../../shared/protocol.ts';
 import { quotaFileSchema, type QuotaFile } from '../../shared/storage-schemas.ts';
@@ -13,16 +14,25 @@ export const QUOTA_FREE_MONTHLY = {
   staticRequests: 10_000,
   panoLoads: 5_000,
   mapLoads: 10_000,
+  streetViewTiles: 100_000,
 } as const;
 
 export const QUOTA_CEILINGS = {
   staticRequests: 8_000,
   panoLoads: 4_000,
   mapLoads: 8_000,
+  streetViewTiles: 80_000,
 } as const;
 
-export type QuotaCeilings = { staticRequests: number; panoLoads: number; mapLoads: number };
-const USAGE_FIELD = { static: 'staticRequests', pano: 'panoLoads', map: 'mapLoads' } as const;
+export interface QuotaCeilings extends WorstCaseCost {
+  streetViewTiles: number;
+}
+const USAGE_FIELD = {
+  static: 'staticRequests',
+  pano: 'panoLoads',
+  map: 'mapLoads',
+  tiles: 'streetViewTiles',
+} as const;
 type QuotaApi = keyof typeof USAGE_FIELD;
 
 export const QUOTA_MIGRATIONS: Record<number, MigrationFn> = {};
@@ -41,6 +51,8 @@ export function createEmptyQuota(nowMs = Date.now()): QuotaFile {
   };
 }
 
+export const STATIC_FRAME_ATTEMPTS = 2;
+
 export interface WorstCaseCost {
   staticRequests: number;
   panoLoads: number;
@@ -51,7 +63,16 @@ export function calculateWorstCaseMatchCost(opts: {
   rounds: number;
   humanCount: number;
   botMoveLimits: readonly number[];
+  nmpz?: boolean;
+  tileViewer?: boolean;
 }): WorstCaseCost {
+  if (opts.nmpz) {
+    return {
+      staticRequests: opts.rounds * STATIC_FRAME_ATTEMPTS,
+      panoLoads: opts.tileViewer ? 0 : opts.rounds * Math.max(1, opts.humanCount) * 2,
+      mapLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
+    };
+  }
   const staticPerBotSum = opts.botMoveLimits.reduce((sum, limit) => sum + (limit + 3) * 4, 0);
   const hasBots = opts.botMoveLimits.length > 0;
   return {
@@ -78,8 +99,13 @@ export interface QuotaManager {
     rounds: number;
     humanCount: number;
     botMoveLimits: readonly number[];
+    nmpz?: boolean;
+    tileViewer?: boolean;
   }) => QuotaCheckResult;
+  holdTiles?: (count: number) => TileLease | undefined;
   tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
+  /** An account room may use this round's remaining allowance, then unreserved quota. */
+  tryReserveStaticRetry?: (count: number) => boolean;
   recordPanoLoad: (count?: number) => void;
   recordMapLoad: (count?: number) => void;
 }
@@ -142,7 +168,7 @@ function checkWorstCaseReasons(
   state: QuotaFile,
   resetConfirmNeeded: boolean,
   ceilings: QuotaCeilings,
-  opts: { rounds: number; humanCount: number; botMoveLimits: readonly number[] },
+  opts: Parameters<QuotaManager['canStartMatch']>[0],
 ): QuotaCheckResult {
   const worstCase = calculateWorstCaseMatchCost(opts);
   const reasons: string[] = [];
@@ -150,14 +176,14 @@ function checkWorstCaseReasons(
     reasons.push('Требуется подтверждение сброса счётчика квоты');
   }
   if (
-    opts.botMoveLimits.length > 0 &&
+    worstCase.staticRequests > 0 &&
     state.staticRequests + worstCase.staticRequests > ceilings.staticRequests
   ) {
     reasons.push(
       `Static API: ${state.staticRequests} + ${worstCase.staticRequests} > ${ceilings.staticRequests}`,
     );
   }
-  if (state.panoLoads + worstCase.panoLoads > ceilings.panoLoads) {
+  if (worstCase.panoLoads > 0 && state.panoLoads + worstCase.panoLoads > ceilings.panoLoads) {
     reasons.push(`Панорамы: ${state.panoLoads} + ${worstCase.panoLoads} > ${ceilings.panoLoads}`);
   }
   if (state.mapLoads + worstCase.mapLoads > ceilings.mapLoads) {
@@ -189,7 +215,13 @@ export function buildQuotaMetric(
 /** Build a summary view from a QuotaManager and current room match configuration. */
 export function buildQuotaSummaryForRoom(
   quotaManager: QuotaManager,
-  opts?: { rounds?: number; humanCount?: number; botMoveLimits?: readonly number[] },
+  opts?: {
+    rounds?: number;
+    humanCount?: number;
+    botMoveLimits?: readonly number[];
+    nmpz?: boolean;
+    tileViewer?: boolean;
+  },
 ): QuotaSummaryView {
   const q = quotaManager.getState();
   const ceilings = quotaManager.getCeilings();
@@ -198,12 +230,17 @@ export function buildQuotaSummaryForRoom(
     rounds: opts?.rounds ?? 5,
     humanCount: Math.max(1, opts?.humanCount ?? 1),
     botMoveLimits: opts?.botMoveLimits ?? [],
+    nmpz: opts?.nmpz,
+    tileViewer: opts?.tileViewer,
   });
   return {
     metrics: {
       static: buildQuotaMetric(q.staticRequests, ceilings.staticRequests, nowMs),
       pano: buildQuotaMetric(q.panoLoads, ceilings.panoLoads, nowMs),
       map: buildQuotaMetric(q.mapLoads, ceilings.mapLoads, nowMs),
+      ...(ceilings.streetViewTiles > 0 && {
+        tiles: buildQuotaMetric(q.streetViewTiles ?? 0, ceilings.streetViewTiles, nowMs),
+      }),
     },
     staticUsed: q.staticRequests,
     staticCeiling: ceilings.staticRequests,
@@ -251,9 +288,9 @@ function applyDebit(
   const today = daily[day] ?? { staticRequests: 0, panoLoads: 0, mapLoads: 0 };
   return {
     ...state,
-    [field]: state[field] + count,
+    [field]: (state[field] ?? 0) + count,
     ...(replay ? { replayStaticRequests: (state.replayStaticRequests ?? 0) + count } : {}),
-    daily: { ...daily, [day]: { ...today, [field]: today[field] + count } },
+    daily: { ...daily, [day]: { ...today, [field]: (today[field] ?? 0) + count } },
   };
 }
 
@@ -280,6 +317,15 @@ function appendUsageBestEffort(file: string, api: QuotaApi, count: number, nowMs
   }
 }
 
+function saveQuota(file: string, next: QuotaFile): string | null {
+  try {
+    atomicWriteFile(file, `${JSON.stringify(next, null, 2)}\n`);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 export function createQuotaManager(
   quotaFile: string,
   nowFn: () => number = () => Date.now(),
@@ -288,27 +334,19 @@ export function createQuotaManager(
   const ceilings = { ...QUOTA_CEILINGS, ...options.ceilings };
   const sentinelFile = `${quotaFile}.reset-pending`;
   const initial = loadInitialQuota(quotaFile, sentinelFile, nowFn());
-  let state = initial.state;
-  let resetConfirmNeeded = initial.resetConfirmNeeded;
+  let { state, resetConfirmNeeded } = initial;
   let writeErrorMsg: string | null = initial.shouldPersistSentinel
     ? writeSentinelBestEffort(sentinelFile, nowFn())
     : null;
 
   const rolloverIfNeeded = () => {
-    const curMonth = getUtcMonth(nowFn());
-    if (state.month !== curMonth) state = createEmptyQuota(nowFn());
+    if (state.month !== getUtcMonth(nowFn())) state = createEmptyQuota(nowFn());
   };
 
   const persist = (next = state): boolean => {
-    try {
-      atomicWriteFile(quotaFile, `${JSON.stringify(next, null, 2)}\n`);
-      writeErrorMsg = null;
-      return true;
-    } catch (err) {
-      writeErrorMsg = err instanceof Error ? err.message : String(err);
-      resetConfirmNeeded = true;
-      return false;
-    }
+    writeErrorMsg = saveQuota(quotaFile, next);
+    if (writeErrorMsg !== null) resetConfirmNeeded = true;
+    return writeErrorMsg === null;
   };
 
   const debit = (api: QuotaApi, count: number, replay = false): boolean => {
@@ -348,6 +386,13 @@ export function createQuotaManager(
       rolloverIfNeeded();
       return checkWorstCaseReasons(state, resetConfirmNeeded, ceilings, opts);
     },
+    holdTiles: createTilePool(
+      () => {
+        rolloverIfNeeded();
+        return resetConfirmNeeded ? -1 : ceilings.streetViewTiles - (state.streetViewTiles ?? 0);
+      },
+      () => debit('tiles', 1),
+    ),
     tryReserveStatic: (count, replay) => {
       rolloverIfNeeded();
       return (

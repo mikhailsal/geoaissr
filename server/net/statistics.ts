@@ -1,8 +1,7 @@
 import type { RoomShell } from '../engine/shell.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
-import { createFakeRawFrame } from '../images/bot-image-service.ts';
-import { annotateStreetViewImage, formatImageLabel } from '../images/label.ts';
+import { createFakeRawFrame, formatReplayImage } from '../images/bot-image-service.ts';
 import { GeoError } from '../errors.ts';
 import type { LegacyAnswers } from '../storage/legacy-answers.ts';
 import type { LegacyJournals } from '../storage/legacy-journals.ts';
@@ -25,12 +24,9 @@ async function renderFakeFrame(frame: ReplayFrame): Promise<Buffer> {
     frame.heading,
     Math.round(frame.pitch),
     Math.round(frame.fov),
+    frame.dimensions,
   );
-  return annotateStreetViewImage(
-    raw,
-    frame.size,
-    formatImageLabel(frame.action, frame.heading, frame.step),
-  );
+  return formatReplayImage(raw, frame);
 }
 
 // The UI uses replay metadata to enable previews. Apply the same restriction to

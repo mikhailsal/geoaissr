@@ -7,6 +7,7 @@ code.
 | --------------------- | ---------------------------------------------------------------------------- |
 | `intuit.txt`          | A bot that plays the Intuit style: one process sees the frames and guesses.  |
 | `detective-brain.txt` | The brain of a Detective bot: it reads text only, asks the eyes and guesses. |
+| `nmpz.txt`            | Intuit in NMPZ: it observes the shared still and guesses without moving.     |
 | `detective-eyes.txt`  | The eyes of a Detective bot: they see the frames and describe them.          |
 
 The prompts are written in Russian, like everything else a bot or a player reads.

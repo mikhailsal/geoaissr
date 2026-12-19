@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ServerMessage } from '../../shared/protocol.ts';
+import { reduce } from '../engine/reduce.ts';
 import { createRoomShell } from '../engine/shell.ts';
 import { createInitialRoomState } from '../engine/types.ts';
 import { createThumbStore } from '../http/thumbs.ts';
@@ -312,6 +313,40 @@ test('long synchronous sessions do not consume the asynchronous write queue', as
       }
     }
     client.ws.close();
+  } finally {
+    srv.stop();
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=the last resize in a buffered burst is available at the very next round boundary.
+test('NMPZ freezes the last of two back-to-back viewport pings', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-ws-resize-'));
+  const { shell, srv } = setupTestServer(dir);
+  try {
+    const host = await joinPinTestPeer(
+      srv.baseUrl.replace('http://', 'ws://') + '/ws',
+      'host-secret-tok',
+      'Host',
+      'p-1',
+    );
+    const [playerId] = shell.getState().playerOrder;
+    if (!playerId) throw new Error('No host');
+    expect(shell.dispatch({ type: 'update_lobby', playerId, patch: { nmpz: true } })).toBe('ok');
+    const version = shell.getVersion();
+    const report = (clientNow: number, width: number, height: number) => {
+      host.ws.send(JSON.stringify({ type: 'ping', clientNow, viewport: { width, height } }));
+    };
+    report(1, 1920, 1080);
+    report(2, 960, 540);
+    await waitForRoomMessage(host, (m) => m.type === 'pong' && m.clientNow === 2);
+    expect(shell.getVersion()).toBe(version);
+    const { effects } = reduce(shell.getState(), { type: 'start_match', playerId }, Date.now());
+    expect(effects.find((effect) => effect.type === 'prepare_round')).toMatchObject({
+      nmpzDisplaySize: { width: 960, height: 540 },
+    });
+    host.ws.close();
   } finally {
     srv.stop();
     shell.dispose();

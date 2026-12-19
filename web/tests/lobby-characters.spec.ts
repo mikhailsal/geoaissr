@@ -236,48 +236,55 @@ async function observeBotTurns(pages: Page[]) {
   );
   for (const page of pages) {
     const log = traffic.get(page);
-    await page.routeWebSocket('**/ws', (client) => {
-      const room = client.connectToServer();
-      const pageTurns: typeof turns = [];
-      client.onMessage((message) => {
-        const turn = JSON.parse(message.toString()) as { seq?: number; type: string; yaw?: number };
-        if (turn.type === 'avatar_turn' && turn.seq !== undefined) log?.seen.add(turn.seq);
-        if (
-          delayTurns &&
-          turn.type === 'avatar_turn' &&
-          turn.seq !== undefined &&
-          turn.yaw !== undefined
-        ) {
-          const sent = { seq: turn.seq, yaw: turn.yaw, broadcasts: 0, acknowledged: false };
-          turns.push(sent);
-          pageTurns.push(sent);
-        }
-        room.send(message);
-      });
-      room.onMessage((message) => {
-        const response = JSON.parse(message.toString()) as {
-          type: string;
-          seq?: number;
-          yaw?: number;
-        };
-        if (response.type === 'ack' && response.seq !== undefined) log?.acked.add(response.seq);
-        const turn =
-          response.type === 'avatar_turn'
-            ? turns.find(({ yaw }) => yaw === response.yaw)
-            : response.seq === undefined
-              ? undefined
-              : pageTurns.find(({ seq }) => seq === response.seq);
-        if (delayTurns && (response.type === 'avatar_turn' || response.type === 'ack')) {
-          if (turn) {
-            if (response.type === 'avatar_turn') turn.broadcasts++;
-            else turn.acknowledged = true;
+    await page.routeWebSocket(
+      (url) => url.pathname === '/ws',
+      (client) => {
+        const room = client.connectToServer();
+        const pageTurns: typeof turns = [];
+        client.onMessage((message) => {
+          const turn = JSON.parse(message.toString()) as {
+            seq?: number;
+            type: string;
+            yaw?: number;
+          };
+          if (turn.type === 'avatar_turn' && turn.seq !== undefined) log?.seen.add(turn.seq);
+          if (
+            delayTurns &&
+            turn.type === 'avatar_turn' &&
+            turn.seq !== undefined &&
+            turn.yaw !== undefined
+          ) {
+            const sent = { seq: turn.seq, yaw: turn.yaw, broadcasts: 0, acknowledged: false };
+            turns.push(sent);
+            pageTurns.push(sent);
           }
-          delayed.push(() => {
-            client.send(message);
-          });
-        } else client.send(message);
-      });
-    });
+          room.send(message);
+        });
+        room.onMessage((message) => {
+          const response = JSON.parse(message.toString()) as {
+            type: string;
+            seq?: number;
+            yaw?: number;
+          };
+          if (response.type === 'ack' && response.seq !== undefined) log?.acked.add(response.seq);
+          const turn =
+            response.type === 'avatar_turn'
+              ? turns.find(({ yaw }) => yaw === response.yaw)
+              : response.seq === undefined
+                ? undefined
+                : pageTurns.find(({ seq }) => seq === response.seq);
+          if (delayTurns && (response.type === 'avatar_turn' || response.type === 'ack')) {
+            if (turn) {
+              if (response.type === 'avatar_turn') turn.broadcasts++;
+              else turn.acknowledged = true;
+            }
+            delayed.push(() => {
+              client.send(message);
+            });
+          } else client.send(message);
+        });
+      },
+    );
     await page.addInitScript(installTurnProbes);
   }
   return {

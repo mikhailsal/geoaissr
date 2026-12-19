@@ -1,3 +1,4 @@
+import { socketUrl, viewportInDevicePixels } from './nmpz-viewport';
 import { accountRoomId } from './account-room';
 import type { ParticipantColorId } from '$shared/colors';
 import type { LobbySummary, ClientViewState, ServerMessage } from '$shared/protocol';
@@ -285,9 +286,7 @@ export class GeoWsClient {
     }
     this.callbacks.onSocketConnecting();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(
-      `${proto}//${window.location.host}/ws${room ? `?room=${encodeURIComponent(room)}` : ''}`,
-    );
+    const ws = new WebSocket(socketUrl(proto, room));
     this.ws = ws;
 
     ws.addEventListener('open', () => {
@@ -415,6 +414,10 @@ export class GeoWsClient {
         this.callbacks.onVisionCheckResult(msg);
         break;
       case 'state':
+        if (!this.reportedViewport && msg.view.viewerId !== '__unjoined__') {
+          this.reportedViewport = true;
+          this.sendViewport();
+        }
         this.callbacks.onState(msg);
         break;
       case 'round_closing':
@@ -425,12 +428,23 @@ export class GeoWsClient {
     }
   }
 
+  private reportedViewport = false;
+  private viewportTimer: number | undefined;
+
+  private sendViewport = () => {
+    this.sendRaw({ type: 'ping', clientNow: Date.now(), viewport: viewportInDevicePixels() });
+  };
+
+  private onResize = () => {
+    window.clearTimeout(this.viewportTimer);
+    this.viewportTimer = window.setTimeout(this.sendViewport, 180);
+  };
+
   private startPingLoop(): void {
     this.clearPingLoop();
     this.sendRaw({ type: 'ping', clientNow: Date.now() });
-    this.pingTimer = window.setInterval(() => {
-      this.sendRaw({ type: 'ping', clientNow: Date.now() });
-    }, PING_INTERVAL_MS);
+    this.pingTimer = window.setInterval(this.sendViewport, PING_INTERVAL_MS);
+    window.addEventListener('resize', this.onResize);
   }
 
   private scheduleReconnect(): void {
@@ -456,6 +470,9 @@ export class GeoWsClient {
   }
 
   private clearPingLoop(): void {
+    this.reportedViewport = false;
+    window.clearTimeout(this.viewportTimer);
+    window.removeEventListener('resize', this.onResize);
     if (this.pingTimer !== null) {
       window.clearInterval(this.pingTimer);
       this.pingTimer = null;

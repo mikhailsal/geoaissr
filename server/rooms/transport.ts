@@ -1,3 +1,4 @@
+import { serveRoundTile } from '../images/street-view-tiles.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WsClientData } from '../net/ws.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
@@ -148,6 +149,8 @@ class RoomHttp {
         return result ?? new Response(null, { status: 404 });
       }
       if (r && url.pathname.startsWith('/thumb/')) {
+        if (url.pathname.includes('/tiles/'))
+          return serveRoundTile(req, url, r.runtime.shell.getState(), actor.profileId);
         const image = r.runtime.thumbStore.get(url.pathname.slice(7));
         if (image)
           return new Response(new Uint8Array(image), {

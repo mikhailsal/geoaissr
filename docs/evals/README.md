@@ -33,6 +33,18 @@ Principles:
    bun run eval:bots -- --dataset docs/evals/dataset --repeats 3 --label baseline-claude-<short-commit>
    ```
 
+## NMPZ evaluation
+
+Pass `--nmpz` to use the game's Intuit NMPZ prompt and tool list. This evaluator does not run the two-process Detective style. The bot gets one licensed dataset frame through the same `observe` path used in a room, with no `look` or `move`. `--image-size` is the width of a centred 16:9 crop (640 × 360 by default). For each spot the evaluator starts at a deterministic quadrant and cycles through all four over four repeats. The same dataset, spot, and repeat always produce the same view. To avoid giving a bot a false azimuth, dataset runs select only spots with a known `headingDeg`; explicitly requesting another spot is an error.
+
+Run the zero-token smoke check used by CI:
+
+```bash
+bun run eval:bots -- --nmpz --dry --dataset docs/evals/dataset --spot spot-03 --repeats 1
+```
+
+For one real-model round, remove `--dry`. This launches the selected harness and consumes subscription tokens. For a comparison, keep the same dataset hash, selected spots, image size, and repeats, and compare only reports with the same `nmpz` setting. A dry result checks the pipeline, not the model's geolocation skill.
+
 ## Dataset
 
 The dataset is made of internet panoramas with a checked licence (CC0, CC BY or CC BY-SA), committed together with attribution (author, source page, licence and licence URL in the manifest). Google imagery is never used: saving Street View frames would break the Google Maps Platform terms (licence 3.2.3(a)).
@@ -93,6 +105,7 @@ Both `--flag value` and `--flag=value` work. Unknown, duplicate or malformed fla
 | --------------- | -------------------------------------- | --------------------------------------------------------------------------------- |
 | `--help`        | off                                    | Print every flag with its default, exit 0                                         |
 | `--dry`         | off                                    | Fake bot, no CLI calls, no tokens; the summary is marked `dry: true`              |
+| `--nmpz`        | off                                    | One fixed frame; paid looks default to zero and cannot be enabled                 |
 | `--harness`     | claude                                 | `claude`, `codex` or `agy`                                                        |
 | `--dataset`     | none                                   | Dataset directory with `manifest.json`                                            |
 | `--spot <id>`   | all spots                              | Manifest spot id; repeatable                                                      |
@@ -136,6 +149,7 @@ On Ctrl-C no new rounds start, running bots are killed, interrupted rounds are d
 | `budgetSec`, `moveLimit`, `imageSize`          | The configuration under test                                                                                                                                                                                                                                                 |
 | `concurrency`                                  | Rounds in parallel (at most 3)                                                                                                                                                                                                                                               |
 | `repeats`, `spots`, `spotIds`                  | Rounds per spot, number of selected spots and their ids in run order (compare two runs only when the ids match)                                                                                                                                                              |
+| `nmpz`                                         | Whether the evaluator used the single-frame NMPZ protocol (absent in older reports)                                                                                                                                                                                          |
 | `dry`                                          | Fake-bot run; never a measured result                                                                                                                                                                                                                                        |
 | `promptHash`                                   | First 12 hex of sha256 of the system prompt text sent to the bot                                                                                                                                                                                                             |
 | `toolSchemaHash`                               | First 12 hex of sha256 of the tool list JSON sent to the bot                                                                                                                                                                                                                 |

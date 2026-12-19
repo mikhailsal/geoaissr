@@ -10,6 +10,7 @@ import {
 test('parseEvalArgs applies the documented defaults', () => {
   expect(parseEvalArgs([])).toEqual({
     dry: false,
+    nmpz: false,
     help: false,
     spotIds: [],
     harness: 'claude',
@@ -55,6 +56,7 @@ test('parseEvalArgs reads every flag', () => {
     ]),
   ).toEqual({
     dry: true,
+    nmpz: false,
     help: false,
     spotIds: ['a-1', 'b-2'],
     harness: 'codex',
@@ -141,4 +143,11 @@ test('--help lists every flag with its default', () => {
   }
   expect(text).toContain('(default: 3)');
   expect(text).toContain('GEO_EVAL_HARNESS_FAILED');
+});
+
+// Value: protects=the fixed-view evaluation cannot be configured with paid looks; fails_when=the default leaks into NMPZ or a conflicting option is accepted; seam=CLI parser.
+test('--nmpz defaults to zero paid looks and rejects a positive limit', () => {
+  expect(parseEvalArgs(['--nmpz', '--dry'])).toMatchObject({ nmpz: true, moveLimit: 0 });
+  expect(parseEvalArgs(['--nmpz', '--move-limit=0']).moveLimit).toBe(0);
+  expect(problem(['--nmpz', '--move-limit=1'])).toContain('--nmpz requires --move-limit 0');
 });

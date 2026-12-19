@@ -19,11 +19,13 @@ export function buildEvalPrompt(opts: {
   harness: HarnessId;
   moveLimit: number;
   budgetSec: number;
+  nmpz?: boolean;
 }): string {
   return buildBotRoundPrompt({
     botName: EVAL_BOT_NAME,
     regionLabelRu: describePlayAreaRu({ map: 'standard', region: 'world' }),
     moveEnabled: false,
+    nmpz: opts.nmpz,
     moveLimit: opts.moveLimit,
     budgetSec: opts.budgetSec,
     personalityPreset: 'neutral',
@@ -33,14 +35,14 @@ export function buildEvalPrompt(opts: {
 }
 
 /** Tool list as sent to the bots (eval rounds run with move disabled). */
-export function evalToolListJson(): string {
-  return JSON.stringify(getBotToolDefinitions(false));
+export function evalToolListJson(nmpz = false): string {
+  return JSON.stringify(getBotToolDefinitions(false, nmpz));
 }
 
 export function promptHash(opts: Parameters<typeof buildEvalPrompt>[0]): string {
   return shortHash(buildEvalPrompt(opts));
 }
 
-export function toolSchemaHash(): string {
-  return shortHash(evalToolListJson());
+export function toolSchemaHash(nmpz = false): string {
+  return shortHash(evalToolListJson(nmpz));
 }

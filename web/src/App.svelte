@@ -81,7 +81,11 @@
   export function livePanoKey(): string | null {
     if (!inGamePhase || !view || (view.phase !== 'ROUND_LOADING' && view.phase !== 'ROUND_ACTIVE'))
       return null;
-    const id = view.active?.panoId ?? view.loading?.panoId;
+    const id =
+      view.active?.panoId ??
+      view.loading?.panoId ??
+      view.active?.nmpzFrame?.url ??
+      view.loading?.nmpzFrame?.url;
     return id ? `${view.matchId}:${view.roundNumber}:${id}` : null;
   }
   const roundRemainingMs = $derived(view?.active ? store.remainingMs(view.active.endsAt) : 0);

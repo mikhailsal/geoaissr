@@ -1,11 +1,18 @@
 import sharp from 'sharp';
 import type { BotImageSize } from '../../shared/bot-tools.ts';
+import {
+  NMPZ_FOV,
+  NMPZ_MAX_HEIGHT,
+  NMPZ_MAX_WIDTH,
+  NMPZ_PITCH,
+  type FrameSize,
+} from '../../shared/nmpz.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
 import type { ThumbStore } from '../http/thumbs.ts';
 import type { FetchLike } from '../location.ts';
-import type { QuotaManager } from '../storage/quota.ts';
+import { STATIC_FRAME_ATTEMPTS, type QuotaManager } from '../storage/quota.ts';
 import {
   annotateStreetViewImage,
   createThumb,
@@ -68,6 +75,7 @@ export async function createFakeRawFrame(
   heading: number,
   pitch: number,
   fov: number,
+  dimensions?: FrameSize,
 ): Promise<Buffer> {
   const pal = FAKE_PALETTES[Math.abs(sceneIndex) % FAKE_PALETTES.length] ?? FAKE_PALETTES[0];
   const scale = 90 / fov;
@@ -82,7 +90,18 @@ export async function createFakeRawFrame(
       <rect x="83" y="10" width="8" height="70" fill="rgb(55,45,35)"/>
     </g>
   </svg>`;
-  return sharp(Buffer.from(svg)).jpeg({ quality: 80 }).toBuffer();
+  const raw = await sharp(Buffer.from(svg)).jpeg({ quality: 80 }).toBuffer();
+  return dimensions
+    ? sharp(raw)
+        .resize({ ...dimensions, fit: 'cover' })
+        .jpeg()
+        .toBuffer()
+    : raw;
+}
+
+interface FrameFetchOptions {
+  stillWanted?: () => boolean;
+  manualRetry?: boolean;
 }
 
 async function fetchStaticWithRetry(
@@ -90,11 +109,17 @@ async function fetchStaticWithRetry(
   fetchImpl: FetchLike,
   quotaManager: QuotaManager,
   replay?: { keepForMatch: number },
+  { stillWanted = () => true, manualRetry = false }: FrameFetchOptions = {},
 ): Promise<Buffer> {
-  const attempts = replay ? 1 : 2;
+  const attempts = replay ? 1 : STATIC_FRAME_ATTEMPTS;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (!quotaManager.tryReserveStatic(1, replay)) {
+    if (!stillWanted()) throw new Error('Подготовка раунда отменена');
+    const reserved =
+      manualRetry && quotaManager.tryReserveStaticRetry
+        ? quotaManager.tryReserveStaticRetry(1)
+        : quotaManager.tryReserveStatic(1, replay);
+    if (!reserved) {
       throw new GeoError({
         code: 'GEO_QUOTA_CEILING',
         causeDetail: 'Static Street View monthly quota ceiling reached',
@@ -168,18 +193,20 @@ interface CameraFrame {
   pitch: number;
   fov: number;
   fakeSceneIndex?: number;
+  dimensions?: FrameSize;
 }
 
 async function fetchRawFrame(
   deps: RawFrameDeps,
   params: CameraFrame,
   replay?: { keepForMatch: number },
+  options?: FrameFetchOptions,
 ): Promise<Buffer> {
   const heading = normalizeHeadingDeg(params.heading);
   const pitch = Math.round(params.pitch);
   const fov = Math.round(params.fov);
   if (params.fakeSceneIndex !== undefined) {
-    return createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov);
+    return createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov, params.dimensions);
   }
   if (!deps.serverKey) {
     throw new GeoError({
@@ -188,7 +215,7 @@ async function fetchRawFrame(
     });
   }
   const qs = new URLSearchParams({
-    size: '640x640',
+    size: params.dimensions ? `${params.dimensions.width}x${params.dimensions.height}` : '640x640',
     pano: params.panoId,
     heading: String(heading),
     pitch: String(pitch),
@@ -202,6 +229,7 @@ async function fetchRawFrame(
     deps.fetchImpl,
     deps.quotaManager,
     replay,
+    options,
   );
 }
 
@@ -238,6 +266,78 @@ function observeFrames(target: RoundTarget, size: BotImageSize, fakeMode: boolea
   }));
 }
 
+async function validateNmpzImage(jpeg: Buffer, dimensions: FrameSize): Promise<Buffer> {
+  try {
+    const image = sharp(jpeg, {
+      failOn: 'warning',
+      limitInputPixels: NMPZ_MAX_WIDTH * NMPZ_MAX_HEIGHT,
+    });
+    const { width, height, format } = await image.metadata();
+    if (width !== dimensions.width || height !== dimensions.height || format !== 'jpeg') {
+      throw new Error('Unexpected frame metadata');
+    }
+    // JPEG headers can be valid even when scan data is truncated. Keep the original bytes.
+    await image.raw().toBuffer();
+  } catch {
+    throw new Error('Street View вернул неподходящий кадр NMPZ');
+  }
+  return jpeg;
+}
+
+export function formatReplayImage(raw: Buffer, frame: ReplayFrame): Promise<Buffer> {
+  if (frame.dimensions) return validateNmpzImage(raw, frame.dimensions);
+  return annotateStreetViewImage(
+    raw,
+    frame.size,
+    formatImageLabel(frame.action, frame.heading, frame.step),
+  );
+}
+
+async function prepareNmpzFrame(
+  deps: RawFrameDeps,
+  opts: { fakeMode: boolean; thumbStore: ThumbStore },
+  target: RoundTarget,
+  dimensions: FrameSize,
+  stillWanted: () => boolean,
+  manualRetry?: boolean,
+): Promise<RoundTarget['nmpzFrame']> {
+  // Use a fresh random direction, independent of the scene and its coordinates.
+  const heading = Math.floor(Math.random() * 360);
+  const replay: ReplayFrame = {
+    panoId: target.panoId,
+    heading,
+    pitch: NMPZ_PITCH,
+    fov: NMPZ_FOV,
+    size: 640,
+    dimensions,
+    action: 'observe',
+    fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
+  };
+  const jpeg = await fetchRawFrame(deps, replay, undefined, { stillWanted, manualRetry });
+  if (!stillWanted()) return undefined;
+  await validateNmpzImage(jpeg, dimensions);
+  if (!stillWanted()) return undefined;
+  return { ...dimensions, heading, jpeg, replay, url: `/thumb/${opts.thumbStore.put(jpeg)}` };
+}
+
+function nmpzObserveView({
+  jpeg,
+  url,
+  heading,
+  replay,
+}: NonNullable<RoundTarget['nmpzFrame']>): RenderedBotImage {
+  const id = url.slice('/thumb/'.length);
+  return {
+    jpeg,
+    thumbId: id,
+    thumbUrl: url,
+    fullId: id,
+    fullUrl: url,
+    label: `Азимут ${heading}°`,
+    ...(replay && { replay }),
+  };
+}
+
 export function createBotImageService(opts: {
   serverKey: string | null;
   fakeMode: boolean;
@@ -245,6 +345,12 @@ export function createBotImageService(opts: {
   thumbStore: ThumbStore;
   fetchImpl?: FetchLike;
 }): BotImageService & {
+  prepareNmpzFrame: (
+    target: RoundTarget,
+    size: FrameSize,
+    stillWanted: () => boolean,
+    manualRetry?: boolean,
+  ) => Promise<RoundTarget['nmpzFrame']>;
   renderReplayFrame: (frame: ReplayFrame, keepForMatch?: number) => Promise<Buffer>;
 } {
   const deps: RawFrameDeps = {
@@ -255,12 +361,15 @@ export function createBotImageService(opts: {
   };
 
   return {
+    prepareNmpzFrame: (target, size, stillWanted, manualRetry) =>
+      prepareNmpzFrame(deps, opts, target, size, stillWanted, manualRetry),
     async prepareStartViews(target) {
       await Promise.all(
         observeFrames(target, 640, opts.fakeMode).map((frame) => fetchRawCached(deps, frame)),
       );
     },
-    getObserveViews({ target, size }) {
+    async getObserveViews({ target, size }) {
+      if (target.nmpzFrame) return [nmpzObserveView(target.nmpzFrame)];
       return Promise.all(
         observeFrames(target, size, opts.fakeMode).map(async (frame) =>
           renderLabeled(await fetchRawCached(deps, frame), opts.thumbStore, frame),
@@ -294,11 +403,7 @@ export function createBotImageService(opts: {
     },
     async renderReplayFrame(frame, keepForMatch = 0) {
       const raw = await fetchRawFrame(deps, frame, { keepForMatch });
-      return annotateStreetViewImage(
-        raw,
-        frame.size,
-        formatImageLabel(frame.action, frame.heading, frame.step),
-      );
+      return formatReplayImage(raw, frame);
     },
     clearRound() {
       deps.rawCache.clear();

@@ -30,7 +30,7 @@
   const rules = $derived(
     [
       formatTimerClock(view.roundDurationSec * 1000),
-      view.moveEnabled ? null : 'без движения',
+      view.nmpz ? 'NMPZ' : view.moveEnabled ? null : 'без движения',
     ].filter((rule): rule is string => !!rule),
   );
 

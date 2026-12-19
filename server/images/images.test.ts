@@ -294,3 +294,167 @@ test('fake frame enlarges the same sign when fov narrows', async () => {
   expect(normal).toBeGreaterThan(1000);
   expect(zoomed).toBeGreaterThan(normal * 3);
 });
+
+// Value: protects=one billed JPEG with the requested physical dimensions goes to humans and all bots;
+// fails_when=bot resolution settings cause rerenders or JPEG bytes differ; seam=Static API fetch and live thumbnail store.
+test('NMPZ shares exactly one Static API image regardless of the bot size', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-'));
+  try {
+    const size = { width: 448, height: 252 };
+    const jpeg = await sharp({ create: { ...size, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer();
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const thumbs = createThumbStore();
+    const requests: URL[] = [];
+    const svc = createBotImageService({
+      serverKey: 'test',
+      fakeMode: false,
+      quotaManager: quota,
+      thumbStore: thumbs,
+      fetchImpl: (url) => {
+        requests.push(new URL(url));
+        return Promise.resolve(new Response(new Uint8Array(jpeg)));
+      },
+    });
+    const target = {
+      panoId: 'shared-pano',
+      lat: 50,
+      lng: 10,
+      countryId: '276',
+      countryNameRu: 'Германия',
+      map: 'standard' as const,
+      region: 'europe' as const,
+      fakeSceneIndex: 0,
+    };
+    const nmpzFrame = await svc.prepareNmpzFrame(target, size, () => true);
+    expect(nmpzFrame).toBeDefined();
+    const round = { ...target, nmpzFrame };
+    const [smallBot, largeBot] = await Promise.all([
+      svc.getObserveViews({ target: round, size: 256 }),
+      svc.getObserveViews({ target: round, size: 640 }),
+    ]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.searchParams.get('pano')).toBe(target.panoId);
+    expect(requests[0]?.searchParams.get('pitch')).toBe('0');
+    expect(requests[0]?.searchParams.get('fov')).toBe('90');
+    expect(requests[0]?.searchParams.get('size')).toBe('448x252');
+    expect(quota.getState().staticRequests).toBe(1);
+    expect(nmpzFrame?.jpeg).toEqual(jpeg);
+    expect(smallBot).toEqual(largeBot);
+    expect(smallBot).toHaveLength(1);
+    expect(smallBot[0]).toMatchObject({ jpeg, fullUrl: nmpzFrame?.url, thumbUrl: nmpzFrame?.url });
+    expect(thumbs.get(smallBot[0]?.fullId ?? '')).toEqual(jpeg);
+    const replay = smallBot[0]?.replay;
+    if (!replay) throw new Error('Missing replay camera');
+    expect(replay).toMatchObject({
+      panoId: target.panoId,
+      dimensions: size,
+      heading: nmpzFrame?.heading,
+      pitch: 0,
+      fov: 90,
+    });
+    expect(requests[0]?.searchParams.get('heading')).toBe(String(replay.heading));
+    thumbs.clear();
+    expect(await svc.renderReplayFrame(replay)).toEqual(jpeg);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.search).toBe(requests[0]?.search);
+    expect(quota.getState().replayStaticRequests).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const nmpzTarget = {
+  panoId: 'request-still',
+  lat: 50,
+  lng: 10,
+  countryId: '276',
+  countryNameRu: 'Германия',
+  map: 'standard',
+  region: 'europe',
+  fakeSceneIndex: 0,
+} as const;
+const nmpzDimensions = { width: 320, height: 180 };
+
+// Value: protects=invalid provider payloads never become a round image;
+// fails_when=a square JPEG or a non-JPEG is exposed as the shared still; seam=Static API response.
+test('NMPZ rejects wrong dimensions, format, and a truncated JPEG before publishing', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-invalid-'));
+  try {
+    const options = { channels: 3, background: 'red' } as const;
+    const wrongSize = await sharp({ create: { width: 320, height: 320, ...options } })
+      .jpeg()
+      .toBuffer();
+    const wrongFormat = await sharp({ create: { ...nmpzDimensions, ...options } })
+      .png()
+      .toBuffer();
+    const valid = await sharp({ create: { ...nmpzDimensions, ...options } })
+      .jpeg()
+      .toBuffer();
+    const truncated = valid.subarray(0, valid.length - 50);
+    expect(await sharp(truncated).metadata()).toMatchObject({ ...nmpzDimensions, format: 'jpeg' });
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const thumbStore = createThumbStore();
+    for (const payload of [wrongSize, wrongFormat, truncated]) {
+      const svc = createBotImageService({
+        serverKey: 'test',
+        fakeMode: false,
+        quotaManager: quota,
+        thumbStore,
+        fetchImpl: () => Promise.resolve(new Response(new Uint8Array(payload))),
+      });
+      const outcome = await svc
+        .prepareNmpzFrame(nmpzTarget, nmpzDimensions, () => true)
+        .catch((error: unknown) => error);
+      expect(outcome).toMatchObject({ message: 'Street View вернул неподходящий кадр NMPZ' });
+      expect(thumbStore.size()).toBe(0);
+    }
+    expect(quota.getState().staticRequests).toBe(3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=an in-flight NMPZ request does not publish a stale image or debit a retry after cancellation;
+// fails_when=a superseded round stores a still or pays a second Static request; seam=deferred provider response.
+test('cancelling an in-flight NMPZ request prevents publication and a billed retry', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-nmpz-cancelled-'));
+  try {
+    const jpeg = await sharp({ create: { ...nmpzDimensions, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer();
+    const quota = createQuotaManager(path.join(dir, 'quota.json'));
+    const thumbStore = createThumbStore();
+    for (const status of [200, 503]) {
+      const pending = Promise.withResolvers<Response>();
+      let stillWanted = true;
+      let calls = 0;
+      const svc = createBotImageService({
+        serverKey: 'test',
+        fakeMode: false,
+        quotaManager: quota,
+        thumbStore,
+        fetchImpl: () => {
+          calls += 1;
+          return pending.promise;
+        },
+      });
+      const frame = svc.prepareNmpzFrame(nmpzTarget, nmpzDimensions, () => stillWanted);
+      expect(calls).toBe(1);
+      stillWanted = false;
+      pending.resolve(new Response(new Uint8Array(jpeg), { status }));
+      if (status === 200) expect(await frame).toBeUndefined();
+      else {
+        expect(await frame.catch((error: unknown) => error)).toMatchObject({
+          message: 'Подготовка раунда отменена',
+        });
+      }
+      expect(calls).toBe(1);
+      expect(thumbStore.size()).toBe(0);
+    }
+    expect(quota.getState().staticRequests).toBe(2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

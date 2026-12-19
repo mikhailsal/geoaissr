@@ -8,6 +8,7 @@ import {
   handleProfileEdit,
 } from './ws-auth.ts';
 import type { ServerWebSocket } from 'bun';
+import type { FrameSize } from '../../shared/nmpz.ts';
 import { pruneAvatarTurns, relayAvatarGesture } from './avatar-gestures.ts';
 import { handleAudioPreferences } from './ws-audio.ts';
 import { createRoundPinCollection } from './round-pins.ts';
@@ -51,6 +52,7 @@ export interface WsClientData {
   connId: string;
   accountRoom?: { profileId: string; roomId: string; sessionId: string };
   lastGestureAt?: number;
+  viewport?: FrameSize;
   spinBudgetAt?: number;
   turnBudgetAt?: number;
   finalCardBudgetAt?: number;
@@ -270,6 +272,20 @@ function dispatchOrderedAction(
   void pending.then(clear, clear);
 }
 
+function handlePing(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: Extract<ClientMessage, { type: 'ping' }>,
+): void {
+  const now = Date.now();
+  const { playerId } = ws.data;
+  if (msg.viewport) {
+    ws.data.viewport = msg.viewport;
+    if (playerId) ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
+  }
+  sendJson(ws, { type: 'pong', serverNow: now, clientNow: msg.clientNow });
+}
+
 function routeRawWsMessage(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
@@ -325,7 +341,7 @@ function routeRawWsMessage(
     return;
   }
   if (msg.type === 'ping') {
-    sendJson(ws, { type: 'pong', serverNow: Date.now(), clientNow: msg.clientNow });
+    handlePing(ctx, ws, msg);
     return;
   }
   if (msg.type === 'join') {

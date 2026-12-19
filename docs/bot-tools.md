@@ -122,7 +122,7 @@ Each process gets its own bearer token, and the bridge (`bot-tools/main.ts`, `GE
 | brain | `ask`          | Send up to 5 requests and wait for the answers                      | 0            |
 | brain | `final_guess`  | Freeze the final answer with `confidence`, `clue` and the `summary` | 0            |
 
-`look` and `move` share the slot's move limit. Every frame has a number; report lines, answers and the result card cite frames by it.
+`look` and `move` share the slot's move limit. Every frame has a number; report lines, answers and the result card cite frames by it. In NMPZ, the eyes receive only the shared still as frame 1, with its real azimuth. They cannot call `look` or `move`. The brain still receives only text and can ask for `describe` or `text` about that same frame, not `drive`. The eyes file the report directly, without the text hunt.
 
 ### Report, requests and answers
 

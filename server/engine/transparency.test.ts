@@ -806,3 +806,42 @@ test('legacy host commands preserve the previous start rule for ordinary lobby g
     'forbidden',
   );
 });
+
+// Value: protects=automatic resume sizes the next still from the reconnecting tab, never its stale seat;
+// fails_when=reconnect applies the viewport after preparing the round or carries forward a missing report; seam=reducer arrival.
+test('NMPZ automatic results resume with the reconnecting tab’s current viewport', () => {
+  const finished = finish(activeRoom(0));
+  const sized = reduce(
+    finished,
+    {
+      type: 'player_viewport',
+      playerId: 'guest',
+      viewport: { width: 640, height: 360 },
+    },
+    150_000,
+  ).state;
+  const disconnected = disconnectBoth({ ...sized, settings: { ...sized.settings, nmpz: true } });
+  expect(disconnected.players.guest?.viewport).toEqual({ width: 640, height: 360 });
+  const waiting = reduce(
+    disconnected,
+    {
+      type: 'deadline_tick',
+      kind: 'results',
+      matchId: disconnected.matchId,
+      gen: disconnected.gen,
+    },
+    155_000,
+  ).state;
+  expect(waiting.results?.awaitingPlayers).toBe(true);
+  const event = { type: 'player_reconnect', playerId: 'guest', isHost: false } as const;
+  const resumed = reduce(waiting, { ...event, viewport: { width: 240, height: 200 } }, 158_000);
+  expect(resumed.state).toMatchObject({ phase: 'ROUND_LOADING', roundNumber: 2 });
+  expect(resumed.effects.find((effect) => effect.type === 'prepare_round')).toMatchObject({
+    nmpzSize: { width: 240, height: 135 },
+  });
+  const noReport = reduce(waiting, event, 158_000);
+  expect(noReport.state.players.guest?.viewport).toBeUndefined();
+  expect(noReport.effects.find((effect) => effect.type === 'prepare_round')).toMatchObject({
+    nmpzSize: { width: 320, height: 180 },
+  });
+});

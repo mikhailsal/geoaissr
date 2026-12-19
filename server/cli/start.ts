@@ -1,3 +1,5 @@
+import { createStreetViewTiles } from '../images/street-view-tiles.ts';
+import type { LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import { cleanupRoomChildren } from '../rooms/runtime.ts';
 import { createNetTransport, type PipelineBuildOpts } from './start-transport.ts';
 import { randomBytes } from 'node:crypto';
@@ -47,6 +49,7 @@ import { logClientBuild, printStartupBanner } from './start-banner.ts';
 export interface StartGeoServerDeps {
   /** Test seam: shorter round intro and countdown (default: shared constants). */
   timing?: { roundIntroMs: number; countdownMs: number };
+  syntheticPanorama?: LevelPanorama;
   skipClientBuild?: boolean;
   pagesAssetBase?: string;
   fakeStepDelayMs?: number;
@@ -83,8 +86,32 @@ function initialQuotaWarning(quotaManager: ReturnType<typeof createConfiguredQuo
     : undefined;
 }
 
+function createCameraServices(
+  { cli, deps, serverKey }: PipelineBuildOpts,
+  quotaManager: ReturnType<typeof createConfiguredQuotaManager>,
+  thumbStore: ReturnType<typeof createThumbStore>,
+) {
+  const locationService = cli.fake
+    ? createFakeLocationService()
+    : createLocationService({ serverKey: serverKey ?? '' });
+  const imageService = createBotImageService({
+    serverKey: serverKey ?? '',
+    fakeMode: cli.fake,
+    quotaManager,
+    thumbStore,
+    fetchImpl: deps.fetchImpl,
+  });
+  return {
+    locationService,
+    imageService,
+    tileService: cli.fake
+      ? undefined
+      : createStreetViewTiles({ serverKey, quotaManager, fetchImpl: deps.fetchImpl }),
+  };
+}
+
 function createServerPipeline(opts: PipelineBuildOpts) {
-  const { cli, deps, paths, serverKey, guestToken, logger } = opts;
+  const { cli, deps, paths, guestToken, logger } = opts;
   const availableHarnesses = collectHarnessVersionWarnings(
     cli.fake ? FAKE_HARNESS_CATALOG : detectAllHarnesses(deps.probe),
     paths.harnessVerifiedFile,
@@ -98,16 +125,11 @@ function createServerPipeline(opts: PipelineBuildOpts) {
   });
   const quotaManager = createConfiguredQuotaManager(paths, settings),
     thumbStore = createThumbStore();
-  const locationService = cli.fake
-    ? createFakeLocationService()
-    : createLocationService({ serverKey: serverKey ?? '' });
-  const imageService = createBotImageService({
-    serverKey: serverKey ?? '',
-    fakeMode: cli.fake,
+  const { locationService, imageService, tileService } = createCameraServices(
+    opts,
     quotaManager,
     thumbStore,
-    fetchImpl: deps.fetchImpl,
-  });
+  );
   const initialState = createInitialRoomState({
     matchId: randomBytes(6).toString('hex'),
     fakeMode: cli.fake,
@@ -122,6 +144,8 @@ function createServerPipeline(opts: PipelineBuildOpts) {
   let wsCoordRef: ReturnType<typeof createWsRoomCoordinator> | null = null;
   let botRunnerRef: BotRunner | null = null;
   const shell = buildConfiguredShell({
+    tileService,
+    syntheticPanorama: cli.fake ? deps.syntheticPanorama : undefined,
     initialState,
     paths,
     settingsOutcomeStatus,

@@ -24,7 +24,8 @@ function getServer(): StartedFakeApp {
 }
 
 test.beforeAll(async () => {
-  server = await startIsolatedFakeServer({ seedBot: true, rounds: 2 });
+  // This journey checks controls and match transitions, not the duration of the intro audio.
+  server = await startIsolatedFakeServer({ seedBot: true, rounds: 2, shortRoundIntro: true });
 });
 
 test.afterAll(async () => {

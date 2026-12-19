@@ -3,21 +3,21 @@ import {
   styleFallbacks,
   type PlayStyleFallback,
 } from '../../shared/play-style.ts';
-import type { MapId } from '../../shared/maps.ts';
 import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/protocol.ts';
 import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
-import type {
-  BotSlotConfig,
-  MatchRecord,
-  RegionId,
-  SettingsFile,
-} from '../../shared/storage-schemas.ts';
+import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
 import { createSettingsWrites } from './settings-writes.ts';
 import { buildMatchRecord } from './results.ts';
 import { createWinsClock } from './wins.ts';
 import { reduce } from './reduce.ts';
-import type { EngineEffect, EngineEvent, RoomState, RoundTarget } from './types.ts';
+import type {
+  EngineEffect,
+  EngineEvent,
+  PrepareRoundRequest,
+  RoomState,
+  RoundTarget,
+} from './types.ts';
 import { projectView } from './view.ts';
 export interface ShellDeps {
   now?: () => number;
@@ -31,15 +31,7 @@ export interface ShellDeps {
   saveSettingsForReset?: (settings: SettingsFile) => Promise<void>;
   confirmQuotaReset: () => Promise<QuotaSummaryView>;
   recalculateQuotaSummary?: (state: RoomState) => QuotaSummaryView;
-  prepareRound: (opts: {
-    matchId: string;
-    gen: number;
-    roundNumber: number;
-    map: MapId;
-    region: RegionId;
-    excludeCountryIds: string[];
-    withBots: boolean;
-  }) => Promise<RoundTarget>;
+  prepareRound: (opts: PrepareRoundRequest) => Promise<RoundTarget>;
   startBotProcesses: (opts: {
     matchId: string;
     gen: number;
@@ -61,7 +53,7 @@ export interface ShellDeps {
   logRoundEnd: (info: {
     roundNumber: number;
     totalRounds: number;
-    target: RoundTarget;
+    target: Omit<RoundTarget, 'nmpzFrame'>;
     answeredNames: string[];
     abortedBots: Array<{ name: string; reason: string }>;
   }) => void;
@@ -154,16 +146,9 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
     return;
   }
   if (effect.type === 'prepare_round') {
+    const { type: _, ...request } = effect;
     void ctx.deps
-      .prepareRound({
-        matchId: effect.matchId,
-        gen: effect.gen,
-        roundNumber: effect.roundNumber,
-        map: effect.map,
-        region: effect.region,
-        excludeCountryIds: effect.excludeCountryIds,
-        withBots: effect.withBots,
-      })
+      .prepareRound(request)
       .then((target) => {
         if (!ctx.isDisposed()) {
           ctx.dispatch({
@@ -284,6 +269,30 @@ function runScheduleEffect(ctx: EffectContext, effect: ScheduleEffect): void {
     } else finish();
   });
 }
+function startBotProcesses(
+  deps: ShellDeps,
+  effect: Extract<EngineEffect, { type: 'start_bot_processes' }>,
+  state: RoomState,
+): void {
+  const target = state.loadingOrActive?.target;
+  if (!target) return;
+  const { roundDurationSec } = state.settings;
+  deps.startBotProcesses({
+    matchId: effect.matchId,
+    gen: effect.gen,
+    roundNumber: effect.roundNumber,
+    target,
+    bots: effect.bots.map((bot) => ({
+      ...bot,
+      budgetSec: Math.min(bot.budgetSec, roundDurationSec),
+      // The runner launches the style the engine resolved, never the raw setting.
+      playStyle: resolvePlayStyle(bot, roundDurationSec).style,
+    })),
+    moveEnabled: effect.moveEnabled,
+    styleFallbacks: styleFallbacks(effect.bots, roundDurationSec),
+  });
+}
+
 function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: RoomState): void {
   switch (effect.type) {
     case 'cancel_guest_seat_expiry':
@@ -304,26 +313,9 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
       }, RESULTS_PREVIEW_MS);
       return;
     }
-    case 'start_bot_processes': {
-      const target = currentState.loadingOrActive?.target;
-      if (target) {
-        ctx.deps.startBotProcesses({
-          matchId: effect.matchId,
-          gen: effect.gen,
-          roundNumber: effect.roundNumber,
-          target,
-          bots: effect.bots.map((bot) => ({
-            ...bot,
-            budgetSec: Math.min(bot.budgetSec, currentState.settings.roundDurationSec),
-            // The runner launches the style the engine resolved, never the raw setting.
-            playStyle: resolvePlayStyle(bot, currentState.settings.roundDurationSec).style,
-          })),
-          moveEnabled: effect.moveEnabled,
-          styleFallbacks: styleFallbacks(effect.bots, currentState.settings.roundDurationSec),
-        });
-      }
+    case 'start_bot_processes':
+      startBotProcesses(ctx.deps, effect, currentState);
       return;
-    }
     case 'release_bot_observe':
       ctx.deps.releaseBotObserve(effect.matchId, effect.gen, effect.roundNumber);
       return;
@@ -368,6 +360,7 @@ function updateLobbyQuota(state: RoomState, event: EngineEvent, deps: ShellDeps)
   if (
     deps.recalculateQuotaSummary &&
     state.phase === 'LOBBY' &&
+    event.type !== 'player_viewport' &&
     event.type !== 'quota_updated' &&
     event.type !== 'confirm_quota_reset'
   ) {
@@ -457,7 +450,8 @@ export function createRoomShell(
     const { prevState, nextState, out } = applyShellEvent(state, event, deps, nowFn());
     // Persist and publish in the same JS turn, after all older settings writes finish.
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
-    const changed = nextState !== prevState;
+    // Save the latest private viewport for the next round without broadcasting every resize.
+    const changed = nextState !== prevState && event.type !== 'player_viewport';
     state = nextState;
     const historyChanged = updateMatchHistory(event, records, winRecords);
     if (historyChanged) winsClock.refresh();

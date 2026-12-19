@@ -6,6 +6,7 @@ import {
   type HarnessCatalogEntry,
   type LobbySettingsPatch,
 } from '../../shared/protocol.ts';
+import type { FrameSize } from '../../shared/nmpz.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
 import {
   lastRoundGrowthStart,
@@ -290,6 +291,7 @@ export function handlePlayerJoinOrReclaim(
   opts:
     | {
         kind: 'join';
+        viewport?: FrameSize;
         profileId?: string;
         playerId: string;
         avatar?: AvatarAppearance;
@@ -300,6 +302,7 @@ export function handlePlayerJoinOrReclaim(
       }
     | {
         kind: 'reconnect';
+        viewport?: FrameSize;
         playerId: string;
         isHost: boolean;
         profileId?: string;
@@ -319,6 +322,7 @@ export function handlePlayerJoinOrReclaim(
     if (!existing) return { state, effects: [] };
     const updated: PlayerState = {
       ...existing,
+      viewport: opts.viewport,
       profileId: existing.profileId ?? opts.profileId,
       avatar: opts.avatar ?? existing.avatar,
       connected: true,
@@ -337,6 +341,7 @@ export function handlePlayerJoinOrReclaim(
 
   const isSpectator = state.phase !== 'LOBBY' && state.phase !== 'FINAL';
   const joined: PlayerState = {
+    viewport: opts.viewport,
     id: opts.playerId,
     profileId: opts.profileId,
     secret: opts.secret,

@@ -43,20 +43,23 @@ async function observeGoogleCamera(page: Page): Promise<void> {
     };
     Object.defineProperty(window, 'google', { value: google });
   });
-  await page.routeWebSocket('**/ws', (socket) => {
-    const upstream = socket.connectToServer();
-    upstream.onMessage((message) => {
-      if (typeof message !== 'string') {
-        socket.send(message);
-        return;
-      }
-      const frame = JSON.parse(message) as ServerMessage;
-      if (frame.type === 'hello_ok') frame.browserMapsKey = 'fixture';
-      if (frame.type === 'state' && frame.view.phase === 'ROUND_RESULTS')
-        frame.view.fakeMode = false;
-      socket.send(JSON.stringify(frame));
-    });
-  });
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (socket) => {
+      const upstream = socket.connectToServer();
+      upstream.onMessage((message) => {
+        if (typeof message !== 'string') {
+          socket.send(message);
+          return;
+        }
+        const frame = JSON.parse(message) as ServerMessage;
+        if (frame.type === 'hello_ok') frame.browserMapsKey = 'fixture';
+        if (frame.type === 'state' && frame.view.phase === 'ROUND_RESULTS')
+          frame.view.fakeMode = false;
+        socket.send(JSON.stringify(frame));
+      });
+    },
+  );
 }
 
 // Regression: ISSUE-003 — an overlay redraw refits the camera during round results.

@@ -2,6 +2,14 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.6.7] - 2026-12-19
+
+### Added
+
+- Hosts can choose Moving, No Moving, or NMPZ. NMPZ locks the Street View camera to the same angle for everyone. People see the same Street View tile detail at a resolution set by the smallest player viewport. The fixed frame scales to fit each window, with a JPEG fallback and a separate tile budget; bots receive one JPEG of the same view. A Detective’s eyes describe that still; its brain guesses from their report and follow-up descriptions.
+- Match history can reopen a bot’s NMPZ view after its live thumbnail expires. Each NMPZ round uses Static API quota even when only humans play.
+- Run `eval:bots` with `--nmpz` to test bots on one repeatable, compass-aligned image per round.
+
 ## [0.6.6] - 2026-12-18
 
 ### Fixed

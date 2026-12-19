@@ -115,6 +115,7 @@ export const codexAdapter: HarnessAdapter = {
       GEO_BOT_TOKEN_FILE: tokenFile,
       GEO_DELIVERY_MODE: 'mcp',
       GEO_MOVE_ENABLED: opts.moveEnabled ? 'true' : 'false',
+      ...(opts.nmpz && { GEO_NMPZ: 'true' }),
       ...(opts.role ? { GEO_BOT_ROLE: opts.role } : {}),
     };
 
@@ -142,7 +143,7 @@ export const codexAdapter: HarnessAdapter = {
       args.push('-c', `mcp_servers.geo.env.${k}=${JSON.stringify(v)}`);
     }
     // `codex exec` cannot ask the user, so every game tool of this launch is approved up front.
-    for (const tool of geoToolNames(opts.role)) {
+    for (const tool of geoToolNames(opts.role, opts.nmpz)) {
       args.push('-c', `mcp_servers.geo.tools.${tool}.approval_mode="approve"`);
     }
     args.push(
