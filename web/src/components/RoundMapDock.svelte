@@ -81,15 +81,15 @@
   $effect(() => {
     const narrowScreen = matchMedia('(max-width: 899px)');
     const detach = attachGlobalKeys(() => (covered ? {} : mapKeys(narrowScreen)));
-    // A resize or the end of the round can remove the sheet without a close key.
-    const close = (): void => {
-      mobileMapOpen = false;
+    // A key can open the map before the browser delivers the change to a narrow viewport.
+    const closeOnDesktop = (): void => {
+      if (!narrowScreen.matches) mobileMapOpen = false;
     };
-    narrowScreen.addEventListener('change', close);
+    narrowScreen.addEventListener('change', closeOnDesktop);
     return () => {
-      narrowScreen.removeEventListener('change', close);
+      narrowScreen.removeEventListener('change', closeOnDesktop);
       detach();
-      close();
+      mobileMapOpen = false;
     };
   });
 
@@ -141,7 +141,7 @@
   class:mobile-open={mobileMapOpen}
   inert={covered}
   aria-label="Карта догадки"
-  tabindex={mobileMapOpen ? -1 : undefined}
+  tabindex="-1"
   bind:this={dock}
   onmouseleave={() => (mapHovered = false)}
 >

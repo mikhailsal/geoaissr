@@ -243,6 +243,9 @@ test('round minimap opacity and real pin geometry', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Карта' }).click();
+    // The sheet takes focus on open. Check that it stays opaque even after losing focus.
+    await expect(dock).toBeFocused();
+    await dock.blur();
     await page.mouse.move(-20, -20);
     expect(await dock.evaluate((element) => element.matches(':hover'))).toBe(false);
     expect(await dock.evaluate((element) => element.contains(document.activeElement))).toBe(false);
