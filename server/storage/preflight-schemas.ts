@@ -67,7 +67,7 @@ export function checkValue(store: string, raw: unknown): boolean {
   const result = schema.safeParse(input);
   if (!result.success || !preserves(input, result.data)) return false;
   if (store === 'settings') {
-    const region = (result.data as { region: string }).region;
+    const region = (result.data as z.output<typeof settingsFileSchema>).region;
     if (!isKnownRegion(region)) return false;
   }
   return true;
