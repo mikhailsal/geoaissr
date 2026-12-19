@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { archivedResults } from '../lib/match-results';
+  import { formatRoundsRu } from '../i18n/format';
+  import { getRegionLabelRu } from '$shared/regions';
+  import FinalSummary from './FinalSummary.svelte';
+  import FinalMatrix from './FinalMatrix.svelte';
+  import TeamScores from './TeamScores.svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
-  import {
-    archivedCountryBonusPoints,
-    fetchArchivedFrame,
-    formatMatchDate,
-    formatStatsMode,
-  } from '../lib/statistics';
+  import { fetchArchivedFrame, formatMatchDate, formatStatsMode } from '../lib/statistics';
   import BotCard from './BotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
   import ReplayMap from './ReplayMap.svelte';
@@ -25,35 +26,40 @@
 
   let roundNumber = $derived(initialRound);
   let selectedId = $state<string | null>(null);
+  const fin = $derived(archivedResults(match));
+  const roundNums = $derived(Array.from({ length: match.playedRounds }, (_, i) => i + 1));
   const round = $derived(
-    match.rounds.find((row) => row.roundNumber === roundNumber) ?? match.rounds[0],
+    fin.rounds.find((row) => row.roundNumber === roundNumber) ?? fin.rounds[0],
   );
   const standings = $derived(
     buildReplayStandings(
-      match.rounds.map(({ answers, roundNumber, hasArchivedAnswers, missingScoreIds }) => ({
-        roundNumber,
-        hasArchivedAnswers,
-        missingScoreIds,
-        entries: answers,
-      })),
+      fin.rounds,
       match.participants.map(({ id }) => id),
     ),
   );
   const roundStandings = $derived(round ? standings.get(round.roundNumber) : undefined);
-  const answers = $derived(round?.answers ?? []);
   const pins = $derived(
-    answers.flatMap((answer) => {
-      const player = match.participants.find((row) => row.id === answer.id);
-      if (!player) return [];
-      return [
-        {
-          ...player,
-          ...answer,
-          countryBonusPoints: archivedCountryBonusPoints(answer, player.isAi, match.region),
-        },
-      ];
+    (round?.entries ?? []).flatMap((answer) => {
+      const player = match.participants.find((p) => p.id === answer.id);
+      return player ? [{ ...player, ...answer }] : [];
     }),
   );
+  const incomplete = $derived(
+    fin.rounds.length !== match.playedRounds ||
+      fin.rounds.some((r) => !r.hasArchivedAnswers || r.missingScoreIds?.length),
+  );
+  let replay: HTMLElement;
+  function showRound(next: number, botId?: string) {
+    roundNumber = next;
+    selectedId = botId ?? null;
+    void tick().then(() => {
+      const target = botId
+        ? (document.getElementById(titleId + '-answer-' + botId) ?? replay)
+        : replay;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    });
+  }
   const entries = $derived.by(() => {
     return match.participants.flatMap((player) => {
       const answer = pins.find((pin) => pin.id === player.id);
@@ -87,7 +93,51 @@
   }
 </script>
 
-<section class="panel replay" aria-labelledby={titleId}>
+<section class="archive-summary" aria-label="Итоги матча">
+  <div class="match-info">
+    <strong>{formatMatchDate(match.endedAt)}</strong>
+    <span
+      >{formatStatsMode(match)} · {getRegionLabelRu(match.region)} · {formatRoundsRu(
+        match.playedRounds,
+      )}</span
+    >
+    <button
+      type="button"
+      class="btn"
+      onclick={() => showRound(round?.roundNumber ?? 1)}
+      disabled={!round}>К разбору</button
+    >
+  </div>
+  <FinalSummary
+    {fin}
+    {roundNums}
+    replayStandings={standings}
+    appearance={match.winnerAvatar}
+    archive
+  />
+  {#if match.humanVsAi.visible}
+    <div class="teams panel">
+      <TeamScores humans={match.humanVsAi.humansTotal} ai={match.humanVsAi.aiTotal} />
+    </div>
+  {/if}
+  {#if incomplete}
+    <p class="muted">
+      В архиве сохранились не все ответы. Итоговые места и очки взяты из записи матча. Прочерк
+      означает, что данных нет.
+    </p>
+  {/if}
+  {#if fin.standings.length && fin.rounds.length}
+    <FinalMatrix
+      {fin}
+      {roundNums}
+      replayStandings={standings}
+      growth={match.roundGrowth}
+      onReplay={(n: number) => showRound(n)}
+      onInspect={(_button: HTMLButtonElement, n: number, id: string) => showRound(n, id)}
+    />
+  {/if}
+</section>
+<section bind:this={replay} tabindex="-1" class="panel replay" aria-labelledby={titleId}>
   <ReplayMap
     {titleId}
     {round}
@@ -152,6 +202,28 @@
 </section>
 
 <style>
+  .archive-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+    margin-bottom: var(--sp-4);
+  }
+  .match-info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-4);
+    color: var(--paper-dim);
+  }
+  .match-info strong {
+    color: var(--paper);
+  }
+  .match-info button {
+    margin-left: auto;
+  }
+  .teams {
+    padding: var(--sp-3) var(--sp-4);
+  }
   .replay {
     min-width: 0;
     overflow: hidden;

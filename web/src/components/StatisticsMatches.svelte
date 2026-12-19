@@ -3,7 +3,7 @@
   import { ChevronRight } from '@lucide/svelte';
   import { getRegionLabelRu } from '$shared/regions';
   import type { StatisticsMatch } from '$shared/statistics';
-  import { formatPointsRu, formatRoundsRu } from '../i18n/format';
+  import { formatDistanceRu, formatPointsRu, formatRoundsRu } from '../i18n/format';
   import { formatMatchDate, formatStatsMode } from '../lib/statistics';
   import Avatar from './Avatar.svelte';
 
@@ -26,10 +26,10 @@
   } = $props();
 </script>
 
-<section class="panel matches" aria-label="Прошлые игры">
+<section class="matches" aria-label="Прошлые игры">
   {#each matches as game (game.id)}
     <button
-      class="match"
+      class="panel match"
       aria-pressed={selectedId === game.id}
       onclick={() => {
         onOpen(game.id);
@@ -45,14 +45,30 @@
         >
         <span class="lineup">
           {#each game.participants as player (player.id)}
-            <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="sm" />
+            <span class="person"
+              ><Avatar
+                name={player.name}
+                colorId={player.color}
+                isAi={player.isAi}
+                size="sm"
+              /><span aria-hidden="true">{player.name}</span></span
+            >
           {/each}
         </span>
         <small
-          >{formatPointsRu(game.score)} · {game.rank}-е место{game.roundGrowth
+          ><b>{formatPointsRu(game.score)} · {game.rank}-е место</b>{game.roundGrowth
             ? ' · с ростом очков'
             : ''}</small
         >
+        {#if game.metrics}
+          <small
+            >{game.metrics.averageDistanceKm === null
+              ? 'Нет дистанций'
+              : 'В среднем ' +
+                formatDistanceRu(game.metrics.averageDistanceKm)}{#if game.metrics.countryAttempts}
+              · Страны: {game.metrics.countryHits} из {game.metrics.countryAttempts}{/if}</small
+          >
+        {/if}
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </button>
@@ -98,16 +114,34 @@
     color: var(--paper-dim);
   }
   .matches {
-    padding: var(--sp-2);
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: var(--sp-3);
   }
   .match {
+    background: var(--asphalt-800);
+    border-color: var(--line);
     justify-content: space-between;
-    border-bottom-color: var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--sp-3);
+    padding: var(--sp-4);
+    min-width: 0;
   }
-  .match:last-child {
-    border-bottom-color: transparent;
+  .person {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    font-size: var(--text-xs);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .match b {
+    color: var(--paint);
+  }
+  .match strong {
+    font-family: var(--font-display);
+  }
+  .matches .more,
+  .page-error {
+    grid-column: 1/-1;
   }
   .match > span {
     overflow-wrap: anywhere;
@@ -129,11 +163,5 @@
   .page-error {
     color: var(--signal);
     padding-inline: var(--sp-2);
-  }
-  @media (max-width: 680px) {
-    .matches {
-      max-height: 290px;
-      overflow: auto;
-    }
   }
 </style>

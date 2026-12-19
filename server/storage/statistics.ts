@@ -383,16 +383,28 @@ export function getStatisticsMatch(
   matchId: string,
   recoveredAnswers: LegacyAnswers = {},
   recoveredJournals?: LegacyJournals,
+  avatarFor?: (participant: Participant) => StatisticsMatchDetail['winnerAvatar'],
 ): StatisticsMatchDetail | null {
   const match = sharedMatches(records, profileId).find(
     ({ record }) => matchKey(record) === matchId,
   );
   if (!match) return null;
   const { record, self } = match;
+  const winners = record.participants.filter((p) => p.rank === 1);
+  const winner = winners.length === 1 ? winners[0] : undefined;
   const incompleteIds = incompleteReplayScores(record);
   const participants = new Map(record.participants.map((p) => [p.id, p]));
   return {
     ...matchSummary(record, self),
+    participants: record.participants.map((p) => ({
+      ...publicParticipant(p),
+      rank: p.rank,
+      totalScore: p.totalScore,
+      answeredRounds: p.answeredRounds,
+      totalDistanceKm: p.totalDistanceKm,
+    })),
+    humanVsAi: record.humanVsAi,
+    winnerAvatar: winner && avatarFor?.(winner),
     rounds: record.rounds.map((round) => {
       const answers = round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers);
       const missingScoreIds = incompleteIds.filter(

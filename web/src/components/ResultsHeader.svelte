@@ -1,12 +1,16 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
+  import RoomMenu from './RoomMenu.svelte';
   import AppHeader from './AppHeader.svelte';
   import HostMenu from './HostMenu.svelte';
   let {
+    roomActions,
     view,
     onEditProfile,
     onEndMatch,
   }: {
+    roomActions?: Snippet;
     view: ClientViewState;
     onEditProfile: (event: MouseEvent) => void;
     onEndMatch: () => void;
@@ -14,6 +18,7 @@
 </script>
 
 <AppHeader game>
+  {#if roomActions}<RoomMenu {roomActions} />{/if}
   <HostMenu
     onOpenProfile={onEditProfile}
     fakeMode={view.fakeMode}

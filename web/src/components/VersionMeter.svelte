@@ -2,6 +2,7 @@
   import { frameMeter } from '../lib/orbit/frame-meter.svelte';
 
   let { showFigures = false }: { showFigures?: boolean } = $props();
+  const hintId = $props.id();
   const reading = $derived(frameMeter.reading);
 </script>
 
@@ -15,12 +16,12 @@
   data-diagnostic
   title="Версия игры"
   aria-pressed={frameMeter.enabled}
-  aria-describedby="frame-meter-hint"
+  aria-describedby={hintId}
   onclick={() => {
     frameMeter.toggle();
   }}>v{import.meta.env.APP_VERSION}</button
 >
-<span id="frame-meter-hint" hidden>Показать или скрыть счётчик кадров</span>
+<span id={hintId} hidden>Показать или скрыть счётчик кадров</span>
 {#if frameMeter.enabled}
   <small
     class="frames"

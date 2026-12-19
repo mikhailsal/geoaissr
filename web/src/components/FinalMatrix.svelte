@@ -1,6 +1,6 @@
 <script lang="ts">
   import SegmentedControl from './SegmentedControl.svelte';
-  import type { ClientViewState } from '$shared/protocol';
+  import type { MatchResults } from '../lib/match-results';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { ReplayStandings } from '../lib/replay-standings';
   import { countryFlag } from '../lib/country-flags';
@@ -19,10 +19,10 @@
     onInspect,
     onReplay,
   }: {
-    fin: NonNullable<ClientViewState['final']>;
+    fin: MatchResults;
     roundNums: number[];
     replayStandings: ReplayStandings;
-    growth: RoundGrowthSettings;
+    growth?: RoundGrowthSettings;
     onInspect: (trigger: HTMLButtonElement, roundNumber: number, id: string) => void;
     onReplay: (round: number) => void;
   } = $props();
@@ -100,7 +100,7 @@
                 <CountryBonus points={result?.countryBonusPoints} />
               {/snippet}
               <td class:best={cumulative ? standing?.rank === 1 : result?.rank === 1}>
-                {#if row.isAi && cell?.played && cell.score !== null}
+                {#if row.isAi && cell?.played && cell.score !== null && cell.inspectable !== false}
                   <button
                     type="button"
                     class="cell-btn"

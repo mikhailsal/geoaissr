@@ -27,6 +27,12 @@
 
   const titleId = $props.id();
   let dialog: HTMLDialogElement;
+  let body: HTMLDivElement;
+  let previousTab: 'overview' | 'history' = 'overview';
+  $effect(() => {
+    if (previousTab !== tab) body.scrollTop = 0;
+    previousTab = tab;
+  });
   let replayFocus: HTMLDivElement | undefined = $state();
   let playerId = $state('self');
   let tab = $state<'overview' | 'history'>('overview');
@@ -79,15 +85,20 @@
     }
   }
 
-  function selectPlayer(next: string): void {
-    if (next === playerId) return;
-    playerId = next;
+  function closeMatch(): void {
     matchRequest?.abort();
     matchRequest = undefined;
     activeMatch = null;
     highlightRound = undefined;
     matchDetail = null;
     matchError = false;
+    body.scrollTop = 0;
+  }
+
+  function selectPlayer(next: string): void {
+    if (next === playerId) return;
+    playerId = next;
+    closeMatch();
     void loadOverview();
   }
 
@@ -113,8 +124,12 @@
 
   function focusReplay(request: AbortController): void {
     if (!request.signal.aborted && matchRequest === request && tab === 'history' && dialog.open) {
-      replayFocus?.focus();
-      replayFocus?.scrollIntoView({ block: 'start' });
+      replayFocus?.focus({ preventScroll: true });
+      const target =
+        highlightRound === undefined ? undefined : replayFocus?.querySelector('.replay');
+      body.scrollTop = target
+        ? body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top
+        : 0;
     }
   }
 </script>
@@ -129,21 +144,26 @@
     >
   </AppHeader>
 
-  <div class="body">
+  <div class="section-bar">
+    <h1 class="display-title" id={titleId}>Статистика</h1>
+    {#if overview?.selectedPlayer.games}
+      <SegmentedControl
+        label="Раздел статистики"
+        options={[
+          { label: 'Обзор', value: 'overview' },
+          { label: 'Прошлые игры', value: 'history' },
+        ]}
+        bind:value={tab}
+      />
+    {/if}
+    {#if tab === 'history' && activeMatch}
+      <button class="btn list-back" onclick={closeMatch}
+        ><ArrowLeft size={16} aria-hidden="true" />К списку игр</button
+      >
+    {/if}
+  </div>
+  <div class="body" bind:this={body}>
     <div class="layout">
-      <div class="section-bar">
-        <h1 class="display-title" id={titleId}>Статистика</h1>
-        {#if overview?.selectedPlayer.games}
-          <SegmentedControl
-            label="Раздел статистики"
-            options={[
-              { label: 'Обзор', value: 'overview' },
-              { label: 'Прошлые игры', value: 'history' },
-            ]}
-            bind:value={tab}
-          />
-        {/if}
-      </div>
       {#if overview?.players.length}
         <aside class="players" aria-labelledby={`${titleId}-players`}>
           <h2 class="sr-only" id={`${titleId}-players`}>Чьи результаты</h2>
@@ -220,7 +240,7 @@
                 }}
               />
             {:else}
-              <div class="history" class:highlight={highlightRound !== undefined}>
+              <div class="history">
                 {#snippet list(data: Overview)}
                   <StatisticsMatches
                     matches={data.matches}
@@ -236,33 +256,33 @@
                     }}
                   />
                 {/snippet}
-                {#if highlightRound === undefined}{@render list(overview)}{/if}
-                <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
-                  {#if matchDetail}
-                    {#key matchDetail.id}
-                      <StatisticsReplay
-                        match={matchDetail}
-                        {profileToken}
-                        initialRound={highlightRound}
+                {#if activeMatch}
+                  <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
+                    {#if matchDetail}
+                      {#key matchDetail.id}
+                        <StatisticsReplay
+                          match={matchDetail}
+                          {profileToken}
+                          initialRound={highlightRound}
+                        />
+                      {/key}
+                    {:else if matchError && activeMatch}
+                      {@const id = activeMatch}
+                      <InlineState
+                        variant="error"
+                        message="Не удалось загрузить партию."
+                        actionLabel="Повторить"
+                        onAction={() => {
+                          void openMatch(id, highlightRound);
+                        }}
                       />
-                    {/key}
-                  {:else if matchError && activeMatch}
-                    {@const id = activeMatch}
-                    <InlineState
-                      variant="error"
-                      message="Не удалось загрузить партию."
-                      actionLabel="Повторить"
-                      onAction={() => {
-                        void openMatch(id, highlightRound);
-                      }}
-                    />
-                  {:else if activeMatch}
-                    <InlineState variant="loading" message="Загружаем партию…" />
-                  {:else}
-                    <InlineState message="Выберите партию, чтобы открыть карту и ответы." />
-                  {/if}
-                </div>
-                {#if highlightRound !== undefined}{@render list(overview)}{/if}
+                    {:else}
+                      <InlineState variant="loading" message="Загружаем партию…" />
+                    {/if}
+                  </div>
+                  <h3>Прошлые игры</h3>
+                {/if}
+                {@render list(overview)}
               </div>
             {/if}
           {/if}
@@ -285,7 +305,7 @@
     background: var(--asphalt-900);
     color: var(--paper);
     border: 0;
-    overflow: hidden;
+    overflow: clip;
   }
   dialog[open] {
     display: flex;
@@ -294,7 +314,7 @@
   .layout {
     width: var(--page-width);
     margin-inline: auto;
-    padding-block: var(--sp-4);
+    padding-block: var(--sp-2) var(--sp-4);
   }
   h1 {
     font-size: clamp(1.45rem, 3.3vw, 32px);
@@ -364,8 +384,18 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--sp-4);
-    margin-bottom: var(--sp-4);
+    width: var(--page-width);
+    margin-inline: auto;
+    flex-shrink: 0;
+    padding-top: var(--sp-2);
+    gap: var(--sp-2);
+  }
+  .section-bar h1 {
+    margin: 0 var(--sp-3) 0 0;
+  }
+  .list-back {
+    margin-left: auto;
+    padding-inline: var(--sp-2);
   }
   .history-name {
     margin: 0 0 var(--sp-3);
@@ -374,12 +404,31 @@
   }
   .history {
     display: grid;
-    grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr);
-    gap: var(--sp-4);
-    align-items: start;
-  }
-  .highlight {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+  }
+  .history h3 {
+    margin: var(--sp-3) 0 0;
+  }
+  @media (max-width: 740px), (max-height: 500px) {
+    .section-bar h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .list-back {
+      font-size: var(--text-xs);
+    }
+  }
+  @media (max-width: 380px) {
+    .list-back :global(svg) {
+      display: none;
+    }
+    .list-back {
+      padding-inline: var(--sp-1);
+    }
   }
   @media (max-width: 680px) {
     .player-list {
@@ -392,9 +441,6 @@
       border: 1px solid var(--line);
       border-radius: var(--radius-sm);
       background: var(--asphalt-700);
-    }
-    .history {
-      grid-template-columns: 1fr;
     }
     .back {
       padding-inline: var(--sp-2);

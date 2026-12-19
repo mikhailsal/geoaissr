@@ -9,10 +9,15 @@ test('directory statistics open and return without creating a room', async ({ pa
   try {
     await enroll(page, server.url, 'archive-owner');
     const version = await page.getByTitle('Версия игры').innerText();
+    await page.getByTitle('Версия игры').click();
+    await expect(page.getByTitle(/^Кадров в секунду/)).toHaveText(/[1-9]\d* к\/с/);
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Статистика' });
     await expect(dialog.getByText('geoaissr', { exact: true })).toBeVisible();
     await expect(dialog.getByTitle('Версия игры')).toHaveText(version);
+    await expect(dialog.getByTitle(/^Кадров в секунду/)).toBeVisible();
+    await dialog.getByTitle('Версия игры').click();
+    await expect(page.getByTitle(/^Кадров в секунду/)).toHaveCount(0);
     await expect(dialog.getByText(/Сыграйте первую партию/)).toBeVisible();
     await dialog.getByRole('button', { name: 'К комнатам' }).first().click();
     await expect(dialog).toHaveCount(0);

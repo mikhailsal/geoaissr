@@ -124,13 +124,9 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-    padding-top: var(--sp-2);
-    border-top: 1px solid var(--line);
   }
 
   .compact {
-    border-top: 0;
-    padding-top: 0;
     font-size: var(--text-xs);
   }
 

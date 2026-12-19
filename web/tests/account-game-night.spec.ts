@@ -123,9 +123,13 @@ async function guess(page: Page) {
 }
 async function finish(host: Page, guest: Page) {
   await Promise.all([guess(host), guess(guest)]);
+  await expect(button(guest, 'Готов')).toBeVisible();
+  await button(guest, 'Комната').click();
   await expect(guest.getByRole('button', { name: 'Покинуть комнату' })).toBeVisible();
+  await guest.keyboard.press('Escape');
   await showFinal(host, guest);
   await expect(host.locator('.rounds-matrix')).toBeVisible();
+  await button(host, 'Комната').click();
   const rooms = host.getByRole('link', { name: 'К комнатам' });
   await expect(rooms).toBeVisible();
   await rooms.click();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import { lobbyAppearance } from '$shared/avatar';
   import confetti from 'canvas-confetti';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
@@ -7,14 +7,13 @@
   import FinalBotCard from '../components/FinalBotCard.svelte';
   import FinalReplay from '../components/FinalReplay.svelte';
   import StatisticsButton from '../components/StatisticsButton.svelte';
-  import Leaderboard from '../components/Leaderboard.svelte';
+  import FinalSummary from '../components/FinalSummary.svelte';
   import ResultsHeader from '../components/ResultsHeader.svelte';
-  import ResultsFigure from '../components/ResultsFigure.svelte';
   import TeamScores from '../components/TeamScores.svelte';
   import FinalMatrix from '../components/FinalMatrix.svelte';
   import Statistics from './Statistics.svelte';
   import { House } from '@lucide/svelte';
-  import { formatPointsRu } from '../i18n/format';
+  import ResultsActions from '../components/ResultsActions.svelte';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
@@ -22,6 +21,7 @@
 
   interface Props {
     profileToken?: string;
+    roomActions?: Snippet;
     view: ClientViewState;
     connected: boolean;
     actionState: 'idle' | 'pending' | 'failed';
@@ -33,6 +33,7 @@
   }
 
   let {
+    roomActions,
     view,
     profileToken,
     connected,
@@ -70,7 +71,6 @@
       : view.players.find((p) => p.id === champion.id);
     return member && lobbyAppearance(member, champion.isAi);
   });
-  const bestHuman = $derived(fin?.standings.find((s) => !s.isAi) ?? null);
   const viewerWon = $derived(
     (fin?.playedRounds ?? 0) > 0 && topWinners.some((w) => !w.isAi && w.id === view.viewerId),
   );
@@ -80,18 +80,6 @@
   const replayStandings = $derived(
     buildReplayStandings(fin?.rounds ?? [], fin?.standings.map(({ id }) => id) ?? []),
   );
-
-  const headline = $derived.by(() => {
-    if (!fin || fin.playedRounds === 0 || topWinners.length === 0) {
-      return RU.final.emptyFinal;
-    }
-    if (topWinners.length > 1) {
-      return RU.final.tieHeading(topWinners.map((w) => w.name));
-    }
-    const sole = topWinners[0];
-    if (!sole) return RU.final.emptyFinal;
-    return sole.isAi ? RU.final.winnerAi(sole.name) : RU.final.winnerHuman(sole.name);
-  });
 
   $effect(() => {
     if (viewerWon && !confettiPlayed && !prefersReducedMotion()) {
@@ -122,30 +110,8 @@
 
 {#if fin}
   <main class="final-page">
-    <ResultsHeader {view} {onEditProfile} {onEndMatch} />
-    <div class="overview" class:solo={!fin.standings.length || !fin.playedRounds}>
-      <section class="panel hero">
-        {#if champion}<div class="figure">
-            <ResultsFigure player={champion} {appearance} />
-          </div>{/if}
-        <div class="winner">
-          <h1>Итоги матча</h1>
-          <h2 class="display-title winner-line">{headline}</h2>
-          {#if fin.playedRounds && topWinners[0]}<strong
-              >{formatPointsRu(topWinners[0].totalScore)}</strong
-            >{/if}
-          {#if topWinners.length === 1 && topWinners[0]?.isAi && bestHuman}
-            <p class="sub-line">{RU.final.bestHuman(bestHuman.name)}</p>
-          {/if}
-          {#if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}
-            <p class="sub-line">{RU.final.earlyFinish(fin.playedRounds, fin.plannedRounds)}</p>
-          {/if}
-        </div>
-      </section>
-      {#if fin.standings.length && fin.playedRounds}
-        <Leaderboard standings={fin.standings} rounds={roundNums} places={replayStandings} />
-      {/if}
-    </div>
+    <ResultsHeader {roomActions} {view} {onEditProfile} {onEndMatch} />
+    <FinalSummary {fin} {roundNums} {replayStandings} {appearance} />
     {#if view.matchWriteError}
       <p class="warn-line" role="status">{RU.final.matchWriteErr}</p>
     {/if}
@@ -182,38 +148,9 @@
         />
       </section>
     {/if}
-    <div class="actions">
-      {#if fin.humanVsAi.visible}<div class="teams panel">
-          <TeamScores humans={fin.humanVsAi.humansTotal} ai={fin.humanVsAi.aiTotal} />
-        </div>{/if}
-      <div class="buttons">
-        {#if profileToken}
-          <StatisticsButton
-            onclick={() => {
-              statsOpen = true;
-            }}
-          />
-        {/if}
-        <footer class="final-footer">
-          <span class="failure" role="status">
-            {#if actionState === 'failed'}{RU.results.actionFailed}{/if}
-            {#if pending}<span class="sr-only">{RU.final.lobbyPending}</span>{/if}
-          </span>
-          <button
-            type="button"
-            class="btn btn-primary"
-            disabled={!connected || pending}
-            aria-busy={pending}
-            onclick={() => {
-              onPlayAgain(view.gen);
-            }}
-            ><House size={18} aria-hidden="true" />{pending
-              ? RU.final.lobbyPending
-              : RU.final.backToLobby}</button
-          >
-        </footer>
-      </div>
-    </div>
+    {#if fin.humanVsAi.visible}<div class="teams panel">
+        <TeamScores humans={fin.humanVsAi.humansTotal} ai={fin.humanVsAi.aiTotal} />
+      </div>{/if}
     {#if statsOpen && profileToken}
       <Statistics
         {profileToken}
@@ -250,6 +187,35 @@
             }}>Сбросить победы {bot.name}</button
           >{/each}{/if}
     </section>
+    <ResultsActions>
+      <div class="buttons">
+        {#if profileToken}
+          <StatisticsButton
+            onclick={() => {
+              statsOpen = true;
+            }}
+          />
+        {/if}
+        <footer class="final-footer">
+          <span class="failure" role="status">
+            {#if actionState === 'failed'}{RU.results.actionFailed}{/if}
+            {#if pending}<span class="sr-only">{RU.final.lobbyPending}</span>{/if}
+          </span>
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={!connected || pending}
+            aria-busy={pending}
+            onclick={() => {
+              onPlayAgain(view.gen);
+            }}
+            ><House size={18} aria-hidden="true" />{pending
+              ? RU.final.lobbyPending
+              : RU.final.backToLobby}</button
+          >
+        </footer>
+      </div>
+    </ResultsActions>
   </main>
 {/if}
 
@@ -271,60 +237,21 @@
   .final-page {
     max-width: 1376px;
     margin: 0 auto;
-    padding: var(--sp-4);
+    padding: 0 var(--sp-4);
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
   }
 
-  .overview {
-    display: grid;
-    grid-template-columns: minmax(300px, 1fr) minmax(0, 2.25fr);
-    gap: var(--sp-4);
-  }
-  .overview.solo {
-    grid-template-columns: 1fr;
-  }
-  .hero {
-    background: var(--asphalt-800) url('../assets/rooms/aurora.svg') center / cover;
-    display: flex;
-    flex-direction: column;
-    justify-content: end;
-    align-items: center;
-    min-height: 290px;
-    min-width: 0;
-    overflow: hidden;
-  }
-  .figure {
-    height: clamp(180px, 16vw, 240px);
-    width: 180px;
-  }
-  .winner {
-    width: 100%;
-    background: var(--asphalt-800);
-    padding: var(--sp-4);
-    overflow-wrap: anywhere;
-    display: grid;
-    gap: var(--sp-1);
-  }
-  .winner strong {
-    font: 650 var(--text-lg)/1.4 var(--font-display);
-    color: var(--paint);
-  }
-  h1 {
-    margin: 0;
-    font: 500 var(--text-xs)/1.4 var(--font-ui);
-    color: var(--paper-dim);
-  }
-  .buttons,
-  .actions {
+  .buttons {
+    justify-content: flex-end;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--sp-3);
   }
-  .buttons {
-    margin-left: auto;
+  .failure:empty {
+    display: none;
   }
   .teams {
     width: min(460px, 100%);
@@ -347,16 +274,6 @@
     overflow-wrap: anywhere;
   }
 
-  .winner-line {
-    font-size: clamp(20px, 2vw, 26px);
-    color: var(--paper);
-  }
-
-  .sub-line {
-    margin: 0;
-    color: var(--paper-dim);
-  }
-
   .warn-line {
     margin: 0 auto;
     padding: 0.45rem 0.75rem;
@@ -366,36 +283,14 @@
   }
 
   @media (max-width: 920px) {
-    .overview {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hero {
-      flex-direction: row-reverse;
-      justify-content: space-between;
-      min-height: 160px;
-      align-items: end;
-    }
-    .figure {
-      height: 170px;
-      width: 40%;
-      flex-shrink: 0;
-    }
-    .winner {
-      width: fit-content;
-      max-width: 75%;
-      border-top-right-radius: var(--radius-md);
-    }
     .teams {
       width: 100%;
     }
   }
   @media (max-width: 540px) {
     .final-page {
-      padding: var(--sp-2);
+      padding: 0 var(--sp-2);
       gap: var(--sp-3);
-    }
-    .winner {
-      padding: var(--sp-3);
     }
     .buttons :global(.btn) {
       padding-inline: var(--sp-2);

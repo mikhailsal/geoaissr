@@ -67,6 +67,16 @@ export function applyRoundGrowth(
   return grown > BigInt(COUNTRY_SCORE_CAP_MAX) ? COUNTRY_SCORE_CAP_MAX : Number(grown);
 }
 
+type RoundEntry = { roundScore: number; distanceKm: number | null; name: string };
+
+export function compareRoundEntries(a: RoundEntry, b: RoundEntry): number {
+  if (b.roundScore !== a.roundScore) return b.roundScore - a.roundScore;
+  if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
+  if (a.distanceKm !== null) return -1;
+  if (b.distanceKm !== null) return 1;
+  return a.name.localeCompare(b.name, 'ru');
+}
+
 export interface StandingMetrics {
   id: string;
   totalScore: number;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import RoundEntries from '../components/RoundEntries.svelte';
   import BlockResults from '../components/BlockResults.svelte';
-  import { untrack } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import type { ClientViewState, PlayerView, RoundResultEntryView } from '$shared/protocol';
   import ResultsTabs from '../components/ResultsTabs.svelte';
   import MatchStandings from '../components/MatchStandings.svelte';
@@ -9,11 +9,13 @@
   import ResultsMap from '../components/ResultsMap.svelte';
   import TeamScores from '../components/TeamScores.svelte';
   import RoundResultsMapToolbar from '../components/RoundResultsMapToolbar.svelte';
+  import ResultsActions from '../components/ResultsActions.svelte';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
   import { RU } from '../i18n/ru';
 
   interface Props {
     onEditProfile: (event: MouseEvent) => void;
+    roomActions?: Snippet;
     view: ClientViewState;
     connected: boolean;
     actionState: 'idle' | 'pending' | 'failed';
@@ -31,6 +33,7 @@
 
   let {
     onEditProfile,
+    roomActions,
     view,
     connected,
     actionState,
@@ -119,12 +122,22 @@
 {/snippet}
 
 {#if res?.block}
-  <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} showLocation={false} />
+  <RoundResultsMapToolbar
+    {roomActions}
+    {view}
+    result={res}
+    {onEditProfile}
+    {onEndMatch}
+    showLocation={false}
+  />
   <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
 {:else if res}
-  <main class="results-layout">
+  <main
+    class="results-layout"
+    class:solo={res.entries.length === 1 && !matchStandings.length && !res.entries[0]?.isAi}
+  >
     <section class="map-pane" aria-label="Карта результатов">
-      <RoundResultsMapToolbar {view} result={res} {onEditProfile} {onEndMatch} />
+      <RoundResultsMapToolbar {roomActions} {view} result={res} {onEditProfile} {onEndMatch} />
 
       <div class="map-frame">
         <ResultsMap
@@ -202,7 +215,7 @@
         />
       {/if}
     </section>
-    <div class="actions">
+    <ResultsActions>
       {#if res.awaitingPlayers}
         <p class="muted" role="status">Ждём возвращения игроков</p>
       {:else if res.autoAdvance}
@@ -212,7 +225,7 @@
       {:else}
         {@render readyFooter()}
       {/if}
-    </div>
+    </ResultsActions>
   </main>
 {/if}
 
@@ -221,11 +234,10 @@
     display: grid;
     width: min(1344px, 96%);
     margin: 0 auto;
-    padding-bottom: var(--sp-4);
     grid-template-columns: minmax(0, 1.35fr) minmax(422px, 1fr);
-    grid-template-rows: auto minmax(340px, 1fr) auto;
+    grid-template-rows: auto minmax(210px, 1fr) auto;
     gap: var(--sp-3) var(--sp-4);
-    height: min(100dvh, 960px);
+    height: 100dvh;
   }
   .map-pane {
     display: grid;
@@ -255,9 +267,22 @@
     padding: var(--sp-4);
     position: relative;
   }
-  .actions {
-    grid-column: 1/-1;
-    grid-row: 3;
+  @media (min-width: 900px) and (min-height: 581px) {
+    .solo {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(140px, 1fr) auto auto;
+    }
+    .solo .table-pane {
+      grid-row: 3;
+      grid-column: 1;
+      padding: var(--sp-2) var(--sp-4);
+      flex-direction: row;
+      align-items: center;
+      gap: var(--sp-6);
+    }
+    .solo .tab-panel {
+      min-width: 0;
+    }
   }
   .summary-head {
     display: flex;

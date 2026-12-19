@@ -72,7 +72,7 @@
   }
 
   function closeOnOutsidePointer(event: PointerEvent): void {
-    if (!collapsed || !menuOpen || !(event.target instanceof Element)) return;
+    if (!menuOpen || !(event.target instanceof Element)) return;
     // A dialog or a volume panel opened from the menu belongs to it.
     if (root?.contains(event.target) || event.target.closest('dialog[open], [popover]')) return;
     menuOpen = false;
@@ -373,16 +373,24 @@
     z-index: 60;
   }
 
-  .results .dropdown-wrap {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-
-  /* The answer links follow this menu; opening it must never cover them. */
   .results .menu-popover {
-    position: static;
-    margin-top: var(--sp-2);
+    width: min(18rem, calc(100vw - 2 * var(--sp-3)));
+    min-width: 0;
+  }
+  .results .menu-item {
+    min-height: var(--control-h);
+  }
+  .results .confirm-actions {
+    flex-wrap: wrap;
+  }
+  @media (max-width: 740px) {
+    .results {
+      width: 100%;
+      justify-content: flex-end;
+    }
+    .results .dropdown-wrap {
+      margin-inline-start: auto;
+    }
   }
 
   .menu-item {

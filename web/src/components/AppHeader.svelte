@@ -12,9 +12,7 @@
     <div class="brand">
       <Compass size={32} aria-hidden="true" color="var(--paint)" />
       <strong>{RU.appName}</strong>
-      {#if game}<VersionMeter />{:else}<small title="Версия игры"
-          >v{import.meta.env.APP_VERSION}</small
-        >{/if}
+      <VersionMeter />
     </div>
     {@render children()}
   </div>
@@ -50,10 +48,6 @@
     font: 750 clamp(17px, 2vw, 24px)/1.2 var(--font-display);
     letter-spacing: -0.055em;
   }
-  small {
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
-  }
   @media (min-width: 901px) {
     .bar:has(> :global(h1)) .brand {
       margin-inline-end: var(--sp-3);
@@ -76,9 +70,6 @@
     }
     .brand :global(svg) {
       width: 23px;
-    }
-    small {
-      font-size: 12px;
     }
   }
   @media (max-width: 390px) {

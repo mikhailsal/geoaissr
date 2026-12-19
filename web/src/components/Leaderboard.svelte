@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FinalEntryView } from '$shared/protocol';
+  import type { ResultStanding } from '../lib/match-results';
   import type { ReplayStandings } from '../lib/replay-standings';
   import { formatNumberRu, formatRoundsRu } from '../i18n/format';
   import Avatar from './Avatar.svelte';
@@ -8,7 +8,7 @@
     rounds,
     places,
   }: {
-    standings: FinalEntryView[];
+    standings: ResultStanding[];
     rounds: number[];
     places: ReplayStandings;
   } = $props();

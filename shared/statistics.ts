@@ -140,5 +140,13 @@ export interface StatisticsRound {
 }
 
 export interface StatisticsMatchDetail extends StatisticsMatch {
+  participants: (StatisticsMatch['participants'][number] & {
+    rank: number;
+    totalScore: number;
+    answeredRounds: number;
+    totalDistanceKm: number;
+  })[];
+  humanVsAi: { visible: boolean; humansTotal: number; aiTotal: number };
+  winnerAvatar?: AvatarAppearance;
   rounds: StatisticsRound[];
 }

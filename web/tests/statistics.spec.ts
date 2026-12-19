@@ -84,6 +84,16 @@ async function assertArchiveRunningScores(
   await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
   await statistics.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
   const replay = statistics.getByRole('region', { name: 'Разбор партии' });
+  const summary = statistics.getByRole('region', { name: 'Итоги матча', exact: true });
+  await expect(summary.getByRole('region', { name: 'Места после раундов' })).toContainText(
+    formatNumberRu(first + second),
+  );
+  await expect(
+    summary
+      .getByRole('region', { name: 'Очки по раундам' })
+      .getByText('+600 за страну', { exact: true })
+      .first(),
+  ).toBeVisible();
   await assertLocationLinks(replay, 55.7558, 37.6173);
   const answer = replay.getByRole('button', { name: /Дима.*Игрок/ });
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first));
@@ -96,6 +106,14 @@ async function assertArchiveRunningScores(
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first + second));
   await expect(answer).toHaveAccessibleName(/Место 1.*Подъём на 1 место с прошлого раунда/);
   await expect(answer.getByText(/за страну/)).toHaveCount(0);
+  await summary.getByRole('button', { name: /Открыть разбор.*Р1/ }).click();
+  await assertLocationLinks(replay, 55.7558, 37.6173);
+  await expect(statistics.getByText('geoaissr', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(
+    statistics.getByRole('button', { name: 'Прошлые игры', exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await statistics.getByRole('button', { name: 'К списку игр' }).click();
+  await expect(summary).toBeHidden();
 }
 
 async function omitSavedArchiveBonus(page: Page): Promise<void> {

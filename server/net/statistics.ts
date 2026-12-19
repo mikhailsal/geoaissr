@@ -7,7 +7,7 @@ import { GeoError } from '../errors.ts';
 import type { LegacyAnswers } from '../storage/legacy-answers.ts';
 import type { LegacyJournals } from '../storage/legacy-journals.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
-import type { StoredProfile } from '../../shared/storage-schemas.ts';
+import type { MatchRecord, StoredProfile } from '../../shared/storage-schemas.ts';
 import { getStatisticsMatch, getStatisticsOverview } from '../storage/statistics.ts';
 import type { RateLimiter } from './rate-limit.ts';
 
@@ -81,6 +81,13 @@ export function createStatisticsHandler(
 ) {
   const renderFrame = renderer === 'fake-only' ? renderFakeFrame : renderer;
   const detailPrefix = `${statisticsPath}/matches/`;
+  function avatarFor({ isAi, id, profileId }: MatchRecord['participants'][number]) {
+    if (isAi) {
+      const bot = shell.getState?.().settings.bots.find((slot) => slot.id === id);
+      return bot && lobbyAppearance(bot, true);
+    }
+    return profileId ? profiles.getById(profileId)?.avatar : undefined;
+  }
   async function queryStatistics(url: URL, profile: StoredProfile): Promise<Response> {
     await shell.flushMatchWrites();
     if (url.pathname.startsWith(detailPrefix)) {
@@ -93,6 +100,7 @@ export function createStatisticsHandler(
         matchId,
         recoveredAnswers,
         recoveredJournals,
+        avatarFor,
       );
       if (!match) return error(404);
       const detail = renderer === 'fake-only' ? fakeOnlyDetail(match) : match;
@@ -119,13 +127,7 @@ export function createStatisticsHandler(
       return error(400);
     const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
       includeMatchMetrics: true,
-      avatarFor: ({ isAi, id, profileId }) => {
-        if (isAi) {
-          const bot = shell.getState?.().settings.bots.find((slot) => slot.id === id);
-          return bot && lobbyAppearance(bot, true);
-        }
-        return profileId ? profiles.getById(profileId)?.avatar : undefined;
-      },
+      avatarFor,
     });
     return overview ? Response.json(overview, { headers }) : error(404);
   }

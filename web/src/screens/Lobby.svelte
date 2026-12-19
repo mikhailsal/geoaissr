@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DoorOpen } from '@lucide/svelte';
+  import RoomMenu from '../components/RoomMenu.svelte';
   import { tick, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarAppearance } from '$shared/avatar';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
@@ -73,7 +73,7 @@
   }: Props = $props();
 
   type CharacterTab = 'appearance' | 'profile' | 'bot';
-  let roomDialog = $state<'settings' | 'statistics' | 'room' | null>(null);
+  let roomDialog = $state<'settings' | 'statistics' | null>(null);
   interface OpenCharacter {
     id: string;
     bot: boolean;
@@ -187,16 +187,7 @@
   >
     {#snippet menu()}
       {#if roomActions}
-        <button
-          type="button"
-          class="btn room-trigger"
-          aria-label="Комната"
-          title="Комната"
-          aria-haspopup="dialog"
-          onclick={() => {
-            roomDialog = 'room';
-          }}><DoorOpen size={18} aria-hidden="true" /><span>Комната</span></button
-        >
+        <RoomMenu {roomActions} />
       {/if}
       <HostMenu
         fakeMode={view.fakeMode}
@@ -211,16 +202,7 @@
   </LobbyStage>
 </main>
 
-{#if roomDialog === 'room' && roomActions}
-  <LobbyDialog
-    title="Комната"
-    onClose={() => {
-      roomDialog = null;
-    }}
-  >
-    {@render roomActions()}
-  </LobbyDialog>
-{:else if roomDialog === 'settings'}
+{#if roomDialog === 'settings'}
   <LobbyDialog
     title="Настройки партии"
     onClose={() => {
@@ -313,15 +295,6 @@
 {/if}
 
 <style>
-  @media (max-width: 1080px) {
-    .room-trigger {
-      width: var(--control-h);
-      padding: 0;
-    }
-    .room-trigger span {
-      display: none;
-    }
-  }
   .seat-note {
     margin-block: var(--sp-2);
     color: var(--paper-dim);

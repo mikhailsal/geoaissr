@@ -7,6 +7,7 @@ import { finalizeJournal, hasFinalGuess } from './journal.ts';
 import {
   applyRoundGrowth,
   calculateRoundScore,
+  compareRoundEntries,
   computeHumanVsAiRound,
   haversineDistanceKm,
   rankStandings,
@@ -200,13 +201,7 @@ function scoreBotsForRound(
 }
 
 function rankRoundEntries(rawEntries: UnrankedEntry[]): RoundResultEntryView[] {
-  const sorted = [...rawEntries].sort((a, b) => {
-    if (b.roundScore !== a.roundScore) return b.roundScore - a.roundScore;
-    if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
-    if (a.distanceKm !== null) return -1;
-    if (b.distanceKm !== null) return 1;
-    return a.name.localeCompare(b.name, 'ru');
-  });
+  const sorted = [...rawEntries].sort(compareRoundEntries);
   return sorted.map((item, idx) => ({ ...item, rank: idx + 1 }));
 }
 

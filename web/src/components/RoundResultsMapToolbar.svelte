@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import ResultsHeader from './ResultsHeader.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
   import CountryBonus from './CountryBonus.svelte';
@@ -10,12 +11,14 @@
   import ReplayLocationLinks from './ReplayLocationLinks.svelte';
 
   let {
+    roomActions,
     view,
     result,
     onEditProfile,
     onEndMatch,
     showLocation = true,
   }: {
+    roomActions?: Snippet;
     view: ClientViewState;
     result: NonNullable<ClientViewState['results']>;
     onEditProfile: (event: MouseEvent) => void;
@@ -26,7 +29,7 @@
 </script>
 
 <div class="round-header">
-  <ResultsHeader {view} {onEditProfile} {onEndMatch} />
+  <ResultsHeader {roomActions} {view} {onEditProfile} {onEndMatch} />
   {#if showLocation}
     <div class="summary">
       <div>
@@ -78,6 +81,7 @@
     justify-content: space-between;
   }
   .summary {
+    min-height: 72px;
     padding-top: var(--sp-4);
   }
   h1 {

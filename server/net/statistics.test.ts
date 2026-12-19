@@ -149,7 +149,17 @@ test('statistics endpoints use profile authorization for replay and participant 
     const detail = await call(`/matches/${match.id}`, owner.profileToken);
     expect(detail?.status).toBe(200);
     expect(detail?.headers.get('cache-control')).toBe('no-store');
-    expect(await detail?.json()).toMatchObject({ id: match.id, playedRounds: 1 });
+    const payload: unknown = await detail?.json();
+    expect(payload).toMatchObject({
+      id: match.id,
+      playedRounds: 1,
+      humanVsAi: record.humanVsAi,
+      participants: [
+        { rank: 1, totalScore: 1, totalDistanceKm: 1, answeredRounds: 1 },
+        { rank: 2, totalScore: 0 },
+      ],
+    });
+    expect(JSON.stringify(payload)).not.toContain(owner.profileId);
     const frames = `/matches/${match.id}/frames`;
     const frame = `${frames}/1/${frameId}`;
     expect((await call(frame, stranger.profileToken))?.status).toBe(404);
