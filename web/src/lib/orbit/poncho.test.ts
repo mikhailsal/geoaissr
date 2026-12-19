@@ -233,7 +233,7 @@ test('the far poncho panel fills the gap by the arm when turned at rest and mid-
     const panel = poncho?.children.find(isMesh);
     const indices = panel?.geometry.index?.array;
     if (!indices) throw new Error('Missing poncho triangles');
-    const cloth = panel?.material;
+    const cloth = panel.material;
     const shirt = chest.children.find(isMesh)?.material;
     if (!(cloth instanceof MeshStandardMaterial) || !(shirt instanceof MeshStandardMaterial))
       throw new Error('Missing poncho or lining material');
