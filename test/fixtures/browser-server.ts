@@ -26,6 +26,7 @@ await startGeoServer(cli, {
       ? { roundIntroMs: 1_000, countdownMs: COUNTDOWN_MS }
       : undefined,
   skipClientBuild: true,
+  rehearsal: true,
   installProcessHandlers: true,
   pagesAssetBase: process.env.GEOAISSR_FIXTURE_ASSET_BASE,
 });

@@ -11,7 +11,18 @@ export function loadWinsHistory(
   logger: ServerLogger,
 ): { records: MatchRecord[]; warning?: string } {
   try {
-    return { records: readMatchRecords(file).records };
+    const { records, skippedNewer, skippedInvalid } = readMatchRecords(file);
+    if (skippedNewer || skippedInvalid) {
+      logger.log('shell_async_error', {
+        context: 'read_match_history',
+        message: `Skipped match records: newer=${skippedNewer}, invalid=${skippedInvalid}`,
+      });
+      return {
+        records,
+        warning: `История побед неполная: новых записей — ${skippedNewer}, повреждённых — ${skippedInvalid}.`,
+      };
+    }
+    return { records };
   } catch (error) {
     logger.log('shell_async_error', {
       context: 'read_match_history',

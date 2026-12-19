@@ -4,6 +4,11 @@ import path from 'node:path';
 export interface AppPaths {
   configDir: string;
   dataDir: string;
+  stateFile: string;
+  pairFile: string;
+  backupRoot: string;
+  controlRoot: string;
+  configLockFile: string;
   settingsFile: string;
   harnessVerifiedFile: string;
   quotaFile: string;
@@ -43,6 +48,11 @@ export function resolveAppPaths(env: Record<string, string | undefined> = proces
   return {
     configDir,
     dataDir,
+    stateFile: path.join(dataDir, 'storage-state.json'),
+    pairFile: path.join(configDir, 'storage-pair.json'),
+    controlRoot: dataDir + '.control',
+    backupRoot: dataDir + '.backups',
+    configLockFile: path.join(configDir, '.storage.lock'),
     settingsFile: path.join(configDir, 'settings.json'),
     harnessVerifiedFile: path.join(configDir, 'harness-verified.json'),
     quotaFile: path.join(dataDir, 'quota.json'),

@@ -26,7 +26,7 @@ const logSchema = z.object({
     args: pointSchema.extend({ summary: z.string().optional(), conclusion: z.string().optional() }),
   }),
 });
-const archiveSchema = z.object({ version: z.literal(1), answers: z.record(guessSchema) });
+export const archiveSchema = z.object({ version: z.literal(1), answers: z.record(guessSchema) });
 type LogEntry = { at: number; correlationKey: string; guess: Guess };
 
 function correlation(matchId: string, round: number, botId: string): string {

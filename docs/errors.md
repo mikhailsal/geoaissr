@@ -120,3 +120,19 @@ Unexpected exception on the server. The full stack trace (without keys and token
 ## GEO_EVAL_HARNESS_FAILED
 
 `bun run eval:bots` could not start the bot CLI (missing executable, process failed to start, setup failure) in at least one round. Such rounds are recorded as infra errors in `rounds.jsonl` and are not counted as measured timeouts; the command exits `1`. Run `bun run doctor`, fix the harness, and run the evaluation again.
+
+## GEO_STORAGE_INCOMPATIBLE
+
+This build cannot read or preserve the active data, the migration history differs, or a proposed save failed its return check. Stop writers. Use the exact active build and inspect `bun run storage -- plan --target <checkout>`. Preserve all files when investigating skipped rows.
+
+## GEO_STORAGE_RECOVERY_REQUIRED
+
+The installation is incomplete, corrupt or still in the old layout. Check both paths and the active generation. Run `bun run storage -- init` only for first adoption of intact legacy data. Otherwise verify a backup and follow [recovery instructions](rooms-migration.md).
+
+## GEO_BACKUP_INVALID
+
+The selected snapshot is incomplete, corrupt or unsafe to use. Keep it for investigation and select a verified snapshot with `bun run storage -- list`.
+
+## GEO_BACKUP_FAILED
+
+Snapshot capture or durable publication failed. Stop the server, check available space and directory permissions and run `bun run storage -- backup` offline before proceeding.

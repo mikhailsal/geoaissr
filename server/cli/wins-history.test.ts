@@ -68,3 +68,24 @@ test('an existing unreadable history is not mistaken for a missing file', () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('partial match history reports skipped row counts', () => {
+  // Value: protects=offline diagnostic visibility; fails_when=partial history appears complete; no_claim=repairing records.
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-history-skips-'));
+  const file = path.join(dir, 'matches.jsonl');
+  const messages: unknown[] = [];
+  const logger = {
+    log: (_event: unknown, data: unknown) => {
+      messages.push(data);
+    },
+  } as ServerLogger;
+  try {
+    writeFileSync(file, '{"version":999}\nnot-json\n');
+    const result = loadWinsHistory(file, logger);
+    expect(result.warning).toContain('1');
+    expect(messages).toHaveLength(1);
+    expect(JSON.stringify(messages)).toContain('newer=1, invalid=1');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
