@@ -106,8 +106,8 @@ function expiredCamera(s: SessionState): ToolReply {
 
 export async function handleObserve(s: SessionState): Promise<ToolReply> {
   await s.opts.waitStart(s.abort.signal);
-  if (s.opts.blinkExpired?.()) return expiredCamera(s);
   if (roundOver(s)) return { text: ROUND_OVER_TEXT };
+  if (s.opts.blinkExpired?.()) return expiredCamera(s);
   const turn = eyesTurn(s);
   try {
     const views = await s.opts.imageService.getObserveViews({
@@ -132,6 +132,7 @@ export async function handleObserve(s: SessionState): Promise<ToolReply> {
     const list = views.map((v, i) => `${i + 1} — ${v.label}`).join('; ');
     return { text: `Кадры 1–4: ${list}. ${afterObserveText(s)}`, images: imageBlocks(views, 1) };
   } catch (err) {
+    if (s.opts.blinkExpired?.()) return expiredCamera(s);
     return errorReply(err instanceof Error ? err.message : String(err));
   }
 }

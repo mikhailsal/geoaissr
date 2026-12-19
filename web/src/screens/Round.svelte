@@ -102,10 +102,10 @@
     blinkEndsAt !== undefined && (!panoId || blinkRemainingMs === 0 || expiredAt === blinkEndsAt),
   );
   const timerSubLabel = $derived(
-    blinkRemainingMs !== null && !blinkExpired
-      ? RU.round.blinkTimer(Math.ceil(blinkRemainingMs / 1000))
-      : view.active?.allHumansConfirmed && anyBotThinking
-        ? RU.round.allHumansAnsweredAiThinking
+    view.active?.allHumansConfirmed && anyBotThinking
+      ? RU.round.allHumansAnsweredAiThinking
+      : blinkRemainingMs !== null && !blinkExpired
+        ? RU.round.blinkTimer(Math.ceil(Math.min(blinkRemainingMs, remainingMs) / 1000))
         : undefined,
   );
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
@@ -128,9 +128,11 @@
 
 <main class="round-stage" style:--hud-height={`${hudHeight}px`}>
   {#if blinkExpired}
-    <div class="memory" role="status">
-      <p class="display-title">{RU.round.blinkExpired}</p>
-    </div>
+    {#if !closing}
+      <div class="memory" role="status">
+        <p class="display-title">{RU.round.blinkExpired}</p>
+      </div>
+    {/if}
   {:else if nmpzFrame}
     {#key nmpzFrame.url}
       <NmpzView
@@ -152,6 +154,7 @@
       moveEnabled={view.moveEnabled}
       covered={sceneCovered}
       {preloadAllowed}
+      blinkExpired={() => blinkExpired}
       {onPanoLoaded}
       bind:heading
       {onClientError}
@@ -166,7 +169,7 @@
       {/if}
     </div>
 
-    <div class="hud-center">
+    <div class="hud-center" class:from-memory={blinkExpired}>
       {#if playing}
         {#if !blinkExpired}<CompassTape heading={nmpzFrame?.heading ?? heading} />{/if}
         <TimerRing
@@ -312,6 +315,11 @@
     align-items: center;
     gap: var(--sp-2);
   }
+  /* Keep the timer anchored when the 32px compass goes away. */
+  .hud-center.from-memory::before {
+    content: '';
+    height: var(--sp-8);
+  }
   .hud-left {
     position: absolute;
     left: var(--sp-3);
@@ -329,8 +337,21 @@
     text-align: center;
     pointer-events: none;
   }
+  @media (min-width: 900px) {
+    /* Leave the same space as the dock, including when a player pins it open. */
+    .memory {
+      left: var(--sp-8);
+      right: 340px;
+    }
+    .round-stage:has(:global(.map-dock.expanded)) .memory {
+      right: min(560px, 52vw);
+    }
+    .round-stage:has(:global(.map-dock.large)) .memory {
+      right: min(760px, 68vw);
+    }
+  }
   .memory p {
-    max-width: min(18ch, 72vw);
+    max-width: min(18ch, 72vw, 90%);
     font-size: clamp(var(--text-lg), 4vw, var(--text-2xl));
     line-height: 1.25;
     text-wrap: balance;

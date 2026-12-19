@@ -38,6 +38,7 @@ async function runLookTool(
       size: params.slot.imageSize,
       fakeSceneIndex: pos.fakeSceneIndex,
     });
+    const images = toImageBlocks([view]);
     if (blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
     if (signal.aborted) return { text: 'Раунд уже завершён.', isError: true };
     ctx.dispatch({
@@ -55,7 +56,7 @@ async function runLookTool(
         ...(args.hypothesis ? { hypothesis: args.hypothesis } : {}),
       }),
     });
-    return { text: view.label, images: toImageBlocks([view]) };
+    return { text: view.label, images };
   } catch (err) {
     return { text: err instanceof Error ? err.message : String(err), isError: true };
   }
@@ -111,6 +112,7 @@ async function runMoveTool(
         size: params.slot.imageSize,
         fakeSceneIndex: res.position.fakeSceneIndex,
       });
+      const images = toImageBlocks([view]);
       if (blinkExpired?.()) throw new Error(BLINK_EXPIRED);
       if (roundOver()) throw new Error('Раунд уже завершён.');
       ctx.dispatch({
@@ -128,7 +130,7 @@ async function runMoveTool(
           ...(args.hypothesis ? { hypothesis: args.hypothesis } : {}),
         }),
       });
-      return { text: moveReplyText(view.label, res, far), images: toImageBlocks([view]) };
+      return { text: moveReplyText(view.label, res, far), images };
     } catch (err) {
       tracker.restorePosition(prevPos);
       throw err;
@@ -160,6 +162,7 @@ export function buildRoundHandlers(
   deps: {
     tracker: MoveTracker;
     blinkExpired?: () => boolean;
+    blinkSignal?: () => AbortSignal | undefined;
     waitObserveRelease: (signal: AbortSignal) => Promise<void>;
     getTurnsUsed: () => number;
     getStartedAt: () => number;
@@ -173,14 +176,16 @@ export function buildRoundHandlers(
   return {
     waitObserveRelease: deps.waitObserveRelease,
     blinkExpired: deps.blinkExpired,
+    blinkSignal: deps.blinkSignal,
     async executeObserve(): Promise<ToolResponsePayload> {
       try {
         const views = await ctx.imageService.getObserveViews({ target, size: slot.imageSize });
+        const images = toImageBlocks(views);
         if (deps.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
         dispatchObserveThumbs(ctx.dispatch, ids, 0, views);
         return {
           text: `${target.nmpzFrame ? `Общий кадр NMPZ. Азимут: ${target.nmpzFrame.heading}°` : 'Стартовые 4 кадра (С, В, Ю, З)'}. Регион: ${describePlayAreaRu(target)}, макс. масштаб D ≈ ${Math.round(getRegionDiagonalKm(target.region))} км.`,
-          images: toImageBlocks(views),
+          images,
         };
       } catch (err) {
         return { text: err instanceof Error ? err.message : String(err), isError: true };

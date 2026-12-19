@@ -80,6 +80,7 @@ export function createGatePair(): {
   waitObserveRelease: (signal: AbortSignal) => Promise<void>;
   releaseObserve: (blinkEndsAt?: number) => void;
   blinkExpired: () => boolean;
+  blinkSignal: () => AbortSignal | undefined;
   waitOnce: () => Promise<void>;
 } {
   let released = false;
@@ -104,14 +105,20 @@ export function createGatePair(): {
     });
   };
   let blinkEndsAt: number | undefined;
-  const blinkExpired = () => blinkEndsAt !== undefined && Date.now() >= blinkEndsAt;
+  let cameraSignal: AbortSignal | undefined;
+  const blinkSignal = () => cameraSignal;
+  const blinkExpired = () =>
+    blinkEndsAt !== undefined && (cameraSignal?.aborted || Date.now() >= blinkEndsAt);
   const releaseObserve = (deadline?: number): void => {
     if (released) return;
     blinkEndsAt = deadline;
+    if (deadline !== undefined) {
+      cameraSignal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
+    }
     released = true;
     while (waiters.length > 0) waiters.shift()?.();
   };
-  return { waitObserveRelease, releaseObserve, waitOnce, blinkExpired };
+  return { waitObserveRelease, releaseObserve, waitOnce, blinkExpired, blinkSignal };
 }
 
 export function resolveInstalledCliVersions(

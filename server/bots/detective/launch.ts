@@ -129,6 +129,7 @@ function createRun(ctx: RunnerCtx, params: RoundBotParams): DetectiveRun {
       }) * 1000,
     waitStart: gate.waitObserveRelease,
     blinkExpired: gate.blinkExpired,
+    blinkSignal: gate.blinkSignal,
     sink: engineSink(ctx, params),
   });
   const hooks: EndpointHooks = {};

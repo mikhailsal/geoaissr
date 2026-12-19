@@ -414,6 +414,16 @@ function updateMatchHistory(
   return true;
 }
 
+// Publish the camera before synchronous bot launch can consume a short Blink window.
+// The observation gate still opens after launch.
+function startsBlink(prev: RoomState, next: RoomState): boolean {
+  return (
+    prev.phase === 'ROUND_LOADING' &&
+    next.phase === 'ROUND_ACTIVE' &&
+    next.loadingOrActive?.blinkEndsAt !== undefined
+  );
+}
+
 export function createRoomShell(
   initialState: RoomState,
   { matchRecords, ...deps }: ShellDeps,
@@ -464,13 +474,12 @@ export function createRoomShell(
     if (changed && prevState.gen !== nextState.gen) {
       clearAllTimers(timers);
     }
+    const published = startsBlink(prevState, nextState);
+    if (published) deps.onStateChange?.(state, ++version);
     for (const effect of out.effects) {
       if (!durable || effect.type !== 'save_settings') runSyncEffect(ctx, effect, nextState);
     }
-    if (changed || historyChanged) {
-      version += 1;
-      deps.onStateChange?.(state, version);
-    }
+    if (!published && (changed || historyChanged)) deps.onStateChange?.(state, ++version);
     return out.ack;
   }
 

@@ -26,6 +26,7 @@ export const BLINK_EXPIRED = 'Время просмотра панорамы в�
 
 export interface BotSessionHandlers {
   blinkExpired?: () => boolean;
+  blinkSignal?: () => AbortSignal | undefined;
   waitObserveRelease: (signal: AbortSignal) => Promise<void>;
   executeObserve: () => Promise<ToolResponsePayload>;
   /** `signal` aborts when the round ends: a late call must not emit thumbs. */

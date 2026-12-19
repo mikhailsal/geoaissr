@@ -16,6 +16,7 @@
     moveEnabled: boolean;
     covered: boolean;
     preloadAllowed: boolean;
+    blinkExpired?: () => boolean;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onClientError: (source: 'maps_js' | 'pano', code: string, message: string) => void;
     /** Camera heading in degrees, for the compass tape. */
@@ -31,6 +32,7 @@
     moveEnabled,
     covered,
     preloadAllowed,
+    blinkExpired,
     onPanoLoaded,
     onClientError,
     heading = $bindable(0),
@@ -150,6 +152,8 @@
     let statusListener: { remove: () => void } | null = null;
     let povListener: { remove: () => void } | null = null;
     const id = panoId;
+    const requestedRound = roundNumber;
+    let pending = false;
     const loadKey = `${roundNumber}:${id}`;
     void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled)
       .then((pano) => {
@@ -157,6 +161,7 @@
         const notifyStatus = (): void => {
           if (cancelled) return;
           const status = pano.getStatus();
+          pending = false;
           if (status === 'OK') {
             panoErr = null;
             if (hadPanoError) {
@@ -183,6 +188,7 @@
         // Keep the player's camera when options change within the same round.
         if (shownPanoKey !== loadKey) {
           shownPanoKey = loadKey;
+          pending = true;
           pano.setPano(id);
           resetCamera(pano);
         }
@@ -193,6 +199,7 @@
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        pending = false;
         const msg = err instanceof Error ? err.message : RU.round.panoError;
         panoErr = RU.round.panoError;
         hadPanoError = true;
@@ -205,6 +212,9 @@
       statusListener = null;
       povListener?.remove();
       povListener = null;
+      // Blink can detach the camera before Street View reports status. Account for the
+      // initiated load conservatively. The server deduplicates it per player and round.
+      if (pending && blinkExpired?.()) onPanoLoaded(requestedRound, true);
     };
   });
 

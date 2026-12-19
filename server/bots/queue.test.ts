@@ -324,3 +324,30 @@ test('Blink blocks cached and in-flight frames while keeping final_guess open', 
   await q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Горы', finding: 'Горы' });
   expect(answered).toBe(true);
 });
+
+// Value: protects=final guesses behind a stalled first frame; fails_when=the camera keeps the queue after Blink; why_new=no earlier call stays unresolved; seam=none; no_claim=network delivery.
+test('Blink releases a queued final guess without waiting for the first image', async () => {
+  const camera = new AbortController();
+  let answered = false;
+  const q = createBotToolQueue({
+    moveLimit: 2,
+    moveEnabled: true,
+    handlers: makeHandlers({
+      blinkExpired: () => camera.signal.aborted,
+      blinkSignal: () => camera.signal,
+      executeObserve: () => {
+        queueMicrotask(() => camera.abort());
+        return new Promise(() => {});
+      },
+      onGuess: (_guess, finalized) => {
+        answered = finalized;
+      },
+    }),
+  });
+  const observe = q.dispatch('observe', {});
+  const guess = q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Горы' });
+  expect((await observe).text).toContain('по памяти');
+  expect((await guess).isError).toBeUndefined();
+  expect(answered).toBe(true);
+  expect(q.getTurnsUsed()).toBe(0);
+});

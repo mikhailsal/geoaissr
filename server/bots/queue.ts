@@ -106,6 +106,28 @@ function reviewStep(
   return null;
 }
 
+// Release the serial queue at the camera cutoff, even if the provider has not responded.
+// The runner checks expiry before publishing thumbnails. Once it has committed a frame,
+// keep the response and turn together even if the clock ticks during publication.
+async function cameraReply(st: QueueState, pending: Promise<ToolResponsePayload>) {
+  const blink = st.handlers.blinkSignal?.();
+  if (!blink) {
+    const result = await pending;
+    return st.handlers.blinkExpired?.() ? undefined : result;
+  }
+  let expire: () => void = () => {};
+  try {
+    const cutoff = new Promise<undefined>((resolve) => {
+      expire = () => resolve(undefined);
+    });
+    if (blink.aborted) expire();
+    else blink.addEventListener('abort', expire, { once: true });
+    return await Promise.race([pending, cutoff]);
+  } finally {
+    blink.removeEventListener('abort', expire);
+  }
+}
+
 async function executePaidStep(
   st: QueueState,
   tool: 'look' | 'move',
@@ -121,16 +143,17 @@ async function executePaidStep(
   const bounced = reviewStep(st, tool, fields, enqueuedAt);
   if (bounced) return bounced;
 
-  let res: ToolResponsePayload;
+  let pending: Promise<ToolResponsePayload>;
   if (tool === 'look') {
     const { fov, zoom, ...look } = LOOK_ARGS.parse(optionalHypothesis(rest));
     const effectiveFov = Math.max(10, Math.min(120, fov ?? (zoom ? Math.round(90 / zoom) : 90)));
-    res = await st.handlers.executeLook({ ...look, fov: effectiveFov }, st.signal);
+    pending = st.handlers.executeLook({ ...look, fov: effectiveFov }, st.signal);
   } else {
-    res = await st.handlers.executeMove(MOVE_ARGS.parse(optionalHypothesis(rest)), st.signal);
+    pending = st.handlers.executeMove(MOVE_ARGS.parse(optionalHypothesis(rest)), st.signal);
   }
+  const res = await cameraReply(st, pending);
   if (st.signal.aborted) return { text: 'Раунд уже завершён.', isError: true };
-  if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
+  if (!res) return { text: BLINK_EXPIRED, isError: true };
   if (res.isError) return recordQueueFailure(st, res.text);
   st.frameDeliveredAt = performance.now();
   st.turnsUsed += 1;
@@ -144,8 +167,8 @@ async function executeObserve(st: QueueState, rawArgs: unknown): Promise<ToolRes
   if (!(await awaitRoundStart(st))) return { text: 'Раунд уже завершён.', isError: true };
   if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
   if (st.observeResponse) return st.observeResponse;
-  const res = await st.handlers.executeObserve();
-  if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
+  const res = await cameraReply(st, st.handlers.executeObserve());
+  if (!res) return { text: BLINK_EXPIRED, isError: true };
   if (!res.isError && !st.signal.aborted) {
     st.observed = true;
     st.observeResponse = res;

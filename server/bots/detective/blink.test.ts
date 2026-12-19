@@ -70,3 +70,40 @@ test('a late first frame releases the Detective waiting for a report', async () 
   await session.call('brain', 'final_guess', FINAL);
   expect(log.guesses[0]?.finalized).toBe(true);
 });
+
+// Value: protects=the final answer when the eyes never start; fails_when=the brain waits beyond expiry; why_new=earlier cases had a camera reply; seam=none; no_claim=live processes.
+test('Blink releases a waiting brain even if the eyes never call observe', async () => {
+  const camera = new AbortController();
+  const { session, log } = makeSession({
+    blinkExpired: () => camera.signal.aborted,
+    blinkSignal: () => camera.signal,
+    briefingWaitMs: 60_000,
+  });
+  const briefing = session.call('brain', 'briefing', {});
+  await until(() => session.state.reportWaiters.length > 0);
+  camera.abort();
+  expect((await briefing).text).toContain('final_guess');
+  await session.call('brain', 'final_guess', FINAL);
+  expect(log.guesses[0]?.finalized).toBe(true);
+});
+
+// Value: protects=briefing after a failed first image; fails_when=an expired request strands the brain; why_new=the image service rejects; seam=none; no_claim=live network failures.
+test('Blink wakes a pending briefing when the first image fails after expiry', async () => {
+  let expired = false;
+  const { session, log } = makeSession({
+    briefingWaitMs: 60_000,
+    blinkExpired: () => expired,
+    imageService: {
+      ...stubImageService(),
+      getObserveViews: () => {
+        expired = true;
+        return Promise.reject(new Error('Image unavailable'));
+      },
+    },
+  });
+  const briefing = session.call('brain', 'briefing', {});
+  await until(() => session.state.reportWaiters.length > 0);
+  expect((await session.call('eyes', 'observe', {})).text).toContain('по памяти');
+  expect((await briefing).text).toContain('final_guess');
+  expect(log.frames).toHaveLength(0);
+});

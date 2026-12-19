@@ -137,6 +137,7 @@ export function launchBotProcess(ctx: RunnerCtx, params: RoundBotParams): void {
       tracker,
       waitObserveRelease: gate.waitObserveRelease,
       blinkExpired: gate.blinkExpired,
+      blinkSignal: gate.blinkSignal,
       getTurnsUsed: () => queueState.instance?.getTurnsUsed() ?? 0,
       getStartedAt: () => roundRef.startedAt,
       getRoundDeadlineAt: () => roundRef.deadlineAt,

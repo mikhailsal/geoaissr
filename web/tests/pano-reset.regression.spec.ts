@@ -640,3 +640,18 @@ test('one-second Blink opens immediately and removes only the camera at the dead
   await expect(page.getByTestId('street-view-control')).toHaveCount(0);
   await expect(map).toBeVisible();
 });
+
+// Value: protects=usage accounting across Blink expiry; fails_when=an outstanding load is lost or counted twice; why_new=earlier tests delivered status before expiry; seam=none; no_claim=real provider billing.
+test('Blink accounts once for a pending panorama and detaches its listeners', async ({ page }) => {
+  await mountRound(page, true);
+  await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
+  await page.clock.runFor(1000);
+  await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
+  await emitReady(page);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).reports)).toEqual([
+    [1, true],
+  ]);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
+    { status: 0, pov: 0 },
+  );
+});

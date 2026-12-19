@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
+import { makeRoom, makeSettings, makeTarget } from '../engine/reduce-test-fixtures.ts';
+import { createRoomShell } from '../engine/shell.ts';
 import type { EngineEvent } from '../engine/types.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
@@ -245,4 +247,68 @@ test('a slot set to Detective that plays Intuit leaves one log record with the r
     await runner.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Value: protects=one Blink deadline across room and runner; fails_when=launch delays publication or a bot receives a late frame; why_new=queue tests bypass releaseObserve; seam=none; no_claim=live model behavior.
+test('Blink publishes before launch and releases a late bot for guessing only', async () => {
+  await withRunner(
+    (dir) => path.join(dir, 'run'),
+    async (runner, events) => {
+      const settings = makeSettings({
+        blink: true,
+        blinkSeconds: 1,
+        pauseEveryRounds: 2,
+        bots: [makeSlot('b1')],
+      });
+      const state = makeRoom({ settings });
+      const order: string[] = [];
+      const shell = createRoomShell(state, {
+        // The runner uses wall time, simulating startup after the viewing window.
+        now: () => 10_000,
+        onStateChange: (room) => {
+          if (room.phase === 'ROUND_ACTIVE') order.push('publish');
+        },
+        startBotProcesses: (opts) => {
+          order.push('launch');
+          runner.startRoundBots(opts);
+        },
+        releaseBotObserve: (...args) => {
+          order.push('release');
+          runner.releaseObserve(...args);
+        },
+        saveSettings: () => undefined,
+        confirmQuotaReset: () => Promise.resolve(state.quotaSummary),
+        prepareRound: () => new Promise(() => {}),
+        stopBotProcess: () => undefined,
+        stopAllBots: () => undefined,
+        clearRoundImages: () => undefined,
+        clearThumbs: () => undefined,
+        appendMatchRecord: () => Promise.resolve(),
+        logRoundEnd: () => undefined,
+      });
+      try {
+        shell.dispatch({
+          type: 'player_join',
+          playerId: 'h',
+          secret: 's',
+          name: 'Host',
+          color: 'p-1',
+          isHost: true,
+        });
+        expect(shell.dispatch({ type: 'start_match', playerId: 'h' })).toBe('ok');
+        const { matchId, gen } = shell.getState();
+        const target = makeTarget();
+        shell.dispatch({ type: 'round_prepared', matchId, gen, roundNumber: 1, target });
+        shell.dispatch({ type: 'pano_loaded', playerId: 'h', roundNumber: 1 });
+        shell.dispatch({ type: 'countdown_done', matchId, gen });
+        expect(shell.getView('h').active?.blinkEndsAt).toBe(11_000);
+        expect(order).toEqual(['publish', 'launch', 'release']);
+        while (!events.some((e) => e.type === 'bot_finished')) await Bun.sleep(5);
+        expect(events.some((e) => e.type === 'bot_thumb_added')).toBe(false);
+        expect(events.some((e) => e.type === 'bot_guess_recorded')).toBe(true);
+      } finally {
+        shell.dispose();
+      }
+    },
+  );
 });

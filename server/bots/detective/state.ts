@@ -60,6 +60,7 @@ export interface SessionOptions {
   moveLimit: number;
   moveEnabled: boolean;
   blinkExpired?: () => boolean;
+  blinkSignal?: () => AbortSignal | undefined;
   /** Milliseconds left for this bot: the earlier of its budget end and the round end. */
   getRemainingMs: () => number;
   /** Resolves when the round starts (the observe gate) or the signal aborts. */
