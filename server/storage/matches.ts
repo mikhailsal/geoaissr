@@ -1,3 +1,4 @@
+import { asyncWrite, checkWrite } from './write-contract.ts';
 import { readFileSync } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,24 +15,27 @@ export async function appendMatchRecord(matchesFile: string, record: MatchRecord
   const key = path.resolve(matchesFile);
   const write = (pending.get(key) ?? Promise.resolve())
     .catch(() => undefined)
-    .then(async () => {
-      await mkdir(path.dirname(key), { recursive: true });
-      const file = await open(key, 'a+');
-      try {
-        // Check on disk inside the queue: even a previous process may have left a partial row.
-        const { size } = await file.stat();
-        let separator = '';
-        if (size > 0) {
-          const tail = Buffer.alloc(1);
-          const { bytesRead } = await file.read(tail, 0, 1, size - 1);
-          if (bytesRead !== 1) throw new Error('Could not read the match archive tail');
-          if (tail[0] !== 0x0a) separator = '\n';
+    .then(() =>
+      asyncWrite(key, async () => {
+        checkWrite(key, 'matches', record);
+        await mkdir(path.dirname(key), { recursive: true });
+        const file = await open(key, 'a+');
+        try {
+          // Check on disk inside the queue: even a previous process may have left a partial row.
+          const { size } = await file.stat();
+          let separator = '';
+          if (size > 0) {
+            const tail = Buffer.alloc(1);
+            const { bytesRead } = await file.read(tail, 0, 1, size - 1);
+            if (bytesRead !== 1) throw new Error('Could not read the match archive tail');
+            if (tail[0] !== 0x0a) separator = '\n';
+          }
+          await file.appendFile(`${separator}${JSON.stringify(validated)}\n`, 'utf8');
+        } finally {
+          await file.close();
         }
-        await file.appendFile(`${separator}${JSON.stringify(validated)}\n`, 'utf8');
-      } finally {
-        await file.close();
-      }
-    });
+      }),
+    );
   pending.set(key, write);
   try {
     await write;

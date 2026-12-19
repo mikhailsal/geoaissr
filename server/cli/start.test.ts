@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, spyOn, test } from 'bun:test';
 import { GeoError } from '../errors.ts';
+import { resolveAppPaths } from '../paths.ts';
+import { initInstallation } from '../storage/installation.ts';
 import { saveSettings } from '../storage/settings.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { formatProfileToken } from '../../shared/profile-token.ts';
@@ -224,6 +226,7 @@ test('startGeoServer reads quota ceilings once at startup and reports percentage
     const settingsFile = path.join(configDir, 'settings.json');
     const settings = { ...createDefaultSettings(), quotaCeilings: { panoLoads: 1 } };
     saveSettings(settingsFile, settings);
+    initInstallation(resolveAppPaths(), 'rehearsal');
     const logs = spyOn(console, 'log');
     const cli = { ...parseStartArgs(['--fake', '--no-tunnel', '--no-open']), port: 0 };
     let srv: Awaited<ReturnType<typeof startGeoServer>> | undefined;
@@ -263,6 +266,7 @@ test('startGeoServer rejects concurrent second server on same dataDir and writes
       formatProfileToken(profile.profileToken).toUpperCase(),
       profile.profileToken.match(/.{4}/g)?.join(' \t') ?? profile.profileToken,
     ];
+    initInstallation(resolveAppPaths(), 'rehearsal');
     const errors = spyOn(console, 'error').mockImplementation(() => {});
     let srv: Awaited<ReturnType<typeof startGeoServer>> | undefined;
     try {
@@ -462,6 +466,7 @@ test('migrated host must restart in rooms mode and can sign back in', async () =
       color: 'p-2',
       role: 'host',
     });
+    initInstallation(resolveAppPaths(), 'rehearsal');
     const launch = (rooms: boolean) =>
       startGeoServer(
         {

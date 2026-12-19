@@ -7,6 +7,7 @@ import type { ClientViewState, ServerMessage } from '../../shared/protocol.ts';
 import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
+import { initInstallation } from '../storage/installation.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { saveSettings, loadSettings } from '../storage/settings.ts';
 import { parseStartArgs } from './preflight.ts';
@@ -36,7 +37,7 @@ async function running<T>(rooms: boolean, run: (srv: RunningGeoServer) => Promis
       ...parseStartArgs(['--fake', '--no-tunnel', '--no-open', ...(rooms ? ['--rooms'] : [])]),
       port: 0,
     },
-    { skipClientBuild: true, installProcessHandlers: false },
+    { skipClientBuild: true, installProcessHandlers: false, rehearsal: true },
   );
   try {
     return await run(srv);
@@ -170,6 +171,7 @@ test('a pre-cutover snapshot migrates again from a different config and data pat
     const record = historicalWin(profile);
     await appendMatchRecord(paths.matchesFile, record);
     cpSync(original, snapshot, { recursive: true });
+    initInstallation(paths, 'rehearsal');
     const migrate = () =>
       running(true, async (srv) => {
         const cookie = await claim(srv.baseUrl, profile);
@@ -184,7 +186,7 @@ test('a pre-cutover snapshot migrates again from a different config and data pat
       });
     await migrate();
     cpSync(snapshot, restored, { recursive: true });
-    select(restored);
+    initInstallation(select(restored), 'rehearsal');
     await migrate();
   });
 });

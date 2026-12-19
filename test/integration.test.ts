@@ -7,6 +7,8 @@ import { ROUND_INTRO_MS, type ClientViewState, type ServerMessage } from '../sha
 import { createDefaultSettings } from '../shared/storage-schemas.ts';
 import { parseStartArgs } from '../server/cli/preflight.ts';
 import { startGeoServer } from '../server/cli/start.ts';
+import { resolveAppPaths } from '../server/paths.ts';
+import { initInstallation } from '../server/storage/installation.ts';
 import { createBotRunner } from '../server/bots/runner.ts';
 import { createFakeLocationService } from '../server/location.ts';
 import { createBotImageService } from '../server/images/bot-image-service.ts';
@@ -474,6 +476,7 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
   process.env.GEOAISSR_CONFIG_DIR = configDir;
   process.env.GEOAISSR_DATA_DIR = dataDir;
   seedTwoRoundBotSettings(configDir);
+  initInstallation(resolveAppPaths(), 'rehearsal');
 
   const srv = await startGeoServer(
     { ...parseStartArgs(['--fake', '--no-tunnel', '--no-open']), port: 0 },

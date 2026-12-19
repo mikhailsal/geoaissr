@@ -1,3 +1,4 @@
+import { syncWrite } from './write-contract.ts';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,7 @@ const logSchema = z.object({
     args: pointSchema.extend({ summary: z.string().optional(), conclusion: z.string().optional() }),
   }),
 });
-const archiveSchema = z.object({ version: z.literal(1), answers: z.record(guessSchema) });
+export const archiveSchema = z.object({ version: z.literal(1), answers: z.record(guessSchema) });
 type LogEntry = { at: number; correlationKey: string; guess: Guess };
 
 function correlation(matchId: string, round: number, botId: string): string {
@@ -157,16 +158,18 @@ function readArchive(file: string): { answers: Record<string, Guess>; writable: 
 }
 
 export function writeLegacyReplayArchive(file: string, document: object): void {
-  const temp = `${file}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temp, JSON.stringify(document) + '\n', {
-      mode: 0o600,
-      flag: 'wx',
-    });
-    renameSync(temp, file);
-  } finally {
-    rmSync(temp, { force: true });
-  }
+  syncWrite(file, 'answers' in document ? 'legacyAnswers' : 'legacyJournals', document, () => {
+    const temp = `${file}.${randomUUID()}.tmp`;
+    try {
+      writeFileSync(temp, JSON.stringify(document) + '\n', {
+        mode: 0o600,
+        flag: 'wx',
+      });
+      renameSync(temp, file);
+    } finally {
+      rmSync(temp, { force: true });
+    }
+  });
 }
 
 export function recoverLegacyAnswers(

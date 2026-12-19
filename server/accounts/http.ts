@@ -1,3 +1,4 @@
+import { StorageError } from '../storage/identity.ts';
 import type { RateLimiter } from '../net/rate-limit.ts';
 import type { Account, AccountStore } from './store.ts';
 import { HttpError, optionalText, readObject, reply, text, trustedOrigin } from './http-request.ts';
@@ -80,6 +81,15 @@ async function credentials(
 }
 
 function failure(route: string, error: unknown) {
+  if (error instanceof StorageError)
+    return reply(
+      {
+        error: 'Не удалось сохранить изменения. Сообщите владельцу сервера.',
+        code: error.code,
+        blocker: error.blocker,
+      },
+      503,
+    );
   if (error instanceof HttpError) return reply({ error: error.message }, error.status);
   if (route === 'login') return reply({ error: 'Неверный логин или пароль.' }, 401);
   if (route === 'enroll')

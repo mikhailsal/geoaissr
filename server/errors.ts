@@ -16,6 +16,10 @@ export const ERROR_CODES = [
   'GEO_PORT_BUSY',
   'GEO_CLOUDFLARED_MISSING',
   'GEO_ALREADY_RUNNING',
+  'GEO_STORAGE_INCOMPATIBLE',
+  'GEO_STORAGE_RECOVERY_REQUIRED',
+  'GEO_BACKUP_INVALID',
+  'GEO_BACKUP_FAILED',
   'GEO_SETTINGS_UNREADABLE',
   'GEO_SETTINGS_NEWER',
   'GEO_QUOTA_UNREADABLE',
@@ -81,6 +85,41 @@ export const ERROR_REGISTRY: Record<ErrorCode, ErrorRegistryEntry> = {
     fixTemplate:
       'остановите запущенный сервер или задайте отдельный GEOAISSR_DATA_DIR; повторять можно',
     docAnchor: 'docs/errors.md#GEO_ALREADY_RUNNING',
+  },
+  GEO_STORAGE_INCOMPATIBLE: {
+    code: 'GEO_STORAGE_INCOMPATIBLE',
+    errorClass: 'environment',
+    exitCode: 2,
+    whatTemplate: 'данные несовместимы с этой сборкой',
+    fixTemplate:
+      'проверьте версии и план перехода командой bun run storage -- plan --target <каталог>',
+    docAnchor: 'docs/errors.md#GEO_STORAGE_INCOMPATIBLE',
+  },
+  GEO_STORAGE_RECOVERY_REQUIRED: {
+    code: 'GEO_STORAGE_RECOVERY_REQUIRED',
+    errorClass: 'environment',
+    exitCode: 2,
+    whatTemplate: 'требуется восстановление хранилища',
+    fixTemplate:
+      'проверьте оба каталога и резервные копии; для первого перехода выполните bun run storage -- init',
+    docAnchor: 'docs/errors.md#GEO_STORAGE_RECOVERY_REQUIRED',
+  },
+  GEO_BACKUP_INVALID: {
+    code: 'GEO_BACKUP_INVALID',
+    errorClass: 'environment',
+    exitCode: 2,
+    whatTemplate: 'резервная копия не прошла проверку',
+    fixTemplate: 'выберите проверенную копию через bun run storage -- list',
+    docAnchor: 'docs/errors.md#GEO_BACKUP_INVALID',
+  },
+  GEO_BACKUP_FAILED: {
+    code: 'GEO_BACKUP_FAILED',
+    errorClass: 'environment',
+    exitCode: 2,
+    whatTemplate: 'не удалось создать резервную копию',
+    fixTemplate:
+      'остановите сервер, проверьте место и права доступа и выполните bun run storage -- backup',
+    docAnchor: 'docs/errors.md#GEO_BACKUP_FAILED',
   },
   GEO_SETTINGS_UNREADABLE: {
     code: 'GEO_SETTINGS_UNREADABLE',

@@ -1,6 +1,6 @@
 {
   "name": "geoaissr",
-  "version": "0.6.8",
+  "version": "0.6.10",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "bun run server/cli/start.ts",
+    "storage": "bun run server/cli/storage.ts",
     "dev": "bun run server/cli/dev.ts",
     "doctor": "bun run server/cli/doctor.ts",
     "build": "vite build",
