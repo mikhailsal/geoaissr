@@ -151,9 +151,7 @@
         <span class="info">
           <small>{formatMatchDate(game.endedAt)}</small>
           <strong
-            >{formatStatsMode(game)} · <CountryName
-              name={getRegionLabelRu(game.region)}
-            /></strong
+            >{formatStatsMode(game)} · <CountryName name={getRegionLabelRu(game.region)} /></strong
           >
           <span
             >{formatRoundsRu(game.playedRounds)}{game.playedRounds < game.plannedRounds
