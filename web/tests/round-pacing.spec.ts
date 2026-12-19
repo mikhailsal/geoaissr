@@ -138,7 +138,21 @@ test('a block without standings still lets players read and close an earlier bot
     await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
     const close = journal.getByRole('button', { name: 'свернуть', exact: true });
     await close.scrollIntoViewIfNeeded();
-    const [panelBox, cardBox] = await Promise.all([replay.boundingBox(), journal.boundingBox()]);
+    // Measure the sticky card and its panel in one layout after scrolling. Separate CDP box
+    // requests can return null even after Playwright has scrolled the visible close button.
+    const [panelBox, cardBox] = await journal.evaluate(
+      (card, panel) => {
+        const bounds = (node: Element) => {
+          const { x, width, height } = node.getBoundingClientRect();
+          if (!node.isConnected || !node.checkVisibility() || width <= 0 || height <= 0)
+            return null;
+          return { x, width };
+        };
+        if (!panel.contains(card)) throw new Error('Bot card outside replay');
+        return [bounds(panel), bounds(card)];
+      },
+      await replay.elementHandle(),
+    );
     if (!panelBox || !cardBox) throw new Error('Missing replay or bot card');
     expect(cardBox.x).toBeGreaterThanOrEqual(panelBox.x);
     expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
