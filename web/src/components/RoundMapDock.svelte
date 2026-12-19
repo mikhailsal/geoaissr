@@ -126,7 +126,9 @@
   class="btn btn-primary mobile-map-fab"
   bind:this={mapButton}
   inert={covered || mobileMapOpen}
-  onclick={(event) => toggleMobileMap(event.currentTarget)}
+  onclick={(event) => {
+    toggleMobileMap(event.currentTarget);
+  }}
 >
   <MapIcon size={18} />
   <span>{RU.round.openMapBtn}</span>
@@ -201,7 +203,13 @@
   <div class="map-panel panel" role="group" onmouseenter={() => (mapHovered = true)}>
     <div class="mobile-sheet-head">
       <span>Карта (M)</span>
-      <button type="button" class="btn" onclick={() => toggleMobileMap()}>
+      <button
+        type="button"
+        class="btn"
+        onclick={() => {
+          toggleMobileMap();
+        }}
+      >
         <X size={16} />
         <span>{RU.round.closeMapBtn}</span>
       </button>
