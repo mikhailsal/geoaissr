@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { devicePixelRatio } from 'svelte/reactivity/window';
-  import { nmpzDisplayWidth } from '../lib/nmpz-viewport';
+  import { fitNmpzWidth } from '../lib/nmpz-viewport';
   import type { NmpzFrameView } from '../../../shared/nmpz';
   import { RU } from '../i18n/ru';
 
@@ -34,7 +33,7 @@
       }}
       width={frame.width}
       height={frame.height}
-      style:width={nmpzDisplayWidth(frame, devicePixelRatio.current || 1)}
+      style:width={fitNmpzWidth(frame)}
     />
   {/key}
 </div>

@@ -304,6 +304,9 @@
       <QuotaMetric kind="static" metric={view.quota.metrics.static} />
       <QuotaMetric kind="pano" metric={view.quota.metrics.pano} />
       <QuotaMetric kind="map" metric={view.quota.metrics.map} />
+      {#if view.nmpz && view.quota.metrics.tiles}
+        <QuotaMetric kind="tiles" metric={view.quota.metrics.tiles} />
+      {/if}
     </div>
     {#if view.quota.exceedsMessage}
       <p class="err-msg" role="alert">{view.quota.exceedsMessage}</p>

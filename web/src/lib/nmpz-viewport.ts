@@ -19,7 +19,12 @@ export function socketUrl(protocol: 'ws:' | 'wss:', room: string | null): URL {
   return url;
 }
 
-/** A 16:9 view may downscale locally, but it must not exceed either shared pixel bound. */
+/** The canvas or JPEG already has a fixed resolution. Only scale the presentation. */
+export function fitNmpzWidth(size: FrameSize): string {
+  return `min(100%, ${(size.width / size.height) * 100}dvh)`;
+}
+
+/** Legacy SDK views, unlike fixed buffers, must not request more detail on a larger screen. */
 export function nmpzDisplayWidth(
   frame: Pick<NmpzFrameView, 'width' | 'height' | 'displaySize'>,
   dpr: number,

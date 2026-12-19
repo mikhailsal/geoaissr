@@ -59,3 +59,44 @@ test('wraps at the real panorama width, not the padding of the last tile', () =>
   expect(smaller).toMatchObject({ zoom: 3, imageWidth: 3328, centerX: 0 });
   expect(smaller?.tiles).toEqual([5, 6, 0].flatMap((x) => [1, 2].map((y) => ({ x, y }))));
 });
+
+// Value: protects=the perspective camera stays level in a tilted panorama, including wrapped roll.
+test('tilt and clockwise levelling roll map horizon rays back to the source sphere', () => {
+  const tilted = planNmpzTiles(hd, 23, { ...source, tilt: 80 });
+  const rolled = planNmpzTiles(hd, 23, { ...source, roll: 350 });
+  if (!tilted || !rolled) throw new Error('No rotated plan');
+  expect(projectColumn(tilted, 639.5).v(359.5) + 0.5).toBeCloseTo((3328 * 100) / 180, 6);
+  expect(rolled.roll).toBe(-10);
+  const edge = projectColumn(rolled, 1279.5);
+  expect(edge.v(359.5)).toBeGreaterThan(1664);
+  expect(edge.longitude(0)).toBeGreaterThan(edge.longitude(719));
+  expect(planNmpzTiles(hd, 23, { ...source, tilt: 0 })).toBeUndefined();
+});
+
+// Value: protects=no missing samples or padded end tiles after levelling across the seam.
+test('the rotated crop and tile list cover all four neighbours for every sample', () => {
+  const plan = planNmpzTiles({ width: 320, height: 180 }, 204, { ...source, tilt: 82, roll: 4 });
+  if (!plan) throw new Error('No plan');
+  const { crop } = plan;
+  const used = new Set<string>();
+  for (let x = 0; x < plan.width; x++) {
+    const col = projectColumn(plan, x);
+    for (let y = 0; y < plan.height; y++) {
+      const u = Math.floor(col.longitude(y)),
+        v = Math.floor(col.v(y));
+      if (
+        u < crop.left ||
+        u + 1 >= crop.left + crop.width ||
+        v < crop.top ||
+        v + 1 >= crop.top + crop.height
+      )
+        throw new Error('Outside crop');
+      for (const i of [u, u + 1])
+        for (const j of [v, v + 1])
+          used.add(
+            `${Math.floor(((i + plan.imageWidth) % plan.imageWidth) / 512)}/${Math.floor(j / 512)}`,
+          );
+    }
+  }
+  expect(plan.tiles.map(({ x, y }) => `${x}/${y}`).sort()).toEqual([...used].sort());
+});

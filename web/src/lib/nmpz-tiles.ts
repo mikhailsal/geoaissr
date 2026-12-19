@@ -2,11 +2,7 @@ import { projectColumn, TILE_SIDE, type NmpzTilePlan, type TileAddress } from '$
 
 /** Bounding rectangle for the visible texels, unwrapped around the camera, plus filtering edges. */
 function sourceWindow(plan: NmpzTilePlan) {
-  const middle = projectColumn(plan, plan.width / 2);
-  const left = Math.floor(projectColumn(plan, 0).u);
-  const top = Math.floor(middle.v(0));
-  const width = Math.floor(projectColumn(plan, plan.width - 1).u) + 2 - left;
-  const height = Math.floor(middle.v(plan.height - 1)) + 2 - top;
+  const { left, top, width, height } = plan.crop;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -22,7 +18,11 @@ async function drawTile(
   url: string,
   signal: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(url, { signal });
+  const response = await fetch(url, {
+    signal,
+    headers: plan.ticket ? { 'X-NMPZ-View': plan.ticket } : undefined,
+    cache: 'no-store',
+  });
   if (!response.ok) throw new Error('Tile download failed');
   const bitmap = await createImageBitmap(await response.blob());
   try {
@@ -49,9 +49,10 @@ function project(plan: NmpzTilePlan, source: ReturnType<typeof sourceWindow>, ou
   const { context, width, height, left, top } = source;
   const pixels = context.getImageData(0, 0, width, height).data;
   for (let x = 0; x < plan.width; x++) {
-    const { u, v } = projectColumn(plan, x);
-    const fx = u - Math.floor(u);
+    const { longitude, v } = projectColumn(plan, x);
     for (let y = 0; y < plan.height; y++) {
+      const u = longitude(y);
+      const fx = u - Math.floor(u);
       const row = v(y);
       const fy = row - Math.floor(row);
       const a = ((Math.floor(row) - top) * width + Math.floor(u) - left) * 4;
@@ -67,7 +68,7 @@ function project(plan: NmpzTilePlan, source: ReturnType<typeof sourceWindow>, ou
   }
 }
 
-/** The pilot only loads synthetic, same-origin fixture tiles. No Google session or API key. */
+/** Fetch only the authorized same-origin tile set. The browser never needs a Google session or key. */
 export async function renderNmpzTiles(
   canvas: HTMLCanvasElement,
   plan: NmpzTilePlan,

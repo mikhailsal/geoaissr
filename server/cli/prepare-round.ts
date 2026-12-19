@@ -1,4 +1,5 @@
 import { planNmpzTiles, type LevelPanorama } from '../../shared/nmpz-tiles.ts';
+import type { createStreetViewTiles } from '../images/street-view-tiles.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
 import type { PrepareRoundRequest, RoomState, RoundTarget } from '../engine/types.ts';
 import type { LocationService } from '../location.ts';
@@ -11,6 +12,7 @@ import type { LocationService } from '../location.ts';
 export function createPrepareRound(deps: {
   locationService: LocationService;
   syntheticPanorama?: LevelPanorama;
+  tileService?: ReturnType<typeof createStreetViewTiles>;
   prepareStartViews: (target: RoundTarget) => Promise<void>;
   prepareNmpzFrame?: (
     target: RoundTarget,
@@ -30,6 +32,7 @@ export function createPrepareRound(deps: {
     withBots,
     nmpzSize,
     nmpzDisplaySize,
+    nmpzViewers,
     manualRetry,
   }) => {
     const target = await deps.locationService.prepareRoundLocation({
@@ -54,7 +57,23 @@ export function createPrepareRound(deps: {
       const tilePlan =
         deps.syntheticPanorama &&
         planNmpzTiles(displaySize, nmpzFrame.heading, deps.syntheticPanorama);
-      return { ...target, nmpzFrame: { ...nmpzFrame, displaySize, ...(tilePlan && { tilePlan }) } };
+      const tiles = await deps.tileService?.prepare({
+        panoId: target.panoId,
+        heading: nmpzFrame.heading,
+        bounds: displaySize,
+        players: nmpzViewers ?? [],
+        stillWanted,
+      });
+      if (!stillWanted()) return target;
+      return {
+        ...target,
+        nmpzFrame: {
+          ...nmpzFrame,
+          displaySize,
+          ...(tiles !== undefined && { tiles }),
+          ...(tilePlan && { tilePlan }),
+        },
+      };
     } else if (withBots) await deps.prepareStartViews(target);
     return target;
   };

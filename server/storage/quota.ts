@@ -1,3 +1,4 @@
+import { createTilePool, type TileLease } from './tile-quota.ts';
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import type { QuotaMetricView, QuotaSummaryView } from '../../shared/protocol.ts';
 import { quotaFileSchema, type QuotaFile } from '../../shared/storage-schemas.ts';
@@ -19,10 +20,18 @@ export const QUOTA_CEILINGS = {
   staticRequests: 8_000,
   panoLoads: 4_000,
   mapLoads: 8_000,
+  streetViewTiles: 80_000,
 } as const;
 
-export type QuotaCeilings = { staticRequests: number; panoLoads: number; mapLoads: number };
-const USAGE_FIELD = { static: 'staticRequests', pano: 'panoLoads', map: 'mapLoads' } as const;
+export interface QuotaCeilings extends WorstCaseCost {
+  streetViewTiles: number;
+}
+const USAGE_FIELD = {
+  static: 'staticRequests',
+  pano: 'panoLoads',
+  map: 'mapLoads',
+  tiles: 'streetViewTiles',
+} as const;
 type QuotaApi = keyof typeof USAGE_FIELD;
 
 export const QUOTA_MIGRATIONS: Record<number, MigrationFn> = {};
@@ -90,6 +99,7 @@ export interface QuotaManager {
     botMoveLimits: readonly number[];
     nmpz?: boolean;
   }) => QuotaCheckResult;
+  holdTiles?: (count: number) => TileLease | undefined;
   tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
   /** An account room may use this round's remaining allowance, then unreserved quota. */
   tryReserveStaticRetry?: (count: number) => boolean;
@@ -223,6 +233,9 @@ export function buildQuotaSummaryForRoom(
       static: buildQuotaMetric(q.staticRequests, ceilings.staticRequests, nowMs),
       pano: buildQuotaMetric(q.panoLoads, ceilings.panoLoads, nowMs),
       map: buildQuotaMetric(q.mapLoads, ceilings.mapLoads, nowMs),
+      ...(ceilings.streetViewTiles > 0 && {
+        tiles: buildQuotaMetric(q.streetViewTiles ?? 0, ceilings.streetViewTiles, nowMs),
+      }),
     },
     staticUsed: q.staticRequests,
     staticCeiling: ceilings.staticRequests,
@@ -270,9 +283,9 @@ function applyDebit(
   const today = daily[day] ?? { staticRequests: 0, panoLoads: 0, mapLoads: 0 };
   return {
     ...state,
-    [field]: state[field] + count,
+    [field]: (state[field] ?? 0) + count,
     ...(replay ? { replayStaticRequests: (state.replayStaticRequests ?? 0) + count } : {}),
-    daily: { ...daily, [day]: { ...today, [field]: today[field] + count } },
+    daily: { ...daily, [day]: { ...today, [field]: (today[field] ?? 0) + count } },
   };
 }
 
@@ -367,6 +380,13 @@ export function createQuotaManager(
       rolloverIfNeeded();
       return checkWorstCaseReasons(state, resetConfirmNeeded, ceilings, opts);
     },
+    holdTiles: createTilePool(
+      () => {
+        rolloverIfNeeded();
+        return resetConfirmNeeded ? -1 : ceilings.streetViewTiles - (state.streetViewTiles ?? 0);
+      },
+      () => debit('tiles', 1),
+    ),
     tryReserveStatic: (count, replay) => {
       rolloverIfNeeded();
       return (

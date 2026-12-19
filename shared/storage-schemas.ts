@@ -149,6 +149,7 @@ export const settingsFileSchema = z.object({
       staticRequests: z.number().int().positive().optional(),
       panoLoads: z.number().int().positive().optional(),
       mapLoads: z.number().int().positive().optional(),
+      streetViewTiles: z.number().int().nonnegative().optional(),
     })
     .optional(),
 });
@@ -190,6 +191,7 @@ export const quotaFileSchema = z.object({
   replayStaticRequests: z.number().int().nonnegative().optional(),
   panoLoads: z.number().int().nonnegative(),
   mapLoads: z.number().int().nonnegative(),
+  streetViewTiles: z.number().int().nonnegative().optional(),
   daily: z
     .record(
       z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -197,6 +199,7 @@ export const quotaFileSchema = z.object({
         staticRequests: z.number().int().nonnegative(),
         panoLoads: z.number().int().nonnegative(),
         mapLoads: z.number().int().nonnegative(),
+        streetViewTiles: z.number().int().nonnegative().optional(),
       }),
     )
     .optional(),

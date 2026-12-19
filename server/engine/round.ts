@@ -101,9 +101,8 @@ export function createLoadingStateForRound(
     results: null,
   };
 
-  const viewports = state.settings.nmpz
-    ? getPlayingConnected(nextState).map((p) => p.viewport)
-    : null;
+  const viewers = getPlayingConnected(nextState);
+  const viewports = state.settings.nmpz ? viewers.map((p) => p.viewport) : null;
   return {
     nextState,
     effects: [
@@ -119,6 +118,7 @@ export function createLoadingStateForRound(
         ...(viewports && {
           nmpzSize: chooseNmpzFrameSize(viewports),
           nmpzDisplaySize: chooseNmpzDisplaySize(viewports),
+          nmpzViewers: viewers.map((p) => p.id),
           ...(manualRetry && { manualRetry }),
         }),
       },

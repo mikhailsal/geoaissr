@@ -1,3 +1,4 @@
+import { createStreetViewTiles } from '../images/street-view-tiles.ts';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -88,7 +89,10 @@ function createRoomServices(opts: RoomRuntimeOptions, manager: QuotaManager, sig
     thumbStore,
     fetchImpl,
   });
-  return { thumbStore, imageService, locationService };
+  const tileService = opts.cli.fake
+    ? undefined
+    : createStreetViewTiles({ serverKey: opts.serverKey, fetchImpl, quotaManager: manager });
+  return { thumbStore, imageService, locationService, tileService };
 }
 
 function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaManager) {
@@ -259,6 +263,7 @@ export function createRoomRuntime(opts: RoomRuntimeOptions) {
     } finally {
       archive.detach();
       quota.dispose();
+      services.tileService?.clear();
       services.imageService.clearRound();
       services.thumbStore.clear();
     }

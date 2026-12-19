@@ -292,6 +292,7 @@ export interface QuotaSummaryView {
     static: QuotaMetricView;
     pano: QuotaMetricView;
     map: QuotaMetricView;
+    tiles?: QuotaMetricView;
   };
   staticUsed: number;
   staticCeiling: number;

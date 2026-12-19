@@ -136,6 +136,7 @@ export const RU = {
   },
   round: {
     nmpzFrame: 'Общий кадр панорамы NMPZ',
+    nmpzReport: 'Сообщить о проблеме с изображением',
     nmpzHdFallback: 'Детальная панорама не загрузилась. Показан запасной кадр.',
     nmpzDownloadError: 'Не удалось загрузить общий кадр',
     nmpzDownloadRetry: 'Загрузить кадр снова',

@@ -1,3 +1,4 @@
+import { serveRoundTile } from '../images/street-view-tiles.ts';
 import { nmpzViewportSchema } from '../../shared/nmpz.ts';
 import type { RoomTransport } from '../rooms/transport.ts';
 import { randomBytes } from 'node:crypto';
@@ -158,6 +159,7 @@ function handleHttpFetch(
   }
 
   if (url.pathname.startsWith('/thumb/')) {
+    if (url.pathname.includes('/tiles/')) return serveRoundTile(req, url, opts.shell.getState());
     const id = url.pathname.slice('/thumb/'.length);
     const buf = opts.thumbStore.get(id);
     if (!buf) return new Response('Not found', { status: 404 });

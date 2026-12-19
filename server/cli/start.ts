@@ -1,3 +1,4 @@
+import { createStreetViewTiles } from '../images/street-view-tiles.ts';
 import type { LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import { cleanupRoomChildren } from '../rooms/runtime.ts';
 import { createNetTransport, type PipelineBuildOpts } from './start-transport.ts';
@@ -124,6 +125,9 @@ function createServerPipeline(opts: PipelineBuildOpts) {
   let wsCoordRef: ReturnType<typeof createWsRoomCoordinator> | null = null;
   let botRunnerRef: BotRunner | null = null;
   const shell = buildConfiguredShell({
+    tileService: cli.fake
+      ? undefined
+      : createStreetViewTiles({ serverKey, quotaManager, fetchImpl: deps.fetchImpl }),
     syntheticPanorama: cli.fake ? deps.syntheticPanorama : undefined,
     initialState,
     paths,

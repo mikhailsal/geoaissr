@@ -73,11 +73,13 @@ function projectPlayers(state: RoomState): PlayerView[] {
 
 function projectRoundCamera(
   state: RoomState,
+  viewerId: string,
   target: NonNullable<RoomState['loadingOrActive']>['target'],
 ) {
   if (!target) return {};
   if (target.nmpzFrame) {
-    const { width, height, heading, url, displaySize, tilePlan } = target.nmpzFrame;
+    const { width, height, heading, url, displaySize, tiles } = target.nmpzFrame;
+    const tilePlan = state.fakeMode ? target.nmpzFrame.tilePlan : tiles?.forViewer(viewerId);
     return {
       nmpzFrame: {
         width,
@@ -85,15 +87,16 @@ function projectRoundCamera(
         heading,
         url,
         ...(displaySize && { displaySize }),
-        ...(state.fakeMode && tilePlan && { tilePlan }),
-        ...(!state.fakeMode && { panoramaId: target.panoId }),
+        ...(tilePlan && { tilePlan }),
+        ...(!state.fakeMode && tiles === undefined && { panoramaId: target.panoId }),
+        ...(!state.fakeMode && tiles !== undefined && !tilePlan && { hdUnavailable: true }),
       },
     };
   }
   return { panoId: target.panoId, fakeSceneIndex: target.fakeSceneIndex };
 }
 
-function projectLoading(state: RoomState): ClientViewState['loading'] {
+function projectLoading(state: RoomState, viewerId: string): ClientViewState['loading'] {
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_LOADING' || !active) return undefined;
   const waitingFor = state.playerOrder
@@ -109,7 +112,7 @@ function projectLoading(state: RoomState): ClientViewState['loading'] {
     countdownSeconds:
       active.countdownStartsAt !== null ? (state.timing?.countdownMs ?? COUNTDOWN_MS) / 1000 : null,
     prepError: active.prepError,
-    ...projectRoundCamera(state, active.target),
+    ...projectRoundCamera(state, viewerId, active.target),
   };
 }
 
@@ -121,7 +124,7 @@ function projectActive(state: RoomState, viewerId: string): ClientViewState['act
   const confirmedCount = playingHumans.filter((p) => active.humanGuesses[p.id]?.confirmed).length;
 
   return {
-    ...projectRoundCamera(state, active.target),
+    ...projectRoundCamera(state, viewerId, active.target),
     endsAt: active.endsAt ?? active.roundDeadlineAt ?? 0,
     allHumansConfirmed: active.allHumansConfirmedAt !== null,
     myPin: myGuess?.pin ?? null,
@@ -368,7 +371,7 @@ export function projectView(state: RoomState, viewerId: string): ClientViewState
     players: projectPlayers(state),
     bots: settings.bots.map((b) => ({ ...b, wins6h: state.wins6h.byBotId[b.id] ?? 0 })),
     availableHarnesses: state.availableHarnesses,
-    loading: projectLoading(state),
+    loading: projectLoading(state, viewerId),
     active: projectActive(state, viewerId),
     results: projectResults(state, viewerId, viewerIsHost),
     final: final ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h) : undefined,

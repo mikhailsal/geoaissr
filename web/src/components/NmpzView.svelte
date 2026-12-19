@@ -59,7 +59,7 @@
 </script>
 
 {#if frame.tilePlan && !failed}
-  <div class="frame" class:covered role="img" aria-label={RU.round.nmpzFrame}>
+  <div class="frame" class:covered>
     <NmpzTiles
       plan={frame.tilePlan}
       frameUrl={frame.url}
@@ -87,7 +87,7 @@
       onReady(false);
     }}
   />
-  {#if (frame.panoramaId || frame.tilePlan) && !covered}
+  {#if (frame.panoramaId || frame.tilePlan || frame.hdUnavailable) && !covered}
     <p class="quality-note panel" role="status">{RU.round.nmpzHdFallback}</p>
   {/if}
 {/if}

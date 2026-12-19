@@ -1,3 +1,4 @@
+import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
   BotTurnThumbView,
   ClientViewState,
@@ -57,7 +58,7 @@ export interface PlayerState {
   totalDistanceKm: number;
 }
 export interface RoundTarget {
-  nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame };
+  nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame; tiles?: TileAccess | null };
   panoId: string;
   lat: number;
   lng: number;
@@ -394,6 +395,7 @@ export interface PrepareRoundRequest {
   withBots: boolean;
   nmpzSize?: FrameSize;
   nmpzDisplaySize?: FrameSize;
+  nmpzViewers?: string[];
   manualRetry?: boolean;
 }
 

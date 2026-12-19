@@ -22,7 +22,8 @@ export interface NmpzFrameView extends FrameSize {
   panoramaId?: string;
   /** Shared physical-pixel bounds for the human view, frozen for this round. */
   displaySize?: FrameSize;
-  /** Fixed human render; the pilot supplies this only for synthetic panoramas. */
+  hdUnavailable?: boolean;
+  /** The same source geometry and render buffer for all human players. */
   tilePlan?: NmpzTilePlan;
 }
 

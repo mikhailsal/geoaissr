@@ -153,7 +153,7 @@ async function recoverStill(page: Page, urls: string[]): Promise<void> {
 async function expectViewportScaling(host: Page, guest: Page, src: string): Promise<void> {
   for (const [p, cssWidth] of [
     [host, '500px'],
-    [guest, '250px'],
+    [guest, '360px'],
   ] as const) {
     await expect(still(p)).toHaveAttribute('src', src);
     await expect(still(p)).toHaveJSProperty('naturalWidth', 496);
@@ -165,8 +165,8 @@ async function expectViewportScaling(host: Page, guest: Page, src: string): Prom
   await expect(still(guest)).toHaveCSS('width', '240px');
   await expect(still(guest)).toHaveAttribute('src', src);
   await host.setViewportSize({ width: 1440, height: 720 });
-  await expect(still(host)).toHaveCSS('width', '500px');
-  await expect(still(host)).toHaveCSS('height', '281.25px');
+  await expect(still(host)).toHaveCSS('width', '1280px');
+  await expect(still(host)).toHaveCSS('height', '720px');
   await expect(still(host)).toHaveAttribute('src', src);
   await expect(still(host)).toHaveJSProperty('naturalWidth', 496);
 }
@@ -231,7 +231,7 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
       'src',
       (await still(host).getAttribute('src')) ?? 'missing',
     );
-    await expect(still(host)).toHaveCSS('width', '480px');
+    await expect(still(host)).toHaveCSS('width', '1280px');
     await expect(still(guest)).toHaveCSS('width', '240px');
   } finally {
     try {
@@ -266,7 +266,7 @@ test('NMPZ projects identical synthetic HD tiles at 1x and 2x without reselectin
     await join(host, server.hostUrl, 'Оля', 'desktop');
     await join(guest, server.guestUrl, 'Дима');
     await startNmpz(host, guest);
-    const original = await readHdFrame(host, 1280);
+    const original = await readHdFrame(host, 1600);
     expect(await readHdFrame(guest, 640)).toBe(original);
     const frame = hostViews.findLast((v) => v.active?.nmpzFrame)?.active?.nmpzFrame;
     if (!frame) throw new Error('Missing active frame');
@@ -276,9 +276,9 @@ test('NMPZ projects identical synthetic HD tiles at 1x and 2x without reselectin
     expect([...guestRequests].sort()).toEqual(expected);
 
     await guest.setViewportSize({ width: 480, height: 400 });
-    await host.setViewportSize({ width: 2240, height: 1200 });
+    await host.setViewportSize({ width: 2240, height: 1170 });
     expect(await readHdFrame(guest, 480)).toBe(original);
-    expect(await readHdFrame(host, 1280)).toBe(original);
+    expect(await readHdFrame(host, 2080)).toBe(original);
     expect(guestRequests).toHaveLength(expected.length);
     expect(hostRequests).toHaveLength(expected.length);
 
