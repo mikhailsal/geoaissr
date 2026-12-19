@@ -176,7 +176,7 @@
             bind:selectedId
             activeId={activeBotCard?.entry.id}
             onClose={closeAndRestoreFocus}
-            onInspect={(button, entry) => {
+            onInspect={(button: HTMLButtonElement, entry: RoundResultEntryView) => {
               lastTriggerBtn = button;
               onSelectBotCard(view.roundNumber, entry);
             }}

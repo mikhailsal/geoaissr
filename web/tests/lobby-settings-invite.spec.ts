@@ -212,6 +212,9 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
     await page.getByRole('button', { name: 'В лобби', exact: true }).click();
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();
     const statistics = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    await expect(statistics.getByRole('region', { name: 'Недавние партии' })).toContainText(
+      'с ростом очков',
+    );
     await expect(statistics.getByTestId('growth-excluded-note')).toContainText('без роста очков');
     await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
     const game = statistics.getByRole('button', { name: /Стандартная.*с перемещением/ });

@@ -170,6 +170,10 @@ test('uses archived answers for weighted score and distance metrics', () => {
     { id: 'b', lat: 1, lng: 2, distanceKm: 30, roundScore: 1000, correctCountry: false },
   ];
   const result = getStatisticsOverview([one, two], viewer, 'self', 0);
+  expect(result?.matches.map((m) => m.metrics)).toEqual([
+    { rounds: 1, averageScore: 1000, averageDistanceKm: 30, countryHits: 0, countryAttempts: 1 },
+    { rounds: 1, averageScore: 4000, averageDistanceKm: 12, countryHits: 1, countryAttempts: 1 },
+  ]);
   expect(result?.metrics).toEqual({
     rounds: 2,
     averageScore: 2500,
@@ -215,6 +219,7 @@ test('legacy bot telemetry contributes a country row without inventing country h
   expect(aiStats?.metrics).toMatchObject({ rounds: 1, averageScore: 3000, averageDistanceKm: 15 });
   expect(aiStats?.countries).toMatchObject([{ country: 'Франция', rounds: 1, averageScore: 3000 }]);
   expect(aiStats?.countries[0]?.countryAttempts).toBe(0);
+  expect(aiStats?.matches[0]?.metrics?.countryAttempts).toBe(0);
 });
 
 test('partial archives preserve the recorded participant totals', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import confetti from 'canvas-confetti';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
@@ -43,10 +44,11 @@
   }: Props = $props();
 
   let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
+  let journal: HTMLElement | undefined = $state();
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
   let confettiPlayed = false;
   let statsOpen = $state(false);
-  let replay: FinalReplay | undefined = $state();
+  let replay: { openRound: (n: number) => void } | undefined = $state();
 
   const fin = $derived(view.final);
   const pending = $derived(actionState === 'pending');
@@ -62,7 +64,7 @@
   );
   const appearance = $derived(
     champion?.isAi
-      ? view.bots.find((b) => b.id === champion?.id)?.avatar
+      ? view.bots.find((b) => b.id === champion.id)?.avatar
       : view.players.find((p) => p.id === champion?.id)?.avatar,
   );
   const bestHuman = $derived(fin?.standings.find((s) => !s.isAi) ?? null);
@@ -163,13 +165,32 @@
         {roundNums}
         {replayStandings}
         growth={view}
-        onReplay={(rn) => replay?.openRound(rn)}
-        onInspect={(button, roundNumber, botId) => {
+        onReplay={(rn: number) => {
+          replay?.openRound(rn);
+        }}
+        onInspect={(button: HTMLButtonElement, roundNumber: number, botId: string) => {
           lastTriggerBtn = button;
           audioPlayer.cue('click');
           inspectedCard = { roundNumber, botId };
+          void tick().then(() => {
+            if (inspectedCard?.botId === botId) journal?.focus();
+          });
         }}
       />
+    {/if}
+    {#if inspectedCard && inspectedEntry}
+      <section
+        tabindex="-1"
+        bind:this={journal}
+        aria-label={`Мысли бота в раунде ${inspectedCard.roundNumber}`}
+      >
+        <FinalBotCard
+          entry={inspectedEntry}
+          roundNumber={inspectedCard.roundNumber}
+          {loadBotCard}
+          onClose={closeInspect}
+        />
+      </section>
     {/if}
     <div class="actions">
       {#if fin.humanVsAi.visible}<div class="teams panel">
@@ -241,17 +262,6 @@
             }}>Сбросить победы {bot.name}</button
           >{/each}{/if}
     </section>
-
-    {#if inspectedCard && inspectedEntry}
-      <section aria-label={`Мысли бота в раунде ${inspectedCard.roundNumber}`}>
-        <FinalBotCard
-          entry={inspectedEntry}
-          roundNumber={inspectedCard.roundNumber}
-          {loadBotCard}
-          onClose={closeInspect}
-        />
-      </section>
-    {/if}
   </main>
 {/if}
 
@@ -285,9 +295,6 @@
     justify-content: space-between;
     gap: var(--sp-3);
     flex-wrap: wrap;
-  }
-
-  .top-bar {
     background: var(--asphalt-800);
     border-bottom: 1px solid var(--line);
     padding: var(--sp-2) var(--sp-3);

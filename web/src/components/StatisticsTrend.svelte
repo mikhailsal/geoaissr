@@ -1,9 +1,8 @@
 <script lang="ts">
   import type { StatisticsMatch, CountryStatistics } from '$shared/statistics';
   import { formatNumberRu, formatDistanceRu, pluralizeRu, formatRoundsRu } from '../i18n/format';
-  import { formatMatchDate } from '../lib/statistics';
+  import { formatMatchDate, formatStatsMode } from '../lib/statistics';
   import { getRegionLabelRu } from '$shared/regions';
-  import { MAP_LABELS_RU } from '$shared/maps';
   import CountryName from './CountryName.svelte';
 
   let {
@@ -72,7 +71,10 @@
         {/each}
       </div>
     </header>
-    <div class="sub">{descriptions[metric]}</div>
+    <div class="sub">
+      {descriptions[metric]}{#if metric === 0}
+        · с бонусами за страну и пропусками{/if}
+    </div>
     {#if values.some((v) => v !== null)}
       <div class="plot">
         <div class="axis" aria-hidden="true">
@@ -91,20 +93,21 @@
             {/each}
           </svg>
           {#each points as point, i (point.game.id)}
-            {@const date = formatMatchDate(point.game.endedAt)}
-            <button
-              class="point"
-              style:left={`${point.x}%`}
-              style:top={`${point.y ?? 90}%`}
-              class:missing={point.y === null}
-              class:last={i === points.length - 1}
-              aria-label={`Открыть игру ${date} · ${descriptions[metric]} · ${point.label}`}
-              onclick={() => {
-                onOpen(point.game.id);
-              }}
-            >
-              <span class="tip" class:right={point.x > 50}>{date}<br />{point.label}</span>
-            </button>
+            {#if point.y !== null}
+              {@const date = formatMatchDate(point.game.endedAt)}
+              <button
+                class="point"
+                style:left={`${point.x}%`}
+                style:top={`${point.y}%`}
+                class:last={i === points.length - 1}
+                aria-label={`Открыть игру ${date} · ${descriptions[metric]} · ${point.label}`}
+                onclick={() => {
+                  onOpen(point.game.id);
+                }}
+              >
+                <span class="tip" class:right={point.x > 50}>{date}<br />{point.label}</span>
+              </button>
+            {/if}
           {/each}
         </div>
       </div>
@@ -148,14 +151,19 @@
         <span class="info">
           <small>{formatMatchDate(game.endedAt)}</small>
           <strong
-            >{MAP_LABELS_RU[game.map]} · <CountryName
+            >{formatStatsMode(game.map, game.moveEnabled, game.nmpz)} · <CountryName
               name={getRegionLabelRu(game.region)}
             /></strong
           >
           <span
-            ><b>{formatNumberRu(game.score)}</b> · {game.rank}-е место · {formatRoundsRu(
-              game.playedRounds,
-            )}</span
+            >{formatRoundsRu(game.playedRounds)}{game.playedRounds < game.plannedRounds
+              ? ` из ${game.plannedRounds}`
+              : ''}</span
+          >
+          <span
+            ><b>{formatNumberRu(game.score)}</b> · {game.rank}-е место{game.roundGrowth
+              ? ' · с ростом очков'
+              : ''}</span
           >
         </span>
       </button>
@@ -335,9 +343,6 @@
   .last:before {
     width: 17px;
     height: 17px;
-  }
-  .missing:before {
-    background: var(--line);
   }
   .tip {
     display: none;

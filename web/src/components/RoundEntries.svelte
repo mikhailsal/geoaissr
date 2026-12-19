@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
-  import Avatar from '../components/Avatar.svelte';
-  import BotCard from '../components/BotCard.svelte';
-  import CountryBonus from '../components/CountryBonus.svelte';
-  import ReadyMark from '../components/ReadyMark.svelte';
+  import Avatar from './Avatar.svelte';
+  import BotCard from './BotCard.svelte';
+  import CountryBonus from './CountryBonus.svelte';
+  import ReadyMark from './ReadyMark.svelte';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
 
   let {

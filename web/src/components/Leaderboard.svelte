@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { FinalEntryView } from '$shared/protocol';
   import type { ReplayStandings } from '../lib/replay-standings';
-  import { formatPointsRu, formatRoundsRu } from '../i18n/format';
+  import { formatNumberRu, formatRoundsRu } from '../i18n/format';
   import Avatar from './Avatar.svelte';
   let {
     standings,
@@ -19,7 +19,7 @@
       ranks: rounds.map((r) => places.get(r)?.get(player.id)?.rank ?? null),
     })),
   );
-  const step = 46;
+  const step = 64;
   const width = $derived(Math.max(330, rounds.length * 55));
   const height = $derived(Math.max(124, standings.length * step));
   function x(index: number) {
@@ -103,10 +103,12 @@
             isAi={row.isAi}
             size="sm"
           />
-          <span>#{row.rank} {row.name}</span>
-          <span class="sr-only"
-            >{formatPointsRu(row.totalScore)} · {formatRoundsRu(row.answeredRounds)} с ответом</span
-          >
+          <span class="summary"
+            ><span>#{row.rank} {row.name}</span>
+            <small
+              ><b>{formatNumberRu(row.totalScore)}</b> очк. · {formatRoundsRu(row.answeredRounds)} с ответом</small
+            >
+          </span>
         </button>
       {/each}
     </div>
@@ -128,7 +130,7 @@
   }
   .body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(165px, 24%);
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 33%);
     gap: var(--sp-3);
     align-items: center;
   }
@@ -196,11 +198,24 @@
     padding: var(--sp-1);
     display: flex;
     align-items: center;
-    gap: var(--sp-1);
+    gap: var(--sp-2);
     font-size: var(--text-xs);
     font-weight: 650;
     text-align: left;
     overflow-wrap: anywhere;
+  }
+  .summary {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .summary small {
+    color: var(--paper-dim);
+    font-size: var(--text-xs);
+    font-weight: 400;
+  }
+  .summary b {
+    color: var(--paper);
   }
   button:hover,
   button[aria-pressed='true'] {
@@ -214,7 +229,7 @@
       grid-template-columns: minmax(0, 1fr);
     }
     .podium-grid {
-      grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
       gap: var(--sp-2);
       padding: 0;
     }
