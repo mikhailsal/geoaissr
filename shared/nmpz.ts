@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { NmpzTilePlan } from './nmpz-tiles.ts';
 
 // Street View Static API caps each dimension at 640 pixels. The room uses a widescreen frame.
 export const NMPZ_MAX_WIDTH = 640;
@@ -21,6 +22,8 @@ export interface NmpzFrameView extends FrameSize {
   panoramaId?: string;
   /** Shared physical-pixel bounds for the human view, frozen for this round. */
   displaySize?: FrameSize;
+  /** Fixed human render; the pilot supplies this only for synthetic panoramas. */
+  tilePlan?: NmpzTilePlan;
 }
 
 export const nmpzViewportSchema = z.object({

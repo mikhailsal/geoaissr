@@ -1,3 +1,4 @@
+import type { LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import { cleanupRoomChildren } from '../rooms/runtime.ts';
 import { createNetTransport, type PipelineBuildOpts } from './start-transport.ts';
 import { randomBytes } from 'node:crypto';
@@ -47,6 +48,7 @@ import { logClientBuild, printStartupBanner } from './start-banner.ts';
 export interface StartGeoServerDeps {
   /** Test seam: shorter round intro and countdown (default: shared constants). */
   timing?: { roundIntroMs: number; countdownMs: number };
+  syntheticPanorama?: LevelPanorama;
   skipClientBuild?: boolean;
   pagesAssetBase?: string;
   fakeStepDelayMs?: number;
@@ -122,6 +124,7 @@ function createServerPipeline(opts: PipelineBuildOpts) {
   let wsCoordRef: ReturnType<typeof createWsRoomCoordinator> | null = null;
   let botRunnerRef: BotRunner | null = null;
   const shell = buildConfiguredShell({
+    syntheticPanorama: cli.fake ? deps.syntheticPanorama : undefined,
     initialState,
     paths,
     settingsOutcomeStatus,

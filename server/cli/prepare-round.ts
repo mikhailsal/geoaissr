@@ -1,3 +1,4 @@
+import { planNmpzTiles, type LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
 import type { PrepareRoundRequest, RoomState, RoundTarget } from '../engine/types.ts';
 import type { LocationService } from '../location.ts';
@@ -9,6 +10,7 @@ import type { LocationService } from '../location.ts';
  */
 export function createPrepareRound(deps: {
   locationService: LocationService;
+  syntheticPanorama?: LevelPanorama;
   prepareStartViews: (target: RoundTarget) => Promise<void>;
   prepareNmpzFrame?: (
     target: RoundTarget,
@@ -48,7 +50,11 @@ export function createPrepareRound(deps: {
       const nmpzFrame = await deps.prepareNmpzFrame?.(target, nmpzSize, stillWanted, manualRetry);
       if (!stillWanted()) return target;
       if (!nmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
-      return { ...target, nmpzFrame: { ...nmpzFrame, displaySize: nmpzDisplaySize ?? nmpzSize } };
+      const displaySize = nmpzDisplaySize ?? nmpzSize;
+      const tilePlan =
+        deps.syntheticPanorama &&
+        planNmpzTiles(displaySize, nmpzFrame.heading, deps.syntheticPanorama);
+      return { ...target, nmpzFrame: { ...nmpzFrame, displaySize, ...(tilePlan && { tilePlan }) } };
     } else if (withBots) await deps.prepareStartViews(target);
     return target;
   };

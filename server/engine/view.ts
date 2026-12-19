@@ -77,7 +77,7 @@ function projectRoundCamera(
 ) {
   if (!target) return {};
   if (target.nmpzFrame) {
-    const { width, height, heading, url, displaySize } = target.nmpzFrame;
+    const { width, height, heading, url, displaySize, tilePlan } = target.nmpzFrame;
     return {
       nmpzFrame: {
         width,
@@ -85,6 +85,7 @@ function projectRoundCamera(
         heading,
         url,
         ...(displaySize && { displaySize }),
+        ...(state.fakeMode && tilePlan && { tilePlan }),
         ...(!state.fakeMode && { panoramaId: target.panoId }),
       },
     };

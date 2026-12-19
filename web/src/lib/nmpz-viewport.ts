@@ -20,7 +20,10 @@ export function socketUrl(protocol: 'ws:' | 'wss:', room: string | null): URL {
 }
 
 /** A 16:9 view may downscale locally, but it must not exceed either shared pixel bound. */
-export function nmpzDisplayWidth(frame: NmpzFrameView, dpr: number): string {
+export function nmpzDisplayWidth(
+  frame: Pick<NmpzFrameView, 'width' | 'height' | 'displaySize'>,
+  dpr: number,
+): string {
   const { displaySize = frame } = frame;
   const ratio = frame.width / frame.height;
   const maxPhysicalWidth = Math.min(displaySize.width, displaySize.height * ratio);

@@ -89,7 +89,10 @@ function waitForUrls(proc: ChildProcess): Promise<{ hostUrl: string; guestUrl: s
   });
 }
 
-type FakeProcessOptions = Pick<FakeServerOptions, 'pagesAssetBase' | 'shortRoundIntro'>;
+type FakeProcessOptions = Pick<
+  FakeServerOptions,
+  'pagesAssetBase' | 'shortRoundIntro' | 'nmpzTiles'
+>;
 
 function launchFakeProcess(
   configDir: string,
@@ -104,6 +107,7 @@ function launchFakeProcess(
       GEOAISSR_CONFIG_DIR: configDir,
       GEOAISSR_DATA_DIR: dataDir,
       GEOAISSR_FIXTURE_ASSET_BASE: opts?.pagesAssetBase,
+      GEOAISSR_FIXTURE_NMPZ_TILES: opts?.nmpzTiles ? '1' : undefined,
       GEOAISSR_FIXTURE_SHORT_ROUND_INTRO: opts?.shortRoundIntro ? '1' : undefined,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -157,6 +161,7 @@ async function relaunchOnPort(
 }
 
 interface FakeServerOptions {
+  nmpzTiles?: boolean;
   shortRoundIntro?: boolean;
   pagesAssetBase?: string;
   seedBot?: boolean;

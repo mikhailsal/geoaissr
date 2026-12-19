@@ -1,3 +1,4 @@
+import type { LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import path from 'node:path';
 import { sanitizeTerminalName } from '../../shared/display-name.ts';
 import { harnessProblem } from '../../shared/play-style.ts';
@@ -198,6 +199,7 @@ export function computeInitialTunnelView(
 }
 
 export function buildConfiguredShell(opts: {
+  syntheticPanorama?: LevelPanorama;
   initialState: RoomState;
   paths: AppPaths;
   settingsOutcomeStatus: LoadOutcome<SettingsFile>['status'];
@@ -234,6 +236,7 @@ export function buildConfiguredShell(opts: {
       }),
     recalculateQuotaSummary: (s) => buildQuotaSummaryForState(opts.quotaManager, s),
     prepareRound: createPrepareRound({
+      syntheticPanorama: opts.syntheticPanorama,
       locationService: opts.locationService,
       prepareStartViews: (target) => opts.imageService.prepareStartViews(target),
       prepareNmpzFrame: opts.imageService.prepareNmpzFrame,

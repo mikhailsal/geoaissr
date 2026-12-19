@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ClientViewState, ServerMessage } from '../../shared/protocol';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
+import { expectedTileRequests, readHdFrame, serveSyntheticTiles } from './nmpz-tiles';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
@@ -225,6 +226,60 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
     );
     await expect(still(host)).toHaveCSS('width', '480px');
     await expect(still(guest)).toHaveCSS('width', '240px');
+  } finally {
+    try {
+      await guest.close();
+    } finally {
+      await server.stop();
+    }
+  }
+});
+
+// Value: protects=identical source requests and every rendered pixel across DPR, resize and reconnect;
+// fails_when=CSS-only sizing, client-selected zoom or an upscaled JPEG substitutes for shared HD.
+test('NMPZ projects identical synthetic HD tiles at 1x and 2x without reselecting on resize', async ({
+  browser,
+  page: host,
+}) => {
+  const server = await startIsolatedFakeServer({
+    rounds: 2,
+    shortRoundIntro: true,
+    nmpzTiles: true,
+  });
+  const guest = await browser.newPage({
+    viewport: { width: 640, height: 400 },
+    deviceScaleFactor: 2,
+  });
+  try {
+    await host.setViewportSize({ width: 1920, height: 900 });
+    const hostViews = watchViews(host);
+    const guestViews = watchViews(guest);
+    const hostRequests = await serveSyntheticTiles(host);
+    const guestRequests = await serveSyntheticTiles(guest);
+    await join(host, server.hostUrl, 'Оля');
+    await join(guest, server.guestUrl, 'Дима');
+    await startNmpz(host, guest);
+    const original = await readHdFrame(host, 1280);
+    expect(await readHdFrame(guest, 640)).toBe(original);
+    const frame = hostViews.findLast((v) => v.active?.nmpzFrame)?.active?.nmpzFrame;
+    if (!frame) throw new Error('Missing active frame');
+    expect(guestViews.findLast((v) => v.active?.nmpzFrame)?.active?.nmpzFrame).toEqual(frame);
+    const expected = expectedTileRequests(frame);
+    expect([...hostRequests].sort()).toEqual(expected);
+    expect([...guestRequests].sort()).toEqual(expected);
+
+    await guest.setViewportSize({ width: 480, height: 400 });
+    await host.setViewportSize({ width: 2240, height: 1200 });
+    expect(await readHdFrame(guest, 480)).toBe(original);
+    expect(await readHdFrame(host, 1280)).toBe(original);
+    expect(guestRequests).toHaveLength(expected.length);
+    expect(hostRequests).toHaveLength(expected.length);
+
+    guestRequests.length = 0;
+    await guest.reload();
+    await roundMapReady(guest);
+    expect(await readHdFrame(guest, 480)).toBe(original);
+    expect([...guestRequests].sort()).toEqual(expected);
   } finally {
     try {
       await guest.close();

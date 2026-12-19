@@ -7,6 +7,7 @@
   import { subscribeMapsAuthFailure } from '../lib/maps-loader';
   import { mountNmpzPanorama } from '../lib/nmpz-panorama';
   import NmpzStill from './NmpzStill.svelte';
+  import NmpzTiles from './NmpzTiles.svelte';
 
   let {
     frame,
@@ -57,7 +58,18 @@
   });
 </script>
 
-{#if showPanorama}
+{#if frame.tilePlan && !failed}
+  <div class="frame" class:covered>
+    <NmpzTiles
+      plan={frame.tilePlan}
+      frameUrl={frame.url}
+      {onReady}
+      onFailure={() => {
+        failed = true;
+      }}
+    />
+  </div>
+{:else if showPanorama}
   <div class="frame" class:covered>
     <div
       class="panorama"
@@ -75,7 +87,7 @@
       onReady(false);
     }}
   />
-  {#if frame.panoramaId && !covered}
+  {#if (frame.panoramaId || frame.tilePlan) && !covered}
     <p class="quality-note panel" role="status">{RU.round.nmpzHdFallback}</p>
   {/if}
 {/if}
