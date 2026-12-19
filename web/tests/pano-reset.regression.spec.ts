@@ -654,7 +654,11 @@ test('Blink counts a delayed status only when the panorama closes', async ({ pag
 
 async function checkBlinkLoad(page: Page, delayed: boolean): Promise<void> {
   await mountRound(page, true);
-  if (delayed) await page.evaluate(() => (window as unknown as MockPanoWindow).delayStatus());
+  if (delayed) {
+    await page.evaluate(() => {
+      (window as unknown as MockPanoWindow).delayStatus();
+    });
+  }
   await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
   await page.clock.runFor(1);
   await expect(page.locator('.loading-veil')).toHaveCount(0);
