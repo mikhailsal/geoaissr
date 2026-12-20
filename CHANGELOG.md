@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.1] - 2026-12-20
+
+### Changed
+
+- **Ponchos take less CPU time to animate in the lobby.** The fabric keeps the same shape and shading as your character breathes and gestures.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added
