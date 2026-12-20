@@ -8,7 +8,7 @@
   import FinalSummary from '../components/FinalSummary.svelte';
   import ResultsHeader from '../components/ResultsHeader.svelte';
   import { matchMaximum } from '../lib/team-score-scale';
-  import TeamScores from '../components/TeamScores.svelte';
+  import MatchScores from '../components/MatchScores.svelte';
   import FinalMatrix from '../components/FinalMatrix.svelte';
   import { House } from '@lucide/svelte';
   import ResultsActions from '../components/ResultsActions.svelte';
@@ -102,6 +102,11 @@
       <p class="warn-line" role="status">{RU.final.matchWriteErr}</p>
     {/if}
     {#if fin.standings.length && fin.playedRounds}
+      <MatchScores
+        standings={fin.standings}
+        humanVsAi={fin.humanVsAi}
+        maximum={matchMaximum(fin.playedRounds, view)}
+      />
       <FinalMatrix
         {fin}
         {roundNums}
@@ -134,14 +139,6 @@
         />
       </section>
     {/if}
-    {#if fin.humanVsAi.visible}<div class="teams panel">
-        <TeamScores
-          scope="match"
-          maximum={matchMaximum(fin.playedRounds, view)}
-          humans={fin.humanVsAi.humansTotal}
-          ai={fin.humanVsAi.aiTotal}
-        />
-      </div>{/if}
     {#if fin.rounds.length > 0}
       <FinalReplay
         bind:this={replay}
@@ -228,10 +225,6 @@
   .failure:empty {
     display: none;
   }
-  .teams {
-    width: min(460px, 100%);
-    padding: var(--sp-3) var(--sp-4);
-  }
   .profile-controls {
     padding: var(--sp-4);
     display: flex;
@@ -257,11 +250,6 @@
     font-size: 0.88rem;
   }
 
-  @media (max-width: 920px) {
-    .teams {
-      width: 100%;
-    }
-  }
   @media (max-width: 540px) {
     .final-page {
       padding-top: var(--sp-3);

@@ -86,6 +86,20 @@ async function switchToRoundWithoutTrails(replay: Locator): Promise<void> {
   await expect.poll(() => replayLayout(replay)).toEqual(before);
 }
 
+async function checkPlayerBars(scope: Locator, score: number) {
+  const bars = scope.getByRole('region', { name: 'Очки за партию', exact: true });
+  await expect(bars.locator('.track')).toHaveCount(2);
+  const player = bars.locator(':scope > div').filter({ hasText: 'Дима' });
+  await expect(player).toContainText(formatNumberRu(score));
+  const fill = player.locator('.track i');
+  await expect(fill).toHaveCSS('background-color', 'rgb(194, 37, 92)');
+  const ratio = await fill.evaluate(
+    (node) =>
+      node.getBoundingClientRect().width / (node.parentElement?.getBoundingClientRect().width ?? 1),
+  );
+  expect(ratio).toBeCloseTo(score / 10000, 3);
+}
+
 async function assertArchiveRunningScores(
   host: Page,
   first: number,
@@ -105,6 +119,7 @@ async function assertArchiveRunningScores(
       .getByText('+600 за страну', { exact: true })
       .first(),
   ).toBeVisible();
+  await checkPlayerBars(summary, first + second);
   await capture(host, 'archive-bonus');
   await assertLocationLinks(replay, 55.7558, 37.6173);
   const answer = replay.getByRole('button', { name: /Дима.*Игрок/ });
@@ -347,6 +362,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
     const secondScore = Number((await second.locator('.earned').innerText()).replace(/\D/g, ''));
     expect(firstScore).toBe(2601);
     await verifyMatrixBonus(matrix, first, second);
+    await checkPlayerBars(host.locator('.final-page'), firstScore + secondScore);
     await capture(host, 'final-bonus');
     const total = firstScore + secondScore;
 

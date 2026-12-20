@@ -24,12 +24,17 @@
   } = $props();
   const session = useAccount();
   const activeRoom = $derived(session?.directory?.activeRoomId);
+  const phase = $derived(session?.directory?.rooms.find((r) => r.id === activeRoom)?.phase);
+  const canEdit = $derived(
+    editable && (!!onEditProfile || !activeRoom || phase === 'LOBBY' || phase === 'FINAL'),
+  );
+  let editingRoom: string | undefined;
   const name = $derived(player?.name ?? account.nick);
   const color = $derived(player?.color ?? account.color);
   let editing = $state(false);
   async function save(nick: string, selected: ParticipantColorId) {
     await run(async () => {
-      await api('rooms/profile', { nick, color: selected });
+      await api('rooms/profile', { nick, color: selected, roomId: editingRoom });
       await session?.refresh();
       editing = false;
       open = false;
@@ -41,6 +46,7 @@
       onEditProfile(event);
     } else {
       error = '';
+      editingRoom = activeRoom ?? undefined;
       editing = true;
     }
   }
@@ -173,13 +179,13 @@
       {#if editing}
         <ProfileEditor {name} {color} pending={busy} {error} onSave={save} />
       {:else}
-        {#if !editable}
-          <p>Имя и цвет можно изменить в лобби или в итогах партии.</p>
-        {:else if !onEditProfile && activeRoom}
-          <p>Измените профиль в лобби или в итогах своей комнаты.</p>
-          <a class="btn" href={roomUrl(activeRoom)}>К комнате</a>
-        {:else}
+        {#if canEdit}
           <button type="button" class="btn" disabled={busy} onclick={edit}>Изменить профиль</button>
+        {:else}
+          <p>Имя и цвет можно изменить в лобби или в итогах партии.</p>
+        {/if}
+        {#if !onEditProfile && activeRoom && !dialogOnly}
+          <a class="btn" href={roomUrl(activeRoom)}>К комнате</a>
         {/if}
         {#if account.canHost || account.isOwner}
           <button type="button" class="btn" disabled={busy} onclick={invite}

@@ -4,7 +4,7 @@ import { enroll, startRooms } from './account-rooms-helpers';
 import { closeLobbyDialog } from './lobby-navigation';
 
 // Value: the account button must reflect the stored color, not a placeholder or an archived seat.
-// The directory can edit a free profile, but cannot overwrite a seated player's live state.
+// An edit without a matching room ID cannot overwrite a seated player's live state.
 test('the account menu keeps a brown profile through reload and statistics', async ({ page }) => {
   const server = await startRooms();
   try {
@@ -37,6 +37,26 @@ test('the account menu keeps a brown profile through reload and statistics', asy
       data: { nick: 'Другой', color: 'p-4' },
     });
     expect(response.status()).toBe(409);
+
+    const directory = await page.context().newPage();
+    await directory.goto(new URL('/', server.url).href);
+    await directory.getByRole('button', { name: /^Аккаунт ·/ }).click();
+    const seated = directory.getByRole('dialog', { name: 'Аккаунт', exact: true });
+    await expect(seated.getByRole('link', { name: 'К комнате' })).toBeVisible();
+    await capture(directory, 'profile-seated');
+    await seated.getByRole('button', { name: 'Изменить профиль' }).click();
+    await seated.getByLabel('Имя', { exact: true }).fill('Алтай');
+    await seated.getByRole('radio', { name: 'изумрудный' }).click();
+    await seated.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(directory.getByRole('button', { name: 'Аккаунт · Алтай @atlas' })).toBeVisible();
+    const player = page.getByRole('article', { name: 'Алтай', exact: true });
+    await expect(player).toBeVisible();
+    await expect(player).toHaveAttribute('style', /--participant-color:\s*var\(--p-7\)/);
+    await directory.reload();
+    await expect(
+      directory.getByRole('button', { name: 'Аккаунт · Алтай @atlas' }).getByRole('img'),
+    ).toHaveCSS('background-color', 'rgb(12, 166, 120)');
+    await directory.close();
   } finally {
     await server.stop();
   }

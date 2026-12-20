@@ -6,7 +6,7 @@
   import FinalSummary from './FinalSummary.svelte';
   import FinalMatrix from './FinalMatrix.svelte';
   import { archiveScale } from '../lib/team-score-scale';
-  import TeamScores from './TeamScores.svelte';
+  import MatchScores from './MatchScores.svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
   import { fetchArchivedFrame, formatMatchDate, formatStatsMode } from '../lib/statistics';
@@ -119,16 +119,12 @@
     appearance={match.winnerAvatar}
     archive
   />
-  {#if match.humanVsAi.visible}
-    <div class="teams panel">
-      <TeamScores
-        scope={match.countryBonus ? 'match' : 'archive'}
-        maximum={archiveScale(match)}
-        humans={match.humanVsAi.humansTotal}
-        ai={match.humanVsAi.aiTotal}
-      />
-    </div>
-  {/if}
+  <MatchScores
+    scope={match.countryBonus ? 'match' : 'archive'}
+    maximum={archiveScale(match)}
+    standings={fin.standings}
+    humanVsAi={match.humanVsAi}
+  />
   {#if incomplete}
     <p class="muted">
       В архиве сохранились не все ответы. Итоговые места и очки взяты из записи матча. Прочерк
@@ -231,9 +227,6 @@
   }
   .match-info button {
     margin-left: auto;
-  }
-  .teams {
-    padding: var(--sp-3) var(--sp-4);
   }
   .replay {
     container-type: inline-size;

@@ -94,6 +94,12 @@ test('room results keep the next action visible through the replay', async ({ pa
   try {
     await startSolo(page, server.url);
     await checkActions(page, 'К итогам', 'round');
+    const address = new URL(page.url());
+    const rejected = await page.request.post(new URL('/api/rooms/profile', address).href, {
+      headers: { origin: address.origin },
+      data: { roomId: address.searchParams.get('room'), nick: 'Во время игры', color: 'p-1' },
+    });
+    expect(rejected.status()).toBe(409);
     await button(page, 'К итогам').click();
     await checkActions(page, 'В лобби', 'final');
     await button(page, 'Статистика').click();

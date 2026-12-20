@@ -9,8 +9,6 @@
   import MatchStandings from '../components/MatchStandings.svelte';
   import ReadyFooter from '../components/ReadyFooter.svelte';
   import ResultsMap from '../components/ResultsMap.svelte';
-  import { matchMaximum } from '../lib/team-score-scale';
-  import TeamScores from '../components/TeamScores.svelte';
   import RoundResultsMapToolbar from '../components/RoundResultsMapToolbar.svelte';
   import ResultsActions from '../components/ResultsActions.svelte';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
@@ -209,16 +207,7 @@
             </div>
           {/if}
 
-          {#if activeTab === 'round' || !res.humanVsAi.visible}
-            <RoundScoreBars {view} {revealCount} />
-          {:else}
-            <TeamScores
-              scope="match"
-              maximum={matchMaximum(view.roundNumber, view)}
-              humans={res.humanVsAi.humansTotal}
-              ai={res.humanVsAi.aiTotal}
-            />
-          {/if}
+          <RoundScoreBars {view} {revealCount} cumulative={activeTab === 'standings'} />
         </section>
         <ResultsActions>
           {#if res.awaitingPlayers}

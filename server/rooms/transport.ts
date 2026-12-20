@@ -109,13 +109,39 @@ class RoomHttp {
   private readonly editing = new Set<string>();
 
   private async editProfile(id: string, body: Record<string, unknown>) {
-    if (this.directory.current(id)) throw new HttpError(409, 'Измените профиль в своей комнате.');
-    const parsed = directoryProfile.safeParse(body);
+    const { roomId, ...fields } = body;
+    const room = this.directory.current(id);
+    if (roomId !== room?.id)
+      throw new HttpError(409, 'Комната изменилась. Откройте профиль заново.');
+    const phase = room?.runtime.shell.getState().phase;
+    if (room && phase !== 'LOBBY' && phase !== 'FINAL')
+      throw new HttpError(409, 'Имя и цвет можно изменить после окончания партии.');
+    const parsed = directoryProfile.safeParse(fields);
     if (!parsed.success) throw new HttpError(400, 'Проверьте имя и цвет профиля.');
     // Do not let a second tab enter a room with a stale profile during the write.
     this.editing.add(id);
     try {
-      await this.opts.profiles.edit(id, parsed.data.nick, parsed.data.color);
+      const { nick, color } = await this.opts.profiles.edit(
+        id,
+        parsed.data.nick,
+        parsed.data.color,
+      );
+      // A reserved seat can reconnect or leave while the store commits the edit.
+      if (room && this.directory.current(id) === room) {
+        const { shell } = room.runtime;
+        const seat = Object.values(shell.getState().players).find(
+          (p) => p.profileId === id && !p.leftRoom,
+        );
+        if (seat)
+          shell.dispatch({
+            type: 'update_profile',
+            playerId: seat.id,
+            profileId: id,
+            nick,
+            color,
+            persisted: true,
+          });
+      }
       return reply({ ok: true });
     } finally {
       this.editing.delete(id);
