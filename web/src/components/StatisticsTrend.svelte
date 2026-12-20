@@ -1,17 +1,8 @@
-<script module lang="ts">
-  export interface TrendRange {
-    limit: number;
-    loading: boolean;
-    error: boolean;
-    select: (count: number) => void;
-  }
-</script>
-
 <script lang="ts">
   import SegmentedControl from './SegmentedControl.svelte';
   import type { StatisticsMatch, CountryStatistics } from '$shared/statistics';
   import { formatNumberRu, formatDistanceRu, pluralizeRu, formatRoundsRu } from '../i18n/format';
-  import { formatMatchDate, formatStatsMode } from '../lib/statistics';
+  import { formatMatchDate, formatStatsMode, type TrendRange } from '../lib/statistics';
   import { getRegionLabelRu } from '$shared/regions';
   import CountryName from './CountryName.svelte';
 
@@ -85,7 +76,9 @@
             aria-label="Количество игр на графике"
             value={Math.min(range.limit, total)}
             disabled={range.loading}
-            onchange={(e) => range.select(Number(e.currentTarget.value))}
+            onchange={(e) => {
+              range.select(Number(e.currentTarget.value));
+            }}
           >
             {#each choices as size (size)}
               <option value={size}>Последние {size} игр</option>
@@ -103,7 +96,12 @@
     {:else if expanding && range.error}
       <p role="alert">
         Не удалось загрузить игры.
-        <button class="btn" onclick={() => range.select(range.limit)}>Повторить</button>
+        <button
+          class="btn"
+          onclick={() => {
+            range.select(range.limit);
+          }}>Повторить</button
+        >
       </p>
     {/if}
     <div class="sub">
@@ -118,7 +116,7 @@
         <div
           class="graph"
           class:dense={games.length > 20}
-          style:--spacing={90 / Math.max(1, games.length - 1) + '%'}
+          style:--spacing={`${90 / Math.max(1, games.length - 1)}%`}
         >
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             {#each [10, 50, 90] as y (y)}

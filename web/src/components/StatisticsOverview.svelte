@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Flag, Route, Target, Trophy } from '@lucide/svelte';
   import ResultsFigure from './ResultsFigure.svelte';
-  import StatisticsTrend, { type TrendRange } from './StatisticsTrend.svelte';
+  import StatisticsTrend from './StatisticsTrend.svelte';
   import CountryName from './CountryName.svelte';
   import { MAX_ROUND_SCORE } from '$shared/score';
   import { getRegionLabelRu } from '$shared/regions';
@@ -11,7 +11,7 @@
   import CountryStatistics from './CountryStatistics.svelte';
   import OpponentStatistics from './OpponentStatistics.svelte';
   import PinStatistics from './PinStatistics.svelte';
-  import { formatStatsMode } from '../lib/statistics';
+  import { formatStatsMode, type TrendRange } from '../lib/statistics';
 
   let {
     overview,

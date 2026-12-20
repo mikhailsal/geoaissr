@@ -10,6 +10,13 @@ import type {
 } from '../../../shared/statistics';
 import type { ArchivedAnswer } from '../../../shared/storage-schemas';
 
+export interface TrendRange {
+  limit: number;
+  loading: boolean;
+  error: boolean;
+  select: (count: number) => void;
+}
+
 const matchDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatMatchDate(iso: string): string {
