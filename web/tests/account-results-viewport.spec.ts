@@ -117,3 +117,18 @@ test('room results keep the next action visible through the replay', async ({ pa
     await server.stop();
   }
 });
+
+// A real rooms login takes a different path to FINAL than a two-player guest game.
+test('a solo winner sees confetti after a one-round room game', async ({ page }) => {
+  const server = await startRooms();
+  try {
+    await startSolo(page, server.url);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await button(page, 'К итогам').click();
+    await expect(page.locator('.hero .figure')).toBeInViewport();
+    await expect(page.locator('body > canvas')).toBeVisible();
+    await capture(page, 'solo-confetti');
+  } finally {
+    await server.stop();
+  }
+});

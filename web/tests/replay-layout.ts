@@ -32,3 +32,13 @@ export async function assertReplayDesktopHeader(replay: Locator): Promise<void> 
     expect(controlBox.y).toBeLessThan(titleBox.y + titleBox.height);
   }
 }
+
+export async function assertReplayColumns(replay: Locator): Promise<void> {
+  const map = replay.locator('.replay-header + .map');
+  const answers = replay.locator('.answers');
+  const [left, right] = await Promise.all([map.boundingBox(), answers.boundingBox()]);
+  if (!left || !right) throw new Error('Missing replay map or scores');
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x + 1);
+  expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+  await expect(answers.locator('.answer').last()).toBeInViewport({ ratio: 1 });
+}

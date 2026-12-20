@@ -47,32 +47,64 @@
     if (!sole) return RU.final.emptyFinal;
     return sole.isAi ? RU.final.winnerAi(sole.name) : RU.final.winnerHuman(sole.name);
   });
-  let hero: HTMLElement;
+  let hero = $state<HTMLElement>();
   let figure: HTMLDivElement | undefined = $state();
   let celebrated = false;
+
+  function burst(anchor: HTMLElement, particles: number) {
+    const rect = anchor.getBoundingClientRect();
+    if (
+      document.hidden ||
+      rect.bottom <= 0 ||
+      rect.top >= window.innerHeight ||
+      prefersReducedMotion()
+    )
+      return;
+    // Keep the arc close to the portrait, even when its card is just below the header.
+    try {
+      void confetti({
+        particleCount: particles,
+        spread: 130,
+        startVelocity: 14,
+        gravity: 0.75,
+        scalar: 1.15,
+        origin: {
+          x: (rect.left + rect.width / 2) / window.innerWidth,
+          y: Math.max(0, rect.top + rect.height * 0.22) / window.innerHeight,
+        },
+      });
+    } catch {
+      // Results are still usable without canvas support.
+    }
+  }
+
   $effect(() => {
     if (!viewerWon || archive || celebrated || prefersReducedMotion()) return;
-    const frame = requestAnimationFrame(() => {
-      if (celebrated) return;
-      celebrated = true;
-      // A tie has no single portrait. Anchor the burst to the winners' card instead.
-      const rect = (figure ?? hero).getBoundingClientRect();
-      try {
-        void confetti({
-          particleCount: 70,
-          spread: 95,
-          startVelocity: 22,
-          origin: {
-            x: (rect.left + rect.width / 2) / window.innerWidth,
-            y: (rect.top + rect.height * 0.22) / window.innerHeight,
-          },
-        });
-      } catch {
-        // Canvas can be unavailable in headless browsers.
-      }
+    const anchor = figure ?? hero;
+    if (!anchor) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let visible = false;
+    function schedule() {
+      clearTimeout(timer);
+      if (document.hidden || !visible || celebrated) return;
+      timer = setTimeout(() => {
+        celebrated = true;
+        burst(anchor, 85);
+        timer = setTimeout(() => {
+          burst(anchor, 55);
+        }, 550);
+      }, 220);
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry?.isIntersecting ?? false;
+      schedule();
     });
+    observer.observe(anchor);
+    document.addEventListener('visibilitychange', schedule);
     return () => {
-      cancelAnimationFrame(frame);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', schedule);
+      clearTimeout(timer);
     };
   });
 </script>

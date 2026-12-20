@@ -6,7 +6,11 @@ import type { StatisticsMatchDetail } from '../../shared/statistics';
 import { formatNumberRu, formatPointsRu } from '../src/i18n/format';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { assertLocationLinks } from './location-links';
-import { assertReplayDesktopHeader, assertReplayMobileControls } from './replay-layout';
+import {
+  assertReplayColumns,
+  assertReplayDesktopHeader,
+  assertReplayMobileControls,
+} from './replay-layout';
 import { submitAt } from './results-fixture';
 import { clickArchivedPin } from './statistics-map';
 
@@ -248,6 +252,11 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     const final = host.getByRole('region', { name: 'Разбор партии' });
     await expect(final.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
     await test.step('Inspect the live final trail', () => showOwnTrail(final));
+    await final.evaluate((el) => {
+      el.scrollIntoView({ block: 'start' });
+    });
+    await assertReplayColumns(final);
+    await capture(host, 'match-columns');
     // This checks cold archive reads. Disconnect both live matches before the server
     // releases its port so a reconnect cannot replace the newly opened archive.
     await Promise.all([host.goto('about:blank'), guest.goto('about:blank')]);
@@ -273,6 +282,11 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     ).toHaveAccessibleName('Раунд 1 · Россия');
     await assertReplayDesktopHeader(replay);
     await test.step('Inspect the archived trail', () => showOwnTrail(replay));
+    await replay.evaluate((el) => {
+      el.scrollIntoView({ block: 'start' });
+    });
+    await assertReplayColumns(replay);
+    await capture(host, 'archive-columns');
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
     await clickArchivedPin(map, 'p-2');
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');
