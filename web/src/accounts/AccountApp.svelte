@@ -251,6 +251,7 @@
       />
     {:else}
       {#if archive}<Statistics
+          {account}
           profileToken=""
           backLabel="К комнатам"
           onClose={() => {

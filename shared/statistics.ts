@@ -61,6 +61,8 @@ export interface ModeStatistics extends StatisticsMetrics, StatisticsMode {
 export interface StatisticsMatch extends StatisticsMode {
   /** Overview only. Same scoring and sample rules as the full statistics. */
   metrics?: StatisticsMetrics;
+  /** The viewer's seat in this match, even when filtering by another player. */
+  viewer?: { id: string; rank: number };
   id: string;
   endedAt: string;
   plannedRounds: number;

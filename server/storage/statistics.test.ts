@@ -725,3 +725,20 @@ test('Blink durations are distinct from ordinary moving games in statistics and 
   expect(latest?.blinkSeconds).toBe(5);
   expect(getStatisticsMatch(games, viewer.profileId, latest?.id ?? '')?.blinkSeconds).toBe(5);
 });
+
+test('the match sidebar uses the viewer’s rank and orders seats by score in peer history', () => {
+  const game = record('10', [
+    { ...player('third', 'other', 'Ира'), totalScore: 1500, rank: 3 },
+    { ...player('mine', viewer.profileId, 'Оля'), totalScore: 2500, rank: 2 },
+    player('first', 'peer', 'Паша'),
+  ]);
+  const peers = getStatisticsOverview([game], viewer, 'self', 0)?.players;
+  const peer = peers?.find((p) => p.name === 'Паша');
+  if (!peer) throw new Error('Missing peer');
+  const match = getStatisticsOverview([game], viewer, peer.id, 0, { includeMatchMetrics: true })
+    ?.matches[0];
+  expect(match?.rank).toBe(1);
+  expect(match?.viewer).toEqual({ id: 'mine', rank: 2 });
+  expect(match?.participants.map((p) => p.name)).toEqual(['Паша', 'Оля', 'Ира']);
+  expect(game.participants[0]?.name).toBe('Ира');
+});

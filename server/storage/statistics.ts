@@ -90,7 +90,9 @@ function matchSummary(record: MatchRecord, participant: Participant): Statistics
     roundGrowth: record.roundGrowth,
     score: participant.totalScore,
     rank: participant.rank,
-    participants: record.participants.map(publicParticipant),
+    participants: [...record.participants]
+      .sort((a, b) => b.totalScore - a.totalScore || a.rank - b.rank)
+      .map(publicParticipant),
   };
 }
 
@@ -322,7 +324,10 @@ export function getStatisticsOverview(
     const result = matchTotals(record, participant, countries, opponents, accuracy);
     if (count >= offset && matches.length < PAGE_SIZE) {
       const summary = matchSummary(record, participant);
-      if (options.includeMatchMetrics) summary.metrics = metrics(result);
+      if (options.includeMatchMetrics) {
+        summary.metrics = metrics(result);
+        summary.viewer = { id: self.id, rank: self.rank };
+      }
       matches.push(summary);
     }
     count++;

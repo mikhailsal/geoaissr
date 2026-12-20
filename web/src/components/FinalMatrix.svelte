@@ -4,7 +4,7 @@
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { ReplayStandings } from '../lib/replay-standings';
   import { countryFlag } from '../lib/country-flags';
-  import { formatNumberRu, formatRoundsRu } from '../i18n/format';
+  import { formatNumberRu } from '../i18n/format';
   import Avatar from './Avatar.svelte';
   import ReplayPlace from './ReplayPlace.svelte';
   import ReplayScore from './ReplayScore.svelte';
@@ -41,7 +41,6 @@
       ]}
       bind:value={cumulative}
     />
-    <p>Счёт после раунда · + за раунд · место и его изменение</p>
   </header>
   <div class="table-scroll">
     <table class="rounds-matrix" class:by-round={!cumulative}>
@@ -85,7 +84,7 @@
                   size="sm"
                 />
                 <span class="participant-name"
-                  >{row.name}<small>{formatRoundsRu(row.answeredRounds)} с ответом</small>
+                  >{row.name}
                   <b class="mobile-total">{formatNumberRu(row.totalScore)}</b></span
                 >
               </div>
@@ -144,13 +143,6 @@
     font: 650 var(--text-lg) / 1.3 var(--font-display);
   }
 
-  .matrix-heading p {
-    flex-basis: 100%;
-    margin: var(--sp-1) 0 0;
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
-  }
-
   .table-scroll {
     overflow-x: auto;
   }
@@ -159,6 +151,10 @@
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
+  }
+
+  .rounds-matrix th {
+    vertical-align: top;
   }
 
   .rounds-matrix th,
@@ -232,15 +228,15 @@
   }
   .round-link {
     display: inline-flex;
+    vertical-align: top;
+    padding: 0;
     align-items: center;
     gap: var(--sp-1);
   }
   .round-link img {
     border-radius: 2px;
   }
-  .growth,
-  small {
-    display: block;
+  .growth {
     font-size: var(--text-xs);
     color: var(--paper-dim);
     font-weight: 400;
@@ -299,9 +295,6 @@
     }
     .rounds-matrix td :global(.bonus svg) {
       display: none;
-    }
-    .growth {
-      white-space: normal;
     }
   }
   @media (max-width: 420px) {

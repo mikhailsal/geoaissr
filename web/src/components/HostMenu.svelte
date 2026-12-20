@@ -385,11 +385,11 @@
   }
   @media (max-width: 740px) {
     .results {
-      width: 100%;
+      gap: 0;
       justify-content: flex-end;
     }
-    .results .dropdown-wrap {
-      margin-inline-start: auto;
+    .results .menu-popover {
+      right: calc(-1 * var(--control-h));
     }
   }
 

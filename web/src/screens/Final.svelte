@@ -6,12 +6,10 @@
   import Avatar from '../components/Avatar.svelte';
   import FinalBotCard from '../components/FinalBotCard.svelte';
   import FinalReplay from '../components/FinalReplay.svelte';
-  import StatisticsButton from '../components/StatisticsButton.svelte';
   import FinalSummary from '../components/FinalSummary.svelte';
   import ResultsHeader from '../components/ResultsHeader.svelte';
   import TeamScores from '../components/TeamScores.svelte';
   import FinalMatrix from '../components/FinalMatrix.svelte';
-  import Statistics from './Statistics.svelte';
   import { House } from '@lucide/svelte';
   import ResultsActions from '../components/ResultsActions.svelte';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
@@ -49,7 +47,7 @@
   let journal: HTMLElement | undefined = $state();
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
   let confettiPlayed = false;
-  let statsOpen = $state(false);
+
   let replay: { openRound: (n: number) => void } | undefined = $state();
 
   const fin = $derived(view.final);
@@ -109,8 +107,8 @@
 </script>
 
 {#if fin}
+  <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
   <main class="final-page">
-    <ResultsHeader {roomActions} {view} {onEditProfile} {onEndMatch} />
     <FinalSummary {fin} {roundNums} {replayStandings} {appearance} />
     {#if view.matchWriteError}
       <p class="warn-line" role="status">{RU.final.matchWriteErr}</p>
@@ -151,15 +149,6 @@
     {#if fin.humanVsAi.visible}<div class="teams panel">
         <TeamScores humans={fin.humanVsAi.humansTotal} ai={fin.humanVsAi.aiTotal} />
       </div>{/if}
-    {#if statsOpen && profileToken}
-      <Statistics
-        {profileToken}
-        backLabel="К итогам"
-        onClose={() => {
-          statsOpen = false;
-        }}
-      />
-    {/if}
     {#if fin.rounds.length > 0}
       <FinalReplay
         bind:this={replay}
@@ -189,13 +178,6 @@
     </section>
     <ResultsActions>
       <div class="buttons">
-        {#if profileToken}
-          <StatisticsButton
-            onclick={() => {
-              statsOpen = true;
-            }}
-          />
-        {/if}
         <footer class="final-footer">
           <span class="failure" role="status">
             {#if actionState === 'failed'}{RU.results.actionFailed}{/if}
@@ -235,9 +217,9 @@
   }
 
   .final-page {
-    max-width: 1376px;
+    width: var(--page-width);
     margin: 0 auto;
-    padding: 0 var(--sp-4);
+    padding-top: var(--sp-6);
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
@@ -289,7 +271,7 @@
   }
   @media (max-width: 540px) {
     .final-page {
-      padding: 0 var(--sp-2);
+      padding-top: var(--sp-3);
       gap: var(--sp-3);
     }
     .buttons :global(.btn) {

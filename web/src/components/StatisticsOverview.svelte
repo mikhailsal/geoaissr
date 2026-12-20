@@ -172,12 +172,12 @@
 
 <style>
   .summary {
-    margin-bottom: var(--sp-4);
+    margin-bottom: var(--sp-8);
     font-variant-numeric: tabular-nums;
   }
   .summary details,
   .growth-note {
-    padding-inline: var(--sp-4);
+    padding-inline: clamp(16px, 2vw, 27px);
     font-size: var(--text-xs);
     color: var(--paper-dim);
   }
@@ -240,11 +240,11 @@
   .metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin: 0;
+    margin: var(--sp-6) 0;
   }
   .metrics div {
     overflow-wrap: anywhere;
-    padding: var(--sp-3) var(--sp-4);
+    padding: var(--sp-1) clamp(16px, 2vw, 27px);
     border-inline-start: 1px solid var(--line);
   }
   .metrics div:first-child {
@@ -275,7 +275,7 @@
     display: block;
   }
   .block {
-    padding: var(--sp-4);
+    padding: clamp(16px, 2vw, 24px);
     min-width: 0;
   }
   h2,
@@ -289,7 +289,7 @@
     margin-block: var(--sp-2) var(--sp-3);
   }
   .growth-note {
-    margin: 0 0 var(--sp-3);
+    margin: 0 0 var(--sp-4);
   }
   summary {
     cursor: pointer;
@@ -322,7 +322,7 @@
   tbody tr:last-child > * {
     border: 0;
   }
-  @media (max-width: 760px) {
+  @media (max-width: 760px), (min-width: 1000px) and (max-width: 1110px) {
     .metrics div {
       padding: var(--sp-3);
     }

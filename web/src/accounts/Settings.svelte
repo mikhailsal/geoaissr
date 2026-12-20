@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { ChevronDown, UserRoundPlus } from '@lucide/svelte';
+  import { UserRoundPlus } from '@lucide/svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
-  import Avatar from '../components/Avatar.svelte';
+  import ProfileButton from '../components/ProfileButton.svelte';
   import { api, describeError, type Account } from './api';
   let { account }: { account: Account } = $props();
   let open = $state(false);
@@ -99,7 +99,7 @@
 
 {#if account.canHost || account.isOwner}
   <button
-    class="invite"
+    class="btn invite"
     aria-label="Пригласить игрока"
     title="Пригласить игрока"
     disabled={busy}
@@ -111,19 +111,14 @@
     <UserRoundPlus size={20} aria-hidden="true" /><span>Пригласить игрока</span>
   </button>
 {/if}
-<button
-  class="profile"
-  aria-label="Аккаунт · {account.nick} @{account.login}"
-  title="Аккаунт"
-  aria-haspopup="dialog"
+<ProfileButton
+  name={account.nick}
+  login={account.login}
+  color="p-4"
   onclick={() => {
     open = true;
   }}
->
-  <Avatar name={account.nick} colorId="p-4" />
-  <span class="identity"><strong>{account.nick}</strong><small>@{account.login}</small></span>
-  <span class="chevron"><ChevronDown size={16} aria-hidden="true" /></span>
-</button>
+/>
 {#if open}
   <LobbyDialog
     title="Аккаунт"
@@ -215,58 +210,12 @@
 {/if}
 
 <style>
-  .invite,
-  .profile {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--sp-2);
-    min-width: var(--control-h);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-sm);
-    padding: 0 var(--sp-3);
-    font-weight: 500;
-  }
-  .invite:hover,
-  .profile:hover {
-    background: var(--asphalt-700);
-  }
-  .profile {
-    gap: var(--sp-3);
-    text-align: left;
-    padding: var(--sp-1) var(--sp-2);
-  }
-  .identity {
-    display: grid;
-    line-height: 1.35;
-    max-width: 13ch;
-  }
-  .identity > * {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  small,
-  .chevron {
-    color: var(--paper-dim);
-    font-weight: 400;
-  }
   .account-card {
     overflow-wrap: anywhere;
   }
   @media (max-width: 1020px) {
-    .invite span,
-    .chevron {
+    .invite span {
       display: none;
-    }
-  }
-  @media (max-width: 740px) {
-    .identity {
-      display: none;
-    }
-    .profile {
-      padding: 0;
     }
   }
 </style>

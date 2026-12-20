@@ -1,4 +1,8 @@
 <script lang="ts">
+  import type { Account } from '../accounts/api';
+  import Settings from '../accounts/Settings.svelte';
+  import ProfileButton from '../components/ProfileButton.svelte';
+  import StatisticsHistory from '../components/StatisticsHistory.svelte';
   import SegmentedControl from '../components/SegmentedControl.svelte';
   import { ArrowLeft } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
@@ -8,7 +12,7 @@
     StatisticsOverview as Overview,
   } from '$shared/statistics';
   import AppHeader from '../components/AppHeader.svelte';
-  import Avatar from '../components/Avatar.svelte';
+  import StatisticsPlayers from '../components/StatisticsPlayers.svelte';
   import InlineState from '../components/InlineState.svelte';
   import StatisticsMatches from '../components/StatisticsMatches.svelte';
   import StatisticsOverview from '../components/StatisticsOverview.svelte';
@@ -17,10 +21,14 @@
 
   let {
     profileToken,
+    account,
+    onEditProfile,
     onClose,
     backLabel = 'В лобби',
   }: {
     profileToken: string;
+    account?: Account;
+    onEditProfile?: (event: MouseEvent) => void;
     onClose: () => void;
     backLabel?: string;
   } = $props();
@@ -37,6 +45,7 @@
   let playerId = $state('self');
   let tab = $state<'overview' | 'history'>('overview');
   let overview = $state<Overview | null>(null);
+  const me = $derived(overview?.players.find((p) => p.id === 'self'));
   let overviewError = $state(false);
   let loading = $state(true);
   let loadingMore = $state(false);
@@ -142,6 +151,18 @@
         dialog.close();
       }}><ArrowLeft size={17} aria-hidden="true" />{backLabel}</button
     >
+    {#if account}
+      <Settings {account} />
+    {:else if me && onEditProfile}
+      <ProfileButton
+        name={me.name}
+        color={me.color}
+        onclick={(e) => {
+          dialog.close();
+          onEditProfile?.(e);
+        }}
+      />
+    {/if}
   </AppHeader>
 
   <div class="section-bar">
@@ -162,132 +183,117 @@
       >
     {/if}
   </div>
-  <div class="body" bind:this={body}>
-    <div class="layout">
-      {#if overview?.players.length}
-        <aside class="players" aria-labelledby={`${titleId}-players`}>
-          <h2 class="sr-only" id={`${titleId}-players`}>Чьи результаты</h2>
-          <select
-            class="player-select"
-            aria-labelledby={`${titleId}-players`}
-            value={playerId}
-            onchange={(event) => {
-              selectPlayer(event.currentTarget.value);
-            }}
-          >
-            {#each overview.players as player (player.id)}
-              <option value={player.id}>
-                {player.name} · {player.id === 'self' ? 'Вы' : player.isAi ? 'ИИ' : 'Игрок'}
-              </option>
-            {/each}
-          </select>
-          <div class="player-list">
-            {#each overview.players as player, index (player.id)}
-              {#if index === 1}<span class="rule" aria-hidden="true"></span>{/if}
-              <button
-                class="player"
-                aria-pressed={playerId === player.id}
-                onclick={() => {
-                  selectPlayer(player.id);
-                }}
-              >
-                <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="sm" />
-                <span
-                  >{player.name}<small
-                    >{player.id === 'self' ? 'Вы' : player.isAi ? 'ИИ' : 'Игрок'}</small
-                  ></span
-                >
-                <span class="games" aria-label={`Партий: ${player.games}`}>{player.games}</span>
-              </button>
-            {/each}
-          </div>
-        </aside>
-      {/if}
+  <div class="layout" class:list={tab === 'history' && !activeMatch}>
+    {#if overview?.players.length}
+      <aside class="sidebar" aria-label={tab === 'history' ? 'Выбор партии' : 'Выбор игрока'}>
+        <h2 class="sr-only" id={`${titleId}-players`}>Чьи результаты</h2>
+        <select
+          class="player-select"
+          aria-labelledby={`${titleId}-players`}
+          value={playerId}
+          onchange={(event) => {
+            selectPlayer(event.currentTarget.value);
+          }}
+        >
+          {#each overview.players as player (player.id)}
+            <option value={player.id}>
+              {player.name} · {player.id === 'self' ? 'Вы' : player.isAi ? 'ИИ' : 'Игрок'}
+            </option>
+          {/each}
+        </select>
+        {#if tab === 'history'}<div class="match-list" class:opened={activeMatch !== null}>
+            <StatisticsMatches
+              matches={overview.matches}
+              selectedId={activeMatch}
+              hasMore={overview.nextOffset !== null}
+              {loadingMore}
+              {moreError}
+              onOpen={(id: string) => {
+                void openMatch(id);
+              }}
+              onMore={() => {
+                void loadOverview(true);
+              }}
+            />
+          </div>{:else}
+          <StatisticsPlayers players={overview.players} {playerId} {selectPlayer} />
+        {/if}
+      </aside>
+    {/if}
 
-      <div class="content">
-        {#if loading}
-          <InlineState variant="loading" message="Загружаем статистику…" />
-        {:else if overviewError}
+    <div class="body" bind:this={body}>
+      {#if loading}
+        <InlineState variant="loading" message="Загружаем статистику…" />
+      {:else if overviewError}
+        <InlineState
+          variant="error"
+          message="Не удалось загрузить статистику."
+          actionLabel="Повторить"
+          onAction={() => {
+            void loadOverview();
+          }}
+        />
+      {:else if overview}
+        {#if !overview.selectedPlayer.games}
           <InlineState
-            variant="error"
-            message="Не удалось загрузить статистику."
-            actionLabel="Повторить"
+            message="Сыграйте первую партию, чтобы увидеть статистику и разобрать раунды."
+            actionLabel={backLabel}
             onAction={() => {
-              void loadOverview();
+              dialog.close();
             }}
           />
-        {:else if overview}
-          {#if !overview.selectedPlayer.games}
-            <InlineState
-              message="Сыграйте первую партию, чтобы увидеть статистику и разобрать раунды."
-              actionLabel={backLabel}
-              onAction={() => {
-                dialog.close();
+        {:else}
+          {#if tab === 'history'}<h2 class="history-name">{overview.selectedPlayer.name}</h2>{/if}
+          {#if tab === 'overview'}
+            <StatisticsOverview
+              {overview}
+              onOpen={(id: string) => {
+                tab = 'history';
+                void openMatch(id);
+              }}
+              onReplay={({ matchId, roundNumber }: PinHighlight) => {
+                tab = 'history';
+                void openMatch(matchId, roundNumber);
               }}
             />
           {:else}
-            {#if tab === 'history'}<h2 class="history-name">{overview.selectedPlayer.name}</h2>{/if}
-            {#if tab === 'overview'}
-              <StatisticsOverview
-                {overview}
-                onOpen={(id: string) => {
-                  tab = 'history';
-                  void openMatch(id);
-                }}
-                onReplay={({ matchId, roundNumber }: PinHighlight) => {
-                  tab = 'history';
-                  void openMatch(matchId, roundNumber);
-                }}
-              />
-            {:else}
-              <div class="history">
-                {#snippet list(data: Overview)}
-                  <StatisticsMatches
-                    matches={data.matches}
-                    selectedId={activeMatch}
-                    hasMore={data.nextOffset !== null}
-                    {loadingMore}
-                    {moreError}
-                    onOpen={(id: string) => {
-                      void openMatch(id);
-                    }}
-                    onMore={() => {
-                      void loadOverview(true);
-                    }}
-                  />
-                {/snippet}
-                {#if activeMatch}
-                  <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
-                    {#if matchDetail}
-                      {#key matchDetail.id}
-                        <StatisticsReplay
-                          match={matchDetail}
-                          {profileToken}
-                          initialRound={highlightRound}
-                        />
-                      {/key}
-                    {:else if matchError && activeMatch}
-                      {@const id = activeMatch}
-                      <InlineState
-                        variant="error"
-                        message="Не удалось загрузить партию."
-                        actionLabel="Повторить"
-                        onAction={() => {
-                          void openMatch(id, highlightRound);
-                        }}
+            <div class="history">
+              {#if activeMatch}
+                <div class="replay-slot" bind:this={replayFocus} tabindex="-1">
+                  {#if matchDetail}
+                    {#key matchDetail.id}
+                      <StatisticsReplay
+                        match={matchDetail}
+                        {profileToken}
+                        initialRound={highlightRound}
                       />
-                    {:else}
-                      <InlineState variant="loading" message="Загружаем партию…" />
-                    {/if}
-                  </div>
-                  <h3>Прошлые игры</h3>
-                {/if}
-                {@render list(overview)}
-              </div>
-            {/if}
+                    {/key}
+                  {:else if matchError && activeMatch}
+                    {@const id = activeMatch}
+                    <InlineState
+                      variant="error"
+                      message="Не удалось загрузить партию."
+                      actionLabel="Повторить"
+                      onAction={() => {
+                        void openMatch(id, highlightRound);
+                      }}
+                    />
+                  {:else}
+                    <InlineState variant="loading" message="Загружаем партию…" />
+                  {/if}
+                </div>
+              {:else}
+                <StatisticsHistory
+                  matches={overview.matches}
+                  onOpen={(id) => {
+                    void openMatch(id);
+                  }}
+                />
+              {/if}
+            </div>
           {/if}
         {/if}
-      </div>
+      {/if}
     </div>
   </div>
 </dialog>
@@ -311,127 +317,75 @@
     display: flex;
     flex-direction: column;
   }
-  .layout {
-    width: var(--page-width);
+  .layout,
+  .section-bar {
+    width: min(1640px, 96%, 100% - 32px);
     margin-inline: auto;
-    padding-block: var(--sp-2) var(--sp-4);
-  }
-  h1 {
-    font-size: clamp(1.45rem, 3.3vw, 32px);
-  }
-  .back {
-    white-space: nowrap;
-  }
-  .body {
-    min-height: 0;
-    flex: 1;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .players {
-    margin-bottom: var(--sp-4);
-    min-width: 0;
-  }
-  .player-select {
-    display: none;
-  }
-  .player-list {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    overflow: auto;
-    padding: var(--sp-1);
-  }
-  .rule {
-    height: 32px;
-    border-left: 1px solid var(--line);
-    margin: 0 var(--sp-1);
-  }
-  .player {
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-    gap: var(--sp-2);
-    background: var(--asphalt-800);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--sp-1) var(--sp-3);
-    text-align: left;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-  .player:hover,
-  .player[aria-pressed='true'] {
-    background: var(--asphalt-700);
-    border-color: var(--paper-dim);
-  }
-  small,
-  .games {
-    font-size: var(--text-xs);
-    color: var(--paper-dim);
-  }
-  small {
-    display: block;
-  }
-  .games {
-    margin-inline-start: auto;
-  }
-  .content,
-  .replay-slot {
-    min-width: 0;
   }
   .section-bar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    width: var(--page-width);
-    margin-inline: auto;
     flex-shrink: 0;
-    padding-top: var(--sp-2);
-    gap: var(--sp-2);
+    padding-block: var(--sp-6);
+    gap: var(--sp-3);
   }
   .section-bar h1 {
     margin: 0 var(--sp-3) 0 0;
+    font-size: clamp(1.45rem, 3.3vw, 32px);
+  }
+  .back {
+    white-space: nowrap;
   }
   .list-back {
     margin-left: auto;
     padding-inline: var(--sp-2);
   }
+  .layout {
+    display: grid;
+    grid-template-columns: clamp(244px, 17vw, 272px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: clamp(16px, 2vw, 32px);
+    flex: 1;
+    min-height: 0;
+  }
+  .sidebar,
+  .body {
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 2px var(--sp-2) var(--sp-6) 2px;
+  }
+  .player-select {
+    display: none;
+  }
+  .body:only-child {
+    grid-column: 1/-1;
+  }
+  .replay-slot {
+    min-width: 0;
+  }
   .history-name {
     margin: 0 0 var(--sp-3);
-    font: 650 var(--text-lg) / 1.3 var(--font-display);
+    font: 650 var(--text-lg)/1.3 var(--font-display);
     overflow-wrap: anywhere;
   }
-  .history {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-4);
-  }
-  .history h3 {
-    margin: var(--sp-3) 0 0;
-  }
-  @media (max-width: 740px), (max-height: 500px) {
-    .section-bar h1 {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+  @media (max-width: 999px) {
+    .layout {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
     }
-    .list-back {
-      font-size: var(--text-xs);
+    .body {
+      flex: 1;
     }
-  }
-  @media (max-width: 380px) {
-    .list-back :global(svg) {
-      display: none;
+    .sidebar {
+      flex: none;
+      padding: 2px;
     }
-    .list-back {
-      padding-inline: var(--sp-1);
-    }
-  }
-  @media (max-width: 680px) {
-    .player-list {
+    .match-list.opened {
       display: none;
     }
     .player-select {
@@ -442,8 +396,49 @@
       border-radius: var(--radius-sm);
       background: var(--asphalt-700);
     }
-    .back {
-      padding-inline: var(--sp-2);
+    .list .sidebar {
+      flex: 1;
+    }
+    .list .body {
+      flex: none;
+      order: -1;
+      padding: 0;
+    }
+    .list .history-name {
+      margin: 0;
+    }
+    .list .player-select {
+      margin-bottom: var(--sp-3);
+    }
+    .section-bar {
+      padding-block: var(--sp-3);
+    }
+  }
+  @media (max-width: 740px), (max-height: 500px) {
+    .section-bar h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .section-bar {
+      gap: var(--sp-1);
+      padding-block: var(--sp-2);
+    }
+    .list-back {
+      font-size: var(--text-xs);
+    }
+    .body {
+      padding-inline: 0;
+    }
+  }
+  @media (max-width: 380px) {
+    .list-back :global(svg) {
+      display: none;
+    }
+    .list-back {
+      padding-inline: var(--sp-1);
     }
   }
 </style>

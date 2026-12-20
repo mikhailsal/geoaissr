@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ResultsHeader from '../components/ResultsHeader.svelte';
+  import RoundScoreBars from '../components/RoundScoreBars.svelte';
   import RoundEntries from '../components/RoundEntries.svelte';
   import BlockResults from '../components/BlockResults.svelte';
   import { untrack, type Snippet } from 'svelte';
@@ -16,6 +18,7 @@
   interface Props {
     onEditProfile: (event: MouseEvent) => void;
     roomActions?: Snippet;
+    profileToken?: string;
     view: ClientViewState;
     connected: boolean;
     actionState: 'idle' | 'pending' | 'failed';
@@ -34,6 +37,7 @@
   let {
     onEditProfile,
     roomActions,
+    profileToken,
     view,
     connected,
     actionState,
@@ -121,123 +125,118 @@
   />
 {/snippet}
 
-{#if res?.block}
-  <RoundResultsMapToolbar
-    {roomActions}
-    {view}
-    result={res}
-    {onEditProfile}
-    {onEndMatch}
-    showLocation={false}
-  />
-  <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
-{:else if res}
-  <main
-    class="results-layout"
-    class:solo={res.entries.length === 1 && matchStandings.length <= 1 && !res.entries[0]?.isAi}
-  >
-    <section class="map-pane" aria-label="Карта результатов">
-      <RoundResultsMapToolbar {roomActions} {view} result={res} {onEditProfile} {onEndMatch} />
+{#if res}<div class="results-page" class:block={!!res.block}>
+    <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
+    {#if res.block}
+      <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
+    {:else}
+      <main
+        class="results-layout"
+        class:solo={res.entries.length === 1 && matchStandings.length <= 1 && !res.entries[0]?.isAi}
+      >
+        <section class="map-pane" aria-label="Карта результатов">
+          <RoundResultsMapToolbar {view} result={res} />
 
-      <div class="map-frame">
-        <ResultsMap
-          offline={view.fakeMode}
-          {browserMapsKey}
-          roundNumber={view.roundNumber}
-          targetLat={res.targetLat}
-          targetLng={res.targetLng}
-          countryNameRu={res.countryNameRu}
-          entries={res.entries}
-          selectedEntryId={selectedId}
-          revealNowCount={revealCount}
-          onSelectEntry={(id: string) => {
-            const entry = res.entries.find((e) => e.id === id);
-            if (!entry) return;
-            selectedId = id;
-            activeTab = 'round';
-            if (entry.isAi) onSelectBotCard(view.roundNumber, entry);
-          }}
-          {onMapLoaded}
-          {onClientError}
-        />
-      </div>
-    </section>
+          <div class="map-frame">
+            <ResultsMap
+              offline={view.fakeMode}
+              {browserMapsKey}
+              roundNumber={view.roundNumber}
+              targetLat={res.targetLat}
+              targetLng={res.targetLng}
+              countryNameRu={res.countryNameRu}
+              entries={res.entries}
+              selectedEntryId={selectedId}
+              revealNowCount={revealCount}
+              onSelectEntry={(id: string) => {
+                const entry = res.entries.find((e) => e.id === id);
+                if (!entry) return;
+                selectedId = id;
+                activeTab = 'round';
+                if (entry.isAi) onSelectBotCard(view.roundNumber, entry);
+              }}
+              {onMapLoaded}
+              {onClientError}
+            />
+          </div>
+        </section>
 
-    <section class="panel table-pane" aria-label="Результаты раунда">
-      <header class="summary-head">
-        <h2 class="display-title">Результаты</h2>
-        {#if matchStandings.length}
-          <ResultsTabs {activeTab} {selectTab} />
-        {/if}
-      </header>
-      {#if activeTab === 'round'}
-        <div
-          id="round-results-panel"
-          role={matchStandings.length ? 'tabpanel' : 'region'}
-          aria-labelledby={matchStandings.length ? 'round-results-tab' : undefined}
-          aria-label={matchStandings.length ? undefined : 'Результаты раунда'}
-          class="tab-panel"
-        >
-          {#if !anyoneAnswered}
-            <p class="muted" role="status">{RU.results.noAnswersAtAll}</p>
+        <section class="panel table-pane" aria-label="Результаты раунда">
+          <header class="summary-head">
+            <h2 class="display-title">Результаты</h2>
+            {#if matchStandings.length}
+              <ResultsTabs {activeTab} {selectTab} />
+            {/if}
+          </header>
+          {#if activeTab === 'round'}
+            <div
+              id="round-results-panel"
+              role={matchStandings.length ? 'tabpanel' : 'region'}
+              aria-labelledby={matchStandings.length ? 'round-results-tab' : undefined}
+              aria-label={matchStandings.length ? undefined : 'Результаты раунда'}
+              class="tab-panel"
+            >
+              {#if !anyoneAnswered}
+                <p class="muted" role="status">{RU.results.noAnswersAtAll}</p>
+              {/if}
+
+              <RoundEntries
+                entries={res.entries}
+                {readyIds}
+                roundNumber={view.roundNumber}
+                bind:selectedId
+                activeId={activeBotCard?.entry.id}
+                onClose={closeAndRestoreFocus}
+                onInspect={(button: HTMLButtonElement, entry: RoundResultEntryView) => {
+                  lastTriggerBtn = button;
+                  onSelectBotCard(view.roundNumber, entry);
+                }}
+              />
+            </div>
+          {:else}
+            <div
+              id="match-standings-panel"
+              role="tabpanel"
+              aria-labelledby="match-standings-tab"
+              class="tab-panel"
+            >
+              <MatchStandings standings={matchStandings} {readyIds} />
+            </div>
           {/if}
 
-          <RoundEntries
-            entries={res.entries}
-            {readyIds}
-            roundNumber={view.roundNumber}
-            bind:selectedId
-            activeId={activeBotCard?.entry.id}
-            onClose={closeAndRestoreFocus}
-            onInspect={(button: HTMLButtonElement, entry: RoundResultEntryView) => {
-              lastTriggerBtn = button;
-              onSelectBotCard(view.roundNumber, entry);
-            }}
-          />
-        </div>
-      {:else}
-        <div
-          id="match-standings-panel"
-          role="tabpanel"
-          aria-labelledby="match-standings-tab"
-          class="tab-panel"
-        >
-          <MatchStandings standings={matchStandings} {readyIds} />
-        </div>
-      {/if}
-
-      {#if res.humanVsAi.visible}
-        {@const teams = res.humanVsAi}
-        <TeamScores
-          round={activeTab === 'round'}
-          humans={activeTab === 'round' ? teams.humansRound : teams.humansTotal}
-          ai={activeTab === 'round' ? teams.aiRound : teams.aiTotal}
-        />
-      {/if}
-    </section>
-    <ResultsActions>
-      {#if res.awaitingPlayers}
-        <p class="muted" role="status">Ждём возвращения игроков</p>
-      {:else if res.autoAdvance}
-        <p class="muted" role="status">
-          {isFinalRound ? 'Скоро — итоги партии' : 'Скоро начнётся следующий раунд'}
-        </p>
-      {:else}
-        {@render readyFooter()}
-      {/if}
-    </ResultsActions>
-  </main>
-{/if}
+          {#if activeTab === 'round' || !res.humanVsAi.visible}
+            <RoundScoreBars {view} {revealCount} />
+          {:else}
+            <TeamScores humans={res.humanVsAi.humansTotal} ai={res.humanVsAi.aiTotal} />
+          {/if}
+        </section>
+        <ResultsActions>
+          {#if res.awaitingPlayers}
+            <p class="muted" role="status">Ждём возвращения игроков</p>
+          {:else if res.autoAdvance}
+            <p class="muted" role="status">
+              {isFinalRound ? 'Скоро — итоги партии' : 'Скоро начнётся следующий раунд'}
+            </p>
+          {:else}
+            {@render readyFooter()}
+          {/if}
+        </ResultsActions>
+      </main>
+    {/if}
+  </div>{/if}
 
 <style>
+  .results-page:not(.block) {
+    display: flex;
+    flex-direction: column;
+  }
   .results-layout {
     display: grid;
-    width: min(1344px, 96%);
+    width: var(--page-width);
     margin: 0 auto;
-    grid-template-columns: minmax(0, 1.35fr) minmax(422px, 1fr);
-    grid-template-rows: auto minmax(210px, 1fr) auto;
-    gap: var(--sp-3) var(--sp-4);
-    height: 100dvh;
+    grid-template-columns: minmax(0, 1.4fr) minmax(422px, 1fr);
+    grid-template-rows: auto minmax(240px, 1fr) auto;
+    gap: var(--sp-4) var(--sp-6);
   }
   .map-pane {
     display: grid;
@@ -268,6 +267,14 @@
     position: relative;
   }
   @media (min-width: 900px) and (min-height: 581px) {
+    .results-page:not(.block) {
+      height: 100dvh;
+      max-height: 886px;
+    }
+    .results-layout {
+      flex: 1;
+      min-height: 0;
+    }
     .solo {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(140px, 1fr) auto auto;
@@ -279,6 +286,9 @@
       flex-direction: row;
       align-items: center;
       gap: var(--sp-6);
+    }
+    .solo .table-pane :global(section[aria-label='Очки за раунд']) {
+      width: min(275px, 25%);
     }
     .solo .summary-head {
       flex-direction: column;

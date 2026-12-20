@@ -48,7 +48,7 @@
 <div class="overview" class:solo={!showRace}>
   <section class="panel hero">
     {#if champion}<div class="figure">
-        <ResultsFigure player={champion} {appearance} />
+        <ResultsFigure celebrate={!archive} player={champion} {appearance} />
       </div>{/if}
     <div class="winner">
       <svelte:element this={archive ? 'h2' : 'h1'} class="title">Итоги матча</svelte:element>

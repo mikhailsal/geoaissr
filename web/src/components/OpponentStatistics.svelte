@@ -32,28 +32,33 @@
   const countries = $derived(
     [...(current?.countries ?? [])].sort(
       (a, b) =>
-        difference(b) - difference(a) ||
+        sortableDifference(b) - sortableDifference(a) ||
         b.rounds - a.rounds ||
-        a.country.localeCompare(b.country, 'ru'),
+        (a.country || '').localeCompare(b.country || '', 'ru'),
     ),
   );
   const ranked = $derived(countries.filter((c) => c.rounds >= 3));
-  const leads = $derived(ranked.filter((c) => difference(c) > 0).slice(0, 3));
-  const trails = $derived(
-    ranked
-      .filter((c) => difference(c) < 0)
-      .reverse()
-      .slice(0, 3),
-  );
+  let expanded = $state(false);
+  const visible = $derived(expanded ? countries : ranked);
+  const leads = $derived(visible.filter((c) => difference(c) > 0));
+  const trails = $derived(visible.filter((c) => difference(c) < 0).reverse());
+  const ties = $derived(countries.filter((c) => difference(c) === 0));
+  const unavailable = $derived(countries.filter((c) => !Number.isFinite(difference(c))));
   const signed = new Intl.NumberFormat('ru', {
     maximumFractionDigits: 1,
     signDisplay: 'exceptZero',
   });
   function difference(row: RoundComparison) {
+    if (!Number.isFinite(row.myAverage) || !Number.isFinite(row.theirAverage)) return NaN;
     return row.myAverage - row.theirAverage;
+  }
+  function sortableDifference(row: RoundComparison) {
+    const gap = difference(row);
+    return Number.isFinite(gap) ? gap : 0;
   }
   function delta(row: RoundComparison) {
     const gap = difference(row);
+    if (!Number.isFinite(gap)) return '—';
     return Math.abs(gap) > 0 && Math.abs(gap) < 0.1
       ? gap < 0
         ? '−<0,1'
@@ -66,13 +71,46 @@
   <ul>
     {#each list as row (row.country)}
       <li>
-        <span><CountryName name={row.country} /><small>{formatRoundsRu(row.rounds)}</small></span>
+        <span
+          ><CountryName name={row.country || 'Страна неизвестна'} /><small
+            >{formatRoundsRu(row.rounds)}</small
+          ></span
+        >
         <strong class:positive={difference(row) > 0} class:negative={difference(row) < 0}
           >{delta(row)} очк.</strong
         >
       </li>
     {/each}
   </ul>
+{/snippet}
+
+{#snippet rankings()}
+  <div class="rankings">
+    {#if leads.length}
+      <div>
+        <h3>Где вы впереди</h3>
+        {@render rows(expanded ? leads : leads.slice(0, 3))}
+      </div>
+    {/if}
+    {#if trails.length}
+      <div class="trails">
+        <h3>Где вы отстаёте</h3>
+        {@render rows(expanded ? trails : trails.slice(0, 3))}
+      </div>
+    {/if}
+    {#if expanded && ties.length}
+      <div class="neutral">
+        <h3>Поровну</h3>
+        {@render rows(ties)}
+      </div>
+    {/if}
+    {#if expanded && unavailable.length}
+      <div class="neutral">
+        <h3>Нет данных для сравнения</h3>
+        {@render rows(unavailable)}
+      </div>
+    {/if}
+  </div>
 {/snippet}
 
 <section class="panel" aria-label="Сравнение с соперниками">
@@ -115,23 +153,22 @@
       Берём только раунды, где ответили вы и хотя бы один выбранный соперник. Если их несколько,
       сравниваем со средним за этот раунд.
     </p>
-    {#if leads.length || trails.length}
-      <div class="rankings">
-        {#if leads.length}<div>
-            <h3>Где вы впереди</h3>
-            {@render rows(leads)}
-          </div>{/if}
-        {#if trails.length}<div>
-            <h3>Где вы отстаёте</h3>
-            {@render rows(trails)}
-          </div>{/if}
-      </div>
-      <small>Разница в среднем за раунд. В подборках — от 3 общих раундов в стране.</small>
-    {:else if !ranked.length}
-      <p>Чтобы выделить сильные стороны, нужно хотя бы 3 общих раунда в одной стране.</p>
-    {:else}<p>В странах с 3 и более общими раундами средний результат одинаковый.</p>{/if}
-    <details>
-      <summary>Разница по всем странам ({countries.length})</summary>{@render rows(countries)}
+    {#if !expanded}
+      {#if leads.length || trails.length}
+        {@render rankings()}
+        <small>Разница в среднем за раунд. В подборках — от 3 общих раундов в стране.</small>
+      {:else if !ranked.length}
+        <p>Чтобы выделить сильные стороны, нужно хотя бы 3 общих раунда в одной стране.</p>
+      {:else if ranked.every((row) => difference(row) === 0)}<p>
+          В странах с 3 и более общими раундами средний результат одинаковый.
+        </p>{/if}
+    {/if}
+    <details bind:open={expanded}>
+      <summary>Разница по всем странам ({countries.length})</summary>
+      {#if expanded}
+        <small>Разница в среднем за раунд.</small>
+        {@render rankings()}
+      {/if}
     </details>
   {:else}
     <p>
@@ -142,8 +179,8 @@
 
 <style>
   section {
-    padding: var(--sp-4);
-    margin-block: var(--sp-4);
+    padding: clamp(16px, 2vw, 24px);
+    margin-block: var(--sp-8);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
@@ -252,7 +289,11 @@
   details {
     margin-top: var(--sp-3);
   }
-  .rankings > :only-child {
+  .trails {
+    grid-column: -2 / -1;
+  }
+  .neutral,
+  section > .rankings > :only-child {
     grid-column: 1/-1;
   }
   @media (max-width: 760px) {

@@ -164,7 +164,7 @@
 <style>
   .recent {
     padding: 0;
-    margin-bottom: var(--sp-6);
+    margin-bottom: var(--sp-8);
   }
   .cards {
     display: grid;
@@ -228,8 +228,8 @@
   .charts {
     display: grid;
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-    gap: var(--sp-4);
-    margin-bottom: var(--sp-6);
+    gap: var(--sp-6);
+    margin-bottom: var(--sp-8);
   }
   section {
     min-width: 0;
@@ -375,7 +375,7 @@
     border-radius: inherit;
     background: var(--ok);
   }
-  @media (max-width: 900px) {
+  @media (max-width: 900px), (min-width: 1000px) and (max-width: 1210px) {
     .charts {
       grid-template-columns: minmax(0, 1fr);
     }

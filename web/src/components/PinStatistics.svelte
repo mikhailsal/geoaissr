@@ -108,8 +108,8 @@
 
 <style>
   section {
-    margin-block: var(--sp-4);
-    padding: var(--sp-4);
+    margin-block: var(--sp-8);
+    padding: clamp(16px, 2vw, 24px);
     font-variant-numeric: tabular-nums;
   }
   h2 {

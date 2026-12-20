@@ -1,12 +1,6 @@
 <script lang="ts">
-  import CountryName from './CountryName.svelte';
-  import { ChevronRight } from '@lucide/svelte';
-  import { getRegionLabelRu } from '$shared/regions';
   import type { StatisticsMatch } from '$shared/statistics';
-  import { formatDistanceRu, formatPointsRu, formatRoundsRu } from '../i18n/format';
   import { formatMatchDate, formatStatsMode } from '../lib/statistics';
-  import Avatar from './Avatar.svelte';
-
   let {
     matches,
     selectedId,
@@ -28,49 +22,23 @@
 
 <section class="matches" aria-label="Прошлые игры">
   {#each matches as game (game.id)}
+    {@const opponents = game.participants
+      .filter((p) => p.id !== game.viewer?.id)
+      .map((p) => p.name)
+      .join(' · ')}
     <button
-      class="panel match"
+      class="match"
       aria-pressed={selectedId === game.id}
       onclick={() => {
         onOpen(game.id);
       }}
     >
-      <span>
-        <strong>{formatMatchDate(game.endedAt)}</strong>
-        <small>{formatStatsMode(game)}</small>
-        <small
-          ><CountryName name={getRegionLabelRu(game.region)} /> · {formatRoundsRu(
-            game.playedRounds,
-          )}{game.playedRounds < game.plannedRounds ? ` из ${game.plannedRounds}` : ''}</small
-        >
-        <span class="lineup">
-          {#each game.participants as player (player.id)}
-            <span class="person"
-              ><Avatar
-                name={player.name}
-                colorId={player.color}
-                isAi={player.isAi}
-                size="sm"
-              /><span aria-hidden="true">{player.name}</span></span
-            >
-          {/each}
-        </span>
-        <small
-          ><b>{formatPointsRu(game.score)} · {game.rank}-е место</b>{game.roundGrowth
-            ? ' · с ростом очков'
-            : ''}</small
-        >
-        {#if game.metrics}
-          <small
-            >{game.metrics.averageDistanceKm === null
-              ? 'Нет дистанций'
-              : 'В среднем ' +
-                formatDistanceRu(game.metrics.averageDistanceKm)}{#if game.metrics.countryAttempts}
-              · Страны: {game.metrics.countryHits} из {game.metrics.countryAttempts}{/if}</small
-          >
-        {/if}
+      <span class="line"
+        ><strong>{formatMatchDate(game.endedAt)}</strong>
+        <b><span class="sr-only">Моё место</span>#{game.viewer?.rank ?? game.rank}</b>
       </span>
-      <ChevronRight size={18} aria-hidden="true" />
+      <span class="opponents" title={opponents}>{opponents || 'Одиночная игра'}</span>
+      <small>{formatStatsMode(game)}{game.roundGrowth ? ' · с ростом очков' : ''}</small>
     </button>
   {/each}
   {#if moreError}
@@ -90,78 +58,51 @@
 </section>
 
 <style>
-  .match {
-    display: flex;
-    align-items: center;
-    width: 100%;
+  .matches {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-2);
-    text-align: start;
-    cursor: pointer;
-    background: none;
-    border: 1px solid transparent;
-    color: var(--paper);
+    padding: 2px;
+  }
+  .match {
+    display: grid;
+    gap: var(--sp-1);
+    text-align: left;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: var(--sp-3);
+    background: var(--asphalt-800);
+    font-size: var(--text-xs);
   }
   .match:hover,
   .match[aria-pressed='true'] {
     background: var(--asphalt-700);
   }
   .match[aria-pressed='true'] {
-    border-color: var(--paper-dim);
+    border-color: var(--paint);
   }
-  small {
-    display: block;
-    font-size: var(--text-xs);
-    color: var(--paper-dim);
-  }
-  .matches {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-    gap: var(--sp-3);
-  }
-  .match {
-    background: var(--asphalt-800);
-    border-color: var(--line);
+  .line {
+    display: flex;
+    align-items: baseline;
     justify-content: space-between;
-    padding: var(--sp-4);
-    min-width: 0;
-  }
-  .person {
-    display: inline-flex;
-    align-items: center;
     gap: var(--sp-1);
-    font-size: var(--text-xs);
-    min-width: 0;
-    max-width: 100%;
   }
-  .match b {
+  b {
     color: var(--paint);
   }
-  .match strong {
-    font-family: var(--font-display);
+  .opponents {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
-  .matches .more,
-  .page-error {
-    grid-column: 1/-1;
-  }
-  .match > span {
-    overflow-wrap: anywhere;
-    min-width: 0;
-  }
-  .match :global(svg) {
-    flex-shrink: 0;
-  }
-  .lineup {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-    margin-block: var(--sp-2);
-  }
-  .more {
-    width: 100%;
-    margin-top: var(--sp-2);
+  small {
+    color: var(--paper-dim);
+    font-size: inherit;
   }
   .page-error {
     color: var(--signal);
-    padding-inline: var(--sp-2);
   }
 </style>

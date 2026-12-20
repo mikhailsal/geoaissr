@@ -213,6 +213,7 @@
   </LobbyDialog>
 {:else if roomDialog === 'statistics' && profileToken}
   <Statistics
+    onEditProfile={openProfile}
     {profileToken}
     onClose={() => {
       roomDialog = null;

@@ -359,6 +359,7 @@
     />
   {:else if view.phase === 'ROUND_RESULTS'}
     <RoundResults
+      profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
       {roomActions}
       {view}
       connected={store.connectionState === 'connected'}

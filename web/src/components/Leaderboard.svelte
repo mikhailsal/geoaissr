@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { ResultStanding } from '../lib/match-results';
   import type { ReplayStandings } from '../lib/replay-standings';
-  import { formatNumberRu, formatRoundsRu } from '../i18n/format';
-  import Avatar from './Avatar.svelte';
+  import { flip } from 'svelte/animate';
+  import { prefersReducedMotion } from '../lib/keys';
+  import { formatPointsRu } from '../i18n/format';
   let {
     standings,
     rounds,
@@ -19,6 +20,7 @@
       ranks: rounds.map((r) => places.get(r)?.get(player.id)?.rank ?? null),
     })),
   );
+  const flipDuration = $derived(prefersReducedMotion() ? 0 : 250);
   const step = 64;
   const width = $derived(Math.max(330, rounds.length * 55));
   const height = $derived(Math.max(124, standings.length * step));
@@ -86,29 +88,25 @@
         {/each}
       </div>
     </div>
-    <div class="podium-grid" role="group" aria-label="Выделить игрока на графике">
+    <div
+      class="podium-grid"
+      style:--step={`${step}px`}
+      role="group"
+      aria-label="Выделить игрока на графике"
+    >
       {#each standings as row (row.id)}
         <button
           type="button"
+          animate:flip={{ duration: flipDuration }}
           aria-pressed={selected === row.id}
           style:--line-color={`var(--${row.color})`}
           onclick={() => {
             selected = selected === row.id ? null : row.id;
           }}
         >
-          <Avatar
-            wins6h={row.wins6h}
-            name={row.name}
-            colorId={row.color}
-            isAi={row.isAi}
-            size="sm"
-          />
-          <span class="summary"
-            ><span>#{row.rank} {row.name}</span>
-            <small
-              ><b>{formatNumberRu(row.totalScore)}</b> очк. · {formatRoundsRu(row.answeredRounds)} с ответом</small
-            >
-          </span>
+          {row.name}<span class="sr-only">
+            · Место {row.rank}, {formatPointsRu(row.totalScore)}</span
+          >
         </button>
       {/each}
     </div>
@@ -117,9 +115,10 @@
 
 <style>
   .race {
-    padding: var(--sp-4);
+    padding: var(--sp-6);
     min-width: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: center;
     gap: var(--sp-3);
   }
@@ -130,8 +129,8 @@
   }
   .body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 33%);
-    gap: var(--sp-3);
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 25%);
+    gap: var(--sp-4);
     align-items: center;
   }
   .plot {
@@ -169,7 +168,7 @@
     left: 12px;
   }
   .round {
-    bottom: -6px;
+    bottom: 0;
   }
   .dot {
     width: 14px;
@@ -187,35 +186,31 @@
   }
   .podium-grid {
     display: grid;
-    gap: 2px;
+    grid-auto-rows: minmax(var(--step), auto);
+    align-items: center;
     padding-bottom: 30px;
   }
   button {
     border: 1px solid transparent;
-    border-left: 4px solid color-mix(in srgb, var(--line-color) 76%, var(--paper));
     border-radius: var(--radius-sm);
     background: none;
-    padding: var(--sp-1);
+    padding: var(--sp-2);
+    min-height: var(--control-h);
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    font-size: var(--text-xs);
+    font-size: var(--text-base);
     font-weight: 650;
     text-align: left;
     overflow-wrap: anywhere;
   }
-  .summary {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-  .summary small {
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
-    font-weight: 400;
-  }
-  .summary b {
-    color: var(--paper);
+  button::before {
+    content: '';
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--line-color) 76%, var(--paper));
   }
   button:hover,
   button[aria-pressed='true'] {
@@ -229,8 +224,9 @@
       grid-template-columns: minmax(0, 1fr);
     }
     .podium-grid {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-      gap: var(--sp-2);
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+      grid-auto-rows: auto;
+      gap: var(--sp-1);
       padding: 0;
     }
     .race {

@@ -4,10 +4,10 @@
   import { RU } from '../i18n/ru';
   import VersionMeter from './VersionMeter.svelte';
 
-  let { game = false, children }: { game?: boolean; children: Snippet } = $props();
+  let { children }: { children: Snippet } = $props();
 </script>
 
-<header class:game>
+<header>
   <div class="bar">
     <div class="brand">
       <Compass size={32} aria-hidden="true" color="var(--paint)" />
@@ -21,6 +21,9 @@
 <style>
   header {
     background: var(--asphalt-800);
+    flex: none;
+    position: relative;
+    z-index: 20;
     border-bottom: 1px solid var(--line);
   }
   .bar,
@@ -33,13 +36,21 @@
   .bar {
     width: var(--page-width);
     margin-inline: auto;
-    min-height: 84px;
-    column-gap: clamp(var(--sp-2), 1.6vw, var(--sp-6));
+    min-height: 72px;
+    padding-block: var(--sp-1);
   }
-  .game .bar {
-    width: 100%;
-    min-height: 0;
-    padding: var(--sp-2) var(--sp-3);
+  .bar :global(.btn:not(.panel *):not(.btn-danger)) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--paper);
+    padding-inline: var(--sp-2);
+    font-weight: 500;
+  }
+  .bar :global(.btn:not(.panel *):hover:not(:disabled)) {
+    background: var(--asphalt-700);
+  }
+  .bar :global(.host-menu-bar) {
+    margin-left: var(--sp-1);
   }
   .brand {
     margin-inline-end: auto;
@@ -57,14 +68,50 @@
     .bar {
       min-height: 68px;
     }
-    .game .bar {
-      padding-inline: 0;
-    }
   }
   @media (max-width: 740px) {
     .bar {
       column-gap: 0;
+      width: calc(100% - 16px);
+      padding-block: var(--sp-2);
+      min-height: 60px;
+      row-gap: 0;
     }
+    .bar :global(.btn:not(.panel *)) {
+      padding-inline: 0;
+      min-width: var(--control-h);
+    }
+    .bar :global(.host-menu-bar) {
+      gap: 0;
+      margin-left: 0;
+    }
+    .bar:has(:global(.host-menu-bar)) .brand {
+      flex-basis: 100%;
+      justify-content: center;
+    }
+    .bar:has(:global(.host-menu-bar)) {
+      justify-content: center;
+    }
+    .bar:has(:global(.host-menu-bar)) .brand :global(button) {
+      min-height: 32px;
+    }
+    .bar:has(:global(.host-menu-bar)) :global(.host-menu-bar) {
+      flex-wrap: nowrap;
+    }
+    .bar:has(:global(.host-menu-bar)) :global(.fake-pill) {
+      display: none;
+    }
+    .bar:has(:global(.host-menu-bar)) :global(.copy-btn span) {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    .bar:has(:global(.host-menu-bar)) :global(.copy-btn) {
+      width: var(--control-h);
+    }
+
     .brand {
       gap: var(--sp-1);
     }
