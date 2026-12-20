@@ -469,7 +469,7 @@ test('comparison distinguishes two bots sharing the same display name', async ({
 });
 
 // The first page covers twelve recent matches. Each dot must open its own game, including a miss.
-test('the overview switches metrics for the same twelve matches and opens the newest round', async ({
+test('the overview changes the game range independently of the metric and opens the newest round', async ({
   page,
 }) => {
   const server = await startIsolatedFakeServer();
@@ -513,9 +513,15 @@ test('the overview switches metrics for the same twelve matches and opens the ne
     }
     await chart.getByRole('button', { name: 'Очки' }).click();
     await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(
-      60,
+      61,
     );
+    await chart.scrollIntoViewIfNeeded();
     await capture(page, 'overview-all');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await chart.scrollIntoViewIfNeeded();
+    await expect(range).toHaveValue('61');
+    await capture(page, 'overview-all-phone');
+    await page.setViewportSize({ width: 1640, height: 994 });
     await chart.getByRole('button', { name: 'Страны' }).click();
     await points.last().click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });

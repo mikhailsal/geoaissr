@@ -58,7 +58,9 @@
   const latest = $derived(games.at(-1));
   const oldest = $derived(games[0]);
   const values = $derived(games.map((g) => measure(g, metric)));
-  const high = $derived(metric === 2 ? 100 : Math.max(1, ...values.map((v) => v ?? 0)));
+  const high = $derived(
+    metric === 2 ? 100 : values.reduce<number>((max, v) => Math.max(max, v ?? 0), 1),
+  );
   const points = $derived(
     games.map((game, i) => {
       const value = values[i] ?? null;
@@ -86,7 +88,7 @@
             onchange={(e) => range.select(Number(e.currentTarget.value))}
           >
             {#each choices as size (size)}
-              <option value={size}>Последние {size}</option>
+              <option value={size}>Последние {size} игр</option>
             {/each}
             <option value={total}>Все игры ({total})</option>
           </select>
