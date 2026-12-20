@@ -6,7 +6,7 @@
   import { provideAccount } from './context';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
-  import { carryRoomDraft } from '../lib/room-name';
+  import { carryRoomDraft, takeRoomDraft } from '../lib/room-name';
   import DirectoryHeader from './DirectoryHeader.svelte';
   import {
     api,
@@ -48,7 +48,6 @@
     dialog.showModal();
   }
   let generation = 0;
-  let exitingTarget = false;
   function signedOut() {
     generation++;
     refreshError = '';
@@ -77,8 +76,6 @@
         api<{ account: Account | null }>('account/me'),
       ]);
       if (seq !== generation) return;
-      // The room may already be gone while its close request is still draining.
-      if (exitingTarget) return;
       refreshError = '';
       if (!session.account) {
         signedOut();
@@ -144,22 +141,20 @@
     }
   }
   const exit: ExitRoom = async (action, roomId, options) => {
-    if (exitingTarget) return;
     if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
     options?.onConfirmed?.();
-    const leavingGame = playing && roomId === target;
-    exitingTarget = leavingGame;
+    // A socket close or directory poll can return us home before the HTTP response.
+    const profile = playing && roomId === target ? account?.profileId : undefined;
+    if (profile && options?.draft !== undefined) carryRoomDraft(profile, options.draft);
     try {
       await api(`rooms/${action}`, { roomId });
-      if (leavingGame) {
-        if (account && options?.draft !== undefined)
-          carryRoomDraft(account.profileId, options.draft);
+      if (playing && roomId === target) {
         location.replace('/');
         return;
       }
       await refresh();
     } catch (e) {
-      if (leavingGame) exitingTarget = false;
+      if (profile && options?.draft !== undefined) takeRoomDraft(profile);
       failed(e);
     }
   };

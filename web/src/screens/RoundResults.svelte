@@ -274,9 +274,6 @@
     .table-pane {
       overflow: auto;
     }
-    .tab-panel {
-      min-height: 140px;
-    }
   }
   .summary-head {
     display: flex;
@@ -293,6 +290,11 @@
     display: flex;
     flex-direction: column;
     flex: 1;
+  }
+  @media (min-width: 900px) and (min-height: 581px) {
+    .tab-panel {
+      min-height: 140px;
+    }
   }
 
   .muted {
