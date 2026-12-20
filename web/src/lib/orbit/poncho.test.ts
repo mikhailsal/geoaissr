@@ -140,6 +140,75 @@ test('the poncho recovers its resting shape after a cross-body gesture', () => {
   }
 });
 
+test('partial poncho updates match a full normal rebuild through idle motion and gestures', () => {
+  const rig = createAvatar({ ...defaultAvatar(false), outfit: 'poncho' });
+  try {
+    const mesh = rig.bindings.poncho?.children.find(isMesh);
+    if (!mesh) throw new Error('Missing poncho cloth');
+    const positions = mesh.geometry.getAttribute('position');
+    const normals = mesh.geometry.getAttribute('normal');
+    const reference = mesh.geometry.clone();
+    reference.setAttribute('position', positions);
+    const expected = reference.getAttribute('normal');
+    const first = new Map<string, number>();
+    const seams: [number, number][] = [];
+    const left = new Vector3();
+    const right = new Vector3();
+    // Find the wrapped edges before any sleeve presses into the cloth.
+    for (let i = 0; i < positions.count; i++) {
+      const key = left
+        .fromBufferAttribute(positions, i)
+        .toArray()
+        .map((v) => Math.round(v * 1e6))
+        .join(',');
+      const other = first.get(key);
+      if (other === undefined) first.set(key, i);
+      else seams.push([other, i]);
+    }
+    const animator = new Animator(rig);
+    let seconds = 0;
+    for (const kind of [null, ...AVATAR_GESTURES, null]) {
+      const gesture = kind ? { kind, at: 0 } : null;
+      for (const fraction of [0.25, 0.5, 0.75]) {
+        seconds += kind ? 0.4 : 1 / 60;
+        const now = kind ? fraction * gestureDuration[kind] : 0;
+        animator.pose({ gesture, yaw: 0, reduced: false, gazeX: 0, gazeY: 0 }, now, seconds);
+        reference.computeVertexNormals();
+        for (const [a, b] of seams) {
+          left
+            .fromBufferAttribute(expected, a)
+            .add(right.fromBufferAttribute(expected, b))
+            .normalize();
+          expected.setXYZ(a, left.x, left.y, left.z);
+          expected.setXYZ(b, left.x, left.y, left.z);
+        }
+        expect(normals.array).toEqual(expected.array);
+      }
+    }
+    reference.dispose();
+  } finally {
+    rig.dispose();
+  }
+});
+
+test('identical sleeve positions leave both poncho buffers untouched', () => {
+  const rig = createAvatar({ ...defaultAvatar(true), outfit: 'poncho' });
+  try {
+    const { poncho, arms } = rig.bindings;
+    const mesh = poncho?.children.find(isMesh);
+    if (!poncho || !mesh) throw new Error('Missing poncho cloth');
+    const cloth = new Poncho(poncho);
+    const positions = mesh.geometry.getAttribute('position') as BufferAttribute;
+    const normals = mesh.geometry.getAttribute('normal') as BufferAttribute;
+    cloth.drape(arms);
+    const versions = [positions.version, normals.version];
+    cloth.drape(arms);
+    expect([positions.version, normals.version]).toEqual(versions);
+  } finally {
+    rig.dispose();
+  }
+});
+
 // Value: protects=missing cloth diagnostics; fails_when=an empty layer is silently accepted;
 // why_new=normal rigs always supply a mesh; seam=none; no_claim=other malformed geometry.
 test('an empty poncho layer reports the missing cloth', () => {

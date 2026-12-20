@@ -1,4 +1,4 @@
-import { Vector3, type BufferAttribute, type BufferGeometry, type Group } from 'three';
+import { Vector3, type BufferAttribute, type Group } from 'three';
 import { isMesh } from './hull';
 import type { OrbitArm } from './rig';
 
@@ -9,7 +9,14 @@ const lower = [0.129, 0.129, 0.126, 0.12, 0.115, 0.106];
 
 /** Press the cloth inward where a sleeve rests against it, without changing the pose. */
 export class Poncho {
-  private readonly geometry: BufferGeometry;
+  private readonly index: BufferAttribute;
+  private readonly normal: BufferAttribute;
+  private readonly moved: Uint8Array;
+  private readonly dirty: Uint8Array;
+  private readonly edge = new Vector3();
+  private readonly face = new Vector3();
+  private readonly sum = new Vector3();
+  private initialized = false;
   private readonly seams: [number, number][] = [];
   private readonly position: BufferAttribute;
   private readonly cut: Float32Array;
@@ -22,8 +29,12 @@ export class Poncho {
   constructor(layer: Group) {
     const mesh = layer.children.find(isMesh);
     if (!mesh) throw new Error('Missing poncho cloth');
-    this.geometry = mesh.geometry;
+    if (!mesh.geometry.index) throw new Error('Missing poncho triangles');
+    this.index = mesh.geometry.index;
     this.position = mesh.geometry.getAttribute('position') as BufferAttribute;
+    this.normal = mesh.geometry.getAttribute('normal') as BufferAttribute;
+    this.moved = new Uint8Array(this.position.count);
+    this.dirty = new Uint8Array(this.position.count);
     this.cut = new Float32Array(this.position.array);
     this.scale = new Float32Array(this.position.count);
     this.radial = new Float32Array(this.position.count);
@@ -53,15 +64,71 @@ export class Poncho {
       this.sleeve(arm.upper.position, elbow, upper);
       this.sleeve(elbow, wrist, lower);
     }
+    let changed = false;
+    this.moved.fill(0);
     for (let i = 0; i < position.count; i++) {
       const k = scale[i] ?? 1;
-      position.setX(i, (cut[3 * i] ?? 0) * k);
-      position.setZ(i, (cut[3 * i + 2] ?? 0) * k);
+      // Compare the values the float32 buffer actually stores.
+      const x = Math.fround((cut[3 * i] ?? 0) * k);
+      const z = Math.fround((cut[3 * i + 2] ?? 0) * k);
+      if (position.getX(i) === x && position.getZ(i) === z) continue;
+      position.setX(i, x);
+      position.setZ(i, z);
+      this.moved[i] = 1;
+      changed = true;
     }
-    position.needsUpdate = true;
-    this.geometry.computeVertexNormals();
-    const normal = this.geometry.getAttribute('normal');
+    if (changed) position.needsUpdate = true;
+    if (!changed && this.initialized) return;
+    this.updateNormals();
+    this.initialized = true;
+  }
+
+  /** Every corner of a changed triangle needs a new normal, even if only one moved. */
+  private markNormals(): void {
+    const { index, moved, dirty } = this;
+    dirty.fill(0);
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      const b = index.getX(i + 1);
+      const c = index.getX(i + 2);
+      if (moved[a] || moved[b] || moved[c]) dirty[a] = dirty[b] = dirty[c] = 1;
+    }
+    // Rebuild both sides from their faces before averaging. Each group shares its first index.
+    for (const [a, b] of this.seams) if (dirty[b]) dirty[a] = 1;
+    for (const [a, b] of this.seams) if (dirty[a]) dirty[b] = 1;
+  }
+
+  private addFace(i: number): void {
+    const n = this.sum.fromBufferAttribute(this.normal, i).add(this.face);
+    this.normal.setXYZ(i, n.x, n.y, n.z);
+  }
+
+  private updateNormals(): void {
+    const { index, position, normal, dirty, edge, face, sum } = this;
+    if (this.initialized) this.markNormals();
+    else dirty.fill(1);
+    for (let i = 0; i < dirty.length; i++) if (dirty[i]) normal.setXYZ(i, 0, 0, 0);
+    // Include unchanged neighbours in the same order as computeVertexNormals, preserving
+    // the area weighting and float32 rounding of each contribution.
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      const b = index.getX(i + 1);
+      const c = index.getX(i + 2);
+      if (!dirty[a] && !dirty[b] && !dirty[c]) continue;
+      sum.fromBufferAttribute(position, b);
+      edge.fromBufferAttribute(position, a).sub(sum);
+      face.fromBufferAttribute(position, c).sub(sum).cross(edge);
+      if (dirty[a]) this.addFace(a);
+      if (dirty[b]) this.addFace(b);
+      if (dirty[c]) this.addFace(c);
+    }
+    for (let i = 0; i < dirty.length; i++) {
+      if (!dirty[i]) continue;
+      const n = sum.fromBufferAttribute(normal, i).normalize();
+      normal.setXYZ(i, n.x, n.y, n.z);
+    }
     for (const [a, b] of this.seams) {
+      if (!dirty[a]) continue;
       const n = this.center
         .fromBufferAttribute(normal, a)
         .add(this.elbow.fromBufferAttribute(normal, b))
@@ -69,6 +136,7 @@ export class Poncho {
       normal.setXYZ(a, n.x, n.y, n.z);
       normal.setXYZ(b, n.x, n.y, n.z);
     }
+    normal.needsUpdate = true;
   }
 
   private sleeve(from: Vector3, to: Vector3, radii: number[]): void {
