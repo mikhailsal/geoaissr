@@ -167,19 +167,31 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await button(guest, 'Новая комната').click();
     const name = guest.getByLabel('Название комнаты');
     await name.fill('Следующий маршрут');
-    // Hold the navigation while the old document polls the now-closed room.
+    // Start a poll before navigation and deliver its response while the new page loads.
     await guest.bringToFront();
     const home = new URL('/', guest.url()).href;
+    const navigating = guest.waitForRequest(home);
+    const rooms = new URL('/api/rooms', home).href;
+    const polling = guest.waitForRequest(rooms);
+    const response = guest.waitForResponse(rooms);
     await guest.route(
-      home,
+      rooms,
       async (route) => {
-        const poll = guest.waitForResponse((r) => r.url().endsWith('/api/rooms'));
-        await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-        await poll;
+        await navigating;
         await route.continue();
       },
       { times: 1 },
     );
+    await guest.route(
+      home,
+      async (route) => {
+        await response;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await polling;
     await openRoundMenu(host);
     host.once('dialog', (dialog) => {
       void dialog.accept();
