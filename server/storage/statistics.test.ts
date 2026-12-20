@@ -303,6 +303,23 @@ test('the replay detail carries the round growth the match was played with', () 
   expect(details.map((detail) => detail?.roundGrowth)).toEqual([undefined, roundGrowth]);
 });
 
+test('the archive accepts complete country rules and leaves legacy matches unknown', () => {
+  const old = record('10', [player('seat', viewer.profileId)]);
+  const rules = { countryBonusEnabled: true, countryMultiplier: 1.4, countryScoreCap: 6200 };
+  expect(matchRecordSchema.parse(old).countryBonus).toBeUndefined();
+  for (const countryBonus of [
+    rules,
+    { ...rules, countryBonusEnabled: false, countryScoreCap: 0 },
+  ]) {
+    expect(matchRecordSchema.parse({ ...old, countryBonus }).countryBonus).toEqual(countryBonus);
+  }
+  for (const countryScoreCap of [undefined, -1, 0.5, Number.MAX_SAFE_INTEGER]) {
+    expect(
+      matchRecordSchema.safeParse({ ...old, countryBonus: { ...rules, countryScoreCap } }).success,
+    ).toBe(false);
+  }
+});
+
 function grownRecord(hour: string): MatchRecord {
   const base = record(hour, [{ ...player('seat', viewer.profileId), totalScore: 4400 }]);
   return {

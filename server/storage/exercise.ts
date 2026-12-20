@@ -39,6 +39,10 @@ function fixture(profile: StoredProfile, id: string): MatchRecord {
   return {
     version: MATCH_RECORD_VERSION,
     matchId: id,
+    // Keep the historical seed unchanged and prove the return reader preserves new rules.
+    ...(id !== 'exercise-historical' && {
+      countryBonus: { countryBonusEnabled: true, countryMultiplier: 1.4, countryScoreCap: 6200 },
+    }),
     startedAt: '2024-01-01T00:00:00.000Z',
     endedAt: '2024-01-01T00:01:00.000Z',
     map: 'standard',
