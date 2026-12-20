@@ -133,10 +133,7 @@
     {#if res.block}
       <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
     {:else}
-      <div
-        class="results-layout"
-        class:solo={res.entries.length === 1 && matchStandings.length <= 1 && !res.entries[0]?.isAi}
-      >
+      <div class="results-layout">
         <div class="map-pane">
           <RoundResultsMapToolbar {view} result={res} />
 
@@ -273,28 +270,6 @@
     .results-layout {
       flex: 1;
       min-height: 0;
-    }
-    .solo {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(140px, 1fr) auto auto;
-    }
-    .solo .table-pane {
-      grid-row: 3;
-      grid-column: 1;
-      padding: var(--sp-2) var(--sp-4);
-      flex-direction: row;
-      align-items: center;
-      gap: var(--sp-6);
-    }
-    .solo .table-pane :global(section[aria-label='Очки за раунд']) {
-      width: min(275px, 25%);
-    }
-    .solo .summary-head {
-      flex-direction: column;
-      align-items: start;
-    }
-    .solo .tab-panel {
-      min-width: 0;
     }
   }
   .summary-head {

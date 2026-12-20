@@ -50,10 +50,18 @@ async function checkActions(page: Page, name: string, screen: string) {
     await expect(page.getByRole('link', { name: 'К комнатам' })).toBeHidden();
     if (screen === 'final' && size === desktop)
       await expect(page.locator('.hero canvas[data-avatar-renderer]')).toBeVisible();
-    if (screen === 'round' && size === desktop) {
+    if (screen === 'round') {
       const table = await page.locator('.table-pane').boundingBox();
       const map = await page.locator('.map-frame').boundingBox();
-      expect(table?.y).toBeGreaterThan((map?.y ?? 0) + (map?.height ?? 0));
+      if (!table || !map) throw new Error('Missing results columns');
+      if (size === desktop) {
+        expect(table.x).toBeGreaterThan(map.x + map.width);
+        expect(table.y).toBeCloseTo(map.y);
+        expect(table.height).toBeCloseTo(map.height);
+        expect(map.width).toBeGreaterThan(table.width);
+      } else {
+        expect(table.y).toBeGreaterThan(map.y + map.height);
+      }
     }
     await capture(page, screen + '-' + String(size.width));
     await expect(next).toBeInViewport({ ratio: 1 });
