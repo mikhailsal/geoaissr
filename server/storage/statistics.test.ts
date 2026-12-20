@@ -311,7 +311,13 @@ test('the archive accepts complete country rules and leaves legacy matches unkno
     rules,
     { ...rules, countryBonusEnabled: false, countryScoreCap: 0 },
   ]) {
-    expect(matchRecordSchema.parse({ ...old, countryBonus }).countryBonus).toEqual(countryBonus);
+    const saved = matchRecordSchema.parse({ ...old, countryBonus });
+    expect(saved.countryBonus).toEqual(countryBonus);
+    const match = getStatisticsOverview([saved], viewer, 'self', 0)?.matches[0];
+    if (!match) throw new Error('Missing archived match');
+    expect(getStatisticsMatch([saved], viewer.profileId, match.id)?.countryBonus).toEqual(
+      countryBonus,
+    );
   }
   for (const countryScoreCap of [undefined, -1, 0.5, Number.MAX_SAFE_INTEGER]) {
     expect(

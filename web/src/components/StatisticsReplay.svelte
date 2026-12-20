@@ -76,6 +76,7 @@
     [
       formatMatchDate(match.endedAt),
       formatStatsMode(match),
+      ...(match.countryBonus ? [RU.round.countryRule(match.countryBonus)] : []),
       ...(match.roundGrowth ? [RU.round.growthRule(match.roundGrowth)] : []),
     ].join(' · '),
   );
@@ -121,7 +122,7 @@
   {#if match.humanVsAi.visible}
     <div class="teams panel">
       <TeamScores
-        scope="archive"
+        scope={match.countryBonus ? 'match' : 'archive'}
         maximum={archiveScale(match)}
         humans={match.humanVsAi.humansTotal}
         ai={match.humanVsAi.aiTotal}

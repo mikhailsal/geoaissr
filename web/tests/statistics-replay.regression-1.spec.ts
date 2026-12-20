@@ -201,6 +201,9 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await dialog.getByRole('button', { name: 'Показать ещё' }).click();
     await legacy.click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(dialog.getByRole('region', { name: 'Счёт люди против ИИ' })).toContainText(
+      'В этой партии лимит бонуса за страну не записан.',
+    );
     const missingAnswer = replay.getByRole('button', {
       name: /Наблюдатель.*Данные раунда не сохранились/,
     });
@@ -660,6 +663,7 @@ function seedWideMatrix(server: StartedFakeApp) {
   const wide: MatchRecord = {
     ...match,
     playedRounds: names.length,
+    countryBonus: { countryBonusEnabled: true, countryMultiplier: 1.45, countryScoreCap: 6200 },
     plannedRounds: names.length,
     participants,
     rounds,
@@ -689,6 +693,9 @@ test('ten rounds fit the desktop archive with aligned scores, bonuses and two te
     const matrix = stats.getByRole('region', { name: 'Очки по раундам' });
     const plot = stats.getByRole('region', { name: 'График мест' });
     await expect(plot.getByText('Р10', { exact: true })).toBeVisible();
+    // No player reached the cap. The replay must still use all ten grown maxima.
+    const teams = stats.getByRole('region', { name: 'Счёт люди против ИИ' });
+    await expect(teams.locator('.limits')).toHaveAttribute('title', /Максимум за партию.*77\s980/);
     await expect(matrix.locator('.bonus')).toHaveCount(10);
     await expect(matrix.getByRole('columnheader', { name: 'Итого' })).toBeVisible();
     await expect(

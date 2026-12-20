@@ -1,5 +1,9 @@
 import { MAX_ROUND_SCORE, applyRoundGrowth, roundScoreMaximum } from '../../../shared/score';
-import type { CountryBonusSettings, RoundGrowthSettings } from '../../../shared/storage-schemas';
+import {
+  roundGrowthSettingsSchema,
+  type CountryBonusSettings,
+  type RoundGrowthSettings,
+} from '../../../shared/storage-schemas';
 import type { StatisticsMatchDetail } from '../../../shared/statistics';
 
 export function matchMaximum(rounds: number, settings: CountryBonusSettings & RoundGrowthSettings) {
@@ -10,12 +14,18 @@ export function matchMaximum(rounds: number, settings: CountryBonusSettings & Ro
   return maximum;
 }
 
-// Match records preserve growth but not the configured country cap. Use the perfect
-// distance score or the best observed score in each round, whichever is higher.
+const noGrowth = roundGrowthSettingsSchema.parse({});
 export function archiveScale(
-  match: Pick<StatisticsMatchDetail, 'rounds' | 'roundGrowth' | 'humanVsAi'>,
+  match: Pick<
+    StatisticsMatchDetail,
+    'rounds' | 'playedRounds' | 'countryBonus' | 'roundGrowth' | 'humanVsAi'
+  >,
 ) {
-  const { roundGrowth, humanVsAi } = match;
+  const { countryBonus, roundGrowth, humanVsAi } = match;
+  if (countryBonus) {
+    return matchMaximum(match.playedRounds, { ...countryBonus, ...(roundGrowth ?? noGrowth) });
+  }
+  // Older matches have no country rule. Estimate the scale from their actual scores.
   let scale = 0;
   for (const round of match.rounds) {
     const perfect = roundGrowth

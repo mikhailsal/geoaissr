@@ -55,6 +55,11 @@ test.each([
 
   const final = reduce(scored, { type: 'end_match', playerId: 'h' }, 18_000).state;
   const archived = matchRecordSchema.parse(buildMatchRecord(final, 18_000));
+  expect(archived.countryBonus).toEqual({
+    countryBonusEnabled: true,
+    countryMultiplier: 1.2,
+    countryScoreCap: cap,
+  });
   const answers = archived.rounds[0]?.answers;
   expect(answers?.find((answer) => answer.id === 'h')).toMatchObject({
     correctCountry: true,

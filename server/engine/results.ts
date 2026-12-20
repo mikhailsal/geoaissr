@@ -421,6 +421,7 @@ function archivedRoundGrowth(settings: RoundGrowthSettings): RoundGrowthSettings
 }
 
 export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
+  const { countryBonusEnabled, countryMultiplier, countryScoreCap } = state.settings;
   const rankMap = computeFinalRankings(state);
   const participants = rankMap.map((r) => ({
     id: r.item.id,
@@ -447,6 +448,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     playedRounds: state.playedRounds.length,
     ...cameraRules(state.settings),
     roundGrowth: archivedRoundGrowth(state.settings),
+    countryBonus: { countryBonusEnabled, countryMultiplier, countryScoreCap },
     participants,
     humanVsAi: {
       visible: hasHuman && hasAi && state.playedRounds.length > 0,

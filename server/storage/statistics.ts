@@ -410,6 +410,7 @@ export function getStatisticsMatch(
   const participants = new Map(record.participants.map((p) => [p.id, p]));
   return {
     ...matchSummary(record, self),
+    countryBonus: record.countryBonus,
     participants: record.participants.map((p) => ({
       ...publicParticipant(p),
       rank: p.rank,

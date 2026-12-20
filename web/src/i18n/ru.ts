@@ -1,7 +1,7 @@
 import type { DifficultyPreset, PersonalityPreset } from '$shared/bot-tools';
-import type { RoundGrowthSettings } from '$shared/storage-schemas';
+import type { CountryBonusSettings, RoundGrowthSettings } from '$shared/storage-schemas';
 import { MAX_ROUND_SCORE } from '../../../shared/score';
-import { formatNumberRu, formatPercentRu, formatRoundsRu } from './format';
+import { formatNumberRu, formatPercentRu, formatPointsRu, formatRoundsRu } from './format';
 
 export const PRESET_LABELS: Record<DifficultyPreset, string> = {
   novice: 'Новичок',
@@ -149,6 +149,10 @@ export const RU = {
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
     /** The round's total growth over round 1: at 5 % round 3 reads «очки +10,3%». */
     growthTag: (factor: number) => `очки +${formatPercentRu((factor - 1) * 100)}%`,
+    countryRule: (rules: CountryBonusSettings) =>
+      rules.countryBonusEnabled
+        ? `за страну ×${String(rules.countryMultiplier).replace('.', ',')}, потолок умножения ${formatPointsRu(rules.countryScoreCap)}`
+        : 'без бонуса за страну',
     growthRule: (growth: RoundGrowthSettings) =>
       `рост очков +${growth.roundGrowthPercent}% за раунд с раунда ${growth.roundGrowthStartRound}`,
     growthTitle: (max: number) =>

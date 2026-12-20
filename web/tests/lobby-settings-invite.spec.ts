@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { capture } from './results-screens';
 import { assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
@@ -184,6 +185,9 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
     await page.getByText('Дополнительные правила', { exact: true }).click();
     await page.getByRole('checkbox', { name: 'Рост очков к концу партии' }).check();
     await commit(page.getByRole('spinbutton', { name: 'Прирост за раунд (%)' }), '10');
+    await page.getByRole('checkbox', { name: 'Множитель за угаданную страну' }).check();
+    await commit(page.getByRole('spinbutton', { name: 'Множитель', exact: true }), '1.45');
+    await commit(page.getByRole('spinbutton', { name: 'Потолок умножения (очки)' }), '6200');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
     const canvas = page.getByTestId('fake-guess-map').locator('canvas');
@@ -228,7 +232,10 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
     await game.click();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
     await expect(replay).toContainText('рост очков +10% за раунд с раунда 2');
+    await expect(replay).toContainText(/за страну ×1,45, потолок умножения 6\s200/);
     await expectReplayGrowth(replay);
+    await replay.locator('.heading-row').scrollIntoViewIfNeeded();
+    await capture(page, 'archive-country-rule');
   } finally {
     await server.stop();
   }

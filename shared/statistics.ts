@@ -4,7 +4,11 @@ import type { PinPointFeedback } from './guess-trail.ts';
 import type { MapId } from './maps.ts';
 import type { RegionId } from './region-ids.ts';
 import type { LatLng } from './score.ts';
-import type { ArchivedAnswer, RoundGrowthSettings } from './storage-schemas.ts';
+import type {
+  ArchivedAnswer,
+  CountryBonusSettings,
+  RoundGrowthSettings,
+} from './storage-schemas.ts';
 
 export interface StatisticsPlayer {
   id: string;
@@ -142,6 +146,8 @@ export interface StatisticsRound {
 }
 
 export interface StatisticsMatchDetail extends StatisticsMatch {
+  /** Missing in archives from before the country scoring rule was recorded. */
+  countryBonus?: CountryBonusSettings;
   participants: (StatisticsMatch['participants'][number] & {
     rank: number;
     totalScore: number;
