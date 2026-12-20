@@ -17,18 +17,32 @@
   const limit = $derived(
     scope === 'archive' ? Math.max(maximum, ...players.map((p) => p.totalScore)) : maximum,
   );
+  const capacity = $derived(limit * players.length);
+  const earned = $derived(players.reduce((sum, player) => sum + player.totalScore, 0));
+  const summary = $derived(
+    `Всего набрано ${formatNumberRu(earned)} из ${formatNumberRu(capacity)}. Серым показаны недобранные очки.`,
+  );
 </script>
 
 <section class:compact aria-label={scope === 'round' ? 'Очки за раунд' : 'Очки за партию'}>
-  {#each players as entry (entry.id)}
-    <div style:--player={`var(${getParticipantColor(entry.color).cssVar})`}>
-      <span title={entry.name}>{entry.name}</span>
-      <b>{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b>
-      <div class="track" aria-hidden="true">
-        <i style:width={`${(100 * entry.totalScore) / limit}%`}></i>
+  <div class="legend">
+    {#each players as entry (entry.id)}
+      <div style:--player={`var(${getParticipantColor(entry.color).cssVar})`}>
+        <span title={entry.name}>{entry.name}</span>
+        <b>{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b>
       </div>
-    </div>
-  {/each}
+    {/each}
+  </div>
+  <div class="bar" role="img" aria-label={summary} title={summary}>
+    {#each players as entry (entry.id)}
+      <i
+        class="track"
+        style:background-color={`var(${getParticipantColor(entry.color).cssVar})`}
+        style:width={`${(100 * entry.totalScore) / capacity}%`}
+        title={`${entry.name} · ${formatNumberRu(entry.totalScore)}`}
+      ></i>
+    {/each}
+  </div>
 </section>
 {#if scope === 'archive'}
   <small>Шкала приблизительная. В этой партии лимит бонуса за страну не записан.</small>
@@ -36,20 +50,22 @@
 
 <style>
   section {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-    gap: var(--sp-2) var(--sp-3);
     min-width: 0;
     font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
   }
-  section.compact {
+  .legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: var(--sp-2) var(--sp-4);
+  }
+  .compact .legend {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
     font-size: var(--text-xs);
     max-height: 9rem;
     overflow-y: auto;
   }
-  section > div {
+  .legend > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -69,16 +85,17 @@
     font-weight: normal;
     font-size: inherit;
   }
-  .track {
-    width: 100%;
+  .bar {
+    display: flex;
+    margin-top: var(--sp-2);
     height: 7px;
     background: var(--line);
     border-radius: var(--radius-sm);
     overflow: hidden;
   }
-  i {
+  section + small {
     display: block;
-    height: 100%;
-    background: var(--player);
+    margin-top: var(--sp-2);
+    font-size: var(--text-xs);
   }
 </style>

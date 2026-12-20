@@ -615,7 +615,7 @@ test('expanded comparisons keep the most positive and negative countries in sepa
 });
 
 // A ten-round archive must fit beside the history sidebar with its totals and bonus details.
-function seedWideMatrix(server: StartedFakeApp) {
+function seedWideMatrix(server: StartedFakeApp, humansOnly = false) {
   const { match } = seedLegacyMatch(server);
   const [host, rival] = match.participants;
   if (!host || !rival) throw new Error('Missing seats');
@@ -670,6 +670,11 @@ function seedWideMatrix(server: StartedFakeApp) {
     roundGrowth: { roundGrowthEnabled: true, roundGrowthStartRound: 2, roundGrowthPercent: 5 },
     humanVsAi: { visible: true, humansTotal: 32000, aiTotal: 30400 },
   };
+  if (humansOnly) {
+    wide.participants = participants.map((p) => (p.isAi ? { ...p, isAi: false, name: 'Боря' } : p));
+    wide.humanVsAi = { visible: false, humansTotal: 0, aiTotal: 0 };
+    delete wide.countryBonus;
+  }
   writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(wide) + '\n');
 }
 
@@ -725,6 +730,47 @@ test('ten rounds fit the desktop archive with aligned scores, bonuses and two te
     const replay = stats.getByRole('region', { name: 'Разбор партии' });
     await expect(replay).toBeInViewport({ ratio: 1 });
     await capture(page, 'archive-ten-columns');
+  } finally {
+    await server.stop();
+  }
+});
+
+test('three human players share one continuous score bar in a legacy match', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.setViewportSize({ width: 1580, height: 1050 });
+    await joinHost(page, server.hostUrl);
+    seedWideMatrix(server, true);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const stats = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    await stats.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
+    await stats
+      .getByRole('complementary', { name: 'Выбор партии' })
+      .getByRole('button', { name: /Стандартная/ })
+      .click();
+    const scores = stats.getByRole('region', { name: 'Очки за партию' });
+    const bar = scores.getByRole('img', { name: /Всего набрано/ });
+    await expect(bar).toHaveCount(1);
+    await expect(bar.locator('.track')).toHaveCount(3);
+    await expect(stats.getByText(/Шкала приблизительная/)).toBeVisible();
+    for (const width of [1580, 375]) {
+      await page.setViewportSize({ width, height: 1050 });
+      await bar.scrollIntoViewIfNeeded();
+      const continuous = await bar.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        let edge = box.left;
+        for (const part of Array.from(el.children)) {
+          const rect = part.getBoundingClientRect();
+          if (rect.top !== box.top || rect.width <= 0 || rect.left !== edge) return false;
+          edge = rect.right;
+        }
+        return edge < box.right;
+      });
+      expect(continuous).toBe(true);
+      await capture(page, 'shared-score-' + String(width));
+    }
   } finally {
     await server.stop();
   }

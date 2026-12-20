@@ -47,6 +47,9 @@ async function finishMatch(host: Page, guest: Page, rounds = 1, checkPin = false
       await expect(
         host.getByRole('region', { name: 'Очки за раунд' }).locator('.track'),
       ).toHaveCount(2);
+      await expect(host.getByRole('region', { name: 'Очки за раунд' }).locator('.bar')).toHaveCount(
+        1,
+      );
       await capture(host, 'round-bonus');
     }
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
@@ -89,14 +92,28 @@ async function switchToRoundWithoutTrails(replay: Locator): Promise<void> {
 async function checkPlayerBars(scope: Locator, score: number) {
   const bars = scope.getByRole('region', { name: 'Очки за партию', exact: true });
   await expect(bars.locator('.track')).toHaveCount(2);
-  const player = bars.locator(':scope > div').filter({ hasText: 'Дима' });
+  const bar = bars.getByRole('img', { name: /Всего набрано/ });
+  await expect(bar).toHaveCount(1);
+  const player = bars.locator('.legend > div').filter({ hasText: 'Дима' });
   await expect(player).toContainText(formatNumberRu(score));
-  const fill = player.locator('.track i');
+  const fill = bar.getByTitle(/^Дима ·/);
   await expect(fill).toHaveCSS('background-color', 'rgb(194, 37, 92)');
-  const ratio = await fill.evaluate(
-    (node) =>
-      node.getBoundingClientRect().width / (node.parentElement?.getBoundingClientRect().width ?? 1),
+  const [first, second] = await bar.locator('.track').evaluateAll((segments) =>
+    segments.map((el) => {
+      const { x, y, right } = el.getBoundingClientRect();
+      return { x, y, right };
+    }),
   );
+  if (!first || !second) throw new Error('Missing player segments');
+  expect(second.x).toBeCloseTo(first.right);
+  expect(second.y).toEqual(first.y);
+  const track = await bar.boundingBox();
+  if (!track) throw new Error('Missing score bar');
+  expect(first.x).toBeCloseTo(track.x);
+  expect(second.right).toBeLessThan(track.x + track.width);
+  // The personal maximum occupies half of the shared two-player capacity.
+  const ratio =
+    (await fill.evaluate((node) => node.getBoundingClientRect().width)) / (track.width / 2);
   expect(ratio).toBeCloseTo(score / 10000, 3);
 }
 
