@@ -720,6 +720,11 @@ test('ten rounds fit the desktop archive with aligned scores, bonuses and two te
     await capture(page, 'archive-ten-rounds');
     await matrix.scrollIntoViewIfNeeded();
     await capture(page, 'archive-ten-scores');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await stats.getByRole('button', { name: 'К разбору', exact: true }).click();
+    const replay = stats.getByRole('region', { name: 'Разбор партии' });
+    await expect(replay).toBeInViewport({ ratio: 1 });
+    await capture(page, 'archive-ten-columns');
   } finally {
     await server.stop();
   }

@@ -234,7 +234,9 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
     await expect(replay).toContainText('рост очков +10% за раунд с раунда 2');
     await expect(replay).toContainText(/за страну ×1,45, потолок умножения 6\s200/);
     await expectReplayGrowth(replay);
-    await replay.locator('.heading-row').scrollIntoViewIfNeeded();
+    await replay.evaluate((element) => {
+      element.scrollIntoView({ block: 'start' });
+    });
     await capture(page, 'archive-country-rule');
   } finally {
     await server.stop();

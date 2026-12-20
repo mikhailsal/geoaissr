@@ -195,7 +195,7 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
   await expect(frame).toBeFocused();
 }
 
-async function showOwnTrail(replay: Locator): Promise<void> {
+async function showOwnTrail(replay: Locator, screen: string): Promise<void> {
   const toggle = replay.getByRole('button', { name: 'Показать ход догадок' });
   const legend = replay.getByRole('list', { name: 'Ход догадок' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -208,6 +208,8 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   await replay.page().emulateMedia({ reducedMotion: null });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(legend.getByRole('listitem')).toHaveText([/Клод: .+ → .+/, /Вы: .+ → .+/]);
+  await assertReplayColumns(replay);
+  await capture(replay.page(), screen);
   await toggle.click();
   await expect(legend).toHaveCount(0);
 }
@@ -251,12 +253,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await finishMatch(host, guest, 1, true);
     const final = host.getByRole('region', { name: 'Разбор партии' });
     await expect(final.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
-    await test.step('Inspect the live final trail', () => showOwnTrail(final));
-    await final.evaluate((el) => {
-      el.scrollIntoView({ block: 'start' });
-    });
-    await assertReplayColumns(final);
-    await capture(host, 'match-columns');
+    await test.step('Inspect the live final trail', () => showOwnTrail(final, 'match-columns'));
     // This checks cold archive reads. Disconnect both live matches before the server
     // releases its port so a reconnect cannot replace the newly opened archive.
     await Promise.all([host.goto('about:blank'), guest.goto('about:blank')]);
@@ -281,12 +278,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
       replay.getByRole('group', { name: 'Раунд', exact: true }).getByRole('button'),
     ).toHaveAccessibleName('Раунд 1 · Россия');
     await assertReplayDesktopHeader(replay);
-    await test.step('Inspect the archived trail', () => showOwnTrail(replay));
-    await replay.evaluate((el) => {
-      el.scrollIntoView({ block: 'start' });
-    });
-    await assertReplayColumns(replay);
-    await capture(host, 'archive-columns');
+    await test.step('Inspect the archived trail', () => showOwnTrail(replay, 'archive-columns'));
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
     await clickArchivedPin(map, 'p-2');
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');

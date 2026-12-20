@@ -34,6 +34,9 @@ export async function assertReplayDesktopHeader(replay: Locator): Promise<void> 
 }
 
 export async function assertReplayColumns(replay: Locator): Promise<void> {
+  await replay.evaluate((el) => {
+    el.scrollIntoView({ block: 'start' });
+  });
   const map = replay.locator('.replay-header + .map');
   const answers = replay.locator('.answers');
   const [left, right] = await Promise.all([map.boundingBox(), answers.boundingBox()]);

@@ -84,7 +84,7 @@
     if (!anchor) return;
     let timer: ReturnType<typeof setTimeout>;
     let visible = false;
-    function schedule() {
+    const schedule = () => {
       clearTimeout(timer);
       if (document.hidden || !visible || celebrated) return;
       timer = setTimeout(() => {
@@ -94,7 +94,7 @@
           burst(anchor, 55);
         }, 550);
       }, 220);
-    }
+    };
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? false;
       schedule();
