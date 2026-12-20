@@ -174,7 +174,7 @@
       onEditProfile={onEditProfile
         ? (e: MouseEvent) => {
             dialog.close();
-            onEditProfile?.(e);
+            onEditProfile(e);
           }
         : undefined}
     />

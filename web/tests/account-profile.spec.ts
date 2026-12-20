@@ -28,7 +28,7 @@ test('the account menu keeps a brown profile through reload and statistics', asy
     await expect(menu.getByRole('button', { name: 'Изменить профиль' })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Выйти из аккаунта' })).toBeVisible();
     await closeLobbyDialog(menu);
-    await stats.getByRole('button', { name: 'К комнатам' }).click();
+    await stats.locator('header').getByRole('button', { name: 'К комнатам', exact: true }).click();
     await page.getByLabel('Название комнаты').fill('Атлас');
     await page.getByRole('button', { name: 'Создать комнату' }).click();
     await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();

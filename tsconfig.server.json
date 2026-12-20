@@ -76,6 +76,7 @@
     "web/src/lib/map-load-reports.ts",
     "web/src/lib/maps-loader.ts",
     "web/src/lib/fake-canvas.ts",
+    "web/src/lib/team-score-scale.ts",
     "web/src/lib/trail-camera.ts"
   ]
 }

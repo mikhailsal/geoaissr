@@ -10,7 +10,7 @@
     <Flag size={compact ? 12 : 14} aria-hidden="true" />
     <span
       ><span class="sr-only">В том числе </span><span
-        >+{formatNumberRu(points)}<span class:sr-only={compact}>{' за страну'}</span></span
+        >+{formatNumberRu(points)}<span class:sr-only={compact}>&nbsp;за страну</span></span
       ></span
     >
   </span>

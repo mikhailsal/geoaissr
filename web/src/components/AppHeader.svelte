@@ -39,14 +39,14 @@
     min-height: 72px;
     padding-block: var(--sp-1);
   }
-  .bar :global(.btn:not(.panel *):not(.btn-danger)) {
+  .bar :global(.btn:not(.panel *, .account-card *):not(.btn-danger)) {
     background: transparent;
     border-color: transparent;
     color: var(--paper);
     padding-inline: var(--sp-2);
     font-weight: 500;
   }
-  .bar :global(.btn:not(.panel *):hover:not(:disabled)) {
+  .bar :global(.btn:not(.panel *, .account-card *):hover:not(:disabled)) {
     background: var(--asphalt-700);
   }
   .bar :global(.host-menu-bar) {
@@ -77,7 +77,7 @@
       min-height: 60px;
       row-gap: 0;
     }
-    .bar :global(.btn:not(.panel *)) {
+    .bar :global(.btn:not(.panel *, .account-card *)) {
       padding-inline: 0;
       min-width: var(--control-h);
     }

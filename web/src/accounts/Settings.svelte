@@ -1,6 +1,7 @@
 <script lang="ts">
   import { UserRoundPlus } from '@lucide/svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
+  import Avatar from '../components/Avatar.svelte';
   import ProfileButton from '../components/ProfileButton.svelte';
   import type { ParticipantColorId } from '$shared/colors';
   import ProfileEditor from '../components/ProfileEditor.svelte';
@@ -165,7 +166,10 @@
     }}
   >
     <section class="account-card">
-      <strong>{name} · {account.login}</strong>
+      <div class="identity">
+        <Avatar {name} colorId={color} />
+        <div><strong>{name}</strong><small>@{account.login}</small></div>
+      </div>
       {#if editing}
         <ProfileEditor {name} {color} pending={busy} {error} onSave={save} />
       {:else}
@@ -271,7 +275,18 @@
 {/if}
 
 <style>
+  .identity {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding-bottom: var(--sp-2);
+  }
+  .identity small {
+    display: block;
+    color: var(--paper-dim);
+  }
   .account-card {
+    padding: var(--sp-2);
     overflow-wrap: anywhere;
   }
   @media (max-width: 1020px) {

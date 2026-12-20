@@ -1,6 +1,6 @@
-import { MAX_ROUND_SCORE, applyRoundGrowth, roundScoreMaximum } from '$shared/score';
-import type { CountryBonusSettings, RoundGrowthSettings } from '$shared/storage-schemas';
-import type { StatisticsMatchDetail } from '$shared/statistics';
+import { MAX_ROUND_SCORE, applyRoundGrowth, roundScoreMaximum } from '../../../shared/score';
+import type { CountryBonusSettings, RoundGrowthSettings } from '../../../shared/storage-schemas';
+import type { StatisticsMatchDetail } from '../../../shared/statistics';
 
 export function matchMaximum(rounds: number, settings: CountryBonusSettings & RoundGrowthSettings) {
   let maximum = 0;

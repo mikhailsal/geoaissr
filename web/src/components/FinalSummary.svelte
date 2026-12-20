@@ -71,7 +71,9 @@
         // Canvas can be unavailable in headless browsers.
       }
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   });
 </script>
 

@@ -20,7 +20,7 @@
     data-testid="round-growth-tag"
     title={RU.round.growthTitle(applyRoundGrowth(MAX_ROUND_SCORE, roundNumber, settings))}
   >
-    {#if compact}<span class="sr-only">{'очки '}</span>+{formatPercentRu(
+    {#if compact}<span class="sr-only">очки&nbsp;</span>+{formatPercentRu(
         (factor - 1) * 100,
       )}%{:else}{RU.round.growthTag(factor)}{/if}
   </span>

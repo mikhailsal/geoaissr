@@ -350,7 +350,7 @@
       bind:hudHeight
       {view}
       closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
-      onEditProfile={(event) => {
+      onEditProfile={(event: MouseEvent) => {
         if (roundSettings) roundSettings.show();
         else openProfile(event);
       }}
