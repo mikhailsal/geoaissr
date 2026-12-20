@@ -172,13 +172,14 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     const home = new URL('/', guest.url()).href;
     const navigating = guest.waitForRequest(home);
     const rooms = new URL('/api/rooms', home).href;
-    const polling = guest.waitForRequest(rooms);
-    const response = guest.waitForResponse(rooms);
     // Keep interception enabled until both overlapping requests have finished.
     await guest.route(rooms, async (route) => {
       await navigating;
       await route.continue();
     });
+    const polling = guest.waitForRequest(rooms);
+    // Exclude late responses from the refresh that opened the directory.
+    const response = guest.waitForResponse(async (r) => r.request() === (await polling));
     await guest.route(home, async (route) => {
       await response;
       await route.continue();
