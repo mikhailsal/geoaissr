@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { ClientViewState, FinalEntryView } from '$shared/protocol';
   import PlayerScores from './PlayerScores.svelte';
-  import TeamScores from './TeamScores.svelte';
 
   let {
     standings,
@@ -19,11 +18,14 @@
 
 {#if maximum > 0 && (humanVsAi.visible || playersOnly)}
   <div class="panel">
-    {#if humanVsAi.visible}
-      <TeamScores {scope} {maximum} humans={humanVsAi.humansTotal} ai={humanVsAi.aiTotal} />
-    {:else}
-      <PlayerScores {scope} {maximum} players={standings} />
-    {/if}
+    <PlayerScores
+      {scope}
+      {maximum}
+      players={standings}
+      teams={humanVsAi.visible
+        ? { humans: humanVsAi.humansTotal, ai: humanVsAi.aiTotal }
+        : undefined}
+    />
   </div>
 {/if}
 

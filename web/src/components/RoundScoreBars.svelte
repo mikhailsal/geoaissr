@@ -2,7 +2,6 @@
   import { roundScoreMaximum } from '$shared/score';
   import type { ClientViewState } from '$shared/protocol';
   import { matchMaximum } from '../lib/team-score-scale';
-  import TeamScores from './TeamScores.svelte';
   import PlayerScores from './PlayerScores.svelte';
 
   let {
@@ -25,7 +24,9 @@
       }));
     return (results.matchStandings ?? []).flatMap((row) => {
       const player =
-        results.entries.find((p) => p.id === row.id) ?? view.players.find((p) => p.id === row.id);
+        results.entries.find((p) => p.id === row.id) ??
+        view.players.find((p) => p.id === row.id) ??
+        view.bots.find((p) => p.id === row.id);
       return player ? [{ ...row, color: player.color }] : [];
     });
   });
@@ -34,14 +35,18 @@
 {#if results && results.entries.length > 0 && (cumulative || revealCount >= results.entries.length)}
   {@const teams = results.humanVsAi}
   {@const scope = cumulative ? 'match' : 'round'}
-  {#if teams.visible}
-    <TeamScores
+  {#if teams.visible || !results.entries.some((entry) => entry.isAi)}
+    <PlayerScores
       {scope}
       {maximum}
-      humans={cumulative ? teams.humansTotal : teams.humansRound}
-      ai={cumulative ? teams.aiTotal : teams.aiRound}
+      {players}
+      compact
+      teams={teams.visible
+        ? {
+            humans: cumulative ? teams.humansTotal : teams.humansRound,
+            ai: cumulative ? teams.aiTotal : teams.aiRound,
+          }
+        : undefined}
     />
-  {:else if !results.entries.some((entry) => entry.isAi)}
-    <PlayerScores {scope} {maximum} {players} compact />
   {/if}
 {/if}

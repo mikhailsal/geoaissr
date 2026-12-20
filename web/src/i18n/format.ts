@@ -28,6 +28,15 @@ export function formatPercentRu(percent: number): string {
   return percentFmt.format(percent);
 }
 
+/** Reserve 0% and 100% for actual zero and perfect scores. */
+export function formatScorePercentRu(score: number, maximum: number): string {
+  if (maximum <= 0) return '—';
+  const percent = (100 * score) / maximum;
+  if (percent > 0 && percent < 0.05) return '<0,1%';
+  if (percent >= 99.95 && score < maximum) return '>99,9%';
+  return formatPercentRu(percent) + '%';
+}
+
 export function formatNumberRu(n: number): string {
   return intFmt.format(Math.round(n));
 }

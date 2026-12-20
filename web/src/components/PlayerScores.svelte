@@ -1,48 +1,72 @@
 <script lang="ts">
   import { getParticipantColor } from '$shared/colors';
   import type { FinalEntryView } from '$shared/protocol';
-  import { formatNumberRu } from '../i18n/format';
+  import TeamScores from './TeamScores.svelte';
+  import { formatNumberRu, formatScorePercentRu } from '../i18n/format';
 
   let {
     players,
     maximum,
     scope,
     compact = false,
+    teams,
   }: {
     players: Pick<FinalEntryView, 'id' | 'name' | 'color' | 'totalScore'>[];
     maximum: number;
     scope: 'round' | 'match' | 'archive';
     compact?: boolean;
+    teams?: { humans: number; ai: number };
   } = $props();
   const limit = $derived(
     scope === 'archive' ? Math.max(maximum, ...players.map((p) => p.totalScore)) : maximum,
   );
   const capacity = $derived(limit * players.length);
   const earned = $derived(players.reduce((sum, player) => sum + player.totalScore, 0));
+  function percentage(points: number, possible: number) {
+    return (scope === 'archive' ? '≈' : '') + formatScorePercentRu(points, possible);
+  }
   const summary = $derived(
-    `Всего набрано ${formatNumberRu(earned)} из ${formatNumberRu(capacity)}. Серым показаны недобранные очки.`,
+    `Всего набрано ${formatNumberRu(earned)} из ${formatNumberRu(capacity)} (${percentage(earned, capacity)}). Серым показаны недобранные очки.`,
   );
 </script>
 
-<section class:compact aria-label={scope === 'round' ? 'Очки за раунд' : 'Очки за партию'}>
+<section
+  class:compact
+  class:mixed={!!teams}
+  aria-label={scope === 'round' ? 'Очки за раунд' : 'Очки за партию'}
+>
   <div class="legend">
     {#each players as entry (entry.id)}
       <div style:--player={`var(${getParticipantColor(entry.color).cssVar})`}>
         <span title={entry.name}>{entry.name}</span>
-        <b>{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b>
+        {#if !teams}<b
+            >{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b
+          >{/if}
+        <strong>{percentage(entry.totalScore, limit)}</strong>
       </div>
     {/each}
   </div>
-  <div class="bar" role="img" aria-label={summary} title={summary}>
-    {#each players as entry (entry.id)}
-      <i
-        class="track"
-        style:background-color={`var(${getParticipantColor(entry.color).cssVar})`}
-        style:width={`${(100 * entry.totalScore) / capacity}%`}
-        title={`${entry.name} · ${formatNumberRu(entry.totalScore)}`}
-      ></i>
-    {/each}
-  </div>
+  {#if teams}
+    <TeamScores {scope} maximum={limit} humans={teams.humans} ai={teams.ai} />
+  {:else}
+    <div class="bar" role="img" aria-label={summary} title={summary}>
+      {#each players as entry (entry.id)}
+        <i
+          class="track"
+          style:background-color={`var(${getParticipantColor(entry.color).cssVar})`}
+          style:width={`${(100 * entry.totalScore) / capacity}%`}
+          title={`${entry.name} · ${formatNumberRu(entry.totalScore)} · ${percentage(entry.totalScore, limit)}`}
+        ></i>
+      {/each}
+    </div>
+  {/if}
+  {#if players.length > 1}
+    <div class="combined">
+      <span>Все вместе</span>
+      <b>{formatNumberRu(earned)} <small>из {formatNumberRu(capacity)}</small></b>
+      <strong>{percentage(earned, capacity)}</strong>
+    </div>
+  {/if}
 </section>
 {#if scope === 'archive'}
   <small>Шкала приблизительная. В этой партии лимит бонуса за страну не записан.</small>
@@ -50,29 +74,50 @@
 
 <style>
   section {
+    display: grid;
+    gap: var(--sp-2);
     min-width: 0;
     font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
   }
   .legend {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
     gap: var(--sp-2) var(--sp-4);
   }
-  .compact .legend {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  .compact {
     font-size: var(--text-xs);
-    max-height: 9rem;
+  }
+  .compact .legend {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+    max-height: 7rem;
     overflow-y: auto;
   }
+  .mixed .legend {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  }
+  .combined,
   .legend > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-1);
-    overflow-wrap: anywhere;
+    gap: var(--sp-2);
   }
-  span {
+  b,
+  strong {
+    white-space: nowrap;
+  }
+  strong {
+    color: var(--paint);
+  }
+  .combined {
+    font-size: var(--text-xs);
+  }
+  .combined span {
+    margin-right: auto;
+    color: var(--paper-dim);
+  }
+  .legend span {
     flex: 1 1 4em;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -87,7 +132,6 @@
   }
   .bar {
     display: flex;
-    margin-top: var(--sp-2);
     height: 7px;
     background: var(--line);
     border-radius: var(--radius-sm);

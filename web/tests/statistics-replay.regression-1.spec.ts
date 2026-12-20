@@ -701,6 +701,9 @@ test('ten rounds fit the desktop archive with aligned scores, bonuses and two te
     // No player reached the cap. The replay must still use all ten grown maxima.
     const teams = stats.getByRole('region', { name: 'Счёт люди против ИИ' });
     await expect(teams.locator('.limits')).toHaveAttribute('title', /Максимум за партию.*77\s980/);
+    const totals = stats.getByRole('region', { name: 'Очки за партию', exact: true });
+    await expect(totals.locator('.legend strong')).toHaveText(['44,9%', '39%', '35%']);
+    await expect(totals.locator('.combined strong')).toHaveText('39,6%');
     await expect(matrix.locator('.bonus')).toHaveCount(10);
     await expect(matrix.getByRole('columnheader', { name: 'Итого' })).toBeVisible();
     await expect(
@@ -755,6 +758,8 @@ test('three human players share one continuous score bar in a legacy match', asy
     await expect(bar).toHaveCount(1);
     await expect(bar.locator('.track')).toHaveCount(3);
     await expect(stats.getByText(/Шкала приблизительная/)).toBeVisible();
+    await expect(scores.locator('.legend strong')).toHaveText(['≈55,7%', '≈48,3%', '≈43,4%']);
+    await expect(scores.locator('.combined strong')).toHaveText('≈49,1%');
     for (const width of [1580, 375]) {
       await page.setViewportSize({ width, height: 1050 });
       await bar.scrollIntoViewIfNeeded();

@@ -50,6 +50,9 @@ async function finishMatch(host: Page, guest: Page, rounds = 1, checkPin = false
       await expect(host.getByRole('region', { name: 'Очки за раунд' }).locator('.bar')).toHaveCount(
         1,
       );
+      const scores = host.getByRole('region', { name: 'Очки за раунд' });
+      await expect(scores.locator('.legend strong')).toHaveText(['100%', '52%']);
+      await expect(scores.locator('.combined strong')).toHaveText('76%');
       await capture(host, 'round-bonus');
     }
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
@@ -96,6 +99,9 @@ async function checkPlayerBars(scope: Locator, score: number) {
   await expect(bar).toHaveCount(1);
   const player = bars.locator('.legend > div').filter({ hasText: 'Дима' });
   await expect(player).toContainText(formatNumberRu(score));
+  await expect(player.locator('strong')).toHaveText('76%');
+  await expect(bars.locator('.combined')).toContainText(/12\s766 из 20\s000/);
+  await expect(bars.locator('.combined strong')).toHaveText('63,8%');
   const fill = bar.getByTitle(/^Дима ·/);
   await expect(fill).toHaveCSS('background-color', 'rgb(194, 37, 92)');
   const [first, second] = await bar.locator('.track').evaluateAll((segments) =>
