@@ -27,8 +27,9 @@ export function archivedCountryBonusPoints(
   isAi: boolean,
   region: RegionId,
 ): number | undefined {
-  if (isAi) return undefined;
   if (answer.countryBonusPoints !== undefined) return answer.countryBonusPoints;
+  // Before bots were eligible, their saved scores could include round growth alone.
+  if (isAi) return undefined;
   if (answer.correctCountry !== true || answer.distanceKm === null || !isKnownRegion(region)) {
     return undefined;
   }
@@ -53,8 +54,10 @@ export function fetchStatisticsOverview(
   offset: number,
   token: string,
   signal: AbortSignal,
+  limit?: number,
 ) {
   const query = new URLSearchParams({ player, offset: String(offset) });
+  if (limit !== undefined) query.set('limit', String(limit));
   return getStatistics<StatisticsOverview>(`/api/statistics?${query}`, token, signal);
 }
 

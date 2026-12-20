@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { RU } from '../i18n/ru';
   import type { MatchResults } from '../lib/match-results';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { ReplayStandings } from '../lib/replay-standings';
@@ -26,18 +25,11 @@
     onInspect: (trigger: HTMLButtonElement, roundNumber: number, id: string) => void;
     onReplay: (round: number) => void;
   } = $props();
-  const showBonusRule = $derived(
-    fin.standings.some((player) => player.isAi) &&
-      fin.rounds.some((round) => round.entries.some((entry) => entry.countryBonusPoints)),
-  );
   const rounds = $derived(new Map(fin.rounds.map((round) => [round.roundNumber, round])));
 </script>
 
 <section class="panel matrix-wrap" aria-label="Очки по раундам">
-  <header class="matrix-heading">
-    <h2>Очки по раундам</h2>
-    {#if showBonusRule}<small>{RU.results.countryBonusRule}</small>{/if}
-  </header>
+  <h2>Очки по раундам</h2>
   <div class="table-scroll">
     <table class="rounds-matrix">
       <thead>
@@ -125,23 +117,10 @@
     --replay-score-size: var(--text-xs);
   }
 
-  .matrix-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-2) var(--sp-2);
-  }
-
-  .matrix-heading h2 {
+  h2 {
     margin: 0;
+    padding: var(--sp-2);
     font: 650 var(--text-lg) / 1.3 var(--font-display);
-  }
-
-  .matrix-heading small {
-    font-size: var(--text-xs);
-    color: var(--paper-dim);
   }
 
   .table-scroll {
@@ -295,7 +274,7 @@
     }
   }
   @media (max-width: 420px) {
-    .matrix-heading,
+    h2,
     .rounds-matrix th,
     .rounds-matrix td {
       padding-inline: var(--sp-1);

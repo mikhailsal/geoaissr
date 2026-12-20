@@ -128,6 +128,14 @@ test('paginates exactly twelve newest matches and keeps opaque ids unique', () =
   );
   const first = getStatisticsOverview(records, viewer, 'self', 0);
   const second = getStatisticsOverview(records, viewer, 'self', 12);
+  const all = getStatisticsOverview(records, viewer, 'self', 0, {
+    includeMatchMetrics: true,
+    limit: 13,
+  });
+  expect(all?.matches).toHaveLength(13);
+  expect(all?.matches.at(-1)?.id).toBe(second?.matches[0]?.id);
+  expect(all?.matches.at(-1)?.metrics).toBeDefined();
+  expect(all?.nextOffset).toBeNull();
   expect(first?.matches).toHaveLength(12);
   expect(first?.nextOffset).toBe(12);
   expect(second?.matches).toHaveLength(1);

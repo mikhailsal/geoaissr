@@ -8,7 +8,7 @@ import {
 import type { SettingsFile } from '../../shared/storage-schemas.ts';
 import { isPinInCountry } from '../maps/country-boundaries.ts';
 
-export function humanPinScorer(
+export function createPinScorer(
   target: LatLng & { countryId: string },
   diagonalKm: number,
   roundNumber: number,
@@ -40,7 +40,7 @@ export function humanPinScorer(
 export function scorePinChanges(
   trail: readonly LatLng[] | undefined,
   finalScore: number,
-  score: ReturnType<typeof humanPinScorer>,
+  score: ReturnType<typeof createPinScorer>,
 ): PinPointFeedback | undefined {
   const first = trail?.[0];
   if (!trail || trail.length < 2 || !first) return undefined;

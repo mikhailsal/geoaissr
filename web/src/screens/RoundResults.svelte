@@ -208,9 +208,6 @@
             </div>
           {/if}
 
-          {#if activeTab === 'round' && view.countryBonusEnabled && res.entries.some((entry) => entry.isAi)}
-            <small class="muted">{RU.results.countryBonusRule}</small>
-          {/if}
           {#if activeTab === 'round' || !res.humanVsAi.visible}
             <RoundScoreBars {view} {revealCount} />
           {:else}

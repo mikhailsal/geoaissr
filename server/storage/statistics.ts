@@ -300,6 +300,7 @@ export function getStatisticsOverview(
   // Keep the baseline overview stable across builds. The UI also needs chart samples.
   options: {
     includeMatchMetrics?: boolean;
+    limit?: number;
     avatarFor?: (participant: Participant) => StatisticsOverview['selectedAvatar'];
   } = {},
 ): StatisticsOverview | null {
@@ -329,7 +330,7 @@ export function getStatisticsOverview(
     if (!participant) continue;
     if (count === 0) selectedAvatar = options.avatarFor?.(participant);
     const result = matchTotals(record, participant, countries, opponents, accuracy);
-    if (count >= offset && matches.length < PAGE_SIZE) {
+    if (count >= offset && matches.length < (options.limit ?? PAGE_SIZE)) {
       const summary = matchSummary(
         record,
         participant,

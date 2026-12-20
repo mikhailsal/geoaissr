@@ -55,6 +55,12 @@ async function hideMatchStandings(host: Page, guest: Page): Promise<void> {
   await expect(guestToggle).toBeChecked();
   await expect(guestToggle).toBeDisabled();
   await host.getByRole('checkbox', { name: 'Множитель за угаданную страну' }).check();
+  const cap = host.getByRole('spinbutton', { name: 'Потолок умножения (очки)' });
+  await cap.fill('6000');
+  await cap.press('Tab');
+  await expect(guest.getByRole('spinbutton', { name: 'Потолок умножения (очки)' })).toHaveValue(
+    '6000',
+  );
   await hostToggle.uncheck();
   await expect(guestToggle).not.toBeChecked();
   await host.keyboard.press('Escape');
@@ -161,7 +167,9 @@ test('the host is asked before starting without a guest who is still reading', a
       await expect(viewer.getByTestId('match-standings-table')).toHaveCount(0);
     }
 
-    await expect(host.getByText('Бонус за страну получают только люди')).toBeVisible();
+    const bot = host.getByRole('row').filter({ hasText: 'Клод' });
+    await expect(bot.getByText(/за страну/).last()).toBeVisible();
+    await expect(bot.locator('.num-col')).toHaveText('6 000');
     await capture(host, 'round-ai-bonus');
     await askBeforeNextRound(host, guest);
 
@@ -187,6 +195,9 @@ test('the host is asked before starting without a guest who is still reading', a
       await expect(viewer.getByText(/Готовы:/)).toHaveCount(0);
       await expect(viewer.getByRole('button', { name: 'В лобби', exact: true })).toBeEnabled();
     }
+    const botRow = host.locator('.rounds-matrix tbody tr').filter({ hasText: 'Клод' });
+    await expect(botRow.getByRole('cell').nth(1).locator('.bonus')).toBeVisible();
+    await capture(host, 'final-ai-bonus');
     await returnWhileGuestReads(host, guest);
   } finally {
     await hostCtx.close();

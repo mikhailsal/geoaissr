@@ -477,7 +477,12 @@ test('the overview switches metrics for the same twelve matches and opens the ne
     await page.setViewportSize({ width: 1640, height: 994 });
     await joinHost(page, server.hostUrl);
     const { match } = seedLegacyMatch(server);
-    seedOverviewMatches(server, match);
+    for (let i = 0; i < 5; i++) {
+      seedOverviewMatches(server, {
+        ...match,
+        endedAt: new Date(Date.parse(match.endedAt) + i * 12 * 120_000).toISOString(),
+      });
+    }
     await server.restart();
     await page.goto(server.hostUrl);
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();
@@ -499,6 +504,19 @@ test('the overview switches metrics for the same twelve matches and opens the ne
     await expect(points).toHaveCount(12);
     await expect(points.first()).toHaveAccessibleName(/100%$/);
     await expect(points.last()).toHaveAccessibleName(/· 0%$/);
+    const range = chart.getByRole('combobox', { name: 'Количество игр на графике' });
+    await expect(range).toHaveValue('12');
+    for (const size of [5, 30, 50, 61]) {
+      await range.selectOption(String(size));
+      // The earliest legacy game has no country data.
+      await expect(points).toHaveCount(Math.min(60, size));
+    }
+    await chart.getByRole('button', { name: 'Очки' }).click();
+    await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(
+      60,
+    );
+    await capture(page, 'overview-all');
+    await chart.getByRole('button', { name: 'Страны' }).click();
     await points.last().click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
     await expect(

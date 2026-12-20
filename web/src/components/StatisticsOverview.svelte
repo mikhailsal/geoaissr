@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Flag, Route, Target, Trophy } from '@lucide/svelte';
   import ResultsFigure from './ResultsFigure.svelte';
-  import StatisticsTrend from './StatisticsTrend.svelte';
+  import StatisticsTrend, { type TrendRange } from './StatisticsTrend.svelte';
   import CountryName from './CountryName.svelte';
   import { MAX_ROUND_SCORE } from '$shared/score';
   import { getRegionLabelRu } from '$shared/regions';
@@ -15,10 +15,12 @@
 
   let {
     overview,
+    range,
     onOpen,
     onReplay,
   }: {
     overview: StatisticsOverview;
+    range: TrendRange;
     onOpen: (id: string) => void;
     onReplay: (highlight: PinHighlight) => void;
   } = $props();
@@ -126,7 +128,13 @@
 </section>
 
 {#if overview.matches.length}
-  <StatisticsTrend matches={overview.matches} countries={overview.countries} {onOpen} />
+  <StatisticsTrend
+    {range}
+    total={overview.selectedPlayer.games}
+    matches={overview.matches}
+    countries={overview.countries}
+    {onOpen}
+  />
 {/if}
 
 {#if overview.pinChanges}

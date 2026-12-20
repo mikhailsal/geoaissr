@@ -119,14 +119,17 @@ export function createStatisticsHandler(
     }
     const player = url.searchParams.get('player') ?? 'self';
     const offset = Number(url.searchParams.get('offset') ?? 0);
+    const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
     if (
       (player !== 'self' && !opaqueIdPattern.test(player)) ||
       !Number.isSafeInteger(offset) ||
-      offset < 0
+      offset < 0 ||
+      (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
     )
       return error(400);
     const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
       includeMatchMetrics: true,
+      limit,
       avatarFor,
     });
     return overview ? Response.json(overview, { headers }) : error(404);

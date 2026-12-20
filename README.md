@@ -157,7 +157,7 @@ In **Настройки партии**, the host can enable **Пуш: сокра
 
 Players still guessing can move their pins until the round screen changes, even after the timer shows 0:00. If a player stops responding during the switch, the server waits up to three seconds and scores the latest pin it received.
 
-The host can turn on **Множитель за угаданную страну** and adjust the multiplier and score cap. The mode applies to human guesses inside the target country. It starts off by default with a multiplier of 1.3 and a cap of 4000 points. A higher base score is preserved. When the multiplier awards extra points, the round results and replay show a **+N за страну** badge. Those points are already included in the round score.
+The host can turn on **Множитель за угаданную страну** and adjust the multiplier and score cap. The same rule applies to human and AI guesses inside the target country. Earlier games keep the bonuses actually awarded. It starts off by default with a multiplier of 1.3 and a cap of 4000 points. A higher base score is preserved. When the multiplier awards extra points, the round results and replay show a **+N за страну** badge. Those points are already included in the round score.
 
 A pin outside all land polygons (for example in a fjord, bay, strait or lake) counts for the country whose land boundary is nearest, up to 12 nautical miles (about 22 km). This is a geometric approximation, not a map of legal maritime borders. Pins on another country's land or farther out at sea do not count for the target country. The country accuracy statistics use the same rule for new rounds; previously saved results are unchanged.
 
@@ -171,7 +171,7 @@ The results map shows **«Панорама»**, **«Google Earth»**, **«Топ
 
 After each round, open **Рейтинг за игру** to see the cumulative standings. The host can turn off **Показывать рейтинг между раундами** under **Настройки партии** to reveal the standings only at the end.
 
-On the final screen, **«Очки по раундам»** shows each player's running total, points earned in each round and changes in place. In **«Разбор партии»**, select a round to see the players ordered by their totals at the end of that round. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
+On the final screen and in match history, **«Очки по раундам»** highlights the points earned each round and shows the running total, place and rank changes below. In **«Разбор партии»**, select a round to see the players ordered by their totals at the end of that round. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
 
 ### Blink
 
@@ -199,6 +199,8 @@ Open **«Статистика»** in the lobby to see your results or select a p
 - **«До цели»** shows the median of saved answer distances alongside the average. A single faraway miss affects the median less. Older totals may contribute to the average even when individual distances are missing.
 - **«В нужной стране»** counts hits among submitted answers with a known country result. Skips do not count as misses here.
 - **«Очков за раунд»** counts skips as zero and includes country bonuses but removes recorded round growth. Each round counts once, regardless of match length. The same rules apply to the country and mode breakdowns. A country needs at least three rounds to appear among the strongest or weakest.
+
+**«Динамика»** starts with the latest 12 games. Select 5, 12, 30, 50 or all games available for the selected player. Switching between scores, distances and country accuracy keeps the selected range. A gap means the saved game lacks that measurement. Select a point to open the match.
 
 In your own overview, **«Вы и соперники»** compares your distance points with those of the opponents who answered the same round. Select everyone, humans only, AI only or a specific opponent. For each round we first average the selected opponents’ distance points, then average the round differences. A duel and a full room count equally. For example, 4,900 against 4,850 is a lead of 50, while 3,000 against 1,500 is a lead of 1,500. Neither bonuses nor growth affect this comparison. Missing guesses and unknown region scales do not count. Country highlights need three paired rounds; expand the full list for smaller samples.
 

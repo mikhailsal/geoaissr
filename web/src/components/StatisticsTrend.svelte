@@ -1,3 +1,12 @@
+<script module lang="ts">
+  export interface TrendRange {
+    limit: number;
+    loading: boolean;
+    error: boolean;
+    select: (count: number) => void;
+  }
+</script>
+
 <script lang="ts">
   import SegmentedControl from './SegmentedControl.svelte';
   import type { StatisticsMatch, CountryStatistics } from '$shared/statistics';
@@ -8,17 +17,23 @@
 
   let {
     matches,
+    total,
+    range,
     countries,
     onOpen,
   }: {
     matches: StatisticsMatch[];
+    total: number;
+    range: TrendRange;
     countries: CountryStatistics[];
     onOpen: (id: string) => void;
   } = $props();
   const metrics = ['Очки', 'Дистанция', 'Страны'].map((label, value) => ({ label, value }));
   const descriptions = ['Очков за раунд', 'Средняя дистанция', 'В нужной стране'];
   let metric = $state(0);
-  const games = $derived(matches.slice(0, 12).reverse());
+  const choices = $derived([5, 12, 30, 50].filter((size) => size < total));
+  const games = $derived(matches.slice(0, range.limit).reverse());
+  const expanding = $derived(range.limit > matches.length && matches.length < total);
   const leaders = $derived(
     countries
       .filter((c) => c.rounds >= 3 && c.averageScore !== null)
@@ -60,9 +75,35 @@
 <div class="charts">
   <section class="panel" aria-label="Динамика результатов">
     <header>
-      <h2>Динамика · {pluralizeRu(games.length, 'игра', 'игры', 'игр')}</h2>
+      <div class="range">
+        <h2>Динамика</h2>
+        {#if choices.length}
+          <select
+            class="field-select"
+            aria-label="Количество игр на графике"
+            value={Math.min(range.limit, total)}
+            disabled={range.loading}
+            onchange={(e) => range.select(Number(e.currentTarget.value))}
+          >
+            {#each choices as size (size)}
+              <option value={size}>Последние {size}</option>
+            {/each}
+            <option value={total}>Все игры ({total})</option>
+          </select>
+        {:else}
+          <small>{pluralizeRu(total, 'игра', 'игры', 'игр')}</small>
+        {/if}
+      </div>
       <SegmentedControl label="Показатель графика" options={metrics} bind:value={metric} />
     </header>
+    {#if expanding && range.loading}
+      <p role="status">Загружаем игры…</p>
+    {:else if expanding && range.error}
+      <p role="alert">
+        Не удалось загрузить игры.
+        <button class="btn" onclick={() => range.select(range.limit)}>Повторить</button>
+      </p>
+    {/if}
     <div class="sub">
       {descriptions[metric]}{#if metric === 0}
         · с бонусами за страну и пропусками{/if}
@@ -72,7 +113,11 @@
         <div class="axis" aria-hidden="true">
           {#each [high, high / 2, 0] as tick, i (i)}<span>{format(tick)}</span>{/each}
         </div>
-        <div class="graph">
+        <div
+          class="graph"
+          class:dense={games.length > 20}
+          style:--spacing={90 / Math.max(1, games.length - 1) + '%'}
+        >
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             {#each [10, 50, 90] as y (y)}
               <line x1="0" x2="100" y1={y} y2={y} />
@@ -237,6 +282,7 @@
     container-type: inline-size;
   }
   header,
+  .range,
   .dates,
   .country {
     display: flex;
@@ -260,6 +306,15 @@
   p {
     font-size: var(--text-xs);
     color: var(--paper-dim);
+  }
+  .range {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+  .field-select {
+    width: auto;
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
   .sub {
     margin: var(--sp-3) 0 var(--sp-1);
@@ -304,7 +359,7 @@
   .point {
     position: absolute;
     transform: translate(-50%, -50%);
-    width: min(8%, 44px);
+    width: min(var(--spacing), 44px);
     padding: 0;
     display: grid;
     place-items: center;
@@ -318,6 +373,16 @@
     border: 2px solid var(--asphalt-800);
     border-radius: 50%;
   }
+  .dense .point:before {
+    width: clamp(4px, 90%, 10px);
+    height: auto;
+    aspect-ratio: 1;
+    border-width: 1px;
+  }
+  .dense .segment {
+    stroke-width: 2;
+  }
+  .point:is(:hover, :focus-visible):before,
   .last:before {
     width: 17px;
     height: 17px;

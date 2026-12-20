@@ -71,7 +71,7 @@ export function applyRoundGrowth(
 export function roundScoreMaximum(
   view: CountryBonusSettings & RoundGrowthSettings & { roundNumber: number },
 ): number {
-  // As in humanPinScorer, the country cap limits the bonus, never the base score.
+  // As in createPinScorer, the country cap limits the bonus, never the base score.
   const boosted = view.countryBonusEnabled
     ? Math.min(view.countryScoreCap, Math.round(MAX_ROUND_SCORE * view.countryMultiplier))
     : MAX_ROUND_SCORE;

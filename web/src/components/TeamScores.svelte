@@ -8,7 +8,7 @@
   }: {
     humans: number;
     ai: number;
-    maximum?: { humans: number; ai: number };
+    maximum?: number;
   } = $props();
 </script>
 
@@ -20,18 +20,14 @@
   </div>
   {#if maximum}
     <div class="limits">
-      <div class="track" title={`Люди · максимум ${formatNumberRu(maximum.humans)}`}>
-        <i style:width={`${(100 * humans) / maximum.humans}%`}></i>
+      <div class="track" title={`Люди · максимум ${formatNumberRu(maximum)}`}>
+        <i style:width={`${(100 * humans) / maximum}%`}></i>
       </div>
-      <div class="track bots" title={`ИИ · максимум ${formatNumberRu(maximum.ai)}`}>
-        <i style:width={`${(100 * ai) / maximum.ai}%`}></i>
+      <div class="track bots" title={`ИИ · максимум ${formatNumberRu(maximum)}`}>
+        <i style:width={`${(100 * ai) / maximum}%`}></i>
       </div>
     </div>
-    <span class="sr-only"
-      >Максимум за раунд: люди {formatNumberRu(maximum.humans)}, ИИ {formatNumberRu(
-        maximum.ai,
-      )}</span
-    >
+    <span class="sr-only">Максимум за раунд для обеих команд — {formatNumberRu(maximum)}</span>
   {:else if humans + ai > 0}
     <div class="bar" aria-hidden="true">
       <i style:width={`${(100 * humans) / (humans + ai)}%`}></i>

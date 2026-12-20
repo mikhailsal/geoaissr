@@ -266,7 +266,7 @@ test.each([
     multiplier: 2,
     cap: 3000,
   },
-])('country bonus scores human guesses ($case)', (row) => {
+])('country bonus scores identical human and bot guesses equally ($case)', (row) => {
   const { lng, base, expected, enabled, multiplier = 1.3, cap = 4000 } = row;
   const bonus = expected > base ? expected - base : undefined;
   const state = startActiveBotRound(
@@ -294,23 +294,23 @@ test.each([
     { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat, lng },
     17_000,
   ).state;
-  expect(scored.results?.entries.find((e) => e.id === 'h')).toMatchObject({
-    roundScore: expected,
-    totalScore: expected,
-    countryBonusPoints: bonus,
-  });
-  expect(scored.results?.entries.find((e) => e.id === botId)?.roundScore).toBe(base);
-  expect(scored.results?.entries.find((e) => e.id === botId)?.countryBonusPoints).toBeUndefined();
-  expect(scored.results?.humanVsAi).toMatchObject({ humansRound: expected, aiRound: base });
-
+  expect(scored.results?.humanVsAi).toMatchObject({ humansRound: expected, aiRound: expected });
   const final = reduce(scored, { type: 'end_match', playerId: 'h' }, 18_000).state;
   const replay = projectView(final, 'h').final?.rounds[0];
-  expect(replay?.entries.find(({ id }) => id === 'h')?.countryBonusPoints).toBe(bonus);
   const archived = matchRecordSchema.parse(buildMatchRecord(final, 18_000));
   expect(archived.roundGrowth).toBeUndefined();
-  expect(archived.rounds[0]?.answers?.find(({ id }) => id === 'h')?.countryBonusPoints).toBe(
-    bonus ?? 0,
-  );
+  expect(archived.rounds[0]?.bots.find((b) => b.botId === botId)?.score).toBe(expected);
+  for (const id of ['h', botId]) {
+    expect(scored.results?.entries.find((e) => e.id === id)).toMatchObject({
+      roundScore: expected,
+      totalScore: expected,
+      countryBonusPoints: bonus,
+    });
+    expect(replay?.entries.find((e) => e.id === id)?.countryBonusPoints).toBe(bonus);
+    expect(archived.rounds[0]?.answers?.find((a) => a.id === id)?.countryBonusPoints).toBe(
+      bonus ?? 0,
+    );
+  }
 });
 
 test('a human confirmation uses the configured push window and never extends the deadline', () => {

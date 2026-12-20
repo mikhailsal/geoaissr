@@ -49,6 +49,7 @@
   let overviewError = $state(false);
   let loading = $state(true);
   let loadingMore = $state(false);
+  let chartLimit = $state(12);
   let moreError = $state(false);
   let activeMatch = $state<string | null>(null);
   let matchDetail = $state<StatisticsMatchDetail | null>(null);
@@ -67,24 +68,38 @@
     };
   });
 
-  async function loadOverview(more = false): Promise<void> {
+  function selectRange(count: number) {
+    chartLimit = count;
+    moreError = false;
+    if (overview && count > overview.matches.length) void loadOverview(false, count);
+  }
+
+  async function loadOverview(more = false, limit?: number): Promise<void> {
     const offset = more ? overview?.nextOffset : 0;
     if (offset === null || offset === undefined) return;
     overviewRequest?.abort();
     const request = new AbortController();
     overviewRequest = request;
-    loading = !more;
-    loadingMore = more;
+    // Refresh a larger chart window from the newest match so concurrent games cannot shift pages.
+    const extending = more || limit !== undefined;
+    loading = !extending;
+    loadingMore = extending;
     overviewError = false;
     moreError = false;
     try {
-      const next = await fetchStatisticsOverview(playerId, offset, profileToken, request.signal);
+      const next = await fetchStatisticsOverview(
+        playerId,
+        offset,
+        profileToken,
+        request.signal,
+        limit,
+      );
       if (request.signal.aborted) return;
       overview =
         more && overview ? { ...next, matches: [...overview.matches, ...next.matches] } : next;
     } catch {
       if (request.signal.aborted) return;
-      if (more) moreError = true;
+      if (extending) moreError = true;
       else overviewError = true;
     } finally {
       if (!request.signal.aborted) {
@@ -107,6 +122,7 @@
   function selectPlayer(next: string): void {
     if (next === playerId) return;
     playerId = next;
+    chartLimit = 12;
     closeMatch();
     void loadOverview();
   }
@@ -247,6 +263,12 @@
           {#if tab === 'overview'}
             <StatisticsOverview
               {overview}
+              range={{
+                limit: chartLimit,
+                loading: loadingMore,
+                error: moreError,
+                select: selectRange,
+              }}
               onOpen={(id: string) => {
                 tab = 'history';
                 void openMatch(id);
