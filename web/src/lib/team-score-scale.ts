@@ -26,12 +26,17 @@ export function archiveScale(
     return matchMaximum(match.playedRounds, { ...countryBonus, ...(roundGrowth ?? noGrowth) });
   }
   // Older matches have no country rule. Estimate the scale from their actual scores.
+  // A partial archive can omit a whole round. Count its normal maximum too.
+  const recorded = new Map(match.rounds.map((round) => [round.roundNumber, round.answers]));
   let scale = 0;
-  for (const round of match.rounds) {
+  // With no round data at all, retain the original team-total fallback.
+  const count = recorded.size ? match.playedRounds : 0;
+  for (let n = 1; n <= count; n++) {
+    const answers = recorded.get(n) ?? [];
     const perfect = roundGrowth
-      ? applyRoundGrowth(MAX_ROUND_SCORE, round.roundNumber, roundGrowth)
+      ? applyRoundGrowth(MAX_ROUND_SCORE, n, roundGrowth)
       : MAX_ROUND_SCORE;
-    scale += Math.max(perfect, ...round.answers.map((answer) => answer.roundScore));
+    scale += Math.max(perfect, ...answers.map((answer) => answer.roundScore));
   }
   return Math.max(1, scale, humanVsAi.humansTotal, humanVsAi.aiTotal);
 }

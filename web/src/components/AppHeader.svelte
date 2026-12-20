@@ -57,7 +57,7 @@
   }
   strong {
     font: 750 clamp(17px, 2vw, 24px)/1.2 var(--font-display);
-    letter-spacing: -0.055em;
+    letter-spacing: -0.04em;
   }
   @media (min-width: 901px) {
     .bar:has(> :global(h1)) .brand {

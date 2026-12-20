@@ -50,7 +50,8 @@
   let overviewError = $state(false);
   let loading = $state(true);
   let loadingMore = $state(false);
-  let chartLimit = $state(12);
+  const pageSize = 12;
+  let chartLimit = $state(pageSize);
   let moreError = $state(false);
   let activeMatch = $state<string | null>(null);
   let matchDetail = $state<StatisticsMatchDetail | null>(null);
@@ -72,32 +73,23 @@
   function selectRange(count: number) {
     chartLimit = count;
     moreError = false;
-    if (overview && count > overview.matches.length) void loadOverview(false, count);
+    if (overview && count > overview.matches.length) void loadOverview(count);
   }
 
-  async function loadOverview(more = false, limit?: number): Promise<void> {
-    const offset = more ? overview?.nextOffset : 0;
-    if (offset === null || offset === undefined) return;
+  async function loadOverview(limit?: number): Promise<void> {
     overviewRequest?.abort();
     const request = new AbortController();
     overviewRequest = request;
-    // Refresh a larger chart window from the newest match so concurrent games cannot shift pages.
-    const extending = more || limit !== undefined;
+    // Reload the entire window so a new match cannot shift a game onto two pages.
+    const extending = limit !== undefined;
     loading = !extending;
     loadingMore = extending;
     overviewError = false;
     moreError = false;
     try {
-      const next = await fetchStatisticsOverview(
-        playerId,
-        offset,
-        profileToken,
-        request.signal,
-        limit,
-      );
+      const next = await fetchStatisticsOverview(playerId, 0, profileToken, request.signal, limit);
       if (request.signal.aborted) return;
-      overview =
-        more && overview ? { ...next, matches: [...overview.matches, ...next.matches] } : next;
+      overview = next;
     } catch {
       if (request.signal.aborted) return;
       if (extending) moreError = true;
@@ -123,7 +115,7 @@
   function selectPlayer(next: string): void {
     if (next === playerId) return;
     playerId = next;
-    chartLimit = 12;
+    chartLimit = pageSize;
     closeMatch();
     void loadOverview();
   }
@@ -216,7 +208,7 @@
             </option>
           {/each}
         </select>
-        {#if tab === 'history'}<div class="match-list">
+        {#if tab === 'history' && !loading && !overviewError}<div class="match-list">
             <StatisticsMatches
               matches={overview.matches}
               selectedId={activeMatch}
@@ -227,7 +219,7 @@
                 void openMatch(id);
               }}
               onMore={() => {
-                void loadOverview(true);
+                if (overview) void loadOverview(overview.matches.length + pageSize);
               }}
             />
           </div>{:else}

@@ -171,6 +171,11 @@ test('the host is asked before starting without a guest who is still reading', a
     await expect(bot.getByText(/за страну/).last()).toBeVisible();
     await expect(bot.locator('.num-col')).toHaveText('6 000');
     await capture(host, 'round-ai-bonus');
+    await host.setViewportSize({ width: 920, height: 581 });
+    const explanation = bot.getByRole('button', { name: 'почему?' });
+    await explanation.scrollIntoViewIfNeeded();
+    await expect(explanation).toBeInViewport();
+    await host.setViewportSize({ width: 1280, height: 720 });
     await askBeforeNextRound(host, guest);
 
     // Round 2 is the last one: the ready click of round 1 is gone, the final screen starts over.

@@ -88,6 +88,15 @@ async function visitDirectory(page: Page, game: ReturnType<typeof observe>) {
   const original = await canvas.evaluateHandle((node) => node);
   const generation = game.generation();
   await expect.poll(game.panoLoads).toBe(1);
+  // The account shortcut must also return to the same billable panorama.
+  await openRoundMenu(page);
+  await page.getByRole('link', { name: 'К комнатам' }).click();
+  const rooms = page.getByRole('dialog', { name: 'Комнаты' });
+  await rooms.getByRole('button', { name: /^Аккаунт ·/ }).click();
+  await rooms.getByRole('link', { name: 'К комнате', exact: true }).click();
+  await expect(rooms).toBeHidden();
+  expect(await canvas.evaluate((node, first) => node === first, original)).toBe(true);
+  expect(game.panoLoads()).toBe(1);
   for (let i = 0; i < 2; i++) {
     await openRoundMenu(page);
     await page.getByRole('link', { name: 'К комнатам' }).click();

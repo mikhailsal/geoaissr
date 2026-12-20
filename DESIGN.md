@@ -73,11 +73,11 @@ Curve: `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
 
 The account directory uses a full-width header with the game name, package version, statistics, invitation and account controls. At narrow widths the account and navigation buttons keep their accessible names and drop secondary text. The illustrated panorama pairs a sunset road with a separate asphalt panel. It shows the reserved room and a yellow return link whenever the viewer has a seat. Otherwise hosts see an editable name and the yellow create action. The suggestion is scoped to the profile on this device and changes only after successful creation. Guests without a seat go straight to the room list.
 
-Other rooms appear as illustrated cards in three columns, switching to horizontal rows on smaller screens. The images are local artwork, independent of the round location. Actions for leaving and closing live behind **…**. A full room still lets seated players return. Opening the directory during a live round keeps the existing panorama mounted.
+Other rooms appear as illustrated cards in three columns, switching to horizontal rows on smaller screens. The images are local artwork, independent of the round location. The secondary action beside «Вернуться в комнату» lets players leave or hosts close their room. Closing requires confirmation. A full room still lets seated players return. Opening the directory during a live round keeps the existing panorama mounted.
 
 ## Room navigation
 
-In account games, the lobby header has a «Комната» button that opens a dialog. The round menu contains the same actions, including during preparation. Joining, results and final standings keep the room bar above the page.
+In account games, the lobby header has a «Комната» button that opens a dialog. The round menu contains the same actions, including during preparation. The round and final results use the same «Комната» control in the shared header.
 
 ## Round screen
 
@@ -93,9 +93,11 @@ The panorama is the screen; the interface keeps to its edges and shows only what
 
 ## Results and replay
 
-On the round results screen, the correct country and its four location links sit in a toolbar above the map. The links wrap without covering the menu button or map pins. The answer marker still opens the panorama.
+On the round results screen, the correct country and its four location links sit in a toolbar above the map. The links wrap without covering the menu button or map pins. The answer marker still opens the panorama. Desktop results keep the map on the left and the scores on the right even for a solo game. On a phone the scores follow the map.
 
-The final and statistics replays use the same header: title and round controls first, answer country and location links second. The groups wrap on narrow screens and keep 44 px targets. Selected round and trail buttons have a light fill, distinct from both hover and focus; the subtler links leave the country as the main answer. The trail legend appears below the map so toggling it does not push the map down.
+The final and statistics replays place the title and round controls above the country and location links. On desktop the standings sit beside the replay map. The groups wrap on narrow screens and keep 44 px targets. Selected round and trail buttons have a light fill, distinct from both hover and focus. The subtler links leave the country as the main answer. The trail legend appears below the map so toggling it does not push the map down.
+
+The finish screen and past games share the winner portrait, position chart and score table. Only a live victory triggers confetti above the portrait, and reduced motion disables it. Round points lead each cell, followed by the running total, rank and any country bonus. A single bar colors each human player’s contribution and leaves unearned points grey. Mixed games compare the two teams against their respective limits. Both layouts show individual and combined percentages. Older games without a recorded country bonus limit mark these percentages as approximate.
 
 ## Avatars, markers and states
 

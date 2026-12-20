@@ -31,6 +31,7 @@ test('archive scale preserves growth and allows recorded scores above a perfect 
     roundGrowth: growth,
   };
   expect(archiveScale(match)).toBe(6000 + 5250);
+  expect(archiveScale({ ...match, rounds: [round] })).toBe(6000 + 5250);
   expect(archiveScale({ ...match, rounds: [] })).toBe(6500);
 });
 

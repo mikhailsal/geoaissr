@@ -185,7 +185,7 @@
           <p>Имя и цвет можно изменить в лобби или в итогах партии.</p>
         {/if}
         {#if !onEditProfile && activeRoom && !dialogOnly}
-          <a class="btn" href={roomUrl(activeRoom)}>К комнате</a>
+          <a class="btn" href={roomUrl(activeRoom)} onclick={session?.onReturn}>К комнате</a>
         {/if}
         {#if account.canHost || account.isOwner}
           <button type="button" class="btn" disabled={busy} onclick={invite}

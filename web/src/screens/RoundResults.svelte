@@ -271,6 +271,12 @@
       flex: 1;
       min-height: 0;
     }
+    .table-pane {
+      overflow: auto;
+    }
+    .tab-panel {
+      min-height: 140px;
+    }
   }
   .summary-head {
     display: flex;

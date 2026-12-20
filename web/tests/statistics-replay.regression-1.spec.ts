@@ -547,6 +547,18 @@ test('the overview changes the game range independently of the metric and opens 
     await capture(page, 'history-switch');
     await dialog.getByRole('button', { name: 'К списку игр' }).click();
     await capture(page, 'history-desktop');
+    // A failed player switch must not leave the previous history actionable.
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.route('**/api/statistics?*', (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
+    await dialog
+      .getByRole('combobox', { name: 'Чьи результаты' })
+      .selectOption({ label: 'Архивный ИИ · ИИ' });
+    await expect(dialog.getByText('Не удалось загрузить статистику.')).toBeVisible();
+    await expect(games.getByRole('region', { name: 'Прошлые игры' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Повторить' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Архивный ИИ', exact: true })).toBeVisible();
   } finally {
     await server.stop();
   }

@@ -8,6 +8,7 @@
   import { archiveScale } from '../lib/team-score-scale';
   import MatchScores from './MatchScores.svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
+  import { MAX_MATCH_ROUNDS } from '$shared/storage-schemas';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
   import { fetchArchivedFrame, formatMatchDate, formatStatsMode } from '../lib/statistics';
   import BotCard from './BotCard.svelte';
@@ -28,7 +29,10 @@
   let roundNumber = $derived(initialRound);
   let selectedId = $state<string | null>(null);
   const fin = $derived(archivedResults(match));
-  const roundNums = $derived(Array.from({ length: match.playedRounds }, (_, i) => i + 1));
+  const validCount = $derived(match.playedRounds > 0 && match.playedRounds <= MAX_MATCH_ROUNDS);
+  const roundNums = $derived(
+    validCount ? Array.from({ length: match.playedRounds }, (_, i) => i + 1) : [],
+  );
   const round = $derived(
     fin.rounds.find((row) => row.roundNumber === roundNumber) ?? fin.rounds[0],
   );
@@ -46,7 +50,8 @@
     }),
   );
   const incomplete = $derived(
-    fin.rounds.length !== match.playedRounds ||
+    !validCount ||
+      fin.rounds.length !== match.playedRounds ||
       fin.rounds.some((r) => !r.hasArchivedAnswers || r.missingScoreIds?.length),
   );
   let replay: HTMLElement;
@@ -119,12 +124,14 @@
     appearance={match.winnerAvatar}
     archive
   />
-  <MatchScores
-    scope={match.countryBonus ? 'match' : 'archive'}
-    maximum={archiveScale(match)}
-    standings={fin.standings}
-    humanVsAi={match.humanVsAi}
-  />
+  {#if validCount}
+    <MatchScores
+      scope={match.countryBonus ? 'match' : 'archive'}
+      maximum={archiveScale(match)}
+      standings={fin.standings}
+      humanVsAi={match.humanVsAi}
+    />
+  {/if}
   {#if incomplete}
     <p class="muted">
       В архиве сохранились не все ответы. Итоговые места и очки взяты из записи матча. Прочерк

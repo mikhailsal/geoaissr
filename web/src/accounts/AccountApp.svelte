@@ -48,6 +48,7 @@
     dialog.showModal();
   }
   let generation = 0;
+  let exitingTarget = false;
   function signedOut() {
     generation++;
     refreshError = '';
@@ -76,6 +77,8 @@
         api<{ account: Account | null }>('account/me'),
       ]);
       if (seq !== generation) return;
+      // The room may already be gone while its close request is still draining.
+      if (exitingTarget) return;
       refreshError = '';
       if (!session.account) {
         signedOut();
@@ -101,6 +104,9 @@
     },
     get directory() {
       return directory;
+    },
+    get onReturn() {
+      return retainedPano && directory?.activeRoomId === target ? toggleDirectory : undefined;
     },
     refresh,
   });
@@ -138,11 +144,14 @@
     }
   }
   const exit: ExitRoom = async (action, roomId, options) => {
+    if (exitingTarget) return;
     if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
     options?.onConfirmed?.();
+    const leavingGame = playing && roomId === target;
+    exitingTarget = leavingGame;
     try {
       await api(`rooms/${action}`, { roomId });
-      if (playing && roomId === target) {
+      if (leavingGame) {
         if (account && options?.draft !== undefined)
           carryRoomDraft(account.profileId, options.draft);
         location.replace('/');
@@ -150,6 +159,7 @@
       }
       await refresh();
     } catch (e) {
+      if (leavingGame) exitingTarget = false;
       failed(e);
     }
   };

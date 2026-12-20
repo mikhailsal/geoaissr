@@ -4,6 +4,7 @@ import type { Account, Directory } from './api';
 interface AccountContext {
   readonly account: Account | null;
   readonly directory: Directory | null;
+  readonly onReturn?: (event: MouseEvent) => void;
   refresh: () => Promise<void>;
 }
 
