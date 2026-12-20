@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { createDirectoryRefresh } from '../lib/account-room';
+  import { createDirectoryRefresh, returnToDirectory } from '../lib/account-room';
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
   import { provideAccount } from './context';
@@ -86,10 +86,16 @@
         location.replace('/');
         return;
       }
+      const lostSeat =
+        playing && (data.activeRoomId !== target || !data.rooms.some((r) => r.id === target));
+      // Mount the directory only on the new page, where it consumes the draft once.
+      if (lostSeat && retainedPano) {
+        returnToDirectory();
+        return;
+      }
       account = session.account;
       directory = data;
-      if (playing && (data.activeRoomId !== target || !data.rooms.some((r) => r.id === target)))
-        stale();
+      if (lostSeat) stale();
     } catch (e) {
       if (seq !== generation) return;
       if (e instanceof RequestError && e.status === 401) failed(e);
@@ -147,7 +153,7 @@
     try {
       await api(`rooms/${action}`, { roomId });
       if (playing && roomId === target) {
-        location.replace('/');
+        returnToDirectory();
         return;
       }
       await refresh();

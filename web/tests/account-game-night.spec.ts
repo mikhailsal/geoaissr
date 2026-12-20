@@ -167,11 +167,25 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await button(guest, 'Новая комната').click();
     const name = guest.getByLabel('Название комнаты');
     await name.fill('Следующий маршрут');
+    // Hold the navigation while the old document polls the now-closed room.
+    await guest.bringToFront();
+    const home = new URL('/', guest.url()).href;
+    await guest.route(
+      home,
+      async (route) => {
+        const poll = guest.waitForResponse((r) => r.url().endsWith('/api/rooms'));
+        await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await poll;
+        await route.continue();
+      },
+      { times: 1 },
+    );
     await openRoundMenu(host);
     host.once('dialog', (dialog) => {
       void dialog.accept();
     });
     await button(host, 'Закрыть комнату').click();
+    await expect(guest).toHaveURL(home);
     await expect(button(guest, 'Создать комнату')).toBeVisible();
     await expect(name).toHaveValue('Следующий маршрут');
     await guest.reload();

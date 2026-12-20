@@ -1,5 +1,5 @@
 import { socketUrl, viewportInDevicePixels } from './nmpz-viewport';
-import { accountRoomId } from './account-room';
+import { accountRoomId, returnToDirectory } from './account-room';
 import type { ParticipantColorId } from '$shared/colors';
 import type { LobbySummary, ClientViewState, ServerMessage } from '$shared/protocol';
 import {
@@ -332,7 +332,7 @@ export class GeoWsClient {
     ws.addEventListener('close', (event) => {
       if (this.ws !== ws) return;
       if (room && [4008, 4009].includes(event.code)) {
-        window.location.replace('/');
+        returnToDirectory();
         return;
       }
       if ([4002, 4003, 4004].includes(event.code)) this.fatalStop = true;
