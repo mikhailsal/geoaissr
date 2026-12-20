@@ -201,6 +201,12 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
     }
     const matrix = page.getByRole('region', { name: 'Очки по раундам' });
     await expect(matrix.getByTestId('round-growth-tag')).toHaveText('очки +10%');
+    const labels = matrix.getByRole('button', { name: /Открыть разбор/ });
+    const tops = await labels.evaluateAll((buttons) =>
+      buttons.map((b) => b.getBoundingClientRect().top),
+    );
+    expect(tops).toHaveLength(2);
+    expect(tops[0]).toBe(tops[1]);
     await matrix.getByRole('button', { name: /Открыть разбор.*Р2/ }).click();
     const replayPanel = page.getByRole('region', { name: 'Разбор партии' });
     await expect(replayPanel.getByRole('button', { name: /^Раунд 2/ })).toHaveAttribute(

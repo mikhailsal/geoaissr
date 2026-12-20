@@ -157,9 +157,9 @@
       <ProfileButton
         name={me.name}
         color={me.color}
-        onclick={(e) => {
+        onclick={(e: MouseEvent) => {
           dialog.close();
-          onEditProfile?.(e);
+          onEditProfile(e);
         }}
       />
     {/if}
@@ -285,7 +285,7 @@
               {:else}
                 <StatisticsHistory
                   matches={overview.matches}
-                  onOpen={(id) => {
+                  onOpen={(id: string) => {
                     void openMatch(id);
                   }}
                 />

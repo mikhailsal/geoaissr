@@ -1,16 +1,38 @@
 <script lang="ts">
   import { Bot, Users } from '@lucide/svelte';
   import { formatNumberRu } from '../i18n/format';
-  let { humans, ai, round = false }: { humans: number; ai: number; round?: boolean } = $props();
+  let {
+    humans,
+    ai,
+    maximum,
+  }: {
+    humans: number;
+    ai: number;
+    maximum?: { humans: number; ai: number };
+  } = $props();
 </script>
 
 <section aria-label="Счёт люди против ИИ">
   <div>
     <span><Users size={18} aria-hidden="true" /> Люди <b>{formatNumberRu(humans)}</b></span>
-    <small>{round ? 'В среднем за раунд' : 'За партию'}</small>
+    <small>{maximum ? 'В среднем за раунд' : 'За партию'}</small>
     <span><b>{formatNumberRu(ai)}</b> ИИ <Bot size={18} aria-hidden="true" /></span>
   </div>
-  {#if humans + ai > 0}
+  {#if maximum}
+    <div class="limits">
+      <div class="track" title={`Люди · максимум ${formatNumberRu(maximum.humans)}`}>
+        <i style:width={`${(100 * humans) / maximum.humans}%`}></i>
+      </div>
+      <div class="track bots" title={`ИИ · максимум ${formatNumberRu(maximum.ai)}`}>
+        <i style:width={`${(100 * ai) / maximum.ai}%`}></i>
+      </div>
+    </div>
+    <span class="sr-only"
+      >Максимум за раунд: люди {formatNumberRu(maximum.humans)}, ИИ {formatNumberRu(
+        maximum.ai,
+      )}</span
+    >
+  {:else if humans + ai > 0}
     <div class="bar" aria-hidden="true">
       <i style:width={`${(100 * humans) / (humans + ai)}%`}></i>
     </div>
@@ -43,6 +65,23 @@
   span:last-child :global(svg) {
     color: var(--p-5);
   }
+  .limits {
+    margin-top: var(--sp-3);
+    gap: var(--sp-1);
+  }
+  .track {
+    flex: 1;
+    background: var(--line);
+    height: 7px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .bots {
+    justify-content: flex-end;
+  }
+  .bots i {
+    background: var(--p-5);
+  }
   .bar {
     background: var(--p-5);
     border-radius: var(--radius-sm);
@@ -55,7 +94,7 @@
     background: var(--ok);
   }
   @container (max-width:390px) {
-    div {
+    section > div:first-child {
       flex-wrap: wrap;
       font-size: var(--text-xs);
     }

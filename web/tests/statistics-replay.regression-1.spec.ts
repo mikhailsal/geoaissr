@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { expect, test, type Page } from '@playwright/test';
 import {
   appendFileSync,
@@ -473,6 +474,7 @@ test('the overview switches metrics for the same twelve matches and opens the ne
 }) => {
   const server = await startIsolatedFakeServer();
   try {
+    await page.setViewportSize({ width: 1640, height: 994 });
     await joinHost(page, server.hostUrl);
     const { match } = seedLegacyMatch(server);
     seedOverviewMatches(server, match);
@@ -484,6 +486,10 @@ test('the overview switches metrics for the same twelve matches and opens the ne
     await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(
       12,
     );
+    await capture(page, 'overview-desktop');
+    const players = dialog.getByRole('complementary', { name: 'Выбор игрока' });
+    const sidebar = await players.boundingBox();
+    expect(sidebar?.x).toBeLessThan((await chart.boundingBox())?.x ?? 0);
     await chart.getByRole('button', { name: 'Дистанция' }).click();
     await expect(
       chart.getByRole('button', { name: /Открыть игру.*Средняя дистанция/ }),
@@ -498,6 +504,84 @@ test('the overview switches metrics for the same twelve matches and opens the ne
     await expect(
       replay.getByRole('button', { name: 'Раунд 1 · Норвегия', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
+    const games = dialog.getByRole('complementary', { name: 'Выбор партии' });
+    await expect(games).toBeInViewport();
+    expect((await games.boundingBox())?.width).toBe(sidebar?.width);
+    await expect(players).toHaveCount(0);
+    await games
+      .getByRole('button', { name: /Города/ })
+      .nth(1)
+      .click();
+    await expect(
+      replay.getByRole('button', { name: 'Раунд 1 · Япония', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(games.getByRole('button', { pressed: true })).toContainText('Архивный ИИ');
+    await expect(dialog.getByRole('button', { name: 'Профиль', exact: true })).toBeInViewport();
+    await capture(page, 'history-switch');
+    await dialog.getByRole('button', { name: 'К списку игр' }).click();
+    await capture(page, 'history-desktop');
+  } finally {
+    await server.stop();
+  }
+});
+
+// The full list includes small samples and ties without mixing gains and losses.
+test('expanded comparisons keep the most positive and negative countries in separate columns', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.setViewportSize({ width: 1640, height: 994 });
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    const first = match.rounds[0];
+    if (!first) throw new Error('Missing round');
+    const cases: [string, number][] = [
+      ['Италия', 3000],
+      ['Япония', 10],
+      ['Германия', 1000],
+      ['Канада', 0],
+      ['Франция', 40],
+    ];
+    const rounds = cases.map(([countryNameRu, km], i) => ({
+      ...first,
+      roundNumber: i + 1,
+      countryNameRu,
+      bots: [],
+      answers: match.participants.map((p) => ({
+        id: p.id,
+        lat: point.lat,
+        lng: point.lng,
+        distanceKm: p.isAi ? km : 40,
+        roundScore: 3200,
+        correctCountry: false,
+      })),
+    }));
+    const game: MatchRecord = {
+      ...match,
+      matchId: 'compare-signs',
+      playedRounds: rounds.length,
+      plannedRounds: rounds.length,
+      rounds,
+    };
+    appendFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(game) + '\n');
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Сравнение с соперниками' });
+    await panel.getByText('Разница по всем странам', { exact: false }).click();
+    const ahead = panel.getByRole('heading', { name: 'Где вы впереди' }).locator('..');
+    const behind = panel.getByRole('heading', { name: 'Где вы отстаёте' }).locator('..');
+    await expect(ahead.getByRole('listitem')).toHaveText([/Италия/, /Германия/]);
+    await expect(behind.getByRole('listitem')).toHaveText([/Канада/, /Япония/]);
+    await expect(panel.getByRole('heading', { name: 'Поровну' }).locator('..')).toContainText(
+      'Франция',
+    );
+    expect((await ahead.boundingBox())?.x).toBeLessThan((await behind.boundingBox())?.x ?? 0);
+    await panel.evaluate((node) => {
+      node.scrollIntoView({ block: 'start' });
+    });
+    await capture(page, 'comparison-desktop');
   } finally {
     await server.stop();
   }

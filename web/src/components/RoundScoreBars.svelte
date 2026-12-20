@@ -1,8 +1,8 @@
 <script lang="ts">
   import { getParticipantColor } from '$shared/colors';
+  import { MAX_ROUND_SCORE, applyRoundGrowth, roundScoreMaximum } from '$shared/score';
   import type { ClientViewState } from '$shared/protocol';
   import { formatNumberRu } from '../i18n/format';
-  import { roundScoreMaximum } from '../lib/round-score-bars';
   import TeamScores from './TeamScores.svelte';
 
   let { view, revealCount }: { view: ClientViewState; revealCount: number } = $props();
@@ -12,7 +12,11 @@
 
 {#if results && results.entries.length > 0 && revealCount >= results.entries.length}
   {#if results.humanVsAi.visible}
-    <TeamScores round humans={results.humanVsAi.humansRound} ai={results.humanVsAi.aiRound} />
+    <TeamScores
+      maximum={{ humans: maximum, ai: applyRoundGrowth(MAX_ROUND_SCORE, view.roundNumber, view) }}
+      humans={results.humanVsAi.humansRound}
+      ai={results.humanVsAi.aiRound}
+    />
   {:else if !results.entries.some((entry) => entry.isAi)}
     <section aria-label="Очки за раунд">
       {#each results.entries as entry (entry.id)}

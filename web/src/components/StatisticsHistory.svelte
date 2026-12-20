@@ -22,7 +22,11 @@
         {@const m = game.metrics}
         <tr>
           <th scope="row"
-            ><button onclick={() => onOpen(game.id)}>{formatMatchDate(game.endedAt)}</button></th
+            ><button
+              onclick={() => {
+                onOpen(game.id);
+              }}>{formatMatchDate(game.endedAt)}</button
+            ></th
           >
           <td
             >{formatStatsMode(game)}<small
