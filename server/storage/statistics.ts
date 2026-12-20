@@ -80,7 +80,15 @@ function matchMode(record: MatchRecord): StatisticsMode {
   };
 }
 
-function matchSummary(record: MatchRecord, participant: Participant): StatisticsMatch {
+function matchSummary(
+  record: MatchRecord,
+  participant: Participant,
+  viewer?: Participant,
+): StatisticsMatch {
+  // The persisted compatibility sample must retain the original order of seats.
+  const seats = viewer
+    ? [...record.participants].sort((a, b) => b.totalScore - a.totalScore || a.rank - b.rank)
+    : record.participants;
   return {
     id: matchKey(record),
     endedAt: record.endedAt,
@@ -90,9 +98,8 @@ function matchSummary(record: MatchRecord, participant: Participant): Statistics
     roundGrowth: record.roundGrowth,
     score: participant.totalScore,
     rank: participant.rank,
-    participants: [...record.participants]
-      .sort((a, b) => b.totalScore - a.totalScore || a.rank - b.rank)
-      .map(publicParticipant),
+    participants: seats.map(publicParticipant),
+    ...(viewer && { viewer: { id: viewer.id, rank: viewer.rank } }),
   };
 }
 
@@ -323,11 +330,12 @@ export function getStatisticsOverview(
     if (count === 0) selectedAvatar = options.avatarFor?.(participant);
     const result = matchTotals(record, participant, countries, opponents, accuracy);
     if (count >= offset && matches.length < PAGE_SIZE) {
-      const summary = matchSummary(record, participant);
-      if (options.includeMatchMetrics) {
-        summary.metrics = metrics(result);
-        summary.viewer = { id: self.id, rank: self.rank };
-      }
+      const summary = matchSummary(
+        record,
+        participant,
+        options.includeMatchMetrics ? self : undefined,
+      );
+      if (options.includeMatchMetrics) summary.metrics = metrics(result);
       matches.push(summary);
     }
     count++;

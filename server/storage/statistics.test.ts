@@ -741,4 +741,7 @@ test('the match sidebar uses the viewer’s rank and orders seats by score in pe
   expect(match?.viewer).toEqual({ id: 'mine', rank: 2 });
   expect(match?.participants.map((p) => p.name)).toEqual(['Паша', 'Оля', 'Ира']);
   expect(game.participants[0]?.name).toBe('Ира');
+  const baseline = getStatisticsOverview([game], viewer, 'self', 0)?.matches[0];
+  expect(baseline?.participants[0]?.name).toBe('Ира');
+  expect(baseline).not.toHaveProperty('viewer');
 });
