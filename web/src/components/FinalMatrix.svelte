@@ -1,5 +1,5 @@
 <script lang="ts">
-  import SegmentedControl from './SegmentedControl.svelte';
+  import { RU } from '../i18n/ru';
   import type { MatchResults } from '../lib/match-results';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { ReplayStandings } from '../lib/replay-standings';
@@ -26,24 +26,20 @@
     onInspect: (trigger: HTMLButtonElement, roundNumber: number, id: string) => void;
     onReplay: (round: number) => void;
   } = $props();
-  let cumulative = $state(false);
+  const showBonusRule = $derived(
+    fin.standings.some((player) => player.isAi) &&
+      fin.rounds.some((round) => round.entries.some((entry) => entry.countryBonusPoints)),
+  );
   const rounds = $derived(new Map(fin.rounds.map((round) => [round.roundNumber, round])));
 </script>
 
 <section class="panel matrix-wrap" aria-label="Очки по раундам">
   <header class="matrix-heading">
     <h2>Очки по раундам</h2>
-    <SegmentedControl
-      label="Основной счёт"
-      options={[
-        { label: 'По раундам', value: false },
-        { label: 'Накопительно', value: true },
-      ]}
-      bind:value={cumulative}
-    />
+    {#if showBonusRule}<small>{RU.results.countryBonusRule}</small>{/if}
   </header>
   <div class="table-scroll">
-    <table class="rounds-matrix" class:by-round={!cumulative}>
+    <table class="rounds-matrix">
       <thead>
         <tr>
           <th scope="col" class="sticky-col">Участник</th>
@@ -98,7 +94,7 @@
                 <ReplayPlace {standing} />
                 <CountryBonus points={result?.countryBonusPoints} />
               {/snippet}
-              <td class:best={cumulative ? standing?.rank === 1 : result?.rank === 1}>
+              <td class:best={result?.rank === 1}>
                 {#if row.isAi && cell?.played && cell.score !== null && cell.inspectable !== false}
                   <button
                     type="button"
@@ -126,7 +122,7 @@
 <style>
   .matrix-wrap {
     padding: var(--sp-3);
-    --replay-score-size: var(--text-base);
+    --replay-score-size: var(--text-xs);
   }
 
   .matrix-heading {
@@ -141,6 +137,11 @@
   .matrix-heading h2 {
     margin: 0;
     font: 650 var(--text-lg) / 1.3 var(--font-display);
+  }
+
+  .matrix-heading small {
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
   }
 
   .table-scroll {
@@ -244,21 +245,17 @@
   .mobile-total {
     display: none;
   }
-  .best :global(.total) {
-    color: var(--paint);
-  }
-  .by-round td :global(.total) {
-    font-size: var(--text-xs);
+  .rounds-matrix td :global(.total) {
     font-weight: 400;
     color: var(--paper-dim);
   }
-  .by-round td :global(.earned) {
+  .rounds-matrix td :global(.earned) {
     order: -1;
     font-size: var(--text-base);
     font-weight: 700;
     color: var(--paper);
   }
-  .by-round td.best :global(.earned) {
+  .rounds-matrix td.best :global(.earned) {
     color: var(--paint);
   }
   .cell-btn {

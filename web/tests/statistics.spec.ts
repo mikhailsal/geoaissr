@@ -350,6 +350,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
         matrix.locator('.table-scroll').evaluate((node) => node.scrollWidth <= node.clientWidth),
       )
       .toBe(true);
+    await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
     await host.setViewportSize({ width: 320, height: 700 });
     await expect(first.locator('.total')).toContainText(formatNumberRu(firstScore));
     await expect(first).not.toContainText(/Подъём|Снижение/);
@@ -391,6 +392,8 @@ test('the final screen shows the country bonus and the replay recovers it from o
 async function verifyMatrixBonus(matrix: Locator, first: Locator, second: Locator): Promise<void> {
   await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
   await expect(second.getByText(/за страну/)).toHaveCount(0);
-  await matrix.getByRole('button', { name: 'Накопительно' }).click();
-  await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
+  await expect(matrix.getByRole('group', { name: 'Основной счёт' })).toHaveCount(0);
+  await expect(second.locator('.earned')).toBeVisible();
+  await expect(second.locator('.total')).toBeVisible();
+  await expect(second.locator('.placement')).toBeVisible();
 }

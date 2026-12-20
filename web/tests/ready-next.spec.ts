@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { readyInLobby } from './lobby-navigation';
 // Protects readiness between rounds, the safe default of its confirmation dialog, and the
 // rating setting that hides the between-round standings without hiding the final podium.
@@ -53,6 +54,7 @@ async function hideMatchStandings(host: Page, guest: Page): Promise<void> {
   await expect(hostToggle).toBeChecked();
   await expect(guestToggle).toBeChecked();
   await expect(guestToggle).toBeDisabled();
+  await host.getByRole('checkbox', { name: 'Множитель за угаданную страну' }).check();
   await hostToggle.uncheck();
   await expect(guestToggle).not.toBeChecked();
   await host.keyboard.press('Escape');
@@ -159,6 +161,8 @@ test('the host is asked before starting without a guest who is still reading', a
       await expect(viewer.getByTestId('match-standings-table')).toHaveCount(0);
     }
 
+    await expect(host.getByText('Бонус за страну получают только люди')).toBeVisible();
+    await capture(host, 'round-ai-bonus');
     await askBeforeNextRound(host, guest);
 
     // Round 2 is the last one: the ready click of round 1 is gone, the final screen starts over.
