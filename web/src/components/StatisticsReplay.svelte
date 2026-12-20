@@ -5,6 +5,7 @@
   import { getRegionLabelRu } from '$shared/regions';
   import FinalSummary from './FinalSummary.svelte';
   import FinalMatrix from './FinalMatrix.svelte';
+  import { archiveScale } from '../lib/team-score-scale';
   import TeamScores from './TeamScores.svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
@@ -119,7 +120,12 @@
   />
   {#if match.humanVsAi.visible}
     <div class="teams panel">
-      <TeamScores humans={match.humanVsAi.humansTotal} ai={match.humanVsAi.aiTotal} />
+      <TeamScores
+        scope="archive"
+        maximum={archiveScale(match)}
+        humans={match.humanVsAi.humansTotal}
+        ai={match.humanVsAi.aiTotal}
+      />
     </div>
   {/if}
   {#if incomplete}

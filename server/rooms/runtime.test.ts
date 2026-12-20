@@ -201,6 +201,7 @@ const actor = (profileId: string) => ({
   profileId,
   login: profileId,
   nick: profileId,
+  color: 'p-1' as const,
   canHost: true,
   isOwner: false,
 });

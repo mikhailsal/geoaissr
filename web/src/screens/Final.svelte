@@ -1,18 +1,18 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
   import { lobbyAppearance } from '$shared/avatar';
-  import confetti from 'canvas-confetti';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
   import FinalBotCard from '../components/FinalBotCard.svelte';
   import FinalReplay from '../components/FinalReplay.svelte';
   import FinalSummary from '../components/FinalSummary.svelte';
   import ResultsHeader from '../components/ResultsHeader.svelte';
+  import { matchMaximum } from '../lib/team-score-scale';
   import TeamScores from '../components/TeamScores.svelte';
   import FinalMatrix from '../components/FinalMatrix.svelte';
   import { House } from '@lucide/svelte';
   import ResultsActions from '../components/ResultsActions.svelte';
-  import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
+  import { attachGlobalKeys } from '../lib/keys';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
   import { buildReplayStandings } from '../lib/replay-standings';
@@ -46,7 +46,6 @@
   let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
   let journal: HTMLElement | undefined = $state();
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
-  let confettiPlayed = false;
 
   let replay: { openRound: (n: number) => void } | undefined = $state();
 
@@ -79,17 +78,6 @@
     buildReplayStandings(fin?.rounds ?? [], fin?.standings.map(({ id }) => id) ?? []),
   );
 
-  $effect(() => {
-    if (viewerWon && !confettiPlayed && !prefersReducedMotion()) {
-      confettiPlayed = true;
-      try {
-        void confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
-      } catch {
-        // Ignore headless canvas context unavailability
-      }
-    }
-  });
-
   function closeInspect(): void {
     audioPlayer.cue('click');
     inspectedCard = null;
@@ -109,7 +97,7 @@
 {#if fin}
   <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
   <main class="final-page">
-    <FinalSummary {fin} {roundNums} {replayStandings} {appearance} />
+    <FinalSummary {viewerWon} {fin} {roundNums} {replayStandings} {appearance} />
     {#if view.matchWriteError}
       <p class="warn-line" role="status">{RU.final.matchWriteErr}</p>
     {/if}
@@ -147,7 +135,12 @@
       </section>
     {/if}
     {#if fin.humanVsAi.visible}<div class="teams panel">
-        <TeamScores humans={fin.humanVsAi.humansTotal} ai={fin.humanVsAi.aiTotal} />
+        <TeamScores
+          scope="match"
+          maximum={matchMaximum(fin.playedRounds, view)}
+          humans={fin.humanVsAi.humansTotal}
+          ai={fin.humanVsAi.aiTotal}
+        />
       </div>{/if}
     {#if fin.rounds.length > 0}
       <FinalReplay

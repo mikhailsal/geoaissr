@@ -68,6 +68,18 @@ async function checkActions(page: Page, name: string, screen: string) {
   await page.evaluate(() => {
     window.scrollTo(0, 0);
   });
+  await button(page, 'Профиль').click();
+  const account = page.getByRole('dialog', { name: 'Аккаунт', exact: true });
+  await expect(account.getByRole('button', { name: 'Выйти из аккаунта' })).toBeVisible();
+  if (screen === 'final') {
+    await account.getByRole('button', { name: 'Изменить профиль' }).click();
+    const editor = page.getByRole('dialog', { name: 'Профиль', exact: true });
+    await expect(editor.getByLabel('Имя', { exact: true })).toBeEditable();
+    await closeLobbyDialog(editor);
+  } else {
+    await expect(account.getByText(/Имя и цвет можно изменить/)).toBeVisible();
+    await closeLobbyDialog(account);
+  }
   const menu = await openLobbyDialog(page, 'Комната');
   await expect(menu.getByRole('link', { name: 'К комнатам' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Закрыть комнату' })).toBeVisible();

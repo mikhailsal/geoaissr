@@ -2,9 +2,51 @@
   import { UserRoundPlus } from '@lucide/svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
   import ProfileButton from '../components/ProfileButton.svelte';
-  import { api, describeError, type Account } from './api';
-  let { account, compact = false }: { account: Account; compact?: boolean } = $props();
+  import type { ParticipantColorId } from '$shared/colors';
+  import ProfileEditor from '../components/ProfileEditor.svelte';
+  import { useAccount } from './context';
+  import { api, describeError, roomUrl, type Account } from './api';
+  let {
+    account,
+    compact,
+    player,
+    onEditProfile,
+    editable,
+    dialogOnly = false,
+  }: {
+    account: Account;
+    compact: boolean;
+    dialogOnly?: boolean;
+    player?: { name: string; color: ParticipantColorId };
+    onEditProfile?: (event: MouseEvent) => void;
+    editable: boolean;
+  } = $props();
+  const session = useAccount();
+  const activeRoom = $derived(session?.directory?.activeRoomId);
+  const name = $derived(player?.name ?? account.nick);
+  const color = $derived(player?.color ?? account.color);
+  let editing = $state(false);
+  async function save(nick: string, selected: ParticipantColorId) {
+    await run(async () => {
+      await api('rooms/profile', { nick, color: selected });
+      await session?.refresh();
+      editing = false;
+      open = false;
+    });
+  }
+  function edit(event: MouseEvent) {
+    if (onEditProfile) {
+      open = false;
+      onEditProfile(event);
+    } else {
+      error = '';
+      editing = true;
+    }
+  }
   let open = $state(false);
+  export function show() {
+    open = true;
+  }
   let busy = $state(false),
     error = $state(''),
     notice = $state(''),
@@ -97,114 +139,133 @@
   }
 </script>
 
-{#if account.canHost || account.isOwner}
-  <button
-    class="btn invite"
-    aria-label="Пригласить игрока"
-    title="Пригласить игрока"
-    disabled={busy}
-    onclick={() => {
-      open = true;
-      void invite();
-    }}
-  >
-    <UserRoundPlus size={20} aria-hidden="true" /><span>Пригласить игрока</span>
-  </button>
+{#if !dialogOnly}
+  {#if !onEditProfile && (account.canHost || account.isOwner)}
+    <button
+      class="btn invite"
+      aria-label="Пригласить игрока"
+      title="Пригласить игрока"
+      disabled={busy}
+      onclick={() => {
+        open = true;
+        void invite();
+      }}
+    >
+      <UserRoundPlus size={20} aria-hidden="true" /><span>Пригласить игрока</span>
+    </button>
+  {/if}
+  <ProfileButton {name} login={compact ? undefined : account.login} {color} onclick={show} />
 {/if}
-<ProfileButton
-  name={account.nick}
-  login={compact ? undefined : account.login}
-  color="p-4"
-  onclick={() => {
-    open = true;
-  }}
-/>
 {#if open}
   <LobbyDialog
     title="Аккаунт"
     onClose={() => {
       open = false;
+      editing = false;
     }}
   >
     <section class="account-card">
-      <strong>{account.nick} · {account.login}</strong>
-      {#if notice}<p role="status">{notice}</p>{/if}{#if result}<label
-          >Одноразовая ссылка<input
-            class="field-input"
-            readonly
-            use:revealLink
-            value={result}
-            onclick={(e) => {
-              e.currentTarget.select();
-            }}
-          /></label
-        >{/if}
-      {#if error}<p role="alert">{error}</p>{/if}
-      <details>
-        <summary>Изменить пароль</summary>
-        <form method="post" onsubmit={password}>
-          <input name="username" type="text" value={account.login} autocomplete="username" hidden />
-          <label
-            >Текущий пароль<input
-              name="oldPassword"
-              class="field-input"
-              type="password"
-              autocomplete="current-password"
-              required
-            /></label
+      <strong>{name} · {account.login}</strong>
+      {#if editing}
+        <ProfileEditor {name} {color} pending={busy} {error} onSave={save} />
+      {:else}
+        {#if !editable}
+          <p>Имя и цвет можно изменить в лобби или в итогах партии.</p>
+        {:else if !onEditProfile && activeRoom}
+          <p>Измените профиль в лобби или в итогах своей комнаты.</p>
+          <a class="btn" href={roomUrl(activeRoom)}>К комнате</a>
+        {:else}
+          <button type="button" class="btn" disabled={busy} onclick={edit}>Изменить профиль</button>
+        {/if}
+        {#if account.canHost || account.isOwner}
+          <button type="button" class="btn" disabled={busy} onclick={invite}
+            >Пригласить игрока</button
           >
-          <label
-            >Новый пароль<input
-              name="newPassword"
-              minlength="8"
-              maxlength="256"
+        {/if}
+        {#if notice}<p role="status">{notice}</p>{/if}{#if result}<label
+            >Одноразовая ссылка<input
               class="field-input"
-              type="password"
-              autocomplete="new-password"
-              required
+              readonly
+              use:revealLink
+              value={result}
+              onclick={(e) => {
+                e.currentTarget.select();
+              }}
             /></label
-          >
-          <p>После смены пароля потребуется войти снова на всех устройствах.</p>
-          <button class="btn" disabled={busy}>Сохранить пароль</button>
-        </form>
-      </details>
-      {#if account.canHost || account.isOwner}
+          >{/if}
+        {#if error}<p role="alert">{error}</p>{/if}
         <details>
-          <summary>Отозвать приглашение</summary>
-          <form method="post" onsubmit={revoke}>
+          <summary>Изменить пароль</summary>
+          <form method="post" onsubmit={password}>
+            <input
+              name="username"
+              type="text"
+              value={account.login}
+              autocomplete="username"
+              hidden
+            />
             <label
-              >Ссылка или код приглашения<input
-                bind:value={revocation}
+              >Текущий пароль<input
+                name="oldPassword"
                 class="field-input"
-                autocomplete="off"
+                type="password"
+                autocomplete="current-password"
                 required
               /></label
-            ><button class="btn" disabled={busy}>Отозвать</button>
+            >
+            <label
+              >Новый пароль<input
+                name="newPassword"
+                minlength="8"
+                maxlength="256"
+                class="field-input"
+                type="password"
+                autocomplete="new-password"
+                required
+              /></label
+            >
+            <p>После смены пароля потребуется войти снова на всех устройствах.</p>
+            <button class="btn" disabled={busy}>Сохранить пароль</button>
           </form>
-        </details>{/if}
-      {#if account.isOwner}<details
-          ontoggle={(e) => {
-            if (e.currentTarget.open) void run(load);
-          }}
-        >
-          <summary>Управление игроками</summary><button
-            class="btn"
-            disabled={busy}
-            onclick={() => run(load)}>Обновить список</button
+        </details>
+        {#if account.canHost || account.isOwner}
+          <details>
+            <summary>Отозвать приглашение</summary>
+            <form method="post" onsubmit={revoke}>
+              <label
+                >Ссылка или код приглашения<input
+                  bind:value={revocation}
+                  class="field-input"
+                  autocomplete="off"
+                  required
+                /></label
+              ><button class="btn" disabled={busy}>Отозвать</button>
+            </form>
+          </details>{/if}
+        {#if account.isOwner}<details
+            ontoggle={(e) => {
+              if (e.currentTarget.open) void run(load);
+            }}
           >
-          {#each players as p (p.profileId)}<article class="account-player">
-              <strong>{p.nick} · {p.login}</strong>{#if p.isOwner}<span>Владелец</span>{:else}<div
-                  class="account-actions"
-                >
-                  <button class="btn" disabled={busy} onclick={() => host(p)}
-                    >{p.canHost ? 'Отозвать права хоста' : 'Дать права хоста'}</button
-                  ><button class="btn" disabled={busy} onclick={() => reset(p)}
-                    >Выдать ссылку сброса</button
+            <summary>Управление игроками</summary><button
+              class="btn"
+              disabled={busy}
+              onclick={() => run(load)}>Обновить список</button
+            >
+            {#each players as p (p.profileId)}<article class="account-player">
+                <strong>{p.nick} · {p.login}</strong>{#if p.isOwner}<span>Владелец</span>{:else}<div
+                    class="account-actions"
                   >
-                </div>{/if}
-            </article>{/each}
-        </details>{/if}
-      <button class="btn" disabled={busy} onclick={logout}>Выйти из аккаунта</button>
+                    <button class="btn" disabled={busy} onclick={() => host(p)}
+                      >{p.canHost ? 'Отозвать права хоста' : 'Дать права хоста'}</button
+                    ><button class="btn" disabled={busy} onclick={() => reset(p)}
+                      >Выдать ссылку сброса</button
+                    >
+                  </div>{/if}
+              </article>{/each}
+          </details>{/if}
+        <button class="btn" disabled={busy} onclick={logout}>Выйти из аккаунта</button>
+      {/if}
     </section>
   </LobbyDialog>
 {/if}

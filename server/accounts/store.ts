@@ -8,6 +8,7 @@ export type Account = {
   profileId: string;
   login: string;
   nick: string;
+  color: StoredProfile['color'];
   canHost: boolean;
   isOwner: boolean;
 };
@@ -57,7 +58,7 @@ function digest(token: string): string {
 }
 function account(record: Credential, profile: StoredProfile): Account {
   const { profileId, login, canHost, isOwner } = record;
-  return { profileId, login, canHost, isOwner, nick: profile.nick };
+  return { profileId, login, canHost, isOwner, nick: profile.nick, color: profile.color };
 }
 function requireAccount(registry: Registry, id: string): Credential {
   return registry.accounts.find((a) => a.profileId === id) ?? denied();

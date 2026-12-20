@@ -9,7 +9,7 @@
     publicOnly?: false;
     profileToken?: string;
     editable?: boolean;
-    onLogout: () => void;
+    onLogout?: () => void;
     pending: boolean;
     error: string | null;
     onSave: (nick: string, color: ParticipantColorId) => void;
@@ -102,7 +102,8 @@
         class="btn btn-primary"
         disabled={publicOnly || pending || invalidName || !nick.trim()}>Сохранить</button
       >{/if}
-    {#if !publicOnly}<button type="button" class="btn" onclick={onLogout}>Выйти</button>{/if}
+    {#if !publicOnly && onLogout}<button type="button" class="btn" onclick={onLogout}>Выйти</button
+      >{/if}
   </div>
 </form>
 

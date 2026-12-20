@@ -3,6 +3,7 @@
   import { createDirectoryRefresh } from '../lib/account-room';
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
+  import { provideAccount } from './context';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
   import { carryRoomDraft } from '../lib/room-name';
@@ -93,6 +94,15 @@
       if (e instanceof RequestError && e.status === 401) failed(e);
       else refreshError = describeError(e);
     }
+  });
+  provideAccount({
+    get account() {
+      return account;
+    },
+    get directory() {
+      return directory;
+    },
+    refresh,
   });
   async function ready(a: Account) {
     account = a;
@@ -232,7 +242,6 @@
   <main class="account-shell" class:directory-shell={account && !loading}>
     {#if account && !loading}
       <DirectoryHeader
-        {account}
         onStats={() => {
           archive = true;
         }}
@@ -251,7 +260,6 @@
       />
     {:else}
       {#if archive}<Statistics
-          {account}
           profileToken=""
           backLabel="К комнатам"
           onClose={() => {

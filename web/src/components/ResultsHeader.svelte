@@ -3,7 +3,7 @@
   import type { ClientViewState } from '$shared/protocol';
   import StatisticsButton from './StatisticsButton.svelte';
   import Statistics from '../screens/Statistics.svelte';
-  import ProfileButton from './ProfileButton.svelte';
+  import HeaderProfile from '../accounts/HeaderProfile.svelte';
   import RoomMenu from './RoomMenu.svelte';
   import AppHeader from './AppHeader.svelte';
   import HostMenu from './HostMenu.svelte';
@@ -40,11 +40,13 @@
     totalRounds={view.totalRounds}
     {onEndMatch}
   />
-  {#if me}<ProfileButton name={me.name} color={me.color} onclick={onEditProfile} />{/if}
+  {#if me}<HeaderProfile player={me} {onEditProfile} editable={view.phase === 'FINAL'} />{/if}
 </AppHeader>
 {#if statsOpen && profileToken}
   <Statistics
     {profileToken}
+    player={me}
+    editable={view.phase === 'FINAL'}
     {onEditProfile}
     backLabel={view.phase === 'FINAL' ? 'К итогам' : 'К раунду'}
     onClose={() => {

@@ -1,7 +1,6 @@
 <script lang="ts">
-  import type { Account } from '../accounts/api';
-  import Settings from '../accounts/Settings.svelte';
-  import ProfileButton from '../components/ProfileButton.svelte';
+  import type { ParticipantColorId } from '$shared/colors';
+  import HeaderProfile from '../accounts/HeaderProfile.svelte';
   import StatisticsHistory from '../components/StatisticsHistory.svelte';
   import SegmentedControl from '../components/SegmentedControl.svelte';
   import { ArrowLeft } from '@lucide/svelte';
@@ -21,13 +20,15 @@
 
   let {
     profileToken,
-    account,
+    player: headerPlayer,
+    editable = true,
     onEditProfile,
     onClose,
     backLabel = 'В лобби',
   }: {
     profileToken: string;
-    account?: Account;
+    player?: { name: string; color: ParticipantColorId };
+    editable?: boolean;
     onEditProfile?: (event: MouseEvent) => void;
     onClose: () => void;
     backLabel?: string;
@@ -167,18 +168,16 @@
         dialog.close();
       }}><ArrowLeft size={17} aria-hidden="true" />{backLabel}</button
     >
-    {#if account}
-      <Settings {account} compact />
-    {:else if me && onEditProfile}
-      <ProfileButton
-        name={me.name}
-        color={me.color}
-        onclick={(e: MouseEvent) => {
-          dialog.close();
-          onEditProfile(e);
-        }}
-      />
-    {/if}
+    <HeaderProfile
+      player={headerPlayer ?? (onEditProfile ? me : undefined)}
+      {editable}
+      onEditProfile={onEditProfile
+        ? (e: MouseEvent) => {
+            dialog.close();
+            onEditProfile?.(e);
+          }
+        : undefined}
+    />
   </AppHeader>
 
   <div class="section-bar">

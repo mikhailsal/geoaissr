@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Flag } from '@lucide/svelte';
   import type { MatchResults } from '../lib/match-results';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { ReplayStandings } from '../lib/replay-standings';
@@ -26,12 +27,23 @@
     onReplay: (round: number) => void;
   } = $props();
   const rounds = $derived(new Map(fin.rounds.map((round) => [round.roundNumber, round])));
+  const hasBonus = $derived(
+    fin.rounds.some((r) => r.entries.some((entry) => entry.countryBonusPoints)),
+  );
 </script>
 
 <section class="panel matrix-wrap" aria-label="Очки по раундам">
-  <h2>Очки по раундам</h2>
+  <header>
+    <h2>Очки по раундам</h2>
+    {#if hasBonus}<small><Flag size={14} aria-hidden="true" /> Бонус за страну</small>{/if}
+  </header>
   <div class="table-scroll">
-    <table class="rounds-matrix">
+    <table class="rounds-matrix" style:--count={roundNums.length}>
+      <colgroup>
+        <col class="person" />
+        {#each roundNums as rn (rn)}<col class="round" />{/each}
+        <col class="result" />
+      </colgroup>
       <thead>
         <tr>
           <th scope="col" class="sticky-col">Участник</th>
@@ -52,7 +64,9 @@
                   Р{rn}
                 </button>
               {:else}Р{rn}{/if}
-              <div class="growth"><RoundGrowthTag roundNumber={rn} settings={growth} /></div>
+              <div class="growth">
+                <RoundGrowthTag compact roundNumber={rn} settings={growth} />
+              </div>
             </th>
           {/each}
           <th scope="col">Итого</th>
@@ -71,7 +85,7 @@
                   isAi={row.isAi}
                   size="sm"
                 />
-                <span class="participant-name"
+                <span class="participant-name" title={row.name}
                   >{row.name}
                   <b class="mobile-total">{formatNumberRu(row.totalScore)}</b></span
                 >
@@ -84,7 +98,7 @@
               {#snippet score()}
                 <ReplayScore total={standing?.totalScore} earned={cell?.score ?? undefined} />
                 <ReplayPlace {standing} />
-                <CountryBonus points={result?.countryBonusPoints} />
+                <CountryBonus compact points={result?.countryBonusPoints} />
               {/snippet}
               <td class:best={result?.rank === 1}>
                 {#if row.isAi && cell?.played && cell.score !== null && cell.inspectable !== false}
@@ -113,171 +127,204 @@
 
 <style>
   .matrix-wrap {
+    min-width: 0;
+    container-type: inline-size;
     padding: var(--sp-3);
     --replay-score-size: var(--text-xs);
   }
-
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+  }
   h2 {
     margin: 0;
-    padding: var(--sp-2);
     font: 650 var(--text-lg) / 1.3 var(--font-display);
   }
-
+  small {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    color: var(--ok);
+    font-size: var(--text-xs);
+  }
   .table-scroll {
     overflow-x: auto;
   }
-
   .rounds-matrix {
+    --person: clamp(160px, 17cqi, 240px);
+    --result: clamp(82px, 8cqi, 120px);
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-  }
-
-  .rounds-matrix th {
-    vertical-align: top;
-  }
-
-  .rounds-matrix th,
-  .rounds-matrix td {
-    padding: var(--sp-2);
-    border-bottom: 1px solid var(--line);
-    text-align: right;
     font-variant-numeric: tabular-nums;
   }
-
-  .rounds-matrix th:first-child,
-  .rounds-matrix td:first-child {
-    text-align: left;
+  col.person {
+    width: var(--person);
   }
-
+  col.result {
+    width: var(--result);
+  }
+  col.round {
+    width: calc((100% - var(--person) - var(--result)) / var(--count));
+  }
+  th,
+  td {
+    padding: var(--sp-3) var(--sp-1);
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+    vertical-align: top;
+  }
+  th {
+    padding-block: var(--sp-1) var(--sp-2);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
+  }
+  th:first-child,
+  th:last-child {
+    padding-top: var(--sp-4);
+  }
   .sticky-col {
     position: sticky;
     left: 0;
     background-color: var(--asphalt-800);
+    text-align: left;
     z-index: 2;
   }
-
+  td:first-child,
+  td:last-child {
+    vertical-align: middle;
+  }
+  th:last-child,
+  td:last-child {
+    text-align: right;
+    padding-right: var(--sp-2);
+    white-space: nowrap;
+  }
+  td:last-child {
+    font: 650 var(--text-base)/1.3 var(--font-display);
+  }
   .who {
     display: flex;
     align-items: center;
     gap: var(--sp-1);
-  }
-
-  .participant-name {
-    min-inline-size: 4ch;
+    max-width: var(--person);
     font-weight: 650;
-    overflow-wrap: anywhere;
   }
-
+  .participant-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .rk {
-    font-family: var(--font-display);
     color: var(--paint);
     white-space: nowrap;
   }
-
   .cell-static,
   .cell-btn {
     display: inline-grid;
-    justify-items: end;
-    gap: 2px;
-    background: transparent;
-    border: 0;
+    justify-items: center;
+    vertical-align: top;
+    gap: 3px;
+    padding: var(--sp-1) 2px;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
   }
-
-  .cell-btn {
-    min-height: var(--control-h);
-    min-width: var(--control-h);
-    padding: var(--sp-1);
-    cursor: pointer;
-    border: 1px solid var(--line);
-  }
-
-  .cell-btn:hover {
-    border-color: var(--paint);
-  }
-
   button {
-    border: 0;
-    border-radius: var(--radius-sm);
     background: none;
+    color: var(--paper);
     font-size: var(--text-xs);
   }
+  .cell-btn {
+    min-width: var(--control-h);
+    border-color: var(--line);
+  }
+  .cell-btn:hover,
   .round-link:hover {
+    border-color: var(--paint);
     background: var(--asphalt-700);
   }
   .round-link {
     display: inline-flex;
-    vertical-align: top;
-    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
     align-items: center;
+    justify-content: center;
     gap: var(--sp-1);
+    padding: 0 var(--sp-1);
+    white-space: nowrap;
+    font-weight: 650;
   }
   .round-link img {
     border-radius: 2px;
   }
   .growth {
     font-size: var(--text-xs);
-    color: var(--paper-dim);
-    font-weight: 400;
+    font-weight: 500;
   }
   .mobile-total {
     display: none;
   }
-  .rounds-matrix td :global(.total) {
+  td :global(.scores) {
+    text-align: center;
+    gap: 3px;
+  }
+  td :global(.total) {
     font-weight: 400;
     color: var(--paper-dim);
   }
-  .rounds-matrix td :global(.earned) {
+  td :global(.earned) {
     order: -1;
     font-size: var(--text-base);
     font-weight: 700;
     color: var(--paper);
   }
-  .rounds-matrix td.best :global(.earned) {
+  td.best :global(.earned) {
     color: var(--paint);
   }
-  .cell-btn {
-    color: var(--paper);
-  }
-  .rounds-matrix td:last-child {
-    font-family: var(--font-display);
-  }
-  @media (max-width: 680px) {
-    .matrix-wrap {
-      padding: var(--sp-2);
-    }
-    .mobile-total {
-      display: block;
-    }
-    .sticky-col {
-      max-width: 135px;
+  @container (max-width: 960px) {
+    .rounds-matrix {
+      --person: 124px;
+      --result: 70px;
     }
     .who {
       flex-wrap: wrap;
     }
     .participant-name {
       width: 100%;
+      font-size: var(--text-xs);
     }
-    .rounds-matrix td:last-child {
+    th,
+    td {
+      padding-inline: 2px;
+    }
+    td:last-child {
       font-family: var(--font-ui);
     }
-    .rounds-matrix td :global(.bonus) {
-      max-width: 5.2em;
-      flex-direction: column;
-      align-items: end;
-      gap: 0;
-      overflow-wrap: anywhere;
+  }
+  @container (max-width: 680px) {
+    .rounds-matrix {
+      --person: 100px;
+      --result: 54px;
     }
-    .rounds-matrix td :global(.bonus svg) {
-      display: none;
+    .mobile-total {
+      display: block;
+    }
+    td:last-child,
+    th:last-child {
+      padding-right: 2px;
+      font-size: var(--text-xs);
+    }
+    header {
+      padding-inline: var(--sp-1);
     }
   }
-  @media (max-width: 420px) {
-    h2,
-    .rounds-matrix th,
-    .rounds-matrix td {
-      padding-inline: var(--sp-1);
+  @media (max-width: 680px) {
+    .matrix-wrap {
+      padding: var(--sp-2);
     }
   }
 </style>

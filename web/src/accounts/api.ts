@@ -1,4 +1,7 @@
+import type { ParticipantColorId } from '$shared/colors';
+
 export interface Account {
+  color: ParticipantColorId;
   profileId: string;
   login: string;
   nick: string;

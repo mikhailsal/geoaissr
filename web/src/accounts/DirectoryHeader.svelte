@@ -2,16 +2,15 @@
   import { Gamepad2 } from '@lucide/svelte';
   import AppHeader from '../components/AppHeader.svelte';
   import StatisticsButton from '../components/StatisticsButton.svelte';
-  import type { Account } from './api';
-  import Settings from './Settings.svelte';
+  import HeaderProfile from './HeaderProfile.svelte';
 
-  let { account, onStats }: { account: Account; onStats: () => void } = $props();
+  let { onStats }: { onStats: () => void } = $props();
 </script>
 
 <AppHeader>
   <h1><Gamepad2 size={20} aria-hidden="true" />Комнаты</h1>
   <StatisticsButton onclick={onStats} />
-  <Settings {account} />
+  <HeaderProfile directory />
 </AppHeader>
 
 <style>

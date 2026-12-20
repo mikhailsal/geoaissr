@@ -36,6 +36,7 @@ test('a repeated login claim keeps the losing legacy code usable; only the owner
     profileId: old.profileId,
     login: 'alpha',
     nick: 'Same',
+    color: old.color,
     canHost: true,
     isOwner: false,
   });

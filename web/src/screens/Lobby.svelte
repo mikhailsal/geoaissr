@@ -213,6 +213,7 @@
   </LobbyDialog>
 {:else if roomDialog === 'statistics' && profileToken}
   <Statistics
+    player={view.players.find((p) => p.id === view.viewerId)}
     onEditProfile={openProfile}
     {profileToken}
     onClose={() => {

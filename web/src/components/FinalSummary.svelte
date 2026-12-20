@@ -1,4 +1,6 @@
 <script lang="ts">
+  import confetti from 'canvas-confetti';
+  import { prefersReducedMotion } from '../lib/keys';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { MatchResults } from '../lib/match-results';
   import type { ReplayStandings } from '../lib/replay-standings';
@@ -13,12 +15,14 @@
     replayStandings,
     appearance,
     archive = false,
+    viewerWon = false,
   }: {
     fin: MatchResults;
     roundNums: number[];
     replayStandings: ReplayStandings;
     appearance?: AvatarAppearance;
     archive?: boolean;
+    viewerWon?: boolean;
   } = $props();
 
   const showRace = $derived(
@@ -43,11 +47,37 @@
     if (!sole) return RU.final.emptyFinal;
     return sole.isAi ? RU.final.winnerAi(sole.name) : RU.final.winnerHuman(sole.name);
   });
+  let hero: HTMLElement;
+  let figure: HTMLDivElement | undefined = $state();
+  let celebrated = false;
+  $effect(() => {
+    if (!viewerWon || archive || celebrated || prefersReducedMotion()) return;
+    const frame = requestAnimationFrame(() => {
+      if (celebrated) return;
+      celebrated = true;
+      // A tie has no single portrait. Anchor the burst to the winners' card instead.
+      const rect = (figure ?? hero).getBoundingClientRect();
+      try {
+        void confetti({
+          particleCount: 70,
+          spread: 95,
+          startVelocity: 22,
+          origin: {
+            x: (rect.left + rect.width / 2) / window.innerWidth,
+            y: (rect.top + rect.height * 0.22) / window.innerHeight,
+          },
+        });
+      } catch {
+        // Canvas can be unavailable in headless browsers.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  });
 </script>
 
 <div class="overview" class:solo={!showRace}>
-  <section class="panel hero">
-    {#if champion}<div class="figure">
+  <section class="panel hero" bind:this={hero}>
+    {#if champion}<div class="figure" bind:this={figure}>
         <ResultsFigure celebrate={!archive} player={champion} {appearance} />
       </div>{/if}
     <div class="winner">

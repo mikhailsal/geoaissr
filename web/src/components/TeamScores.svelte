@@ -5,34 +5,35 @@
     humans,
     ai,
     maximum,
+    scope = 'round',
   }: {
     humans: number;
     ai: number;
-    maximum?: number;
+    maximum: number;
+    scope?: 'round' | 'match' | 'archive';
   } = $props();
+  const description = $derived(
+    scope === 'archive'
+      ? `Шкала до ${formatNumberRu(maximum)} очков. Для каждого раунда берём большее из двух значений — максимум за расстояние с учётом роста или лучший результат. Архив не хранит потолок бонуса за страну.`
+      : `Максимум за ${scope === 'round' ? 'раунд' : 'партию'} для каждой команды — ${formatNumberRu(maximum)}`,
+  );
 </script>
 
 <section aria-label="Счёт люди против ИИ">
   <div>
     <span><Users size={18} aria-hidden="true" /> Люди <b>{formatNumberRu(humans)}</b></span>
-    <small>{maximum ? 'В среднем за раунд' : 'За партию'}</small>
+    <small title={description}>{scope === 'round' ? 'В среднем за раунд' : 'За партию'}</small>
     <span><b>{formatNumberRu(ai)}</b> ИИ <Bot size={18} aria-hidden="true" /></span>
   </div>
-  {#if maximum}
-    <div class="limits">
-      <div class="track" title={`Люди · максимум ${formatNumberRu(maximum)}`}>
-        <i style:width={`${(100 * humans) / maximum}%`}></i>
-      </div>
-      <div class="track bots" title={`ИИ · максимум ${formatNumberRu(maximum)}`}>
-        <i style:width={`${(100 * ai) / maximum}%`}></i>
-      </div>
+  <div class="limits" title={description}>
+    <div class="track">
+      <i style:width={`${(100 * humans) / maximum}%`}></i>
     </div>
-    <span class="sr-only">Максимум за раунд для обеих команд — {formatNumberRu(maximum)}</span>
-  {:else if humans + ai > 0}
-    <div class="bar" aria-hidden="true">
-      <i style:width={`${(100 * humans) / (humans + ai)}%`}></i>
+    <div class="track bots">
+      <i style:width={`${(100 * ai) / maximum}%`}></i>
     </div>
-  {/if}
+  </div>
+  <span class="sr-only">{description}</span>
 </section>
 
 <style>
@@ -77,13 +78,6 @@
   }
   .bots i {
     background: var(--p-5);
-  }
-  .bar {
-    background: var(--p-5);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    height: 7px;
-    margin-top: var(--sp-3);
   }
   i {
     height: 100%;

@@ -135,6 +135,7 @@ test('permissions are read from the current account and revoking hosting notifie
   expect(me.account).toEqual({
     profileId,
     nick: 'guest',
+    color: 'p-1',
     login: 'guest',
     isOwner: false,
     canHost: false,

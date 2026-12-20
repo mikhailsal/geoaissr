@@ -21,6 +21,8 @@
     type LobbySettingsPatch,
     type RoundResultEntryView,
   } from '$shared/protocol';
+  import { useAccount } from './accounts/context';
+  import Settings from './accounts/Settings.svelte';
   import ProfileModal from './components/ProfileModal.svelte';
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
@@ -45,6 +47,8 @@
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
   });
+  const session = useAccount();
+  let roundSettings = $state<{ show(): void }>();
   let editingProfile = $state(false);
   let hudHeight = $state(0);
   let lobbyHeaderHeight = $state(0);
@@ -331,12 +335,25 @@
       {/snippet}
     </Lobby>
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
+    {#if session?.account}
+      <Settings
+        bind:this={roundSettings}
+        account={session.account}
+        player={view.players.find((p) => p.id === view.viewerId)}
+        compact
+        dialogOnly
+        editable={false}
+      />
+    {/if}
     <Round
       {roomActions}
       bind:hudHeight
       {view}
       closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
-      onEditProfile={openProfile}
+      onEditProfile={(event) => {
+        if (roundSettings) roundSettings.show();
+        else openProfile(event);
+      }}
       browserMapsKey={store.browserMapsKey}
       localPin={store.localPin}
       submittingGuess={store.submittingGuess}

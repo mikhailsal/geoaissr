@@ -1,3 +1,4 @@
+import { updateProfileMessageSchema } from '../../shared/profile-messages.ts';
 import { serveRoundTile } from '../images/street-view-tiles.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WsClientData } from '../net/ws.ts';
@@ -102,7 +103,25 @@ export function createRoomTransport(opts: Options) {
 }
 export type RoomTransport = ReturnType<typeof createRoomTransport>;
 
+const directoryProfile = updateProfileMessageSchema.pick({ nick: true, color: true }).strict();
+
 class RoomHttp {
+  private readonly editing = new Set<string>();
+
+  private async editProfile(id: string, body: Record<string, unknown>) {
+    if (this.directory.current(id)) throw new HttpError(409, 'Измените профиль в своей комнате.');
+    const parsed = directoryProfile.safeParse(body);
+    if (!parsed.success) throw new HttpError(400, 'Проверьте имя и цвет профиля.');
+    // Do not let a second tab enter a room with a stale profile during the write.
+    this.editing.add(id);
+    try {
+      await this.opts.profiles.edit(id, parsed.data.nick, parsed.data.color);
+      return reply({ ok: true });
+    } finally {
+      this.editing.delete(id);
+    }
+  }
+
   constructor(
     private opts: Options,
     private auth: ReturnType<typeof createAccountHttp>,
@@ -175,6 +194,12 @@ class RoomHttp {
       refreshRoomQuotas(quota);
       return reply({ ok: true });
     }
+    if (
+      ['/api/rooms/profile', '/api/rooms/create', '/api/rooms/join'].includes(url.pathname) &&
+      this.editing.has(fresh.profileId)
+    )
+      throw new HttpError(409, 'Профиль сохраняется.');
+    if (url.pathname === '/api/rooms/profile') return this.editProfile(fresh.profileId, body);
     if (url.pathname === '/api/rooms/create')
       return reply({ roomId: this.directory.create(fresh, text(body, 'name')) });
     if (url.pathname === '/api/rooms/ack-revocation') {

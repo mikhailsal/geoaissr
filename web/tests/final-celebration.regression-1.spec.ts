@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { expect, test, type Page } from '@playwright/test';
 import type { ClientMessage } from '../../shared/protocol';
 import { startIsolatedFakeServer } from './helpers';
@@ -54,6 +55,7 @@ test('only the first-place viewer sees confetti on the final screen', async ({ b
     await expect(other.getByRole('heading', { name: /^Победил: /u })).toBeVisible();
     await expect(winner.locator('html')).toHaveAttribute('data-confetti-count', '1');
     await expect(other.locator('html')).toHaveAttribute('data-confetti-count', '0');
+    await capture(winner, 'winner-confetti');
   } finally {
     await Promise.all([host.close(), guest.close()]);
     await app.stop();

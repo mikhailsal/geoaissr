@@ -610,3 +610,110 @@ test('expanded comparisons keep the most positive and negative countries in sepa
     await server.stop();
   }
 });
+
+// A ten-round archive must fit beside the history sidebar with its totals and bonus details.
+function seedWideMatrix(server: StartedFakeApp) {
+  const { match } = seedLegacyMatch(server);
+  const [host, rival] = match.participants;
+  if (!host || !rival) throw new Error('Missing seats');
+  const names = [
+    'Сербия',
+    'Индия',
+    'Бразилия',
+    'Чехия',
+    'Испания',
+    'Италия',
+    'Перу',
+    'Монголия',
+    'Канада',
+    'США',
+  ];
+  const seats = [
+    host,
+    rival,
+    { ...rival, name: 'Артемона', id: 'third', color: 'p-3' as const, isAi: false },
+  ];
+  const rounds = names.map((countryNameRu, i) => ({
+    roundNumber: i + 1,
+    countryNameRu,
+    targetLat: 50,
+    targetLng: 40,
+    humanWaitMs: null,
+    bots: [],
+    answers: seats.map((seat, j) => ({
+      id: seat.id,
+      lat: 51,
+      lng: 40 + j,
+      distanceKm: 120 + j,
+      roundScore: 2900 - j * 310 + (i % 3 === j ? 1500 : 0),
+      countryBonusPoints: i % 3 === j ? 1234 : 0,
+      correctCountry: i % 3 === j,
+    })),
+  }));
+  const participants = seats.map((seat, j) => ({
+    ...seat,
+    rank: j + 1,
+    answeredRounds: names.length,
+    totalDistanceKm: (120 + j) * names.length,
+    totalScore: rounds.reduce((sum, r) => sum + (r.answers[j]?.roundScore ?? 0), 0),
+  }));
+  const wide: MatchRecord = {
+    ...match,
+    playedRounds: names.length,
+    plannedRounds: names.length,
+    participants,
+    rounds,
+    roundGrowth: { roundGrowthEnabled: true, roundGrowthStartRound: 2, roundGrowthPercent: 5 },
+    humanVsAi: { visible: true, humansTotal: 32000, aiTotal: 30400 },
+  };
+  writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(wide) + '\n');
+}
+
+test('ten rounds fit the desktop archive with aligned scores, bonuses and two team tracks', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.setViewportSize({ width: 1580, height: 1050 });
+    await joinHost(page, server.hostUrl);
+    seedWideMatrix(server);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const stats = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    await stats.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
+    await stats
+      .getByRole('complementary', { name: 'Выбор партии' })
+      .getByRole('button', { name: /Стандартная/ })
+      .click();
+    const matrix = stats.getByRole('region', { name: 'Очки по раундам' });
+    const plot = stats.getByRole('region', { name: 'График мест' });
+    await expect(plot.getByText('Р10', { exact: true })).toBeVisible();
+    await expect(matrix.locator('.bonus')).toHaveCount(10);
+    await expect(matrix.getByRole('columnheader', { name: 'Итого' })).toBeVisible();
+    await expect(
+      stats.getByRole('region', { name: 'Счёт люди против ИИ' }).locator('.track'),
+    ).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    for (const target of [
+      plot,
+      matrix.locator('.table-scroll'),
+      ...(await matrix.locator('.participant-name').all()),
+    ]) {
+      await expect
+        .poll(() => target.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+    }
+    const earned = matrix.locator('tbody tr').first().locator('.earned');
+    await expect(earned).toHaveCount(10);
+    const tops = await earned.evaluateAll((items) =>
+      items.map((item) => item.getBoundingClientRect().top),
+    );
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+    await capture(page, 'archive-ten-rounds');
+    await matrix.scrollIntoViewIfNeeded();
+    await capture(page, 'archive-ten-scores');
+  } finally {
+    await server.stop();
+  }
+});
