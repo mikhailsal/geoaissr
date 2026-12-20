@@ -174,22 +174,15 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     const rooms = new URL('/api/rooms', home).href;
     const polling = guest.waitForRequest(rooms);
     const response = guest.waitForResponse(rooms);
-    await guest.route(
-      rooms,
-      async (route) => {
-        await navigating;
-        await route.continue();
-      },
-      { times: 1 },
-    );
-    await guest.route(
-      home,
-      async (route) => {
-        await response;
-        await route.continue();
-      },
-      { times: 1 },
-    );
+    // Keep interception enabled until both overlapping requests have finished.
+    await guest.route(rooms, async (route) => {
+      await navigating;
+      await route.continue();
+    });
+    await guest.route(home, async (route) => {
+      await response;
+      await route.continue();
+    });
     await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await polling;
     await openRoundMenu(host);
@@ -200,6 +193,8 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await expect(guest).toHaveURL(home);
     await expect(button(guest, 'Создать комнату')).toBeVisible();
     await expect(name).toHaveValue('Следующий маршрут');
+    await guest.unroute(rooms);
+    await guest.unroute(home);
     await guest.reload();
     await expect(name).toHaveValue('Комната · next-host');
   } finally {
