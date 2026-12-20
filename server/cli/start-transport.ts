@@ -143,9 +143,7 @@ export function createNetTransport(opts: TransportOptions) {
       replay.answers,
       (frame) => {
         const state = opts.shell.getState();
-        if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY') {
-          throw new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'A match is in progress' });
-        }
+        if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY') return 'lobby-only';
         const keepForMatch = buildQuotaSummaryForState(opts.quotaManager, state).staticWorstCase;
         return opts.renderReplayFrame(frame, keepForMatch).finally(() => {
           if (frame.fakeSceneIndex === undefined) syncQuotaToShell(opts.shell, opts.quotaManager);

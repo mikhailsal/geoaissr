@@ -20,9 +20,10 @@
   const limit = $derived(
     scope === 'archive' ? Math.max(maximum, ...players.map((p) => p.totalScore)) : maximum,
   );
-  const capacity = $derived(limit * players.length);
-  const earned = $derived(players.reduce((sum, player) => sum + player.totalScore, 0));
-  function percentage(points: number, possible: number) {
+  // Individual scores are safe integers, but the combined total can be larger.
+  const capacity = $derived(BigInt(limit) * BigInt(players.length));
+  const earned = $derived(players.reduce((sum, player) => sum + BigInt(player.totalScore), 0n));
+  function percentage(points: number | bigint, possible: number | bigint) {
     return (scope === 'archive' ? '≈' : '') + formatScorePercentRu(points, possible);
   }
   const summary = $derived(
@@ -54,7 +55,7 @@
         <i
           class="track"
           style:background-color={`var(${getParticipantColor(entry.color).cssVar})`}
-          style:width={`${(100 * entry.totalScore) / capacity}%`}
+          style:width={`${(100 * entry.totalScore) / Number(capacity)}%`}
           title={`${entry.name} · ${formatNumberRu(entry.totalScore)} · ${percentage(entry.totalScore, limit)}`}
         ></i>
       {/each}

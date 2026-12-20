@@ -6,7 +6,7 @@
   import { provideAccount } from './context';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
-  import { carryRoomDraft, takeRoomDraft } from '../lib/room-name';
+  import { takeRoomDraft } from '../lib/room-name';
   import DirectoryHeader from './DirectoryHeader.svelte';
   import {
     api,
@@ -40,6 +40,7 @@
     if (!retainedPano && !key) return;
     // Keep the room URL for socket reconnects and the same provider for the return trip.
     event.preventDefault();
+    if (retainedPano && account) takeRoomDraft(account.profileId);
     retainedPano = key ?? null;
     archive = false;
     if (retainedPano) void refresh();
@@ -143,9 +144,6 @@
   const exit: ExitRoom = async (action, roomId, options) => {
     if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
     options?.onConfirmed?.();
-    // A socket close or directory poll can return us home before the HTTP response.
-    const profile = playing && roomId === target ? account?.profileId : undefined;
-    if (profile && options?.draft !== undefined) carryRoomDraft(profile, options.draft);
     try {
       await api(`rooms/${action}`, { roomId });
       if (playing && roomId === target) {
@@ -154,7 +152,6 @@
       }
       await refresh();
     } catch (e) {
-      if (profile && options?.draft !== undefined) takeRoomDraft(profile);
       failed(e);
     }
   };
@@ -232,6 +229,7 @@
       aria-label="Комнаты"
       use:showDirectory
       onclose={() => {
+        if (account && retainedPano) takeRoomDraft(account.profileId);
         retainedPano = null;
         archive = false;
       }}

@@ -104,6 +104,18 @@ function matchRecord(profileId: string, frameId: string): MatchRecord {
   };
 }
 
+function checkMatchSummary(payload: unknown, id: string, record: MatchRecord) {
+  expect(payload).toMatchObject({
+    id,
+    playedRounds: 1,
+    humanVsAi: record.humanVsAi,
+    participants: [
+      { rank: 1, totalScore: 1, totalDistanceKm: 1, answeredRounds: 1 },
+      { rank: 2, totalScore: 0 },
+    ],
+  });
+}
+
 // Value: protects=the archived frame route checks membership and binds frames to their saved round and returns no-store errors; fails_when=a foreign profile or wrong round reaches the renderer or provider errors hide quota exhaustion; why_new=the existing profile checks did not call the image route; seam=none.
 test('statistics endpoints use profile authorization for replay and participant selection', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-api-'));
@@ -116,13 +128,14 @@ test('statistics endpoints use profile authorization for replay and participant 
     const frameId = 'a'.repeat(32);
     const record = matchRecord(owner.profileId, frameId);
     let rendered = 0;
-    let failure: Error | undefined;
+    let failure: Error | 'lobby-only' | undefined;
     const handler = createStatisticsHandler(
       { getMatchRecords: () => [record], flushMatchWrites: () => Promise.resolve() },
       profiles,
       createAuthRateLimiter('local'),
       {},
       (frame) => {
+        if (failure === 'lobby-only') return failure;
         rendered++;
         expect(frame.panoId).toBe('saved');
         return failure ? Promise.reject(failure) : Promise.resolve(Buffer.from('synthetic-jpeg'));
@@ -150,15 +163,7 @@ test('statistics endpoints use profile authorization for replay and participant 
     expect(detail?.status).toBe(200);
     expect(detail?.headers.get('cache-control')).toBe('no-store');
     const payload: unknown = await detail?.json();
-    expect(payload).toMatchObject({
-      id: match.id,
-      playedRounds: 1,
-      humanVsAi: record.humanVsAi,
-      participants: [
-        { rank: 1, totalScore: 1, totalDistanceKm: 1, answeredRounds: 1 },
-        { rank: 2, totalScore: 0 },
-      ],
-    });
+    checkMatchSummary(payload, match.id, record);
     expect(JSON.stringify(payload)).not.toContain(owner.profileId);
     const frames = `/matches/${match.id}/frames`;
     const frame = `${frames}/1/${frameId}`;
@@ -166,6 +171,9 @@ test('statistics endpoints use profile authorization for replay and participant 
     expect((await call(`${frames}/2/${frameId}`, owner.profileToken))?.status).toBe(404);
     expect((await call(`${frames}/1/${'c'.repeat(32)}`, owner.profileToken))?.status).toBe(404);
     expect(rendered).toBe(0);
+    failure = 'lobby-only';
+    expect((await call(frame, owner.profileToken))?.status).toBe(409);
+    failure = undefined;
     const image = await call(frame, owner.profileToken);
     expect(image?.status).toBe(200);
     expect(image?.headers.get('content-type')).toBe('image/jpeg');

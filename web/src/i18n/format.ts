@@ -29,16 +29,16 @@ export function formatPercentRu(percent: number): string {
 }
 
 /** Reserve 0% and 100% for actual zero and perfect scores. */
-export function formatScorePercentRu(score: number, maximum: number): string {
+export function formatScorePercentRu(score: number | bigint, maximum: number | bigint): string {
   if (maximum <= 0) return '—';
-  const percent = (100 * score) / maximum;
+  const percent = (100 * Number(score)) / Number(maximum);
   if (percent > 0 && percent < 0.05) return '<0,1%';
   if (percent >= 99.95 && score < maximum) return '>99,9%';
   return formatPercentRu(percent) + '%';
 }
 
-export function formatNumberRu(n: number): string {
-  return intFmt.format(Math.round(n));
+export function formatNumberRu(n: number | bigint): string {
+  return intFmt.format(typeof n === 'bigint' ? n : Math.round(n));
 }
 
 export function formatDistanceRu(distanceKm: number): string {

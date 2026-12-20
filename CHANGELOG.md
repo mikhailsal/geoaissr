@@ -13,7 +13,7 @@ Notable changes to this locally run application are recorded here. Releases are 
 ### Changed
 
 - **Find your room and return to play.** The room list highlights your seat and suggests your last room name or a name based on your profile. Use the shared header to open your account, change your name and color between games or click the version to see the frame rate.
-- **Read round points and running totals together.** The score table shows the round score above the total and position. Flags mark country bonuses, and the column headings show round growth. Confetti falls over the winner’s character at the end of a live match when motion is enabled.
+- **Read round points and running totals together.** The score table shows the round score above the total and position. Flags mark country bonuses, and the column headings show round growth. If you finish first in a live match, confetti falls over your character when motion is enabled.
 - **Hosts can keep a compatible rollback option.** Before testing this version on a shared server, follow the [storage guide](docs/rooms-migration.md) and verify that the rollback build preserves the new country bonus settings.
 
 ### Fixed

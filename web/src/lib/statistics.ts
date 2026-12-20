@@ -90,6 +90,7 @@ export async function fetchArchivedFrame(
     `/api/statistics/matches/${encodeURIComponent(matchId)}/frames/${round}/${encodeURIComponent(id)}`,
     { headers: !token || accountRoomId() ? {} : { authorization: `Bearer ${token}` }, signal },
   );
+  if (response.status === 409) throw new Error('Архивные кадры можно открыть в лобби');
   if (response.status === 429) throw new Error('Архивные кадры сейчас недоступны по квоте');
   if (!response.ok) throw new Error('Кадр недоступен');
   return response.blob();

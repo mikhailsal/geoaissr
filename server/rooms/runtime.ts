@@ -16,7 +16,6 @@ import {
 import { recoverMatchReplay } from '../cli/wins-history.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import { createInitialRoomState } from '../engine/types.ts';
-import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService, createLocationService, type FetchLike } from '../location.ts';
@@ -132,8 +131,7 @@ function statisticsApi(
     replay.answers,
     (frame) => {
       const state = shell.getState();
-      if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY')
-        throw new GeoError({ code: 'GEO_QUOTA_CEILING', causeDetail: 'A match is in progress' });
+      if (frame.fakeSceneIndex === undefined && state.phase !== 'LOBBY') return 'lobby-only';
       return images.renderReplayFrame(
         frame,
         buildQuotaSummaryForState(quota, state).staticWorstCase,

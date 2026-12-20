@@ -16,7 +16,7 @@ const opaqueIdPattern = /^[A-Za-z0-9_-]{24}$/;
 const headers = { 'cache-control': 'no-store' };
 const error = (status: number) => new Response(null, { status, headers });
 
-type RenderFrame = (frame: ReplayFrame) => Promise<Buffer>;
+type RenderFrame = (frame: ReplayFrame) => Promise<Buffer> | 'lobby-only';
 
 async function renderFakeFrame(frame: ReplayFrame): Promise<Buffer> {
   if (frame.fakeSceneIndex === undefined) throw new Error('Expected a synthetic frame');
@@ -49,6 +49,7 @@ function fakeOnlyDetail(detail: StatisticsMatchDetail): StatisticsMatchDetail {
 async function serveReplayFrame(renderFrame: RenderFrame, frame: ReplayFrame): Promise<Response> {
   try {
     const image = await renderFrame(frame);
+    if (image === 'lobby-only') return error(409);
     return new Response(new Uint8Array(image), {
       headers: { ...headers, 'content-type': 'image/jpeg' },
     });

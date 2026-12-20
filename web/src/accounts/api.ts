@@ -20,7 +20,7 @@ export interface Room {
 export type ExitRoom = (
   action: 'close' | 'leave',
   id: string,
-  options?: { draft?: string; onConfirmed?: () => void },
+  options?: { onConfirmed?: () => void },
 ) => Promise<void>;
 
 export interface Directory {

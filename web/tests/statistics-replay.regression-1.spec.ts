@@ -471,6 +471,31 @@ test('comparison distinguishes two bots sharing the same display name', async ({
   }
 });
 
+async function captureFullTrend(page: Page, chart: Locator, range: Locator) {
+  await chart.scrollIntoViewIfNeeded();
+  await capture(page, 'overview-all');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await chart.scrollIntoViewIfNeeded();
+  await expect(range).toHaveValue('61');
+  await capture(page, 'overview-all-phone');
+  await page.setViewportSize({ width: 1640, height: 994 });
+}
+
+async function checkChartRetryFromHistory(page: Page, dialog: Locator, chart: Locator) {
+  const range = chart.getByRole('combobox', { name: 'Количество игр на графике' });
+  await page.route('**/api/statistics?*', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await range.selectOption('50');
+  await expect(chart.getByRole('alert')).toContainText('Не удалось загрузить игры');
+  await dialog.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Показать ещё' }).click();
+  await dialog.getByRole('button', { name: 'Обзор', exact: true }).click();
+  await expect(range).toHaveValue('50');
+  await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(50);
+  await range.selectOption('12');
+}
+
 // The first page covers twelve recent matches. Each dot must open its own game, including a miss.
 test('the overview changes the game range independently of the metric and opens the newest round', async ({
   page,
@@ -495,6 +520,7 @@ test('the overview changes the game range independently of the metric and opens 
       12,
     );
     await capture(page, 'overview-desktop');
+    await checkChartRetryFromHistory(page, dialog, chart);
     const players = dialog.getByRole('complementary', { name: 'Выбор игрока' });
     const sidebar = await players.boundingBox();
     expect(sidebar?.x).toBeLessThan((await chart.boundingBox())?.x ?? 0);
@@ -518,13 +544,7 @@ test('the overview changes the game range independently of the metric and opens 
     await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(
       61,
     );
-    await chart.scrollIntoViewIfNeeded();
-    await capture(page, 'overview-all');
-    await page.setViewportSize({ width: 375, height: 812 });
-    await chart.scrollIntoViewIfNeeded();
-    await expect(range).toHaveValue('61');
-    await capture(page, 'overview-all-phone');
-    await page.setViewportSize({ width: 1640, height: 994 });
+    await captureFullTrend(page, chart, range);
     await chart.getByRole('button', { name: 'Страны' }).click();
     await points.last().click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });

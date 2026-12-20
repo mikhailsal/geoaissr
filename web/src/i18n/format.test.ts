@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
   formatDistanceRu,
+  formatNumberRu,
   formatPointsRu,
   formatRoundsRu,
   formatScorePercentRu,
@@ -39,4 +40,7 @@ test('score percentages use the full score and distinguish close calls from perf
   expect(formatScorePercentRu(38043 + 34263 + 34148, 62886 * 3)).toBe('56,4%');
   expect(formatScorePercentRu(4999, 5000)).toBe('>99,9%');
   expect(formatScorePercentRu(5000, 5000)).toBe('100%');
+  const capacity = 400000000000001n * 12n * 2n;
+  expect(formatScorePercentRu(capacity - 1n, capacity)).toBe('>99,9%');
+  expect(formatNumberRu(capacity - 1n).replace(/\s/g, '')).toBe('9600000000000023');
 });

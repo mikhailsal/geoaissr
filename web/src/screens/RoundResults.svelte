@@ -307,8 +307,10 @@
       grid-template-rows: auto auto auto;
       gap: var(--sp-3);
     }
-    .map-pane {
-      grid-template-rows: auto max(160px, 55dvh);
+  }
+  @media (min-width: 900px) and (max-height: 580px) {
+    .map-frame {
+      height: max(160px, 55dvh);
       align-self: start;
     }
   }

@@ -219,7 +219,8 @@
                 void openMatch(id);
               }}
               onMore={() => {
-                if (overview) void loadOverview(overview.matches.length + pageSize);
+                if (overview)
+                  void loadOverview(Math.max(chartLimit, overview.matches.length + pageSize));
               }}
             />
           </div>{:else}

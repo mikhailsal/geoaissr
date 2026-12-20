@@ -145,6 +145,43 @@ async function finish(host: Page, guest: Page) {
   await expect(host.getByRole('link', { name: 'Вернуться в комнату' })).toBeVisible();
 }
 
+// An external close can replace the guest's page before any local Leave handler runs.
+test('a guest keeps the new room draft when the host closes the live room', async ({
+  page: host,
+  browser,
+}) => {
+  const app = await startRooms();
+  const guest = await browser.newPage();
+  try {
+    await enroll(host, app.url, 'organizer');
+    await invite(host, guest, 'next-host');
+    await host.getByRole('button', { name: /^Аккаунт ·/ }).click();
+    await host.getByText('Управление игроками', { exact: true }).click();
+    await grant(host, 'next-host');
+    await host.keyboard.press('Escape');
+    await lobby(host, guest, 'Север');
+    await button(host, 'Начать').click();
+    await roundMapReady(guest);
+    await openRoundMenu(guest);
+    await guest.getByRole('link', { name: 'К комнатам' }).click();
+    await button(guest, 'Новая комната').click();
+    const name = guest.getByLabel('Название комнаты');
+    await name.fill('Следующий маршрут');
+    await openRoundMenu(host);
+    host.once('dialog', (dialog) => {
+      void dialog.accept();
+    });
+    await button(host, 'Закрыть комнату').click();
+    await expect(button(guest, 'Создать комнату')).toBeVisible();
+    await expect(name).toHaveValue('Следующий маршрут');
+    await guest.reload();
+    await expect(name).toHaveValue('Комната · next-host');
+  } finally {
+    await guest.close();
+    await app.stop();
+  }
+});
+
 // Value: protects=delegated hosts can play independently after owner logout and a live reload;
 // fails_when=a seat, deadline, or parallel match is lost; why_new=lobby rejoin cannot prove live continuity;
 // seam=isolated fake rooms and a synthetic v1 profile; no_claim=human rehearsal, native password managers or production.

@@ -234,7 +234,13 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
     await expect(host.getByRole('row').filter({ hasText: 'Оля' }).getByText('✓ готов')).toHaveCount(
       0,
     );
+    await host.setViewportSize({ width: 1000, height: 300 });
+    const header = await host.locator('.round-header').boundingBox();
+    const table = await host.locator('.table-pane').boundingBox();
+    if (!header || !table) throw new Error('Missing round results');
+    expect(table.y).toBeGreaterThanOrEqual(header.y + header.height);
     await host.getByRole('tab', { name: 'Рейтинг за игру' }).click();
+    await host.setViewportSize({ width: 1280, height: 720 });
     const standingsRow = host
       .getByTestId('match-standings-table')
       .getByRole('row')

@@ -9,7 +9,12 @@
   import aurora from '../assets/rooms/aurora.svg';
   import RoomActions from './RoomActions.svelte';
   import './rooms.css';
-  import { previousRoomName, rememberRoomName, takeRoomDraft } from '../lib/room-name';
+  import {
+    carryRoomDraft,
+    previousRoomName,
+    rememberRoomName,
+    takeRoomDraft,
+  } from '../lib/room-name';
   import {
     api,
     describeError,
@@ -48,6 +53,11 @@
   const fallback = $derived('Комната · ' + account.nick);
   const previous = $derived(previousRoomName(account.profileId));
   let draft = $state<string>();
+  function editDraft(value: string) {
+    draft = value;
+    // The host can close the room before this player presses Leave.
+    if (onReturn) carryRoomDraft(account.profileId, value);
+  }
   onMount(() => {
     draft = takeRoomDraft(account.profileId);
   });
@@ -139,7 +149,7 @@
       value={name}
       disabled={busy}
       oninput={(event) => {
-        draft = event.currentTarget.value;
+        editDraft(event.currentTarget.value);
       }}
     /></label
   >
@@ -155,14 +165,14 @@
       <button
         type="button"
         onclick={() => {
-          draft = fallback;
+          editDraft(fallback);
         }}><RotateCcw size={16} aria-hidden="true" />По умолчанию</button
       >
     {:else if previous && previous !== fallback}
       <button
         type="button"
         onclick={() => {
-          draft = previous;
+          editDraft(previous);
         }}><RotateCcw size={16} aria-hidden="true" />Последнее</button
       >
     {/if}
@@ -246,7 +256,6 @@
                   onclick={(event) => {
                     const dialog = event.currentTarget.closest('dialog');
                     void exit(owned ? 'close' : 'leave', seated.id, {
-                      draft,
                       onConfirmed: () => dialog?.close(),
                     });
                   }}>{owned ? 'Закрыть комнату' : 'Покинуть комнату'}</button
