@@ -10,6 +10,13 @@ import type {
 } from '../../../shared/statistics';
 import type { ArchivedAnswer } from '../../../shared/storage-schemas';
 
+export interface TrendRange {
+  limit: number;
+  loading: boolean;
+  error: boolean;
+  select: (count: number) => void;
+}
+
 const matchDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatMatchDate(iso: string): string {
@@ -27,8 +34,9 @@ export function archivedCountryBonusPoints(
   isAi: boolean,
   region: RegionId,
 ): number | undefined {
-  if (isAi) return undefined;
   if (answer.countryBonusPoints !== undefined) return answer.countryBonusPoints;
+  // Before bots were eligible, their saved scores could include round growth alone.
+  if (isAi) return undefined;
   if (answer.correctCountry !== true || answer.distanceKm === null || !isKnownRegion(region)) {
     return undefined;
   }
@@ -53,8 +61,10 @@ export function fetchStatisticsOverview(
   offset: number,
   token: string,
   signal: AbortSignal,
+  limit?: number,
 ) {
   const query = new URLSearchParams({ player, offset: String(offset) });
+  if (limit !== undefined) query.set('limit', String(limit));
   return getStatistics<StatisticsOverview>(`/api/statistics?${query}`, token, signal);
 }
 
@@ -80,6 +90,7 @@ export async function fetchArchivedFrame(
     `/api/statistics/matches/${encodeURIComponent(matchId)}/frames/${round}/${encodeURIComponent(id)}`,
     { headers: !token || accountRoomId() ? {} : { authorization: `Bearer ${token}` }, signal },
   );
+  if (response.status === 409) throw new Error('Архивные кадры можно открыть в лобби');
   if (response.status === 429) throw new Error('Архивные кадры сейчас недоступны по квоте');
   if (!response.ok) throw new Error('Кадр недоступен');
   return response.blob();

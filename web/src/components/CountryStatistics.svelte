@@ -115,13 +115,13 @@
 
 <style>
   section[aria-label] {
-    margin-block: var(--sp-6);
+    margin-block: var(--sp-8);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
   .panel {
     margin-top: var(--sp-3);
-    padding: var(--sp-4);
+    padding: clamp(16px, 2vw, 24px);
   }
   h2,
   h3,

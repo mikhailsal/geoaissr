@@ -2,6 +2,25 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.0] - 2026-12-20
+
+### Added
+
+- **Explore past games in Statistics.** Switch between matches, follow each player's position round by round and select a round to revisit the map and guesses. Open a bot’s score to see any saved AI notes. The map and standings appear side by side on desktop.
+- **Choose how many games to compare.** Switch between opponents and chart points, distance or correct countries over recent games or your full history. Expand the country comparison to see where you gained or lost points.
+- **See how close everyone came to a perfect score.** Round and match results show each player's percentage and the combined percentage. Grey marks unearned points. New matches save the country bonus limit. For older matches, the game labels estimated percentages.
+
+### Changed
+
+- **Find your room and return to play.** The room list highlights your seat and suggests your last room name or a name based on your profile. Use the shared header to open your account, change your name and color between games or click the version to see the frame rate.
+- **Read round points and running totals together.** The score table shows the round score above the total and position. Flags mark country bonuses, and the column headings show round growth. If you finish first in a live match, confetti falls over your character when motion is enabled.
+- **Hosts can keep a compatible rollback option.** Before testing this version on a shared server, follow the [storage guide](docs/rooms-migration.md) and verify that the rollback build preserves the new country bonus settings.
+
+### Fixed
+
+- **AI players now earn the same country bonus as humans** for identical guesses in new games. Earlier results keep the scores awarded at the time.
+- **Statistics use the player's saved appearance** when available. Opening a past match keeps the header and navigation in view.
+
 ## [0.6.12] - 2026-12-19
 
 ### Added

@@ -48,3 +48,19 @@
 .account-game-nav .btn {
   justify-content: flex-start;
 }
+
+.directory-shell {
+  width: 100%;
+  padding: 0 0 var(--sp-8);
+  gap: var(--sp-6);
+}
+.directory-shell > :not(header, dialog) {
+  width: var(--page-width);
+  margin: 0 auto;
+  min-width: 0;
+}
+@media (max-width: 740px) {
+  .directory-shell {
+    gap: var(--sp-4);
+  }
+}

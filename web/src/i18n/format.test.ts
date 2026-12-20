@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import {
   formatDistanceRu,
+  formatNumberRu,
   formatPointsRu,
   formatRoundsRu,
+  formatScorePercentRu,
   formatTimerClock,
   formatTurnsRu,
 } from './format.ts';
@@ -28,4 +30,17 @@ test('distance and timer formatting match specification', () => {
   expect(formatTimerClock(72_000)).toBe('1:12');
   expect(formatTimerClock(4_100)).toBe('0:05');
   expect(formatTimerClock(-500)).toBe('0:00');
+});
+
+test('score percentages use the full score and distinguish close calls from perfect results', () => {
+  expect(formatScorePercentRu(0, 0)).toBe('—');
+  expect(formatScorePercentRu(0, 5000)).toBe('0%');
+  expect(formatScorePercentRu(1, 5000)).toBe('<0,1%');
+  expect(formatScorePercentRu(38043, 62886)).toBe('60,5%');
+  expect(formatScorePercentRu(38043 + 34263 + 34148, 62886 * 3)).toBe('56,4%');
+  expect(formatScorePercentRu(4999, 5000)).toBe('>99,9%');
+  expect(formatScorePercentRu(5000, 5000)).toBe('100%');
+  const capacity = 400000000000001n * 12n * 2n;
+  expect(formatScorePercentRu(capacity - 1n, capacity)).toBe('>99,9%');
+  expect(formatNumberRu(capacity - 1n).replace(/\s/g, '')).toBe('9600000000000023');
 });

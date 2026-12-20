@@ -34,5 +34,9 @@ test('recorded bonus values take priority and insufficient evidence yields no bo
     archivedCountryBonusPoints({ ...answer, roundScore: 3954 }, false, 'world'),
   ).toBeUndefined();
   expect(archivedCountryBonusPoints(answer, true, 'world')).toBeUndefined();
+  expect(archivedCountryBonusPoints({ ...answer, countryBonusPoints: 500 }, true, 'world')).toBe(
+    500,
+  );
+  expect(archivedCountryBonusPoints({ ...answer, countryBonusPoints: 0 }, true, 'world')).toBe(0);
   expect(archivedCountryBonusPoints(answer, false, 'country:ZZZ')).toBeUndefined();
 });

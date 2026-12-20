@@ -1,3 +1,4 @@
+import { updateProfileMessageSchema } from '../../shared/profile-messages.ts';
 import { serveRoundTile } from '../images/street-view-tiles.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WsClientData } from '../net/ws.ts';
@@ -102,7 +103,51 @@ export function createRoomTransport(opts: Options) {
 }
 export type RoomTransport = ReturnType<typeof createRoomTransport>;
 
+const directoryProfile = updateProfileMessageSchema.pick({ nick: true, color: true }).strict();
+
 class RoomHttp {
+  private readonly editing = new Set<string>();
+
+  private async editProfile(id: string, body: Record<string, unknown>) {
+    const { roomId, ...fields } = body;
+    const room = this.directory.current(id);
+    if (roomId !== room?.id)
+      throw new HttpError(409, 'Комната изменилась. Откройте профиль заново.');
+    const phase = room?.runtime.shell.getState().phase;
+    if (room && phase !== 'LOBBY' && phase !== 'FINAL')
+      throw new HttpError(409, 'Имя и цвет можно изменить после окончания партии.');
+    const parsed = directoryProfile.safeParse(fields);
+    if (!parsed.success) throw new HttpError(400, 'Проверьте имя и цвет профиля.');
+    // Do not let a second tab enter a room with a stale profile during the write.
+    this.editing.add(id);
+    try {
+      const { nick, color } = await this.opts.profiles.edit(
+        id,
+        parsed.data.nick,
+        parsed.data.color,
+      );
+      // A reserved seat can reconnect or leave while the store commits the edit.
+      if (room && this.directory.current(id) === room) {
+        const { shell } = room.runtime;
+        const seat = Object.values(shell.getState().players).find(
+          (p) => p.profileId === id && !p.leftRoom,
+        );
+        if (seat)
+          shell.dispatch({
+            type: 'update_profile',
+            playerId: seat.id,
+            profileId: id,
+            nick,
+            color,
+            persisted: true,
+          });
+      }
+      return reply({ ok: true });
+    } finally {
+      this.editing.delete(id);
+    }
+  }
+
   constructor(
     private opts: Options,
     private auth: ReturnType<typeof createAccountHttp>,
@@ -175,6 +220,12 @@ class RoomHttp {
       refreshRoomQuotas(quota);
       return reply({ ok: true });
     }
+    if (
+      ['/api/rooms/profile', '/api/rooms/create', '/api/rooms/join'].includes(url.pathname) &&
+      this.editing.has(fresh.profileId)
+    )
+      throw new HttpError(409, 'Профиль сохраняется.');
+    if (url.pathname === '/api/rooms/profile') return this.editProfile(fresh.profileId, body);
     if (url.pathname === '/api/rooms/create')
       return reply({ roomId: this.directory.create(fresh, text(body, 'name')) });
     if (url.pathname === '/api/rooms/ack-revocation') {

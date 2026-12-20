@@ -29,8 +29,17 @@ class FrameMeterSwitch {
 
 export const frameMeter = new FrameMeterSwitch();
 
+// One sampler for the entire page, including the directory and nested dialogs.
+export function startFrameMeter(): () => void {
+  return $effect.root(() => {
+    $effect(() => {
+      if (frameMeter.enabled) return watchFrames();
+    });
+  });
+}
+
 /** Counts frames and publishes a reading every second. Returns the function that stops it. */
-export function watchFrames(): () => void {
+function watchFrames(): () => void {
   const meter = new FrameMeter(performance.now(), movingViews());
   frameTap.call = (id) => {
     meter.figure(id);

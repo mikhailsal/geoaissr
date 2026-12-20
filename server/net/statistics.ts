@@ -1,3 +1,4 @@
+import { lobbyAppearance } from '../../shared/avatar.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
@@ -6,7 +7,7 @@ import { GeoError } from '../errors.ts';
 import type { LegacyAnswers } from '../storage/legacy-answers.ts';
 import type { LegacyJournals } from '../storage/legacy-journals.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
-import type { StoredProfile } from '../../shared/storage-schemas.ts';
+import type { MatchRecord, StoredProfile } from '../../shared/storage-schemas.ts';
 import { getStatisticsMatch, getStatisticsOverview } from '../storage/statistics.ts';
 import type { RateLimiter } from './rate-limit.ts';
 
@@ -15,7 +16,7 @@ const opaqueIdPattern = /^[A-Za-z0-9_-]{24}$/;
 const headers = { 'cache-control': 'no-store' };
 const error = (status: number) => new Response(null, { status, headers });
 
-type RenderFrame = (frame: ReplayFrame) => Promise<Buffer>;
+type RenderFrame = (frame: ReplayFrame) => Promise<Buffer> | 'lobby-only';
 
 async function renderFakeFrame(frame: ReplayFrame): Promise<Buffer> {
   if (frame.fakeSceneIndex === undefined) throw new Error('Expected a synthetic frame');
@@ -48,6 +49,7 @@ function fakeOnlyDetail(detail: StatisticsMatchDetail): StatisticsMatchDetail {
 async function serveReplayFrame(renderFrame: RenderFrame, frame: ReplayFrame): Promise<Response> {
   try {
     const image = await renderFrame(frame);
+    if (image === 'lobby-only') return error(409);
     return new Response(new Uint8Array(image), {
       headers: { ...headers, 'content-type': 'image/jpeg' },
     });
@@ -69,7 +71,8 @@ function replayFrame(
 }
 
 export function createStatisticsHandler(
-  shell: Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'>,
+  shell: Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'> &
+    Partial<Pick<RoomShell, 'getState'>>,
   profiles: ProfileStore,
   rateLimiter: RateLimiter,
   recoveredAnswers: LegacyAnswers,
@@ -79,6 +82,13 @@ export function createStatisticsHandler(
 ) {
   const renderFrame = renderer === 'fake-only' ? renderFakeFrame : renderer;
   const detailPrefix = `${statisticsPath}/matches/`;
+  function avatarFor({ isAi, id, profileId }: MatchRecord['participants'][number]) {
+    if (isAi) {
+      const bot = shell.getState?.().settings.bots.find((slot) => slot.id === id);
+      return bot && lobbyAppearance(bot, true);
+    }
+    return profileId ? profiles.getById(profileId)?.avatar : undefined;
+  }
   async function queryStatistics(url: URL, profile: StoredProfile): Promise<Response> {
     await shell.flushMatchWrites();
     if (url.pathname.startsWith(detailPrefix)) {
@@ -91,6 +101,7 @@ export function createStatisticsHandler(
         matchId,
         recoveredAnswers,
         recoveredJournals,
+        avatarFor,
       );
       if (!match) return error(404);
       const detail = renderer === 'fake-only' ? fakeOnlyDetail(match) : match;
@@ -109,13 +120,19 @@ export function createStatisticsHandler(
     }
     const player = url.searchParams.get('player') ?? 'self';
     const offset = Number(url.searchParams.get('offset') ?? 0);
+    const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
     if (
       (player !== 'self' && !opaqueIdPattern.test(player)) ||
       !Number.isSafeInteger(offset) ||
-      offset < 0
+      offset < 0 ||
+      (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
     )
       return error(400);
-    const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset);
+    const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
+      includeMatchMetrics: true,
+      limit,
+      avatarFor,
+    });
     return overview ? Response.json(overview, { headers }) : error(404);
   }
   return (req: Request, url: URL, socketIp?: string): Response | Promise<Response> | undefined => {

@@ -17,7 +17,7 @@
   }
 </script>
 
-<div class="results-tabs" role="tablist" aria-label="Результаты">
+<div class="segmented results-tabs" role="tablist" aria-label="Результаты">
   <button
     id="round-results-tab"
     type="button"
@@ -43,28 +43,3 @@
     }}>Рейтинг за игру</button
   >
 </div>
-
-<style>
-  .results-tabs {
-    display: flex;
-    gap: var(--sp-1);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .results-tabs button {
-    min-height: 44px;
-    padding: 0 var(--sp-2);
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--paper-dim);
-    font: inherit;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .results-tabs button[aria-selected='true'] {
-    border-bottom-color: var(--signal);
-    color: var(--paper);
-  }
-</style>

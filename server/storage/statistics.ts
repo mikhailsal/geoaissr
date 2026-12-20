@@ -80,7 +80,15 @@ function matchMode(record: MatchRecord): StatisticsMode {
   };
 }
 
-function matchSummary(record: MatchRecord, participant: Participant): StatisticsMatch {
+function matchSummary(
+  record: MatchRecord,
+  participant: Participant,
+  viewer?: Participant,
+): StatisticsMatch {
+  // The persisted compatibility sample must retain the original order of seats.
+  const seats = viewer
+    ? [...record.participants].sort((a, b) => b.totalScore - a.totalScore || a.rank - b.rank)
+    : record.participants;
   return {
     id: matchKey(record),
     endedAt: record.endedAt,
@@ -90,7 +98,8 @@ function matchSummary(record: MatchRecord, participant: Participant): Statistics
     roundGrowth: record.roundGrowth,
     score: participant.totalScore,
     rank: participant.rank,
-    participants: record.participants.map(publicParticipant),
+    participants: seats.map(publicParticipant),
+    ...(viewer && { viewer: { id: viewer.id, rank: viewer.rank } }),
   };
 }
 
@@ -288,6 +297,12 @@ export function getStatisticsOverview(
   profile: { profileId: string; nick: string; color: StatisticsPlayer['color'] },
   playerId: string,
   offset: number,
+  // Keep the baseline overview stable across builds. The UI also needs chart samples.
+  options: {
+    includeMatchMetrics?: boolean;
+    limit?: number;
+    avatarFor?: (participant: Participant) => StatisticsOverview['selectedAvatar'];
+  } = {},
 ): StatisticsOverview | null {
   const games = sharedMatches(records, profile.profileId).sort((a, b) =>
     b.record.endedAt.localeCompare(a.record.endedAt),
@@ -307,15 +322,24 @@ export function getStatisticsOverview(
     }
   >();
   const matches: StatisticsMatch[] = [];
+  let selectedAvatar: StatisticsOverview['selectedAvatar'];
   let count = 0;
   for (const { record, self } of games) {
     const participant =
       playerId === 'self' ? self : record.participants.find((p) => subjectKey(p) === playerId);
     if (!participant) continue;
-    if (count >= offset && matches.length < PAGE_SIZE)
-      matches.push(matchSummary(record, participant));
-    count++;
+    if (count === 0) selectedAvatar = options.avatarFor?.(participant);
     const result = matchTotals(record, participant, countries, opponents, accuracy);
+    if (count >= offset && matches.length < (options.limit ?? PAGE_SIZE)) {
+      const summary = matchSummary(
+        record,
+        participant,
+        options.includeMatchMetrics ? self : undefined,
+      );
+      if (options.includeMatchMetrics) summary.metrics = metrics(result);
+      matches.push(summary);
+    }
+    count++;
     addTotals(totals, result);
     const key = statisticsModeKey(record);
     const mode = modes.get(key) ?? {
@@ -330,6 +354,7 @@ export function getStatisticsOverview(
   return {
     players,
     selectedPlayer,
+    ...(selectedAvatar && { selectedAvatar }),
     metrics: metrics(totals),
     incompleteHistory: totals.incomplete,
     accuracy: accuracy.summary(totals.answered),
@@ -372,16 +397,29 @@ export function getStatisticsMatch(
   matchId: string,
   recoveredAnswers: LegacyAnswers = {},
   recoveredJournals?: LegacyJournals,
+  avatarFor?: (participant: Participant) => StatisticsMatchDetail['winnerAvatar'],
 ): StatisticsMatchDetail | null {
   const match = sharedMatches(records, profileId).find(
     ({ record }) => matchKey(record) === matchId,
   );
   if (!match) return null;
   const { record, self } = match;
+  const winners = record.participants.filter((p) => p.rank === 1);
+  const winner = winners.length === 1 ? winners[0] : undefined;
   const incompleteIds = incompleteReplayScores(record);
   const participants = new Map(record.participants.map((p) => [p.id, p]));
   return {
     ...matchSummary(record, self),
+    countryBonus: record.countryBonus,
+    participants: record.participants.map((p) => ({
+      ...publicParticipant(p),
+      rank: p.rank,
+      totalScore: p.totalScore,
+      answeredRounds: p.answeredRounds,
+      totalDistanceKm: p.totalDistanceKm,
+    })),
+    humanVsAi: record.humanVsAi,
+    winnerAvatar: winner && avatarFor?.(winner),
     rounds: record.rounds.map((round) => {
       const answers = round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers);
       const missingScoreIds = incompleteIds.filter(

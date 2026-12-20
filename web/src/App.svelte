@@ -21,13 +21,14 @@
     type LobbySettingsPatch,
     type RoundResultEntryView,
   } from '$shared/protocol';
+  import { useAccount } from './accounts/context';
+  import Settings from './accounts/Settings.svelte';
   import ProfileModal from './components/ProfileModal.svelte';
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
   import GameAudio from './components/GameAudio.svelte';
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { GameStore } from './lib/game-store.svelte';
-  import { frameMeter, watchFrames } from './lib/orbit/frame-meter.svelte';
   import { roundCount } from './lib/round-count.svelte';
   import type { MapSize } from './lib/round-map-size';
   import Final from './screens/Final.svelte';
@@ -46,9 +47,8 @@
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
   });
-  $effect(() => {
-    if (frameMeter.enabled) return watchFrames();
-  });
+  const session = useAccount();
+  let roundSettings = $state<{ show(): void }>();
   let editingProfile = $state(false);
   let hudHeight = $state(0);
   let lobbyHeaderHeight = $state(0);
@@ -221,7 +221,7 @@
   {/if}
 {/snippet}
 
-{#if roomActions && (!inGamePhase || view?.phase === 'ROUND_RESULTS' || view?.phase === 'FINAL')}
+{#if roomActions && !inGamePhase}
   <div class="room-bar panel">{@render roomActions()}</div>
 {/if}
 
@@ -335,12 +335,25 @@
       {/snippet}
     </Lobby>
   {:else if view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE'}
+    {#if session?.account}
+      <Settings
+        bind:this={roundSettings}
+        account={session.account}
+        player={view.players.find((p) => p.id === view.viewerId)}
+        compact
+        dialogOnly
+        editable={false}
+      />
+    {/if}
     <Round
       {roomActions}
       bind:hudHeight
       {view}
       closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
-      onEditProfile={openProfile}
+      onEditProfile={(event: MouseEvent) => {
+        if (roundSettings) roundSettings.show();
+        else openProfile(event);
+      }}
       browserMapsKey={store.browserMapsKey}
       localPin={store.localPin}
       submittingGuess={store.submittingGuess}
@@ -363,6 +376,8 @@
     />
   {:else if view.phase === 'ROUND_RESULTS'}
     <RoundResults
+      profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
+      {roomActions}
       {view}
       connected={store.connectionState === 'connected'}
       actionState={store.resultsAction}
@@ -381,6 +396,8 @@
   {:else}
     {#key view.gen}
       <Final
+        {roomActions}
+        profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
         {view}
         connected={store.connectionState === 'connected'}
         actionState={store.resultsAction}

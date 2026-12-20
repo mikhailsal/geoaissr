@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import CountryName from './CountryName.svelte';
   import PinFeedback from './PinFeedback.svelte';
   import { getParticipantColor } from '$shared/colors';
@@ -19,6 +20,7 @@
   type RoundLocation = RoundLabel & { targetLat: number; targetLng: number };
 
   let {
+    children,
     titleId,
     title = 'Разбор партии',
     subtitle,
@@ -30,6 +32,7 @@
     onSelectRound,
     onSelectEntry,
   }: {
+    children?: Snippet;
     titleId: string;
     title?: string;
     subtitle?: string;
@@ -73,96 +76,146 @@
   const trailsVisible = $derived(hasTrails && showTrails);
 </script>
 
-<header class="replay-header">
-  <div class="heading-row">
-    <div class="heading">
-      <h2 id={titleId}>{title}</h2>
-      {#if subtitle}<p>{subtitle}</p>{/if}
+<div class:split={!!children}>
+  <header class="replay-header">
+    <div class="heading-row">
+      <div class="heading">
+        <h2 id={titleId}>{title}</h2>
+        {#if subtitle}<p>{subtitle}</p>{/if}
+      </div>
+      {#if round}
+        <div class="controls">
+          <div class="rounds" role="group" aria-label="Раунд">
+            {#each rounds as item (item.roundNumber)}
+              <button
+                type="button"
+                class="btn"
+                aria-label={`Раунд ${item.roundNumber} · ${item.countryNameRu}`}
+                aria-pressed={round.roundNumber === item.roundNumber}
+                onclick={() => {
+                  onSelectRound(item.roundNumber);
+                }}>{item.roundNumber}</button
+              >
+            {/each}
+          </div>
+          <button
+            type="button"
+            class="btn trail-toggle"
+            disabled={!hasTrails}
+            aria-label="Показать ход догадок"
+            aria-pressed={trailsVisible}
+            title={hasTrails ? undefined : 'В этом раунде нет данных о перемещениях меток'}
+            onclick={() => (showTrails = !showTrails)}
+          >
+            <span class:hidden={!hasTrails}>Показать ход догадок</span>
+            <span class:hidden={hasTrails}>Нет перемещений</span>
+          </button>
+        </div>
+      {/if}
     </div>
     {#if round}
-      <div class="controls">
-        <div class="rounds" role="group" aria-label="Раунд">
-          {#each rounds as item (item.roundNumber)}
-            <button
-              type="button"
-              class="btn"
-              aria-label={`Раунд ${item.roundNumber} · ${item.countryNameRu}`}
-              aria-pressed={round.roundNumber === item.roundNumber}
-              onclick={() => {
-                onSelectRound(item.roundNumber);
-              }}>{item.roundNumber}</button
-            >
-          {/each}
+      <div class="location">
+        <div class="answer-location">
+          <div class="countries">
+            {#each countries as name (name)}
+              <strong class:hidden={name !== round.countryNameRu}><CountryName {name} /></strong>
+            {/each}
+          </div>
+          {#if maxGrowth > 1}
+            <div class="bonus">
+              <span class="hidden">{RU.round.growthTag(maxGrowth)}</span>
+              <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
+            </div>
+          {/if}
         </div>
-        <button
-          type="button"
-          class="btn trail-toggle"
-          disabled={!hasTrails}
-          aria-label="Показать ход догадок"
-          aria-pressed={trailsVisible}
-          title={hasTrails ? undefined : 'В этом раунде нет данных о перемещениях меток'}
-          onclick={() => (showTrails = !showTrails)}
-        >
-          <span class:hidden={!hasTrails}>Показать ход догадок</span>
-          <span class:hidden={hasTrails}>Нет перемещений</span>
-        </button>
+        <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
       </div>
     {/if}
-  </div>
+  </header>
   {#if round}
-    <div class="location">
-      <div class="answer-location">
-        <div class="countries">
-          {#each countries as name (name)}
-            <strong class:hidden={name !== round.countryNameRu}><CountryName {name} /></strong>
-          {/each}
+    <div class="map">
+      <!-- Replays draw local country outlines without spending map quota. -->
+      <ResultsMap
+        offline
+        roundNumber={round.roundNumber}
+        targetLat={round.targetLat}
+        targetLng={round.targetLng}
+        countryNameRu={round.countryNameRu}
+        {entries}
+        {selectedEntryId}
+        {onSelectEntry}
+        revealNowCount={entries.length}
+        trails={trailsVisible ? availableTrails : []}
+      />
+    </div>
+    <div class="notes">
+      {#if bestEarlierGain > 0}
+        <div class="legend"><PinFeedback gain={bestEarlierGain} /></div>
+      {/if}
+      {#if trailsVisible}
+        <div class="legend">
+          <p>Расстояние до ответа: от первой метки (кружок) до итоговой.</p>
+          <ul aria-label="Ход догадок">
+            {#each availableTrails as trail (trail.id)}
+              <li>
+                <span class="swatch" aria-hidden="true" style:background-color={trail.colorHex}
+                ></span>
+                {trail.name}: {trail.firstDistance} → {trail.lastDistance}
+              </li>
+            {/each}
+          </ul>
         </div>
-        {#if maxGrowth > 1}
-          <div class="bonus">
-            <span class="hidden">{RU.round.growthTag(maxGrowth)}</span>
-            <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
-          </div>
-        {/if}
+      {/if}
+    </div>
+    {#if children}
+      <div class="answers">
+        <h3>Счёт после раунда</h3>
+        {@render children()}
       </div>
-      <ReplayLocationLinks lat={round.targetLat} lng={round.targetLng} />
-    </div>
+    {/if}
   {/if}
-</header>
-{#if round}
-  <div class="map">
-    <!-- Replays draw local country outlines without spending map quota. -->
-    <ResultsMap
-      offline
-      roundNumber={round.roundNumber}
-      targetLat={round.targetLat}
-      targetLng={round.targetLng}
-      countryNameRu={round.countryNameRu}
-      {entries}
-      {selectedEntryId}
-      {onSelectEntry}
-      revealNowCount={entries.length}
-      trails={trailsVisible ? availableTrails : []}
-    />
-  </div>
-  {#if bestEarlierGain > 0}
-    <div class="legend"><PinFeedback gain={bestEarlierGain} /></div>
-  {/if}
-  {#if trailsVisible}
-    <div class="legend">
-      <p>Расстояние до ответа: от первой метки (кружок) до итоговой.</p>
-      <ul aria-label="Ход догадок">
-        {#each availableTrails as trail (trail.id)}
-          <li>
-            <span class="swatch" aria-hidden="true" style:background-color={trail.colorHex}></span>
-            {trail.name}: {trail.firstDistance} → {trail.lastDistance}
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-{/if}
+</div>
 
 <style>
+  .answers {
+    min-width: 0;
+    padding: var(--sp-3);
+  }
+  .answers h3 {
+    margin: 0 var(--sp-2) var(--sp-1);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
+  }
+  .split .legend :global(.muted) {
+    margin: 0;
+  }
+  @container (min-width: 760px) {
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(340px, 36cqi, 510px);
+    }
+    .split .replay-header {
+      grid-column: 1 / -1;
+    }
+    .split .map,
+    .split .notes {
+      grid-column: 1;
+      min-width: 0;
+    }
+    .split .map {
+      height: clamp(260px, 44dvh, 510px);
+    }
+    .answers {
+      grid-column: 2;
+      grid-row: 2 / 4;
+      border-top: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+      min-height: 0;
+      contain: size;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+  }
   .replay-header {
     display: grid;
     gap: var(--sp-2);

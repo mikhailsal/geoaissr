@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { readyInLobby } from './lobby-navigation';
 // Protects readiness between rounds, the safe default of its confirmation dialog, and the
 // rating setting that hides the between-round standings without hiding the final podium.
@@ -53,6 +54,13 @@ async function hideMatchStandings(host: Page, guest: Page): Promise<void> {
   await expect(hostToggle).toBeChecked();
   await expect(guestToggle).toBeChecked();
   await expect(guestToggle).toBeDisabled();
+  await host.getByRole('checkbox', { name: 'Множитель за угаданную страну' }).check();
+  const cap = host.getByRole('spinbutton', { name: 'Потолок умножения (очки)' });
+  await cap.fill('6000');
+  await cap.press('Tab');
+  await expect(guest.getByRole('spinbutton', { name: 'Потолок умножения (очки)' })).toHaveValue(
+    '6000',
+  );
   await hostToggle.uncheck();
   await expect(guestToggle).not.toBeChecked();
   await host.keyboard.press('Escape');
@@ -159,6 +167,15 @@ test('the host is asked before starting without a guest who is still reading', a
       await expect(viewer.getByTestId('match-standings-table')).toHaveCount(0);
     }
 
+    const bot = host.getByRole('row').filter({ hasText: 'Клод' });
+    await expect(bot.getByText(/за страну/).last()).toBeVisible();
+    await expect(bot.locator('.num-col')).toHaveText('6 000');
+    await capture(host, 'round-ai-bonus');
+    await host.setViewportSize({ width: 920, height: 581 });
+    const explanation = bot.getByRole('button', { name: 'почему?' });
+    await explanation.scrollIntoViewIfNeeded();
+    await expect(explanation).toBeInViewport();
+    await host.setViewportSize({ width: 1280, height: 720 });
     await askBeforeNextRound(host, guest);
 
     // Round 2 is the last one: the ready click of round 1 is gone, the final screen starts over.
@@ -183,6 +200,9 @@ test('the host is asked before starting without a guest who is still reading', a
       await expect(viewer.getByText(/Готовы:/)).toHaveCount(0);
       await expect(viewer.getByRole('button', { name: 'В лобби', exact: true })).toBeEnabled();
     }
+    const botRow = host.locator('.rounds-matrix tbody tr').filter({ hasText: 'Клод' });
+    await expect(botRow.getByRole('cell').nth(1).locator('.bonus')).toBeVisible();
+    await capture(host, 'final-ai-bonus');
     await returnWhileGuestReads(host, guest);
   } finally {
     await hostCtx.close();
@@ -214,7 +234,13 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
     await expect(host.getByRole('row').filter({ hasText: 'Оля' }).getByText('✓ готов')).toHaveCount(
       0,
     );
+    await host.setViewportSize({ width: 1000, height: 300 });
+    const header = await host.locator('.round-header').boundingBox();
+    const table = await host.locator('.table-pane').boundingBox();
+    if (!header || !table) throw new Error('Missing round results');
+    expect(table.y).toBeGreaterThanOrEqual(header.y + header.height);
     await host.getByRole('tab', { name: 'Рейтинг за игру' }).click();
+    await host.setViewportSize({ width: 1280, height: 720 });
     const standingsRow = host
       .getByTestId('match-standings-table')
       .getByRole('row')

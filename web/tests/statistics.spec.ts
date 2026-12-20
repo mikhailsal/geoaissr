@@ -1,3 +1,4 @@
+import { capture } from './results-screens';
 import { readyInLobby } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { calculateRoundScore, haversineDistanceKm, WORLD_DIAGONAL_KM } from '../../shared/score';
@@ -5,7 +6,11 @@ import type { StatisticsMatchDetail } from '../../shared/statistics';
 import { formatNumberRu, formatPointsRu } from '../src/i18n/format';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { assertLocationLinks } from './location-links';
-import { assertReplayDesktopHeader, assertReplayMobileControls } from './replay-layout';
+import {
+  assertReplayColumns,
+  assertReplayDesktopHeader,
+  assertReplayMobileControls,
+} from './replay-layout';
 import { submitAt } from './results-fixture';
 import { clickArchivedPin } from './statistics-map';
 
@@ -38,6 +43,18 @@ async function finishMatch(host: Page, guest: Page, rounds = 1, checkPin = false
     await guess(guest, 180, 125);
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
     if (checkPin) await expectPrivatePinFeedback(host, guest);
+    if (rounds === 2 && round === 1) {
+      await expect(
+        host.getByRole('region', { name: 'Очки за раунд' }).locator('.track'),
+      ).toHaveCount(2);
+      await expect(host.getByRole('region', { name: 'Очки за раунд' }).locator('.bar')).toHaveCount(
+        1,
+      );
+      const scores = host.getByRole('region', { name: 'Очки за раунд' });
+      await expect(scores.locator('.legend strong')).toHaveText(['100%', '52%']);
+      await expect(scores.locator('.combined strong')).toHaveText('76%');
+      await capture(host, 'round-bonus');
+    }
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
     await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
     await host
@@ -75,6 +92,37 @@ async function switchToRoundWithoutTrails(replay: Locator): Promise<void> {
   await expect.poll(() => replayLayout(replay)).toEqual(before);
 }
 
+async function checkPlayerBars(scope: Locator, score: number) {
+  const bars = scope.getByRole('region', { name: 'Очки за партию', exact: true });
+  await expect(bars.locator('.track')).toHaveCount(2);
+  const bar = bars.getByRole('img', { name: /Всего набрано/ });
+  await expect(bar).toHaveCount(1);
+  const player = bars.locator('.legend > div').filter({ hasText: 'Дима' });
+  await expect(player).toContainText(formatNumberRu(score));
+  await expect(player.locator('strong')).toHaveText('76%');
+  await expect(bars.locator('.combined')).toContainText(/12\s766 из 20\s000/);
+  await expect(bars.locator('.combined strong')).toHaveText('63,8%');
+  const fill = bar.getByTitle(/^Дима ·/);
+  await expect(fill).toHaveCSS('background-color', 'rgb(194, 37, 92)');
+  const [first, second] = await bar.locator('.track').evaluateAll((segments) =>
+    segments.map((el) => {
+      const { x, y, right } = el.getBoundingClientRect();
+      return { x, y, right };
+    }),
+  );
+  if (!first || !second) throw new Error('Missing player segments');
+  expect(second.x).toBeCloseTo(first.right);
+  expect(second.y).toEqual(first.y);
+  const track = await bar.boundingBox();
+  if (!track) throw new Error('Missing score bar');
+  expect(first.x).toBeCloseTo(track.x);
+  expect(second.right).toBeLessThan(track.x + track.width);
+  // The personal maximum occupies half of the shared two-player capacity.
+  const ratio =
+    (await fill.evaluate((node) => node.getBoundingClientRect().width)) / (track.width / 2);
+  expect(ratio).toBeCloseTo(score / 10000, 3);
+}
+
 async function assertArchiveRunningScores(
   host: Page,
   first: number,
@@ -84,6 +132,18 @@ async function assertArchiveRunningScores(
   await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
   await statistics.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
   const replay = statistics.getByRole('region', { name: 'Разбор партии' });
+  const summary = statistics.getByRole('region', { name: 'Итоги матча', exact: true });
+  await expect(summary.getByRole('region', { name: 'Места после раундов' })).toContainText(
+    formatNumberRu(first + second),
+  );
+  await expect(
+    summary
+      .getByRole('region', { name: 'Очки по раундам' })
+      .getByText('+600 за страну', { exact: true })
+      .first(),
+  ).toBeVisible();
+  await checkPlayerBars(summary, first + second);
+  await capture(host, 'archive-bonus');
   await assertLocationLinks(replay, 55.7558, 37.6173);
   const answer = replay.getByRole('button', { name: /Дима.*Игрок/ });
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first));
@@ -96,6 +156,14 @@ async function assertArchiveRunningScores(
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first + second));
   await expect(answer).toHaveAccessibleName(/Место 1.*Подъём на 1 место с прошлого раунда/);
   await expect(answer.getByText(/за страну/)).toHaveCount(0);
+  await summary.getByRole('button', { name: /Открыть разбор.*Р1/ }).click();
+  await assertLocationLinks(replay, 55.7558, 37.6173);
+  await expect(statistics.getByText('geoaissr', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(
+    statistics.getByRole('button', { name: 'Прошлые игры', exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await statistics.getByRole('button', { name: 'К списку игр' }).click();
+  await expect(summary).toBeHidden();
 }
 
 async function omitSavedArchiveBonus(page: Page): Promise<void> {
@@ -165,7 +233,7 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
   await expect(frame).toBeFocused();
 }
 
-async function showOwnTrail(replay: Locator): Promise<void> {
+async function showOwnTrail(replay: Locator, screen: string): Promise<void> {
   const toggle = replay.getByRole('button', { name: 'Показать ход догадок' });
   const legend = replay.getByRole('list', { name: 'Ход догадок' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -178,8 +246,23 @@ async function showOwnTrail(replay: Locator): Promise<void> {
   await replay.page().emulateMedia({ reducedMotion: null });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(legend.getByRole('listitem')).toHaveText([/Клод: .+ → .+/, /Вы: .+ → .+/]);
+  await assertReplayColumns(replay);
+  await capture(replay.page(), screen);
   await toggle.click();
   await expect(legend).toHaveCount(0);
+}
+
+async function expectBotOverview(statistics: Locator): Promise<void> {
+  await statistics
+    .getByRole('combobox', { name: 'Чьи результаты' })
+    .selectOption({ label: 'Клод · ИИ' });
+  await expect(statistics.getByRole('heading', { name: 'Клод', exact: true })).toBeVisible();
+  await statistics.getByRole('button', { name: 'Обзор', exact: true }).click();
+  await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
+  await expect(statistics.locator('[data-avatar-base]')).toHaveAttribute(
+    'data-avatar-base',
+    'robot',
+  );
 }
 
 // Value: protects=real pin feedback persists across restart and is visible only to its owner;
@@ -191,7 +274,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
   page: host,
   browser,
 }) => {
-  const server = await startIsolatedFakeServer({ rounds: 1, seedBot: true });
+  const server = await startIsolatedFakeServer({ rounds: 1, seedBot: true, shortRoundIntro: true });
   const guest = await browser.newPage();
   try {
     await submitAt(host, [wrongPin], moscow);
@@ -208,7 +291,10 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await finishMatch(host, guest, 1, true);
     const final = host.getByRole('region', { name: 'Разбор партии' });
     await expect(final.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
-    await showOwnTrail(final);
+    await test.step('Inspect the live final trail', () => showOwnTrail(final, 'match-columns'));
+    // This checks cold archive reads. Disconnect both live matches before the server
+    // releases its port so a reconnect cannot replace the newly opened archive.
+    await Promise.all([host.goto('about:blank'), guest.goto('about:blank')]);
     await server.restart();
     await host.goto(server.hostUrl);
 
@@ -226,8 +312,11 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await expect(map).toBeVisible();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
     await expect(replay.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
+    await expect(
+      replay.getByRole('group', { name: 'Раунд', exact: true }).getByRole('button'),
+    ).toHaveAccessibleName('Раунд 1 · Россия');
     await assertReplayDesktopHeader(replay);
-    await showOwnTrail(replay);
+    await test.step('Inspect the archived trail', () => showOwnTrail(replay, 'archive-columns'));
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });
     await clickArchivedPin(map, 'p-2');
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');
@@ -245,13 +334,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     expect(await replay.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(
       320,
     );
-    await statistics
-      .getByRole('combobox', { name: 'Чьи результаты' })
-      .selectOption({ label: 'Клод · ИИ' });
-    await expect(statistics.getByRole('heading', { name: 'Клод', exact: true })).toBeVisible();
-    await statistics.getByRole('button', { name: 'Обзор', exact: true }).click();
-    await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
-
+    await expectBotOverview(statistics);
     await expectPeerArchiveWithoutFeedback(guest, server.guestUrl);
     const response = await host.request.get(`${server.baseUrl}/api/statistics`);
     expect(response.status()).toBe(401);
@@ -301,6 +384,9 @@ test('the final screen shows the country bonus and the replay recovers it from o
     const firstScore = Number((await first.locator('.earned').innerText()).replace(/\D/g, ''));
     const secondScore = Number((await second.locator('.earned').innerText()).replace(/\D/g, ''));
     expect(firstScore).toBe(2601);
+    await verifyMatrixBonus(matrix, first, second);
+    await checkPlayerBars(host.locator('.final-page'), firstScore + secondScore);
+    await capture(host, 'final-bonus');
     const total = firstScore + secondScore;
 
     await host.setViewportSize({ width: 375, height: 812 });
@@ -309,6 +395,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
         matrix.locator('.table-scroll').evaluate((node) => node.scrollWidth <= node.clientWidth),
       )
       .toBe(true);
+    await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
     await host.setViewportSize({ width: 320, height: 700 });
     await expect(first.locator('.total')).toContainText(formatNumberRu(firstScore));
     await expect(first).not.toContainText(/Подъём|Снижение/);
@@ -346,3 +433,12 @@ test('the final screen shows the country bonus and the replay recovers it from o
     await server.stop();
   }
 });
+
+async function verifyMatrixBonus(matrix: Locator, first: Locator, second: Locator): Promise<void> {
+  await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
+  await expect(second.getByText(/за страну/)).toHaveCount(0);
+  await expect(matrix.getByRole('group', { name: 'Основной счёт' })).toHaveCount(0);
+  await expect(second.locator('.earned')).toBeVisible();
+  await expect(second.locator('.total')).toBeVisible();
+  await expect(second.locator('.placement')).toBeVisible();
+}

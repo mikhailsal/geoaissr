@@ -31,10 +31,16 @@ export const MAX_MATCH_ROUNDS = 20;
 export const pauseEveryRoundsSchema = z.number().int().min(0).max(MAX_MATCH_ROUNDS);
 export const COUNTRY_MULTIPLIER_MIN = 1;
 export const COUNTRY_SCORE_CAP_MAX = Math.floor(Number.MAX_SAFE_INTEGER / MAX_MATCH_ROUNDS);
+// A recorded rule must be complete. Only lobby settings can inherit defaults.
+const archivedCountryBonusSchema = z.object({
+  countryBonusEnabled: z.boolean(),
+  countryMultiplier: z.number().finite().min(COUNTRY_MULTIPLIER_MIN),
+  countryScoreCap: z.number().int().min(0).max(COUNTRY_SCORE_CAP_MAX),
+});
 export const countryBonusSettingsSchema = z.object({
-  countryBonusEnabled: z.boolean().default(false),
-  countryMultiplier: z.number().finite().min(COUNTRY_MULTIPLIER_MIN).default(1.3),
-  countryScoreCap: z.number().int().min(0).max(COUNTRY_SCORE_CAP_MAX).default(4000),
+  countryBonusEnabled: archivedCountryBonusSchema.shape.countryBonusEnabled.default(false),
+  countryMultiplier: archivedCountryBonusSchema.shape.countryMultiplier.default(1.3),
+  countryScoreCap: archivedCountryBonusSchema.shape.countryScoreCap.default(4000),
 });
 export type CountryBonusSettings = z.infer<typeof countryBonusSettingsSchema>;
 
@@ -322,6 +328,8 @@ const currentMatchRecordSchema = z.object({
   blinkSeconds: blinkSecondsSchema.optional(),
   /** Present only when later rounds grew; absent in matches without growth and older ones. */
   roundGrowth: roundGrowthSettingsSchema.optional(),
+  /** Absent in older matches. A disabled bonus is an explicit rule in new matches. */
+  countryBonus: archivedCountryBonusSchema.optional(),
   participants: z.array(matchParticipantSummarySchema),
   humanVsAi: z.object({
     visible: z.boolean(),

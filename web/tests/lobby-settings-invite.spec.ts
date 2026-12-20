@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { capture } from './results-screens';
 import { assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
@@ -184,6 +185,9 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
     await page.getByText('Дополнительные правила', { exact: true }).click();
     await page.getByRole('checkbox', { name: 'Рост очков к концу партии' }).check();
     await commit(page.getByRole('spinbutton', { name: 'Прирост за раунд (%)' }), '10');
+    await page.getByRole('checkbox', { name: 'Множитель за угаданную страну' }).check();
+    await commit(page.getByRole('spinbutton', { name: 'Множитель', exact: true }), '1.45');
+    await commit(page.getByRole('spinbutton', { name: 'Потолок умножения (очки)' }), '6200');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
     const canvas = page.getByTestId('fake-guess-map').locator('canvas');
@@ -199,11 +203,28 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
       const next = round === 1 ? 'Дальше' : 'К итогам';
       await page.getByRole('button', { name: next, exact: true }).click();
     }
+    const matrix = page.getByRole('region', { name: 'Очки по раундам' });
+    await expect(matrix.getByTestId('round-growth-tag')).toHaveText('очки +10%');
+    const labels = matrix.getByRole('button', { name: /Открыть разбор/ });
+    const tops = await labels.evaluateAll((buttons) =>
+      buttons.map((b) => b.getBoundingClientRect().top),
+    );
+    expect(tops).toHaveLength(2);
+    expect(tops[0]).toBe(tops[1]);
+    await matrix.getByRole('button', { name: /Открыть разбор.*Р2/ }).click();
+    const replayPanel = page.getByRole('region', { name: 'Разбор партии' });
+    await expect(replayPanel.getByRole('button', { name: /^Раунд 2/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expectReplayGrowth(page.getByRole('region', { name: 'Разбор партии' }));
 
     await page.getByRole('button', { name: 'В лобби', exact: true }).click();
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();
     const statistics = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    await expect(statistics.getByRole('region', { name: 'Недавние партии' })).toContainText(
+      'с ростом очков',
+    );
     await expect(statistics.getByTestId('growth-excluded-note')).toContainText('без роста очков');
     await statistics.getByRole('button', { name: 'Прошлые игры' }).click();
     const game = statistics.getByRole('button', { name: /Стандартная.*с перемещением/ });
@@ -211,7 +232,12 @@ test('a growing match shows the bonus of round 2 in play, in both replays and in
     await game.click();
     const replay = statistics.getByRole('region', { name: 'Разбор партии' });
     await expect(replay).toContainText('рост очков +10% за раунд с раунда 2');
+    await expect(replay).toContainText(/за страну ×1,45, потолок умножения 6\s200/);
     await expectReplayGrowth(replay);
+    await replay.evaluate((element) => {
+      element.scrollIntoView({ block: 'start' });
+    });
+    await capture(page, 'archive-country-rule');
   } finally {
     await server.stop();
   }

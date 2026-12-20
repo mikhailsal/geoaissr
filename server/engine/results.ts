@@ -1,16 +1,10 @@
 import { cameraRules } from './camera.ts';
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
 import { autoAdvancesAtResults } from '../../shared/round-pacing.ts';
-import { humanPinScorer, scorePinChanges } from './pin-scoring.ts';
+import { createPinScorer, scorePinChanges } from './pin-scoring.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { finalizeJournal, hasFinalGuess } from './journal.ts';
-import {
-  applyRoundGrowth,
-  calculateRoundScore,
-  computeHumanVsAiRound,
-  haversineDistanceKm,
-  rankStandings,
-} from '../../shared/score.ts';
+import { compareRoundEntries, computeHumanVsAiRound, rankStandings } from '../../shared/score.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import { isPinInCountry } from '../maps/country-boundaries.ts';
 import {
@@ -85,8 +79,7 @@ function finalizeRoundBots(
 function scoreHumansForRound(
   state: RoomState,
   active: ActiveRoundState,
-  target: RoundTarget,
-  diagonalKm: number,
+  scorePin: ReturnType<typeof createPinScorer>,
 ): {
   nextPlayers: RoomState['players'];
   rawEntries: UnrankedEntry[];
@@ -95,7 +88,6 @@ function scoreHumansForRound(
   const nextPlayers = { ...state.players };
   const rawEntries: UnrankedEntry[] = [];
   const answeredNames: string[] = [];
-  const scorePin = humanPinScorer(target, diagonalKm, active.roundNumber, state.settings);
 
   for (const pid of state.playerOrder) {
     const p = nextPlayers[pid];
@@ -132,8 +124,7 @@ function scoreBotsForRound(
   state: RoomState,
   active: ActiveRoundState,
   finalizedBots: Record<string, BotRoundState>,
-  target: RoundTarget,
-  diagonalKm: number,
+  scorePin: ReturnType<typeof createPinScorer>,
   now: number,
 ): {
   rawEntries: UnrankedEntry[];
@@ -147,9 +138,8 @@ function scoreBotsForRound(
 
   for (const bot of Object.values(finalizedBots)) {
     const guess = bot.guess;
-    const dist = guess ? haversineDistanceKm(guess, target) : null;
-    const distanceScore = dist !== null ? calculateRoundScore(dist, diagonalKm) : 0;
-    const roundScore = applyRoundGrowth(distanceScore, active.roundNumber, state.settings);
+    const score = guess ? scorePin(guess) : { distanceKm: null, roundScore: 0 };
+    const { distanceKm: dist, roundScore } = score;
     const priorTotal = state.playedRounds.reduce(
       (sum, r) => sum + (r.entriesByParticipant[bot.slotId]?.roundScore ?? 0),
       0,
@@ -166,9 +156,7 @@ function scoreBotsForRound(
       isAi: true,
       lat: guess?.lat ?? null,
       lng: guess?.lng ?? null,
-      distanceKm: dist,
-      roundScore,
-      growthPoints: roundScore > distanceScore ? roundScore - distanceScore : undefined,
+      ...score,
       totalScore,
       explanation: guess?.explanation,
       journal: finalizeJournal(bot),
@@ -200,13 +188,7 @@ function scoreBotsForRound(
 }
 
 function rankRoundEntries(rawEntries: UnrankedEntry[]): RoundResultEntryView[] {
-  const sorted = [...rawEntries].sort((a, b) => {
-    if (b.roundScore !== a.roundScore) return b.roundScore - a.roundScore;
-    if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
-    if (a.distanceKm !== null) return -1;
-    if (b.distanceKm !== null) return 1;
-    return a.name.localeCompare(b.name, 'ru');
-  });
+  const sorted = [...rawEntries].sort(compareRoundEntries);
   return sorted.map((item, idx) => ({ ...item, rank: idx + 1 }));
 }
 
@@ -262,7 +244,7 @@ function buildResultsState(
 function collectPinHistory(
   active: ActiveRoundState,
   entries: readonly Pick<UnrankedEntry, 'id' | 'roundScore'>[],
-  scorePin: ReturnType<typeof humanPinScorer>,
+  scorePin: ReturnType<typeof createPinScorer>,
 ): Pick<RoundArchiveRecord, 'humanGuessTrails' | 'humanPinFeedback'> {
   return {
     humanGuessTrails: Object.fromEntries(
@@ -291,8 +273,9 @@ export function finishActiveRoundToResults(
   const diagonalKm = getRegionDiagonalKm(state.settings.region);
 
   const { finalizedBots, abortedBots } = finalizeRoundBots(active.bots, now, timeoutReason);
-  const humanRes = scoreHumansForRound(state, active, target, diagonalKm);
-  const botRes = scoreBotsForRound(state, active, finalizedBots, target, diagonalKm, now);
+  const scorePin = createPinScorer(target, diagonalKm, active.roundNumber, state.settings);
+  const humanRes = scoreHumansForRound(state, active, scorePin);
+  const botRes = scoreBotsForRound(state, active, finalizedBots, scorePin, now);
 
   const entries = rankRoundEntries([...humanRes.rawEntries, ...botRes.rawEntries]);
   const built = buildResultsState(state, active, entries, now);
@@ -301,7 +284,6 @@ export function finishActiveRoundToResults(
       ? Math.max(0, now - active.allHumansConfirmedAt)
       : null;
 
-  const scorePin = humanPinScorer(target, diagonalKm, active.roundNumber, state.settings);
   const archive: RoundArchiveRecord = {
     gen: state.gen,
     roundNumber: active.roundNumber,
@@ -410,7 +392,7 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     lng: entry.lng,
     distanceKm: entry.distanceKm,
     roundScore: entry.roundScore,
-    countryBonusPoints: entry.isAi ? undefined : (entry.countryBonusPoints ?? 0),
+    countryBonusPoints: entry.countryBonusPoints ?? 0,
     growthPoints: entry.growthPoints,
     privateGuessTrail: entry.isAi ? undefined : round.humanGuessTrails?.[entry.id],
     privatePinFeedback: entry.isAi ? undefined : round.humanPinFeedback?.[entry.id],
@@ -439,6 +421,7 @@ function archivedRoundGrowth(settings: RoundGrowthSettings): RoundGrowthSettings
 }
 
 export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
+  const { countryBonusEnabled, countryMultiplier, countryScoreCap } = state.settings;
   const rankMap = computeFinalRankings(state);
   const participants = rankMap.map((r) => ({
     id: r.item.id,
@@ -465,6 +448,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     playedRounds: state.playedRounds.length,
     ...cameraRules(state.settings),
     roundGrowth: archivedRoundGrowth(state.settings),
+    countryBonus: { countryBonusEnabled, countryMultiplier, countryScoreCap },
     participants,
     humanVsAi: {
       visible: hasHuman && hasAi && state.playedRounds.length > 0,

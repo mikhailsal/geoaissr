@@ -76,6 +76,14 @@ export const avatarAppearanceSchema = z
   .strict();
 export type AvatarAppearance = z.infer<typeof avatarAppearanceSchema>;
 
+/** Only a known lobby member can use the lobby's uncustomized look. */
+export function lobbyAppearance(
+  member: { avatar?: AvatarAppearance },
+  isAi: boolean,
+): AvatarAppearance {
+  return member.avatar ?? defaultAvatar(isAi);
+}
+
 export function defaultAvatar(isAi: boolean): AvatarAppearance {
   return {
     base: isAi ? 'robot' : 'human',

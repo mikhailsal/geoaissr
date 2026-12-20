@@ -17,6 +17,14 @@ candidate checkout available. A branch name or `--fake` is not a trust decision.
 Pre-guard executables cannot enforce active-generation protection and must never
 run on upgraded live roots.
 
+New matches include the optional `countryBonus` object in the version 2 match
+record. It stores the enabled flag, multiplier and score cap before round
+growth. Old records keep their original bytes and use an estimated team scale.
+Before trying a build that writes these rules, the pinned stable reader must
+already preserve them. The proof scenario writes both kinds of records and
+checks them again after a stable restart. A stable reader that discards the
+field cannot serve as a return target.
+
 Set both `GEOAISSR_CONFIG_DIR` and `GEOAISSR_DATA_DIR` to the current pair.
 Choose a private backup directory outside both roots and **pass the same explicit
 `--backup-root` to every storage command and server start**, including after

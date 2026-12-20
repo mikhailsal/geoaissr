@@ -1,3 +1,4 @@
+import type { RoomShell } from '../engine/shell.ts';
 import type { StoredProfile } from '../../shared/storage-schemas.ts';
 import type { recoverMatchReplay } from '../cli/wins-history.ts';
 import type { RateLimiter } from '../net/rate-limit.ts';
@@ -11,8 +12,10 @@ export function createProfileArchive(
   profiles: ProfileStore,
   limiter: RateLimiter,
   replay: ReturnType<typeof recoverMatchReplay>,
+  getState?: RoomShell['getState'],
 ) {
   const history = {
+    getState,
     flushMatchWrites: () => flushRoomArchives(file),
     getMatchRecords: () => readMatchRecords(file).records,
   };

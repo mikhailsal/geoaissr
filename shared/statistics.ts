@@ -1,9 +1,14 @@
+import type { AvatarAppearance } from './avatar.ts';
 import type { ParticipantColorId } from './colors.ts';
 import type { PinPointFeedback } from './guess-trail.ts';
 import type { MapId } from './maps.ts';
 import type { RegionId } from './region-ids.ts';
 import type { LatLng } from './score.ts';
-import type { ArchivedAnswer, RoundGrowthSettings } from './storage-schemas.ts';
+import type {
+  ArchivedAnswer,
+  CountryBonusSettings,
+  RoundGrowthSettings,
+} from './storage-schemas.ts';
 
 export interface StatisticsPlayer {
   id: string;
@@ -58,6 +63,10 @@ export interface ModeStatistics extends StatisticsMetrics, StatisticsMode {
 }
 
 export interface StatisticsMatch extends StatisticsMode {
+  /** Overview only. Same scoring and sample rules as the full statistics. */
+  metrics?: StatisticsMetrics;
+  /** The viewer's seat in this match, even when filtering by another player. */
+  viewer?: { id: string; rank: number };
   id: string;
   endedAt: string;
   plannedRounds: number;
@@ -105,6 +114,8 @@ export interface AnswerAccuracy {
 export interface StatisticsOverview {
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
+  /** Current lobby appearance. Historical match records do not contain wardrobe snapshots. */
+  selectedAvatar?: AvatarAppearance;
   metrics: StatisticsMetrics;
   incompleteHistory?: boolean;
   accuracy: AnswerAccuracy;
@@ -135,5 +146,15 @@ export interface StatisticsRound {
 }
 
 export interface StatisticsMatchDetail extends StatisticsMatch {
+  /** Missing in archives from before the country scoring rule was recorded. */
+  countryBonus?: CountryBonusSettings;
+  participants: (StatisticsMatch['participants'][number] & {
+    rank: number;
+    totalScore: number;
+    answeredRounds: number;
+    totalDistanceKm: number;
+  })[];
+  humanVsAi: { visible: boolean; humansTotal: number; aiTotal: number };
+  winnerAvatar?: AvatarAppearance;
   rounds: StatisticsRound[];
 }

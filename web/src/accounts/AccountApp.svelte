@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { createDirectoryRefresh } from '../lib/account-room';
+  import { createDirectoryRefresh, returnToDirectory } from '../lib/account-room';
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
+  import { provideAccount } from './context';
   import Auth from './Auth.svelte';
   import Rooms from './Rooms.svelte';
-  import Settings from './Settings.svelte';
+  import { takeRoomDraft } from '../lib/room-name';
+  import DirectoryHeader from './DirectoryHeader.svelte';
   import {
     api,
     captureTicket,
@@ -13,6 +15,7 @@
     RequestError,
     type Account,
     type Directory,
+    type ExitRoom,
   } from './api';
   import './accounts.css';
   let roomNav = $state<HTMLElement>();
@@ -37,6 +40,7 @@
     if (!retainedPano && !key) return;
     // Keep the room URL for socket reconnects and the same provider for the return trip.
     event.preventDefault();
+    if (retainedPano && account) takeRoomDraft(account.profileId);
     retainedPano = key ?? null;
     archive = false;
     if (retainedPano) void refresh();
@@ -82,15 +86,33 @@
         location.replace('/');
         return;
       }
+      const lostSeat =
+        playing && (data.activeRoomId !== target || !data.rooms.some((r) => r.id === target));
+      // Mount the directory only on the new page, where it consumes the draft once.
+      if (lostSeat && retainedPano) {
+        returnToDirectory();
+        return;
+      }
       account = session.account;
       directory = data;
-      if (playing && (data.activeRoomId !== target || !data.rooms.some((r) => r.id === target)))
-        stale();
+      if (lostSeat) stale();
     } catch (e) {
       if (seq !== generation) return;
       if (e instanceof RequestError && e.status === 401) failed(e);
       else refreshError = describeError(e);
     }
+  });
+  provideAccount({
+    get account() {
+      return account;
+    },
+    get directory() {
+      return directory;
+    },
+    get onReturn() {
+      return retainedPano && directory?.activeRoomId === target ? toggleDirectory : undefined;
+    },
+    refresh,
   });
   async function ready(a: Account) {
     account = a;
@@ -125,19 +147,20 @@
       loading = false;
     }
   }
-  async function exit(action: 'leave' | 'close', roomId: string) {
+  const exit: ExitRoom = async (action, roomId, options) => {
     if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
+    options?.onConfirmed?.();
     try {
       await api(`rooms/${action}`, { roomId });
       if (playing && roomId === target) {
-        location.replace('/');
+        returnToDirectory();
         return;
       }
       await refresh();
     } catch (e) {
       failed(e);
     }
-  }
+  };
   onMount(() => {
     void init();
     const poll = () => {
@@ -212,6 +235,7 @@
       aria-label="Комнаты"
       use:showDirectory
       onclose={() => {
+        if (account && retainedPano) takeRoomDraft(account.profileId);
         retainedPano = null;
         archive = false;
       }}
@@ -224,7 +248,14 @@
 {/if}
 
 {#snippet directoryPage()}
-  <main class="account-shell">
+  <main class="account-shell" class:directory-shell={account && !loading}>
+    {#if account && !loading}
+      <DirectoryHeader
+        onStats={() => {
+          archive = true;
+        }}
+      />
+    {/if}
     {#if error || refreshError}
       <p class="panel account-card" role="alert">{error || refreshError}</p>
     {/if}
@@ -237,12 +268,6 @@
         done={ready}
       />
     {:else}
-      <button
-        class="btn"
-        onclick={() => {
-          archive = true;
-        }}>Статистика</button
-      >
       {#if archive}<Statistics
           profileToken=""
           backLabel="К комнатам"
@@ -257,7 +282,6 @@
         {refresh}
         onReturn={retainedPano ? toggleDirectory : undefined}
       />
-      <Settings {account} />
     {/if}
   </main>
 {/snippet}

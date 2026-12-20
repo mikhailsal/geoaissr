@@ -1,4 +1,7 @@
+import type { ParticipantColorId } from '$shared/colors';
+
 export interface Account {
+  color: ParticipantColorId;
   profileId: string;
   login: string;
   nick: string;
@@ -14,6 +17,12 @@ export interface Room {
   capacity: number;
   phase: string;
 }
+export type ExitRoom = (
+  action: 'close' | 'leave',
+  id: string,
+  options?: { onConfirmed?: () => void },
+) => Promise<void>;
+
 export interface Directory {
   needsResetConfirm?: boolean;
   rooms: Room[];

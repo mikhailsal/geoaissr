@@ -128,6 +128,14 @@ test('paginates exactly twelve newest matches and keeps opaque ids unique', () =
   );
   const first = getStatisticsOverview(records, viewer, 'self', 0);
   const second = getStatisticsOverview(records, viewer, 'self', 12);
+  const all = getStatisticsOverview(records, viewer, 'self', 0, {
+    includeMatchMetrics: true,
+    limit: 13,
+  });
+  expect(all?.matches).toHaveLength(13);
+  expect(all?.matches.at(-1)?.id).toBe(second?.matches[0]?.id);
+  expect(all?.matches.at(-1)?.metrics).toBeDefined();
+  expect(all?.nextOffset).toBeNull();
   expect(first?.matches).toHaveLength(12);
   expect(first?.nextOffset).toBe(12);
   expect(second?.matches).toHaveLength(1);
@@ -169,7 +177,15 @@ test('uses archived answers for weighted score and distance metrics', () => {
   round.answers = [
     { id: 'b', lat: 1, lng: 2, distanceKm: 30, roundScore: 1000, correctCountry: false },
   ];
-  const result = getStatisticsOverview([one, two], viewer, 'self', 0);
+  const result = getStatisticsOverview([one, two], viewer, 'self', 0, {
+    includeMatchMetrics: true,
+  });
+  const baseline = getStatisticsOverview([one, two], viewer, 'self', 0);
+  expect(baseline?.matches[0]).not.toHaveProperty('metrics');
+  expect(result?.matches.map((m) => m.metrics)).toEqual([
+    { rounds: 1, averageScore: 1000, averageDistanceKm: 30, countryHits: 0, countryAttempts: 1 },
+    { rounds: 1, averageScore: 4000, averageDistanceKm: 12, countryHits: 1, countryAttempts: 1 },
+  ]);
   expect(result?.metrics).toEqual({
     rounds: 2,
     averageScore: 2500,
@@ -211,10 +227,13 @@ test('legacy bot telemetry contributes a country row without inventing country h
   ];
   const result = getStatisticsOverview([legacy], viewer, 'self', 0);
   const ai = result?.players.find((player) => player.isAi);
-  const aiStats = ai ? getStatisticsOverview([legacy], viewer, ai.id, 0) : null;
+  const aiStats = ai
+    ? getStatisticsOverview([legacy], viewer, ai.id, 0, { includeMatchMetrics: true })
+    : null;
   expect(aiStats?.metrics).toMatchObject({ rounds: 1, averageScore: 3000, averageDistanceKm: 15 });
   expect(aiStats?.countries).toMatchObject([{ country: 'Франция', rounds: 1, averageScore: 3000 }]);
   expect(aiStats?.countries[0]?.countryAttempts).toBe(0);
+  expect(aiStats?.matches[0]?.metrics?.countryAttempts).toBe(0);
 });
 
 test('partial archives preserve the recorded participant totals', () => {
@@ -284,6 +303,29 @@ test('the replay detail carries the round growth the match was played with', () 
   expect(details.map((detail) => detail?.roundGrowth)).toEqual([undefined, roundGrowth]);
 });
 
+test('the archive accepts complete country rules and leaves legacy matches unknown', () => {
+  const old = record('10', [player('seat', viewer.profileId)]);
+  const rules = { countryBonusEnabled: true, countryMultiplier: 1.4, countryScoreCap: 6200 };
+  expect(matchRecordSchema.parse(old).countryBonus).toBeUndefined();
+  for (const countryBonus of [
+    rules,
+    { ...rules, countryBonusEnabled: false, countryScoreCap: 0 },
+  ]) {
+    const saved = matchRecordSchema.parse({ ...old, countryBonus });
+    expect(saved.countryBonus).toEqual(countryBonus);
+    const match = getStatisticsOverview([saved], viewer, 'self', 0)?.matches[0];
+    if (!match) throw new Error('Missing archived match');
+    expect(getStatisticsMatch([saved], viewer.profileId, match.id)?.countryBonus).toEqual(
+      countryBonus,
+    );
+  }
+  for (const countryScoreCap of [undefined, -1, 0.5, Number.MAX_SAFE_INTEGER]) {
+    expect(
+      matchRecordSchema.safeParse({ ...old, countryBonus: { ...rules, countryScoreCap } }).success,
+    ).toBe(false);
+  }
+});
+
 function grownRecord(hour: string): MatchRecord {
   const base = record(hour, [{ ...player('seat', viewer.profileId), totalScore: 4400 }]);
   return {
@@ -304,8 +346,11 @@ function grownRecord(hour: string): MatchRecord {
 // no_claim=the note's wording (lobby-settings-invite.spec.ts)
 test('statistics average rounds without their growth and flag it', () => {
   const plain = record('10', [player('seat', viewer.profileId)]);
-  const overview = getStatisticsOverview([plain, grownRecord('11')], viewer, 'self', 0);
+  const overview = getStatisticsOverview([plain, grownRecord('11')], viewer, 'self', 0, {
+    includeMatchMetrics: true,
+  });
   expect(overview?.metrics.averageScore).toBe(4000);
+  expect(overview?.matches.map((m) => m.metrics?.averageScore)).toEqual([4000, 4000]);
   expect(overview?.countries).toMatchObject([{ country: 'Франция', averageScore: 4000 }]);
   expect(overview?.modes).toMatchObject([{ games: 2, averageScore: 4000 }]);
   expect(overview?.roundGrowthExcluded).toBe(true);
@@ -710,4 +755,24 @@ test('Blink durations are distinct from ordinary moving games in statistics and 
   const latest = overview?.matches[0];
   expect(latest?.blinkSeconds).toBe(5);
   expect(getStatisticsMatch(games, viewer.profileId, latest?.id ?? '')?.blinkSeconds).toBe(5);
+});
+
+test('the match sidebar uses the viewer’s rank and orders seats by score in peer history', () => {
+  const game = record('10', [
+    { ...player('third', 'other', 'Ира'), totalScore: 1500, rank: 3 },
+    { ...player('mine', viewer.profileId, 'Оля'), totalScore: 2500, rank: 2 },
+    player('first', 'peer', 'Паша'),
+  ]);
+  const peers = getStatisticsOverview([game], viewer, 'self', 0)?.players;
+  const peer = peers?.find((p) => p.name === 'Паша');
+  if (!peer) throw new Error('Missing peer');
+  const match = getStatisticsOverview([game], viewer, peer.id, 0, { includeMatchMetrics: true })
+    ?.matches[0];
+  expect(match?.rank).toBe(1);
+  expect(match?.viewer).toEqual({ id: 'mine', rank: 2 });
+  expect(match?.participants.map((p) => p.name)).toEqual(['Паша', 'Оля', 'Ира']);
+  expect(game.participants[0]?.name).toBe('Ира');
+  const baseline = getStatisticsOverview([game], viewer, 'self', 0)?.matches[0];
+  expect(baseline?.participants[0]?.name).toBe('Ира');
+  expect(baseline).not.toHaveProperty('viewer');
 });

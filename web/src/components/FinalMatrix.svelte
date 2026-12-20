@@ -1,0 +1,330 @@
+<script lang="ts">
+  import { Flag } from '@lucide/svelte';
+  import type { MatchResults } from '../lib/match-results';
+  import type { RoundGrowthSettings } from '$shared/storage-schemas';
+  import type { ReplayStandings } from '../lib/replay-standings';
+  import { countryFlag } from '../lib/country-flags';
+  import { formatNumberRu } from '../i18n/format';
+  import Avatar from './Avatar.svelte';
+  import ReplayPlace from './ReplayPlace.svelte';
+  import ReplayScore from './ReplayScore.svelte';
+  import CountryBonus from './CountryBonus.svelte';
+  import RoundGrowthTag from './RoundGrowthTag.svelte';
+
+  let {
+    fin,
+    roundNums,
+    replayStandings,
+    growth,
+    onInspect,
+    onReplay,
+  }: {
+    fin: MatchResults;
+    roundNums: number[];
+    replayStandings: ReplayStandings;
+    growth?: RoundGrowthSettings;
+    onInspect: (trigger: HTMLButtonElement, roundNumber: number, id: string) => void;
+    onReplay: (round: number) => void;
+  } = $props();
+  const rounds = $derived(new Map(fin.rounds.map((round) => [round.roundNumber, round])));
+  const hasBonus = $derived(
+    fin.rounds.some((r) => r.entries.some((entry) => entry.countryBonusPoints)),
+  );
+</script>
+
+<section class="panel matrix-wrap" aria-label="Очки по раундам">
+  <header>
+    <h2>Очки по раундам</h2>
+    {#if hasBonus}<small><Flag size={14} aria-hidden="true" /> Бонус за страну</small>{/if}
+  </header>
+  <div class="table-scroll">
+    <table class="rounds-matrix" style:--count={roundNums.length}>
+      <colgroup>
+        <col class="person" />
+        {#each roundNums as rn (rn)}<col class="round" />{/each}
+        <col class="result" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col" class="sticky-col">Участник</th>
+          {#each roundNums as rn (rn)}
+            {@const round = rounds.get(rn)}
+            {@const flag = round && countryFlag(round.countryNameRu)}
+            <th scope="col" aria-label={`Раунд ${rn}`}>
+              {#if round}
+                <button
+                  class="round-link"
+                  title={round.countryNameRu}
+                  aria-label={`Открыть разбор · ${round.countryNameRu} · Р${rn}`}
+                  onclick={() => {
+                    onReplay(rn);
+                  }}
+                >
+                  {#if flag}<img src={flag} alt="" width="20" height="15" />{/if}
+                  Р{rn}
+                </button>
+              {:else}Р{rn}{/if}
+              <div class="growth">
+                <RoundGrowthTag compact roundNumber={rn} settings={growth} />
+              </div>
+            </th>
+          {/each}
+          <th scope="col">Итого</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each fin.standings as row (row.id)}
+          <tr>
+            <td class="sticky-col">
+              <div class="who">
+                <span class="rk">#{row.rank}</span>
+                <Avatar
+                  wins6h={row.wins6h}
+                  name={row.name}
+                  colorId={row.color}
+                  isAi={row.isAi}
+                  size="sm"
+                />
+                <span class="participant-name" title={row.name}
+                  >{row.name}
+                  <b class="mobile-total">{formatNumberRu(row.totalScore)}</b></span
+                >
+              </div>
+            </td>
+            {#each roundNums as rn (rn)}
+              {@const cell = row.perRound.find((pr) => pr.roundNumber === rn)}
+              {@const standing = replayStandings.get(rn)?.get(row.id)}
+              {@const result = rounds.get(rn)?.entries.find((e) => e.id === row.id)}
+              {#snippet score()}
+                <ReplayScore total={standing?.totalScore} earned={cell?.score ?? undefined} />
+                <ReplayPlace {standing} />
+                <CountryBonus compact points={result?.countryBonusPoints} />
+              {/snippet}
+              <td class:best={result?.rank === 1}>
+                {#if row.isAi && cell?.played && cell.score !== null && cell.inspectable !== false}
+                  <button
+                    type="button"
+                    class="cell-btn"
+                    title="Открыть мысли бота в этом раунде"
+                    onclick={(e) => {
+                      onInspect(e.currentTarget, rn, row.id);
+                    }}
+                  >
+                    {@render score()}
+                  </button>
+                {:else}
+                  <div class="cell-static">{@render score()}</div>
+                {/if}
+              </td>
+            {/each}
+            <td><strong>{formatNumberRu(row.totalScore)}</strong></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .matrix-wrap {
+    min-width: 0;
+    container-type: inline-size;
+    padding: var(--sp-3);
+    --replay-score-size: var(--text-xs);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+  }
+  h2 {
+    margin: 0;
+    font: 650 var(--text-lg) / 1.3 var(--font-display);
+  }
+  small {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    color: var(--ok);
+    font-size: var(--text-xs);
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  .rounds-matrix {
+    --person: clamp(160px, 17cqi, 240px);
+    --result: clamp(82px, 8cqi, 120px);
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  col.person {
+    width: var(--person);
+  }
+  col.result {
+    width: var(--result);
+  }
+  col.round {
+    width: calc((100% - var(--person) - var(--result)) / var(--count));
+  }
+  th,
+  td {
+    padding: var(--sp-3) var(--sp-1);
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+    vertical-align: top;
+  }
+  th {
+    padding-block: var(--sp-1) var(--sp-2);
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
+  }
+  th:first-child,
+  th:last-child {
+    padding-top: var(--sp-4);
+  }
+  .sticky-col {
+    position: sticky;
+    left: 0;
+    background-color: var(--asphalt-800);
+    text-align: left;
+    z-index: 2;
+  }
+  td:first-child,
+  td:last-child {
+    vertical-align: middle;
+  }
+  th:last-child,
+  td:last-child {
+    text-align: right;
+    padding-right: var(--sp-2);
+    white-space: nowrap;
+  }
+  td:last-child {
+    font: 650 var(--text-base)/1.3 var(--font-display);
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    max-width: var(--person);
+    font-weight: 650;
+  }
+  .participant-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rk {
+    color: var(--paint);
+    white-space: nowrap;
+  }
+  .cell-static,
+  .cell-btn {
+    display: inline-grid;
+    justify-items: center;
+    vertical-align: top;
+    gap: 3px;
+    padding: var(--sp-1) 2px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+  }
+  button {
+    background: none;
+    color: var(--paper);
+    font-size: var(--text-xs);
+  }
+  .cell-btn {
+    min-width: var(--control-h);
+    border-color: var(--line);
+  }
+  .cell-btn:hover,
+  .round-link:hover {
+    border-color: var(--paint);
+    background: var(--asphalt-700);
+  }
+  .round-link {
+    display: inline-flex;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1);
+    padding: 0 var(--sp-1);
+    white-space: nowrap;
+    font-weight: 650;
+  }
+  .round-link img {
+    border-radius: 2px;
+  }
+  .growth {
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .mobile-total {
+    display: none;
+  }
+  td :global(.scores) {
+    text-align: center;
+    gap: 3px;
+  }
+  td :global(.total) {
+    font-weight: 400;
+    color: var(--paper-dim);
+  }
+  td :global(.earned) {
+    order: -1;
+    font-size: var(--text-base);
+    font-weight: 700;
+    color: var(--paper);
+  }
+  td.best :global(.earned) {
+    color: var(--paint);
+  }
+  @container (max-width: 960px) {
+    .rounds-matrix {
+      --person: 124px;
+      --result: 70px;
+    }
+    .who {
+      flex-wrap: wrap;
+    }
+    .participant-name {
+      width: 100%;
+      font-size: var(--text-xs);
+    }
+    th,
+    td {
+      padding-inline: 2px;
+    }
+    td:last-child {
+      font-family: var(--font-ui);
+    }
+  }
+  @container (max-width: 680px) {
+    .rounds-matrix {
+      --person: 100px;
+      --result: 54px;
+    }
+    .mobile-total {
+      display: block;
+    }
+    td:last-child,
+    th:last-child {
+      padding-right: 2px;
+      font-size: var(--text-xs);
+    }
+    header {
+      padding-inline: var(--sp-1);
+    }
+  }
+  @media (max-width: 680px) {
+    .matrix-wrap {
+      padding: var(--sp-2);
+    }
+  }
+</style>

@@ -147,7 +147,7 @@ build's public client assets and their build marker under a content hash.
 
 ## Profiles and recent wins
 
-In single-room mode, your browser remembers your profile and permanent code and automatically signs you in on later visits. Names and colors may coincide with other participants. Select your nameplate in the lobby or use **«Профиль»** in final results to edit your name and color. Editing is unavailable during a match.
+In single-room mode, your browser remembers your profile and permanent code and automatically signs you in on later visits. Names and colors may coincide with other participants. Select your nameplate in the lobby or select your profile in the results header to edit your name and color. Editing is unavailable during a match.
 
 On first entry, the lobby opens on the shared stage once the visible characters have rendered. When returning from the final screen, its controls are available while the characters finish loading. Select a nameplate to open that character. Your own window combines the wardrobe with your name, participant color, and (in single-room mode) permanent profile code. The host can dress robots and change their AI settings in the same window. Other players can inspect the outfit and turn the preview. A disconnected guest's nameplate shows their status and lets the host use **«Освободить место»**. Saved appearance changes appear for everyone and persist with the profile.
 
@@ -157,7 +157,7 @@ In **Настройки партии**, the host can enable **Пуш: сокра
 
 Players still guessing can move their pins until the round screen changes, even after the timer shows 0:00. If a player stops responding during the switch, the server waits up to three seconds and scores the latest pin it received.
 
-The host can turn on **Множитель за угаданную страну** and adjust the multiplier and score cap. The mode applies to human guesses inside the target country. It starts off by default with a multiplier of 1.3 and a cap of 4000 points. A higher base score is preserved. When the multiplier awards extra points, the round results and replay show a **+N за страну** badge. Those points are already included in the round score.
+The host can turn on **Множитель за угаданную страну** and adjust the multiplier and score cap. The same rule applies to human and AI guesses inside the target country. Earlier games keep the bonuses actually awarded. It starts off by default with a multiplier of 1.3 and a cap of 4000 points. A higher base score is preserved. When the multiplier awards extra points, the round results and replay show a **+N за страну** badge. Those points are already included in the round score.
 
 A pin outside all land polygons (for example in a fjord, bay, strait or lake) counts for the country whose land boundary is nearest, up to 12 nautical miles (about 22 km). This is a geometric approximation, not a map of legal maritime borders. Pins on another country's land or farther out at sea do not count for the target country. The country accuracy statistics use the same rule for new rounds; previously saved results are unchanged.
 
@@ -171,7 +171,7 @@ The results map shows **«Панорама»**, **«Google Earth»**, **«Топ
 
 After each round, open **Рейтинг за игру** to see the cumulative standings. The host can turn off **Показывать рейтинг между раундами** under **Настройки партии** to reveal the standings only at the end.
 
-On the final screen, **«Очки по раундам»** shows each player's running total, points earned in each round and changes in place. In **«Разбор партии»**, select a round to see the players ordered by their totals at the end of that round. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
+On the final screen and in match history, **«Очки по раундам»** highlights the points earned each round and shows the running total, place and rank changes below. In **«Разбор партии»**, select a round to see the players ordered by their totals at the end of that round. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
 
 ### Blink
 
@@ -199,6 +199,8 @@ Open **«Статистика»** in the lobby to see your results or select a p
 - **«До цели»** shows the median of saved answer distances alongside the average. A single faraway miss affects the median less. Older totals may contribute to the average even when individual distances are missing.
 - **«В нужной стране»** counts hits among submitted answers with a known country result. Skips do not count as misses here.
 - **«Очков за раунд»** counts skips as zero and includes country bonuses but removes recorded round growth. Each round counts once, regardless of match length. The same rules apply to the country and mode breakdowns. A country needs at least three rounds to appear among the strongest or weakest.
+
+**«Динамика»** starts with the latest 12 games. Select 5, 12, 30, 50 or all games available for the selected player. Switching between scores, distances and country accuracy keeps the selected range. A gap means the saved game lacks that measurement. Select a point to open the match.
 
 In your own overview, **«Вы и соперники»** compares your distance points with those of the opponents who answered the same round. Select everyone, humans only, AI only or a specific opponent. For each round we first average the selected opponents’ distance points, then average the round differences. A duel and a full room count equally. For example, 4,900 against 4,850 is a lead of 50, while 3,000 against 1,500 is a lead of 1,500. Neither bonuses nor growth affect this comparison. Missing guesses and unknown region scales do not count. Country highlights need three paired rounds; expand the full list for smaller samples.
 
@@ -249,6 +251,6 @@ Start the optional room directory with `bun run start -- --rooms --no-tunnel` on
 - All signed-in players can see open rooms. A room address identifies a game; it does not register a new player or grant privileges. One profile can lead one room at a time. Each room has its own settings, seats and match; quotas and total bot capacity are shared. Open **Комната** in the lobby or the top-right menu during a round to find the room controls. **К комнатам** opens the room list while keeping your seat. Leaving or closing a room is explicit. Restarting the server closes live rooms and signs users out; accounts and completed results persist.
 - Before switching a real installation, finish current matches and follow the [storage and rooms operator guide](docs/rooms-migration.md) for adoption, rehearsal, proof and cutover. The old single-room launcher is not a rollback path for migrated accounts; never overwrite newer state with a stale backup.
 
-The directory supports up to eight open or closing rooms per installation. Use a room name of up to 60 characters. Choose **Статистика** in the directory to view your matches without taking a seat. If you forget your password, ask the owner to select **Выдать ссылку сброса** next to your login. To cancel an unused invitation, open **Отозвать приглашение**, paste the link and confirm.
+The directory supports up to eight open or closing rooms per installation. Use a room name of up to 60 characters. The creation form suggests **Комната ·** followed by your nickname, then remembers the most recent room you created in this browser for your account. Select your profile in the header to change your name or color, manage players, change your password or sign out. You can edit your profile before joining a room, in the lobby and after the match. If you have a seat, the button beside **Вернуться в комнату** lets you leave as a player or close the room as its host. Choose **Статистика** in the directory to view your matches without taking a seat. If you forget your password, ask the owner to select **Выдать ссылку сброса** next to your login. To cancel an unused invitation, open **Отозвать приглашение**, paste the link and confirm.
 
 If the quota ledger needs recovery, the installation owner sees **Сброс квоты для всех комнат** in the directory. Compare recorded use with Google Cloud Console before choosing **Подтвердить сброс квоты**. This affects every room, not just one host. For the rationale behind these permissions, see the [account and room design](docs/designs/accounts-and-rooms.md).

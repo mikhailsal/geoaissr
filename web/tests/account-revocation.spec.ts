@@ -21,6 +21,7 @@ async function invite(owner: Page, guest: Page, login: string) {
     )
     .toBe(true);
   await enroll(guest, await link.inputValue(), login);
+  await owner.keyboard.press('Escape');
 }
 
 // /ship: Value: protects=revocation disconnects the affected host and guest while a peer host can still play;
@@ -39,6 +40,7 @@ test('revoking hosting closes both live seats in that room but not the neighbour
     await invite(page, host, 'boris');
     await invite(page, guest, 'guest');
     await admin.goto(new URL('/', server.url).href);
+    await admin.getByRole('button', { name: /^Аккаунт ·/ }).click();
     await admin.getByText('Управление игроками', { exact: true }).click();
     const player = admin.getByRole('article').filter({ hasText: 'boris · boris' });
     await player.getByRole('button', { name: 'Дать права хоста' }).click();
@@ -63,6 +65,7 @@ test('revoking hosting closes both live seats in that room but not the neighbour
     });
     await player.getByRole('button', { name: 'Отозвать права хоста' }).click();
     await disconnected;
+    await admin.keyboard.press('Escape');
     const notice = 'Комната «Север» закрыта: у ведущего отозваны права хоста.';
     for (const seat of [host, guest]) {
       await seat.bringToFront();

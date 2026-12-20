@@ -3,6 +3,7 @@ import {
   COUNTRY_SCORE_CAP_MAX,
   MAX_MATCH_ROUNDS,
   type RoundGrowthSettings,
+  type CountryBonusSettings,
 } from './storage-schemas.ts';
 
 export const WORLD_DIAGONAL_KM = 14_916.862;
@@ -65,6 +66,26 @@ export function applyRoundGrowth(
   const grown =
     (BigInt(score) * BigInt(100 + settings.roundGrowthPercent) ** steps) / 100n ** steps;
   return grown > BigInt(COUNTRY_SCORE_CAP_MAX) ? COUNTRY_SCORE_CAP_MAX : Number(grown);
+}
+
+export function roundScoreMaximum(
+  view: CountryBonusSettings & RoundGrowthSettings & { roundNumber: number },
+): number {
+  // As in createPinScorer, the country cap limits the bonus, never the base score.
+  const boosted = view.countryBonusEnabled
+    ? Math.min(view.countryScoreCap, Math.round(MAX_ROUND_SCORE * view.countryMultiplier))
+    : MAX_ROUND_SCORE;
+  return applyRoundGrowth(Math.max(MAX_ROUND_SCORE, boosted), view.roundNumber, view);
+}
+
+type RoundEntry = { roundScore: number; distanceKm: number | null; name: string };
+
+export function compareRoundEntries(a: RoundEntry, b: RoundEntry): number {
+  if (b.roundScore !== a.roundScore) return b.roundScore - a.roundScore;
+  if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
+  if (a.distanceKm !== null) return -1;
+  if (b.distanceKm !== null) return 1;
+  return a.name.localeCompare(b.name, 'ru');
 }
 
 export interface StandingMetrics {

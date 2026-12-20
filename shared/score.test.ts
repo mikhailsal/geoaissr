@@ -10,6 +10,7 @@ import {
   rankStandings,
   roundGrowthFactor,
   roundGrowthSteps,
+  roundScoreMaximum,
 } from './score.ts';
 import { COUNTRY_SCORE_CAP_MAX, MAX_MATCH_ROUNDS } from './storage-schemas.ts';
 import { finalGuessInputSchema, parseGuessInput, personalityTextSchema } from './bot-tools.ts';
@@ -147,4 +148,26 @@ test('a round number past the longest match grows no further', () => {
     applyRoundGrowth(MAX_ROUND_SCORE, MAX_MATCH_ROUNDS, settings),
   );
   expect(Number.isFinite(roundGrowthFactor(1_000_000_000, growth(100, 2)))).toBe(true);
+});
+
+const maximumSettings = {
+  countryBonusEnabled: true,
+  countryMultiplier: 1.3,
+  countryScoreCap: 6000,
+  roundGrowthEnabled: true,
+  roundGrowthStartRound: 2,
+  roundGrowthPercent: 5,
+  roundNumber: 3,
+};
+
+test('country cap limits the bonus before growth but cannot lower a perfect score', () => {
+  expect(roundScoreMaximum(maximumSettings)).toBe(6615);
+  expect(roundScoreMaximum({ ...maximumSettings, countryScoreCap: 4000 })).toBe(5512);
+  expect(roundScoreMaximum({ ...maximumSettings, countryBonusEnabled: false })).toBe(5512);
+});
+
+test('a high cap does not award more than the rounded multiplier allows', () => {
+  const highCap = { ...maximumSettings, countryScoreCap: 10000, countryMultiplier: 1.30015 };
+  expect(roundScoreMaximum({ ...highCap, roundNumber: 1 })).toBe(6501);
+  expect(roundScoreMaximum({ ...highCap, roundGrowthEnabled: false })).toBe(6501);
 });

@@ -1,4 +1,5 @@
 :root {
+  --page-width: min(1360px, 92%, 100% - 32px);
   /* Asphalt & Paper Palette */
   --asphalt-900: #14171b;
   --asphalt-800: #1b1e23;

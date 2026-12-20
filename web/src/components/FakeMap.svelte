@@ -46,59 +46,29 @@
   let height = $state(300);
   let camera = $state<MapCamera>({ centerLat: 20, centerLng: 10, zoom: 1.4 });
   let lastFitKey = '';
-  let minTrailZoom = 1;
+  let minZoom = 1;
   let readyNotified = false;
 
   let dragging = false;
   let movedPx = 0;
   let lastPointer = { x: 0, y: 0 };
 
-  function fitCameraToMarkers(list: readonly FakeMapMarker[]): void {
-    if (list.length === 0) {
-      camera = { centerLat: 20, centerLng: 10, zoom: 1.4 };
-      return;
-    }
-    const target = list.find((m) => m.isTarget) ?? list[0];
-    if (!target) return;
-    let minLat = 90;
-    let maxLat = -90;
-    let minDlng = 0;
-    let maxDlng = 0;
-    for (const m of list) {
-      minLat = Math.min(minLat, m.lat);
-      maxLat = Math.max(maxLat, m.lat);
-      const dLng = wrapLng(m.lng - target.lng);
-      minDlng = Math.min(minDlng, dLng);
-      maxDlng = Math.max(maxDlng, dLng);
-    }
-    const spanLng = Math.max(12, maxDlng - minDlng);
-    const spanLat = Math.max(10, maxLat - minLat);
-    const zoomLng = Math.log2((360 * 0.72) / spanLng) + 1;
-    const zoomLat = Math.log2((180 * 0.65) / spanLat) + 1;
-    camera = {
-      centerLat: clampLat((minLat + maxLat) / 2),
-      centerLng: wrapLng(target.lng + (minDlng + maxDlng) / 2),
-      zoom: Math.max(1.2, Math.min(6, Math.min(zoomLng, zoomLat))),
-    };
-  }
-
   $effect(() => {
     if (!fitKey) return;
-    const fittingTrails = trails.length > 0;
-    const layoutKey = fittingTrails ? `${fitKey}:${width}:${height}` : fitKey;
+    // Fit result pins to both dimensions, including a shallow full-width replay.
+    // The guess map must keep its camera as the player expands it.
+    const layoutKey = fitKey.startsWith('res-')
+      ? `${fitKey}:${width}:${height}:${markers.length}`
+      : fitKey;
     if (layoutKey === lastFitKey) return;
     lastFitKey = layoutKey;
     untrack(() => {
-      if (!fittingTrails) {
-        fitCameraToMarkers(markers);
-        return;
-      }
       const fitted = fitTrailCamera(
         [...markers, ...trails.flatMap((t) => t.points)],
         width,
         height,
       );
-      minTrailZoom = Math.min(1, fitted.zoom);
+      minZoom = Math.min(1, fitted.zoom);
       camera = fitted;
     });
   });
@@ -138,7 +108,6 @@
   });
 
   function zoomBy(delta: number): void {
-    const minZoom = trails.length > 0 ? minTrailZoom : 1;
     camera = { ...camera, zoom: Math.max(minZoom, Math.min(7, camera.zoom + delta)) };
   }
 

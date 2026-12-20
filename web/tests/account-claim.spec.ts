@@ -1,3 +1,5 @@
+import { defaultAvatar } from '../../shared/avatar';
+import { historicalWin } from '../../test/fixtures/returning-profile';
 import { expect, test, type Page } from '@playwright/test';
 import { startRooms } from './account-rooms-helpers';
 
@@ -67,12 +69,53 @@ test('a legacy guest can claim by code and sign back into the same guest profile
     await page.getByRole('button', { name: 'Создать аккаунт' }).click();
     await expectGuestSession(page);
 
+    await page.getByRole('button', { name: /^Аккаунт ·/ }).click();
     await page.getByRole('button', { name: 'Выйти из аккаунта' }).click();
     const signIn = await credentialFields(page, 'login');
     await signIn.username.fill(login);
     await signIn.secret.fill(password);
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await expectGuestSession(page);
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: opening statistics without a room must load the real wardrobe even when the
+// archived name and seat differ. An unavailable opponent must have no generated model.
+test('the directory shows the saved lobby portrait and clears it for an unknown seat', async ({
+  page,
+}) => {
+  const profile = { ...guest, avatar: { ...defaultAvatar(true), outfit: 'moto' } };
+  const match = historicalWin(profile);
+  const seat = match.participants[0];
+  if (!seat) throw new Error('Missing historical seat');
+  match.participants.push({
+    ...seat,
+    id: 'lost',
+    name: 'Путник',
+    profileId: undefined,
+    color: 'p-4',
+  });
+  const server = await startRooms(profile, [match]);
+  try {
+    await page.goto(new URL('/', server.url).href);
+    await page.getByRole('button', { name: 'У меня есть код профиля' }).click();
+    const claim = await credentialFields(page, 'claim');
+    await claim.username.fill(login);
+    await claim.secret.fill(password);
+    await page.getByLabel('Код профиля', { exact: true }).fill(profile.profileToken);
+    await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика' });
+    const portrait = dialog.getByRole('region', { name: 'Сводка' }).locator('[data-avatar-base]');
+    await expect(portrait).toHaveAttribute('data-avatar-base', 'robot');
+    await expect(portrait).toHaveAttribute('data-avatar-outfit', 'moto');
+    await dialog.getByRole('button', { name: /Путник/ }).click();
+    await expect(dialog.getByRole('heading', { name: 'Путник', exact: true })).toBeVisible();
+    await expect(portrait).toHaveCount(0);
+    await dialog.getByRole('button', { name: /Север/ }).click();
+    await expect(portrait).toHaveAttribute('data-avatar-outfit', 'moto');
   } finally {
     await server.stop();
   }

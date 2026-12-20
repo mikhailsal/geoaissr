@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { capture } from './results-screens';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   appendFileSync,
   existsSync,
@@ -200,6 +201,9 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await dialog.getByRole('button', { name: 'Показать ещё' }).click();
     await legacy.click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(dialog.getByRole('region', { name: 'Счёт люди против ИИ' })).toContainText(
+      'В этой партии лимит бонуса за страну не записан.',
+    );
     const missingAnswer = replay.getByRole('button', {
       name: /Наблюдатель.*Данные раунда не сохранились/,
     });
@@ -462,6 +466,352 @@ test('comparison distinguishes two bots sharing the same display name', async ({
     await expect(comparison).toContainText('Вы впереди: 12');
     await select.selectOption({ label: 'Архивный ИИ · ИИ · изумрудный' });
     await expect(comparison).toContainText('Вы позади: 12');
+  } finally {
+    await server.stop();
+  }
+});
+
+async function captureFullTrend(page: Page, chart: Locator, range: Locator) {
+  await chart.scrollIntoViewIfNeeded();
+  await capture(page, 'overview-all');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await chart.scrollIntoViewIfNeeded();
+  await expect(range).toHaveValue('61');
+  await capture(page, 'overview-all-phone');
+  await page.setViewportSize({ width: 1640, height: 994 });
+}
+
+async function checkChartRetryFromHistory(page: Page, dialog: Locator, chart: Locator) {
+  const range = chart.getByRole('combobox', { name: 'Количество игр на графике' });
+  await page.route('**/api/statistics?*', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await range.selectOption('50');
+  await expect(chart.getByRole('alert')).toContainText('Не удалось загрузить игры');
+  await dialog.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Показать ещё' }).click();
+  await dialog.getByRole('button', { name: 'Обзор', exact: true }).click();
+  await expect(range).toHaveValue('50');
+  await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(50);
+  await range.selectOption('12');
+}
+
+// The first page covers twelve recent matches. Each dot must open its own game, including a miss.
+test('the overview changes the game range independently of the metric and opens the newest round', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.setViewportSize({ width: 1640, height: 994 });
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    for (let i = 0; i < 5; i++) {
+      seedOverviewMatches(server, {
+        ...match,
+        endedAt: new Date(Date.parse(match.endedAt) + i * 12 * 120_000).toISOString(),
+      });
+    }
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    const chart = dialog.getByRole('region', { name: 'Динамика результатов' });
+    await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(
+      12,
+    );
+    await capture(page, 'overview-desktop');
+    await checkChartRetryFromHistory(page, dialog, chart);
+    const players = dialog.getByRole('complementary', { name: 'Выбор игрока' });
+    const sidebar = await players.boundingBox();
+    expect(sidebar?.x).toBeLessThan((await chart.boundingBox())?.x ?? 0);
+    await chart.getByRole('button', { name: 'Дистанция' }).click();
+    await expect(
+      chart.getByRole('button', { name: /Открыть игру.*Средняя дистанция/ }),
+    ).toHaveCount(12);
+    await chart.getByRole('button', { name: 'Страны' }).click();
+    const points = chart.getByRole('button', { name: /Открыть игру.*В нужной стране/ });
+    await expect(points).toHaveCount(12);
+    await expect(points.first()).toHaveAccessibleName(/100%$/);
+    await expect(points.last()).toHaveAccessibleName(/· 0%$/);
+    const range = chart.getByRole('combobox', { name: 'Количество игр на графике' });
+    await expect(range).toHaveValue('12');
+    for (const size of [5, 30, 50, 61]) {
+      await range.selectOption(String(size));
+      // The earliest legacy game has no country data.
+      await expect(points).toHaveCount(Math.min(60, size));
+    }
+    await chart.getByRole('button', { name: 'Очки' }).click();
+    await expect(chart.getByRole('button', { name: /Открыть игру.*Очков за раунд/ })).toHaveCount(
+      61,
+    );
+    await captureFullTrend(page, chart, range);
+    await chart.getByRole('button', { name: 'Страны' }).click();
+    await points.last().click();
+    const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(
+      replay.getByRole('button', { name: 'Раунд 1 · Норвегия', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    const games = dialog.getByRole('complementary', { name: 'Выбор партии' });
+    await expect(games).toBeInViewport();
+    expect((await games.boundingBox())?.width).toBe(sidebar?.width);
+    await expect(players).toHaveCount(0);
+    await games
+      .getByRole('button', { name: /Города/ })
+      .nth(1)
+      .click();
+    await expect(
+      replay.getByRole('button', { name: 'Раунд 1 · Япония', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(games.getByRole('button', { pressed: true })).toContainText('Архивный ИИ');
+    await expect(dialog.getByRole('button', { name: 'Профиль', exact: true })).toBeInViewport();
+    await capture(page, 'history-switch');
+    await dialog.getByRole('button', { name: 'К списку игр' }).click();
+    await capture(page, 'history-desktop');
+    await checkPlayerSwitchRetry(page, dialog, games);
+  } finally {
+    await server.stop();
+  }
+});
+
+async function checkPlayerSwitchRetry(page: Page, dialog: Locator, games: Locator) {
+  // A failed player switch must not leave the previous history actionable.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.route('**/api/statistics?*', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await dialog
+    .getByRole('combobox', { name: 'Чьи результаты' })
+    .selectOption({ label: 'Архивный ИИ · ИИ' });
+  await expect(dialog.getByText('Не удалось загрузить статистику.')).toBeVisible();
+  await expect(games.getByRole('region', { name: 'Прошлые игры' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Повторить' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Архивный ИИ', exact: true })).toBeVisible();
+}
+
+// The full list includes small samples and ties without mixing gains and losses.
+test('expanded comparisons keep the most positive and negative countries in separate columns', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.setViewportSize({ width: 1640, height: 994 });
+    await joinHost(page, server.hostUrl);
+    const { match } = seedLegacyMatch(server);
+    const first = match.rounds[0];
+    if (!first) throw new Error('Missing round');
+    const cases: [string, number][] = [
+      ['Италия', 3000],
+      ['Япония', 10],
+      ['Германия', 1000],
+      ['Канада', 0],
+      ['Франция', 40],
+    ];
+    const rounds = cases.map(([countryNameRu, km], i) => ({
+      ...first,
+      roundNumber: i + 1,
+      countryNameRu,
+      bots: [],
+      answers: match.participants.map((p) => ({
+        id: p.id,
+        lat: point.lat,
+        lng: point.lng,
+        distanceKm: p.isAi ? km : 40,
+        roundScore: 3200,
+        correctCountry: false,
+      })),
+    }));
+    const game: MatchRecord = {
+      ...match,
+      matchId: 'compare-signs',
+      playedRounds: rounds.length,
+      plannedRounds: rounds.length,
+      rounds,
+    };
+    appendFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(game) + '\n');
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Сравнение с соперниками' });
+    await panel.getByText('Разница по всем странам', { exact: false }).click();
+    const ahead = panel.getByRole('heading', { name: 'Где вы впереди' }).locator('..');
+    const behind = panel.getByRole('heading', { name: 'Где вы отстаёте' }).locator('..');
+    await expect(ahead.getByRole('listitem')).toHaveText([/Италия/, /Германия/]);
+    await expect(behind.getByRole('listitem')).toHaveText([/Канада/, /Япония/]);
+    await expect(panel.getByRole('heading', { name: 'Поровну' }).locator('..')).toContainText(
+      'Франция',
+    );
+    expect((await ahead.boundingBox())?.x).toBeLessThan((await behind.boundingBox())?.x ?? 0);
+    await panel.evaluate((node) => {
+      node.scrollIntoView({ block: 'start' });
+    });
+    await capture(page, 'comparison-desktop');
+  } finally {
+    await server.stop();
+  }
+});
+
+// A ten-round archive must fit beside the history sidebar with its totals and bonus details.
+function seedWideMatrix(server: StartedFakeApp, humansOnly = false) {
+  const { match } = seedLegacyMatch(server);
+  const [host, rival] = match.participants;
+  if (!host || !rival) throw new Error('Missing seats');
+  const names = [
+    'Сербия',
+    'Индия',
+    'Бразилия',
+    'Чехия',
+    'Испания',
+    'Италия',
+    'Перу',
+    'Монголия',
+    'Канада',
+    'США',
+  ];
+  const seats = [
+    host,
+    rival,
+    { ...rival, name: 'Артемона', id: 'third', color: 'p-3' as const, isAi: false },
+  ];
+  const rounds = names.map((countryNameRu, i) => ({
+    roundNumber: i + 1,
+    countryNameRu,
+    targetLat: 50,
+    targetLng: 40,
+    humanWaitMs: null,
+    bots: [],
+    answers: seats.map((seat, j) => ({
+      id: seat.id,
+      lat: 51,
+      lng: 40 + j,
+      distanceKm: 120 + j,
+      roundScore: 2900 - j * 310 + (i % 3 === j ? 1500 : 0),
+      countryBonusPoints: i % 3 === j ? 1234 : 0,
+      correctCountry: i % 3 === j,
+    })),
+  }));
+  const participants = seats.map((seat, j) => ({
+    ...seat,
+    rank: j + 1,
+    answeredRounds: names.length,
+    totalDistanceKm: (120 + j) * names.length,
+    totalScore: rounds.reduce((sum, r) => sum + (r.answers[j]?.roundScore ?? 0), 0),
+  }));
+  const wide: MatchRecord = {
+    ...match,
+    playedRounds: names.length,
+    countryBonus: { countryBonusEnabled: true, countryMultiplier: 1.45, countryScoreCap: 6200 },
+    plannedRounds: names.length,
+    participants,
+    rounds,
+    roundGrowth: { roundGrowthEnabled: true, roundGrowthStartRound: 2, roundGrowthPercent: 5 },
+    humanVsAi: { visible: true, humansTotal: 32000, aiTotal: 30400 },
+  };
+  if (humansOnly) {
+    wide.participants = participants.map((p) => (p.isAi ? { ...p, isAi: false, name: 'Боря' } : p));
+    wide.humanVsAi = { visible: false, humansTotal: 0, aiTotal: 0 };
+    delete wide.countryBonus;
+  }
+  writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(wide) + '\n');
+}
+
+test('ten rounds fit the desktop archive with aligned scores, bonuses and two team tracks', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.setViewportSize({ width: 1580, height: 1050 });
+    await joinHost(page, server.hostUrl);
+    seedWideMatrix(server);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const stats = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    await stats.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
+    await stats
+      .getByRole('complementary', { name: 'Выбор партии' })
+      .getByRole('button', { name: /Стандартная/ })
+      .click();
+    const matrix = stats.getByRole('region', { name: 'Очки по раундам' });
+    const plot = stats.getByRole('region', { name: 'График мест' });
+    await expect(plot.getByText('Р10', { exact: true })).toBeVisible();
+    // No player reached the cap. The replay must still use all ten grown maxima.
+    const teams = stats.getByRole('region', { name: 'Счёт люди против ИИ' });
+    await expect(teams.locator('.limits')).toHaveAttribute('title', /Максимум за партию.*77\s980/);
+    const totals = stats.getByRole('region', { name: 'Очки за партию', exact: true });
+    await expect(totals.locator('.legend strong')).toHaveText(['44,9%', '39%', '35%']);
+    await expect(totals.locator('.combined strong')).toHaveText('39,6%');
+    await expect(matrix.locator('.bonus')).toHaveCount(10);
+    await expect(matrix.getByRole('columnheader', { name: 'Итого' })).toBeVisible();
+    await expect(
+      stats.getByRole('region', { name: 'Счёт люди против ИИ' }).locator('.track'),
+    ).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    for (const target of [
+      plot,
+      matrix.locator('.table-scroll'),
+      ...(await matrix.locator('.participant-name').all()),
+    ]) {
+      await expect
+        .poll(() => target.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+    }
+    const earned = matrix.locator('tbody tr').first().locator('.earned');
+    await expect(earned).toHaveCount(10);
+    const tops = await earned.evaluateAll((items) =>
+      items.map((item) => item.getBoundingClientRect().top),
+    );
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+    await capture(page, 'archive-ten-rounds');
+    await matrix.scrollIntoViewIfNeeded();
+    await capture(page, 'archive-ten-scores');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await stats.getByRole('button', { name: 'К разбору', exact: true }).click();
+    const replay = stats.getByRole('region', { name: 'Разбор партии' });
+    await expect(replay).toBeInViewport({ ratio: 1 });
+    await capture(page, 'archive-ten-columns');
+  } finally {
+    await server.stop();
+  }
+});
+
+test('three human players share one continuous score bar in a legacy match', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.setViewportSize({ width: 1580, height: 1050 });
+    await joinHost(page, server.hostUrl);
+    seedWideMatrix(server, true);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const stats = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    await stats.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
+    await stats
+      .getByRole('complementary', { name: 'Выбор партии' })
+      .getByRole('button', { name: /Стандартная/ })
+      .click();
+    const scores = stats.getByRole('region', { name: 'Очки за партию' });
+    const bar = scores.getByRole('img', { name: /Всего набрано/ });
+    await expect(bar).toHaveCount(1);
+    await expect(bar.locator('.track')).toHaveCount(3);
+    await expect(stats.getByText(/Шкала приблизительная/)).toBeVisible();
+    await expect(scores.locator('.legend strong')).toHaveText(['≈55,7%', '≈48,3%', '≈43,4%']);
+    await expect(scores.locator('.combined strong')).toHaveText('≈49,1%');
+    for (const width of [1580, 375]) {
+      await page.setViewportSize({ width, height: 1050 });
+      await bar.scrollIntoViewIfNeeded();
+      const continuous = await bar.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        let edge = box.left;
+        for (const part of Array.from(el.children)) {
+          const rect = part.getBoundingClientRect();
+          if (rect.top !== box.top || rect.width <= 0 || rect.left !== edge) return false;
+          edge = rect.right;
+        }
+        return edge < box.right;
+      });
+      expect(continuous).toBe(true);
+      await capture(page, 'shared-score-' + String(width));
+    }
   } finally {
     await server.stop();
   }

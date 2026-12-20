@@ -1,8 +1,9 @@
 <script lang="ts">
+  import StatisticsButton from './StatisticsButton.svelte';
   import CountryName from './CountryName.svelte';
-  import { ChartNoAxesCombined, Plus, Settings2 } from '@lucide/svelte';
+  import { Plus, Settings2 } from '@lucide/svelte';
   import { onMount, type Snippet } from 'svelte';
-  import { defaultAvatar, type AvatarGesture } from '$shared/avatar';
+  import { lobbyAppearance, type AvatarGesture } from '$shared/avatar';
   import {
     MAX_BOTS,
     MAX_HUMANS,
@@ -83,7 +84,7 @@
       note:
         fallbackNote(bot, view.roundDurationSec) ??
         styleSuffix(bot, view.roundDurationSec).replace(/^ · /, ''),
-      appearance: bot.avatar ?? defaultAvatar(true),
+      appearance: lobbyAppearance(bot, true),
       ai: true,
       isHost: false,
       available: bot.enabled,
@@ -94,7 +95,7 @@
       ...p,
       slotLabel: null,
       note: p.mapsError,
-      appearance: p.avatar ?? defaultAvatar(false),
+      appearance: lobbyAppearance(p, false),
       ai: false,
       available: p.connected,
     })),
@@ -181,14 +182,7 @@
     <div class="utilities">
       {@render menu()}
       {#if onOpenStatistics}
-        <button
-          type="button"
-          class="btn icon"
-          aria-haspopup="dialog"
-          aria-label="Статистика"
-          title="Статистика"
-          onclick={onOpenStatistics}><ChartNoAxesCombined size={18} aria-hidden="true" /></button
-        >
+        <StatisticsButton iconOnly onclick={onOpenStatistics} />
       {/if}
     </div>
   </header>
@@ -344,10 +338,6 @@
     align-items: center;
     gap: var(--sp-1);
     min-width: 0;
-  }
-  .icon {
-    width: var(--control-h);
-    padding-inline: 0;
   }
   .profile-notice {
     position: absolute;

@@ -48,10 +48,18 @@ test.each([
     roundScore: expected,
     countryBonusPoints: bonus > 0 ? bonus : undefined,
   });
-  expect(scored.results?.entries.find((entry) => entry.id === botId)?.roundScore).toBe(base);
+  expect(scored.results?.entries.find((entry) => entry.id === botId)).toMatchObject({
+    roundScore: expected,
+    countryBonusPoints: bonus > 0 ? bonus : undefined,
+  });
 
   const final = reduce(scored, { type: 'end_match', playerId: 'h' }, 18_000).state;
   const archived = matchRecordSchema.parse(buildMatchRecord(final, 18_000));
+  expect(archived.countryBonus).toEqual({
+    countryBonusEnabled: true,
+    countryMultiplier: 1.2,
+    countryScoreCap: cap,
+  });
   const answers = archived.rounds[0]?.answers;
   expect(answers?.find((answer) => answer.id === 'h')).toMatchObject({
     correctCountry: true,
@@ -60,6 +68,7 @@ test.each([
   });
   expect(answers?.find((answer) => answer.id === botId)).toMatchObject({
     correctCountry: true,
-    roundScore: base,
+    roundScore: expected,
+    countryBonusPoints: bonus,
   });
 });

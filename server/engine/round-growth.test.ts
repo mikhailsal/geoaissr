@@ -102,9 +102,9 @@ test('a growing match pays later rounds more and grows the country cap with them
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1_000).state;
   // lng 59.545 is 2000 base points inside Russia; lng 49 is 3102 and hits the 4000 cap at ×1.3.
   const plan = [
-    { lng: 59.545, human: 2600, bot: 2000 },
-    { lng: 59.545, human: 2860, bot: 2200 },
-    { lng: 49, human: 4840, bot: 3753 },
+    { lng: 59.545, score: 2600, base: 2000 },
+    { lng: 59.545, score: 2860, base: 2200 },
+    { lng: 49, score: 4840, base: 3753 },
   ];
   const botId = s.settings.bots[0]?.id ?? '';
   for (const [i, row] of plan.entries()) {
@@ -118,14 +118,15 @@ test('a growing match pays later rounds more and grows the country cap with them
     }
     s = playRound(s, roundNumber, row.lng, roundNumber * 20_000 + 1_000);
     const entries = s.results?.entries ?? [];
-    expect(entries.find((e) => e.id === 'h')).toMatchObject({
-      roundScore: row.human,
-      countryBonusPoints: row.human - row.bot,
-    });
-    expect(entries.find((e) => e.id === botId)?.roundScore).toBe(row.bot);
+    for (const id of ['h', botId]) {
+      expect(entries.find((e) => e.id === id)).toMatchObject({
+        roundScore: row.score,
+        countryBonusPoints: row.score - row.base,
+      });
+    }
   }
   expect(s.results?.entries.find((e) => e.id === 'h')?.totalScore).toBe(10_300);
-  expect(s.results?.entries.find((e) => e.id === botId)?.totalScore).toBe(7_953);
+  expect(s.results?.entries.find((e) => e.id === botId)?.totalScore).toBe(10_300);
 
   const view = projectView(s, 'h');
   expect(view).toMatchObject({ roundGrowthEnabled: true, roundGrowthPercent: 10 });
@@ -145,7 +146,8 @@ test('a growing match pays later rounds more and grows the country cap with them
   expect(answersOf('h').map((a) => a?.countryBonusPoints)).toEqual([600, 660, 1087]);
   // Statistics subtract these: 2600, 2600 and 4000 points before growth.
   expect(answersOf('h').map((a) => a?.growthPoints)).toEqual([undefined, 260, 840]);
-  expect(answersOf(botId).map((a) => a?.growthPoints)).toEqual([undefined, 200, 651]);
+  expect(answersOf(botId).map((a) => a?.countryBonusPoints)).toEqual([600, 660, 1087]);
+  expect(answersOf(botId).map((a) => a?.growthPoints)).toEqual([undefined, 260, 840]);
 });
 
 // Value: protects=the host's growth settings are saved and reach every player's view; fails_when=

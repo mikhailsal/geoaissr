@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import { applyRoundGrowth, calculateRoundScore, haversineDistanceKm } from '../../shared/score.ts';
 import { createDefaultSettings } from '../../shared/storage-schemas.ts';
-import { humanPinScorer, scorePinChanges } from './pin-scoring.ts';
+import { createPinScorer, scorePinChanges } from './pin-scoring.ts';
 
 test('an intermediate pin can be best by points even if it is farther than the final pin', () => {
   const target = { lat: 48.57, lng: 7.75, countryId: 'FRA' }; // Strasbourg, near the border.
@@ -22,7 +22,7 @@ test('an intermediate pin can be best by points even if it is farther than the f
   const points = (pin: typeof first) =>
     calculateRoundScore(haversineDistanceKm(pin, target), diagonal);
   const grew = (score: number) => applyRoundGrowth(score, 3, settings);
-  const scorePin = humanPinScorer(target, diagonal, 3, settings);
+  const scorePin = createPinScorer(target, diagonal, 3, settings);
   expect(haversineDistanceKm(earlier, target)).toBeGreaterThan(haversineDistanceKm(last, target));
   expect(scorePin(last).roundScore).toBe(grew(points(last)));
   expect(scorePin(earlier).roundScore).toBe(grew(settings.countryScoreCap));
@@ -41,7 +41,7 @@ test('an intermediate pin can be best by points even if it is farther than the f
 // no_claim=the browser's rendering is covered separately.
 test('a better or tied final pin has no earlier gain', () => {
   const target = { lat: 0, lng: 0, countryId: 'FRA' };
-  const score = humanPinScorer(target, getRegionDiagonalKm('world'), 1, createDefaultSettings());
+  const score = createPinScorer(target, getRegionDiagonalKm('world'), 1, createDefaultSettings());
   expect(scorePinChanges([{ lat: 0, lng: 180 }, target], 5000, score)).toEqual({
     pointsChange: 5000,
     bestEarlierGain: 0,

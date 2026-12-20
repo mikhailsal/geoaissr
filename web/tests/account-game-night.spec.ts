@@ -40,6 +40,7 @@ async function invite(owner: Page, actor: Page, login: string) {
     `${new URL(owner.url()).origin}/#invite=${encodeURIComponent(token)}`,
   );
   await enroll(actor, await link.inputValue(), login);
+  await owner.keyboard.press('Escape');
 }
 
 async function grant(owner: Page, login: string) {
@@ -87,6 +88,15 @@ async function visitDirectory(page: Page, game: ReturnType<typeof observe>) {
   const original = await canvas.evaluateHandle((node) => node);
   const generation = game.generation();
   await expect.poll(game.panoLoads).toBe(1);
+  // The account shortcut must also return to the same billable panorama.
+  await openRoundMenu(page);
+  await page.getByRole('link', { name: 'К комнатам' }).click();
+  const rooms = page.getByRole('dialog', { name: 'Комнаты' });
+  await rooms.getByRole('button', { name: /^Аккаунт ·/ }).click();
+  await rooms.getByRole('link', { name: 'К комнате', exact: true }).click();
+  await expect(rooms).toBeHidden();
+  expect(await canvas.evaluate((node, first) => node === first, original)).toBe(true);
+  expect(game.panoLoads()).toBe(1);
   for (let i = 0; i < 2; i++) {
     await openRoundMenu(page);
     await page.getByRole('link', { name: 'К комнатам' }).click();
@@ -122,14 +132,77 @@ async function guess(page: Page) {
 }
 async function finish(host: Page, guest: Page) {
   await Promise.all([guess(host), guess(guest)]);
+  await expect(button(guest, 'Готов')).toBeVisible();
+  await button(guest, 'Комната').click();
   await expect(guest.getByRole('button', { name: 'Покинуть комнату' })).toBeVisible();
+  await guest.keyboard.press('Escape');
   await showFinal(host, guest);
   await expect(host.locator('.rounds-matrix')).toBeVisible();
+  await button(host, 'Комната').click();
   const rooms = host.getByRole('link', { name: 'К комнатам' });
   await expect(rooms).toBeVisible();
   await rooms.click();
   await expect(host.getByRole('link', { name: 'Вернуться в комнату' })).toBeVisible();
 }
+
+// An external close can replace the guest's page before any local Leave handler runs.
+test('a guest keeps the new room draft when the host closes the live room', async ({
+  page: host,
+  browser,
+}) => {
+  const app = await startRooms();
+  const guest = await browser.newPage();
+  try {
+    await enroll(host, app.url, 'organizer');
+    await invite(host, guest, 'next-host');
+    await host.getByRole('button', { name: /^Аккаунт ·/ }).click();
+    await host.getByText('Управление игроками', { exact: true }).click();
+    await grant(host, 'next-host');
+    await host.keyboard.press('Escape');
+    await lobby(host, guest, 'Север');
+    await button(host, 'Начать').click();
+    await roundMapReady(guest);
+    await openRoundMenu(guest);
+    await guest.getByRole('link', { name: 'К комнатам' }).click();
+    await button(guest, 'Новая комната').click();
+    const name = guest.getByLabel('Название комнаты');
+    await name.fill('Следующий маршрут');
+    // Start a poll before navigation and deliver its response while the new page loads.
+    await guest.bringToFront();
+    const home = new URL('/', guest.url()).href;
+    const navigating = guest.waitForRequest(home);
+    const rooms = new URL('/api/rooms', home).href;
+    // Keep interception enabled until both overlapping requests have finished.
+    await guest.route(rooms, async (route) => {
+      await navigating;
+      await route.continue();
+    });
+    const polling = guest.waitForRequest(rooms);
+    // Exclude late responses from the refresh that opened the directory.
+    const response = guest.waitForResponse(async (r) => r.request() === (await polling));
+    await guest.route(home, async (route) => {
+      await response;
+      await route.continue();
+    });
+    await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await polling;
+    await openRoundMenu(host);
+    host.once('dialog', (dialog) => {
+      void dialog.accept();
+    });
+    await button(host, 'Закрыть комнату').click();
+    await expect(guest).toHaveURL(home);
+    await expect(button(guest, 'Создать комнату')).toBeVisible();
+    await expect(name).toHaveValue('Следующий маршрут');
+    await guest.unroute(rooms);
+    await guest.unroute(home);
+    await guest.reload();
+    await expect(name).toHaveValue('Комната · next-host');
+  } finally {
+    await guest.close();
+    await app.stop();
+  }
+});
 
 // Value: protects=delegated hosts can play independently after owner logout and a live reload;
 // fails_when=a seat, deadline, or parallel match is lost; why_new=lobby rejoin cannot prove live continuity;
@@ -154,6 +227,7 @@ test('two invited groups finish independent matches after the returning host rec
     await invite(owner, second, 'second');
     await invite(owner, newcomer, 'newcomer');
     await invite(owner, peer, 'peer');
+    await owner.getByRole('button', { name: /^Аккаунт ·/ }).click();
     await owner.getByText('Управление игроками', { exact: true }).click();
     await grant(owner, 'returner');
     await grant(owner, 'second');
@@ -244,6 +318,10 @@ test('a full room refuses one more authenticated invitee', async ({ page: owner,
     await expect(room).toContainText(`Игроки: ${MAX_HUMANS}/${MAX_HUMANS}`);
     await expect(room).toContainText('Нет свободных мест');
     await expect(room.getByRole('link', { name: 'Войти в комнату' })).toHaveCount(0);
+    await extra.getByRole('button', { name: 'Есть места' }).click();
+    await expect(extra.getByText('Нет комнат со свободными местами')).toBeVisible();
+    await extra.getByRole('button', { name: 'Показать все' }).click();
+    await expect(room).toBeVisible();
     const denied = await extra.request.post(`${origin}/api/rooms/join`, {
       headers,
       data: { roomId },

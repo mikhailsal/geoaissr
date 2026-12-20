@@ -31,6 +31,13 @@
   const selected = $derived(entries.find((entry) => entry.id === selectedId));
   const titleId = $props.id();
 
+  let region: HTMLElement;
+  export function openRound(next: number): void {
+    selectRound(next);
+    region.focus();
+    region.scrollIntoView({ block: 'start' });
+  }
+
   function selectRound(next: number): void {
     roundNumber = next;
     selectedId = null;
@@ -45,7 +52,7 @@
   }
 </script>
 
-<section class="panel replay" aria-labelledby={titleId}>
+<section bind:this={region} tabindex="-1" class="panel replay" aria-labelledby={titleId}>
   <ReplayMap
     {titleId}
     {round}
@@ -57,10 +64,8 @@
     onSelectEntry={(id: string) => {
       selectedId = id;
     }}
-  />
-  {#if round}
-    <div class="answers">
-      <h3 class="score-heading">Счёт после раунда</h3>
+  >
+    {#if round}
       {#each orderedEntries as entry (entry.id)}
         <ReplayAnswer
           id={`${titleId}-answer-${entry.id}`}
@@ -73,16 +78,18 @@
           }}
         />
       {/each}
-      {#if selected?.isAi}
-        {@const activeRound = round.roundNumber}
-        <FinalBotCard
-          entry={selected}
-          roundNumber={activeRound}
-          {loadBotCard}
-          onClose={closeBotCard}
-        />
-      {/if}
-    </div>
+    {/if}
+  </ReplayMap>
+  {#if round}
+    {#if selected?.isAi}
+      {@const activeRound = round.roundNumber}
+      <FinalBotCard
+        entry={selected}
+        roundNumber={activeRound}
+        {loadBotCard}
+        onClose={closeBotCard}
+      />
+    {/if}
   {:else}
     <p class="empty">Раунды этой партии не сохранились.</p>
   {/if}
@@ -90,16 +97,11 @@
 
 <style>
   .replay {
+    container-type: inline-size;
     min-width: 0;
     overflow: hidden;
   }
-  .answers,
   .empty {
     padding: var(--sp-3) var(--sp-4);
-  }
-  .score-heading {
-    margin: 0 var(--sp-2) var(--sp-1);
-    font-size: var(--text-xs);
-    color: var(--paper-dim);
   }
 </style>
