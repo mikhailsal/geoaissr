@@ -3,7 +3,7 @@
   import LobbyDialog from '../components/LobbyDialog.svelte';
   import ProfileButton from '../components/ProfileButton.svelte';
   import { api, describeError, type Account } from './api';
-  let { account }: { account: Account } = $props();
+  let { account, compact = false }: { account: Account; compact?: boolean } = $props();
   let open = $state(false);
   let busy = $state(false),
     error = $state(''),
@@ -113,7 +113,7 @@
 {/if}
 <ProfileButton
   name={account.nick}
-  login={account.login}
+  login={compact ? undefined : account.login}
   color="p-4"
   onclick={() => {
     open = true;

@@ -125,16 +125,20 @@
   />
 {/snippet}
 
-{#if res}<div class="results-page" class:block={!!res.block}>
+{#if res}<section
+    class="results-page"
+    class:block={!!res.block}
+    aria-label={res.block ? 'Результаты блока' : 'Карта результатов'}
+  >
     <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
     {#if res.block}
       <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
     {:else}
-      <main
+      <div
         class="results-layout"
         class:solo={res.entries.length === 1 && matchStandings.length <= 1 && !res.entries[0]?.isAi}
       >
-        <section class="map-pane" aria-label="Карта результатов">
+        <div class="map-pane">
           <RoundResultsMapToolbar {view} result={res} />
 
           <div class="map-frame">
@@ -159,7 +163,7 @@
               {onClientError}
             />
           </div>
-        </section>
+        </div>
 
         <section class="panel table-pane" aria-label="Результаты раунда">
           <header class="summary-head">
@@ -221,9 +225,9 @@
             {@render readyFooter()}
           {/if}
         </ResultsActions>
-      </main>
+      </div>
     {/if}
-  </div>{/if}
+  </section>{/if}
 
 <style>
   .results-page:not(.block) {

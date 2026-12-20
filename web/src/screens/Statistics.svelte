@@ -152,7 +152,7 @@
       }}><ArrowLeft size={17} aria-hidden="true" />{backLabel}</button
     >
     {#if account}
-      <Settings {account} />
+      <Settings {account} compact />
     {:else if me && onEditProfile}
       <ProfileButton
         name={me.name}
@@ -201,7 +201,7 @@
             </option>
           {/each}
         </select>
-        {#if tab === 'history'}<div class="match-list" class:opened={activeMatch !== null}>
+        {#if tab === 'history'}<div class="match-list">
             <StatisticsMatches
               matches={overview.matches}
               selectedId={activeMatch}
@@ -385,9 +385,7 @@
       flex: none;
       padding: 2px;
     }
-    .match-list.opened {
-      display: none;
-    }
+
     .player-select {
       display: block;
       width: 100%;

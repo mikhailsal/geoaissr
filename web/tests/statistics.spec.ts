@@ -39,7 +39,12 @@ async function finishMatch(host: Page, guest: Page, rounds = 1, checkPin = false
     await guess(guest, 180, 125);
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12_000 });
     if (checkPin) await expectPrivatePinFeedback(host, guest);
-    if (rounds === 2 && round === 1) await capture(host, 'round-bonus');
+    if (rounds === 2 && round === 1) {
+      await expect(
+        host.getByRole('region', { name: 'Очки за раунд' }).locator('.track'),
+      ).toHaveCount(2);
+      await capture(host, 'round-bonus');
+    }
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
     await expect(host.getByText(/Готовы: 1 из 1/)).toBeVisible();
     await host

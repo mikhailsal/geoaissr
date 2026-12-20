@@ -20,7 +20,7 @@
   } = $props();
 </script>
 
-<section class="matches" aria-label="Прошлые игры">
+<section class="matches" class:compact={selectedId !== null} aria-label="Прошлые игры">
   {#each matches as game (game.id)}
     {@const opponents = game.participants
       .filter((p) => p.id !== game.viewer?.id)
@@ -104,5 +104,29 @@
   }
   .page-error {
     color: var(--signal);
+  }
+  @media (max-width: 999px) {
+    .compact {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      scrollbar-width: thin;
+      margin-top: var(--sp-1);
+    }
+    .compact .match {
+      flex: none;
+      width: min(260px, 90%);
+      padding: var(--sp-1) var(--sp-2);
+      gap: 0;
+      scroll-snap-align: start;
+    }
+    .compact small {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .more {
+      flex: none;
+    }
   }
 </style>
