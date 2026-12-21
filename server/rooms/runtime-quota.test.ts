@@ -255,6 +255,38 @@ function mixedLoading() {
 }
 
 for (const runtime of ['account room', 'standalone']) {
+  test(`${runtime}: panorama retries preserve every later bot panorama and shared frame`, () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'geo-scheduled-static-'));
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+      ceilings: { staticRequests: 68 },
+    });
+    const room = runtime === 'account room' ? createRoomQuota(ledger, () => undefined) : undefined;
+    const quota = room ?? createStandaloneImageQuota(ledger);
+    const { manager } = quota;
+    try {
+      const loading = mixedLoading();
+      quota.observe(loading);
+      expect(manager.tryReservePanorama?.(32)).toBe(true);
+      expect(manager.tryReserveStatic(-1)).toBe(false);
+      expect(ledger.getState().staticRequests).toBe(32);
+      quota.observe({ ...loading, gen: loading.gen + 1 });
+      expect(manager.tryReservePanorama?.(1)).toBe(false);
+      expect(ledger.getState().staticRequests).toBe(32);
+      quota.observe({ ...loading, gen: loading.gen + 2, roundNumber: 2 });
+      expect(manager.tryReserveStatic(2)).toBe(true);
+      expect(manager.tryReserveStaticRetry?.(1)).toBe(false);
+      quota.observe({ ...loading, gen: loading.gen + 3, roundNumber: 3 });
+      expect(manager.tryReservePanorama?.(32)).toBe(true);
+      expect(manager.tryReservePanorama?.(1)).toBe(false);
+      quota.observe({ ...loading, gen: loading.gen + 4, roundNumber: 4 });
+      expect(manager.tryReserveStatic(2)).toBe(true);
+      expect(ledger.getState().staticRequests).toBe(68);
+    } finally {
+      room?.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test(`${runtime}: a late panorama failure cannot spend either shared frame attempt`, async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'geo-camera-transition-'));
     const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
