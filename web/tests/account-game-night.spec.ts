@@ -161,6 +161,7 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await grant(host, 'next-host');
     await host.keyboard.press('Escape');
     await lobby(host, guest, 'Север');
+    await publicHealth(host, new URL(app.url).origin, 1, 0, 2);
     await button(host, 'Начать').click();
     await roundMapReady(guest);
     await openRoundMenu(guest);
@@ -195,6 +196,7 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await expect(guest).toHaveURL(home);
     await expect(button(guest, 'Создать комнату')).toBeVisible();
     await expect(name).toHaveValue('Следующий маршрут');
+    await publicHealth(host, new URL(app.url).origin, 0, 0, 0);
     await guest.unroute(rooms);
     await guest.unroute(home);
     await guest.reload();
@@ -345,6 +347,7 @@ test('a full room refuses one more authenticated invitee', async ({ page: owner,
     await extra.reload();
     const room = extra.getByRole('article').filter({ hasText: 'Полный зал' });
     await expect(room).toContainText(`Игроки: ${MAX_HUMANS}/${MAX_HUMANS}`);
+    await publicHealth(extra, origin, 1, 0, 0);
     await expect(room).toContainText('Нет свободных мест');
     await expect(room.getByRole('link', { name: 'Войти в комнату' })).toHaveCount(0);
     await extra.getByRole('button', { name: 'Есть места' }).click();

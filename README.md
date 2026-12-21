@@ -120,10 +120,10 @@ The place lists are built from open data and committed to the repository; no Str
 
 ### Public server status
 
-Anyone with the game URL can read `GET /healthz` without signing in. The response is uncached and contains only the server version, health flag and activity totals.
+Anyone with the game URL can read `GET /healthz` without signing in. The response is uncached and contains only the server version, health flag and activity totals. Health monitors should parse the JSON and check that `ok` is `true`.
 
 ```json
-{ "ok": true, "version": "0.7.1", "rooms": 2, "activeMatches": 1, "playersOnline": 4 }
+{ "ok": true, "version": "0.7.2", "rooms": 2, "activeMatches": 1, "playersOnline": 4 }
 ```
 
 - `rooms` counts open rooms. Single-room mode always has one room.

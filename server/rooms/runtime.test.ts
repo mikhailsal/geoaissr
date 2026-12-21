@@ -102,6 +102,30 @@ test('loading and round results count as active even if everyone disconnects', a
   }
 });
 
+test('online seats include a late spectator and exclude the bot playing the round', async () => {
+  const f = fixture();
+  const { shell } = f.a;
+  try {
+    expect(shell.dispatch({ type: 'add_bot', playerId: 'alice' })).toBe('ok');
+    expect(start(f.a, 'alice')).toBe('ok');
+    expect(Object.keys(shell.getState().loadingOrActive?.bots ?? {})).toHaveLength(1);
+    expect(roomActivity([shell.getState()]).playersOnline).toBe(1);
+    shell.dispatch({
+      type: 'player_join',
+      playerId: 'guest',
+      profileId: 'guest',
+      name: 'Guest',
+      secret: 'guest',
+      color: 'p-3',
+      isHost: false,
+    });
+    expect(shell.getState().players.guest?.isSpectator).toBe(true);
+    expect(roomActivity([shell.getState()]).playersOnline).toBe(2);
+  } finally {
+    await f.close();
+  }
+});
+
 async function waitUntil(condition: () => boolean, timeoutMs = 1500) {
   const end = Date.now() + timeoutMs;
   while (!condition()) {
@@ -397,6 +421,7 @@ test('explicit round and final departures keep scores but only disconnected gues
       if (playerId === 'early') dir.leave(actor(playerId), room);
     }
     expect(shell.getState().phase).toBe('ROUND_RESULTS');
+    expect(roomActivity([shell.getState()]).playersOnline).toBe(3);
     shell.dispatch({ type: 'end_match', playerId: 'host' });
     expect(shell.getState().phase).toBe('FINAL');
     for (const playerId of ['late', 'offline'])
