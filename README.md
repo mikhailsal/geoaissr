@@ -118,6 +118,20 @@ The place lists are built from open data and committed to the repository; no Str
 | `bun run scan:coverage`                                  | Measures which countries have Street View coverage and rewrites `server/maps/coverage.data.json`             |
 | `bun run scan:places`                                    | Measures which places of the point maps have Street View and rewrites `server/maps/place-coverage.data.json` |
 
+### Public server status
+
+Anyone with the game URL can read `GET /healthz` without signing in. The response is uncached and contains only the server version, health flag and activity totals. Health monitors should parse the JSON and check that `ok` is `true`.
+
+```json
+{ "ok": true, "version": "0.7.2", "rooms": 2, "activeMatches": 1, "playersOnline": 4 }
+```
+
+- `rooms` counts open rooms. Single-room mode always has one room.
+- `activeMatches` counts matches from round loading through play and between-round results, even if everyone disconnects. Lobbies and final scores are idle.
+- `playersOnline` counts connected people in rooms, including spectators. It excludes bots, disconnected seats and users browsing the directory outside a room.
+
+Check `activeMatches` immediately before restarting. A missing count means activity is unknown. A restart closes all rooms. Room names, player names and IDs remain behind sign-in.
+
 ### Client assets on GitHub Pages
 
 In single-room mode, for a game shared through a Quick Tunnel or `--public-url`, the browser can load

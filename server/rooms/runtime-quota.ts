@@ -1,5 +1,6 @@
 import { MAX_BOTS, MAX_HUMANS } from '../../shared/protocol.ts';
 import type { RoomState } from '../engine/types.ts';
+import { matchInProgress } from './activity.ts';
 import {
   calculateWorstCaseMatchCost,
   STATIC_FRAME_ATTEMPTS,
@@ -146,7 +147,7 @@ export function createRoomQuota(base: QuotaManager, notify: () => void) {
   return {
     manager,
     observe(state: RoomState) {
-      const running = state.phase !== 'LOBBY' && state.phase !== 'FINAL';
+      const running = matchInProgress(state.phase);
       if (!running) own.nmpzRound = undefined;
       else if (state.settings.nmpz && own.nmpzRound?.number !== state.roundNumber) {
         // A retry changes the generation, not the round number. Never reset its allowance.

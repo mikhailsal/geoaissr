@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, spyOn, test } from 'bun:test';
+import { version } from '../../package.json';
 import { GeoError } from '../errors.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { initInstallation } from '../storage/installation.ts';
@@ -292,7 +293,13 @@ test('startGeoServer rejects concurrent second server on same dataDir and writes
 
       const hz = await fetch(`${srv.baseUrl}/healthz`);
       expect(hz.status).toBe(200);
-      expect(await hz.json()).toEqual({ ok: true });
+      expect(await hz.json()).toEqual({
+        ok: true,
+        version,
+        rooms: 1,
+        activeMatches: 0,
+        playersOnline: 0,
+      });
 
       const crash = await srv.simulateCrash(
         new Error(

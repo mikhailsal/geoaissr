@@ -1,4 +1,5 @@
 import { expect, request, test, type Page } from '@playwright/test';
+import manifest from '../../package.json' with { type: 'json' };
 import { MAX_HUMANS, type ClientViewState, type ServerMessage } from '../../shared/protocol';
 import type { StatisticsOverview } from '../../shared/statistics';
 import { historicalWin } from '../../test/fixtures/returning-profile';
@@ -160,6 +161,7 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await grant(host, 'next-host');
     await host.keyboard.press('Escape');
     await lobby(host, guest, 'Север');
+    await publicHealth(host, new URL(app.url).origin, 1, 0, 2);
     await button(host, 'Начать').click();
     await roundMapReady(guest);
     await openRoundMenu(guest);
@@ -194,6 +196,7 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await expect(guest).toHaveURL(home);
     await expect(button(guest, 'Создать комнату')).toBeVisible();
     await expect(name).toHaveValue('Следующий маршрут');
+    await publicHealth(host, new URL(app.url).origin, 0, 0, 0);
     await guest.unroute(rooms);
     await guest.unroute(home);
     await guest.reload();
@@ -203,6 +206,28 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
     await app.stop();
   }
 });
+
+async function publicHealth(
+  page: Page,
+  origin: string,
+  rooms: number,
+  activeMatches: number,
+  playersOnline: number,
+) {
+  const read = async (): Promise<unknown> => {
+    const response = await page.request.get(`${origin}/healthz`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    return response.json();
+  };
+  await expect.poll(read).toEqual({
+    ok: true,
+    version: manifest.version,
+    rooms,
+    activeMatches,
+    playersOnline,
+  });
+}
 
 // Value: protects=delegated hosts can play independently after owner logout and a live reload;
 // fails_when=a seat, deadline, or parallel match is lost; why_new=lobby rejoin cannot prove live continuity;
@@ -222,6 +247,7 @@ test('two invited groups finish independent matches after the returning host rec
   ]);
   try {
     expect((await newcomer.request.get(`${origin}/api/rooms`)).status()).toBe(401);
+    await publicHealth(newcomer, origin, 0, 0, 0);
     await enroll(owner, app.url, 'owner');
     await claim(host, origin);
     await invite(owner, second, 'second');
@@ -236,6 +262,7 @@ test('two invited groups finish independent matches after the returning host rec
     const main = observe(host),
       other = observe(second);
     await Promise.all([lobby(host, newcomer, 'Север'), lobby(second, peer, 'Запад')]);
+    await publicHealth(owner, origin, 2, 0, 4);
     await Promise.all([button(host, 'Начать').click(), button(second, 'Начать').click()]);
     await Promise.all([roundMapReady(host), roundMapReady(second)]);
     const before = seat(main.view()),
@@ -247,9 +274,13 @@ test('two invited groups finish independent matches after the returning host rec
     await roundMapReady(host);
     expect(main.generation()).toBeGreaterThan(generation);
     expect(seat(main.view())).toEqual(before);
+    await publicHealth(owner, origin, 2, 2, 4);
     await finish(host, newcomer);
     expect(seat(other.view())).toEqual(parallel);
+    // Each host returns to the directory after the final, leaving the guest connected.
+    await publicHealth(owner, origin, 2, 1, 3);
     await finish(second, peer);
+    await publicHealth(owner, origin, 2, 0, 2);
     const stats = await host.request.get(`${origin}/api/statistics?player=self&offset=0`);
     await expect(stats).toBeOK();
     const history = (await stats.json()) as StatisticsOverview;
@@ -316,6 +347,7 @@ test('a full room refuses one more authenticated invitee', async ({ page: owner,
     await extra.reload();
     const room = extra.getByRole('article').filter({ hasText: 'Полный зал' });
     await expect(room).toContainText(`Игроки: ${MAX_HUMANS}/${MAX_HUMANS}`);
+    await publicHealth(extra, origin, 1, 0, 0);
     await expect(room).toContainText('Нет свободных мест');
     await expect(room.getByRole('link', { name: 'Войти в комнату' })).toHaveCount(0);
     await extra.getByRole('button', { name: 'Есть места' }).click();
