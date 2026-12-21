@@ -2,7 +2,7 @@ import { addSpin, performEmote } from './emotes';
 import { aim, clonePose, mixPose, restPose, type Pose } from './skeleton';
 import type { Build } from './stance';
 import { isAcrobatic, performStunt, stuntRoot, type Acrobatic, type RootMotion } from './stunts';
-import type { Layer, MotionSample } from './timeline';
+import { shapesEntrance, type Layer, type MotionSample } from './timeline';
 
 type Emote = Exclude<Layer['kind'], Acrobatic>;
 
@@ -22,18 +22,13 @@ export function composePose(t: number, sample: MotionSample, build: Build): Pose
   let planted = 0;
   for (const layer of sample.layers) {
     const performed = clonePose(rest);
-    // Stunts move the arms on their own tracks, even at full layer weight.
-    if (acrobatic(layer)) {
-      aim(performed.arms[0], hangingArm, idle);
-      performStunt(performed, layer, build);
-    } else {
-      const { kind, enter, exit } = layer;
-      if (kind === 'wave') aim(performed.arms[0], hangingArm, idle);
-      if (kind === 'split' || kind === 'box' || kind === 'prisyadka') {
-        aim(performed.arms[0], hangingArm, idle * (1 - enter * (1 - exit)));
-      }
-      performEmote(performed, layer as Layer & { kind: Emote });
+    // Full-weight layers drive their own arm tracks. Start those tracks from the
+    // outgoing arm as it fades, not from a fresh copy of the standing pose.
+    if (acrobatic(layer) || layer.kind === 'wave' || shapesEntrance(layer.kind)) {
+      Object.assign(performed.arms[0], pose.arms[0]);
     }
+    if (acrobatic(layer)) performStunt(performed, layer, build);
+    else performEmote(performed, layer as Layer & { kind: Emote });
     mixPose(pose, performed, layer.weight);
     // Feet that one pose keeps on the floor stay there while it fades into another.
     if (layer.weight <= 0) continue;

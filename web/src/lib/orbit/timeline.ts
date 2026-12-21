@@ -20,6 +20,7 @@ export interface Layer {
   /** For a stunt: the repetition under way, counted from 0, and how many are queued. */
   rep: number;
   reps: number;
+  armRelease?: number;
   /** Reduced motion: hold one calm pose instead of moving. */
   still: boolean;
 }
@@ -51,6 +52,8 @@ const shaped: Partial<Record<Loop, { enter: number; exit: number }>> = {
   prisyadka: { enter: 620, exit: 680 },
   box: { enter: 560, exit: 420 },
 };
+export const shapesEntrance = (kind: Performed): boolean => kind in shaped;
+
 /** A gesture that takes the figure off its stance returns to standing before the next one starts. */
 const commits = (kind: AvatarGesture): boolean => !isLoop(kind) || kind in shaped;
 
@@ -89,13 +92,34 @@ function carried(previous: OrbitGesture, at: number): Pick<OrbitGesture, 'since'
   return previous.from && at - since < CROSSFADE ? { since, from: previous.from } : { since };
 }
 
+// Share the authored release windows with the exercise and kick tracks.
+export const armExit = { squat: 0.12, jacks: 0.06, kick: 0.18 };
+
+/** A late repeat finishes the free hand's release before reaching again. */
+export function freeArmTrack(layer: Layer, u: number, weight: number): number {
+  const { kind, rep, armRelease } = layer;
+  if (armRelease === undefined || (kind !== 'kick' && kind !== 'squat' && kind !== 'jacks')) {
+    return weight;
+  }
+  if (armRelease === rep) return Math.min(weight, smooth((1 - u) / armExit[kind]));
+  const enter = kind === 'kick' ? 0.16 : armExit[kind];
+  return armRelease + 1 === rep ? Math.min(weight, smooth(u / enter)) : weight;
+}
+
 function continued(previous: OrbitGesture, at: number): OrbitGesture {
   const { kind } = previous;
   if (kind === 'spin') return { ...nextSpin(previous, at), ...carried(previous, at) };
   if (isStunt(kind)) {
-    const done = Math.floor((at - began(previous)) / gestureDuration[kind]);
+    const progress = (at - began(previous)) / gestureDuration[kind];
+    const done = Math.floor(progress);
     const reps = Math.min((previous.reps ?? 1) + 1, done + 1 + QUEUED_REPS);
-    return { kind, at, reps, ...carried(previous, at) };
+    const gesture: OrbitGesture = { kind, at, reps, ...carried(previous, at) };
+    if (kind === 'kick' || kind === 'squat' || kind === 'jacks') {
+      const last = done + 1 === (previous.reps ?? 1);
+      const leaving = progress - done > 1 - armExit[kind];
+      gesture.armRelease = last && leaving ? done : previous.armRelease;
+    }
+    return gesture;
   }
   if (!isLoop(kind)) return previous;
   const left = remaining(previous, kind, at);
@@ -162,12 +186,14 @@ function addLayer(sample: MotionSample, g: OrbitGesture, now: number, scale: num
   if (!isLoop(kind)) {
     const reps = g.reps ?? 1;
     const rep = Math.min(reps - 1, Math.floor(ms / gestureDuration[kind]));
-    sample.layers.push({ kind, weight: scale, ms, enter: 1, exit: 0, rep, reps, still: false });
+    const layer: Layer = { kind, weight: scale, ms, enter: 1, exit: 0, rep, reps, still: false };
+    if (g.armRelease !== undefined) layer.armRelease = g.armRelease;
+    sample.layers.push(layer);
     return;
   }
   const enter = entered(g, kind, now);
   const left = remaining(g, kind, now);
-  const weight = shaped[kind] ? scale : enter * left * scale;
+  const weight = shapesEntrance(kind) ? scale : enter * left * scale;
   sample.layers.push({ kind, weight, ms, enter, exit: 1 - left, rep: 0, reps: 1, still: false });
 }
 

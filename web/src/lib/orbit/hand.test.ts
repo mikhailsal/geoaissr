@@ -6,7 +6,7 @@ import { isMesh } from './hull';
 import { buildRig } from './painter';
 import { poseRig } from './pose';
 import { createAvatar, Rasterizer, type OrbitArm } from './rig';
-import { motionEnd, sampleMotion } from './timeline';
+import { motionEnd, nextMotion, sampleMotion } from './timeline';
 import type { OrbitGesture, StageState } from './types';
 
 // Isolate each animated finger group head-on at 100 pixels per world unit.
@@ -179,5 +179,52 @@ test('the split and jump still reach their authored open-hand targets', () => {
     expect(arm.wy).toBeCloseTo(0);
     expect(arm.fist).toBeCloseTo(0.05);
     expect(arm.az).toBeLessThan(-2);
+  }
+});
+
+test('starting a stunt or shaped loop keeps the outgoing emote arm at the switch', () => {
+  const emote = nextMotion(null, 'gg', 0);
+  const before = freeArm(emote, 1000);
+  expect(before.ey).toBeCloseTo(0);
+  for (const kind of ['jump', 'kick', 'box', 'split', 'prisyadka'] as const) {
+    const next = nextMotion(emote, kind, 1000);
+    const after = freeArm(next, 1000);
+    expect(after.ey).toBeCloseTo(before.ey);
+    expect(after.wy).toBeCloseTo(before.wy);
+    expect(after.ex).toBeCloseTo(before.ex);
+  }
+});
+
+test('the forearm unwinds as the hand reaches the hip or the gloves meet', () => {
+  const hip = freeArm({ kind: 'prisyadka', at: 0 }, 310);
+  expect(hip.ex).toBeCloseTo(-1.27);
+  expect(hip.ey).toBeCloseTo(0);
+  const knock = freeArm({ kind: 'box', at: 0 }, 350);
+  expect(knock.wy).toBeCloseTo(-0.59);
+  expect(knock.ey).toBeCloseTo(0);
+});
+
+test('the free arm reaches forward during a squat and overhead in an open jack', () => {
+  const squat = nextMotion(null, 'squat', 0);
+  const forward = freeArm(squat, motionEnd(squat) / 2);
+  expect(forward.ax).toBeCloseTo(-1.9);
+  expect(forward.ey).toBeCloseTo(0);
+  const jacks = nextMotion(null, 'jacks', 0);
+  const star = freeArm(jacks, motionEnd(jacks) / 4);
+  expect(star.az).toBeCloseTo(-2.46);
+  expect(star.ey).toBeCloseTo(0);
+});
+
+test('a late repeat keeps the current release and eases back into the next reach', () => {
+  for (const kind of ['kick', 'squat', 'jacks'] as const) {
+    const once = nextMotion(null, kind, 0);
+    const end = motionEnd(once);
+    const press = end - 40;
+    const twice = nextMotion(once, kind, press);
+    const leaving = freeArm(once, press);
+    expect(leaving.ey).toBeGreaterThan(0);
+    expect(freeArm(twice, press).ey).toBeCloseTo(leaving.ey);
+    expect(freeArm(twice, end).ey).toBeCloseTo(freeArm(null, end).ey);
+    expect(freeArm(twice, end * 1.25).ey).toBeCloseTo(0);
   }
 });

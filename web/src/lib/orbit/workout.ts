@@ -1,7 +1,7 @@
 import { hop, track } from './curves';
 import { aim, SIDES, sideSign, type ArmPose, type Pose } from './skeleton';
 import { legTo, squat, type Build } from './stance';
-import type { Layer } from './timeline';
+import { armExit, freeArmTrack, type Layer } from './timeline';
 
 /** Where the feet stand for a squat, and how far the hips sink and move back at the bottom. */
 const SQUAT = { out: 0.1, ahead: 0.02, under: 0.632, sink: 0.34, back: 0.1, turn: 0.3 };
@@ -58,7 +58,7 @@ function underWay(layer: Layer, u: number, lead: number): number {
  */
 export function squatRep(pose: Pose, u: number, layer: Layer): void {
   const { body } = pose;
-  const set = underWay(layer, u, 0.12);
+  const set = underWay(layer, u, armExit.squat);
   const depth = track(u, [0.08, 0], [0.45, 1], [0.54, 1], [0.9, 0]);
   const raise = track(u, [0.05, 0], [0.4, 1], [0.58, 1], [0.92, 0]);
   const footing = {
@@ -73,7 +73,7 @@ export function squatRep(pose: Pose, u: number, layer: Layer): void {
   for (const side of SIDES) {
     const s = sideSign(side);
     aim(pose.legs[side], legTo(footing, s, SQUAT.turn), set);
-    aim(pose.arms[side], armsDown(s), set);
+    aim(pose.arms[side], armsDown(s), side === 0 ? freeArmTrack(layer, u, set) : set);
     // The arms stay level while the chest leans under them.
     aim(pose.arms[side], { ...armsAhead(s), ax: -1.6 - 0.3 * depth }, raise);
   }
@@ -91,7 +91,7 @@ const jackAir = (v: number): number => hop(v, ...JACK.out) + hop(v, ...JACK.back
 /** Jumping jacks: hop the feet apart with the arms up, hop them together with the arms down. */
 export function jacks(pose: Pose, u: number, build: Build, layer: Layer): void {
   const { body } = pose;
-  const set = layer.still ? 1 : underWay(layer, u, 0.06);
+  const set = layer.still ? 1 : underWay(layer, u, armExit.jacks);
   const v = layer.still ? 0.5 : jackPhase(u);
   const [off, wide] = JACK.out;
   const [again, home] = JACK.back;
@@ -122,7 +122,7 @@ export function jacks(pose: Pose, u: number, build: Build, layer: Layer): void {
     const s = sideSign(side);
     pose.legs[side].legZ += s * JACK.spread * apart;
     pose.legs[side].footX += 0.3 * air;
-    aim(pose.arms[side], armsDown(s), set);
+    aim(pose.arms[side], armsDown(s), side === 0 ? freeArmTrack(layer, u, set) : set);
     aim(pose.arms[side], armsStar(s), up);
   }
   body.chestPitch += 0.05 * bend;
