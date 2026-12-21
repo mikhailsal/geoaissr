@@ -6,7 +6,7 @@ import {
   moveInputSchema,
   observeInputSchema,
 } from '../../shared/bot-tools.ts';
-import { withPaidReplay } from './paid-replay.ts';
+import { createPaidReplay, type PaidDispatch } from './paid-replay.ts';
 import { executeFinalGuess } from './queue-guess.ts';
 import {
   correctionText,
@@ -41,6 +41,7 @@ export interface ToolDispatchAudit {
   args: unknown;
   durationMs: number;
   checkpointSaved: boolean;
+  disposition: PaidDispatch['disposition'];
   result?: {
     text: string;
     isError: boolean;
@@ -198,6 +199,15 @@ async function executeQueuedTool(
   return recordQueueFailure(st, `Неизвестный инструмент: ${toolName}`);
 }
 
+function withTime(st: QueueState, response: ToolResponsePayload): ToolResponsePayload {
+  const remaining = Math.max(0, Math.floor(st.handlers.getRemainingTimeSec()));
+  const urgent = remaining <= 15 && !st.finalized && !st.signal.aborted;
+  return {
+    ...response,
+    text: `${response.text}\nОсталось времени: ${remaining} с.${urgent ? ' Немедленно отправь лучшую версию через final_guess с выводом по последнему кадру.' : ''}`,
+  };
+}
+
 function emitDispatchAudit(
   observer: ((audit: ToolDispatchAudit) => void) | undefined,
   audit: Omit<ToolDispatchAudit, 'result'>,
@@ -262,53 +272,56 @@ export function createBotToolQueue(opts: {
   const st = initialState(opts, ac.signal);
   let tail: Promise<unknown> = Promise.resolve();
 
-  function dispatch(toolName: string, rawArgs: unknown): Promise<ToolResponsePayload> {
+  const replay = createPaidReplay(ac.signal, () => st.finalized || !!st.handlers.blinkExpired?.());
+
+  async function dispatch(toolName: string, rawArgs: unknown): Promise<ToolResponsePayload> {
     const startedAt = Date.now();
     const enqueuedAt = performance.now();
-    const next = tail.then(async () => {
-      const checkpoints = st.checkpoints;
-      let result: ToolResponsePayload | undefined;
-      let error: string | undefined;
-      try {
-        const response =
-          opts.nmpz && (toolName === 'look' || toolName === 'move')
-            ? { text: 'В NMPZ доступен только общий кадр.', isError: true }
-            : await executeQueuedTool(st, toolName, rawArgs, enqueuedAt);
-        const remaining = Math.max(0, Math.floor(st.handlers.getRemainingTimeSec()));
-        const urgent = remaining <= 15 && !st.finalized && !st.signal.aborted;
-        result = {
-          ...response,
-          text: `${response.text}\nОсталось времени: ${remaining} с.${urgent ? ' Немедленно отправь лучшую версию через final_guess с выводом по последнему кадру.' : ''}`,
-        };
-        return result;
-      } catch (err) {
+    const audit: ToolDispatchAudit = {
+      tool: toolName,
+      args: rawArgs,
+      durationMs: 0,
+      checkpointSaved: false,
+      disposition: 'refused',
+    };
+    let result: ToolResponsePayload | undefined;
+
+    function enqueue(args: unknown): Promise<ToolResponsePayload> {
+      const next = tail.then(async () => {
+        const checkpoints = st.checkpoints;
         try {
-          error = err instanceof Error ? err.message : String(err);
-        } catch {
-          error = 'Unprintable error';
+          if (opts.nmpz && (toolName === 'look' || toolName === 'move')) {
+            return { text: 'В NMPZ доступен только общий кадр.', isError: true };
+          }
+          return await executeQueuedTool(st, toolName, args, enqueuedAt);
+        } finally {
+          audit.checkpointSaved = st.checkpoints > checkpoints;
         }
-        throw err;
-      } finally {
-        emitDispatchAudit(
-          opts.onDispatch,
-          {
-            tool: toolName,
-            args: rawArgs,
-            durationMs: Date.now() - startedAt,
-            checkpointSaved: st.checkpoints > checkpoints,
-            ...(error !== undefined ? { error } : {}),
-          },
-          result,
-        );
+      });
+      tail = next.catch(() => undefined);
+      return next;
+    }
+
+    try {
+      const call = replay(toolName, rawArgs, enqueue);
+      audit.disposition = call.disposition;
+      result = withTime(st, await call.response);
+      return result;
+    } catch (err) {
+      try {
+        audit.error = err instanceof Error ? err.message : String(err);
+      } catch {
+        audit.error = 'Unprintable error';
       }
-    });
-    tail = next.catch(() => undefined);
-    return next;
+      throw err;
+    } finally {
+      audit.durationMs = Date.now() - startedAt;
+      emitDispatchAudit(opts.onDispatch, audit, result);
+    }
   }
 
-  const cameraClosed = () => st.finalized || !!st.handlers.blinkExpired?.();
   return {
-    dispatch: withPaidReplay(dispatch, ac.signal, cameraClosed),
+    dispatch,
     getTurnsUsed: () => st.turnsUsed,
     getFailedCalls: () => st.failedCalls,
     abort: (reason) => {

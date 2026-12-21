@@ -13,16 +13,26 @@ interface Operation {
   response: Promise<ToolResponsePayload>;
 }
 
-function refusal(text: string): Promise<ToolResponsePayload> {
-  return Promise.resolve({ text, isError: true });
+export interface PaidDispatch {
+  disposition: 'queued' | 'replayed' | 'refused';
+  response: Promise<ToolResponsePayload>;
 }
 
-/** One ledger per round's camera queue (or Detective eyes), shared by both HTTP routes. */
+function refusal(text: string): PaidDispatch {
+  return { disposition: 'refused', response: Promise.resolve({ text, isError: true }) };
+}
+
 export function withPaidReplay(
   enqueue: BotToolEndpoint['dispatch'],
   signal: AbortSignal,
   cameraClosed: () => boolean,
 ): BotToolEndpoint['dispatch'] {
+  const dispatch = createPaidReplay(signal, cameraClosed);
+  return (tool, raw) => dispatch(tool, raw, (args) => enqueue(tool, args)).response;
+}
+
+/** One ledger per round's camera queue (or Detective eyes), shared by both HTTP routes. */
+export function createPaidReplay(signal: AbortSignal, cameraClosed: () => boolean) {
   const operations = new Map<string, Operation>();
   signal.addEventListener(
     'abort',
@@ -32,10 +42,20 @@ export function withPaidReplay(
     { once: true },
   );
 
-  return (tool, raw) => {
-    if (tool !== 'look' && tool !== 'move') return enqueue(tool, raw);
+  return (
+    tool: string,
+    raw: unknown,
+    enqueue: (args: unknown) => Promise<ToolResponsePayload>,
+  ): PaidDispatch => {
     // Direct, unkeyed callers predate the MCP contract and remain distinct calls.
-    if (!raw || typeof raw !== 'object' || !('operation_id' in raw)) return enqueue(tool, raw);
+    if (
+      (tool !== 'look' && tool !== 'move') ||
+      !raw ||
+      typeof raw !== 'object' ||
+      !('operation_id' in raw)
+    ) {
+      return { disposition: 'queued', response: enqueue(raw) };
+    }
     if (signal.aborted || cameraClosed()) return refusal('Камера уже недоступна.');
     const { operation_id, ...args } = raw;
     const id = paidToolFields.operation_id.safeParse(operation_id);
@@ -47,14 +67,14 @@ export function withPaidReplay(
       if (prior.tool !== tool || !isDeepStrictEqual(prior.args, args)) {
         return refusal('Этот operation_id уже использован с другим инструментом или аргументами.');
       }
-      return prior.response;
+      return { disposition: 'replayed', response: prior.response };
     }
     if (operations.size >= MAX_PAID_OPERATIONS) return refusal('Лимит запросов камеры исчерпан.');
 
     // Both queues schedule work on a promise tail. Publish before it can run, retaining
     // failures too: a thrown error is not proof that the action had no effects.
-    const response = enqueue(tool, args);
+    const response = enqueue(args);
     operations.set(id.data, { tool, args, response });
-    return response;
+    return { disposition: 'queued', response };
   };
 }
