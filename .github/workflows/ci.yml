@@ -65,3 +65,73 @@ jobs:
           path: test-results/room-screens/*.png
           if-no-files-found: ignore
           retention-days: 3
+
+  knip-audit:
+    if: github.event_name == 'pull_request' && github.head_ref == 'audit/knip-dead-code'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Compare Knip with and without test consumers
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tool" --no-fund --no-audit knip@6.57.0
+          tool="$RUNNER_TEMP/tool/node_modules/.bin/knip"
+          "$tool" --version
+          out="$RUNNER_TEMP/results"
+          control="$RUNNER_TEMP/without-tests"
+          mkdir "$control" "$out"
+          git archive HEAD -- . ':!test/**' ':!web/tests/**' ':!**/*.test.ts' ':!**/*.spec.ts' \
+            ':!**/test-helpers.ts' ':!**/*-fixture.ts' ':!**/*-fixtures.ts' ':!**/rig-digest.ts' |
+            tar -x -C "$control"
+          ln -s "$PWD/node_modules" "$control/node_modules"
+          cat >knip.json <<'JSON'
+          {
+            "includeEntryExports": true,
+            "paths": { "$shared/*": ["./shared/*"] },
+            "entry": [
+              "server/cli/{dev,doctor,start,storage,storage-adapter}.ts!",
+              "server/storage/adapter-client-worker.ts!",
+              "bot-tools/main.ts!",
+              "web/src/main.ts!",
+              "web/src/lib/orbit/worker.ts!",
+              "scripts/{build-*,check,check-size,check-colors,eval-bots,install-hooks,maps-sample,package-pages-assets,scan-*,setup-dev,test-harness,test-tunnel}.ts!",
+              "**/*.{test,spec}.ts",
+              "test/{fixtures/browser-server,fake-harness}.ts",
+              "web/tests/global-setup.ts"
+            ],
+            "project": [
+              "{server,bot-tools,shared,scripts,web/src}/**/*.{ts,svelte}!",
+              "!**/*.{test,spec}.ts!",
+              "!**/{test-helpers,*-fixture,*-fixtures,rig-digest}.ts!",
+              "**/*.{test,spec}.ts",
+              "{test,web/tests}/**/*.ts",
+              "**/{test-helpers,*-fixture,*-fixtures,rig-digest}.ts",
+              "*.config.{js,ts}"
+            ]
+          }
+          JSON
+          cp knip.json "$out/config.json"
+          cp knip.json "$control/"
+          audit() {
+            local label="$1"
+            shift
+            "$tool" --reporter json --no-exit-code "$@" > "$out/$label.json"
+          }
+          audit full
+          audit production --production
+          cd "$control"
+          audit control
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: knip-reports
+          path: ${{ runner.temp }}/results/*.json
+          retention-days: 5
