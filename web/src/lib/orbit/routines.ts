@@ -23,20 +23,22 @@ const guard = (s: number, lead: boolean): Partial<ArmPose> => ({
   ey: 0,
   ez: 0,
   wx: 0,
-  wy: s * 0.3,
+  wy: -s * 0.85,
   wz: 0,
   fist: 1,
   thumb: 0,
 });
 /** Knuckles together in front of the chest. */
-const knock = (s: number): Partial<ArmPose> => ({
+const knock = (s: number, open: number): Partial<ArmPose> => ({
   ax: -0.66,
-  ay: -s * 0.53,
-  az: s * 0.68,
+  ay: -s * (0.87 - 0.34 * open),
+  az: s * (0.1 + 1.12 * open),
   ex: -1.68,
   ey: 0,
   ez: -s * 0.3,
-  wx: -0.19,
+  wx: 0.19 - 0.38 * open,
+  fist: 1,
+  thumb: 0,
   wy: s * 0.59,
   wz: -s * 0.56,
 });
@@ -47,7 +49,8 @@ const straight = (s: number): Partial<ArmPose> => ({
   ex: -0.12,
   ez: 0,
   wx: 0,
-  wy: 0,
+  // Vertical fist: the glove thumb stays on top through the extension.
+  wy: (-s * Math.PI) / 2,
   wz: 0,
 });
 /** A hook: the elbow comes up beside the shoulder, then the fist sweeps across the chest. */
@@ -113,6 +116,8 @@ export const box: Perform = (pose, _p, layer) => {
   const { body, arms, legs } = pose;
   const t = layer.ms / 1000;
   const on = layer.enter * (1 - layer.exit);
+  // Meet bare knuckles first, then make room for the larger gloves as they appear.
+  const open = smooth((t - GLOVES_ON + 0.04) / 0.09);
   // Reduced motion holds the guard.
   const at = layer.still || t < FIRST_BAR ? -1 : (t - FIRST_BAR) % BAR;
   const { jab, cross, wind, hook, load, upper } = punches(at);
@@ -147,7 +152,7 @@ export const box: Perform = (pose, _p, layer) => {
     aim(legs[side], legTo(footing, s, lead ? 0 : 0.5), on);
     const arm = arms[side];
     aim(arm, guard(s, lead), on);
-    aim(arm, knock(s), pulse(t, 0.08, GLOVES_ON, 0.4, 0.58) * (1 - layer.exit));
+    aim(arm, knock(s, open), pulse(t, 0.06, 0.2, 0.4, 0.58) * (1 - layer.exit));
     if (lead) {
       aim(arm, straight(s), jab);
       aim(arm, hookBack(s), wind);

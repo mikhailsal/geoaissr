@@ -20,10 +20,12 @@ const gg: Perform = ({ body, arms }, p) => {
       az: s * 0.374,
       ex: -2.011,
       ez: 0,
-      wy: s * 0.38,
-      wz: -s * 0.05,
-      fist: 0.87,
-      thumb: -0.82,
+      // Level the fist, turn the palm inward and extend the thumb above the knuckles.
+      wx: 0.71,
+      wy: -s * 0.7,
+      wz: s * 0.145,
+      fist: 1,
+      thumb: -1.18,
     });
   }
 };
@@ -41,10 +43,13 @@ const laugh: Perform = ({ body, arms }, p) => {
     Object.assign(arms[side], {
       ax: -0.249,
       ay: -s * 0.92,
-      az: s * (0.434 + 0.028 * beat),
+      az: s * (0.61 + 0.028 * beat),
       ex: -1.841,
       ez: 0,
-      wy: s * 0.35,
+      // Lay the hands across the belly instead of cupping them skyward.
+      wx: -0.18,
+      wy: -s * 1.16,
+      wz: -s * 0.49,
     });
   }
 };
@@ -165,35 +170,38 @@ const cool: Perform = ({ body, arms }, p) => {
   Object.assign(arms[1], { ax: -0.415, ay: -1.25, az: -0.358, ex: -1.112, ez: 0, wy: 0.24 });
 };
 
-/** Palms pressed together in front of the chest, fingers up, and held apart. */
+// In chest space the palms (+Z locally) face across the midline, fingers rise
+// forward and the thumbs point back toward the chin. Counter-turn the wrists
+// as the elbows open so the same surfaces meet on the next beat.
 const palmsShut = (s: number): ArmPose => ({
   ax: -0.56,
   ay: -s * 0.82,
-  az: -s * 0.25,
+  az: -s * 0.18,
   ex: -1.23,
   ey: 0,
   ez: -s * 0.3,
-  wx: -0.47,
-  wy: s * 1.25,
-  wz: s * 0.6,
-  fist: 0,
-  thumb: 0,
+  wx: -0.806,
+  wy: -s * 1.75,
+  wz: s * 0.706,
+  fist: 0.08,
+  thumb: 0.47,
 });
 const palmsApart = (s: number): Partial<ArmPose> => ({
-  ax: -0.37,
-  ay: -s * 0.54,
-  az: s * 0.22,
-  ex: -1.7,
-  wx: -0.33,
-  wy: s * 1.3,
+  ay: -s * 0.45,
+  az: s * 0.32,
+  wx: -0.78,
+  wy: -s * 1.27,
+  wz: s * 0.78,
+  fist: 0.2,
 });
 /** Claps a second. */
 const CLAPS = 3.4;
 
 /** Applause that keeps time with the clock: the palms swing apart, meet, and rest together. */
-const clap: Perform = ({ body, arms }, p) => {
+const clap: Perform = ({ body, arms }, p, { still }) => {
   const beat = ((p * gestureDuration.clap) / 1000) * CLAPS;
-  const apart = pulse(beat % 1, 0.24, 0.62, 0.66, 1);
+  // Hold contact through the animator's easing; reduced motion holds the clap.
+  const apart = still ? 0 : pulse(beat % 1, 0.32, 0.57, 0.69, 0.96);
   const sway = Math.sin(beat * 0.9);
   body.chestPitch -= 0.03;
   body.chestRoll += 0.03 * sway;
