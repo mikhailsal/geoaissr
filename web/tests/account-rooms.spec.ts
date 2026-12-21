@@ -1,7 +1,89 @@
 import { expect, test, type Page } from '@playwright/test';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { enroll, startRooms } from './account-rooms-helpers';
+import { startIsolatedFakeServer } from './helpers';
 import type { ServerMessage } from '../../shared/protocol';
+
+// Install before navigation so the first paint and the outgoing directory are both covered.
+function watchProfileFrames(delay: boolean) {
+  function sample() {
+    if (document.querySelector('.join-page .join-form')) {
+      sessionStorage.setItem('profileFrame', '1');
+    }
+    requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+  if (!delay) return;
+
+  // Keep the real cookie-authenticated socket. Hold the first snapshot and all following
+  // messages in order for two paints after hello_ok, regardless of network speed.
+  window.WebSocket = class extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      const held: MessageEvent<string>[] = [];
+      const hold = (event: MessageEvent<string>) => {
+        const message = JSON.parse(event.data) as ServerMessage;
+        if (!held.length && message.type !== 'state') return;
+        event.stopImmediatePropagation();
+        held.push(event);
+        if (held.length !== 1) return;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            this.removeEventListener('message', hold);
+            sessionStorage.setItem('snapshotDelayed', '1');
+            for (const frame of held) this.dispatchEvent(frame);
+          });
+        });
+      };
+      this.addEventListener('message', hold);
+    }
+  };
+}
+
+async function expectCleanEntry(page: Page, delay: boolean) {
+  await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('profileFrame'))).toBeNull();
+  if (delay) {
+    expect(await page.evaluate(() => sessionStorage.getItem('snapshotDelayed'))).toBe('1');
+    await page.evaluate(() => sessionStorage.removeItem('snapshotDelayed'));
+  }
+}
+
+for (const delay of [false, true]) {
+  const timing = delay ? 'delayed' : 'normal';
+  test(`create and return skip registration with ${timing} loading`, async ({ page }) => {
+    const server = await startRooms();
+    try {
+      await page.addInitScript(watchProfileFrames, delay);
+      await enroll(page, server.url, 'owner');
+      await page.getByLabel('Название комнаты').fill('Атлас');
+      await page.getByRole('button', { name: 'Создать комнату' }).click();
+      await expectCleanEntry(page, delay);
+      await openLobbyDialog(page, 'Комната');
+      await page.getByRole('link', { name: 'К комнатам' }).click();
+      await page.getByRole('link', { name: 'Вернуться в комнату' }).click();
+      await expectCleanEntry(page, delay);
+    } finally {
+      await server.stop();
+    }
+  });
+}
+
+test('a new player sees the registration form and can create a character', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.addInitScript(watchProfileFrames, false);
+    await page.goto(server.hostUrl);
+    await page.getByLabel('Ваше имя').fill('Оля');
+    const recorded = () => page.evaluate(() => sessionStorage.getItem('profileFrame'));
+    await expect.poll(recorded).toBe('1');
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Понятно', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
 
 function watchGuestSeat(page: Page) {
   const ids: string[] = [];

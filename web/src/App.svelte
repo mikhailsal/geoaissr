@@ -259,7 +259,7 @@
   {:else if !inGamePhase || !view}
     <Join
       role={store.role}
-      authState={store.authState}
+      authState={store.joined && store.authState === 'ready' ? 'checking' : store.authState}
       authError={store.authError}
       fakeMode={store.fakeMode}
       lobbySummary={store.lobbySummary}
