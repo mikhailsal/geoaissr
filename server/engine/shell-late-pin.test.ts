@@ -260,7 +260,9 @@ function closingRound() {
   }
   return {
     shell,
-    reply: () => pins.received(guest, state.gen),
+    reply: () => {
+      pins.received(guest, state.gen);
+    },
     timeout: () => pending.shift()?.(),
   };
 }

@@ -45,7 +45,9 @@ async function expectCleanEntry(page: Page, delay: boolean) {
   expect(await page.evaluate(() => sessionStorage.getItem('profileFrame'))).toBeNull();
   if (delay) {
     expect(await page.evaluate(() => sessionStorage.getItem('snapshotDelayed'))).toBe('1');
-    await page.evaluate(() => sessionStorage.removeItem('snapshotDelayed'));
+    await page.evaluate(() => {
+      sessionStorage.removeItem('snapshotDelayed');
+    });
   }
 }
 
