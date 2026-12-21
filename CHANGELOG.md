@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.8] - 2026-12-21
+
+### Fixed
+
+- Room controls no longer flash while the lobby loads. If the connection stalls, players can retry or return to the room list.
+
 ## [0.7.7] - 2026-12-21
 
 ### Added
