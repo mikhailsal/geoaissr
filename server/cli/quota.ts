@@ -5,7 +5,11 @@ import type { RoomState } from '../engine/types.ts';
 import { matchInProgress } from '../rooms/activity.ts';
 import { futureFrameRequests } from '../rooms/runtime-quota.ts';
 import type { AppPaths } from '../paths.ts';
-import { createQuotaManager, type QuotaManager } from '../storage/quota.ts';
+import {
+  calculateWorstCaseMatchCost,
+  createQuotaManager,
+  type QuotaManager,
+} from '../storage/quota.ts';
 
 export function createConfiguredQuotaManager(paths: AppPaths, settings: SettingsFile) {
   return createQuotaManager(paths.quotaFile, Date.now, {
@@ -22,20 +26,37 @@ export function formatQuotaUsageLine(quota: QuotaSummaryView): string {
   ].join(', ');
 }
 
-// Standalone play has no shared room leases. Keep the monthly surplus available for retries,
-// but leave both attempts of every later NMPZ round untouched. Reset still belongs to the host.
+function futureStaticRequests(state: RoomState): number {
+  // Single-mode games have no schedule and retain their original frame-only protection.
+  if (!state.cameraSchedule) return futureFrameRequests(state);
+  const future = state.cameraSchedule.slice(Math.max(0, state.roundNumber));
+  return calculateWorstCaseMatchCost({
+    rounds: future.length,
+    humanCount: state.playerOrder.length,
+    botMoveLimits: state.settings.bots.filter((bot) => bot.enabled).map((bot) => bot.moveLimit),
+    nmpzRounds: future.filter((mode) => mode === 'nmpz').length,
+    tileViewer: true,
+  }).staticRequests;
+}
+
+// Retry generations share the same round number. Only moving into the next round releases
+// its scheduled budget; the current round can use any remaining monthly surplus.
 export function createStandaloneImageQuota(base: QuotaManager) {
-  let futureStills = 0;
+  let reserved = 0;
   let nmpz = false;
   const manager: QuotaManager = {
     ...base,
     tryReservePanorama(count) {
       return !nmpz && manager.tryReserveStatic(count);
     },
+    tryReserveStaticRetry(count) {
+      return nmpz && manager.tryReserveStatic(count);
+    },
     tryReserveStatic(count, replay) {
+      if (count < 0) return false;
       if (
-        futureStills &&
-        base.getState().staticRequests + count + futureStills > base.getCeilings().staticRequests
+        reserved &&
+        base.getState().staticRequests + count + reserved > base.getCeilings().staticRequests
       )
         return false;
       return base.tryReserveStatic(count, replay);
@@ -46,7 +67,7 @@ export function createStandaloneImageQuota(base: QuotaManager) {
     observe(state: RoomState) {
       const running = matchInProgress(state.phase);
       nmpz = running && !!roundCamera(state).nmpz;
-      futureStills = running ? futureFrameRequests(state) : 0;
+      reserved = running ? futureStaticRequests(state) : 0;
     },
   };
 }

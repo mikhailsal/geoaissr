@@ -327,6 +327,8 @@ test('standalone retries leave every scheduled still intact without disabling ho
     manager.confirmReset();
     expect(ledger.needsResetConfirm()).toBe(false);
     const loading = mixedLoading();
+    // Disabled slots reserve nothing for the later panorama, leaving only the four still attempts.
+    loading.settings.bots = loading.settings.bots.map((bot) => ({ ...bot, enabled: false }));
     quota.observe(loading);
     // Panorama retries can spend the monthly surplus, not the four scheduled requests.
     expect(manager.tryReservePanorama?.(65)).toBe(true);
@@ -337,6 +339,56 @@ test('standalone retries leave every scheduled still intact without disabling ho
     quota.observe({ ...loading, gen: 4, roundNumber: 2 });
     expect(manager.tryReserveStatic(1)).toBe(false);
     quota.observe({ ...loading, gen: 5, roundNumber: 3 });
+    expect(manager.tryReservePanorama?.(1)).toBe(false);
+    quota.observe({ ...loading, gen: 6, roundNumber: 4 });
+    expect(manager.tryReserveStatic(2)).toBe(true);
+    expect(ledger.getState().staticRequests).toBe(69);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('standalone NMPZ retries cannot spend the next bot panorama or the last shared frame', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-standalone-panorama-'));
+  try {
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+      ceilings: { staticRequests: 69 },
+    });
+    const quota = createStandaloneImageQuota(ledger);
+    const { manager } = quota;
+    const loading = mixedLoading();
+    quota.observe(loading);
+    // One surplus request beyond the admitted 68. Neither kind of retry may take a later round's share.
+    expect(manager.tryReservePanorama?.(34)).toBe(false);
+    expect(manager.tryReservePanorama?.(32)).toBe(true);
+    quota.observe({ ...loading, gen: 2, roundNumber: 2 });
+    const size = { width: 320, height: 180 };
+    let calls = 0;
+    const service = createBotImageService({
+      serverKey: 'test',
+      fakeMode: false,
+      quotaManager: manager,
+      thumbStore: createThumbStore(),
+      fetchImpl: () => {
+        calls++;
+        return Promise.resolve(new Response(null, { status: 503 }));
+      },
+    });
+    const prepare = (retry: boolean) =>
+      service
+        .prepareNmpzFrame(makeTarget(2), size, () => true, retry)
+        .catch((error: unknown) => error);
+    expect(await prepare(false)).toMatchObject({ message: 'HTTP 503' });
+    quota.observe({ ...loading, gen: 3, roundNumber: 2 });
+    expect(await prepare(true)).toMatchObject({ code: 'GEO_QUOTA_CEILING' });
+    expect(calls).toBe(3);
+    quota.observe({ ...loading, gen: 4, roundNumber: 2 });
+    expect(await prepare(true)).toMatchObject({ code: 'GEO_QUOTA_CEILING' });
+    expect(calls).toBe(3);
+    expect(ledger.getState().staticRequests).toBe(35);
+    quota.observe({ ...loading, gen: 5, roundNumber: 3 });
+    expect(manager.tryReserveStaticRetry?.(1)).toBe(false);
+    expect(manager.tryReservePanorama?.(32)).toBe(true);
     expect(manager.tryReservePanorama?.(1)).toBe(false);
     quota.observe({ ...loading, gen: 6, roundNumber: 4 });
     expect(manager.tryReserveStatic(2)).toBe(true);
