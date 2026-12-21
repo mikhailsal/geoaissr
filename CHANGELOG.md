@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.4] - 2026-12-21
+
+### Fixed
+
+- **See when a country bonus earned no points.** Round results, match results and history now show +0 for eligible guesses by people and AI opponents.
+- **Lobby avatars have correctly placed thumbs and clearer fingers** at rest and when waving. Long hair no longer leaves bright patches beside a full beard.
+
 ## [0.7.3] - 2026-12-21
 
 ### Fixed
