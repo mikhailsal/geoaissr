@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { ServerMessage } from '../../shared/protocol';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 import { capture } from './results-screens';
@@ -30,6 +31,7 @@ async function configure(host: Page, guest: Page): Promise<void> {
   const moving = edit.getByRole('checkbox', { name: 'С движением' });
   await expect(moving).toBeChecked();
   await expect(moving).toBeDisabled();
+  await expect(edit).toHaveAccessibleDescription(/Чтобы сменить режим, сначала отметьте другой/);
   await expect(edit.getByRole('radio')).toHaveCount(0);
   for (const name of ['Blink', 'NMPZ']) {
     await edit.getByRole('checkbox', { name, exact: true }).check();
@@ -40,7 +42,7 @@ async function configure(host: Page, guest: Page): Promise<void> {
   await expect(moving).toBeEnabled();
   const ordered = edit.getByRole('radio', { name: 'По очереди' });
   const shuffle = { name: 'В случайном порядке' };
-  const cycle = 'По кругу: С движением → NMPZ → Blink';
+  const cycle = 'По очереди: С движением → NMPZ → Blink. Затем сначала.';
   await expect(ordered).toBeChecked();
   await expect(read.getByText(cycle)).toBeVisible();
   await edit.getByRole('radio', shuffle).check();
@@ -118,6 +120,79 @@ test('both players switch from a moving panorama to NMPZ to stationary Blink', a
     }
     await expect(guest.getByText('Время вышло, дальше по памяти')).toBeVisible({ timeout: 7000 });
     await expect(guest.locator('.pano-root')).toHaveCount(0);
+  } finally {
+    await guest.close();
+    await server.stop();
+  }
+});
+
+// Hold both snapshots and acknowledgements in wire order, only on the host socket.
+async function delayLobbyReplies(host: Page) {
+  const queue: { modes?: string; send: () => void }[] = [];
+  let holding = false;
+  await host.routeWebSocket('**/*', (socket) => {
+    const room = socket.connectToServer();
+    room.onMessage((message) => {
+      if (!holding || typeof message !== 'string') {
+        socket.send(message);
+        return;
+      }
+      const reply = JSON.parse(message) as ServerMessage;
+      const modes = reply.type === 'state' ? reply.view.cameraModes?.join() : undefined;
+      queue.push({
+        modes,
+        send: () => {
+          socket.send(message);
+        },
+      });
+    });
+  });
+  return {
+    hold() {
+      holding = true;
+    },
+    async releaseBefore(modes: string) {
+      const boundary = () => queue.findIndex((item) => item.modes === modes);
+      await expect.poll(boundary).toBeGreaterThan(0);
+      for (const reply of queue.splice(0, boundary())) reply.send();
+    },
+    resume() {
+      holding = false;
+      for (const reply of queue.splice(0)) reply.send();
+    },
+  };
+}
+
+test('an older host snapshot cannot drop a newer checkbox selection', async ({
+  page: host,
+  browser,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 3 });
+  const guest = await browser.newPage();
+  try {
+    const replies = await delayLobbyReplies(host);
+    await join(host, server.hostUrl, 'Оля');
+    await join(guest, server.guestUrl, 'Дима');
+    const settings = await openLobbyDialog(host, 'Настройки партии');
+    const edit = camera(settings);
+    const read = camera(await openLobbyDialog(guest, 'Настройки партии'));
+    replies.hold();
+    await edit.getByRole('checkbox', { name: 'Blink' }).check();
+    await edit.getByRole('checkbox', { name: 'NMPZ' }).check();
+    await replies.releaseBefore('moving,nmpz,blink');
+    // The first response supplies the Blink duration. The NMPZ response is still queued.
+    await expect(edit.getByLabel('Время просмотра панорамы (с)')).toHaveValue('10');
+    await expect(edit.getByRole('checkbox', { name: 'NMPZ' })).toBeChecked();
+    await closeLobbyDialog(settings);
+    await openLobbyDialog(host, 'Настройки партии');
+    await edit.getByRole('checkbox', { name: 'С движением' }).uncheck();
+    await expect(read.getByRole('checkbox', { name: 'С движением' })).not.toBeChecked();
+    replies.resume();
+    for (const group of [edit, read]) {
+      await expect(group.getByText('По очереди: NMPZ → Blink. Затем сначала.')).toBeVisible();
+      await expect(group.getByRole('checkbox', { name: 'NMPZ' })).toBeChecked();
+      await expect(group.getByRole('checkbox', { name: 'Blink' })).toBeChecked();
+    }
   } finally {
     await guest.close();
     await server.stop();

@@ -35,7 +35,7 @@ export function formatStatsMode(mode: StatisticsMode): string {
   const selection = cameras.map((camera) => labels[camera]).join(', ');
   const map = MAP_LABELS_RU[mode.map];
   if (cameras.length === 1) return `${map} · ${selection}`;
-  const order = mode.cameraShuffle ? 'в случайном порядке' : 'по порядку';
+  const order = mode.cameraShuffle ? 'в случайном порядке' : 'по очереди';
   return `${map} · ${order}: ${selection}`;
 }
 

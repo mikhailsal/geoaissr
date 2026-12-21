@@ -50,7 +50,7 @@ test('camera labels describe the selection and order, not the last round', () =>
     'Города · Blink · 5 с · без перемещения',
   );
   expect(formatStatsMode({ ...game, cameraModes: ['moving', 'nmpz'] })).toBe(
-    'Города · по порядку: с перемещением, NMPZ',
+    'Города · по очереди: с перемещением, NMPZ',
   );
   expect(
     formatStatsMode({

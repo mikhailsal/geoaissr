@@ -3,7 +3,7 @@ import { CAMERA_MODES, type CameraMode } from '../../shared/camera.ts';
 import { lobbySettingsPatchSchema, type LobbySettingsPatch } from '../../shared/lobby-messages.ts';
 import { matchRecordSchema, settingsFileSchema } from '../../shared/storage-schemas.ts';
 import { createBotToolQueue } from '../bots/queue.ts';
-import { buildCameraSchedule, nmpzRounds } from './camera.ts';
+import { buildCameraSchedule, nmpzRounds, roundCamera } from './camera.ts';
 import { makeRoom, makeSettings, makeTarget, startActiveBotRound } from './reduce-test-fixtures.ts';
 import { reduce } from './reduce.ts';
 import { buildMatchRecord, finishActiveRoundToResults } from './results.ts';
@@ -28,7 +28,7 @@ function lobby(patch: LobbySettingsPatch) {
 
 test('settings and patches canonicalize modes and reject invalid selections', () => {
   const valid = { cameraModes: ['blink', 'moving'], cameraShuffle: true, blinkMoveEnabled: false };
-  const expected = { ...valid, cameraModes: ['moving', 'blink'] };
+  const expected: LobbySettingsPatch = { ...valid, cameraModes: ['moving', 'blink'] };
   expect(lobbySettingsPatchSchema.parse(valid)).toEqual(expected);
   expect(settingsFileSchema.parse({ ...makeSettings(), ...valid })).toMatchObject(expected);
   for (const cameraModes of [[], ['moving', 'moving'], ['other'], [...CAMERA_MODES, 'blink']]) {
@@ -57,6 +57,42 @@ test('legacy flags select one mode and legacy edits can replace a mixed selectio
     moveEnabled: true,
     blinkSeconds: 5,
   });
+});
+
+test('legacy Blink restores movement unless explicitly disabled, independently of duration', () => {
+  const stationary = lobby({ cameraModes: ['blink'], blinkMoveEnabled: false });
+  const edited = update(stationary, { blinkSeconds: 7 });
+  expect(projectView(edited, playerId)).toMatchObject({ moveEnabled: false, blinkSeconds: 7 });
+  const moving = update(edited, { blink: true });
+  expect(projectView(moving, playerId)).toMatchObject({
+    moveEnabled: true,
+    blinkMoveEnabled: true,
+    blinkSeconds: 7,
+  });
+  const explicit = update(moving, { blink: true, blinkMoveEnabled: false });
+  expect(projectView(explicit, playerId)).toMatchObject({ moveEnabled: false, blinkSeconds: 7 });
+});
+
+test('each cycle reshuffles and excludes the previous last mode from its first draw', () => {
+  const settings = makeSettings({
+    cameraModes: ['moving', 'stationary', 'nmpz'],
+    cameraShuffle: true,
+    rounds: 7,
+  });
+  // Without the boundary exclusion, draws four and seven repeat moving and NMPZ respectively.
+  const draws = [0.9, 0.8, 0, 0, 0, 0, 0.9];
+  const schedule = buildCameraSchedule(settings, () => draws.shift() ?? 0);
+  expect(schedule).toEqual([
+    'nmpz',
+    'stationary',
+    'moving',
+    'stationary',
+    'moving',
+    'nmpz',
+    'stationary',
+  ]);
+  expect(schedule[3]).not.toBe(schedule[2]);
+  expect(schedule[6]).not.toBe(schedule[5]);
 });
 
 test('every shuffled cycle contains each selected mode once and avoids boundary repeats', () => {
@@ -110,7 +146,7 @@ function activate(loading: ReduceOutput, mode: CameraMode, now: number) {
   const pano = reduce(ready.state, { type: 'pano_loaded', playerId, roundNumber }, now - 1);
   const active = reduce(pano.state, { type: 'countdown_done', matchId, gen }, now).state;
   const view = projectView(active, playerId, now);
-  expect(view.cameraModes).toEqual(CAMERA_MODES);
+  expect(view.cameraModes).toEqual([...CAMERA_MODES]);
   expect(view.moveEnabled).toBe(mode === 'moving');
   expect(Boolean(view.nmpz)).toBe(mode === 'nmpz');
   expect(Boolean(view.active?.nmpzFrame)).toBe(mode === 'nmpz');
@@ -183,9 +219,14 @@ test('human and bot cameras follow the schedule without leaking rules across rou
   const reopened = reduce(current.state, again, 600_001).state;
   expect(reopened.cameraSchedule).not.toBe(current.state.cameraSchedule);
   const next = update(reopened, { cameraModes: ['stationary'] });
-  const schedule = reduce(next, start, 600_002).state.cameraSchedule;
+  const nextMatch = reduce(next, start, 600_002).state;
+  expect(nextMatch.cameraSchedule).toBeUndefined();
+  const schedule = buildCameraSchedule(nextMatch.settings);
+  for (let i = 1; i <= nextMatch.settings.rounds; i++) {
+    expect(roundCamera(nextMatch, i)).toEqual({ moveEnabled: false });
+  }
   expect(schedule).toHaveLength(5);
-  expect(schedule?.every((mode) => mode === 'stationary')).toBe(true);
+  expect(schedule.every((mode) => mode === 'stationary')).toBe(true);
 });
 
 test('single modes keep legacy records except for stationary Blink', () => {

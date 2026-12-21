@@ -1,4 +1,4 @@
-import { buildCameraSchedule } from './camera.ts';
+import { planMixedCamera } from './camera.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
@@ -149,7 +149,7 @@ function handleStartMatch(
           Object.entries(state.players).map(([id, p]) => [id, { ...p, finalViewerId: undefined }]),
         )
       : state.players,
-    cameraSchedule: state.cameraSchedule ?? buildCameraSchedule(state.settings),
+    cameraSchedule: planMixedCamera(state.settings, state),
     matchStartedAt: new Date(now).toISOString(),
     usedCountryIds: [],
     playedRounds: [],

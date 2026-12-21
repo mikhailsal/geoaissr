@@ -22,20 +22,26 @@
     moving: RU.lobby.cameraMovingHint,
     stationary: RU.lobby.cameraStationaryHint,
     nmpz: RU.lobby.cameraNmpzHint,
-    blink: RU.lobby.cameraBlinkHint,
   };
-  let selected = $derived(selectedCameraModes({ ...view, blink: view.blinkSeconds !== undefined }));
+  const selected = $derived(
+    selectedCameraModes({ ...view, blink: view.blinkSeconds !== undefined }),
+  );
   const single = $derived(selected.length === 1 ? selected[0] : undefined);
   const cycle = $derived(selected.map((mode) => labels[mode]).join(' → '));
 
   function toggle(mode: CameraMode, checked: boolean): void {
-    // Include fast consecutive edits even before the server echoes the first one.
-    selected = CAMERA_MODES.filter((id) => (id === mode ? checked : selected.includes(id)));
-    onUpdateLobby({ cameraModes: selected });
+    const cameraModes = CAMERA_MODES.filter((id) =>
+      id === mode ? checked : selected.includes(id),
+    );
+    if (cameraModes.length) onUpdateLobby({ cameraModes });
   }
 </script>
 
-<fieldset class="camera" disabled={!canEdit} aria-describedby={`${uid}-hint`}>
+<fieldset
+  class="camera"
+  disabled={!canEdit}
+  aria-describedby={single ? `${uid}-single` : undefined}
+>
   <legend>{RU.lobby.cameraMode}</legend>
   <div class="choices">
     {#each CAMERA_MODES as mode (mode)}
@@ -55,7 +61,14 @@
     {/each}
   </div>
   {#if single}
-    <p class="hint" id={`${uid}-hint`}>{hints[single]}</p>
+    <div class="hint" id={`${uid}-single`}>
+      {#if single !== 'blink'}<p>{hints[single]}</p>{/if}
+      {#if canEdit}
+        <p>Чтобы сменить режим, сначала отметьте другой.</p>
+      {:else if single === 'blink'}
+        <p>Выбран один режим на всю партию.</p>
+      {/if}
+    </div>
   {:else}
     <fieldset class="order" aria-describedby={`${uid}-hint`}>
       <legend>Порядок раундов</legend>
@@ -79,13 +92,13 @@
       {#if view.cameraShuffle}
         Каждый режим по разу, затем перемешиваем заново. Два одинаковых подряд не выпадут.
       {:else}
-        По кругу: {cycle}
+        По очереди: {cycle}. Затем сначала.
       {/if}
     </p>
   {/if}
   {#if selected.includes('blink') && view.blinkSeconds !== undefined}
     {@const seconds = view.blinkSeconds}
-    <fieldset class="blink">
+    <fieldset class="blink" aria-describedby={`${uid}-blink`}>
       <legend>{RU.lobby.cameraBlink}</legend>
       <div class="row">
         <label class="duration">
@@ -113,7 +126,7 @@
           <span>Разрешить движение</span>
         </label>
       </div>
-      {#if !single}<p class="hint">{RU.lobby.cameraBlinkHint}</p>{/if}
+      <p class="hint" id={`${uid}-blink`}>{RU.lobby.cameraBlinkHint}</p>
     </fieldset>
   {/if}
 </fieldset>
@@ -136,6 +149,10 @@
     padding: 0;
     font-size: var(--text-xs);
     color: var(--paper-dim);
+  }
+
+  .hint p {
+    margin: 0;
   }
 
   .choices {

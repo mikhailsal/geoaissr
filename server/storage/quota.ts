@@ -102,7 +102,10 @@ export interface QuotaManager {
     tileViewer?: boolean;
   }) => QuotaCheckResult;
   holdTiles?: (count: number) => TileLease | undefined;
+  /** Charge the current round's allowance (or a separate replay). */
   tryReserveStatic: (count: number, replay?: { keepForMatch: number }) => boolean;
+  /** Bot panorama requests may outlive their round and must never use a shared frame hold. */
+  tryReservePanorama?: (count: number) => boolean;
   /** An account room may use this round's remaining allowance, then unreserved quota. */
   tryReserveStaticRetry?: (count: number) => boolean;
   recordPanoLoad: (count?: number) => void;

@@ -69,6 +69,15 @@ function budget(state: RoomState, botMoveLimits: number[]) {
   };
 }
 
+/** A mixed match has a fixed schedule; single-mode matches can omit it. */
+export function futureFrameRequests(state: RoomState): number {
+  const future = state.cameraSchedule?.slice(state.roundNumber);
+  const stills = future
+    ? future.filter((mode) => mode === 'nmpz').length
+    : Math.max(0, nmpzRounds(state) - state.roundNumber);
+  return stills * STATIC_FRAME_ATTEMPTS;
+}
+
 function roomManager(
   base: QuotaManager,
   pool: Set<Lease>,
@@ -81,6 +90,9 @@ function roomManager(
       throw new Error('Сброс общей квоты доступен только оператору установки');
     },
     canStartMatch: (opts) => preflight(base, held(pool, own), opts),
+    tryReservePanorama(count) {
+      return !own.nmpzRound && manager.tryReserveStatic(count);
+    },
     tryReserveStatic(count, replay) {
       if (!pool.has(own) || (!replay && (!active() || count > own.staticRequests))) return false;
       const available = own.nmpzRound?.remaining ?? own.staticRequests - own.futureStills;
@@ -152,8 +164,7 @@ export function createRoomQuota(base: QuotaManager, notify: () => void) {
     observe(state: RoomState) {
       const running = matchInProgress(state.phase);
       // Ordinary panorama retries cannot borrow a future shared frame's reservation.
-      const future = state.cameraSchedule?.slice(state.roundNumber) ?? [];
-      own.futureStills = future.filter((mode) => mode === 'nmpz').length * STATIC_FRAME_ATTEMPTS;
+      own.futureStills = running ? futureFrameRequests(state) : 0;
       if (!running) own.nmpzRound = undefined;
       else if (own.nmpzRound?.number !== state.roundNumber) {
         // A retry changes the generation, not the round number. Never reset its allowance.

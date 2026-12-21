@@ -18,7 +18,14 @@ export function cameraPatch(patch: LobbySettingsPatch): LobbySettingsPatch {
   }
   if (patch.nmpz) return { ...patch, cameraModes: undefined, blink: false };
   if (patch.blink) {
-    return { ...patch, cameraModes: undefined, nmpz: false, moveEnabled: true };
+    const blinkMoveEnabled = patch.blinkMoveEnabled ?? true;
+    return {
+      ...patch,
+      cameraModes: undefined,
+      nmpz: false,
+      moveEnabled: blinkMoveEnabled,
+      blinkMoveEnabled,
+    };
   }
   if (patch.moveEnabled !== undefined) {
     return { ...patch, cameraModes: undefined, nmpz: false, blink: false };

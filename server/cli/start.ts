@@ -21,7 +21,11 @@ import { resolveAppPaths, type AppPaths } from '../paths.ts';
 import { storagePaths } from '../storage/locks.ts';
 import { openStorage } from '../storage/online.ts';
 import { cleanupOrphanedChildren } from '../proc/registry.ts';
-import { createConfiguredQuotaManager, formatQuotaUsageLine } from './quota.ts';
+import {
+  createConfiguredQuotaManager,
+  createStandaloneImageQuota,
+  formatQuotaUsageLine,
+} from './quota.ts';
 import { waitPublicUrlReady } from '../tunnel/public-url.ts';
 import { type TunnelManager } from '../tunnel/cloudflared.ts';
 import { exitWithGeoError } from './report-error.ts';
@@ -127,9 +131,10 @@ function createServerPipeline(opts: PipelineBuildOpts) {
   });
   const quotaManager = createConfiguredQuotaManager(paths, settings),
     thumbStore = createThumbStore();
+  const imageQuota = createStandaloneImageQuota(quotaManager);
   const { locationService, imageService, tileService } = createCameraServices(
     opts,
-    quotaManager,
+    imageQuota.manager,
     thumbStore,
   );
   const initialState = createInitialRoomState({
@@ -157,7 +162,10 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     thumbStore,
     logger,
     getBotRunner: () => botRunnerRef,
-    onStateChanged: () => wsCoordRef?.broadcastState(),
+    onStateChanged: (state) => {
+      imageQuota.observe(state);
+      wsCoordRef?.broadcastState();
+    },
     collectRoundPins: (gen) => wsCoordRef?.collectRoundPins(gen),
   });
   botRunnerRef = createBotRunner({

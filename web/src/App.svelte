@@ -291,7 +291,7 @@
       bind:this={lobby}
       bind:headerHeight={lobbyHeaderHeight}
       {roomActions}
-      {view}
+      view={store.lobbyView(view)}
       {profileNotice}
       avatars={store.avatars}
       returning={store.returningToLobby}

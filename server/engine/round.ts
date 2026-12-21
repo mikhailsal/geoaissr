@@ -19,7 +19,10 @@ import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-
 
 export { COUNTDOWN_MS };
 
-function buildInitialBotsForRound(state: RoomState, nmpz: boolean): {
+function buildInitialBotsForRound(
+  state: RoomState,
+  nmpz: boolean,
+): {
   bots: Record<string, BotRoundState>;
   enabledCount: number;
 } {
