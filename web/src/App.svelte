@@ -257,7 +257,7 @@
 
   {#if retainedPano !== null && retainedPano !== livePanoKey()}
     <!-- Do not construct the next map or panorama behind the room directory. -->
-  {:else if store.joined && store.authState === 'ready' && !view}
+  {:else if store.joined && store.authState !== 'error' && !view}
     <RoomPending failed={store.connectionState === 'offline_failed'} onRetry={handleRetryConnect} />
   {:else if !inGamePhase || !view}
     <Join
