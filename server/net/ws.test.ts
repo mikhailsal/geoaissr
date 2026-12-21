@@ -265,8 +265,9 @@ test('WS auth rejects bad tokens, supports host join and healthz', async () => {
   try {
     const hz = await fetch(`${srv.baseUrl}/healthz`);
     expect(hz.status).toBe(200);
-    const hzJson = (await hz.json()) as { ok: boolean; phase: string };
+    const hzJson = (await hz.json()) as { ok: boolean; playersOnline: number };
     expect(hzJson.ok).toBe(true);
+    expect(hzJson.playersOnline).toBe(0);
 
     const badClient = await connectWsAndCollect(srv.baseUrl.replace('http://', 'ws://') + '/ws');
     badClient.ws.send(JSON.stringify({ type: 'hello', token: 'wrong-token' }));
@@ -279,6 +280,8 @@ test('WS auth rejects bad tokens, supports host join and healthz', async () => {
 
     hostClient.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Тасс', color: 'p-1' }));
     expect((await hostClient.nextMsg()).type).toBe('join_ok');
+    const joined = await fetch(`${srv.baseUrl}/healthz`);
+    expect(await joined.json()).toMatchObject({ playersOnline: 1 });
     hostClient.ws.send(JSON.stringify({ type: 'update_lobby', seq: 2, patch: { rounds: 4 } }));
     const next = await hostClient.nextMsg();
     expect(next.type === 'state' || next.type === 'ack').toBe(true);

@@ -9,6 +9,7 @@ import { createAccountHttp } from '../accounts/http.ts';
 import { HttpError, readObject, reply, text } from '../accounts/http-request.ts';
 import type { QuotaManager } from '../storage/quota.ts';
 import { refreshRoomQuotas } from './runtime-quota.ts';
+import { roomActivity } from './activity.ts';
 import { Directory } from './directory.ts';
 import type { createRoomRuntime } from './runtime.ts';
 import type { createProfileArchive } from './profile-archive.ts';
@@ -57,6 +58,8 @@ export function createRoomTransport(opts: Options) {
   });
   const service = new RoomHttp(opts, auth, directory);
   return {
+    activity: () =>
+      roomActivity(Array.from(directory.rooms.values(), (r) => r.runtime.shell.getState())),
     handle: service.handle.bind(service),
     upgrade(req: Request, url: URL, ip: string) {
       const actor = auth.identify(req);

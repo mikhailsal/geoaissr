@@ -1,4 +1,6 @@
 import { serveRoundTile } from '../images/street-view-tiles.ts';
+import { version } from '../../package.json';
+import { roomActivity } from '../rooms/activity.ts';
 import { nmpzViewportSchema } from '../../shared/nmpz.ts';
 import type { RoomTransport } from '../rooms/transport.ts';
 import { randomBytes } from 'node:crypto';
@@ -155,7 +157,10 @@ function handleHttpFetch(
   if (statistics) return statistics;
 
   if (url.pathname === '/healthz') {
-    return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
+    const { rooms, activeMatches, playersOnline } =
+      opts.rooms?.activity() ?? roomActivity([opts.shell.getState()]);
+    const body = { ok: true, version, rooms, activeMatches, playersOnline };
+    return Response.json(body, { headers: { 'cache-control': 'no-store' } });
   }
 
   if (url.pathname.startsWith('/thumb/')) {

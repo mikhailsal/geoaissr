@@ -921,7 +921,7 @@ Total: 14 proposed, 4 accepted, 5 deferred, 5 skipped. The skipped extensions ar
   - Tests: a too-long quip is truncated to the limit, a persona with a line break is rejected by the schema; of two calls the last is taken; an integration scenario with a fake harness shows the quip only on the results screen.
 - **Login and readiness of the invitation link.** Milestone M1; refines sections 4.1, 7 and 9.
   - In all modes the game server listens only on `127.0.0.1`. The token contains 128 bits of randomness and is compared in constant time.
-  - The server serves `GET /healthz`: without a token, the response is `ok`, with no game data.
+  - Public `GET /healthz` returns `ok`, `version`, `rooms`, `activeMatches` and `playersOnline`. The three counts cover the whole server. Room and player details require sign-in.
   - The invitation link is printed after two checks: the host name resolves through public DNS (a DoH request to `cloudflare-dns.com`, on error to `dns.google`; the local resolver is not used) and `GET /healthz` at the public address returns 200. Wait up to 60 s, then an error with the cause (DNS or HTTP) and advice to restart `start`.
   - When the tunnel address changes, the checks are repeated and the link is printed again. With `--no-tunnel` there are no checks.
   - The host's link is always local: `http://localhost:PORT/#t=<host token>`.
