@@ -189,7 +189,7 @@ After each round, open **Рейтинг за игру** to see the cumulative st
 
 On the final screen and in match history, **«Очки по раундам»** highlights the points earned each round and shows the running total, place and rank changes below. In **«Разбор партии»**, select a round to see the players ordered by their totals at the end of that round. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
 
-In **«Настройки партии»**, the host opens **«Режим панорамы»** and selects one or more of **«С движением»**, **«Без движения»** (turning and zooming still work), **NMPZ** or **Blink**. To switch modes, check the new one before clearing the old one. With several selected, **«По очереди»** repeats them in the order shown. **«В случайном порядке»** shuffles them once per cycle, using each mode once and never repeating a mode on consecutive rounds.
+In **«Настройки партии»**, the host opens **«Режим панорамы»** and selects one or more of **«С движением»**, **«Без движения»** (turning and zooming still work), **NMPZ** or **Blink**. To switch modes, check the new one before clearing the old one. With several selected, **«По очереди»** repeats them in the order shown. **«В случайном порядке»** shuffles the selected modes for each cycle. Each mode appears once per full cycle and never in consecutive rounds. The game can end partway through the final cycle.
 
 ### Blink
 
