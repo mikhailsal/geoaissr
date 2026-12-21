@@ -33,7 +33,15 @@ test('block mode previews a round, pauses for replay, and finishes a short last 
     ]);
     await join(page, server.hostUrl, 'Оля');
     const settings = await openLobbyDialog(page, 'Настройки партии');
-    await settings.getByLabel('Пауза между раундами').selectOption('2');
+    const pause = settings.getByLabel('Пауза между раундами');
+    const labels = ['До продолжения ведущим', 'На 5 секунд', 'После блока раундов'];
+    await expect(pause.locator('option')).toHaveText(labels);
+    await expect(pause).toHaveValue('1');
+    await expect(pause.locator('option:checked')).toHaveText('До продолжения ведущим');
+    await pause.selectOption('0');
+    await expect(pause.locator('option:checked')).toHaveText('На 5 секунд');
+    await pause.selectOption('2');
+    await expect(pause.locator('option:checked')).toHaveText('После блока раундов');
     await expect(settings.getByLabel('Раундов в блоке')).toHaveValue('2');
     await closeLobbyDialog(settings);
     await page.getByRole('button', { name: 'Начать', exact: true }).click();

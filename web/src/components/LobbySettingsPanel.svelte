@@ -148,8 +148,8 @@
           onUpdateLobby({ pauseEveryRounds: Number(e.currentTarget.value) });
         }}
       >
-        <option value={1}>После каждого раунда</option>
-        <option value={0}>Автоматически, через 5 секунд</option>
+        <option value={1}>До продолжения ведущим</option>
+        <option value={0}>На 5 секунд</option>
         <option value={2} disabled={view.totalRounds < 2}>После блока раундов</option>
       </select>
     </label>
