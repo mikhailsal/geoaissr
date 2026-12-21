@@ -83,7 +83,7 @@
   onMount(() => {
     store.connect();
   });
-  onDestroy(() => store.destroy());
+  onDestroy(store.destroy.bind(store));
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');

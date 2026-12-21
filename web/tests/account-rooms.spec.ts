@@ -111,6 +111,23 @@ for (const delay of [false, true]) {
   });
 }
 
+test('back opens the directory before the first room snapshot', async ({ page }) => {
+  const server = await startRooms();
+  try {
+    await page.clock.install();
+    await holdRoomSnapshots(page);
+    await enroll(page, server.url, 'owner');
+    await page.getByLabel('Название комнаты').fill('Атлас');
+    await page.getByRole('button', { name: 'Создать комнату' }).click();
+    await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
+    await page.clock.fastForward(3000);
+    await page.locator('.room-pending').getByRole('link', { name: 'К комнатам' }).click();
+    await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
+
 async function expectSafeRoomBack(page: Page) {
   const pending = page.locator('.room-pending');
   await pending.getByRole('link', { name: 'К комнатам' }).click({ trial: true });
