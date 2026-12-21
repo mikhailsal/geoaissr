@@ -1,5 +1,5 @@
 import { addSpin, performEmote } from './emotes';
-import { clonePose, mixPose, restPose, type Pose } from './skeleton';
+import { aim, clonePose, mixPose, restPose, type Pose } from './skeleton';
 import type { Build } from './stance';
 import { isAcrobatic, performStunt, stuntRoot, type Acrobatic, type RootMotion } from './stunts';
 import type { Layer, MotionSample } from './timeline';
@@ -8,14 +8,21 @@ type Emote = Exclude<Layer['kind'], Acrobatic>;
 
 const acrobatic = (layer: Layer): layer is Layer & { kind: Acrobatic } => isAcrobatic(layer.kind);
 
+// Turn the free palm from +Z toward the thigh (+X), mostly at the forearm.
+// Keep the original base for authored movements that only set some channels.
+const hangingArm = { ex: -0.1, ey: 1.12, wx: 0.06, wy: 0.39, wz: 0.12, fist: 0.28 };
+
 /** The joint targets at idle time `t` seconds for everything the figure is doing. */
 export function composePose(t: number, sample: MotionSample, build: Build): Pose {
   const rest = restPose(t);
   const pose = clonePose(rest);
+  const idle = Math.max(0, 1 - sample.windup - sample.drive);
+  aim(pose.arms[0], hangingArm, idle);
   let ground = 0;
   let planted = 0;
   for (const layer of sample.layers) {
     const performed = clonePose(rest);
+    if (layer.kind === 'wave') aim(performed.arms[0], hangingArm, idle);
     if (acrobatic(layer)) performStunt(performed, layer, build);
     else performEmote(performed, layer as Layer & { kind: Emote });
     mixPose(pose, performed, layer.weight);

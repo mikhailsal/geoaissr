@@ -68,6 +68,43 @@ function checkPalm({ upper, thumb, fingers, glove }: OrbitArm): void {
   expect(Math.max(...padding)).toBeGreaterThan(-Math.min(...padding));
 }
 
+function checkHangingHand({ wrist, thumb, fingers }: OrbitArm): void {
+  const origin = wrist.getWorldPosition(new Vector3());
+  const palm = new Vector3(0, 0, 1).transformDirection(wrist.matrixWorld);
+  const tip = fingers.localToWorld(new Vector3(0, -0.12, 0));
+  expect(origin.x).toBeLessThan(0);
+  expect(palm.x).toBeGreaterThan(0.9);
+  expect(thumb.getWorldPosition(new Vector3()).z).toBeGreaterThan(origin.z);
+  expect(tip.clone().sub(origin).normalize().y).toBeLessThan(-0.9);
+}
+
+test('idle human and robot palms face the thigh with thumbs forward', () => {
+  for (const robot of [false, true]) {
+    const state: StageState = {
+      appearance: defaultAvatar(robot),
+      gesture: null,
+      yaw: 0,
+      gazeX: 0,
+      gazeY: 0,
+      width: 208,
+      height: 320,
+      visible: true,
+      reduced: false,
+    };
+    const { rig } = buildRig(state);
+    try {
+      const free = rig.bindings.arms.find((arm) => arm.upper.position.x < 0);
+      if (!free) throw new Error('Missing hanging arm');
+      for (const reduced of [false, true]) {
+        poseRig(rig, { ...state, reduced }, 0, 0);
+        checkHangingHand(free);
+      }
+    } finally {
+      rig.dispose();
+    }
+  }
+});
+
 function checkWave({ wrist, fingers, thumb }: OrbitArm): void {
   const origin = wrist.getWorldPosition(new Vector3());
   const up = fingers.localToWorld(new Vector3(0, -0.12, 0));

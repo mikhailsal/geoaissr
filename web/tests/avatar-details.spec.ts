@@ -60,11 +60,12 @@ test('long hair, beard and zipped collar at rest and mid-wave', async ({ page })
   const frames = [-0.4, 0, 0.4].map((yaw) => portrait(yaw, false));
   frames.push(portrait(0, true));
   expect(new Set(frames).size).toBe(frames.length);
-  // Second row: resting and raised hands in the same wave, human then robot.
+  // One row per figure: neutral stance, hanging hand, wave and raised palm.
   for (const robot of [false, true]) {
-    frames.push(portrait(0, true, -1, robot), portrait(0, true, 1, robot));
+    frames.push(portrait(0, false, 0, robot), portrait(0, false, -1, robot));
+    frames.push(portrait(0, true, 0, robot), portrait(0, true, 1, robot));
   }
-  await page.setViewportSize({ width: 864, height: 680 });
+  await page.setViewportSize({ width: 864, height: 1000 });
   await page.evaluate(
     ({ frames, width, height }) => {
       document.body.style.background = '#353745';
