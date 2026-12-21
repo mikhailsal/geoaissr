@@ -23,6 +23,7 @@
   } from '$shared/protocol';
   import { useAccount } from './accounts/context';
   import Settings from './accounts/Settings.svelte';
+  import RoomPending from './components/RoomPending.svelte';
   import ProfileModal from './components/ProfileModal.svelte';
   import ProfileEditor from './components/ProfileEditor.svelte';
   import StatusBanner from './components/StatusBanner.svelte';
@@ -256,6 +257,8 @@
 
   {#if retainedPano !== null && retainedPano !== livePanoKey()}
     <!-- Do not construct the next map or panorama behind the room directory. -->
+  {:else if store.joined && store.authState !== 'error' && !view}
+    <RoomPending failed={store.connectionState === 'offline_failed'} onRetry={handleRetryConnect} />
   {:else if !inGamePhase || !view}
     <Join
       role={store.role}

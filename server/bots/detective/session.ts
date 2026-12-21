@@ -1,4 +1,5 @@
 import type { DetectiveRole } from '../../../shared/detective-tools.ts';
+import { withPaidReplay } from '../paid-replay.ts';
 import { handleAsk, handleBriefing, handleFinalGuess, onDeadlineMoved } from './brain.ts';
 import {
   handleAnswer,
@@ -83,14 +84,22 @@ export function createDetectiveSession(opts: SessionOptions): DetectiveSession {
     brain: Promise.resolve(),
     eyes: Promise.resolve(),
   };
+  function enqueue(role: DetectiveRole, tool: string, args: unknown): Promise<ToolReply> {
+    const run = (): Promise<ToolReply> =>
+      role === 'brain' ? dispatchBrain(s, tool, args) : dispatchEyes(s, tool, args);
+    const next = tails[role].then(run, run);
+    tails[role] = next.catch(() => undefined);
+    return next;
+  }
+  const eyes = withPaidReplay(
+    (tool, args) => enqueue('eyes', tool, args),
+    s.abort.signal,
+    () => roundOver(s) || !!s.opts.blinkExpired?.(),
+  );
   return {
     state: s,
     call(role, tool, args) {
-      const run = (): Promise<ToolReply> =>
-        role === 'brain' ? dispatchBrain(s, tool, args) : dispatchEyes(s, tool, args);
-      const next = tails[role].then(run, run);
-      tails[role] = next.catch(() => undefined);
-      return next;
+      return role === 'eyes' ? eyes(tool, args) : enqueue(role, tool, args);
     },
     eyesExited() {
       // An exit after the round ended is the normal shutdown, not an eyes failure.

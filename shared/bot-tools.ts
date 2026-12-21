@@ -102,6 +102,18 @@ export const personalityTextSchema = z
   .max(PERSONALITY_MAX_LEN, `Текст характера не длиннее ${PERSONALITY_MAX_LEN} символов`)
   .refine((val) => !/[\r\n]/.test(val), 'Текст характера не должен содержать переводы строки');
 
+/** The caller knows this ID even if the entire MCP reply is lost. */
+export const paidToolFields = {
+  operation_id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .describe(
+      'Новый ID для каждого действия и исправления (например, a1, a2). Только при потере ответа сохрани ID и все аргументы исходного вызова.',
+    ),
+};
+
 export const observeInputSchema = z.object({}).strict();
 
 const hypothesisSchema = z
@@ -251,14 +263,14 @@ export function getBotToolDefinitions(moveEnabled = true, nmpz = false): BotTool
     {
       name: 'look',
       description: `Повернуть или приблизить камеру в заданном направлении (heading, pitch, fov). Стоит 1 ход.${JOURNAL_NOTE}`,
-      inputSchema: toToolJsonSchema(lookInputSchema),
+      inputSchema: toToolJsonSchema(lookInputSchema.extend(paidToolFields)),
     },
     {
       name: 'move',
       description: moveEnabled
         ? `Пройти по дороге в сторону heading и получить новый снимок. Без distance_m — короткий шаг около 20 м; с distance_m — дальний ход до ${MOVE_DISTANCE_MAX_M} м: сервер едет по дороге от панорамы к панораме и останавливается раньше, если дорога кончилась. Шаг и дальний ход стоят одинаково: 1 ход.${JOURNAL_NOTE}`
         : 'Движение по панораме выключено в этой партии (вызов вернёт ошибку без списания хода).',
-      inputSchema: toToolJsonSchema(moveInputSchema),
+      inputSchema: toToolJsonSchema(moveInputSchema.extend(paidToolFields)),
     },
     {
       name: 'final_guess',

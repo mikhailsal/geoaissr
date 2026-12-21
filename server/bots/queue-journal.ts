@@ -57,7 +57,7 @@ export function correctionText(tool: string, missing: readonly MissingField[]): 
   const effects =
     tool === 'final_guess'
       ? 'Догадка ещё не записана окончательной, координаты сохранены как промежуточная точка.'
-      : 'Кадр не запрошен, ход не списан.';
+      : 'Кадр не запрошен, ход не списан. Для исправления возьмите новый operation_id.';
   const retry = `Исправление одно на шаг: следующий вызов примут, ${consequence(missing)}.`;
   return `Вызов ${tool} отклонён: не хватает ${missing.length > 1 ? 'полей' : 'поля'} ${list}. Повторите тот же вызов и добавьте ${names}. ${effects} ${retry} [${JOURNAL_FIELD_MISSING_CODE}]`;
 }

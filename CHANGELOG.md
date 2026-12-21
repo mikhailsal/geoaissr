@@ -2,6 +2,15 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.3] - 2026-12-21
+
+### Fixed
+
+- **End a match when the timer runs out without losing the round.** The game collects last-second pins and counts the round in the final scores and match history.
+- **Create or rejoin a room without seeing the registration form flash.** The loading screen stays up until the room is ready and offers a retry if reconnection fails.
+- **See how long results stay on screen.** The lobby now distinguishes a five-second pause from a pause that lasts until the host resumes play.
+- **Bots can recover a lost camera reply without spending another turn.** If the entire MCP reply goes missing, the bot can repeat the same `look` or `move` with its original `operation_id` and all arguments unchanged while the camera is available. [New actions and corrections need a fresh ID](docs/bot-tools.md#paid-calls-over-mcp).
+
 ## [0.7.2] - 2026-12-21
 
 ### Changed

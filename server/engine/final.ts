@@ -33,11 +33,28 @@ export function handleEndMatch(state: RoomState, playerId: string, now: number):
     return { state, effects: [], ack: 'invalid' };
   }
 
-  const effects: EngineEffect[] = [
-    { type: 'stop_all_bots', reason: 'партия завершена хостом' },
-    { type: 'clear_round_images' },
-  ];
+  // Keep the current generation alive through late-pin grace and socket collection.
+  const active = state.loadingOrActive;
+  const shownEnd = active?.endsAt ?? active?.roundDeadlineAt;
+  if (state.phase === 'ROUND_ACTIVE' && active && shownEnd != null && now >= shownEnd) {
+    if (active.endMatchAfterScoring) return { state, effects: [], ack: 'ok' };
+    return {
+      state: { ...state, loadingOrActive: { ...active, endMatchAfterScoring: true } },
+      effects: [],
+      ack: 'ok',
+    };
+  }
 
+  return {
+    ...finishMatch(state, now, [
+      { type: 'stop_all_bots', reason: 'партия завершена хостом' },
+      { type: 'clear_round_images' },
+    ]),
+    ack: 'ok',
+  };
+}
+
+export function finishMatch(state: RoomState, now: number, effects: EngineEffect[]): ReduceOutput {
   if (state.playedRounds.length > 0) {
     effects.push({ type: 'append_match_record', match: state, endedAt: now });
   }
@@ -51,7 +68,6 @@ export function handleEndMatch(state: RoomState, playerId: string, now: number):
       results: null,
     },
     effects,
-    ack: 'ok',
   };
 }
 

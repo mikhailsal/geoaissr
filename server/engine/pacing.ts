@@ -1,17 +1,11 @@
+import { finishMatch } from './final.ts';
 import { createLoadingStateForRound } from './round.ts';
-import type { EngineEffect, EngineEvent, ReduceOutput, RoomState } from './types.ts';
+import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
 
 export function advanceFromResults(state: RoomState, now: number): ReduceOutput {
   if (state.phase !== 'ROUND_RESULTS' || !state.results) return { state, effects: [] };
   if (state.roundNumber >= state.settings.rounds) {
-    const effects: EngineEffect[] = [];
-    if (state.playedRounds.length > 0) {
-      effects.push({ type: 'append_match_record', match: state, endedAt: now });
-    }
-    return {
-      state: { ...state, gen: state.gen + 1, phase: 'FINAL', results: null },
-      effects,
-    };
+    return finishMatch(state, now, []);
   }
 
   const next = createLoadingStateForRound(state, state.roundNumber + 1, now);

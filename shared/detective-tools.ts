@@ -5,6 +5,7 @@ import {
   MOVE_DISTANCE_MIN_M,
   finalGuessInputSchema,
   observeInputSchema,
+  paidToolFields,
   toToolJsonSchema,
 } from './bot-tools.ts';
 import { sceneReportSchema } from './detective-report.ts';
@@ -266,7 +267,7 @@ function eyesTools(moveEnabled: boolean, nmpz: boolean): DetectiveToolDefinition
   const move: DetectiveToolDefinition = {
     name: 'move',
     description: `Проехать по дороге в сторону heading и получить новый кадр с номером. Без distance_m — короткий шаг около 20 м; с distance_m — дальний ход до ${MOVE_DISTANCE_MAX_M} м, кадр смотрит по ходу движения. Стоит 1 ход. Следующие look снимаются с нового места.`,
-    inputSchema: toToolJsonSchema(eyesMoveSchema),
+    inputSchema: toToolJsonSchema(eyesMoveSchema.extend(paidToolFields)),
   };
   return [
     {
@@ -283,7 +284,7 @@ function eyesTools(moveEnabled: boolean, nmpz: boolean): DetectiveToolDefinition
             name: 'look',
             description:
               'Повернуть или приблизить камеру (heading, pitch, fov) и получить новый кадр с номером. Стоит 1 ход.',
-            inputSchema: toToolJsonSchema(eyesLookSchema),
+            inputSchema: toToolJsonSchema(eyesLookSchema.extend(paidToolFields)),
           },
           ...(moveEnabled ? [move] : []),
         ]),

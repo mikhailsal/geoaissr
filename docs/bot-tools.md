@@ -13,7 +13,13 @@ Bots inspect the panorama through the local bridge. Reasoning and usage appear i
 
 There is no `draft_guess` or `submit_guess`: both are unknown tools. Checkpoints come only from `current_guess` on `look` and `move`.
 
-Failed calls do not spend a turn. A final submission remains available after the paid-turn limit. Final answers cannot be overwritten. If the process exits or time expires without a final answer, the latest checkpoint is scored; with no checkpoint and no final answer the bot has no guess (no pin, zero points, "нет догадки"). Process completion drains terminal usage without holding round completion for a price request.
+Camera actions that fail on the server do not spend a turn. A lost reply does not mean the action failed. A final submission remains available after the paid-turn limit. Final answers cannot be overwritten. If the process exits or time expires without a final answer, the latest checkpoint is scored; with no checkpoint and no final answer the bot has no guess (no pin, zero points, "нет догадки"). Process completion drains terminal usage without holding round completion for a price request.
+
+### Paid calls over MCP
+
+For every `look` and `move`, the caller (Intuit or Detective eyes) supplies `operation_id` in the tool arguments: a string of 1–64 characters from `A–Z`, `a–z`, `0–9`, `_` and `-`. The bridge rejects a missing or invalid ID before contacting the server. It never generates one from the JSON-RPC request ID.
+
+Use a fresh ID for each new action, even with identical camera settings, and for every correction. Only if the entire MCP reply was lost, resend the same tool with the same ID and all arguments unchanged. While the camera is available, an exact repeat shares the in-flight call or returns its original result, including errors, without another action or charge. Reusing an ID with a different tool or arguments is rejected. Each bot's camera remembers up to 64 operations per round across both tools, including failures. At capacity it refuses new IDs rather than forgetting old ones. The server also refuses a keyed call if the JSON string of its arguments excluding `operation_id` exceeds 16,384 UTF-16 code units.
 
 ### Moving
 
@@ -44,13 +50,16 @@ Every step records the reason before the action and the finding after it. No ext
 
 ### One-time correction
 
-The allowance belongs to the pending step (the one whose finding is due), not to the call arguments. A `look`/`move` missing `finding` (when one is due) or `current_guess`, or a `final_guess` missing `summary` or `finding` (empty or whitespace-only counts as missing), is rejected with `isError: true` and one Russian message that lists all missing fields and ends with `[GEO_BOT_JOURNAL_FIELD_MISSING]` (see [errors](./errors.md#GEO_BOT_JOURNAL_FIELD_MISSING)). A rejected `look`/`move` persists nothing: no finding, no checkpoint, no frame and no turn. A rejected `final_guess` saves its coordinates as a checkpoint only. The next call for the same pending step is accepted even with fields still missing, whatever its camera arguments: a missing finding marks the step `missing` (card text «вывод не записан»), a missing `current_guess` leaves the checkpoint unchanged and marks the step «новая точка не записана». On acceptance the finding, shifts and point are written first, then the camera action runs; if the frame fetch fails, the journal write stays and a retry never duplicates it.
+The allowance belongs to the pending step (the one whose finding is due), not to the call arguments. A `look`/`move` missing `finding` (when one is due) or `current_guess`, or a `final_guess` missing `summary` or `finding` (empty or whitespace-only counts as missing), is rejected with `isError: true` and one Russian message that lists all missing fields and ends with `[GEO_BOT_JOURNAL_FIELD_MISSING]` before the countdown (see [errors](./errors.md#GEO_BOT_JOURNAL_FIELD_MISSING)). A rejected `look`/`move` writes nothing to the journal: no finding, no checkpoint, no frame and no turn. A rejected `final_guess` saves its coordinates as a checkpoint only. The next new call for the same pending step is accepted even with fields still missing, whatever its camera arguments: a missing finding marks the step `missing` (card text «вывод не записан»), a missing `current_guess` leaves the checkpoint unchanged and marks the step «новая точка не записана». On acceptance the finding, shifts and point are written first, then the camera action runs; if the frame fetch fails, the journal write stays and a retry never duplicates it.
 
 If the round ends before the last step got its finding, that step is `round-ended` (card text «раунд закончился раньше вывода»). Steps start as `pending` while the bot is working.
 
 Parallel calls: a `look`, `move` or `final_guess` sent before the pending step's frame was delivered could not have seen that frame. It is accepted without a correction, its `finding` and `shifts` are not written (the pending step shows «вывод не записан»), and its `current_guess` still becomes the checkpoint. A repeated `observe` returns the same four frames and adds no step. After the round is aborted or finalized, a late call emits no journal, frame or checkpoint event.
 
-Transport errors: if the bridge cannot reach the server, the bot gets «Нет связи с сервером игры. Повторите вызов один раз; если ошибка повторится — вызовите final_guess.» with `isError: true` and `[GEO_BOT_BRIDGE_UNREACHABLE]` (see [errors](./errors.md#GEO_BOT_BRIDGE_UNREACHABLE)). For `look` and `move`, whose turn may already be charged, the line asks for `final_guess` instead of a repeat.
+Transport errors: a bridge reply with `isError: true` and `[GEO_BOT_BRIDGE_UNREACHABLE]` (see [errors](./errors.md#GEO_BOT_BRIDGE_UNREACHABLE)) is **not** a lost MCP reply. Follow its instructions:
+
+- For `look` or `move`, the turn may already be charged. Do not repeat it. Intuit sends its best point via `final_guess`; Detective eyes answer from frames already received.
+- For other tools, repeat once. If the error recurs, Intuit or the brain calls `final_guess`; the eyes stop.
 
 ### Example
 
@@ -59,12 +68,12 @@ One round, as the bot sends it (`observe` → one `look` with a bounced first at
 ```jsonc
 // 1. observe: no arguments; returns four frames and opens step 0 «Первый взгляд».
 {}
-// 2. look without a finding: rejected, nothing stored, no turn charged.
-{ "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
+// 2. look without a finding: rejected, no journal entry, no turn charged; a1 now identifies this rejection.
+{ "operation_id": "a1", "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
   "current_guess": { "lat": 50.1, "lng": 14.4 } }
-// → isError: «Вызов look отклонён: не хватает поля finding (что показал предыдущий кадр). Повторите тот же вызов и добавьте finding. Кадр не запрошен, ход не списан. Исправление одно на шаг: … [GEO_BOT_JOURNAL_FIELD_MISSING]»
-// 3. the same look with the finding about step 0: accepted, opens step 1.
-{ "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
+// → isError: «Вызов look отклонён: не хватает поля finding (что показал предыдущий кадр). Повторите тот же вызов и добавьте finding. Кадр не запрошен, ход не списан. Для исправления возьмите новый operation_id. Исправление одно на шаг: следующий вызов примут, шаг пометят «вывод не записан». [GEO_BOT_JOURNAL_FIELD_MISSING]»
+// 3. corrected look with a new ID and the finding about step 0: accepted, opens step 1.
+{ "operation_id": "a2", "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
   "finding": "Правостороннее движение, жёлтая разметка по краю, ели: Центральная Европа.",
   "shifts": [{ "version": "Скандинавия", "effect": "weaker", "because": "Разметка по краю жёлтая." }],
   "current_guess": { "lat": 50.1, "lng": 14.4 } }
@@ -81,7 +90,7 @@ One round, as the bot sends it (`observe` → one `look` with a bounced first at
 
 The prompt asks the bot to keep several region versions, record the reason before each action and the finding after it, add shifts that exclude or weaken a version, send the current point with every paid action and finish with a first-person summary. A clue counts only if it is tied to a frame and shifts the weight between versions. File-based harnesses may use `read_file` only for game-provided images. These instructions do not guarantee a model's compliance or geographic accuracy.
 
-The advertised time budget is capped by the round duration. Every tool response reports remaining time; at 15 seconds or less it says «Немедленно отправь лучшую версию через final_guess с выводом по последнему кадру.», while the prompt asks the bot to reserve time for submission. Bots report the time left until their own budget or the room deadline, whichever comes first. When all humans confirm, the AI waiting window can shorten that deadline. If the host enables round pushes, a human confirmation or an eligible bot's final guess caps the room clock at the time selected by the host (1–60 seconds, default 15), including time left for bots. The checkpoint that counts is the last one the server received before the round was finalized.
+The advertised time budget is capped by the round duration. The Intuit queue refreshes the countdown and submission guidance on every reply, including replays and refusals. With 15 seconds or less remaining, unless the bot has finalized or the queue has been aborted, it adds «Немедленно отправь лучшую версию через final_guess с выводом по последнему кадру.», while the prompt asks the bot to reserve time for submission. Bots report the time left until their own budget or the room deadline, whichever comes first. When all humans confirm, the AI waiting window can shorten that deadline. If the host enables round pushes, a human confirmation or an eligible bot's final guess caps the room clock at the time selected by the host (1–60 seconds, default 15), including time left for bots. The checkpoint that counts is the last one the server received before the round was finalized.
 
 `look` accepts heading, optional pitch, optional `fov` and optional `zoom` in `1..9`. Explicit finite `fov` takes precedence and is clamped to `10..120`; otherwise `fov = clamp(round(90 / zoom), 10, 120)`, defaulting to 90. A field of view of 20–45 zooms in, while 120 is wide. Fake images use the same field-of-view projection. Successful step records preserve the effective parameters and the valid hypothesis (the step's reason).
 
@@ -123,6 +132,8 @@ Each process gets its own bearer token, and the bridge (`bot-tools/main.ts`, `GE
 | brain | `final_guess`  | Freeze the final answer with `confidence`, `clue` and the `summary` | 0            |
 
 `look` and `move` share the slot's move limit. Every frame has a number; report lines, answers and the result card cite frames by it. In NMPZ, the eyes receive only the shared still as frame 1, with its real azimuth. They cannot call `look` or `move`. The brain still receives only text and can ask for `describe` or `text` about that same frame, not `drive`. The eyes file the report directly, without the text hunt.
+
+The eyes supply `operation_id` [just as Intuit does](#paid-calls-over-mcp), but no guess or journal fields. For example, a `look` during the text hunt takes `{ "operation_id": "eyes-1", "heading": 90, "fov": 30 }`. A later `move` for a drive request takes `{ "operation_id": "eyes-2", "heading": 90, "distance_m": 300 }`. The brain's `ask` does not supply the ID.
 
 ### Report, requests and answers
 
@@ -185,7 +196,7 @@ The cache lives at `{dataDir}/openrouter-models-cache.json`, is fresh for 24 hou
 
 The server writes daily JSON Lines files at `{dataDir}/logs/YYYY-MM-DD.jsonl` and prunes log files older than 14 days. Diagnostic records identify a bot run with `matchId`, `gen`, `roundNumber` and `slotId`; timestamps are UTC. Bot diagnostics are bounded and secret-redacted before they reach the log.
 
-- `bot_tool_call` records each requested game tool, including rejected calls and final-answer submissions. It includes bounded original arguments, result text and image metadata/counts (not image bytes), whether a checkpoint was saved, duration and `ok` status. For a Detective bot the record names the `role` (`brain` or `eyes`) and holds the tool, bounded arguments, duration and `ok` status.
+- `bot_tool_call` records each request that reaches the server’s tool endpoint once, including replays, refusals and final submissions. Calls rejected by the bridge never reach this log. For Intuit, `disposition` distinguishes `queued` (submitted for execution), `replayed` (shared or reused result) and `refused` (rejected before queuing). A replay never sets `checkpointSaved` to `true`, even if the original call saved a point. The record includes bounded original arguments, result text and image metadata/counts (not image bytes), whether a checkpoint was saved, duration and `ok` status. For a Detective bot the record omits `disposition`, names the `role` (`brain` or `eyes`) and holds the tool, bounded arguments, duration and `ok` status.
 - `bot_journal_correction` records each one-time correction with `harness`, `tool`, `missing` (field names) and the code, so the correction rate per harness can be counted. It never contains prompt text, environment values or file paths. A Detective's line also names the `role` and a short `reason`; the control reminder has a code and no `missing`, and an `answer` the eyes had to correct is logged with `reason` only.
 - `bot_style_fallback` records, at round start, each slot set to Detective that plays Intuit in that round, with the `reason` (always `budget`: the round is too short for a Detective).
 - `harness_start` and `harness_end` record the selected model, context and process lifecycle; a Detective bot writes one pair per process, each with its `role`. `harness_usage` records raw counters, usage status (`reported`, `missing`, `invalid` or `truncated`), normalized `tokenUsage` or `null`, the number of terminal usage records, and safe CLI metadata when available (`conversation_id`, `status`, `num_turns`, `duration_seconds`). `num_turns` is the CLI's counter; it is not a count of model generations. `rawCounterScope` is `terminal` for Claude and AGY and `last-turn` for Codex.

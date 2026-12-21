@@ -1,7 +1,158 @@
 import { expect, test, type Page } from '@playwright/test';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { enroll, startRooms } from './account-rooms-helpers';
+import { startIsolatedFakeServer } from './helpers';
 import type { ServerMessage } from '../../shared/protocol';
+
+// Install before navigation so the first paint and the outgoing directory are both covered.
+function watchProfileFrames() {
+  window.addEventListener('offline', () => {
+    sessionStorage.setItem('snapshotInterrupted', '1');
+  });
+  function sample() {
+    if (document.querySelector('.join-page .join-form')) {
+      sessionStorage.setItem('profileFrame', '1');
+    }
+    requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+}
+
+type SnapshotControl = (action: 'release' | 'interrupt') => Promise<void>;
+
+// Keep the browser's authenticated connection. Each navigation or reconnect has its own
+// queue, so interrupting a socket never replays its frames on a replacement connection.
+async function holdRoomSnapshots(page: Page): Promise<SnapshotControl> {
+  let release: (() => void) | undefined;
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws' && url.searchParams.has('room'),
+    (socket) => {
+      const upstream = socket.connectToServer();
+      const held: (string | Buffer)[] = [];
+      let released = false;
+      upstream.onMessage((message) => {
+        if (released) {
+          socket.send(message);
+          return;
+        }
+        if (!held.length) {
+          const frame = JSON.parse(message.toString()) as ServerMessage;
+          if (frame.type !== 'state') {
+            socket.send(message);
+            return;
+          }
+          release = () => {
+            released = true;
+            for (const queued of held) socket.send(queued);
+            held.length = 0;
+          };
+        }
+        held.push(message);
+      });
+    },
+  );
+  return async (action) => {
+    await expect.poll(() => Boolean(release)).toBe(true);
+    if (!release) throw new Error('No room snapshot held');
+    const send = release;
+    release = undefined;
+    const loading = page.getByRole('status').filter({ hasText: 'Подключаемся к комнате…' });
+    await expect(loading).toBeVisible();
+    for (let paint = 0; paint < 2; paint++) {
+      await page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(resolve)));
+      await expect(loading).toBeVisible();
+    }
+    if (action === 'interrupt') {
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+      return;
+    }
+    await page.evaluate(() => {
+      sessionStorage.setItem('snapshotDelayed', '1');
+    });
+    send();
+  };
+}
+
+async function expectCleanEntry(page: Page, delay?: SnapshotControl) {
+  if (delay) await delay('release');
+  await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('profileFrame'))).toBeNull();
+  if (delay) {
+    expect(await page.evaluate(() => sessionStorage.getItem('snapshotDelayed'))).toBe('1');
+    await page.evaluate(() => {
+      sessionStorage.removeItem('snapshotDelayed');
+    });
+  }
+}
+
+for (const delay of [false, true]) {
+  const timing = delay ? 'delayed' : 'normal';
+  test(`create and return skip registration with ${timing} loading`, async ({ page }) => {
+    const server = await startRooms();
+    try {
+      await page.addInitScript(watchProfileFrames);
+      const snapshot = delay ? await holdRoomSnapshots(page) : undefined;
+      await enroll(page, server.url, 'owner');
+      await page.getByLabel('Название комнаты').fill('Атлас');
+      await page.getByRole('button', { name: 'Создать комнату' }).click();
+      await expectCleanEntry(page, snapshot);
+      await openLobbyDialog(page, 'Комната');
+      await page.getByRole('link', { name: 'К комнатам' }).click();
+      await page.getByRole('link', { name: 'Вернуться в комнату' }).click();
+      await expectCleanEntry(page, snapshot);
+    } finally {
+      await server.stop();
+    }
+  });
+}
+
+// Value: protects=retry stays available after two timeouts before the first room snapshot;
+// fails_when=retry sends a joined player to the link checker and hides the next retry;
+// why_new=delayed snapshots always arrive without a disconnect; seam=none;
+// no_claim=offline events and elapsed time are simulated, not real network outages.
+test('room entry recovers after two timeouts before the first snapshot', async ({ page }) => {
+  const server = await startRooms();
+  try {
+    await page.clock.install();
+    await page.addInitScript(watchProfileFrames);
+    const snapshot = await holdRoomSnapshots(page);
+    await enroll(page, server.url, 'owner');
+    await page.getByLabel('Название комнаты').fill('Атлас');
+    await page.getByRole('button', { name: 'Создать комнату' }).click();
+    await snapshot('interrupt');
+    const interrupted = () => page.evaluate(() => sessionStorage.getItem('snapshotInterrupted'));
+    await expect.poll(interrupted).toBe('1');
+
+    const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page.clock.fastForward(31_000);
+      await expect(retry).toBeVisible();
+      await retry.click();
+      await expect(retry).toBeHidden();
+    }
+    await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expectCleanEntry(page, snapshot);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a new player sees the registration form and can create a character', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.addInitScript(watchProfileFrames);
+    await page.goto(server.hostUrl);
+    await page.getByLabel('Ваше имя').fill('Оля');
+    const recorded = () => page.evaluate(() => sessionStorage.getItem('profileFrame'));
+    await expect.poll(recorded).toBe('1');
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Понятно', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
 
 function watchGuestSeat(page: Page) {
   const ids: string[] = [];

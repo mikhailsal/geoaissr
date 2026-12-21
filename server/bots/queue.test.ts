@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { MAX_PAID_OPERATIONS } from './paid-replay.ts';
 import { createBotToolQueue, type BotSessionHandlers } from './queue.ts';
 
 function makeHandlers(overrides: Partial<BotSessionHandlers> = {}): BotSessionHandlers {
@@ -352,4 +353,126 @@ test('Blink releases a queued final guess without waiting for the first image', 
   expect((await guess).isError).toBeUndefined();
   expect(answered).toBe(true);
   expect(q.getTurnsUsed()).toBe(0);
+});
+
+test('paid IDs coalesce concurrent moves, not intentional repeats or other sessions', async () => {
+  let moves = 0;
+  let closed = false;
+  const handlers = makeHandlers({
+    blinkExpired: () => closed,
+    executeMove: () => Promise.resolve({ text: `frame ${++moves}` }),
+  });
+  const opts = { moveLimit: 4, moveEnabled: true, handlers };
+  const queue = createBotToolQueue(opts);
+  const args = { heading: 90, operation_id: 'drive', current_guess: { lat: 1, lng: 2 } };
+  const [first, duplicate] = await Promise.all([
+    queue.dispatch('move', args),
+    queue.dispatch('move', { ...args, current_guess: { lng: 2, lat: 1 } }),
+  ]);
+  expect(first.text).toContain('frame 1');
+  expect(duplicate).toEqual(first);
+  expect((await queue.dispatch('look', args)).isError).toBe(true);
+  expect((await queue.dispatch('move', { ...args, heading: 12 })).isError).toBe(true);
+  await queue.dispatch('move', { ...args, operation_id: 'next' });
+  expect(await queue.dispatch('move', args)).toEqual(first);
+  expect(queue.getTurnsUsed()).toBe(2);
+  const other = createBotToolQueue(opts);
+  expect((await other.dispatch('move', args)).text).toContain('frame 3');
+  queue.abort('round ended');
+  expect((await queue.dispatch('move', args)).isError).toBe(true);
+  closed = true;
+  expect((await other.dispatch('move', args)).isError).toBe(true);
+  expect(moves).toBe(3);
+});
+
+test('paid retries and refusals get live time and their own audit without a checkpoint', async () => {
+  const audits: import('./queue.ts').ToolDispatchAudit[] = [];
+  let remaining = 45;
+  let guesses = 0;
+  const queue = createBotToolQueue({
+    moveLimit: 2,
+    moveEnabled: true,
+    handlers: makeHandlers({
+      getRemainingTimeSec: () => remaining,
+      onGuess: () => {
+        guesses++;
+      },
+    }),
+    onDispatch: (audit) => audits.push(audit),
+  });
+  const args = { operation_id: 'drive', heading: 0, current_guess: { lat: 1, lng: 2 } };
+  const next = { operation_id: 'next', heading: 30 };
+  const conflict = { ...args, heading: 90 };
+  const [first] = await Promise.all([
+    queue.dispatch('move', args),
+    queue.dispatch('move', next),
+    queue.dispatch('move', args),
+  ]);
+  expect(first.text).toContain('Осталось времени: 45 с.');
+  remaining = 10;
+  const replay = await queue.dispatch('move', args);
+  expect(replay.text).toContain('move-ok\nОсталось времени: 10 с. Немедленно');
+  remaining = 5;
+  const refused = await queue.dispatch('move', conflict);
+  expect(refused.isError).toBe(true);
+  expect(refused.text).toContain('Осталось времени: 5 с. Немедленно');
+  expect(audits.map((a) => [a.args, a.disposition, a.checkpointSaved])).toEqual([
+    [args, 'queued', true],
+    [args, 'replayed', false],
+    [next, 'queued', false],
+    [args, 'replayed', false],
+    [conflict, 'refused', false],
+  ]);
+  expect(audits[3]?.result?.text).toBe(replay.text);
+  expect(audits[4]?.result?.isError).toBe(true);
+  expect(guesses).toBe(1);
+  expect(queue.getTurnsUsed()).toBe(2);
+});
+
+test('bad IDs and overflow fail closed without evicting earlier paid results', async () => {
+  const queue = createBotToolQueue({ moveLimit: 2, moveEnabled: true, handlers: makeHandlers() });
+  const look = (id: string, heading = 0) => queue.dispatch('look', { operation_id: id, heading });
+  expect((await look('')).isError).toBe(true);
+  expect((await look('x'.repeat(65))).isError).toBe(true);
+  const oversized = await queue.dispatch('look', {
+    operation_id: 'first',
+    heading: 0,
+    hypothesis: 'x'.repeat(16_385),
+  });
+  expect(oversized.isError).toBe(true);
+  expect(oversized.text).toContain('Слишком длинный запрос');
+  expect(queue.getTurnsUsed()).toBe(0);
+  const first = await look('first');
+  expect(first.text).toContain('look-ok');
+  for (let i = 1; i < MAX_PAID_OPERATIONS; i++) await look(String(i), 999);
+  expect((await look('overflow')).isError).toBe(true);
+  expect(await look('first')).toEqual(first);
+  expect(queue.getTurnsUsed()).toBe(1);
+  expect((await queue.dispatch('final_guess', { lat: 1, lng: 2 })).isError).toBeUndefined();
+  expect((await look('first')).isError).toBe(true);
+});
+
+test('a failure after the turn was charged cannot reopen the operation', async () => {
+  const audits: import('./queue.ts').ToolDispatchAudit[] = [];
+  const failure = new Error('after charge');
+  const queue = createBotToolQueue({
+    moveLimit: 2,
+    moveEnabled: true,
+    handlers: makeHandlers({
+      onTurnsChanged: () => {
+        throw failure;
+      },
+    }),
+    onDispatch: (audit) => audits.push(audit),
+  });
+  const args = { operation_id: 'move1', heading: 0, current_guess: { lat: 1, lng: 2 } };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const outcome = await queue.dispatch('move', args).catch((err: unknown) => err);
+    expect(outcome).toBe(failure);
+  }
+  expect(queue.getTurnsUsed()).toBe(1);
+  expect(audits.map((a) => [a.error, a.disposition, a.checkpointSaved])).toEqual([
+    ['after charge', 'queued', true],
+    ['after charge', 'replayed', false],
+  ]);
 });

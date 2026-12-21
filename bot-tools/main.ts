@@ -3,7 +3,7 @@ import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { getBotToolDefinitions } from '../shared/bot-tools.ts';
+import { getBotToolDefinitions, paidToolFields } from '../shared/bot-tools.ts';
 import { DETECTIVE_ROLES, getDetectiveToolDefinitions } from '../shared/detective-tools.ts';
 import { transportErrorResult } from './transport-error.ts';
 
@@ -86,8 +86,17 @@ async function main(): Promise<void> {
 
   mcp.server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const toolName = req.params.name;
+    const args = req.params.arguments ?? {};
+    // Never mint an ID here: the client could retry under a new JSON-RPC ID or bridge.
+    if (
+      (toolName === 'look' || toolName === 'move') &&
+      !paidToolFields.operation_id.safeParse(args.operation_id).success
+    ) {
+      const text = 'Укажите operation_id (1–64 знака: A–Z, a–z, 0–9, _, -). Ход не списан.';
+      return { content: [{ type: 'text', text }], isError: true };
+    }
     try {
-      const result = await postToolCall(toolName, req.params.arguments ?? {});
+      const result = await postToolCall(toolName, args);
       return {
         content: buildContentBlocks(result),
         ...(result.isError ? { isError: true } : {}),
