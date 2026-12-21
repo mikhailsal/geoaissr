@@ -14,6 +14,8 @@ export interface OrbitGesture {
   resumed?: { at: number; level: number };
   /** Repetitions queued for a stunt, counted from `since`. */
   reps?: number;
+  /** Repetition whose arm release was already under way when another was queued. */
+  armRelease?: number;
   /** The performance this one takes over from. It never carries a `from` of its own. */
   from?: OrbitGesture;
 }

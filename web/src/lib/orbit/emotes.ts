@@ -282,13 +282,14 @@ const split: Perform = ({ body, arms, legs }, p, { enter, exit }) => {
     leg.footY += s * 1.35 * onHeels;
     // Arms out for balance on the way down, then up in a V.
     const balance = Math.sin(Math.PI * open) * (1 - settled);
-    aim(arms[side], { ax: -0.1, ay: 0, az: s * 1.45, ex: -0.2, ez: 0, wy: 0, fist: 0 }, balance);
+    const reach = { ax: -0.1, ay: 0, az: s * 1.45, ex: -0.2, ey: 0, ez: 0, wy: 0, fist: 0 };
+    aim(arms[side], reach, balance);
     aim(
       arms[side],
       { ax: -0.14, ay: -s * 0.03, az: s * (2.3 + 0.1 * s * sway), ex: -0.25, ez: s * 0.2 },
       settled,
     );
-    aim(arms[side], { wx: 0, wy: 0, wz: 0, fist: 0.05 }, settled);
+    aim(arms[side], { ey: 0, wx: 0, wy: 0, wz: 0, fist: 0.05 }, settled);
   }
 };
 

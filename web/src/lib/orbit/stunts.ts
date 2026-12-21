@@ -2,7 +2,7 @@ import type { AvatarGesture } from '$shared/avatar';
 import { hop, track } from './curves';
 import { aim, SIDES, sideSign, type ArmPose, type Pose } from './skeleton';
 import { squat, type Build } from './stance';
-import type { Layer } from './timeline';
+import { armExit, freeArmTrack, type Layer } from './timeline';
 import { gestureDuration } from './types';
 import { jacks, squatRep } from './workout';
 
@@ -122,7 +122,12 @@ const armsCounter = (s: number): Partial<ArmPose> => ({
 
 function arms(pose: Pose, shape: (s: number) => Partial<ArmPose>, weight: number): void {
   if (weight <= 0) return;
-  for (const side of SIDES) aim(pose.arms[side], shape(sideSign(side)), weight);
+  for (const side of SIDES) {
+    const target = shape(sideSign(side));
+    // Unwind the free forearm with the reach, retaining the authored wrist defaults.
+    const reach = side === 0 ? { ey: 0, wx: -0.036, wz: 0.05, ...target } : target;
+    aim(pose.arms[side], reach, weight);
+  }
 }
 
 /** Reduced motion: a proud stance stands in for the acrobatics. */
@@ -238,7 +243,7 @@ function kick(pose: Pose, u: number, build: Build, layer: Layer): void {
   // The fists stay up between one kick and the next.
   const guard = Math.min(
     layer.rep === 0 ? track(u, [0, 0], [0.16, 1]) : 1,
-    layer.rep >= layer.reps - 1 ? track(u, [0.82, 1], [1, 0]) : 1,
+    layer.rep >= layer.reps - 1 ? track(u, [1 - armExit.kick, 1], [1, 0]) : 1,
   );
   // The knee comes up, the leg whips out for the middle of the turn, and folds back in.
   const chambered =
@@ -260,7 +265,8 @@ function kick(pose: Pose, u: number, build: Build, layer: Layer): void {
   body.chestX -= s * 0.08 * out;
   body.chestYaw += dir * track(u, [0, 0], [0.17, -0.5], [0.34, 0.4], [0.6, 0]);
   body.headYaw += dir * track(u, [0, 0], [0.17, 0.32], [0.32, 0]) + s * 0.35 * out;
-  arms(pose, armsGuard, guard);
+  aim(pose.arms[0], { ...armsGuard(-1), ey: 0 }, freeArmTrack(layer, u, guard));
+  aim(pose.arms[1], armsGuard(1), guard);
   aim(pose.arms[swing], armsCounter(s), out);
   body.squint = 0.3 * out;
   body.brows = -0.012 * guard;
