@@ -40,7 +40,6 @@
     onStartMatch: (confirmedReaders?: ConfirmedReaders) => void;
     onReady: () => void;
     readyAction: 'idle' | 'pending' | 'failed';
-    onEndMatch: () => void;
     profileToken: string | undefined;
   }
 
@@ -68,7 +67,6 @@
     onStartMatch,
     onReady,
     readyAction,
-    onEndMatch,
     profileToken,
   }: Props = $props();
 
@@ -196,7 +194,6 @@
         inviteUrl={view.tunnel.inviteUrl}
         roundNumber={view.roundNumber}
         totalRounds={view.totalRounds}
-        {onEndMatch}
       />
     {/snippet}
   </LobbyStage>

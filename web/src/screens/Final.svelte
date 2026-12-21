@@ -28,7 +28,6 @@
     onResetBotWins: (id: string) => void;
     loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
     onPlayAgain: (gen: number) => void;
-    onEndMatch: () => void;
   }
 
   let {
@@ -38,7 +37,6 @@
     connected,
     actionState,
     onPlayAgain,
-    onEndMatch,
     onEditProfile,
     onResetBotWins,
     loadBotCard,
@@ -99,7 +97,7 @@
 </script>
 
 {#if fin}
-  <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
+  <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} />
   <main class="final-page">
     <FinalSummary {viewerWon} {fin} {roundNums} {replayStandings} {appearance} />
     {#if view.matchWriteError}

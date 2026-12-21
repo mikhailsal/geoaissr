@@ -320,7 +320,6 @@
       onReady={() => {
         store.lobbyReady(view.gen);
       }}
-      onEndMatch={handleEndMatch}
     >
       {#snippet profile(close: () => void)}
         {@const me = view.players.find((player) => player.id === view.viewerId)}
@@ -410,7 +409,6 @@
         actionState={store.resultsAction}
         onPlayAgain={handlePlayAgain}
         loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
-        onEndMatch={handleEndMatch}
         onEditProfile={openProfile}
         onResetBotWins={(id: string) => {
           store.resetBotWins(id);

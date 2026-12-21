@@ -18,7 +18,7 @@
     profileToken?: string;
     view: ClientViewState;
     onEditProfile: (event: MouseEvent) => void;
-    onEndMatch: () => void;
+    onEndMatch?: () => void;
   } = $props();
   const me = $derived(view.players.find((p) => p.id === view.viewerId));
   let statsOpen = $state(false);
