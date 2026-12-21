@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.5] - 2026-12-21
+
+### Fixed
+
+- **Lobby avatars rest their free hand by their side** with the palm facing the thigh instead of holding it out toward the viewer.
+
 ## [0.7.4] - 2026-12-21
 
 ### Fixed
