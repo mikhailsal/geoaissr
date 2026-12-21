@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { ArchivedAnswer } from '../../../shared/storage-schemas';
-import { archivedCountryBonusPoints } from './statistics';
+import { archivedCountryBonusPoints, formatStatsMode } from './statistics';
 
 const answer: ArchivedAnswer = {
   id: 'player',
@@ -39,4 +39,28 @@ test('recorded bonus values take priority and insufficient evidence yields no bo
   );
   expect(archivedCountryBonusPoints({ ...answer, countryBonusPoints: 0 }, true, 'world')).toBe(0);
   expect(archivedCountryBonusPoints(answer, false, 'country:ZZZ')).toBeUndefined();
+});
+
+test('camera labels describe the selection and order, not the last round', () => {
+  const game = { map: 'cities', region: 'world', moveEnabled: false } as const;
+  expect(formatStatsMode(game)).toBe('Города · без перемещения');
+  const blink = { ...game, blinkSeconds: 5 };
+  expect(formatStatsMode(blink)).toBe('Города · Blink · 5 с · с перемещением');
+  expect(formatStatsMode({ ...blink, blinkMoveEnabled: false })).toBe(
+    'Города · Blink · 5 с · без перемещения',
+  );
+  expect(formatStatsMode({ ...game, cameraModes: ['moving', 'nmpz'] })).toBe(
+    'Города · по очереди: с перемещением, NMPZ',
+  );
+  expect(
+    formatStatsMode({
+      ...game,
+      cameraModes: ['moving', 'stationary', 'nmpz', 'blink'],
+      cameraShuffle: true,
+      blinkSeconds: 7,
+      blinkMoveEnabled: false,
+    }),
+  ).toBe(
+    'Города · в случайном порядке: с перемещением, без перемещения, NMPZ, Blink · 7 с · без перемещения',
+  );
 });

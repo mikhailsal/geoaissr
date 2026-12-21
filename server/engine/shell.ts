@@ -285,6 +285,7 @@ function startBotProcesses(
     target,
     bots: effect.bots.map((bot) => ({
       ...bot,
+      moveLimit: target.nmpzFrame ? 0 : bot.moveLimit,
       budgetSec: Math.min(bot.budgetSec, roundDurationSec),
       // The runner launches the style the engine resolved, never the raw setting.
       playStyle: resolvePlayStyle(bot, roundDurationSec).style,

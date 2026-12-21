@@ -1,3 +1,4 @@
+import { nmpzRounds, roundCamera } from '../engine/camera.ts';
 import { MAX_BOTS, MAX_HUMANS } from '../../shared/protocol.ts';
 import type { RoomState } from '../engine/types.ts';
 import { matchInProgress } from './activity.ts';
@@ -12,6 +13,7 @@ interface Lease extends WorstCaseCost {
   bots: number;
   extraSlots: number;
   nmpzRound?: { number: number; remaining: number };
+  futureStatic: number;
   notify: () => void;
 }
 const pools = new WeakMap<QuotaManager, Set<Lease>>();
@@ -54,17 +56,30 @@ function preflight(
   return { ...check, allowed: !check.reasons.length };
 }
 
-function budget(state: RoomState, botMoveLimits: number[]) {
+function budget(state: RoomState, rounds = state.settings.rounds, stills = nmpzRounds(state)) {
+  const botMoveLimits = state.settings.bots
+    .filter((bot) => bot.enabled)
+    .map((bot) => bot.moveLimit);
   return {
     ...calculateWorstCaseMatchCost({
-      rounds: state.settings.rounds,
+      rounds,
       humanCount: MAX_HUMANS,
       botMoveLimits,
       tileViewer: true,
-      nmpz: state.settings.nmpz,
+      nmpzRounds: stills,
     }),
     bots: botMoveLimits.length,
   };
+}
+
+/** Reserve the scheduled rounds after this one, regardless of its retry generation. */
+export function futureStaticRequests(state: RoomState): number {
+  const played = Math.max(0, state.roundNumber);
+  // Single-mode games keep their original frame-only protection.
+  if (!state.cameraSchedule) return Math.max(0, nmpzRounds(state) - played) * STATIC_FRAME_ATTEMPTS;
+  const future = state.cameraSchedule.slice(played);
+  return budget(state, future.length, future.filter((mode) => mode === 'nmpz').length)
+    .staticRequests;
 }
 
 function roomManager(
@@ -79,9 +94,14 @@ function roomManager(
       throw new Error('Сброс общей квоты доступен только оператору установки');
     },
     canStartMatch: (opts) => preflight(base, held(pool, own), opts),
+    tryReservePanorama(count) {
+      return !own.nmpzRound && manager.tryReserveStatic(count);
+    },
     tryReserveStatic(count, replay) {
+      if (count < 0) return false;
       if (!pool.has(own) || (!replay && (!active() || count > own.staticRequests))) return false;
-      if (!replay && own.nmpzRound && count > own.nmpzRound.remaining) return false;
+      const available = own.nmpzRound?.remaining ?? own.staticRequests - own.futureStatic;
+      if (!replay && count > available) return false;
       const keep = held(pool, own).staticRequests;
       if (base.getState().staticRequests + count + keep > base.getCeilings().staticRequests)
         return false;
@@ -137,7 +157,7 @@ function roomManager(
 export function createRoomQuota(base: QuotaManager, notify: () => void) {
   const pool = pools.get(base) ?? new Set<Lease>();
   pools.set(base, pool);
-  const own: Lease = { ...empty(), extraSlots: 0, notify };
+  const own: Lease = { ...empty(), extraSlots: 0, futureStatic: 0, notify };
   pool.add(own);
   let active = false;
   const changed = () => {
@@ -148,28 +168,22 @@ export function createRoomQuota(base: QuotaManager, notify: () => void) {
     manager,
     observe(state: RoomState) {
       const running = matchInProgress(state.phase);
+      own.futureStatic = running ? futureStaticRequests(state) : 0;
       if (!running) own.nmpzRound = undefined;
-      else if (state.settings.nmpz && own.nmpzRound?.number !== state.roundNumber) {
+      else if (own.nmpzRound?.number !== state.roundNumber) {
         // A retry changes the generation, not the round number. Never reset its allowance.
         // The match budget already includes the new round; only the old unused hold expires.
         if (own.nmpzRound?.remaining) {
           own.staticRequests -= own.nmpzRound.remaining;
           changed();
         }
-        own.nmpzRound = { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS };
+        own.nmpzRound = roundCamera(state).nmpz
+          ? { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS }
+          : undefined;
       }
       if (running === active) return;
       active = running;
-      const bots = state.settings.bots.filter((b) => b.enabled);
-      Object.assign(
-        own,
-        running
-          ? budget(
-              state,
-              bots.map((b) => b.moveLimit),
-            )
-          : empty(),
-      );
+      Object.assign(own, running ? budget(state) : empty());
       changed();
     },
     drain(job: Promise<void>) {

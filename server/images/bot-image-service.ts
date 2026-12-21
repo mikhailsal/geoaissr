@@ -100,8 +100,8 @@ export async function createFakeRawFrame(
 }
 
 interface FrameFetchOptions {
-  stillWanted?: () => boolean;
-  manualRetry?: boolean;
+  stillWanted: () => boolean;
+  reserve?: (count: number) => boolean;
 }
 
 async function fetchStaticWithRetry(
@@ -109,16 +109,13 @@ async function fetchStaticWithRetry(
   fetchImpl: FetchLike,
   quotaManager: QuotaManager,
   replay?: { keepForMatch: number },
-  { stillWanted = () => true, manualRetry = false }: FrameFetchOptions = {},
+  options?: FrameFetchOptions,
 ): Promise<Buffer> {
   const attempts = replay ? 1 : STATIC_FRAME_ATTEMPTS;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (!stillWanted()) throw new Error('Подготовка раунда отменена');
-    const reserved =
-      manualRetry && quotaManager.tryReserveStaticRetry
-        ? quotaManager.tryReserveStaticRetry(1)
-        : quotaManager.tryReserveStatic(1, replay);
+    if (options && !options.stillWanted()) throw new Error('Подготовка раунда отменена');
+    const reserved = options?.reserve?.(1) ?? quotaManager.tryReserveStatic(1, replay);
     if (!reserved) {
       throw new GeoError({
         code: 'GEO_QUOTA_CEILING',
@@ -240,16 +237,19 @@ async function fetchRawCached(deps: RawFrameDeps, params: CameraFrame): Promise<
     Math.round(params.pitch),
     Math.round(params.fov),
   ]);
-  const existing = deps.rawCache.get(key);
+  const cache = deps.rawCache;
+  const existing = cache.get(key);
   if (existing) return existing;
 
-  const promise = fetchRawFrame(deps, params);
-  deps.rawCache.set(key, promise);
+  const promise = fetchRawFrame(deps, params, undefined, {
+    reserve: deps.quotaManager.tryReservePanorama,
+    stillWanted: () => deps.rawCache === cache,
+  });
+  cache.set(key, promise);
   try {
     return await promise;
   } catch (err) {
-    // After clearRound() a fresh fetch may own this key; only evict our own failed entry.
-    if (deps.rawCache.get(key) === promise) deps.rawCache.delete(key);
+    cache.delete(key);
     throw err;
   }
 }
@@ -313,7 +313,10 @@ async function prepareNmpzFrame(
     action: 'observe',
     fakeSceneIndex: opts.fakeMode ? target.fakeSceneIndex : undefined,
   };
-  const jpeg = await fetchRawFrame(deps, replay, undefined, { stillWanted, manualRetry });
+  const jpeg = await fetchRawFrame(deps, replay, undefined, {
+    stillWanted,
+    reserve: manualRetry ? deps.quotaManager.tryReserveStaticRetry : undefined,
+  });
   if (!stillWanted()) return undefined;
   await validateNmpzImage(jpeg, dimensions);
   if (!stillWanted()) return undefined;
@@ -406,7 +409,8 @@ export function createBotImageService(opts: {
       return formatReplayImage(raw, frame);
     },
     clearRound() {
-      deps.rawCache.clear();
+      // Invalidate outstanding panorama retries as well as cached images.
+      deps.rawCache = new Map();
     },
   };
 }

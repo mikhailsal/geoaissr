@@ -1,4 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
+import type { CameraSelection } from '$shared/camera';
 import type { ParticipantColorId } from '$shared/colors';
 import type { DifficultyPreset } from '$shared/bot-tools';
 import type { FinalBotCardMessage } from '$shared/final-results';
@@ -19,6 +20,7 @@ export abstract class GameCommands {
   returningToLobby = $state(false);
   private resultsActionSeq: number | null = null;
   private resultsActionTimer: number | null = null;
+  protected pendingCamera = new SvelteMap<number, CameraSelection>();
   private pendingCards = new SvelteMap<number, (entry: RoundResultEntryView | null) => void>();
 
   private clearResultsAction(state: 'idle' | 'failed' = 'idle'): void {
@@ -107,8 +109,23 @@ export abstract class GameCommands {
     this.client.sendSequenced('reset_bot_wins', { botId });
   }
 
+  // Lobby dispatch publishes state before acknowledging the action on the same socket.
+  // Keep each edit over older snapshots until its own ack, even if the dialog reopens.
+  lobbyView(view: ClientViewState): ClientViewState {
+    if (!view.viewerIsHost || !this.pendingCamera.size) return view;
+    const draft = { ...view };
+    for (const edit of this.pendingCamera.values()) Object.assign(draft, edit);
+    return draft;
+  }
+
   updateLobby(patch: LobbySettingsPatch): void {
-    this.client.sendSequenced('update_lobby', { patch });
+    const { sent, seq } = this.client.sendSequencedWithSeq('update_lobby', { patch });
+    if (!sent) return;
+    const edit: CameraSelection = {};
+    if (patch.cameraModes) edit.cameraModes = patch.cameraModes;
+    if (patch.cameraShuffle !== undefined) edit.cameraShuffle = patch.cameraShuffle;
+    if (patch.blinkMoveEnabled !== undefined) edit.blinkMoveEnabled = patch.blinkMoveEnabled;
+    if (Object.keys(edit).length) this.pendingCamera.set(seq, edit);
   }
 
   addBot(): void {
@@ -152,6 +169,10 @@ export abstract class GameCommands {
 
   endMatch(): void {
     this.client.sendSequenced('end_match');
+  }
+
+  sendMapLoaded(kind: 'guess' | 'results'): void {
+    this.client.sendMapLoadedOnce(kind);
   }
 
   retryRound(gen: number): void {

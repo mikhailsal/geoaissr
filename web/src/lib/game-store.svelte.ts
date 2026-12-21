@@ -108,6 +108,7 @@ export class GameStore extends GameCommands {
 
   private handleAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
     const { seq } = msg;
+    this.pendingCamera.delete(seq);
     this.avatars.onAck(msg);
     this.profile.onAck(msg);
     this.onResultsAck(seq, msg.result);
@@ -212,6 +213,7 @@ export class GameStore extends GameCommands {
     };
   }
   private clearTransientPending(): void {
+    this.pendingCamera.clear();
     this.resetResults();
     this.avatars.reset();
     this.profile.clearPending();
@@ -450,10 +452,6 @@ export class GameStore extends GameCommands {
     const sent = this.wsClient.sendSequenced('pano_loaded', { roundNumber, countedLoad });
     // PanoView reports once per round; keep an unsent report for the next connection.
     this.unsentPanoLoaded = sent ? null : { roundNumber, countedLoad };
-  }
-
-  sendMapLoaded(kind: 'guess' | 'results'): void {
-    this.wsClient.sendMapLoadedOnce(kind);
   }
 
   reportClientError(source: 'maps_js' | 'pano' | 'map', code: string, message: string): void {

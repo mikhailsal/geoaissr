@@ -1,3 +1,4 @@
+import { cameraPatch, planMixedCamera } from './camera.ts';
 import { botNameFromModel, PRESET_CONFIGS, type DifficultyPreset } from '../../shared/bot-tools.ts';
 import { avatarAppearanceSchema, type AvatarAppearance } from '../../shared/avatar.ts';
 import { pickFirstFreeColor } from '../../shared/colors.ts';
@@ -9,6 +10,7 @@ import {
 import type { FrameSize } from '../../shared/nmpz.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
 import {
+  cameraSelectionFields,
   lastRoundGrowthStart,
   type BotSlotConfig,
   type HarnessId,
@@ -113,18 +115,23 @@ export function handleUpdateLobby(
     patch.pauseEveryRounds ?? state.settings.pauseEveryRounds,
     rounds,
   );
-  // Switching camera modes keeps the last Blink duration for the host.
-  if (patch.nmpz || (patch.moveEnabled !== undefined && !patch.blink)) {
-    patch = { ...patch, blink: false };
-  } else if (patch.blink) {
-    patch = { ...patch, nmpz: false, moveEnabled: true };
+  if (patch.cameraModes !== undefined) {
+    const modes = cameraSelectionFields.cameraModes.safeParse(patch.cameraModes);
+    if (!modes.success) return { state, effects: [], ack: 'invalid' };
+    patch = { ...patch, cameraModes: modes.data };
   }
+  patch = cameraPatch(patch);
   const nextSettings = clampRoundGrowthStart(
     { ...state.settings, ...patch, region, pauseEveryRounds, roundDurationSec: requestedDuration },
     notices,
   );
   return {
-    state: { ...state, settings: nextSettings, settingsNotice: notices.join('. ') || undefined },
+    state: {
+      ...state,
+      settings: nextSettings,
+      cameraSchedule: planMixedCamera(nextSettings, state),
+      settingsNotice: notices.join('. ') || undefined,
+    },
     effects: [{ type: 'save_settings', settings: nextSettings }],
     ack: 'ok',
   };

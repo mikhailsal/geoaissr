@@ -13,6 +13,7 @@
   import { RU } from '../i18n/ru';
   import { accountRoomId } from '../lib/account-room';
   import { readLobbyNumber } from '../lib/lobby-number';
+  import LobbyCameraRules from './LobbyCameraRules.svelte';
   import LobbyScoringRules from './LobbyScoringRules.svelte';
   import QuotaMetric from './QuotaMetric.svelte';
   import RegionPicker from './RegionPicker.svelte';
@@ -33,27 +34,9 @@
     view.startBlockedReasons.filter((reason) => reason !== view.quota.exceedsMessage),
   );
 
-  const cameraModes = [
-    { id: 'moving', label: RU.lobby.cameraMoving, hint: RU.lobby.cameraMovingHint },
-    { id: 'stationary', label: RU.lobby.cameraStationary, hint: RU.lobby.cameraStationaryHint },
-    { id: 'nmpz', label: RU.lobby.cameraNmpz, hint: RU.lobby.cameraNmpzHint },
-    { id: 'blink', label: RU.lobby.cameraBlink, hint: RU.lobby.cameraBlinkHint },
-  ] as const;
-  const cameraMode = $derived.by(() => {
-    if (view.blinkSeconds !== undefined) return 'blink';
-    if (view.nmpz) return 'nmpz';
-    return view.moveEnabled ? 'moving' : 'stationary';
-  });
-
   function commitNumber(
     input: HTMLInputElement,
-    setting:
-      | 'blinkSeconds'
-      | 'rounds'
-      | 'roundDurationSec'
-      | 'aiWaitWindowSec'
-      | 'pushSeconds'
-      | 'pauseEveryRounds',
+    setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds' | 'pauseEveryRounds',
     current: number,
   ): void {
     const accepted = readLobbyNumber(input, current, true);
@@ -186,52 +169,7 @@
       />
     </label>
 
-    <fieldset
-      class="camera-modes full-span"
-      disabled={!canEdit}
-      aria-describedby={`${uid}-camera-hint`}
-    >
-      <legend class="lbl">{RU.lobby.cameraMode}</legend>
-      <div class="camera-options">
-        {#each cameraModes as mode (mode.id)}
-          <label class="check-option">
-            <input
-              type="radio"
-              name={`${uid}-camera-mode`}
-              value={mode.id}
-              checked={cameraMode === mode.id}
-              onchange={() => {
-                onUpdateLobby({
-                  blink: mode.id === 'blink',
-                  nmpz: mode.id === 'nmpz',
-                  moveEnabled: mode.id === 'moving' || mode.id === 'blink',
-                });
-              }}
-            />
-            <span>{mode.label}</span>
-          </label>
-        {/each}
-      </div>
-      <p class="hint" id={`${uid}-camera-hint`}>
-        {cameraModes.find((mode) => mode.id === cameraMode)?.hint}
-      </p>
-      {#if view.blinkSeconds !== undefined}
-        {@const seconds = view.blinkSeconds}
-        <label class="field blink-time">
-          <span class="lbl">{RU.lobby.blinkSeconds}</span>
-          <input
-            type="number"
-            class="field-input"
-            min={1}
-            max={view.roundDurationSec - 1}
-            value={seconds}
-            onchange={(e) => {
-              commitNumber(e.currentTarget, 'blinkSeconds', seconds);
-            }}
-          />
-        </label>
-      {/if}
-    </fieldset>
+    <LobbyCameraRules {view} {canEdit} {onUpdateLobby} />
   </div>
 
   <details>
@@ -374,23 +312,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-  }
-
-  .camera-modes {
-    min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .blink-time {
-    margin-top: var(--sp-2);
-  }
-
-  .camera-options {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: var(--sp-4);
   }
 
   .check-option {

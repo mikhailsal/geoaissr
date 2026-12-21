@@ -1,3 +1,4 @@
+import { CAMERA_MODES } from './camera.ts';
 import { avatarAppearanceSchema } from './avatar.ts';
 import { z } from 'zod';
 import { audioPreferencesSchema } from './audio-preferences.ts';
@@ -17,6 +18,19 @@ import { PLAY_STYLES } from './play-style.ts';
 import { regionIdSchema } from './region-ids.ts';
 
 export { AREA_REGION_IDS, type AreaRegionId, type RegionId } from './region-ids.ts';
+
+const cameraModeSchema = z.enum(CAMERA_MODES);
+export const cameraSelectionFields = {
+  cameraModes: z
+    .array(cameraModeSchema)
+    .min(1)
+    .max(CAMERA_MODES.length)
+    .refine((modes) => new Set(modes).size === modes.length)
+    .transform((modes) => CAMERA_MODES.filter((mode) => modes.includes(mode)))
+    .optional(),
+  cameraShuffle: z.boolean().optional(),
+  blinkMoveEnabled: z.boolean().optional(),
+};
 
 export const DEFAULT_BLINK_SECONDS = 10;
 export const blinkSecondsSchema = z.number().int().min(1).max(599);
@@ -134,6 +148,7 @@ export const settingsFileSchema = z.object({
   version: z.literal(SETTINGS_FILE_VERSION),
   rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS),
   roundDurationSec: z.number().int().min(30).max(600),
+  ...cameraSelectionFields,
   moveEnabled: z.boolean(),
   nmpz: z.boolean().optional(),
   blink: z.boolean().optional(),
@@ -323,7 +338,9 @@ const currentMatchRecordSchema = z.object({
   region: regionIdSchema,
   plannedRounds: z.number().int().positive(),
   playedRounds: z.number().int().nonnegative(),
+  ...cameraSelectionFields,
   moveEnabled: z.boolean(),
+  cameraSchedule: z.array(cameraModeSchema).max(MAX_MATCH_ROUNDS).optional(),
   nmpz: z.literal(true).optional(),
   blinkSeconds: blinkSecondsSchema.optional(),
   /** Present only when later rounds grew; absent in matches without growth and older ones. */

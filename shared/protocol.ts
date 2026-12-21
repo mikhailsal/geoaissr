@@ -1,3 +1,4 @@
+import type { CameraSelection as CameraOptions } from './camera.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
 import { updateAudioPreferencesMessageSchema } from './audio-preferences.ts';
@@ -316,7 +317,7 @@ export type BotSlotLobbyView = BotSlotConfig & { wins6h: number };
 
 type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIndex?: number };
 
-export interface ClientViewState extends CountryBonusSettings, RoundGrowthSettings {
+export interface ClientViewState extends CameraOptions, CountryBonusSettings, RoundGrowthSettings {
   matchId: string;
   gen: number;
   phase: GamePhase;

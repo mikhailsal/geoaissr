@@ -1,4 +1,4 @@
-import { cameraRules } from './camera.ts';
+import { cameraView } from './camera.ts';
 import { playingHumansInRound } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
@@ -358,7 +358,7 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     roundNumber: match.roundNumber,
     totalRounds: settings.rounds,
     roundDurationSec: settings.roundDurationSec,
-    ...cameraRules(settings),
+    ...cameraView(match),
     map: settings.map,
     region: settings.region,
     aiWaitWindowSec: settings.aiWaitWindowSec,

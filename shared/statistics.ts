@@ -1,4 +1,5 @@
 import type { AvatarAppearance } from './avatar.ts';
+import { selectedCameraModes, type CameraMode, type CameraSelection } from './camera.ts';
 import type { ParticipantColorId } from './colors.ts';
 import type { PinPointFeedback } from './guess-trail.ts';
 import type { MapId } from './maps.ts';
@@ -46,7 +47,7 @@ export interface OpponentComparison extends RoundComparison {
   countries: (RoundComparison & { country: string })[];
 }
 
-export interface StatisticsMode {
+export interface StatisticsMode extends CameraSelection {
   map: MapId;
   region: RegionId;
   moveEnabled: boolean;
@@ -54,8 +55,26 @@ export interface StatisticsMode {
   blinkSeconds?: number;
 }
 
+/** Archives without a selection describe one mode through the original flags. */
+export function statisticsCameraModes(mode: StatisticsMode): CameraMode[] {
+  return selectedCameraModes({ ...mode, blink: mode.blinkSeconds !== undefined });
+}
+
 export function statisticsModeKey(mode: StatisticsMode): string {
-  return `${mode.map}:${mode.region}:${mode.blinkSeconds ?? (mode.nmpz ? 'nmpz' : mode.moveEnabled)}`;
+  const cameras = statisticsCameraModes(mode);
+  const prefix = `${mode.map}:${mode.region}:`;
+  // Keep the original single-mode keys. Blink movement is independent of moveEnabled.
+  const duration = mode.blinkSeconds ?? 'unknown';
+  const blink = mode.blinkMoveEnabled === false ? `stationary:${duration}` : String(duration);
+  if (cameras.length === 1) {
+    const camera = cameras[0];
+    if (camera === 'blink') return prefix + blink;
+    if (camera === 'nmpz') return prefix + camera;
+    return prefix + String(camera === 'moving');
+  }
+  const order = mode.cameraShuffle ? 'shuffle' : 'cycle';
+  const settings = cameras.includes('blink') ? `:${blink}` : '';
+  return `${prefix}${order}:${cameras.join(',')}${settings}`;
 }
 
 export interface ModeStatistics extends StatisticsMetrics, StatisticsMode {

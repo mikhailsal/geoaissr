@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { createPrepareRound } from '../cli/prepare-round.ts';
+import { createStandaloneImageQuota } from '../cli/quota.ts';
 import { makeRoom, makeSettings, makeTarget } from '../engine/reduce-test-fixtures.ts';
+import { reduce } from '../engine/reduce.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createQuotaManager } from '../storage/quota.ts';
@@ -172,6 +174,258 @@ test('a Static retry can spend an expired round hold but not future or peer hold
   } finally {
     room.dispose();
     peer.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a mixed room releases the still allowance and restores normal bot requests', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-mixed-quota-'));
+  const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+    ceilings: { staticRequests: 68 },
+  });
+  const room = createRoomQuota(ledger, () => undefined);
+  try {
+    const options = {
+      rounds: 4,
+      humanCount: 2,
+      botMoveLimits: [2],
+      nmpzRounds: 2,
+      tileViewer: true,
+    };
+    expect(ledger.canStartMatch(options).worstCase).toEqual({
+      staticRequests: 68,
+      panoLoads: 8,
+      mapLoads: 16,
+    });
+    const playerId = 'h';
+    const joined = reduce(
+      makeRoom(),
+      { type: 'player_join', playerId, secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+      0,
+    );
+    const { bots } = reduce(joined.state, { type: 'add_bot', playerId }, 1).state.settings;
+    const loading = makeRoom({
+      phase: 'ROUND_LOADING',
+      roundNumber: 1,
+      settings: makeSettings({
+        rounds: 4,
+        bots: bots.map((bot) => ({ ...bot, moveLimit: 2 })),
+        cameraModes: ['moving', 'nmpz'],
+        cameraShuffle: true,
+      }),
+      cameraSchedule: ['nmpz', 'moving', 'nmpz', 'moving'],
+    });
+    const first = room.manager;
+    room.observe(loading);
+    expect(first.tryReserveStatic(1)).toBe(true);
+    room.observe({ ...loading, roundNumber: 2 });
+    expect(first.tryReserveStaticRetry?.(1)).toBe(false);
+    expect(first.tryReserveStatic(65)).toBe(false);
+    expect(first.tryReserveStatic(32)).toBe(true);
+    room.observe({ ...loading, roundNumber: 3 });
+    expect(first.tryReserveStatic(2)).toBe(true);
+    expect(first.tryReserveStatic(1)).toBe(false);
+    room.observe({ ...loading, roundNumber: 4 });
+    expect(first.tryReserveStatic(32)).toBe(true);
+    expect(first.tryReserveStatic(1)).toBe(false);
+  } finally {
+    room.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function mixedLoading() {
+  const playerId = 'h';
+  const joined = reduce(
+    makeRoom(),
+    { type: 'player_join', playerId, secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    0,
+  );
+  const { bots } = reduce(joined.state, { type: 'add_bot', playerId }, 1).state.settings;
+  return makeRoom({
+    phase: 'ROUND_LOADING',
+    roundNumber: 1,
+    settings: makeSettings({
+      rounds: 4,
+      bots: bots.map((bot) => ({ ...bot, moveLimit: 2 })),
+      cameraModes: ['moving', 'nmpz'],
+    }),
+    cameraSchedule: ['moving', 'nmpz', 'moving', 'nmpz'],
+  });
+}
+
+for (const runtime of ['account room', 'standalone']) {
+  test(`${runtime}: panorama retries preserve every later bot panorama and shared frame`, () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'geo-scheduled-static-'));
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+      ceilings: { staticRequests: 68 },
+    });
+    const room = runtime === 'account room' ? createRoomQuota(ledger, () => undefined) : undefined;
+    const quota = room ?? createStandaloneImageQuota(ledger);
+    const { manager } = quota;
+    try {
+      const loading = mixedLoading();
+      quota.observe(loading);
+      expect(manager.tryReservePanorama?.(32)).toBe(true);
+      expect(manager.tryReserveStatic(-1)).toBe(false);
+      expect(ledger.getState().staticRequests).toBe(32);
+      quota.observe({ ...loading, gen: loading.gen + 1 });
+      expect(manager.tryReservePanorama?.(1)).toBe(false);
+      expect(ledger.getState().staticRequests).toBe(32);
+      quota.observe({ ...loading, gen: loading.gen + 2, roundNumber: 2 });
+      expect(manager.tryReserveStatic(2)).toBe(true);
+      expect(manager.tryReserveStaticRetry?.(1)).toBe(false);
+      quota.observe({ ...loading, gen: loading.gen + 3, roundNumber: 3 });
+      expect(manager.tryReservePanorama?.(32)).toBe(true);
+      expect(manager.tryReservePanorama?.(1)).toBe(false);
+      quota.observe({ ...loading, gen: loading.gen + 4, roundNumber: 4 });
+      expect(manager.tryReserveStatic(2)).toBe(true);
+      expect(ledger.getState().staticRequests).toBe(68);
+    } finally {
+      room?.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test(`${runtime}: a late panorama failure cannot spend either shared frame attempt`, async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'geo-camera-transition-'));
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+      ceilings: { staticRequests: 68 },
+    });
+    const room = runtime === 'account room' ? createRoomQuota(ledger, () => undefined) : undefined;
+    const quota = room ?? createStandaloneImageQuota(ledger);
+    try {
+      const loading = mixedLoading();
+      quota.observe(loading);
+      const size = { width: 320, height: 180 };
+      const jpeg = await sharp({ create: { ...size, channels: 3, background: 'red' } })
+        .jpeg()
+        .toBuffer();
+      const pending = Promise.withResolvers<Response>();
+      let calls = 0;
+      const images = createBotImageService({
+        serverKey: 'test',
+        fakeMode: false,
+        quotaManager: quota.manager,
+        thumbStore: createThumbStore(),
+        fetchImpl: () => {
+          calls++;
+          if (calls === 1) return pending.promise;
+          return Promise.resolve(
+            calls === 2 ? new Response(null, { status: 503 }) : new Response(new Uint8Array(jpeg)),
+          );
+        },
+      });
+      const look = () =>
+        images
+          .getLookView({
+            ...makeTarget(),
+            heading: 90,
+            pitch: 0,
+            fov: 90,
+            size: 256,
+          })
+          .catch((error: unknown) => error);
+      const oldLook = look();
+      expect(calls).toBe(1);
+      images.clearRound();
+      quota.observe({ ...loading, gen: loading.gen + 1, roundNumber: 2 });
+      pending.resolve(new Response(null, { status: 503 }));
+      expect(await oldLook).toMatchObject({ message: 'Подготовка раунда отменена' });
+      // Even an ordinary request started after cache invalidation cannot use the new hold.
+      expect(await look()).toMatchObject({ code: 'GEO_QUOTA_CEILING' });
+      expect(calls).toBe(1);
+      expect(ledger.getState().staticRequests).toBe(1);
+      const frame = await images.prepareNmpzFrame(makeTarget(2), size, () => true);
+      expect(frame?.jpeg.equals(jpeg)).toBe(true);
+      expect(calls).toBe(3);
+      expect(ledger.getState().staticRequests).toBe(3);
+    } finally {
+      room?.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('standalone retries leave every scheduled still intact without disabling host reset', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-standalone-stills-'));
+  try {
+    const file = path.join(dir, 'quota.json');
+    writeFileSync(file, 'broken');
+    const ledger = createQuotaManager(file, Date.now, { ceilings: { staticRequests: 69 } });
+    const quota = createStandaloneImageQuota(ledger);
+    const { manager } = quota;
+    expect(manager.needsResetConfirm()).toBe(true);
+    manager.confirmReset();
+    expect(ledger.needsResetConfirm()).toBe(false);
+    const loading = mixedLoading();
+    // Disabled slots reserve nothing for the later panorama, leaving only the four still attempts.
+    loading.settings.bots = loading.settings.bots.map((bot) => ({ ...bot, enabled: false }));
+    quota.observe(loading);
+    // Panorama retries can spend the monthly surplus, not the four scheduled requests.
+    expect(manager.tryReservePanorama?.(65)).toBe(true);
+    quota.observe({ ...loading, gen: 2 });
+    expect(manager.tryReservePanorama?.(1)).toBe(false);
+    quota.observe({ ...loading, gen: 3, roundNumber: 2 });
+    expect(manager.tryReserveStatic(2)).toBe(true);
+    quota.observe({ ...loading, gen: 4, roundNumber: 2 });
+    expect(manager.tryReserveStatic(1)).toBe(false);
+    quota.observe({ ...loading, gen: 5, roundNumber: 3 });
+    expect(manager.tryReservePanorama?.(1)).toBe(false);
+    quota.observe({ ...loading, gen: 6, roundNumber: 4 });
+    expect(manager.tryReserveStatic(2)).toBe(true);
+    expect(ledger.getState().staticRequests).toBe(69);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('standalone NMPZ retries cannot spend the next bot panorama or the last shared frame', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-standalone-panorama-'));
+  try {
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+      ceilings: { staticRequests: 69 },
+    });
+    const quota = createStandaloneImageQuota(ledger);
+    const { manager } = quota;
+    const loading = mixedLoading();
+    quota.observe(loading);
+    // One surplus request beyond the admitted 68. Neither kind of retry may take a later round's share.
+    expect(manager.tryReservePanorama?.(34)).toBe(false);
+    expect(manager.tryReservePanorama?.(32)).toBe(true);
+    quota.observe({ ...loading, gen: 2, roundNumber: 2 });
+    const size = { width: 320, height: 180 };
+    let calls = 0;
+    const service = createBotImageService({
+      serverKey: 'test',
+      fakeMode: false,
+      quotaManager: manager,
+      thumbStore: createThumbStore(),
+      fetchImpl: () => {
+        calls++;
+        return Promise.resolve(new Response(null, { status: 503 }));
+      },
+    });
+    const prepare = (retry: boolean) =>
+      service
+        .prepareNmpzFrame(makeTarget(2), size, () => true, retry)
+        .catch((error: unknown) => error);
+    expect(await prepare(false)).toMatchObject({ message: 'HTTP 503' });
+    quota.observe({ ...loading, gen: 3, roundNumber: 2 });
+    expect(await prepare(true)).toMatchObject({ code: 'GEO_QUOTA_CEILING' });
+    expect(calls).toBe(3);
+    quota.observe({ ...loading, gen: 4, roundNumber: 2 });
+    expect(await prepare(true)).toMatchObject({ code: 'GEO_QUOTA_CEILING' });
+    expect(calls).toBe(3);
+    expect(ledger.getState().staticRequests).toBe(35);
+    quota.observe({ ...loading, gen: 5, roundNumber: 3 });
+    expect(manager.tryReserveStaticRetry?.(1)).toBe(false);
+    expect(manager.tryReservePanorama?.(32)).toBe(true);
+    expect(manager.tryReservePanorama?.(1)).toBe(false);
+    quota.observe({ ...loading, gen: 6, roundNumber: 4 });
+    expect(manager.tryReserveStatic(2)).toBe(true);
+    expect(ledger.getState().staticRequests).toBe(69);
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

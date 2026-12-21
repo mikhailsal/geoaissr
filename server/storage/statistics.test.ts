@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { statisticsModeKey } from '../../shared/statistics.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import { calculateRoundScore, haversineDistanceKm } from '../../shared/score.ts';
 import {
@@ -775,4 +776,51 @@ test('the match sidebar uses the viewer’s rank and orders seats by score in pe
   const baseline = getStatisticsOverview([game], viewer, 'self', 0)?.matches[0];
   expect(baseline?.participants[0]?.name).toBe('Ира');
   expect(baseline).not.toHaveProperty('viewer');
+});
+
+test('single camera keys preserve historical groups except for stationary Blink', () => {
+  const game = record('10', [player('seat', viewer.profileId)]);
+  expect(statisticsModeKey(game)).toBe('cities:world:false');
+  expect(statisticsModeKey({ ...game, moveEnabled: true })).toBe('cities:world:true');
+  expect(statisticsModeKey({ ...game, nmpz: true })).toBe('cities:world:nmpz');
+  const blink = { ...game, blinkSeconds: 5 };
+  expect(statisticsModeKey(blink)).toBe('cities:world:5');
+  expect(statisticsModeKey({ ...blink, cameraModes: ['blink'] })).toBe('cities:world:5');
+  expect(statisticsModeKey({ ...blink, blinkMoveEnabled: false })).not.toBe('cities:world:5');
+});
+
+test('mixed games group by selection and rules rather than the shuffled schedule', () => {
+  const players = [player('seat', viewer.profileId)];
+  const mixed: Partial<MatchRecord> = {
+    cameraModes: ['moving', 'blink'],
+    cameraShuffle: true,
+    blinkSeconds: 5,
+    blinkMoveEnabled: false,
+    cameraSchedule: ['blink'],
+  };
+  const games: MatchRecord[] = [
+    { ...record('10', players), blinkSeconds: 5 },
+    { ...record('11', players), ...mixed, cameraShuffle: false, cameraSchedule: ['moving'] },
+    { ...record('12', players), ...mixed, blinkMoveEnabled: true },
+    { ...record('13', players), ...mixed, blinkSeconds: 8 },
+    { ...record('14', players), ...mixed, cameraModes: ['nmpz', 'blink'] },
+    { ...record('15', players), ...mixed, cameraSchedule: ['moving'], moveEnabled: true },
+    { ...record('16', players), ...mixed },
+  ];
+  const overview = getStatisticsOverview(games, viewer, 'self', 0);
+  if (!overview) throw new Error('Missing camera statistics');
+  expect(overview.modes.map((mode) => mode.games)).toEqual([2, 1, 1, 1, 1, 1]);
+  expect(new Set(overview.modes.map(statisticsModeKey)).size).toBe(6);
+  const latest = overview.matches[0];
+  if (!latest) throw new Error('Missing mixed game');
+  const detail = getStatisticsMatch(games, viewer.profileId, latest.id);
+  for (const summary of [latest, detail, overview.modes[0]]) {
+    expect(summary).toMatchObject({
+      cameraModes: ['moving', 'blink'],
+      cameraShuffle: true,
+      blinkSeconds: 5,
+      blinkMoveEnabled: false,
+    });
+    expect(summary).not.toHaveProperty('cameraSchedule');
+  }
 });

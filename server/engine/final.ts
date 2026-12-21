@@ -1,3 +1,4 @@
+import { planMixedCamera } from './camera.ts';
 import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
 import type {
   EngineEffect,
@@ -121,7 +122,9 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
   return releaseUnreadFinal({
     state: {
       ...state,
+      cameraSchedule: planMixedCamera(settings),
       previousFinal: {
+        cameraSchedule: state.cameraSchedule,
         gen,
         settings,
         players,

@@ -11,7 +11,8 @@ async function join(page: Page, url: string, name: string): Promise<void> {
 
 async function configure(host: Page, guest: Page) {
   const dialog = await openLobbyDialog(host, 'Настройки партии');
-  await dialog.getByRole('radio', { name: 'Blink' }).check();
+  await dialog.getByRole('checkbox', { name: 'Blink' }).check();
+  await dialog.getByRole('checkbox', { name: 'С движением', exact: true }).uncheck();
   const duration = dialog.getByLabel('Время просмотра панорамы (с)');
   await expect(duration).toHaveValue('10');
   await duration.fill('5');
