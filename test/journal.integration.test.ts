@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import type { JournalStep } from '../shared/bot-journal.ts';
 import type { BotSlotConfig } from '../shared/storage-schemas.ts';
 import { createBotImageService, type BotImageService } from '../server/images/bot-image-service.ts';
@@ -128,18 +128,25 @@ const FINAL = {
 test('a look without a finding is corrected once over the bridge, then accepted with a marker', async () => {
   const events = await withBridgeBot({ moveLimit: 4 }, async (callTool) => {
     expect((await callTool('observe', {})).isError ?? false).toBe(false);
-    const attempt = { ...CAMERA, current_guess: POINT, operation_id: 'a1' };
-    const bounced = await callTool('look', attempt);
-    expect(bounced.isError).toBe(true);
-    expect(textOf(bounced)).toContain('GEO_BOT_JOURNAL_FIELD_MISSING');
-    expect(textOf(bounced)).toContain('finding');
-    expect(textOf(bounced)).toContain('новый operation_id');
-    expect(await callTool('look', attempt)).toEqual(bounced);
-    const correction = { ...attempt, operation_id: 'a2' };
-    const accepted = await callTool('look', correction);
-    expect(accepted.isError ?? false).toBe(false);
-    // A lost client reply: same operation, fresh JSON-RPC request, no second journal step.
-    expect(await callTool('look', correction)).toEqual(accepted);
+    // Each dispatch refreshes the countdown, even when replaying the same operation.
+    const now = Date.now();
+    const clock = spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      const attempt = { ...CAMERA, current_guess: POINT, operation_id: 'a1' };
+      const bounced = await callTool('look', attempt);
+      expect(bounced.isError).toBe(true);
+      expect(textOf(bounced)).toContain('GEO_BOT_JOURNAL_FIELD_MISSING');
+      expect(textOf(bounced)).toContain('finding');
+      expect(textOf(bounced)).toContain('новый operation_id');
+      expect(await callTool('look', attempt)).toEqual(bounced);
+      const correction = { ...attempt, operation_id: 'a2' };
+      const accepted = await callTool('look', correction);
+      expect(accepted.isError ?? false).toBe(false);
+      // A lost client reply: same operation, fresh JSON-RPC request, no second journal step.
+      expect(await callTool('look', correction)).toEqual(accepted);
+    } finally {
+      clock.mockRestore();
+    }
     expect((await callTool('final_guess', FINAL)).isError ?? false).toBe(false);
   });
   const steps = foldJournal(events);
