@@ -14,7 +14,8 @@ const LENGTHS = [0.142, 0.162, 0.145, 0.11];
 
 function drawDigits(fingers: Group, s: number, skin: Paint): void {
   for (const [i, length] of LENGTHS.entries()) {
-    const side = s * (i - 1.5);
+    // Fingers point down and curl toward +Z. The index sits beside the lateral thumb.
+    const side = s * (1.5 - i);
     const root = side * 0.05;
     const tip = side * 0.073;
     const r = i === 3 ? 0.022 : 0.026;
@@ -52,15 +53,15 @@ export function drawHand(wrist: Object3D, s: number, skin: Paint): HandJoints {
   );
   const fingers = group(wrist, 0, -0.112, 0.011, true);
   drawDigits(fingers, s, skin);
-  const thumb = group(wrist, -s * 0.061, -0.026, 0.043, true);
+  const thumb = group(wrist, s * 0.061, -0.026, 0.043, true);
   profile(
     thumb,
     [
-      [-0.14, 0, 0, 0.058, -s * 0.088],
-      [-0.129, 0.026, 0.027, 0.057, -s * 0.087],
-      [-0.105, 0.034, 0.034, 0.052, -s * 0.085],
-      [-0.077, 0.035, 0.036, 0.041, -s * 0.071],
-      [-0.044, 0.048, 0.046, 0.023, -s * 0.032],
+      [-0.14, 0, 0, 0.058, s * 0.088],
+      [-0.129, 0.026, 0.027, 0.057, s * 0.087],
+      [-0.105, 0.034, 0.034, 0.052, s * 0.085],
+      [-0.077, 0.035, 0.036, 0.041, s * 0.071],
+      [-0.044, 0.048, 0.046, 0.023, s * 0.032],
       [-0.012, 0.039, 0.037, 0.008],
       [0.011, 0, 0],
     ],
@@ -77,9 +78,9 @@ export function drawBoxingGlove(parent: Object3D, s: number, col: Paint = '#d943
   oval(
     parent,
     dark(col, 0.1),
-    [-s * 0.128, -0.098, 0.064],
+    [s * 0.128, -0.098, 0.064],
     [0.06, 0.092, 0.064],
-    [-0.15, 0, -s * 0.3],
+    [-0.15, 0, s * 0.3],
     'gloss',
     true,
   );
