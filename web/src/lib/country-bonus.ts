@@ -22,14 +22,19 @@ function displayBonus(
   return base > 0 && base < rule.countryScoreCap ? 0 : undefined;
 }
 
+type DisplayEntry<T extends Pin> = Omit<T, 'countryBonusPoints'> & {
+  countryBonusPoints: number | undefined;
+};
+
 // Only the live protocol omits a known zero. Never apply this default to an archive.
 export function liveRound<R extends { entries: Pin[] }>(
   round: R,
   settings: CountryBonusSettings & { region: RegionId },
-): R {
+): Omit<R, 'entries'> & { entries: DisplayEntry<R['entries'][number]>[] } {
+  const entries: R['entries'][number][] = round.entries;
   return {
     ...round,
-    entries: round.entries.map((entry) => ({
+    entries: entries.map((entry) => ({
       ...entry,
       countryBonusPoints: displayBonus(entry, settings.region, settings),
     })),
