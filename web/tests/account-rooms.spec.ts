@@ -160,7 +160,7 @@ for (const block of ['hello_ok', 'state'] as const) {
   test(`direct room entry can escape or retry a stalled ${block}`, async ({ page }) => {
     const server = await startRooms();
     try {
-      await page.clock.install();
+      await page.clock.install({ time: 0 });
       await page.addInitScript(watchProfileFrames);
       await page.addInitScript(watchRoomBar);
       await enroll(page, server.url, 'owner');
@@ -201,6 +201,7 @@ for (const block of ['hello_ok', 'state'] as const) {
       await expect.poll(() => Boolean(join)).toBe(true);
       if (!join) throw new Error('No room join held');
       await expect(page.getByRole('status').filter({ hasText: 'Загрузка…' })).toBeVisible();
+      await page.clock.pauseAt(60_000);
       await join.continue();
       await page.unroute('**/api/rooms/join');
       await expect.poll(() => held).toBe(true);
@@ -208,6 +209,7 @@ for (const block of ['hello_ok', 'state'] as const) {
       await expect.poll(() => sockets).toBe(1);
       await expectStalledRoom(page);
       expect(firstClosed).toBe(false);
+      await page.clock.resume();
       await page.getByRole('button', { name: 'Повторить', exact: true }).click();
       await expect.poll(() => firstClosed).toBe(true);
       await expectCleanEntry(page);
