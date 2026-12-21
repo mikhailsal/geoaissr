@@ -41,8 +41,10 @@
   let {
     retainedPano = null,
     roomActions,
+    roomBack,
   }: {
     retainedPano?: string | null;
+    roomBack?: Snippet;
     roomActions?: Snippet<[dismiss?: () => void]>;
   } = $props();
   const store = new GameStore(() => {
@@ -81,14 +83,15 @@
   onMount(() => {
     store.connect();
   });
-  onDestroy(() => {
-    store.destroy();
-  });
+  onDestroy(() => store.destroy());
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
   const checkingRoom = $derived(roomActions && store.authState === 'checking');
-  const pending = $derived(!view && store.authState !== 'error' && (store.joined || checkingRoom));
+  const unreachable = $derived(Boolean(roomActions) && store.authError === 'unreachable');
+  const pending = $derived(
+    !view && (store.authState === 'error' ? unreachable : store.joined || checkingRoom),
+  );
   export function livePanoKey(): string | null {
     if (!inGamePhase || !view || (view.phase !== 'ROUND_LOADING' && view.phase !== 'ROUND_ACTIVE'))
       return null;
@@ -261,8 +264,8 @@
     <!-- Do not construct the next map or panorama behind the room directory. -->
   {:else if pending}
     <RoomPending
-      {roomActions}
-      failed={store.connectionState === 'offline_failed'}
+      {roomBack}
+      failed={unreachable || store.connectionState === 'offline_failed'}
       onRetry={handleRetryConnect}
     />
   {:else if !inGamePhase || !view}

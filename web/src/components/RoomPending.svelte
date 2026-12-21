@@ -4,26 +4,32 @@
   import InlineState from './InlineState.svelte';
 
   interface Props {
-    roomActions?: Snippet;
+    roomBack?: Snippet;
     failed: boolean;
     onRetry: () => void;
   }
 
-  let { roomActions, failed, onRetry }: Props = $props();
+  let { roomBack, failed, onRetry }: Props = $props();
+  let delayed = $state(false);
   let stalled = $state(false);
 
   // An open room socket can stall before hello or state without starting the reconnect timer.
   $effect(() => {
-    if (!roomActions || failed || stalled) return;
-    const timer = window.setTimeout(() => {
+    if (!roomBack || failed || stalled) return;
+    const backTimer = window.setTimeout(() => {
+      delayed = true;
+    }, 3000);
+    const stallTimer = window.setTimeout(() => {
       stalled = true;
     }, 30_000);
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(backTimer);
+      window.clearTimeout(stallTimer);
     };
   });
 
   function retry() {
+    delayed = false;
     stalled = false;
     onRetry();
   }
@@ -33,13 +39,15 @@
   {#if failed || stalled}
     <InlineState
       variant="error"
-      message={RU.connection.reconnectFailed}
+      message={failed ? RU.connection.reconnectFailed : 'Комната не отвечает'}
       actionLabel={RU.join.retry}
       onAction={retry}
     />
-    {@render roomActions?.()}
   {:else}
     <InlineState variant="loading" message="Подключаемся к комнате…" />
+  {/if}
+  {#if delayed || failed || stalled}
+    {@render roomBack?.()}
   {/if}
 </main>
 

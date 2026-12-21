@@ -111,50 +111,167 @@ for (const delay of [false, true]) {
   });
 }
 
-// Hold the HTTP join and then leave the first room socket open without a hello.
-// Retry must replace that socket, not wait for a disconnect to start recovery.
-test('direct room entry can escape or retry a stalled handshake', async ({ page }) => {
+async function expectSafeRoomBack(page: Page) {
+  const pending = page.locator('.room-pending');
+  await pending.getByRole('link', { name: 'К комнатам' }).click({ trial: true });
+  await expect(page.getByRole('button', { name: /^(Закрыть|Покинуть) комнату$/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Войти по коду' })).toBeHidden();
+  await expectNoRoomBar(page);
+}
+
+async function expectStalledRoom(page: Page) {
+  const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+  await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'К комнатам' })).toBeHidden();
+  await expect(retry).toBeHidden();
+  await expectNoRoomBar(page);
+
+  await page.clock.fastForward(3000);
+  await expectSafeRoomBack(page);
+  await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
+  await expect(retry).toBeHidden();
+
+  await page.clock.fastForward(27_000);
+  await expect(page.getByRole('alert')).toHaveText(/Комната не отвечает/);
+  await expectSafeRoomBack(page);
+  await expect(retry).toBeVisible();
+}
+
+// Hold the HTTP join, then stop forwarding frames at hello or the initial snapshot.
+// Retry must close the still-open socket before the replacement takes over.
+for (const block of ['hello_ok', 'state'] as const) {
+  test(`direct room entry can escape or retry a stalled ${block}`, async ({ page }) => {
+    const server = await startRooms();
+    try {
+      await page.clock.install();
+      await page.addInitScript(watchProfileFrames);
+      await page.addInitScript(watchRoomBar);
+      await enroll(page, server.url, 'owner');
+      await page.getByLabel('Название комнаты').fill('Атлас');
+      await page.getByRole('button', { name: 'Создать комнату' }).click();
+      await expectCleanEntry(page);
+
+      let join: Route | undefined;
+      await page.route('**/api/rooms/join', (route) => {
+        join = route;
+      });
+      let sockets = 0;
+      let helloForwarded = false;
+      let held = false;
+      let firstClosed = false;
+      await page.routeWebSocket(
+        (url) => url.pathname === '/ws' && url.searchParams.has('room'),
+        (socket) => {
+          sockets++;
+          const upstream = socket.connectToServer();
+          if (sockets > 1) return;
+          socket.onClose(async () => {
+            firstClosed = true;
+            await upstream.close();
+          });
+          upstream.onMessage((message) => {
+            if (held) return;
+            const frame = JSON.parse(message.toString()) as ServerMessage;
+            if (frame.type === block) held = true;
+            else {
+              socket.send(message);
+              if (frame.type === 'hello_ok') helloForwarded = true;
+            }
+          });
+        },
+      );
+      await page.reload();
+      await expect.poll(() => Boolean(join)).toBe(true);
+      if (!join) throw new Error('No room join held');
+      await expect(page.getByRole('status').filter({ hasText: 'Загрузка…' })).toBeVisible();
+      await join.continue();
+      await page.unroute('**/api/rooms/join');
+      await expect.poll(() => held).toBe(true);
+      expect(helloForwarded).toBe(block === 'state');
+      await expect.poll(() => sockets).toBe(1);
+      await expectStalledRoom(page);
+      expect(firstClosed).toBe(false);
+      await page.getByRole('button', { name: 'Повторить', exact: true }).click();
+      await expect.poll(() => firstClosed).toBe(true);
+      await expectCleanEntry(page);
+      await expectNoRoomBar(page);
+      const menu = await openLobbyDialog(page, 'Комната');
+      await expect(menu.getByRole('link', { name: 'К комнатам' })).toBeVisible();
+    } finally {
+      await server.stop();
+    }
+  });
+}
+
+test('room authentication rejection keeps retry and the directory link', async ({ page }) => {
+  const server = await startRooms();
+  try {
+    await enroll(page, server.url, 'owner');
+    await page.routeWebSocket(
+      (url) => url.pathname === '/ws' && url.searchParams.has('room'),
+      (socket) => {
+        const rejection: ServerMessage = {
+          type: 'hello_error',
+          code: 'room_full',
+          serverNow: Date.now(),
+          message: 'Комната полна: 8 из 8',
+        };
+        socket.connectToServer().onMessage((message) => {
+          const frame = JSON.parse(message.toString()) as ServerMessage;
+          if (frame.type === 'hello_ok') socket.send(JSON.stringify(rejection));
+        });
+      },
+    );
+    await page.getByLabel('Название комнаты').fill('Атлас');
+    await page.getByRole('button', { name: 'Создать комнату' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Комната полна: 8 из 8');
+    await page.getByRole('button', { name: 'Попробовать снова' }).click({ trial: true });
+    await page.getByRole('link', { name: 'К комнатам' }).click();
+    await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
+
+// Unlike a lost snapshot, losing hello leaves the player unauthenticated on timeout.
+test('pre-hello timeouts keep room recovery instead of profile login', async ({ page }) => {
   const server = await startRooms();
   try {
     await page.clock.install();
     await page.addInitScript(watchProfileFrames);
     await page.addInitScript(watchRoomBar);
     await enroll(page, server.url, 'owner');
-    await page.getByLabel('Название комнаты').fill('Атлас');
-    await page.getByRole('button', { name: 'Создать комнату' }).click();
-    await expectCleanEntry(page);
-
-    let join: Route | undefined;
-    await page.route('**/api/rooms/join', (route) => {
-      join = route;
-    });
-    let sockets = 0;
+    let heldHellos = 0;
     await page.routeWebSocket(
       (url) => url.pathname === '/ws' && url.searchParams.has('room'),
       (socket) => {
-        sockets++;
-        if (sockets > 1) socket.connectToServer();
+        const upstream = socket.connectToServer();
+        if (heldHellos === 2) return;
+        upstream.onMessage((message) => {
+          const frame = JSON.parse(message.toString()) as ServerMessage;
+          if (frame.type === 'hello_ok') heldHellos++;
+        });
       },
     );
-    await page.reload();
-    await expect.poll(() => Boolean(join)).toBe(true);
-    if (!join) throw new Error('No room join held');
-    await expect(page.getByRole('status').filter({ hasText: 'Загрузка…' })).toBeVisible();
-    await join.continue();
-    await page.unroute('**/api/rooms/join');
-    await expect.poll(() => sockets).toBe(1);
-    await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
-    const rooms = page.getByRole('link', { name: 'К комнатам' });
-    await expect(rooms).toBeHidden();
-    await expectNoRoomBar(page);
+    await page.getByLabel('Название комнаты').fill('Атлас');
+    await page.getByRole('button', { name: 'Создать комнату' }).click();
 
-    await page.clock.fastForward(31_000);
-    await rooms.click({ trial: true });
-    await page.getByRole('button', { name: 'Повторить', exact: true }).click();
+    const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await expect.poll(() => heldHellos).toBe(attempt);
+      await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+      await page.clock.fastForward(31_000);
+      await expect(page.getByRole('alert')).toContainText('Не удаётся подключиться');
+      await expectSafeRoomBack(page);
+      await expect(retry).toBeVisible();
+      await retry.click();
+      await expect(retry).toBeHidden();
+      await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    }
     await expectCleanEntry(page);
     await expectNoRoomBar(page);
-    const menu = await openLobbyDialog(page, 'Комната');
-    await expect(menu.getByRole('link', { name: 'К комнатам' })).toBeVisible();
   } finally {
     await server.stop();
   }

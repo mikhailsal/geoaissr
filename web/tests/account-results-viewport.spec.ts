@@ -7,7 +7,7 @@ const desktop = { width: 1508, height: 905 };
 const phone = { width: 360, height: 740 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-async function startSolo(page: Page, url: string) {
+async function startSolo(page: Page, url: string, roundCount = 1) {
   await page.setViewportSize(desktop);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await enroll(page, url, 'atlas');
@@ -16,10 +16,14 @@ async function startSolo(page: Page, url: string) {
   await button(page, 'Создать комнату').click();
   const settings = await openLobbyDialog(page, 'Настройки партии');
   const rounds = settings.getByLabel('Раунды', { exact: true });
-  await rounds.fill('1');
+  await rounds.fill(String(roundCount));
   await rounds.press('Tab');
   await closeLobbyDialog(settings);
   await button(page, 'Начать').click();
+  await submitGuess(page);
+}
+
+async function submitGuess(page: Page) {
   await page
     .getByTestId('fake-guess-map')
     .locator('canvas')
@@ -101,7 +105,10 @@ test('room results keep the next action visible through the replay', async ({ pa
   const server = await startRooms();
   try {
     await page.addInitScript(watchRoomBar);
-    await startSolo(page, server.url);
+    await startSolo(page, server.url, 2);
+    await button(page, 'Дальше').click();
+    await submitGuess(page);
+    await expectNoRoomBar(page);
     await checkActions(page, 'К итогам', 'round');
     const address = new URL(page.url());
     const rejected = await page.request.post(new URL('/api/rooms/profile', address).href, {
