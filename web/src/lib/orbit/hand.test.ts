@@ -1,0 +1,108 @@
+import { expect, test } from 'bun:test';
+import { OrthographicCamera, Vector3, type Group } from 'three';
+import { defaultAvatar } from '../../../../shared/avatar';
+import { isMesh } from './hull';
+import { buildRig } from './painter';
+import { poseRig } from './pose';
+import { createAvatar, Rasterizer, type OrbitArm } from './rig';
+import type { StageState } from './types';
+
+// Isolate each animated finger group head-on at 100 pixels per world unit.
+// Count opaque runs across the distal fingers, not meshes hidden inside a mitten.
+function runs(pixels: Uint8ClampedArray, row: number): number {
+  let count = 0;
+  let solid = false;
+  for (let x = 0; x < 32; x++) {
+    const filled = Boolean(pixels[4 * (32 * row + x) + 3]);
+    if (filled && !solid) count++;
+    solid = filled;
+  }
+  return count;
+}
+
+test('both relaxed hands have four distinct fingertip silhouettes at lobby scale', () => {
+  const rig = createAvatar(defaultAvatar(false));
+  try {
+    const raster = new Rasterizer();
+    raster.setSize(32, 20);
+    const camera = new OrthographicCamera(-0.16, 0.16, 0.04, -0.16);
+    camera.position.z = 1;
+    for (const { fingers } of rig.bindings.arms) {
+      const isolated = fingers.clone();
+      isolated.position.set(0, 0, 0);
+      const pixels = raster.render(isolated, camera);
+      expect([10, 11, 12].some((row) => runs(pixels, row) === 4)).toBe(true);
+    }
+  } finally {
+    rig.dispose();
+  }
+});
+
+// The combiner bakes each surface into its joint's own coordinates.
+function vertices(joint: Group): Vector3[] {
+  const points: Vector3[] = [];
+  for (const mesh of joint.children.filter(isMesh)) {
+    const positions = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      points.push(new Vector3().fromBufferAttribute(positions, i));
+    }
+  }
+  return points;
+}
+
+function checkPalm({ upper, thumb, fingers, glove }: OrbitArm): void {
+  // Derive the anatomical side from the shoulder, not the hand generator's sign.
+  const side = Math.sign(upper.position.x);
+  expect(thumb.position.x * side).toBeGreaterThan(0);
+  expect(thumb.position.z).toBeGreaterThan(0);
+  const tip = vertices(thumb).reduce((a, b) => (a.y < b.y ? a : b));
+  expect(tip.x * side).toBeGreaterThan(0);
+  expect(tip.z).toBeGreaterThan(0);
+
+  // Outside the central pair, the index reaches farther down than the pinky.
+  const digits = vertices(fingers);
+  const reach = (sign: number) =>
+    Math.max(...digits.filter((p) => p.x * sign > 0.08).map((p) => -p.y));
+  expect(reach(side)).toBeGreaterThan(reach(-side));
+  const padding = vertices(glove).map((p) => p.x * side);
+  expect(Math.max(...padding)).toBeGreaterThan(-Math.min(...padding));
+}
+
+function checkWave({ wrist, fingers, thumb }: OrbitArm): void {
+  const origin = wrist.getWorldPosition(new Vector3());
+  const up = fingers.localToWorld(new Vector3(0, -0.12, 0));
+  const palm = new Vector3(0, 0, 1).transformDirection(wrist.matrixWorld);
+  expect(origin.x).toBeGreaterThan(0);
+  expect(up.y).toBeGreaterThan(origin.y);
+  expect(palm.z).toBeGreaterThan(0);
+  // On the raised screen-right hand the thumb belongs left of the palm.
+  expect(thumb.getWorldPosition(new Vector3()).x).toBeLessThan(origin.x);
+}
+
+test('human and robot thumbs point out at rest and in during a wave', () => {
+  for (const robot of [false, true]) {
+    const state: StageState = {
+      appearance: defaultAvatar(robot),
+      gesture: { kind: 'wave', at: 0 },
+      yaw: 0,
+      gazeX: 0,
+      gazeY: 0,
+      width: 208,
+      height: 320,
+      visible: true,
+      reduced: false,
+    };
+    const { rig } = buildRig(state);
+    try {
+      const { arms } = rig.bindings;
+      expect(arms).toHaveLength(2);
+      for (const arm of arms) checkPalm(arm);
+      poseRig(rig, state, 1250, 1.25);
+      const waving = arms.find((arm) => arm.upper.position.x > 0);
+      if (!waving) throw new Error('Missing waving arm');
+      checkWave(waving);
+    } finally {
+      rig.dispose();
+    }
+  }
+});

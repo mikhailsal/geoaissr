@@ -17,7 +17,7 @@ import { combine, disposeObject } from './combine';
 import { faceZ } from './face-surface';
 import { drawBeard, drawMustache } from './facial-hair';
 import { applyHairDye, drawHairStyle } from './hair';
-import { group } from './kit';
+import { dark, group } from './kit';
 import { pigment, validLook, type Look } from './look';
 import { drawLeg, drawShoe, drawWaist, skirtOf } from './lower';
 import { shapeBody, shapeHead } from './proportions';
@@ -51,6 +51,10 @@ function drawTorso(chest: Group, look: Look): void {
   if (isClassicTop(look.outfit)) drawClassicTop(chest, look.outfit, look.color);
   else drawTop(chest, look.outfit, look.color);
   drawNeckwear(chest, look.neckwear, look.neckColor);
+  // The beard tapers away on either side of the jaw. Neither renderer casts
+  // shadows, so bake the shade of the overhanging hair into the exposed neck.
+  const mantle = ['longwaves', 'hime', 'shag', 'mullet'].includes(look.hair);
+  const covered = mantle && look.beard === 'full';
   profile(
     chest,
     [
@@ -60,7 +64,7 @@ function drawTorso(chest: Group, look: Look): void {
       [1.027, 0.164, 0.146, 0.022],
       [1.085, 0.147, 0.134, 0.016],
     ],
-    look.skin,
+    covered ? dark(look.skin, 0.88) : look.skin,
     { segments: 28 },
   );
 }

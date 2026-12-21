@@ -183,3 +183,30 @@ test('a block without standings still lets players read and close an earlier bot
     await server.stop();
   }
 });
+
+test('block replay shows +0 for an earlier wrong-country guess', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    // Paris misses Moscow in round one, then hits the target in round two.
+    const paris = { lat: 48.8566, lng: 2.3522 };
+    await submitAt(page, [paris, paris]);
+    await join(page, server.hostUrl, 'Оля');
+    const settings = await openLobbyDialog(page, 'Настройки партии');
+    await settings.getByLabel('Пауза между раундами').selectOption('2');
+    await settings.getByText('Дополнительные правила', { exact: true }).click();
+    await settings.getByRole('checkbox', { name: 'Множитель за угаданную страну' }).check();
+    await closeLobbyDialog(settings);
+    await page.getByRole('button', { name: 'Начать', exact: true }).click();
+    await guess(page);
+    const preview = page.getByText('Скоро начнётся следующий раунд');
+    await expect(preview).toBeVisible();
+    await expect(preview).toBeHidden({ timeout: 8_000 });
+    await guess(page);
+    const replay = page.getByRole('region', { name: 'Разбор блока' });
+    await replay.getByRole('button', { name: /^Раунд 1 ·/ }).click();
+    const table = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
+    await expect(table.getByRole('cell').nth(2)).toHaveText('+0');
+  } finally {
+    await server.stop();
+  }
+});

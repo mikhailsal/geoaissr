@@ -39,6 +39,7 @@
     "web/src/lib/lobby-number.ts",
     "web/src/lib/replay-standings.ts",
     "web/src/lib/statistics.ts",
+    "web/src/lib/country-bonus.ts",
     "web/src/lib/audio-catalog.ts",
     "web/src/lib/audio-director.ts",
     "web/src/lib/audio-player.ts",

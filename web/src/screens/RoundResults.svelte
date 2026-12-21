@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liveRound } from '../lib/country-bonus';
   import ResultsHeader from '../components/ResultsHeader.svelte';
   import RoundScoreBars from '../components/RoundScoreBars.svelte';
   import RoundEntries from '../components/RoundEntries.svelte';
@@ -56,7 +57,15 @@
   let activeTab = $state<'round' | 'standings'>('round');
   let revealCount = $state(0);
   let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
-  const res = $derived(view.results);
+  const res = $derived.by(() => {
+    const result = view.results;
+    if (!result) return result;
+    const block = result.block;
+    return {
+      ...liveRound(result, view),
+      block: block && { ...block, rounds: block.rounds.map((round) => liveRound(round, view)) },
+    };
+  });
   const roundKey = $derived(res ? `${view.matchId}:${view.roundNumber}` : '');
   const anyoneAnswered = $derived(res?.entries.some((e) => e.lat !== null) ?? false);
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);

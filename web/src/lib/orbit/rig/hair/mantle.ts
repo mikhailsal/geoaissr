@@ -65,7 +65,8 @@ function mantleSurfaces(parent: Object3D, c: Paint, settings: MantleSettings): v
   const shell = geometryGrid(52, 21, (u, v) => mantleShape(border + span * u, v, settings), false);
   mesh(parent, shell, dark(c, 0.08));
   const inner = geometryGrid(42, 15, (u, v) => lining(border + span * (1 - u), v, settings), false);
-  mesh(parent, inner, dark(c, 0.27));
+  // The lining faces the key light through the gap between jaw and shoulders.
+  mesh(parent, inner, dark(c, 0.72));
   const hem = geometryGrid(
     48,
     2,

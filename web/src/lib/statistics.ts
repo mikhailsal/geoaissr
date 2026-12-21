@@ -36,7 +36,7 @@ export function archivedCountryBonusPoints(
 ): number | undefined {
   if (answer.countryBonusPoints !== undefined) return answer.countryBonusPoints;
   // Before bots were eligible, their saved scores could include round growth alone.
-  if (isAi) return undefined;
+  if (isAi || answer.growthPoints) return undefined;
   if (answer.correctCountry !== true || answer.distanceKm === null || !isKnownRegion(region)) {
     return undefined;
   }

@@ -1,7 +1,7 @@
 import type { FinalEntryView } from '$shared/protocol';
 import type { StatisticsMatchDetail, StatisticsRound } from '$shared/statistics';
 import { compareRoundEntries } from '$shared/score';
-import { archivedCountryBonusPoints } from './statistics';
+import { archivedBonus } from './country-bonus';
 
 // Six-hour win counts only describe the live game.
 export type ResultStanding = Omit<FinalEntryView, 'wins6h' | 'perRound'> & {
@@ -29,7 +29,7 @@ function archivedRound(round: StatisticsRound, match: StatisticsMatchDetail) {
       {
         ...answer,
         name: player.name,
-        countryBonusPoints: archivedCountryBonusPoints(answer, player.isAi, match.region),
+        countryBonusPoints: archivedBonus(answer, player.isAi, match.region, match.countryBonus),
       },
     ];
   });
