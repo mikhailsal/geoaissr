@@ -53,8 +53,8 @@ function drawTorso(chest: Group, look: Look): void {
   drawNeckwear(chest, look.neckwear, look.neckColor);
   // The beard tapers away on either side of the jaw. Neither renderer casts
   // shadows, so bake the shade of the overhanging hair into the exposed neck.
-  const covered = ['longwaves', 'hime', 'shag', 'mullet'].includes(look.hair);
-  const shade = look.beard === 'full' ? 0.88 : 0.56;
+  const mantle = ['longwaves', 'hime', 'shag', 'mullet'].includes(look.hair);
+  const covered = mantle && look.beard === 'full';
   profile(
     chest,
     [
@@ -64,7 +64,7 @@ function drawTorso(chest: Group, look: Look): void {
       [1.027, 0.164, 0.146, 0.022],
       [1.085, 0.147, 0.134, 0.016],
     ],
-    covered ? dark(look.skin, shade) : look.skin,
+    covered ? dark(look.skin, 0.88) : look.skin,
     { segments: 28 },
   );
 }
