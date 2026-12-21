@@ -321,23 +321,24 @@ test('standalone retries leave every scheduled still intact without disabling ho
     const file = path.join(dir, 'quota.json');
     writeFileSync(file, 'broken');
     const ledger = createQuotaManager(file, Date.now, { ceilings: { staticRequests: 69 } });
-    const { manager, observe } = createStandaloneImageQuota(ledger);
+    const quota = createStandaloneImageQuota(ledger);
+    const { manager } = quota;
     expect(manager.needsResetConfirm()).toBe(true);
     manager.confirmReset();
     expect(ledger.needsResetConfirm()).toBe(false);
     const loading = mixedLoading();
-    observe(loading);
+    quota.observe(loading);
     // Panorama retries can spend the monthly surplus, not the four scheduled requests.
     expect(manager.tryReservePanorama?.(65)).toBe(true);
-    observe({ ...loading, gen: 2 });
+    quota.observe({ ...loading, gen: 2 });
     expect(manager.tryReservePanorama?.(1)).toBe(false);
-    observe({ ...loading, gen: 3, roundNumber: 2 });
+    quota.observe({ ...loading, gen: 3, roundNumber: 2 });
     expect(manager.tryReserveStatic(2)).toBe(true);
-    observe({ ...loading, gen: 4, roundNumber: 2 });
+    quota.observe({ ...loading, gen: 4, roundNumber: 2 });
     expect(manager.tryReserveStatic(1)).toBe(false);
-    observe({ ...loading, gen: 5, roundNumber: 3 });
+    quota.observe({ ...loading, gen: 5, roundNumber: 3 });
     expect(manager.tryReservePanorama?.(1)).toBe(false);
-    observe({ ...loading, gen: 6, roundNumber: 4 });
+    quota.observe({ ...loading, gen: 6, roundNumber: 4 });
     expect(manager.tryReserveStatic(2)).toBe(true);
     expect(ledger.getState().staticRequests).toBe(69);
   } finally {

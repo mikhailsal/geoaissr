@@ -22,6 +22,7 @@
     moving: RU.lobby.cameraMovingHint,
     stationary: RU.lobby.cameraStationaryHint,
     nmpz: RU.lobby.cameraNmpzHint,
+    blink: RU.lobby.cameraBlinkHint,
   };
   const selected = $derived(
     selectedCameraModes({ ...view, blink: view.blinkSeconds !== undefined }),
@@ -95,6 +96,14 @@
         По очереди: {cycle}. Затем сначала.
       {/if}
     </p>
+    <details class="hint">
+      <summary>Как работают режимы</summary>
+      {#each CAMERA_MODES as mode (mode)}
+        {#if mode !== 'blink' || !selected.includes('blink')}
+          <p><strong>{labels[mode]}</strong> — {hints[mode]}</p>
+        {/if}
+      {/each}
+    </details>
   {/if}
   {#if selected.includes('blink') && view.blinkSeconds !== undefined}
     {@const seconds = view.blinkSeconds}
@@ -153,6 +162,23 @@
 
   .hint p {
     margin: 0;
+  }
+
+  summary {
+    min-height: var(--control-h);
+    align-content: center;
+    color: var(--paper);
+    font-weight: 650;
+    cursor: pointer;
+  }
+
+  summary:focus-visible {
+    outline: 2px solid var(--paint);
+    outline-offset: 2px;
+  }
+
+  details p + p {
+    margin-top: var(--sp-2);
   }
 
   .choices {

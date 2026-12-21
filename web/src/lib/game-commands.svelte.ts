@@ -171,6 +171,10 @@ export abstract class GameCommands {
     this.client.sendSequenced('end_match');
   }
 
+  sendMapLoaded(kind: 'guess' | 'results'): void {
+    this.client.sendMapLoadedOnce(kind);
+  }
+
   retryRound(gen: number): void {
     this.client.sendSequenced('retry_round', { gen });
   }

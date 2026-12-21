@@ -40,6 +40,14 @@ async function configure(host: Page, guest: Page): Promise<void> {
     await expect(mirrored).toBeDisabled();
   }
   await expect(moving).toBeEnabled();
+  for (const group of [edit, read]) {
+    const disclosure = group.getByText('Как работают режимы');
+    const explanation = group.getByText(/Один кадр для всех, без движения, поворота и приближения/);
+    await expect(explanation).toBeHidden();
+    await disclosure.click();
+    await expect(explanation).toBeVisible();
+    await disclosure.click();
+  }
   const ordered = edit.getByRole('radio', { name: 'По очереди' });
   const shuffle = { name: 'В случайном порядке' };
   const cycle = 'По очереди: С движением → NMPZ → Blink. Затем сначала.';

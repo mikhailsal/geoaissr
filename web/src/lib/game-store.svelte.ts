@@ -454,10 +454,6 @@ export class GameStore extends GameCommands {
     this.unsentPanoLoaded = sent ? null : { roundNumber, countedLoad };
   }
 
-  sendMapLoaded(kind: 'guess' | 'results'): void {
-    this.wsClient.sendMapLoadedOnce(kind);
-  }
-
   reportClientError(source: 'maps_js' | 'pano' | 'map', code: string, message: string): void {
     if (source === 'maps_js' && code !== 'OK') {
       this.mapsJsFatalError ??= RU.round.mapsBlocked;
