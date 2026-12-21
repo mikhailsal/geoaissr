@@ -65,3 +65,79 @@ jobs:
           path: test-results/room-screens/*.png
           if-no-files-found: ignore
           retention-days: 3
+
+  architecture-audit:
+    if: github.event_name == 'pull_request' && github.head_ref == 'audit/architecture-graph'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Collect application dependencies and branch counts
+        run: |
+          node --input-type=commonjs <<'JS'
+          const ts = require('typescript'), fs = require('fs'), path = require('path');
+          const paths = require('child_process').execSync('git ls-files server web/src shared bot-tools', {encoding:'utf8'}).trim().split('\n');
+          const files = new Set(paths.filter(p => /\.(ts|js|svelte)$/.test(p) && !/(\.(test|spec|d)\.ts$|\/(test-helpers|.*-fixtures?|rig-digest)\.ts$)/.test(p)));
+          const edges = [], functions = [], errors = [], missing = [], skipped = [];
+          const K = ts.SyntaxKind;
+          const decisions = new Set([K.IfStatement,K.ForStatement,K.ForInStatement,K.ForOfStatement,K.WhileStatement,K.DoStatement,K.ConditionalExpression,K.CaseClause,K.CatchClause]);
+          const logic = new Set([K.BarBarToken,K.AmpersandAmpersandToken,K.QuestionQuestionToken]);
+          for (const file of files) {
+            let text = fs.readFileSync(file,'utf8');
+            if(file.endsWith('.svelte')) {
+              let active = false, blocks = 0;
+              text = text.split('\n').map(s => {
+                if (/^<script[\s>]/.test(s)) {active = true; blocks++; return '';}
+                if (s.startsWith('</script>')) active = false;
+                return active ? s : '';
+              }).join('\n');
+              if (!blocks || active) errors.push([file,blocks,active]);
+            }
+            const src = ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+            for(const e of src.parseDiagnostics) errors.push([file,e.start,e.code]);
+            const line = n => src.getLineAndCharacterOfPosition(n.getStart(src)).line+1;
+            function edge(n,s,kind) {
+              if(!s || !ts.isStringLiteralLike(s)) { skipped.push([file,line(n),kind]); return; }
+              const id = s.text.split('?')[0];
+              if(!id.startsWith('.') && !id.startsWith('$shared/')) return;
+              const base = id.startsWith('$shared/') ? id.slice(1) : path.join(path.dirname(file),id);
+              const target = [base,base+'.ts',base+'/index.ts',base.replace(/\.js$/,'.ts')].find(p=>files.has(p));
+              if(!target) {missing.push([file,line(n),id]); return;}
+              edges.push([file,target,s.text.includes('?worker')?'worker':kind,line(n)]);
+            }
+            function visit(n,fn) {
+              if(ts.isImportDeclaration(n) || ts.isExportDeclaration(n) && n.moduleSpecifier) {
+                const c = n.importClause, list = c?.namedBindings?.elements || n.exportClause?.elements;
+                const type = n.isTypeOnly || c?.isTypeOnly || (!c?.name && list?.length && list.every(e=>e.isTypeOnly));
+                edge(n,n.moduleSpecifier,type?'type':'static');
+              }
+              if(ts.isImportTypeNode(n)) edge(n,n.argument.literal,'type');
+              if(ts.isCallExpression(n) && n.expression.kind===K.ImportKeyword) edge(n,n.arguments[0],'dynamic');
+              if(ts.isNewExpression(n) && n.expression.getText(src)==='URL' && n.arguments?.[1]?.getText(src)==='import.meta.url') edge(n,n.arguments[0],'url');
+              if(ts.isFunctionLike(n) && n.body) {
+                const name = (n.name || n.parent?.name)?.getText(src) || '<callback>';
+                fn = {file,line:line(n),name,branches:0,logic:0,cases:0};
+                functions.push(fn);
+              }
+              if(fn && decisions.has(n.kind)) {fn.branches++; if(n.kind===K.CaseClause) fn.cases++;}
+              if(fn && ts.isBinaryExpression(n) && logic.has(n.operatorToken.kind)) fn.logic++;
+              ts.forEachChild(n,child=>visit(child,fn));
+            }
+            visit(src);
+          }
+          console.log(files.size,edges.length,functions.length,errors,missing,skipped);
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/graph.json',JSON.stringify({version:ts.version,files:[...files],edges,functions,errors,missing,skipped}));
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: architecture
+          path: ${{ runner.temp }}/graph.json
+          retention-days: 5
