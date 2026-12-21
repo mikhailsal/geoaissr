@@ -87,6 +87,8 @@
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
+  const checkingRoom = $derived(roomActions && store.authState === 'checking');
+  const pending = $derived(!view && store.authState !== 'error' && (store.joined || checkingRoom));
   export function livePanoKey(): string | null {
     if (!inGamePhase || !view || (view.phase !== 'ROUND_LOADING' && view.phase !== 'ROUND_ACTIVE'))
       return null;
@@ -222,7 +224,7 @@
   {/if}
 {/snippet}
 
-{#if roomActions && !inGamePhase}
+{#if roomActions && !inGamePhase && !pending}
   <div class="room-bar panel">{@render roomActions()}</div>
 {/if}
 
@@ -257,8 +259,12 @@
 
   {#if retainedPano !== null && retainedPano !== livePanoKey()}
     <!-- Do not construct the next map or panorama behind the room directory. -->
-  {:else if store.joined && store.authState !== 'error' && !view}
-    <RoomPending failed={store.connectionState === 'offline_failed'} onRetry={handleRetryConnect} />
+  {:else if pending}
+    <RoomPending
+      {roomActions}
+      failed={store.connectionState === 'offline_failed'}
+      onRetry={handleRetryConnect}
+    />
   {:else if !inGamePhase || !view}
     <Join
       role={store.role}
@@ -270,9 +276,7 @@
       joinError={store.joinError}
       savedProfile={store.profile.saved}
       sessionActive={hasProfile}
-      onLogout={() => {
-        profileLogout();
-      }}
+      onLogout={profileLogout}
       onRetry={handleRetryConnect}
       onLogin={(code: string) => {
         store.login(code);

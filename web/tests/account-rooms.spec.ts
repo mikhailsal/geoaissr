@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
-import { enroll, startRooms } from './account-rooms-helpers';
+import { enroll, expectNoRoomBar, startRooms, watchRoomBar } from './account-rooms-helpers';
 import { startIsolatedFakeServer } from './helpers';
 import type { ServerMessage } from '../../shared/protocol';
 
@@ -62,6 +62,7 @@ async function holdRoomSnapshots(page: Page): Promise<SnapshotControl> {
       await page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(resolve)));
       await expect(loading).toBeVisible();
     }
+    await expect(page.getByRole('navigation', { name: 'Навигация комнаты' })).toBeHidden();
     if (action === 'interrupt') {
       await page.evaluate(() => window.dispatchEvent(new Event('offline')));
       return;
@@ -91,20 +92,73 @@ for (const delay of [false, true]) {
     const server = await startRooms();
     try {
       await page.addInitScript(watchProfileFrames);
+      await page.addInitScript(watchRoomBar);
       const snapshot = delay ? await holdRoomSnapshots(page) : undefined;
       await enroll(page, server.url, 'owner');
       await page.getByLabel('Название комнаты').fill('Атлас');
       await page.getByRole('button', { name: 'Создать комнату' }).click();
       await expectCleanEntry(page, snapshot);
-      await openLobbyDialog(page, 'Комната');
+      await expectNoRoomBar(page);
+      const menu = await openLobbyDialog(page, 'Комната');
+      await expect(menu.getByRole('button', { name: 'Закрыть комнату' })).toBeVisible();
       await page.getByRole('link', { name: 'К комнатам' }).click();
       await page.getByRole('link', { name: 'Вернуться в комнату' }).click();
       await expectCleanEntry(page, snapshot);
+      await expectNoRoomBar(page);
     } finally {
       await server.stop();
     }
   });
 }
+
+// Hold the HTTP join and then leave the first room socket open without a hello.
+// Retry must replace that socket, not wait for a disconnect to start recovery.
+test('direct room entry can escape or retry a stalled handshake', async ({ page }) => {
+  const server = await startRooms();
+  try {
+    await page.clock.install();
+    await page.addInitScript(watchProfileFrames);
+    await page.addInitScript(watchRoomBar);
+    await enroll(page, server.url, 'owner');
+    await page.getByLabel('Название комнаты').fill('Атлас');
+    await page.getByRole('button', { name: 'Создать комнату' }).click();
+    await expectCleanEntry(page);
+
+    let join: Route | undefined;
+    await page.route('**/api/rooms/join', (route) => {
+      join = route;
+    });
+    let sockets = 0;
+    await page.routeWebSocket(
+      (url) => url.pathname === '/ws' && url.searchParams.has('room'),
+      (socket) => {
+        sockets++;
+        if (sockets > 1) socket.connectToServer();
+      },
+    );
+    await page.reload();
+    await expect.poll(() => Boolean(join)).toBe(true);
+    if (!join) throw new Error('No room join held');
+    await expect(page.getByRole('status').filter({ hasText: 'Загрузка…' })).toBeVisible();
+    await join.continue();
+    await page.unroute('**/api/rooms/join');
+    await expect.poll(() => sockets).toBe(1);
+    await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();
+    const rooms = page.getByRole('link', { name: 'К комнатам' });
+    await expect(rooms).toBeHidden();
+    await expectNoRoomBar(page);
+
+    await page.clock.fastForward(31_000);
+    await rooms.click({ trial: true });
+    await page.getByRole('button', { name: 'Повторить', exact: true }).click();
+    await expectCleanEntry(page);
+    await expectNoRoomBar(page);
+    const menu = await openLobbyDialog(page, 'Комната');
+    await expect(menu.getByRole('link', { name: 'К комнатам' })).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
 
 // Value: protects=retry stays available after two timeouts before the first room snapshot;
 // fails_when=retry sends a joined player to the link checker and hides the next retry;
@@ -127,7 +181,10 @@ test('room entry recovers after two timeouts before the first snapshot', async (
     for (let attempt = 0; attempt < 2; attempt++) {
       await page.clock.fastForward(31_000);
       await expect(retry).toBeVisible();
+      const rooms = page.getByRole('link', { name: 'К комнатам' });
+      await rooms.click({ trial: true });
       await retry.click();
+      await expect(rooms).toBeHidden();
       await expect(retry).toBeHidden();
     }
     await expect(page.getByText('Подключаемся к комнате…')).toBeVisible();

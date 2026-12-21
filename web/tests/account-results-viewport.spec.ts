@@ -1,6 +1,6 @@
 import { capture } from './results-screens';
 import { expect, test, type Page } from '@playwright/test';
-import { enroll, startRooms } from './account-rooms-helpers';
+import { enroll, expectNoRoomBar, startRooms, watchRoomBar } from './account-rooms-helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 
 const desktop = { width: 1508, height: 905 };
@@ -100,6 +100,7 @@ async function checkActions(page: Page, name: string, screen: string) {
 test('room results keep the next action visible through the replay', async ({ page }) => {
   const server = await startRooms();
   try {
+    await page.addInitScript(watchRoomBar);
     await startSolo(page, server.url);
     await checkActions(page, 'К итогам', 'round');
     const address = new URL(page.url());
@@ -127,6 +128,7 @@ test('room results keep the next action visible through the replay', async ({ pa
     await button(page, 'К итогам').click();
     await button(page, 'В лобби').click();
     await expect(button(page, 'Начать')).toBeVisible();
+    await expectNoRoomBar(page);
   } finally {
     await server.stop();
   }

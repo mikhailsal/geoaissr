@@ -94,3 +94,21 @@ export async function enroll(page: Page, url: string, login: string) {
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
   await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
 }
+
+// Record insertions, even if the panel is removed again before the next paint.
+export function watchRoomBar() {
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('.room-bar') || node.querySelector('.room-bar')) {
+          sessionStorage.setItem('roomBarInserted', '1');
+        }
+      }
+    }
+  }).observe(document, { childList: true, subtree: true });
+}
+
+export async function expectNoRoomBar(page: Page) {
+  expect(await page.evaluate(() => sessionStorage.getItem('roomBarInserted'))).toBeNull();
+}

@@ -219,6 +219,7 @@ export class GeoWsClient {
   }
 
   retry(): void {
+    if (accountRoomId()) this.detachSocket();
     this.disconnectedSince = null;
     this.attempt = 0;
     this.fatalStop = false;
