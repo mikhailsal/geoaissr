@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { getRegionDiagonalKm } from '../../../shared/regions';
+import { calculateRoundScore } from '../../../shared/score';
 import type { ArchivedAnswer } from '../../../shared/storage-schemas';
 import { archivedBonus, liveRound } from './country-bonus';
 
@@ -46,5 +48,25 @@ test('saved zeros need both a recorded award and an applicable match rule', () =
     expect(archivedBonus(legacy, ai, 'world', undefined)).toBeUndefined();
     const boosted = { ...pin, countryBonusPoints: 600 };
     expect(archivedBonus(boosted, ai, 'world', enabled)).toBe(600);
+  }
+});
+
+test('live and saved bonuses require a positive pre-growth base below cap', () => {
+  const diagonal = getRegionDiagonalKm('world');
+  const base = calculateRoundScore(1800, diagonal);
+  const scored = { ...pin, roundScore: base };
+  const grown = { ...scored, roundScore: base * 2, growthPoints: base };
+  const distant = { ...pin, distanceKm: 20_000, roundScore: 0 };
+  expect(calculateRoundScore(distant.distanceKm, diagonal)).toBe(0);
+  for (const [answer, settings, expected] of [
+    [scored, { ...enabled, countryScoreCap: base }, undefined],
+    [distant, enabled, undefined],
+    [scored, { ...enabled, countryMultiplier: 1 }, undefined],
+    [grown, { ...enabled, countryScoreCap: base + 1 }, 0],
+  ] as const) {
+    const entries = [{ ...answer, countryBonusPoints: undefined }];
+    const live = liveRound({ entries }, settings);
+    expect(live.entries[0]?.countryBonusPoints).toBe(expected);
+    expect(archivedBonus(answer, false, 'world', settings)).toBe(expected);
   }
 });
