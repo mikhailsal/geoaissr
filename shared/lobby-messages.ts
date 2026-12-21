@@ -4,6 +4,7 @@ import { regionIdSchema } from './region-ids.ts';
 import {
   MAX_MATCH_ROUNDS,
   blinkSecondsSchema,
+  cameraSelectionFields,
   countryBonusSettingsSchema,
   pauseEveryRoundsSchema,
   pushSecondsSchema,
@@ -14,6 +15,7 @@ import {
 export const lobbySettingsPatchSchema = z.object({
   rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS).optional(),
   roundDurationSec: z.number().int().min(30).max(600).optional(),
+  ...cameraSelectionFields,
   moveEnabled: z.boolean().optional(),
   nmpz: z.boolean().optional(),
   blink: z.boolean().optional(),

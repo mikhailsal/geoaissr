@@ -1,4 +1,4 @@
-import { blinkDeadline, cameraRules } from './camera.ts';
+import { blinkDeadline, roundCamera } from './camera.ts';
 import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
@@ -19,7 +19,7 @@ import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-
 
 export { COUNTDOWN_MS };
 
-function buildInitialBotsForRound(state: RoomState): {
+function buildInitialBotsForRound(state: RoomState, nmpz: boolean): {
   bots: Record<string, BotRoundState>;
   enabledCount: number;
 } {
@@ -39,7 +39,7 @@ function buildInitialBotsForRound(state: RoomState): {
       color: bot.color,
       harness: bot.harness,
       model: bot.model,
-      moveLimit: state.settings.nmpz ? 0 : bot.moveLimit,
+      moveLimit: nmpz ? 0 : bot.moveLimit,
       turnsUsed: 0,
       status: 'thinking',
       terminationReason: 'в процессе',
@@ -74,7 +74,8 @@ export function createLoadingStateForRound(
     humanGuesses[id] = { pin: null, confirmed: false, confirmedAt: null };
   }
 
-  const { bots, enabledCount } = buildInitialBotsForRound(state);
+  const nmpz = !!roundCamera(state, roundNumber).nmpz;
+  const { bots, enabledCount } = buildInitialBotsForRound(state, nmpz);
 
   const nextGen = state.gen + 1;
   const active: ActiveRoundState = {
@@ -103,7 +104,7 @@ export function createLoadingStateForRound(
   };
 
   const viewers = getPlayingConnected(nextState);
-  const viewports = state.settings.nmpz ? viewers.map((p) => p.viewport) : null;
+  const viewports = nmpz ? viewers.map((p) => p.viewport) : null;
   return {
     nextState,
     effects: [
@@ -169,10 +170,7 @@ function maybeStartCountdown(room: RoomState, now: number, forceTimeout: boolean
     now,
     active.startedLoadingAt + (state.timing?.roundIntroMs ?? ROUND_INTRO_MS),
   );
-  const nextActive: ActiveRoundState = {
-    ...active,
-    countdownStartsAt,
-  };
+  const nextActive: ActiveRoundState = { ...active, countdownStartsAt };
   return {
     state: { ...state, loadingOrActive: nextActive },
     effects: [
@@ -267,7 +265,7 @@ function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffec
       gen,
       roundNumber,
       bots,
-      moveEnabled: cameraRules(state.settings).moveEnabled,
+      moveEnabled: roundCamera(state).moveEnabled,
     },
   ];
 }
@@ -361,7 +359,7 @@ export function handleCountdownDone(
       loadingOrActive: {
         ...active,
         roundStartedAt: now,
-        blinkEndsAt: blinkDeadline(state.settings, now),
+        blinkEndsAt: blinkDeadline(state, now),
         roundDeadlineAt,
         endsAt: roundDeadlineAt,
         bots: updatedBots,

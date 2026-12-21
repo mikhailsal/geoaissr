@@ -65,21 +65,18 @@ export function calculateWorstCaseMatchCost(opts: {
   humanCount: number;
   botMoveLimits: readonly number[];
   nmpz?: boolean;
+  nmpzRounds?: number;
   tileViewer?: boolean;
 }): WorstCaseCost {
-  if (opts.nmpz) {
-    return {
-      staticRequests: opts.rounds * STATIC_FRAME_ATTEMPTS,
-      panoLoads: opts.tileViewer ? 0 : opts.rounds * Math.max(1, opts.humanCount) * 2,
-      mapLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
-    };
-  }
+  const stills = opts.nmpzRounds ?? (opts.nmpz ? opts.rounds : 0);
+  const panoramas = opts.rounds - stills;
   const staticPerBotSum = opts.botMoveLimits.reduce((sum, limit) => sum + (limit + 3) * 4, 0);
-  const hasBots = opts.botMoveLimits.length > 0;
+  const perPanorama = opts.botMoveLimits.length ? 12 + staticPerBotSum : 0;
+  const loads = Math.max(1, opts.humanCount) * 2;
   return {
-    staticRequests: hasBots ? opts.rounds * (12 + staticPerBotSum) : 0,
-    panoLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
-    mapLoads: opts.rounds * Math.max(1, opts.humanCount) * 2,
+    staticRequests: stills * STATIC_FRAME_ATTEMPTS + panoramas * perPanorama,
+    panoLoads: (opts.tileViewer ? panoramas : opts.rounds) * loads,
+    mapLoads: opts.rounds * loads,
   };
 }
 
@@ -101,6 +98,7 @@ export interface QuotaManager {
     humanCount: number;
     botMoveLimits: readonly number[];
     nmpz?: boolean;
+    nmpzRounds?: number;
     tileViewer?: boolean;
   }) => QuotaCheckResult;
   holdTiles?: (count: number) => TileLease | undefined;
@@ -221,6 +219,7 @@ export function buildQuotaSummaryForRoom(
     humanCount?: number;
     botMoveLimits?: readonly number[];
     nmpz?: boolean;
+    nmpzRounds?: number;
     tileViewer?: boolean;
   },
 ): QuotaSummaryView {
@@ -232,6 +231,7 @@ export function buildQuotaSummaryForRoom(
     humanCount: Math.max(1, opts?.humanCount ?? 1),
     botMoveLimits: opts?.botMoveLimits ?? [],
     nmpz: opts?.nmpz,
+    nmpzRounds: opts?.nmpzRounds,
     tileViewer: opts?.tileViewer,
   });
   return {

@@ -1,3 +1,4 @@
+import { nmpzRounds, roundCamera } from '../engine/camera.ts';
 import { MAX_BOTS, MAX_HUMANS } from '../../shared/protocol.ts';
 import type { RoomState } from '../engine/types.ts';
 import { matchInProgress } from './activity.ts';
@@ -12,6 +13,7 @@ interface Lease extends WorstCaseCost {
   bots: number;
   extraSlots: number;
   nmpzRound?: { number: number; remaining: number };
+  futureStills: number;
   notify: () => void;
 }
 const pools = new WeakMap<QuotaManager, Set<Lease>>();
@@ -61,7 +63,7 @@ function budget(state: RoomState, botMoveLimits: number[]) {
       humanCount: MAX_HUMANS,
       botMoveLimits,
       tileViewer: true,
-      nmpz: state.settings.nmpz,
+      nmpzRounds: nmpzRounds(state),
     }),
     bots: botMoveLimits.length,
   };
@@ -81,7 +83,8 @@ function roomManager(
     canStartMatch: (opts) => preflight(base, held(pool, own), opts),
     tryReserveStatic(count, replay) {
       if (!pool.has(own) || (!replay && (!active() || count > own.staticRequests))) return false;
-      if (!replay && own.nmpzRound && count > own.nmpzRound.remaining) return false;
+      const available = own.nmpzRound?.remaining ?? own.staticRequests - own.futureStills;
+      if (!replay && count > available) return false;
       const keep = held(pool, own).staticRequests;
       if (base.getState().staticRequests + count + keep > base.getCeilings().staticRequests)
         return false;
@@ -137,7 +140,7 @@ function roomManager(
 export function createRoomQuota(base: QuotaManager, notify: () => void) {
   const pool = pools.get(base) ?? new Set<Lease>();
   pools.set(base, pool);
-  const own: Lease = { ...empty(), extraSlots: 0, notify };
+  const own: Lease = { ...empty(), extraSlots: 0, futureStills: 0, notify };
   pool.add(own);
   let active = false;
   const changed = () => {
@@ -148,15 +151,20 @@ export function createRoomQuota(base: QuotaManager, notify: () => void) {
     manager,
     observe(state: RoomState) {
       const running = matchInProgress(state.phase);
+      // Ordinary panorama retries cannot borrow a future shared frame's reservation.
+      const future = state.cameraSchedule?.slice(state.roundNumber) ?? [];
+      own.futureStills = future.filter((mode) => mode === 'nmpz').length * STATIC_FRAME_ATTEMPTS;
       if (!running) own.nmpzRound = undefined;
-      else if (state.settings.nmpz && own.nmpzRound?.number !== state.roundNumber) {
+      else if (own.nmpzRound?.number !== state.roundNumber) {
         // A retry changes the generation, not the round number. Never reset its allowance.
         // The match budget already includes the new round; only the old unused hold expires.
         if (own.nmpzRound?.remaining) {
           own.staticRequests -= own.nmpzRound.remaining;
           changed();
         }
-        own.nmpzRound = { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS };
+        own.nmpzRound = roundCamera(state).nmpz
+          ? { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS }
+          : undefined;
       }
       if (running === active) return;
       active = running;

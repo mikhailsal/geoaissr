@@ -1,3 +1,4 @@
+import { nmpzRounds } from '../engine/camera.ts';
 import type { createStreetViewTiles } from '../images/street-view-tiles.ts';
 import type { LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import path from 'node:path';
@@ -175,7 +176,7 @@ export function buildQuotaSummaryForState(quotaManager: QuotaManager, state?: Ro
     humanCount: state?.playerOrder.length,
     botMoveLimits,
     tileViewer: true,
-    nmpz: state?.settings.nmpz,
+    nmpzRounds: state && nmpzRounds(state),
   });
 }
 

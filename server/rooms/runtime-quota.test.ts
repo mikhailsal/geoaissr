@@ -5,6 +5,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { createPrepareRound } from '../cli/prepare-round.ts';
 import { makeRoom, makeSettings, makeTarget } from '../engine/reduce-test-fixtures.ts';
+import { reduce } from '../engine/reduce.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
 import { createQuotaManager } from '../storage/quota.ts';
@@ -172,6 +173,62 @@ test('a Static retry can spend an expired round hold but not future or peer hold
   } finally {
     room.dispose();
     peer.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a mixed room releases the still allowance and restores normal bot requests', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-mixed-quota-'));
+  const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+    ceilings: { staticRequests: 68 },
+  });
+  const room = createRoomQuota(ledger, () => undefined);
+  try {
+    const options = {
+      rounds: 4,
+      humanCount: 2,
+      botMoveLimits: [2],
+      nmpzRounds: 2,
+      tileViewer: true,
+    };
+    expect(ledger.canStartMatch(options).worstCase).toEqual({
+      staticRequests: 68,
+      panoLoads: 8,
+      mapLoads: 16,
+    });
+    const playerId = 'h';
+    const joined = reduce(
+      makeRoom(),
+      { type: 'player_join', playerId, secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+      0,
+    );
+    const { bots } = reduce(joined.state, { type: 'add_bot', playerId }, 1).state.settings;
+    const loading = makeRoom({
+      phase: 'ROUND_LOADING',
+      roundNumber: 1,
+      settings: makeSettings({
+        rounds: 4,
+        bots: bots.map((bot) => ({ ...bot, moveLimit: 2 })),
+        cameraModes: ['moving', 'nmpz'],
+        cameraShuffle: true,
+      }),
+      cameraSchedule: ['nmpz', 'moving', 'nmpz', 'moving'],
+    });
+    const first = room.manager;
+    room.observe(loading);
+    expect(first.tryReserveStatic(1)).toBe(true);
+    room.observe({ ...loading, roundNumber: 2 });
+    expect(first.tryReserveStaticRetry?.(1)).toBe(false);
+    expect(first.tryReserveStatic(65)).toBe(false);
+    expect(first.tryReserveStatic(32)).toBe(true);
+    room.observe({ ...loading, roundNumber: 3 });
+    expect(first.tryReserveStatic(2)).toBe(true);
+    expect(first.tryReserveStatic(1)).toBe(false);
+    room.observe({ ...loading, roundNumber: 4 });
+    expect(first.tryReserveStatic(32)).toBe(true);
+    expect(first.tryReserveStatic(1)).toBe(false);
+  } finally {
+    room.dispose();
     rmSync(dir, { recursive: true, force: true });
   }
 });

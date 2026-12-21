@@ -134,7 +134,7 @@
       </div>
     {/if}
   {:else if nmpzFrame}
-    {#key nmpzFrame.url}
+    {#key `${view.matchId}:${view.roundNumber}:${nmpzFrame.url}`}
       <NmpzView
         frame={nmpzFrame}
         {browserMapsKey}

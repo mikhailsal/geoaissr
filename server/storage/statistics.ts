@@ -77,6 +77,9 @@ function matchMode(record: MatchRecord): StatisticsMode {
     moveEnabled: record.moveEnabled,
     ...(record.nmpz && { nmpz: record.nmpz }),
     ...(record.blinkSeconds && { blinkSeconds: record.blinkSeconds }),
+    ...(record.cameraModes && { cameraModes: record.cameraModes }),
+    ...(record.cameraShuffle !== undefined && { cameraShuffle: record.cameraShuffle }),
+    ...(record.blinkMoveEnabled !== undefined && { blinkMoveEnabled: record.blinkMoveEnabled }),
   };
 }
 

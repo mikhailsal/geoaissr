@@ -27,18 +27,13 @@
 
   // The leaves keep their last content while they slide away, after `view.loading` is gone.
   const loading = $derived(view.loading);
-  const rules = $derived(
-    [
-      formatTimerClock(view.roundDurationSec * 1000),
-      view.blinkSeconds
-        ? `Blink · ${view.blinkSeconds} с`
-        : view.nmpz
-          ? 'NMPZ'
-          : view.moveEnabled
-            ? null
-            : 'без движения',
-    ].filter((rule): rule is string => !!rule),
-  );
+  const mixed = $derived((view.cameraModes?.length ?? 1) > 1);
+  const camera = $derived.by(() => {
+    if (view.nmpz) return RU.lobby.cameraNmpz;
+    const movement = view.moveEnabled ? RU.lobby.cameraMoving : RU.lobby.cameraStationary;
+    if (view.blinkSeconds === undefined) return movement;
+    return `Blink · ${view.blinkSeconds} с · ${movement.toLowerCase()}`;
+  });
 
   /** Marks the shutter as opening: the styles below hand the pointer over and swap the count. */
   function markParting(node: HTMLElement): void {
@@ -75,7 +70,8 @@
       <p class="rules">
         <span>{MAP_LABELS_RU[view.map]} · <CountryName name={getRegionLabelRu(view.region)} /></span
         >
-        {#each rules as rule (rule)}<span>{rule}</span>{/each}
+        <span>{formatTimerClock(view.roundDurationSec * 1000)}</span>
+        <span class:mixed>{camera}</span>
         <RoundGrowthTag roundNumber={view.roundNumber} settings={view} />
       </p>
     </div>
@@ -218,6 +214,11 @@
     gap: var(--sp-1) var(--sp-4);
     color: var(--paper-dim);
     font-variant-numeric: tabular-nums;
+  }
+
+  .mixed {
+    color: var(--paint);
+    font-weight: 700;
   }
 
   /* The centre line of the road: it runs while the round is being prepared. */

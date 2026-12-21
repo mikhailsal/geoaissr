@@ -3,10 +3,11 @@ import { MAP_LABELS_RU } from '../../../shared/maps';
 import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
 import { calculateRoundScore } from '../../../shared/score';
-import type {
-  StatisticsMode,
-  StatisticsMatchDetail,
-  StatisticsOverview,
+import {
+  statisticsCameraModes,
+  type StatisticsMode,
+  type StatisticsMatchDetail,
+  type StatisticsOverview,
 } from '../../../shared/statistics';
 import type { ArchivedAnswer } from '../../../shared/storage-schemas';
 
@@ -24,9 +25,18 @@ export function formatMatchDate(iso: string): string {
   return Number.isFinite(date.getTime()) ? matchDate.format(date) : 'Дата неизвестна';
 }
 
-export function formatStatsMode({ map, moveEnabled, nmpz, blinkSeconds }: StatisticsMode): string {
-  if (blinkSeconds) return `${MAP_LABELS_RU[map]} · Blink · ${blinkSeconds} с`;
-  return `${MAP_LABELS_RU[map]} · ${nmpz ? 'NMPZ' : moveEnabled ? 'с перемещением' : 'без перемещения'}`;
+export function formatStatsMode(mode: StatisticsMode): string {
+  const cameras = statisticsCameraModes(mode);
+  const moving = 'с перемещением';
+  const stationary = 'без перемещения';
+  const movement = mode.blinkMoveEnabled === false ? stationary : moving;
+  const time = mode.blinkSeconds ? ` · ${mode.blinkSeconds} с` : '';
+  const labels = { moving, stationary, nmpz: 'NMPZ', blink: `Blink${time} · ${movement}` };
+  const selection = cameras.map((camera) => labels[camera]).join(', ');
+  const map = MAP_LABELS_RU[mode.map];
+  if (cameras.length === 1) return `${map} · ${selection}`;
+  const order = mode.cameraShuffle ? 'в случайном порядке' : 'по порядку';
+  return `${map} · ${order}: ${selection}`;
 }
 
 export function archivedCountryBonusPoints(

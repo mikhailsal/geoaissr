@@ -30,35 +30,39 @@ function still(page: Page) {
 async function startNmpz(host: Page, guest: Page): Promise<void> {
   const settings = await openLobbyDialog(host, 'Настройки партии');
   const camera = settings.getByRole('group', { name: 'Режим панорамы' });
-  const mode = camera.getByRole('radio', { name: 'NMPZ', exact: true });
-  const movement = camera.getByRole('radio', { name: 'С движением', exact: true });
-  const stationary = camera.getByRole('radio', { name: 'Без движения', exact: true });
+  const mode = camera.getByRole('checkbox', { name: 'NMPZ', exact: true });
+  const movement = camera.getByRole('checkbox', { name: 'С движением', exact: true });
+  const stationary = camera.getByRole('checkbox', { name: 'Без движения', exact: true });
   await expect(mode).toBeEnabled();
   await mode.check();
+  await movement.uncheck();
   await expect(
     camera.getByText('Один кадр для всех, без движения, поворота и приближения.'),
   ).toBeVisible();
   await expect(movement).toBeEnabled();
   await movement.check();
+  await mode.uncheck();
   await expect(movement).toBeChecked();
   await expect(mode).not.toBeChecked();
   await expect(camera.getByText(/^Можно перемещаться по улице/)).toBeVisible();
   await expect(stationary).toBeEnabled();
   await stationary.check();
+  await movement.uncheck();
   await expect(stationary).toBeChecked();
   await expect(movement).not.toBeChecked();
   await expect(
     camera.getByText(/^Можно поворачивать и приближать панораму, но нельзя перемещаться/),
   ).toBeVisible();
   await mode.check();
+  await stationary.uncheck();
   await expect(mode).toBeChecked();
   await closeLobbyDialog(settings);
   const readOnly = await openLobbyDialog(guest, 'Настройки партии');
   const guestCamera = readOnly.getByRole('group', { name: 'Режим панорамы' });
-  const guestMode = guestCamera.getByRole('radio', { name: 'NMPZ', exact: true });
+  const guestMode = guestCamera.getByRole('checkbox', { name: 'NMPZ', exact: true });
   await expect(guestMode).toBeChecked();
   for (const name of ['NMPZ', 'С движением', 'Без движения']) {
-    await expect(guestCamera.getByRole('radio', { name, exact: true })).toBeDisabled();
+    await expect(guestCamera.getByRole('checkbox', { name, exact: true })).toBeDisabled();
   }
   await closeLobbyDialog(readOnly);
   await readyInLobby(host, guest);

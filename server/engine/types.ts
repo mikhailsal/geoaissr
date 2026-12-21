@@ -1,3 +1,4 @@
+import type { CameraMode } from '../../shared/camera.ts';
 import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
   BotTurnThumbView,
@@ -163,6 +164,7 @@ export interface RoundArchiveRecord {
 }
 
 export interface RoomState {
+  cameraSchedule?: readonly CameraMode[];
   lobbyReadyIds?: string[];
   wins6h: { byProfileId: Record<string, number>; byBotId: Record<string, number> };
   matchId: string;
@@ -194,7 +196,14 @@ export interface RoomState {
 
 export type FinalMatchState = Pick<
   RoomState,
-  'gen' | 'settings' | 'players' | 'playerOrder' | 'roundNumber' | 'playedRounds' | 'humanVsAiTotal'
+  | 'gen'
+  | 'settings'
+  | 'cameraSchedule'
+  | 'players'
+  | 'playerOrder'
+  | 'roundNumber'
+  | 'playedRounds'
+  | 'humanVsAiTotal'
 >;
 
 export type EngineEvent =
@@ -456,41 +465,4 @@ export interface ReduceOutput {
   ack?: 'ok' | 'round_over' | 'already_confirmed' | 'not_in_round' | 'invalid' | 'forbidden';
 }
 
-export function createInitialRoomState(opts: {
-  matchId: string;
-  fakeMode: boolean;
-  settings: SettingsFile;
-  settingsNotice?: string;
-  quotaWarning?: string;
-  quotaSummary: QuotaSummaryView;
-  tunnel: TunnelStatusView;
-  availableHarnesses: HarnessCatalogEntry[];
-  timing?: RoomState['timing'];
-}): RoomState {
-  return {
-    ...(opts.timing ? { timing: opts.timing } : {}),
-    wins6h: {
-      byProfileId: Object.create(null) as Record<string, number>,
-      byBotId: Object.create(null) as Record<string, number>,
-    },
-    matchId: opts.matchId,
-    gen: 1,
-    matchStartedAt: null,
-    phase: 'LOBBY',
-    fakeMode: opts.fakeMode,
-    settings: opts.settings,
-    settingsNotice: opts.settingsNotice,
-    quotaWarning: opts.quotaWarning,
-    quotaSummary: opts.quotaSummary,
-    tunnel: opts.tunnel,
-    availableHarnesses: opts.availableHarnesses,
-    players: {},
-    playerOrder: [],
-    usedCountryIds: [],
-    roundNumber: 0,
-    loadingOrActive: null,
-    results: null,
-    playedRounds: [],
-    humanVsAiTotal: { humans: 0, ai: 0 },
-  };
-}
+export { createInitialRoomState } from './initial.ts';

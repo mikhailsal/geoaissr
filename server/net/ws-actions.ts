@@ -1,3 +1,4 @@
+import { nmpzRounds, roundCamera } from '../engine/camera.ts';
 import type { ServerWebSocket } from 'bun';
 import {
   MAX_PENDING_AUTH_CONNECTIONS,
@@ -38,7 +39,7 @@ export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): 
     humanCount: st.playerOrder.length,
     botMoveLimits,
     tileViewer: true,
-    nmpz: st.settings.nmpz,
+    nmpzRounds: nmpzRounds(st),
   });
   const quotaWarning = quotaManager.needsResetConfirm()
     ? (quotaManager.hasWriteError() ??
@@ -70,7 +71,7 @@ export function handlePanoLoadedMsg(deps: {
   const mayPlay =
     !player.isSpectator || (st.phase === 'ROUND_LOADING' && st.settings.pauseEveryRounds !== 1);
   const frame = st.loadingOrActive?.target?.nmpzFrame;
-  const hasPanorama = !st.settings.nmpz || (!!frame && frame.tiles === undefined);
+  const hasPanorama = !roundCamera(st).nmpz || (!!frame && frame.tiles === undefined);
   const billable = msg.countedLoad && !fakeMode && hasPanorama && mayPlay;
   if (billable) {
     const matchKey = `${st.matchId}:${st.matchStartedAt ?? 'unstarted'}`;
