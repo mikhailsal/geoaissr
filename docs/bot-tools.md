@@ -13,7 +13,13 @@ Bots inspect the panorama through the local bridge. Reasoning and usage appear i
 
 There is no `draft_guess` or `submit_guess`: both are unknown tools. Checkpoints come only from `current_guess` on `look` and `move`.
 
-Failed calls do not spend a turn. A final submission remains available after the paid-turn limit. Final answers cannot be overwritten. If the process exits or time expires without a final answer, the latest checkpoint is scored; with no checkpoint and no final answer the bot has no guess (no pin, zero points, "нет догадки"). Process completion drains terminal usage without holding round completion for a price request.
+Camera actions that fail on the server do not spend a turn. A lost reply does not mean the action failed. A final submission remains available after the paid-turn limit. Final answers cannot be overwritten. If the process exits or time expires without a final answer, the latest checkpoint is scored; with no checkpoint and no final answer the bot has no guess (no pin, zero points, "нет догадки"). Process completion drains terminal usage without holding round completion for a price request.
+
+### Paid calls over MCP
+
+For every `look` and `move`, the caller (Intuit or Detective eyes) supplies `operation_id` in the tool arguments: a string of 1–64 characters from `A–Z`, `a–z`, `0–9`, `_` and `-`. The bridge rejects a missing or invalid ID before contacting the server. It never generates one from the JSON-RPC request ID.
+
+Use a fresh ID for each new action, even with identical camera settings, and for every correction. Only if the entire MCP reply was lost, resend the same tool with the same ID and all arguments unchanged. While the camera is available, an exact repeat shares the in-flight call or returns its original result, including errors, without another action or charge. Reusing an ID with a different tool or arguments is rejected. Each bot's camera remembers up to 64 operations per round across both tools, including failures. At capacity it refuses new IDs rather than forgetting old ones.
 
 ### Moving
 
@@ -44,13 +50,16 @@ Every step records the reason before the action and the finding after it. No ext
 
 ### One-time correction
 
-The allowance belongs to the pending step (the one whose finding is due), not to the call arguments. A `look`/`move` missing `finding` (when one is due) or `current_guess`, or a `final_guess` missing `summary` or `finding` (empty or whitespace-only counts as missing), is rejected with `isError: true` and one Russian message that lists all missing fields and ends with `[GEO_BOT_JOURNAL_FIELD_MISSING]` (see [errors](./errors.md#GEO_BOT_JOURNAL_FIELD_MISSING)). A rejected `look`/`move` persists nothing: no finding, no checkpoint, no frame and no turn. A rejected `final_guess` saves its coordinates as a checkpoint only. The next call for the same pending step is accepted even with fields still missing, whatever its camera arguments: a missing finding marks the step `missing` (card text «вывод не записан»), a missing `current_guess` leaves the checkpoint unchanged and marks the step «новая точка не записана». On acceptance the finding, shifts and point are written first, then the camera action runs; if the frame fetch fails, the journal write stays and a retry never duplicates it.
+The allowance belongs to the pending step (the one whose finding is due), not to the call arguments. A `look`/`move` missing `finding` (when one is due) or `current_guess`, or a `final_guess` missing `summary` or `finding` (empty or whitespace-only counts as missing), is rejected with `isError: true` and one Russian message that lists all missing fields and ends with `[GEO_BOT_JOURNAL_FIELD_MISSING]` (see [errors](./errors.md#GEO_BOT_JOURNAL_FIELD_MISSING)). A rejected `look`/`move` writes nothing to the journal: no finding, no checkpoint, no frame and no turn. A rejected `final_guess` saves its coordinates as a checkpoint only. The next new call for the same pending step is accepted even with fields still missing, whatever its camera arguments: a missing finding marks the step `missing` (card text «вывод не записан»), a missing `current_guess` leaves the checkpoint unchanged and marks the step «новая точка не записана». On acceptance the finding, shifts and point are written first, then the camera action runs; if the frame fetch fails, the journal write stays and a retry never duplicates it.
 
 If the round ends before the last step got its finding, that step is `round-ended` (card text «раунд закончился раньше вывода»). Steps start as `pending` while the bot is working.
 
 Parallel calls: a `look`, `move` or `final_guess` sent before the pending step's frame was delivered could not have seen that frame. It is accepted without a correction, its `finding` and `shifts` are not written (the pending step shows «вывод не записан»), and its `current_guess` still becomes the checkpoint. A repeated `observe` returns the same four frames and adds no step. After the round is aborted or finalized, a late call emits no journal, frame or checkpoint event.
 
-Transport errors: if the bridge cannot reach the server, the bot gets «Нет связи с сервером игры. Повторите вызов один раз; если ошибка повторится — вызовите final_guess.» with `isError: true` and `[GEO_BOT_BRIDGE_UNREACHABLE]` (see [errors](./errors.md#GEO_BOT_BRIDGE_UNREACHABLE)). For `look` and `move`, whose turn may already be charged, the line asks for `final_guess` instead of a repeat.
+Transport errors: a bridge reply with `isError: true` and `[GEO_BOT_BRIDGE_UNREACHABLE]` (see [errors](./errors.md#GEO_BOT_BRIDGE_UNREACHABLE)) is **not** a lost MCP reply. Follow its instructions:
+
+- For `look` or `move`, the turn may already be charged. Do not repeat it. Intuit sends its best point via `final_guess`; Detective eyes answer from frames already received.
+- For other tools, repeat once. If the error recurs, Intuit or the brain calls `final_guess`; the eyes stop.
 
 ### Example
 
@@ -60,11 +69,11 @@ One round, as the bot sends it (`observe` → one `look` with a bounced first at
 // 1. observe: no arguments; returns four frames and opens step 0 «Первый взгляд».
 {}
 // 2. look without a finding: rejected, nothing stored, no turn charged.
-{ "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
+{ "operation_id": "a1", "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
   "current_guess": { "lat": 50.1, "lng": 14.4 } }
 // → isError: «Вызов look отклонён: не хватает поля finding (что показал предыдущий кадр). Повторите тот же вызов и добавьте finding. Кадр не запрошен, ход не списан. Исправление одно на шаг: … [GEO_BOT_JOURNAL_FIELD_MISSING]»
-// 3. the same look with the finding about step 0: accepted, opens step 1.
-{ "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
+// 3. corrected look with a new ID and the finding about step 0: accepted, opens step 1.
+{ "operation_id": "a2", "heading": 90, "pitch": 0, "fov": 40, "hypothesis": "Щит справа: кириллица значит восток Европы, латиница — запад.",
   "finding": "Правостороннее движение, жёлтая разметка по краю, ели: Центральная Европа.",
   "shifts": [{ "version": "Скандинавия", "effect": "weaker", "because": "Разметка по краю жёлтая." }],
   "current_guess": { "lat": 50.1, "lng": 14.4 } }
@@ -123,6 +132,8 @@ Each process gets its own bearer token, and the bridge (`bot-tools/main.ts`, `GE
 | brain | `final_guess`  | Freeze the final answer with `confidence`, `clue` and the `summary` | 0            |
 
 `look` and `move` share the slot's move limit. Every frame has a number; report lines, answers and the result card cite frames by it. In NMPZ, the eyes receive only the shared still as frame 1, with its real azimuth. They cannot call `look` or `move`. The brain still receives only text and can ask for `describe` or `text` about that same frame, not `drive`. The eyes file the report directly, without the text hunt.
+
+The eyes supply `operation_id` [just as Intuit does](#paid-calls-over-mcp), but no guess or journal fields. For example, a `look` during the text hunt takes `{ "operation_id": "eyes-1", "heading": 90, "fov": 30 }`. A later `move` for a drive request takes `{ "operation_id": "eyes-2", "heading": 90, "distance_m": 300 }`. The brain's `ask` does not supply the ID.
 
 ### Report, requests and answers
 

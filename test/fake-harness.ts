@@ -84,9 +84,13 @@ async function runNormalScenario(
     hypothesis: 'Проверяю дорожные знаки.',
   };
   // The first attempt omits the finding once to exercise the correction path.
-  const bounced = await callTool('look', { ...look, current_guess: STEP.current_guess });
+  const bounced = await callTool('look', {
+    ...look,
+    operation_id: 'a1',
+    current_guess: STEP.current_guess,
+  });
   if (!bounced.isError) throw new Error('expected a correction for the missing finding');
-  await callTool('look', { ...look, ...STEP });
+  await callTool('look', { ...look, ...STEP, operation_id: 'a2' });
   await callTool('final_guess', {
     lat: 55.75,
     lng: 37.61,
@@ -100,7 +104,13 @@ async function runInvalidArgsScenario(
   callTool: (n: string, a: Record<string, unknown>) => Promise<McpToolCallResult>,
 ): Promise<void> {
   await callTool('observe', {});
-  const badLook = await callTool('look', { heading: 999, pitch: 0, fov: 60, ...STEP });
+  const badLook = await callTool('look', {
+    operation_id: 'a1',
+    heading: 999,
+    pitch: 0,
+    fov: 60,
+    ...STEP,
+  });
   if (!badLook.isError) throw new Error('expected isError on invalid heading');
   const badLat = await callTool('final_guess', {
     lat: 120,
@@ -125,8 +135,8 @@ async function runParallelScenario(
 ): Promise<void> {
   await callTool('observe', {});
   const [r1, r2] = await Promise.all([
-    callTool('look', { heading: 0, pitch: 0, fov: 60, ...STEP }),
-    callTool('look', { heading: 180, pitch: 0, fov: 60, ...STEP }),
+    callTool('look', { operation_id: 'a1', heading: 0, pitch: 0, fov: 60, ...STEP }),
+    callTool('look', { operation_id: 'a2', heading: 180, pitch: 0, fov: 60, ...STEP }),
   ]);
   const errs = [r1, r2].filter((r) => Boolean(r.isError)).length;
   if (errs !== 1) throw new Error(`expected 1 ok + 1 turn-limit error, got errors=${errs}`);

@@ -128,12 +128,17 @@ const FINAL = {
 test('a look without a finding is corrected once over the bridge, then accepted with a marker', async () => {
   const events = await withBridgeBot({ moveLimit: 4 }, async (callTool) => {
     expect((await callTool('observe', {})).isError ?? false).toBe(false);
-    const bounced = await callTool('look', { ...CAMERA, current_guess: POINT });
+    const attempt = { ...CAMERA, current_guess: POINT, operation_id: 'a1' };
+    const bounced = await callTool('look', attempt);
     expect(bounced.isError).toBe(true);
     expect(textOf(bounced)).toContain('GEO_BOT_JOURNAL_FIELD_MISSING');
     expect(textOf(bounced)).toContain('finding');
-    const accepted = await callTool('look', { ...CAMERA, current_guess: POINT });
+    expect(await callTool('look', attempt)).toEqual(bounced);
+    const correction = { ...attempt, operation_id: 'a2' };
+    const accepted = await callTool('look', correction);
     expect(accepted.isError ?? false).toBe(false);
+    // A lost client reply: same operation, fresh JSON-RPC request, no second journal step.
+    expect(await callTool('look', correction)).toEqual(accepted);
     expect((await callTool('final_guess', FINAL)).isError ?? false).toBe(false);
   });
   const steps = foldJournal(events);
@@ -153,6 +158,7 @@ test('with a zero move limit the final finding lands on the first-look step', as
     await callTool('observe', {});
     const look = await callTool('look', {
       ...CAMERA,
+      operation_id: 'a1',
       finding: 'Видны горы.',
       current_guess: POINT,
     });
@@ -171,10 +177,10 @@ test('an unavailable look frame keeps the accepted finding and a retry does not 
   const events = await withBridgeBot({ moveLimit: 4, brokenLook: true }, async (callTool) => {
     await callTool('observe', {});
     const args = { ...CAMERA, finding: 'Видны горы и ели.', current_guess: POINT };
-    const first = await callTool('look', args);
+    const first = await callTool('look', { ...args, operation_id: 'a1' });
     expect(first.isError).toBe(true);
     expect(textOf(first)).toContain('Кадр недоступен');
-    await callTool('look', args);
+    await callTool('look', { ...args, operation_id: 'a2' });
     expect((await callTool('final_guess', FINAL)).isError ?? false).toBe(false);
   });
   const lookFindings = events.filter(
@@ -191,7 +197,7 @@ test('an unavailable look frame keeps the accepted finding and a retry does not 
 // Value: protects=the start frames stay step 0 when a bot looks before observe; fails_when=observe frames join the look step and step 0 is missing; why_new=only the observe-first order was driven end to end; seam=none; no_claim=which finding the out-of-order bot owes.
 test('observe after a paid look still opens step 0 with its four frames', async () => {
   const events = await withBridgeBot({ moveLimit: 4 }, async (callTool) => {
-    const look = await callTool('look', { ...CAMERA, current_guess: POINT });
+    const look = await callTool('look', { ...CAMERA, current_guess: POINT, operation_id: 'a1' });
     expect(look.isError ?? false).toBe(false);
     expect((await callTool('observe', {})).isError ?? false).toBe(false);
     expect((await callTool('final_guess', FINAL)).isError ?? false).toBe(false);

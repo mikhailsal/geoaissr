@@ -240,6 +240,11 @@ test('each role sees only its own tools over the bridge, and the brain gets no i
       expect(await names(brain)).toEqual(['briefing', 'ask', 'final_guess']);
       const observed = await eyes.callTool('observe', {});
       expect(observed.content.filter((c) => c.type === 'image')).toHaveLength(4);
+      const args = { heading: 0, operation_id: 'a1' };
+      const frame = await eyes.callTool('look', args);
+      expect(frame.content.some((c) => c.type === 'image')).toBe(true);
+      expect(await eyes.callTool('look', args)).toEqual(frame);
+      expect((await brain.callTool('look', args)).isError).toBe(true);
       // A token is bound to its role: the brain's cannot reach the camera.
       const stolen = await brain.callTool('observe', {});
       expect(stolen.isError).toBe(true);
@@ -273,7 +278,7 @@ test('the bridge hides the drive from both roles when movement is off', async ()
       const ask = (await brain.client.listTools()).tools.find((t) => t.name === 'ask');
       expect(JSON.stringify(ask?.inputSchema)).not.toContain('drive');
       await eyes.callTool('observe', {});
-      const moved = await eyes.callTool('move', { heading: 0 });
+      const moved = await eyes.callTool('move', { heading: 0, operation_id: 'a1' });
       expect(moved.isError).toBe(true);
       expect(textOf(moved)).toContain('Движение выключено');
     } finally {

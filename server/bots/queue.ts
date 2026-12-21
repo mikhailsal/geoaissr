@@ -6,6 +6,7 @@ import {
   moveInputSchema,
   observeInputSchema,
 } from '../../shared/bot-tools.ts';
+import { withPaidReplay } from './paid-replay.ts';
 import { executeFinalGuess } from './queue-guess.ts';
 import {
   correctionText,
@@ -305,8 +306,9 @@ export function createBotToolQueue(opts: {
     return next;
   }
 
+  const cameraClosed = () => st.finalized || !!st.handlers.blinkExpired?.();
   return {
-    dispatch,
+    dispatch: withPaidReplay(dispatch, ac.signal, cameraClosed),
     getTurnsUsed: () => st.turnsUsed,
     getFailedCalls: () => st.failedCalls,
     abort: (reason) => {
