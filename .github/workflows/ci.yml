@@ -65,3 +65,72 @@ jobs:
           path: test-results/room-screens/*.png
           if-no-files-found: ignore
           retention-days: 3
+
+  duplication-audit:
+    if: github.event_name == 'pull_request' && github.head_ref == 'audit/jscpd-duplication'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Group tracked sources and preserve Svelte line numbers
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          base = pathlib.Path(os.environ['RUNNER_TEMP']) / 'scan'
+          paths = subprocess.check_output(['git', 'ls-files', '*.ts', '*.js', '*.svelte', '*.css'], text=True)
+          def write(path, text):
+              path.parent.mkdir(exist_ok=True, parents=True)
+              path.write_text(text)
+          for name in paths.splitlines():
+              contents = pathlib.Path(name).read_text()
+              group = 'app'
+              if re.search(r'(^test/|^web/tests/|\.(test|spec)\.ts$|/(test-helpers|.*-fixtures?|rig-digest)\.ts$)', name):
+                  group = 'tests'
+              elif name.startswith('scripts/') or '/' not in name:
+                  group = 'tooling'
+              write(base / 'original' / group / name, contents)
+              dest = base / 'split' / group / name
+              if not name.endswith('.svelte'):
+                  write(dest, contents)
+                  continue
+              lines = contents.splitlines(keepends=True)
+              parts = {'ts': [], 'css': [], 'html': []}
+              state = 'html'
+              for line in lines:
+                  tag = line.startswith(('<script ', '<style>', '</script>', '</style>'))
+                  if line.startswith('<script '):
+                      state = 'ts'
+                  if line.startswith('<style>'):
+                      state = 'css'
+                  for ext, part in parts.items():
+                      part.append(line if not tag and state == ext else '\n')
+                  if line.startswith(('</script>', '</style>')):
+                      state = 'html'
+              for ext, part in parts.items():
+                  if ''.join(part).strip():
+                      write(pathlib.Path(str(dest) + '.' + ext), ''.join(part))
+          PY
+      - name: Scan source groups and cross-group matches
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tool" --no-audit --no-fund jscpd@5.4.4
+          tool="$RUNNER_TEMP/tool/node_modules/.bin/jscpd"
+          "$tool" --version
+          cd "$RUNNER_TEMP/scan"
+          scan() {
+            "$tool" --mode mild --min-tokens 50 --min-lines 5 --reporters json --output "$RUNNER_TEMP/reports/$1" "$2"
+          }
+          scan app split/app
+          scan tests split/tests
+          scan tooling split/tooling
+          scan combined split
+          scan native original
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duplication-reports
+          path: ${{ runner.temp }}/reports/
+          retention-days: 5
