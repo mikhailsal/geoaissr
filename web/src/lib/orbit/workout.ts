@@ -33,6 +33,7 @@ const armsAhead = (s: number): Partial<ArmPose> => ({
   ay: 0,
   az: s * 0.08,
   ex: -0.08,
+  wy: (-s * Math.PI) / 2,
   fist: 0,
 });
 /** Swung up through the sides, as far as they go beside the head. */
