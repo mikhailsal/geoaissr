@@ -390,6 +390,14 @@ test('bad IDs and overflow fail closed without evicting earlier paid results', a
   const look = (id: string, heading = 0) => queue.dispatch('look', { operation_id: id, heading });
   expect((await look('')).isError).toBe(true);
   expect((await look('x'.repeat(65))).isError).toBe(true);
+  const oversized = await queue.dispatch('look', {
+    operation_id: 'first',
+    heading: 0,
+    hypothesis: 'x'.repeat(16_385),
+  });
+  expect(oversized.isError).toBe(true);
+  expect(oversized.text).toContain('Слишком длинный запрос');
+  expect(queue.getTurnsUsed()).toBe(0);
   const first = await look('first');
   expect(first.text).toContain('look-ok');
   for (let i = 1; i < MAX_PAID_OPERATIONS; i++) await look(String(i), 999);

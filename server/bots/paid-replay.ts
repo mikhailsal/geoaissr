@@ -24,7 +24,13 @@ export function withPaidReplay(
   cameraClosed: () => boolean,
 ): BotToolEndpoint['dispatch'] {
   const operations = new Map<string, Operation>();
-  signal.addEventListener('abort', () => operations.clear(), { once: true });
+  signal.addEventListener(
+    'abort',
+    () => {
+      operations.clear();
+    },
+    { once: true },
+  );
 
   return (tool, raw) => {
     if (tool !== 'look' && tool !== 'move') return enqueue(tool, raw);

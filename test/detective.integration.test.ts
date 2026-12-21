@@ -228,8 +228,8 @@ test('each role sees only its own tools over the bridge, and the brain gets no i
     const eyes = await connect('eyes');
     const brain = await connect('brain');
     try {
-      const names = async (c: typeof eyes) => (await c.client.listTools()).tools.map((t) => t.name);
-      expect(await names(eyes)).toEqual([
+      const { tools } = await eyes.client.listTools();
+      expect(tools.map((t) => t.name)).toEqual([
         'observe',
         'look',
         'move',
@@ -237,7 +237,12 @@ test('each role sees only its own tools over the bridge, and the brain gets no i
         'next_request',
         'answer',
       ]);
-      expect(await names(brain)).toEqual(['briefing', 'ask', 'final_guess']);
+      for (const name of ['look', 'move']) {
+        const tool = tools.find((t) => t.name === name);
+        expect(tool?.inputSchema.required).toContain('operation_id');
+      }
+      const brainTools = (await brain.client.listTools()).tools.map((t) => t.name);
+      expect(brainTools).toEqual(['briefing', 'ask', 'final_guess']);
       const observed = await eyes.callTool('observe', {});
       expect(observed.content.filter((c) => c.type === 'image')).toHaveLength(4);
       const args = { heading: 0, operation_id: 'a1' };

@@ -133,6 +133,7 @@ test('a look without a finding is corrected once over the bridge, then accepted 
     expect(bounced.isError).toBe(true);
     expect(textOf(bounced)).toContain('GEO_BOT_JOURNAL_FIELD_MISSING');
     expect(textOf(bounced)).toContain('finding');
+    expect(textOf(bounced)).toContain('новый operation_id');
     expect(await callTool('look', attempt)).toEqual(bounced);
     const correction = { ...attempt, operation_id: 'a2' };
     const accepted = await callTool('look', correction);
