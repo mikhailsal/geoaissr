@@ -2,6 +2,14 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.6] - 2026-12-21
+
+### Fixed
+
+- **Lobby avatars clap palm to palm** instead of striking the backs of their hands together.
+- Both thumbs point up for GG, hands face the belly during laughter, and palms turn inward for kick guards and flip landings.
+- Avatars touch knuckles before putting on boxing gloves and keep their thumbs up on straight punches and squat reaches.
+
 ## [0.7.5] - 2026-12-21
 
 ### Fixed
