@@ -2,6 +2,14 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.7] - 2026-12-21
+
+### Added
+
+- **Mix camera modes across rounds.** Play the selected modes in order or shuffle them once per cycle.
+- Hosts can turn off movement in Blink rounds independently of the other modes.
+- Mixed-mode games now have their own statistics, separate from single-mode games.
+
 ## [0.7.6] - 2026-12-21
 
 ### Fixed
