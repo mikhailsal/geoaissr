@@ -20,10 +20,12 @@ const gg: Perform = ({ body, arms }, p) => {
       az: s * 0.374,
       ex: -2.011,
       ez: 0,
-      wy: s * 0.38,
-      wz: -s * 0.05,
-      fist: 0.87,
-      thumb: -0.82,
+      // Level the fist, turn the palm inward and extend the thumb above the knuckles.
+      wx: 0.71,
+      wy: -s * 0.7,
+      wz: s * 0.145,
+      fist: 1,
+      thumb: -1.18,
     });
   }
 };
@@ -41,10 +43,13 @@ const laugh: Perform = ({ body, arms }, p) => {
     Object.assign(arms[side], {
       ax: -0.249,
       ay: -s * 0.92,
-      az: s * (0.434 + 0.028 * beat),
+      az: s * (0.61 + 0.028 * beat),
       ex: -1.841,
       ez: 0,
-      wy: s * 0.35,
+      // Lay the hands across the belly instead of cupping them skyward.
+      wx: -0.18,
+      wy: -s * 1.16,
+      wz: -s * 0.49,
     });
   }
 };

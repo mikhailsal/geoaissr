@@ -93,7 +93,7 @@ const armsFront = (s: number): Partial<ArmPose> => ({
   ex: -0.4,
   ez: 0,
   wx: 0,
-  wy: 0,
+  wy: (-s * Math.PI) / 2,
   wz: 0,
   fist: 0.1,
 });
@@ -105,7 +105,7 @@ const armsGuard = (s: number): Partial<ArmPose> => ({
   ex: -2,
   ez: 0,
   wx: 0,
-  wy: s * 0.3,
+  wy: -s * 0.85,
   wz: 0,
   fist: 1,
 });

@@ -21,8 +21,8 @@ function avatar(robot: boolean): OrbitRig {
   }).rig;
 }
 
-function frame(rig: OrbitRig, kind: AvatarGesture, ms: number, reduced = false): void {
-  const gesture = ms < 0 || ms >= gestureDuration[kind] ? null : { kind, at: 0 };
+function frame(rig: OrbitRig, kind: AvatarGesture | null, ms: number, reduced = false): void {
+  const gesture = kind && ms >= 0 && ms < gestureDuration[kind] ? { kind, at: 0 } : null;
   poseRig(rig, { gesture, reduced, yaw: 0, gazeX: 0, gazeY: 0 }, ms, ms / 1000);
   rig.root.updateMatrixWorld(true);
 }
@@ -106,6 +106,85 @@ function checkFists(rig: OrbitRig): void {
   }
 }
 
+function checkAnimatedBoxing(rig: OrbitRig): void {
+  frame(rig, 'box', -512);
+  const [left, right] = rig.bindings.arms;
+  if (!left || !right) throw new Error('Missing fists');
+  let nearest = Infinity;
+  let gloved = false;
+  for (let ms = -16; ms <= 1392; ms += 16) {
+    frame(rig, 'box', ms);
+    gloved ||= left.glove.visible || right.glove.visible;
+    if (!gloved && ms >= 0) {
+      const a = left.wrist.localToWorld(new Vector3(0, -0.151, 0.015));
+      const b = right.wrist.localToWorld(new Vector3(0, -0.151, 0.015));
+      nearest = Math.min(nearest, a.distanceTo(b));
+      expect(rig.bindings.chest.worldToLocal(a).x).toBeLessThan(0);
+      expect(rig.bindings.chest.worldToLocal(b).x).toBeGreaterThan(0);
+    }
+    // End of the jab and cross holds, without jumping over the easing frames.
+    const fist = ms === 768 ? right : ms === 1392 ? left : null;
+    if (!fist) continue;
+    expect(fist.glove.visible).toBe(true);
+    const thumbSide = new Vector3(fist.s, 0, 0).transformDirection(fist.wrist.matrixWorld);
+    expect(thumbSide.y).toBeGreaterThan(0.9);
+  }
+  expect(nearest).toBeLessThan(0.025);
+}
+
+// Off-axis landmarks capture rotation as well as travel, including the root's spin.
+function landmarks({ root, bindings }: OrbitRig): Vector3[] {
+  const { movement, chest, pelvis, head, arms, legs } = bindings;
+  const joints = [root, movement, chest, pelvis, head];
+  for (const arm of arms) joints.push(arm.upper, arm.lower, arm.wrist, arm.fingers, arm.thumb);
+  for (const leg of legs) joints.push(leg.upper, leg.knee, leg.ankle);
+  return joints.map((joint) => new Vector3(0, 0, 0.1).applyMatrix4(joint.matrixWorld));
+}
+
+function poseDelta(rig: OrbitRig, reference: OrbitRig): number {
+  const idle = landmarks(reference);
+  let largest = 0;
+  for (const [i, point] of landmarks(rig).entries()) {
+    const matched = idle[i];
+    if (!matched) throw new Error('Missing idle landmark');
+    largest = Math.max(largest, point.distanceTo(matched));
+  }
+  return largest;
+}
+
+function checkPresentedHands(rig: OrbitRig): void {
+  for (const [kind, first, last] of [
+    ['gg', 560, 928],
+    ['laugh', 608, 608],
+    ['kick', 256, 880],
+    ['flip', 976, 976],
+  ] as const) {
+    frame(rig, kind, -512);
+    for (let ms = -16; ms <= last; ms += 16) {
+      frame(rig, kind, ms);
+      if (ms !== first && ms !== last) continue;
+      // The chest turns with the kick and the camera sees the flip at an angle.
+      const chest = rig.bindings.chest.matrixWorld;
+      for (const arm of rig.bindings.arms) {
+        const { palm } = hand(arm);
+        if (kind === 'laugh') {
+          const belly = new Vector3(0, 0, -1).transformDirection(chest);
+          expect(palm.dot(belly)).toBeGreaterThan(0.85);
+          continue;
+        }
+        const inward = new Vector3(-arm.s, 0, 0).transformDirection(chest);
+        expect(palm.dot(inward)).toBeGreaterThan(0.65);
+        if (kind === 'gg') {
+          // The thumb tip, not just the wrist, must clear the curled fingers.
+          const tip = arm.thumb.localToWorld(new Vector3(arm.s * 0.088, -0.14, 0.058));
+          const knuckle = arm.fingers.localToWorld(new Vector3(arm.s * 0.075, 0, 0));
+          expect(tip.y - knuckle.y).toBeGreaterThan(0.1);
+        }
+      }
+    }
+  }
+}
+
 for (const robot of [false, true]) {
   const base = robot ? 'robot' : 'human';
   test(`${base} claps palm to palm and holds contact in reduced motion`, () => {
@@ -121,6 +200,16 @@ for (const robot of [false, true]) {
     const rig = avatar(robot);
     try {
       checkFists(rig);
+      checkAnimatedBoxing(rig);
+    } finally {
+      rig.dispose();
+    }
+  });
+
+  test(`${base} turns palms toward the body for GG, laughter, kick and landing`, () => {
+    const rig = avatar(robot);
+    try {
+      checkPresentedHands(rig);
     } finally {
       rig.dispose();
     }
@@ -128,27 +217,42 @@ for (const robot of [false, true]) {
 
   test(`${base} hands stay attached and return to idle after every gesture`, () => {
     const rig = avatar(robot);
+    const reference = avatar(robot);
     try {
       for (const kind of AVATAR_GESTURES) {
-        for (const reduced of [false, true]) checkReturn(rig, kind, reduced);
+        for (const reduced of [false, true]) checkReturn(rig, reference, kind, reduced);
       }
     } finally {
       rig.dispose();
+      reference.dispose();
     }
   });
 }
 
-function checkReturn(rig: OrbitRig, kind: AvatarGesture, reduced: boolean): void {
+function checkReturn(
+  rig: OrbitRig,
+  reference: OrbitRig,
+  kind: AvatarGesture,
+  reduced: boolean,
+): void {
+  frame(reference, null, -500, reduced);
+  let largest = 0;
   frame(rig, kind, -500, reduced);
   const idle = hands(rig);
   const end = gestureDuration[kind];
   for (let ms = 0; ms <= end + 320; ms += 40) {
     frame(rig, kind, ms, reduced);
+    if (ms < end) {
+      frame(reference, null, ms, reduced);
+      largest = Math.max(largest, poseDelta(rig, reference));
+    }
     for (const arm of rig.bindings.arms) {
       const reach = arm.upper.getWorldPosition(new Vector3()).distanceTo(hand(arm).center);
       expect(reach).toBeLessThan(0.77);
     }
   }
+  // At least one joint must move by a palm radius beyond time-matched idle sway.
+  expect(largest).toBeGreaterThan(0.07);
   const returned = hands(rig);
   for (const side of [0, 1] as const) {
     expect(returned[side].palm.dot(idle[side].palm)).toBeGreaterThan(0.97);
