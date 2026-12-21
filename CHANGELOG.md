@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.2] - 2026-12-21
+
+### Changed
+
+- **Check for active matches before restarting the server.** Anyone can read the running version and the totals for open rooms, active matches and people online at [`/healthz`](README.md#public-server-status). A match stays active even if everyone disconnects. Room and player details still require sign-in.
+
 ## [0.7.1] - 2026-12-20
 
 ### Changed
