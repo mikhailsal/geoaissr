@@ -124,6 +124,7 @@ export interface ActiveRoundState {
   blinkEndsAt?: number;
   roundDeadlineAt: number | null;
   endsAt: number | null;
+  endMatchAfterScoring?: boolean;
   allHumansConfirmedAt: number | null;
   humanGuesses: Record<string, HumanGuessState>;
   bots: Record<string, BotRoundState>;

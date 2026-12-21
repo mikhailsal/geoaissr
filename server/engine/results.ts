@@ -1,3 +1,4 @@
+import { finishMatch } from './final.ts';
 import { cameraRules } from './camera.ts';
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
 import { autoAdvancesAtResults } from '../../shared/round-pacing.ts';
@@ -297,8 +298,10 @@ export function finishActiveRoundToResults(
   };
 
   const nextGen = state.gen + 1;
-  const autoAdvance = autoAdvancesAtResults(state.settings.pauseEveryRounds, state.roundNumber);
-  return {
+  const autoAdvance =
+    !active.endMatchAfterScoring &&
+    autoAdvancesAtResults(state.settings.pauseEveryRounds, state.roundNumber);
+  const scored: ReduceOutput = {
     state: {
       ...state,
       gen: nextGen,
@@ -334,6 +337,7 @@ export function finishActiveRoundToResults(
       },
     ],
   };
+  return active.endMatchAfterScoring ? finishMatch(scored.state, now, scored.effects) : scored;
 }
 
 interface AggregatedParticipant {
