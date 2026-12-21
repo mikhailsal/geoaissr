@@ -5,7 +5,7 @@
   let { points, compact = false }: { points?: number; compact?: boolean } = $props();
 </script>
 
-{#if points && points > 0}
+{#if points !== undefined}
   <span class="bonus" class:compact title="Бонус за страну включён в очки за раунд">
     <Flag size={compact ? 12 : 14} aria-hidden="true" />
     <span

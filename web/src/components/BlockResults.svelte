@@ -137,7 +137,7 @@
                 <td>{formatNumberRu(entry.roundScore)}</td>
                 <td>{entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}</td>
                 <td
-                  >{entry.countryBonusPoints
+                  >{entry.countryBonusPoints !== undefined
                     ? `+${formatNumberRu(entry.countryBonusPoints)}`
                     : '—'}</td
                 >

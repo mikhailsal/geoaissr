@@ -28,7 +28,7 @@
   } = $props();
   const rounds = $derived(new Map(fin.rounds.map((round) => [round.roundNumber, round])));
   const hasBonus = $derived(
-    fin.rounds.some((r) => r.entries.some((entry) => entry.countryBonusPoints)),
+    fin.rounds.some((r) => r.entries.some((entry) => entry.countryBonusPoints !== undefined)),
   );
 </script>
 

@@ -151,6 +151,7 @@ async function assertArchiveRunningScores(
   await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();
   await switchToRoundWithoutTrails(replay);
   await assertLocationLinks(replay, 48.8566, 2.3522);
+  await expect(replay.getByText('+0 за страну', { exact: true })).toBeVisible();
   await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
   await expect(answer.locator('.earned')).toContainText(`+${formatNumberRu(second)}`);
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first + second));
@@ -385,17 +386,12 @@ test('the final screen shows the country bonus and the replay recovers it from o
     const secondScore = Number((await second.locator('.earned').innerText()).replace(/\D/g, ''));
     expect(firstScore).toBe(2601);
     await verifyMatrixBonus(matrix, first, second);
+    await expect(matrix.getByText('+0 за страну', { exact: true })).toBeVisible();
     await checkPlayerBars(host.locator('.final-page'), firstScore + secondScore);
     await capture(host, 'final-bonus');
     const total = firstScore + secondScore;
 
-    await host.setViewportSize({ width: 375, height: 812 });
-    await expect
-      .poll(() =>
-        matrix.locator('.table-scroll').evaluate((node) => node.scrollWidth <= node.clientWidth),
-      )
-      .toBe(true);
-    await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
+    await verifyNarrowBonus(host, matrix, first);
     await host.setViewportSize({ width: 320, height: 700 });
     await expect(first.locator('.total')).toContainText(formatNumberRu(firstScore));
     await expect(first).not.toContainText(/Подъём|Снижение/);
@@ -414,6 +410,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
     await expect(replay.locator('.explanation')).toHaveCount(0);
     await switchToRoundWithoutTrails(replay);
     await assertLocationLinks(replay, 48.8566, 2.3522);
+    await expect(replay.getByText('+0 за страну', { exact: true })).toBeVisible();
     await expect(answer.getByText(/за страну/)).toHaveCount(0);
     await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
     await expect(replay.getByRole('button', { name: /Оля/ })).toHaveAccessibleName(
@@ -433,6 +430,16 @@ test('the final screen shows the country bonus and the replay recovers it from o
     await server.stop();
   }
 });
+
+async function verifyNarrowBonus(host: Page, matrix: Locator, first: Locator) {
+  await host.setViewportSize({ width: 375, height: 812 });
+  await expect
+    .poll(() =>
+      matrix.locator('.table-scroll').evaluate((node) => node.scrollWidth <= node.clientWidth),
+    )
+    .toBe(true);
+  await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
+}
 
 async function verifyMatrixBonus(matrix: Locator, first: Locator, second: Locator): Promise<void> {
   await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();

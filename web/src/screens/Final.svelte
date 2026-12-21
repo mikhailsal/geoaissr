@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liveRound } from '../lib/country-bonus';
   import { tick, type Snippet } from 'svelte';
   import { lobbyAppearance } from '$shared/avatar';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
@@ -49,7 +50,10 @@
 
   let replay: { openRound: (n: number) => void } | undefined = $state();
 
-  const fin = $derived(view.final);
+  const fin = $derived.by(() => {
+    const final = view.final;
+    return final && { ...final, rounds: final.rounds.map((round) => liveRound(round, view)) };
+  });
   const pending = $derived(actionState === 'pending');
   const inspectedEntry = $derived(
     fin?.rounds
