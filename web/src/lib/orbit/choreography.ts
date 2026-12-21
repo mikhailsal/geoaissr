@@ -22,9 +22,18 @@ export function composePose(t: number, sample: MotionSample, build: Build): Pose
   let planted = 0;
   for (const layer of sample.layers) {
     const performed = clonePose(rest);
-    if (layer.kind === 'wave') aim(performed.arms[0], hangingArm, idle);
-    if (acrobatic(layer)) performStunt(performed, layer, build);
-    else performEmote(performed, layer as Layer & { kind: Emote });
+    // Stunts move the arms on their own tracks, even at full layer weight.
+    if (acrobatic(layer)) {
+      aim(performed.arms[0], hangingArm, idle);
+      performStunt(performed, layer, build);
+    } else {
+      const { kind, enter, exit } = layer;
+      if (kind === 'wave') aim(performed.arms[0], hangingArm, idle);
+      if (kind === 'split' || kind === 'box' || kind === 'prisyadka') {
+        aim(performed.arms[0], hangingArm, idle * (1 - enter * (1 - exit)));
+      }
+      performEmote(performed, layer as Layer & { kind: Emote });
+    }
     mixPose(pose, performed, layer.weight);
     // Feet that one pose keeps on the floor stay there while it fades into another.
     if (layer.weight <= 0) continue;

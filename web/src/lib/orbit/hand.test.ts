@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
 import { OrthographicCamera, Vector3, type Group } from 'three';
 import { defaultAvatar } from '../../../../shared/avatar';
+import { composePose } from './choreography';
 import { isMesh } from './hull';
 import { buildRig } from './painter';
 import { poseRig } from './pose';
 import { createAvatar, Rasterizer, type OrbitArm } from './rig';
-import type { StageState } from './types';
+import { motionEnd, sampleMotion } from './timeline';
+import type { OrbitGesture, StageState } from './types';
 
 // Isolate each animated finger group head-on at 100 pixels per world unit.
 // Count opaque runs across the distal fingers, not meshes hidden inside a mitten.
@@ -138,8 +140,44 @@ test('human and robot thumbs point out at rest and in during a wave', () => {
       const waving = arms.find((arm) => arm.upper.position.x > 0);
       if (!waving) throw new Error('Missing waving arm');
       checkWave(waving);
+      const free = arms.find((arm) => arm.upper.position.x < 0);
+      if (!free) throw new Error('Missing hanging arm');
+      checkHangingHand(free);
+      poseRig(rig, { ...state, reduced: true }, 1250, 1.25);
+      checkWave(waving);
+      checkHangingHand(free);
     } finally {
       rig.dispose();
     }
+  }
+});
+
+function freeArm(gesture: OrbitGesture | null, ms: number) {
+  const build = { scaleY: 1, sway: 0.25 };
+  return composePose(ms / 1000, sampleMotion(gesture, ms), build).arms[0];
+}
+
+test('full-weight gestures start and return with the hanging forearm', () => {
+  const loops = ['split', 'box', 'prisyadka'] as const;
+  for (const kind of [...loops, 'jump', 'flip', 'kick', 'squat', 'jacks'] as const) {
+    const gesture = { kind, at: 0 };
+    const end = motionEnd(gesture);
+    for (const ms of [0, end - 1, end]) {
+      const idle = freeArm(null, ms);
+      const arm = freeArm(gesture, ms);
+      expect(arm.ey).toBeCloseTo(idle.ey, 3);
+      expect(arm.wy).toBeCloseTo(idle.wy, 3);
+    }
+  }
+});
+
+test('the split and jump still reach their authored open-hand targets', () => {
+  for (const kind of ['split', 'jump'] as const) {
+    const gesture = { kind, at: 0 };
+    const arm = freeArm(gesture, motionEnd(gesture) / 2);
+    expect(arm.ey).toBeCloseTo(0);
+    expect(arm.wy).toBeCloseTo(0);
+    expect(arm.fist).toBeCloseTo(0.05);
+    expect(arm.az).toBeLessThan(-2);
   }
 });

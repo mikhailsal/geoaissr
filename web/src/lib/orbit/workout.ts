@@ -19,6 +19,7 @@ const armsDown = (s: number): Partial<ArmPose> => ({
   ay: 0,
   az: s * 0.2,
   ex: -0.25,
+  ey: 0,
   ez: 0,
   wx: 0,
   wy: 0,

@@ -122,7 +122,12 @@ const armsCounter = (s: number): Partial<ArmPose> => ({
 
 function arms(pose: Pose, shape: (s: number) => Partial<ArmPose>, weight: number): void {
   if (weight <= 0) return;
-  for (const side of SIDES) aim(pose.arms[side], shape(sideSign(side)), weight);
+  for (const side of SIDES) {
+    const target = shape(sideSign(side));
+    // Unwind the free forearm with the reach, retaining the authored wrist defaults.
+    const reach = side === 0 ? { ey: 0, wx: -0.036, wz: 0.05, ...target } : target;
+    aim(pose.arms[side], reach, weight);
+  }
 }
 
 /** Reduced motion: a proud stance stands in for the acrobatics. */
