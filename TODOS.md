@@ -92,17 +92,6 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 **Priority:** P3
 **Depends on:** spike S1, the "First game" gate
 
-### Idempotent bot tool calls through bridge operation IDs
-
-**What:** The MCP bridge stamps each tool call with an operation ID; the server answers a repeated ID with the stored result instead of running the action again.
-
-**Why:** A bridge retry after a network blip can today charge a second paid turn or write a second checkpoint. The step journal dedupes identical writes, but not a repeated camera action.
-
-**Context:** Raised in the eng review of the bot step journal (2026-11-20). `server/bots/queue.ts` serializes calls; the operation ID would be checked before the turn is charged. Until then the bridge transport error (`GEO_BOT_BRIDGE_UNREACHABLE`) tells the model to repeat a free call only once and never to repeat a paid `look` or `move` (v0.3.1). Tracked as GitHub issue #23.
-
-**Effort:** S
-**Priority:** P3
-
 ### The fake-harness MCP bridge test times out under parallel load
 
 **What:** Make `test/integration.test.ts` "fake-harness MCP bridge handles all 5 completion scenarios and rejects expired token" finish inside its time limit on a busy machine.
@@ -367,6 +356,21 @@ The owner put these aside to build the Detective play style first. It shipped in
 **Priority:** P3
 
 ## Completed
+
+### Idempotent bot tool calls through bridge operation IDs
+
+**What:** The MCP bridge stamps each tool call with an operation ID; the server answers a repeated ID with the stored result instead of running the action again.
+
+**Why:** A bridge retry after a network blip can today charge a second paid turn or write a second checkpoint. The step journal dedupes identical writes, but not a repeated camera action.
+
+**Context:** Raised in the eng review of the bot step journal (2026-11-20). `server/bots/queue.ts` serializes calls; the operation ID would be checked before the turn is charged. Until then the bridge transport error (`GEO_BOT_BRIDGE_UNREACHABLE`) tells the model to repeat a free call only once and never to repeat a paid `look` or `move` (v0.3.1). Tracked as GitHub issue #23.
+
+**Effort:** S
+**Priority:** P3
+
+**Completed:** v0.7.3 (2026-12-21)
+
+**Delivery:** The original proposal above changed in two ways. Only `look` and `move` use IDs, and the MCP caller supplies `operation_id`, not the bridge. While the camera is available, an exact retry shares the original request or returns its result. New actions and corrections require new IDs. See [paid calls over MCP](docs/bot-tools.md#paid-calls-over-mcp).
 
 ### Detective: first rounds with a real model
 
