@@ -41,8 +41,10 @@
   let {
     retainedPano = null,
     roomActions,
+    roomBack,
   }: {
     retainedPano?: string | null;
+    roomBack?: Snippet;
     roomActions?: Snippet<[dismiss?: () => void]>;
   } = $props();
   const store = new GameStore(() => {
@@ -81,12 +83,15 @@
   onMount(() => {
     store.connect();
   });
-  onDestroy(() => {
-    store.destroy();
-  });
+  onDestroy(store.destroy.bind(store));
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
+  const checkingRoom = $derived(roomActions && store.authState === 'checking');
+  const unreachable = $derived(Boolean(roomActions) && store.authError === 'unreachable');
+  const pending = $derived(
+    !view && (store.authState === 'error' ? unreachable : store.joined || checkingRoom),
+  );
   export function livePanoKey(): string | null {
     if (!inGamePhase || !view || (view.phase !== 'ROUND_LOADING' && view.phase !== 'ROUND_ACTIVE'))
       return null;
@@ -222,7 +227,7 @@
   {/if}
 {/snippet}
 
-{#if roomActions && !inGamePhase}
+{#if roomActions && !inGamePhase && !pending}
   <div class="room-bar panel">{@render roomActions()}</div>
 {/if}
 
@@ -257,8 +262,12 @@
 
   {#if retainedPano !== null && retainedPano !== livePanoKey()}
     <!-- Do not construct the next map or panorama behind the room directory. -->
-  {:else if store.joined && store.authState !== 'error' && !view}
-    <RoomPending failed={store.connectionState === 'offline_failed'} onRetry={handleRetryConnect} />
+  {:else if pending}
+    <RoomPending
+      {roomBack}
+      failed={unreachable || store.connectionState === 'offline_failed'}
+      onRetry={handleRetryConnect}
+    />
   {:else if !inGamePhase || !view}
     <Join
       role={store.role}
@@ -270,9 +279,7 @@
       joinError={store.joinError}
       savedProfile={store.profile.saved}
       sessionActive={hasProfile}
-      onLogout={() => {
-        profileLogout();
-      }}
+      onLogout={profileLogout}
       onRetry={handleRetryConnect}
       onLogin={(code: string) => {
         store.login(code);
@@ -316,7 +323,6 @@
       onReady={() => {
         store.lobbyReady(view.gen);
       }}
-      onEndMatch={handleEndMatch}
     >
       {#snippet profile(close: () => void)}
         {@const me = view.players.find((player) => player.id === view.viewerId)}
@@ -406,7 +412,6 @@
         actionState={store.resultsAction}
         onPlayAgain={handlePlayAgain}
         loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
-        onEndMatch={handleEndMatch}
         onEditProfile={openProfile}
         onResetBotWins={(id: string) => {
           store.resetBotWins(id);

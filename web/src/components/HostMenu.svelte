@@ -17,7 +17,7 @@
     inviteUrl: string | null;
     roundNumber: number;
     totalRounds: number;
-    onEndMatch: () => void;
+    onEndMatch?: () => void;
     /** The results of a round are on their way: ending the match now would drop that round. */
     endLocked?: boolean;
     onOpenProfile?: (event: MouseEvent) => void;
@@ -48,7 +48,7 @@
   let root = $state<HTMLDivElement>();
 
   const canEndEarly = $derived(
-    viewerIsHost && !endLocked && phase !== 'LOBBY' && phase !== 'FINAL',
+    viewerIsHost && !endLocked && phase !== 'LOBBY' && phase !== 'FINAL' && Boolean(onEndMatch),
   );
   const playedBeforeEnd = $derived(
     phase === 'ROUND_RESULTS' ? roundNumber : Math.max(0, roundNumber - 1),
@@ -196,7 +196,7 @@
           onclick={() => {
             menuOpen = false;
             confirmEnd = false;
-            onEndMatch();
+            onEndMatch?.();
           }}
         >
           {RU.lobby.confirmEndBtn}
@@ -277,7 +277,7 @@
       <span class="fake-pill">{RU.fakeModeBadge}</span>
     {/if}
     {@render invite()}
-    {#if viewerIsHost && canEndEarly}
+    {#if canEndEarly}
       <div class="dropdown-wrap">
         {@render trigger('Меню хоста')}
         {#if menuOpen}

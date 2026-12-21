@@ -216,7 +216,13 @@ test.beforeAll(async () => {
   );
   server = await createServer({
     configFile: path.resolve('vite.config.ts'),
-    server: { port: 0, proxy: {} },
+    // Keep parallel fixtures out of this cache and prebundle the lazy Round dependency before use.
+    cacheDir: path.join(temp, '.vite'),
+    optimizeDeps: {
+      entries: [path.join(temp, 'index.html')],
+      include: ['@googlemaps/js-api-loader'],
+    },
+    server: { port: 0, proxy: {}, hmr: false },
     plugins: [
       {
         name: 'mock-pano-loader',

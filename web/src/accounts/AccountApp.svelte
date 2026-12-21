@@ -193,16 +193,19 @@
 </script>
 
 {#if playing && account && !loading}
+  {#snippet roomBack(dismiss?: () => void)}
+    <a
+      href="/"
+      class="btn"
+      onclick={(event) => {
+        toggleDirectory(event);
+        if (retainedPano) dismiss?.();
+      }}>К комнатам</a
+    >
+  {/snippet}
   {#snippet roomActions(dismiss?: () => void)}
     <nav bind:this={roomNav} class="account-game-nav" aria-label="Навигация комнаты">
-      <a
-        href="/"
-        class="btn"
-        onclick={(event) => {
-          toggleDirectory(event);
-          if (retainedPano) dismiss?.();
-        }}>К комнатам</a
-      >
+      {@render roomBack(dismiss)}
       {#if current && target && account}
         {#if current.ownerId !== account.profileId}<button
             class="btn btn-danger"
@@ -217,7 +220,7 @@
       {/if}
     </nav>
   {/snippet}
-  <App bind:this={game} {retainedPano} {roomActions} />
+  <App bind:this={game} {retainedPano} {roomActions} {roomBack} />
   {#if error && !roomNav && !retainedPano}
     <div class="panel room-error">
       <span role="alert">{error}</span>
