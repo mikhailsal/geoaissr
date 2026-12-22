@@ -54,6 +54,12 @@ export const addBotMessageSchema = z.object({
   seq: z.number().int().nonnegative(),
 });
 
+export const copyBotMessageSchema = z.object({
+  type: z.literal('copy_bot'),
+  seq: z.number().int().nonnegative(),
+  botId: z.string().min(1).max(64),
+});
+
 export const removeBotMessageSchema = z.object({
   type: z.literal('remove_bot'),
   seq: z.number().int().nonnegative(),

@@ -115,6 +115,10 @@ The finish screen and past games share the winner portrait, position chart and s
 
 ## AI play style in the lobby
 
+The host’s «Список ИИ» stays below the stage even when the list is empty or full. The dialog counts active opponents separately from saved slots and lists every saved opponent regardless of stage page. At 3/3 the stage hides its Add shortcut. The list keeps Add and Copy visible but disabled and explains that switching an opponent off does not free a slot.
+
+Each row shows participation and vision status separately. Confirm removal in the row with focus on Cancel. Closing settings returns to the same row when it still exists.
+
 The slot settings show «Стиль игры» as two buttons, «Интуит» and «Детектив»; the selected one uses the primary button style and `aria-pressed`. A hint under them, in the same small caption style as the other slot hints, says what the selected style does, and for a Detective ends with «Детективу нужно не меньше 90 с». When a slot set to Detective will play Intuit in this match (round shorter than 90 seconds), a bordered note (`1px solid var(--paint)`, `role="note"`) under the hint says why, and the nameplate exposes the same sentence as its accessible description and tooltip. For a Detective the style block also holds «Глаза детектива», a bordered fieldset with «CLI-харнесс глаз» (first option «как у мозга (harness · model)», then every harness, the missing ones disabled with their reason), «Модель глаз» once the eyes have a harness of their own, and «Усилия глаз (effort)», low by default. A caption under them says that low effort is usually enough for the eyes and that the brain's effort is set lower down. The harness, model and effort selects of the slot read «CLI-харнесс мозга», «Модель мозга» and «Усилия мозга (effort)» for a Detective. A slot that will play Detective shows « · Детектив» in the nameplate description, followed by «, глаза: harness · model» when the eyes run on another model. During a round the bot's status in the player rail reads «детектив · ход N/M».
 
 ## AI result cards

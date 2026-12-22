@@ -119,12 +119,6 @@
     }
     store.updateLobby(patch);
   };
-  const handleAddBot = (): void => {
-    store.addBot();
-  };
-  const handleRemoveBot = (botId: string): void => {
-    store.removeBot(botId);
-  };
   const handleReleaseGuestSeat = (playerId: string): void => {
     store.releaseGuestSeat(playerId);
   };
@@ -310,8 +304,12 @@
       checkingVisionBotId={store.checkingVisionBotId}
       visionToastByBot={store.visionToastByBot}
       onUpdateLobby={handleUpdateLobby}
-      onAddBot={handleAddBot}
-      onRemoveBot={handleRemoveBot}
+      onManageBot={store.manageBot.bind(store)}
+      botPending={store.botActionPending}
+      botError={store.botActionError}
+      onDismissBotError={() => {
+        store.botActionError = null;
+      }}
       onReleaseGuestSeat={handleReleaseGuestSeat}
       onUpdateBot={handleUpdateBot}
       onApplyBotPreset={handleApplyBotPreset}

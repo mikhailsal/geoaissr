@@ -260,6 +260,7 @@ export type EngineEvent =
       patch: LobbySettingsPatch;
     }
   | { type: 'add_bot'; playerId: string }
+  | { type: 'copy_bot'; playerId: string; botId: string }
   | { type: 'remove_bot'; playerId: string; botId: string }
   | { type: 'update_bot'; playerId: string; botId: string; patch: Record<string, unknown> }
   | {

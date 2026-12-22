@@ -10,6 +10,8 @@
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
   import type { ClientViewState, ConfirmedReaders, LobbySettingsPatch } from '$shared/protocol';
+  import type { BotAction } from '../lib/game-commands.svelte';
+  import BotList from '../components/BotList.svelte';
   import BotSlotEditor from '../components/BotSlotEditor.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import LobbySettingsPanel from '../components/LobbySettingsPanel.svelte';
@@ -30,8 +32,10 @@
     checkingVisionBotId: string | null;
     visionToastByBot: Record<string, VisionToast | undefined>;
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
-    onAddBot: () => void;
-    onRemoveBot: (botId: string) => void;
+    onManageBot: (action: BotAction) => void;
+    botPending: boolean;
+    botError: string | null;
+    onDismissBotError: () => void;
     onReleaseGuestSeat: (playerId: string) => void;
     onUpdateBot: (botId: string, patch: Record<string, unknown>) => void;
     onApplyBotPreset: (botId: string, preset: Exclude<DifficultyPreset, 'custom'>) => void;
@@ -57,8 +61,10 @@
     checkingVisionBotId,
     visionToastByBot,
     onUpdateLobby,
-    onAddBot,
-    onRemoveBot,
+    onManageBot,
+    botPending,
+    botError,
+    onDismissBotError,
     onReleaseGuestSeat,
     onUpdateBot,
     onApplyBotPreset,
@@ -71,7 +77,7 @@
   }: Props = $props();
 
   type CharacterTab = 'appearance' | 'profile' | 'bot';
-  let roomDialog = $state<'settings' | 'statistics' | null>(null);
+  let roomDialog = $state<'settings' | 'statistics' | 'bots' | null>(null);
   interface OpenCharacter {
     id: string;
     bot: boolean;
@@ -102,7 +108,9 @@
       if (editing) return;
       const target = wardrobeTrigger?.isConnected
         ? wardrobeTrigger
-        : stageRoot?.querySelector<HTMLElement>('.nameplate');
+        : roomDialog === 'bots'
+          ? null
+          : stageRoot?.querySelector<HTMLElement>('.nameplate');
       target?.focus({ preventScroll: true });
     });
   }
@@ -150,6 +158,10 @@
   }
 
   $effect(() => {
+    if (!view.viewerIsHost && roomDialog === 'bots') {
+      roomDialog = null;
+      if (editing?.bot) closeWardrobe();
+    }
     if (connected && editing && !editing.self && !person) closeWardrobe();
   });
   const usedColors = $derived<ParticipantColorId[]>([
@@ -172,7 +184,14 @@
     onStart={onStartMatch}
     {onReady}
     {readyAction}
-    {onAddBot}
+    {botPending}
+    {botError}
+    onAddBot={() => {
+      onManageBot({ type: 'add_bot' });
+    }}
+    onOpenBots={() => {
+      roomDialog = 'bots';
+    }}
     onOpenSettings={() => {
       roomDialog = 'settings';
     }}
@@ -208,6 +227,33 @@
   >
     <LobbySettingsPanel {view} {minDurationSec} {connected} {onUpdateLobby} {onConfirmQuotaReset} />
   </LobbyDialog>
+{:else if roomDialog === 'bots' && view.viewerIsHost}
+  <BotList
+    {view}
+    {connected}
+    {checkingVisionBotId}
+    pending={botPending}
+    error={botError}
+    onClose={() => {
+      roomDialog = null;
+      onDismissBotError();
+    }}
+    onEdit={(event: MouseEvent, botId: string) => {
+      openWardrobe(event, botId, true);
+    }}
+    onAdd={() => {
+      onManageBot({ type: 'add_bot' });
+    }}
+    onCopy={(botId: string) => {
+      onManageBot({ type: 'copy_bot', botId });
+    }}
+    onToggle={(botId: string, enabled: boolean) => {
+      onManageBot({ type: 'update_bot', botId, patch: { enabled } });
+    }}
+    onRemove={(botId: string) => {
+      onManageBot({ type: 'remove_bot', botId });
+    }}
+  />
 {:else if roomDialog === 'statistics' && profileToken}
   <Statistics
     player={view.players.find((p) => p.id === view.viewerId)}
@@ -254,7 +300,7 @@
       {usedColors}
       isCheckingVision={checkingVisionBotId === bot.id}
       visionToast={visionToastByBot[bot.id]}
-      isHost={view.viewerIsHost && connected}
+      isHost={view.viewerIsHost && connected && !botPending}
       roundDurationSec={view.roundDurationSec}
       nmpz={view.nmpz}
       onResetWins={() => {
@@ -271,7 +317,7 @@
       }}
       onRemove={() => {
         closeWardrobe();
-        onRemoveBot(bot.id);
+        onManageBot({ type: 'remove_bot', botId: bot.id });
       }}
     />
   {/if}

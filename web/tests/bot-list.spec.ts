@@ -1,0 +1,252 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { BotSlotConfig } from '../../shared/storage-schemas';
+import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
+import { closeLobbyDialog, expectLobbyPlayers } from './lobby-navigation';
+import { capture } from './results-screens';
+
+const check = {
+  passed: true,
+  elapsedMs: 4000,
+  checkedAt: '2026-01-01T00:00:00Z',
+  model: 'claude-haiku-5-5',
+  effort: 'low',
+  imageSize: 400,
+} as const;
+
+const detective: BotSlotConfig = {
+  id: 'north',
+  name: 'Север',
+  color: 'p-4',
+  enabled: true,
+  harness: 'claude',
+  model: 'claude-sonnet-5-5',
+  effort: 'medium',
+  moveLimit: 4,
+  imageSize: 400,
+  budgetSec: 120,
+  difficultyPreset: 'custom',
+  personalityPreset: 'neutral',
+  personalityText: '',
+  playStyle: 'detective',
+  eyes: { harness: 'claude', model: check.model },
+  lastVisionCheck: check,
+};
+
+function button(scope: Page | Locator, name: string): Locator {
+  return scope.getByRole('button', { name, exact: true });
+}
+
+async function enter(page: Page, url: string, name: string): Promise<void> {
+  await page.goto(url);
+  await page.getByLabel('Ваше имя').fill(name);
+  await button(page, 'Войти').click();
+  await button(page, 'Понятно').click();
+}
+
+async function openList(page: Page): Promise<Locator> {
+  await button(page, 'Список ИИ').click();
+  const list = page.getByRole('dialog', { name: 'Список ИИ', exact: true });
+  await expect(button(list, 'Закрыть')).toBeFocused();
+  return list;
+}
+
+async function expectFull(list: Locator): Promise<void> {
+  const reason =
+    'Все 3 места заняты. Выключенные ИИ тоже занимают место. Чтобы добавить или скопировать ИИ, удалите одного из списка.';
+  await expect(list.getByText(reason)).toBeVisible();
+  const copies = list.getByRole('button', { name: /^Копировать: /u });
+  await expect(copies).toHaveCount(3);
+  for (const action of [button(list, 'Добавить ИИ'), ...(await copies.all())]) {
+    await expect(action).toBeVisible();
+    await expect(action).toBeDisabled();
+    await expect(action).toHaveAccessibleDescription(reason);
+  }
+}
+
+async function remove(list: Locator, label: string): Promise<void> {
+  await button(list, `Удалить: ${label}`).click();
+  await expect(button(list, 'Отмена')).toBeFocused();
+  await button(list, 'Удалить').click();
+  await expect(button(list, `Участвует: ${label}`)).toHaveCount(0);
+}
+
+test('a copy starts off without vision history, still takes a place and stays independently editable', async ({
+  page,
+}) => {
+  const room = await startIsolatedFakeServer({ bots: [detective], roundDurationSec: 120 });
+  try {
+    await enter(page, room.hostUrl, 'Луна');
+    await expect(button(page, 'Добавить ИИ')).toBeVisible();
+    await capture(page, 'bot-list-deck');
+    const list = await openList(page);
+    const rows = list.getByRole('listitem');
+    const add = button(list, 'Добавить ИИ');
+    const source = button(list, 'Участвует: Север');
+    const copy = button(list, 'Участвует: Север 2');
+    await expect(source).toHaveAttribute('aria-pressed', 'true');
+    await button(list, 'Копировать: Север').click();
+    await expect(copy).toBeFocused();
+    await expect(copy).toHaveAttribute('aria-pressed', 'false');
+    await expect(list.getByText('Копия создана. ИИ выключен.')).toBeVisible();
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) {
+      await expect(row).toContainText(detective.model);
+      await expect(row).toContainText('Детектив');
+      await expect(row).toContainText(check.model);
+    }
+    await expect(rows.first()).toContainText('Зрение: проверено за 4 с');
+    await expect(rows.last()).toContainText('Зрение: не проверено');
+    await copy.press('Space');
+    await expect(copy).toHaveAttribute('aria-pressed', 'true');
+    await expect(source).toHaveAttribute('aria-pressed', 'true');
+    await copy.click();
+    await expect(copy).toHaveAttribute('aria-pressed', 'false');
+    await add.click();
+    await expect(list).toContainText('Играют: 2 · Мест занято: 3 из 3');
+    await expectFull(list);
+    await add.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await assertAxeClean(page, 'Full bot list');
+    await capture(page, 'bot-list-full');
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Список ИИ')).toBeFocused();
+    await expect(button(page, 'Список ИИ')).toContainText(/3\s*\/\s*3/u);
+    await capture(page, 'bot-list-deck-full');
+    await openList(page);
+    await expect(copy).toHaveAttribute('aria-pressed', 'false');
+    const settings = button(list, 'Настройки: Север 2');
+    await settings.click();
+    await expect(page.getByLabel('Имя бота')).toHaveValue('Север 2');
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeFocused();
+    await remove(list, 'Север 2');
+    await expect(rows.last().getByRole('button', { name: /^Участвует: /u })).toBeFocused();
+    await expect(add).toBeEnabled();
+    await expect(button(list, 'Копировать: Север')).toBeEnabled();
+    await expect(source).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows.first()).toContainText('Зрение: проверено за 4 с');
+  } finally {
+    await room.stop();
+  }
+});
+
+test('the empty list supports keyboard add, inline cancellation and removing the final bot', async ({
+  page,
+}) => {
+  const room = await startIsolatedFakeServer({ bots: [] });
+  try {
+    await enter(page, room.hostUrl, 'Луна');
+    const list = await openList(page);
+    const empty = list.getByText('В списке пока нет ИИ.');
+    await expect(empty).toBeVisible();
+    await page.keyboard.press('Tab');
+    const add = button(list, 'Добавить ИИ');
+    await expect(add).toBeFocused();
+    await page.keyboard.press('Enter');
+    const row = list.getByRole('listitem');
+    await expect(row.getByRole('button', { name: /^Участвует: /u })).toBeFocused();
+    const destroy = row.getByRole('button', { name: /^Удалить: /u });
+    await destroy.click();
+    await expect(button(row, 'Отмена')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(destroy).toBeFocused();
+    await destroy.press('Enter');
+    await button(row, 'Удалить').click();
+    await expect(empty).toBeVisible();
+    await expect(add).toBeFocused();
+    await closeLobbyDialog(list);
+    await expect(button(page, 'Список ИИ')).toBeFocused();
+  } finally {
+    await room.stop();
+  }
+});
+
+async function expectPhoneFit(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  const launcher = button(page, 'Список ИИ');
+  await expect(launcher).toBeInViewport({ ratio: 1 });
+  const list = await openList(page);
+  await assertNoHorizontalOverflow(page);
+  await expect
+    .poll(() =>
+      list.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          Array.from(el.children).every((child) => child.scrollWidth <= child.clientWidth),
+      ),
+    )
+    .toBe(true);
+  await capture(page, `bot-list-${width}x${height}`);
+  const destroy = button(list, 'Удалить: Восток');
+  await destroy.scrollIntoViewIfNeeded();
+  await expect(destroy).toBeInViewport({ ratio: 1 });
+  await destroy.click();
+  const cancel = button(list, 'Отмена');
+  await expect(cancel).toBeFocused();
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await cancel.click();
+  await expect(destroy).toBeFocused();
+  await closeLobbyDialog(list);
+  await expect(launcher).toBeFocused();
+  await expect(launcher).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
+}
+
+test('only the host can manage all saved bots across stage pages, including on phones', async ({
+  browser,
+  page,
+}) => {
+  const room = await startIsolatedFakeServer({
+    roundDurationSec: 120,
+    bots: [
+      detective,
+      { ...detective, id: 'second', color: 'p-5', lastVisionCheck: { ...check, imageSize: 256 } },
+      {
+        ...detective,
+        id: 'east',
+        name: 'Восток',
+        color: 'p-6',
+        lastVisionCheck: { ...check, passed: false },
+      },
+    ],
+  });
+  const guests = await Promise.all(
+    ['Земля', 'Марс', 'Венера'].map(async (name) => ({
+      name,
+      guest: await browser.newPage({ reducedMotion: 'reduce' }),
+    })),
+  );
+  try {
+    await enter(page, room.hostUrl, 'Луна');
+    await Promise.all(
+      guests.map(async ({ guest, name }) => {
+        await enter(guest, room.guestUrl, name);
+        await expectLobbyPlayers(guest, 4);
+        await expect(button(guest, 'Список ИИ')).toHaveCount(0);
+        await expect(button(guest, 'Добавить ИИ')).toHaveCount(0);
+        await expect(
+          guest.getByRole('button', { name: /^(Копировать|Участвует|Удалить): /u }),
+        ).toHaveCount(0);
+      }),
+    );
+    await expect(page.getByRole('navigation', { name: 'Страницы сцены' })).toContainText('1 / 2');
+    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
+    const list = await openList(page);
+    const rows = list.getByRole('listitem');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText('Зрение: проверено за 4 с');
+    await expect(rows.nth(1)).toContainText('Зрение: не проверено');
+    await expect(rows.nth(2)).toContainText('Зрение: ошибка');
+    await closeLobbyDialog(list);
+    await expectPhoneFit(page, 320, 568);
+    await expectPhoneFit(page, 568, 320);
+    await openList(page);
+    await remove(list, 'ИИ №2 · Север');
+    await expect(button(list, 'Участвует: Восток')).toBeFocused();
+    await expect(rows).toHaveCount(2);
+    await expect(button(list, 'Участвует: Север')).toBeVisible();
+    await expect(rows.first()).toContainText('Зрение: проверено за 4 с');
+  } finally {
+    await Promise.all(guests.map(({ guest }) => guest.close()));
+    await room.stop();
+  }
+});

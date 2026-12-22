@@ -2,7 +2,12 @@
   import { onMount, type Snippet } from 'svelte';
   import { X } from '@lucide/svelte';
   import { dismissOnBackdrop } from '../lib/dialog';
-  let { title, onClose, children }: { title: string; onClose: () => void; children: Snippet } =
+  let {
+    title,
+    onClose,
+    onCancel,
+    children,
+  }: { title: string; onClose: () => void; onCancel?: (event: Event) => void; children: Snippet } =
     $props();
   const id = $props.id();
   let dialog: HTMLDialogElement;
@@ -11,7 +16,13 @@
   });
 </script>
 
-<dialog bind:this={dialog} use:dismissOnBackdrop aria-labelledby={id} onclose={onClose}>
+<dialog
+  bind:this={dialog}
+  use:dismissOnBackdrop
+  aria-labelledby={id}
+  onclose={onClose}
+  oncancel={onCancel}
+>
   <header>
     <h2 {id}>{title}</h2>
     <button

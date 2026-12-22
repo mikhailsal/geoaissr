@@ -8,11 +8,17 @@ import type {
   ClientViewState,
   LobbySettingsPatch,
   RoundResultEntryView,
+  ServerMessage,
 } from '$shared/protocol';
 import type { HarnessId } from '$shared/storage-schemas';
 import type { GeoWsClient } from './ws-client';
 
-const RESULTS_ACTION_TIMEOUT_MS = 10_000;
+const ACTION_TIMEOUT_MS = 10_000;
+
+export type BotAction =
+  | { type: 'add_bot' }
+  | { type: 'copy_bot' | 'remove_bot'; botId: string }
+  | { type: 'update_bot'; botId: string; patch: { enabled: boolean } };
 
 export abstract class GameCommands {
   protected abstract get client(): GeoWsClient;
@@ -83,7 +89,7 @@ export abstract class GameCommands {
       };
       const timer = window.setTimeout(() => {
         finish(null);
-      }, RESULTS_ACTION_TIMEOUT_MS);
+      }, ACTION_TIMEOUT_MS);
       this.pendingCards.set(seq, finish);
     });
   }
@@ -102,7 +108,7 @@ export abstract class GameCommands {
     this.resultsAction = 'pending';
     this.resultsActionTimer = window.setTimeout(() => {
       if (this.resultsActionSeq === seq) this.clearResultsAction('failed');
-    }, RESULTS_ACTION_TIMEOUT_MS);
+    }, ACTION_TIMEOUT_MS);
   }
 
   resetBotWins(botId: string): void {
@@ -129,12 +135,40 @@ export abstract class GameCommands {
     if (Object.keys(edit).length) this.pendingCamera.set(seq, edit);
   }
 
-  addBot(): void {
-    this.client.sendSequenced('add_bot');
+  private botActionSeq = $state<number | null>(null);
+  botActionError = $state<string | null>(null);
+  private botActionTimer: number | null = null;
+
+  get botActionPending(): boolean {
+    return this.botActionSeq !== null;
   }
 
-  removeBot(botId: string): void {
-    this.client.sendSequenced('remove_bot', { botId });
+  protected clearBotAction(error: string | null = null): void {
+    if (this.botActionTimer !== null) window.clearTimeout(this.botActionTimer);
+    this.botActionTimer = null;
+    this.botActionSeq = null;
+    this.botActionError = error;
+  }
+
+  protected onBotAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
+    if (msg.seq !== this.botActionSeq) return;
+    this.clearBotAction(
+      msg.result === 'ok' ? null : msg.message || 'Не удалось изменить список ИИ.',
+    );
+  }
+
+  manageBot({ type, ...fields }: BotAction): void {
+    if (this.botActionPending) return;
+    const { sent, seq } = this.client.sendSequencedWithSeq(type, fields);
+    if (!sent) {
+      this.clearBotAction('Нет соединения');
+      return;
+    }
+    this.botActionError = null;
+    this.botActionSeq = seq;
+    this.botActionTimer = window.setTimeout(() => {
+      this.clearBotAction('Нет ответа от сервера. Проверьте список ИИ.');
+    }, ACTION_TIMEOUT_MS);
   }
 
   releaseGuestSeat(playerId: string): void {

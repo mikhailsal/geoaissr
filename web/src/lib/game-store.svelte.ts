@@ -109,6 +109,7 @@ export class GameStore extends GameCommands {
   private handleAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
     const { seq } = msg;
     this.pendingCamera.delete(seq);
+    this.onBotAck(msg);
     this.avatars.onAck(msg);
     this.profile.onAck(msg);
     this.onResultsAck(seq, msg.result);
@@ -214,6 +215,7 @@ export class GameStore extends GameCommands {
   }
   private clearTransientPending(): void {
     this.pendingCamera.clear();
+    this.clearBotAction();
     this.resetResults();
     this.avatars.reset();
     this.profile.clearPending();
@@ -269,6 +271,7 @@ export class GameStore extends GameCommands {
     this.clock.seed(serverNow, Date.now());
     const prevRound = this.view?.roundNumber;
     const prevPhase = this.view?.phase;
+    if (view.phase !== 'LOBBY' || !view.viewerIsHost) this.clearBotAction();
     this.onResultsView(this.view, view);
     this.view = view;
     this.connectionState = 'connected';

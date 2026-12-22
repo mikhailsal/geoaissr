@@ -1,7 +1,8 @@
 <script lang="ts">
   import StatisticsButton from './StatisticsButton.svelte';
   import CountryName from './CountryName.svelte';
-  import { Plus, Settings2 } from '@lucide/svelte';
+  import LobbyBotTools from './LobbyBotTools.svelte';
+  import { Settings2 } from '@lucide/svelte';
   import { onMount, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarGesture } from '$shared/avatar';
   import {
@@ -32,6 +33,9 @@
     onEdit,
     onOpenSettings,
     onAddBot,
+    onOpenBots,
+    botPending,
+    botError,
     onOpenStatistics,
     starting,
     onStart,
@@ -48,6 +52,9 @@
     onEdit: (event: MouseEvent, id: string, bot: boolean) => void;
     onOpenSettings: () => void;
     onAddBot: () => void;
+    onOpenBots: () => void;
+    botPending: boolean;
+    botError: string | null;
     onOpenStatistics: (() => void) | undefined;
     starting: boolean;
     onStart: (confirmed?: ConfirmedReaders) => void;
@@ -117,26 +124,23 @@
   );
   const blocked = $derived(view.startBlockedReasons[0]);
   const formatId = $props.id();
-  const canChooseActor = $derived(view.viewerIsHost && view.bots.length > 0);
-  const canAddBot = $derived(view.viewerIsHost && view.bots.length < MAX_BOTS);
-  let addingAfter = $state<string[] | null>(null);
+  let adding = $state(false);
   function addBot(): void {
-    addingAfter = view.bots.map((bot) => bot.id);
+    if (botPending) return;
+    adding = true;
     onAddBot();
   }
 
+  // Only a successful stage shortcut should page the lineup or focus a nameplate.
   $effect(() => {
-    if (!connected || !view.viewerIsHost) {
-      addingAfter = null;
-      return;
-    }
-    if (!addingAfter) return;
-    const added = view.bots.find((bot) => !addingAfter?.includes(bot.id));
+    if (!adding || botPending) return;
+    adding = false;
+    if (!connected || !view.viewerIsHost || botError) return;
+    const added = view.bots.at(-1);
     if (!added) return;
     const index = others.findIndex((member) => member.id === added.id);
     page = Math.floor(index / othersPerPage);
-    if (!canAddBot) reveal(index, true);
-    addingAfter = null;
+    if (view.bots.length >= MAX_BOTS) reveal(index, true);
   });
   const actor = $derived(view.viewerIsHost ? view.bots.find((b) => b.id === actingBot) : undefined);
 
@@ -221,28 +225,20 @@
     {#if view.viewerIsHost && blocked}
       <p class="start-blocked" role="status">{blocked}</p>
     {/if}
-    {#if canAddBot || canChooseActor}
+    {#if view.viewerIsHost}
       <div class="stage-tools">
-        {#if canAddBot}
-          <button type="button" class="btn" disabled={!connected} onclick={addBot}
-            ><Plus size={17} aria-hidden="true" />Добавить ИИ</button
-          >
-        {/if}
-        {#if canChooseActor}
-          <select
-            class="field-select actor"
-            aria-label="Жесты персонажа"
-            value={actor?.id ?? ''}
-            onchange={(e) => {
-              selectActor(e.currentTarget.value);
-            }}
-          >
-            <option value="">Мой персонаж</option>
-            {#each stageBots as b (b.id)}
-              <option value={b.id}>{b.slotLabel ?? `ИИ · ${b.name}`}</option>
-            {/each}
-          </select>
-        {/if}
+        <LobbyBotTools
+          bots={stageBots}
+          actorId={actor?.id ?? ''}
+          {connected}
+          {botPending}
+          onAdd={addBot}
+          onOpen={() => {
+            adding = false;
+            onOpenBots();
+          }}
+          onSelect={selectActor}
+        />
       </div>
     {/if}
     <div class="gesture-strip">
@@ -365,18 +361,10 @@
   }
   .stage-tools {
     grid-column: 1;
-    justify-content: space-between;
+    container-type: inline-size;
   }
   .gesture-strip {
     grid-column: 2;
-  }
-  .stage-tools .btn {
-    flex: none;
-  }
-  .actor {
-    margin-inline-start: auto;
-    width: 11rem;
-    min-width: 0;
   }
   .match-actions {
     grid-column: 3;
@@ -423,6 +411,9 @@
     .match-actions {
       grid-column: 1;
     }
+    .stage-tools {
+      width: min(100%, 30rem);
+    }
     .stage-tools,
     .gesture-strip {
       justify-self: center;
@@ -433,8 +424,7 @@
     }
   }
   @media (max-width: 700px) {
-    .deck .btn,
-    .actor {
+    .deck .btn {
       padding-inline: var(--sp-2);
       font-size: var(--text-xs);
     }
@@ -478,11 +468,8 @@
       grid-column: 1;
       width: 100%;
     }
-    .actor,
     .match-settings {
       flex: 1;
-    }
-    .match-settings {
       gap: var(--sp-1);
     }
   }

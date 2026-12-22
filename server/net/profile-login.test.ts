@@ -886,3 +886,31 @@ test('a replacement can join over a departed score record, which cannot resume i
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('only the host can copy a bot and replaying its sequence appends just once', async () => {
+  const dir = temporary();
+  const f = fixture(dir);
+  try {
+    const host = await register(f, 'host');
+    const guest = await register(f);
+    host.c.send({ type: 'add_bot', seq: 2 });
+    expect((await host.c.next('ack')).result).toBe('ok');
+    const source = f.shell.getState().settings.bots[0];
+    if (!source) throw new Error('missing bot');
+    const copy = { type: 'copy_bot', seq: 3, botId: source.id };
+    guest.c.send(copy);
+    expect((await guest.c.next('ack')).result).toBe('forbidden');
+    expect(f.shell.getState().settings.bots).toHaveLength(1);
+    host.c.send(copy);
+    host.c.send(copy);
+    expect((await host.c.next('ack')).result).toBe('ok');
+    expect((await host.c.next('ack')).result).toBe('ok');
+    const bots = f.shell.getState().settings.bots;
+    expect(bots).toHaveLength(2);
+    expect(bots[1]?.enabled).toBe(false);
+    expect(loadSettings(path.join(dir, 'settings.json')).value.bots).toEqual(bots);
+  } finally {
+    f.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
