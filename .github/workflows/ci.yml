@@ -15,6 +15,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -30,6 +31,7 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -42,6 +44,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -56,7 +59,9 @@ jobs:
       - name: Install Playwright Chromium
         run: bunx playwright install chromium
       - name: Run E2E tests (shard ${{ matrix.shard }} of 3)
-        run: bun run test:e2e --shard=${{ matrix.shard }}/3
+        env:
+          GEOAISSR_E2E_SHARD: ${{ matrix.shard }}
+        run: bun run test:e2e --forbid-only
       - name: Save screenshots from the synthetic room
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
