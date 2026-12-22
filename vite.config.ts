@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { clearVariants, writeVariant } from './server/net/asset-variants';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'node:path';
 import { version } from './package.json';
@@ -30,6 +31,7 @@ function buildAssetId(): Plugin {
     },
     writeBundle({ dir }) {
       if (!dir) return;
+      clearVariants(dir);
       const hash = createHash('sha256');
       for (const folder of PAGES_ASSET_DIRECTORIES) {
         const root = path.join(dir, folder);
@@ -37,7 +39,9 @@ function buildAssetId(): Plugin {
           const file = path.join(root, name);
           if (!statSync(file).isFile()) continue;
           hash.update(folder + '/' + name.split(path.sep).join('/') + '\0');
-          hash.update(createHash('sha256').update(readFileSync(file)).digest());
+          const bytes = readFileSync(file);
+          hash.update(createHash('sha256').update(bytes).digest());
+          writeVariant(dir, file, bytes);
         }
       }
       writeFileSync(path.join(dir, ASSET_BUILD_FILE), hash.digest('hex'));
@@ -65,6 +69,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Keep Vite's default exclusions and hide the sibling cache in development too.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.gzip-assets/**'] },
     proxy: {
       '/ws': {
         target: `ws://127.0.0.1:${process.env.GEOAISSR_BACKEND_PORT ?? '5174'}`,

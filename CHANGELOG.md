@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.13] - 2026-12-22
+
+### Changed
+
+- **Browsers that support gzip can download smaller scripts and stylesheets** from the game server, including the avatar worker. The original files remain available for browsers that need them.
+
 ## [0.7.12] - 2026-12-22
 
 ### Fixed

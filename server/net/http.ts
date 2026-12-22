@@ -11,6 +11,7 @@ import {
   ORBIT_WORKER_BOOTSTRAP,
   PAGES_ENTRY_BOOTSTRAP,
 } from '../../shared/build-assets.ts';
+import { clientAssetResponse, isClientAsset } from './asset-compression.ts';
 import { pagesEntry, usePagesAssets, type PagesAssets } from './pages-assets.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import { GeoError } from '../errors.ts';
@@ -77,8 +78,8 @@ export interface HttpServerOptions {
 async function staticResponse(
   asset: { filePath: string; mime: string },
   url: URL,
-  pages?: PagesAssets,
-  rooms = false,
+  req: Request,
+  opts: HttpServerOptions,
 ) {
   const isHtml = asset.filePath.endsWith('index.html');
   const cache =
@@ -87,11 +88,14 @@ async function staticResponse(
       : url.pathname.startsWith('/orbit/') || url.pathname.startsWith('/orbit-stage/')
         ? 'no-cache'
         : 'public, max-age=31536000, immutable';
-  const response = new Response(Bun.file(asset.filePath), {
-    headers: { 'content-type': asset.mime, 'cache-control': cache },
-  });
-  const base = isHtml && pages ? await pages.getBase() : null;
-  if (isHtml && rooms)
+  const headers = new Headers({ 'content-type': asset.mime, 'cache-control': cache });
+  const read = req.method === 'GET' || req.method === 'HEAD';
+  if (read && isClientAsset(opts.staticDir, asset.filePath)) {
+    return clientAssetResponse(req, opts.staticDir, asset.filePath, headers);
+  }
+  const response = new Response(Bun.file(asset.filePath), { headers });
+  const base = isHtml && opts.pagesAssets ? await opts.pagesAssets.getBase() : null;
+  if (isHtml && opts.rooms)
     return new HTMLRewriter()
       .on('html', {
         element(e) {
@@ -192,7 +196,7 @@ function handleHttpFetch(
   }
 
   const asset = resolveStaticAsset(opts.staticDir, url.pathname);
-  if (asset) return staticResponse(asset, url, opts.pagesAssets, Boolean(opts.rooms));
+  if (asset) return staticResponse(asset, url, req, opts);
   return new Response('Not found', { status: 404 });
 }
 

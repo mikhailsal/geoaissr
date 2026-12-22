@@ -4,6 +4,7 @@ node_modules/
 !.env.example
 .geoaissr-dev/
 web/dist/
+web/.gzip-assets/
 dist/
 coverage/
 test-results/
