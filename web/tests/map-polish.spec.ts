@@ -54,6 +54,7 @@ test('all three minimap sizes can be pinned without changing automatic hover exp
     await page.mouse.move(0, 0);
     await expect(dock).toHaveCSS('width', '340px');
     await expectControlsAboveMap(dock, sizes);
+    await pin.focus();
     await pin.click();
     await dock.hover();
     await expect(dock).toHaveCSS('width', '340px');
@@ -115,6 +116,42 @@ test('all three minimap sizes can be pinned without changing automatic hover exp
     await server.stop();
   }
 });
+
+test.describe('wide touch screens', () => {
+  test.use({ hasTouch: true });
+
+  test('map sizing targets are visible and tappable without hover', async ({ page }) => {
+    const server = await startIsolatedFakeServer({ rounds: 1 });
+    try {
+      await startRound(page, server.hostUrl);
+      const sizes = page.getByRole('group', { name: 'Размер карты' });
+      await expect(sizes).toHaveCSS('opacity', '1');
+      const buttons = sizes.getByRole('button');
+      await expect(buttons).toHaveCount(3);
+      for (const button of await buttons.all()) {
+        const box = await button.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+      }
+      const pin = sizes.getByRole('button', { name: 'Зафиксировать размер карты' });
+      await pin.tap();
+      await expect(pin).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      await server.stop();
+    }
+  });
+});
+
+async function expectHiddenControlsPassThrough(sizes: Locator): Promise<void> {
+  const hits = await sizes.evaluate((group) =>
+    Array.from(group.querySelectorAll('button'), (button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return hit !== null && !group.contains(hit);
+    }),
+  );
+  expect(hits).toEqual([true, true, true]);
+}
 
 async function assertComparableMapMarkers(page: Page, bundle: string): Promise<void> {
   const fakeCanvasBundle = readFileSync('.gstack/tmp/fake-canvas-test.js', 'utf8');
@@ -196,10 +233,19 @@ test('round minimap opacity and real pin geometry', async ({ page }) => {
     await page.mouse.move(0, 0);
     await expect(dock).toHaveCSS('opacity', '0.8');
     await expect(sizeControls).toHaveCSS('opacity', '0');
+    await expectHiddenControlsPassThrough(sizeControls);
     await dock.hover();
     await expect(dock).toHaveCSS('opacity', '1');
     await expect(sizeControls).toHaveCSS('opacity', '1');
     await page.mouse.move(0, 0);
+    await expect(sizeControls).toHaveCSS('opacity', '0');
+    await expectHiddenControlsPassThrough(sizeControls);
+    await dock.focus();
+    await page.keyboard.press('Tab');
+    const firstSize = sizeControls.getByRole('button').first();
+    await expect(firstSize).toBeFocused();
+    await expect(sizeControls).toHaveCSS('opacity', '1');
+    await firstSize.blur();
     await expect(sizeControls).toHaveCSS('opacity', '0');
     await dock.getByRole('button', { name: 'Приблизить карту' }).focus();
     await expect(dock).toHaveCSS('opacity', '1');
