@@ -49,7 +49,6 @@ export type State = z.infer<typeof stateSchema>;
 export const activeSchema = pairSchema
   .omit({ version: true })
   .extend({ roots: rootsSchema, build: hashSchema });
-export type Active = z.infer<typeof activeSchema>;
 
 export class StorageError extends GeoError {
   constructor(

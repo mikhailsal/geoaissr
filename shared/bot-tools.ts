@@ -11,7 +11,6 @@ import {
   type Shift,
 } from './bot-journal.ts';
 
-export const EXPLANATION_MAX_LEN = 600;
 export const QUIP_MAX_LEN = 120;
 export const PERSONALITY_MAX_LEN = 200;
 
@@ -181,9 +180,6 @@ export const finalGuessInputSchema = z
     quip: z.string().trim().max(QUIP_MAX_LEN).optional(),
   })
   .strict();
-export type LookInput = z.infer<typeof lookInputSchema>;
-export type MoveInput = z.infer<typeof moveInputSchema>;
-export type FinalGuessInput = z.infer<typeof finalGuessInputSchema>;
 
 /** Coordinates plus the first-person summary and the last finding of a final_guess. */
 export interface NormalizedGuessInput {

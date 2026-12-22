@@ -212,11 +212,6 @@ function isScriptName(ws: readonly string[], i: number): boolean {
   return isScriptNoun(ws[i - 1] ?? '') || isScriptNoun(ws[i + 1] ?? '');
 }
 
-/** True when a text asks about a script («Какая письменность на вывесках?»). */
-export function mentionsScript(text: string): boolean {
-  return words(text).some((w) => isScriptNoun(w) || w.startsWith('письменн'));
-}
-
 /** An adjective form («арабская», «тайское»), not a country name («Таиланд»). */
 const ADJECTIVE_END = /(ая|ое|ий|ие|ый|ые|ой)$/u;
 

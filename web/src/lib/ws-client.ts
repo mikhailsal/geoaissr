@@ -29,11 +29,6 @@ const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as const;
 const MAX_OFFLINE_BEFORE_ERROR_MS = 30_000;
 const PING_INTERVAL_MS = 20_000;
 
-export interface OutgoingMessage {
-  type: string;
-  [key: string]: unknown;
-}
-
 export interface WsClientCallbacks {
   onNoToken: (reason?: 'host_required') => void;
   onProfileLoginOk?: (msg: Extract<ServerMessage, { type: 'profile_login_ok' }>) => void;
