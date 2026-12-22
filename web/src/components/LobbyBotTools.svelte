@@ -19,6 +19,7 @@
     onOpen: () => void;
     onSelect: (id: string) => void;
   } = $props();
+  const capacityId = $props.id();
   const full = $derived(bots.length >= MAX_BOTS);
 </script>
 
@@ -37,6 +38,7 @@
   type="button"
   class="btn"
   aria-label="Список ИИ"
+  aria-describedby={full ? capacityId : undefined}
   aria-haspopup="dialog"
   onclick={(event) => {
     event.currentTarget.focus({ preventScroll: true });
@@ -46,6 +48,9 @@
   Список ИИ{#if full}
     · {bots.length}/{MAX_BOTS}{/if}
 </button>
+{#if full}
+  <span hidden id={capacityId}>Мест занято: {bots.length} из {MAX_BOTS}</span>
+{/if}
 {#if bots.length}
   <select
     class="field-select"

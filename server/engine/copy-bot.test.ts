@@ -78,6 +78,25 @@ test('copy saves an independent disabled Detective, not its wins, reset or visio
   expect(edited.settings.bots[0]?.winResetAt).toBe(check.checkedAt);
 });
 
+test('a copy with an automatic name follows its own model after editing', () => {
+  const { state, command } = lobby({ model: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' });
+  const copied = reduce(state, command).state;
+  const copy = copied.settings.bots[1];
+  if (!copy) throw new Error('missing copy');
+  expect(copy.name).toBe('Claude Haiku 5.5');
+  const edited = reduce(copied, {
+    type: 'update_bot',
+    playerId: 'h',
+    botId: copy.id,
+    patch: { model: 'claude-sonnet-5-5' },
+  });
+  expect(edited.ack).toBe('ok');
+  expect(edited.state.settings.bots.map((bot) => bot.name)).toEqual([
+    'Claude Haiku 5.5',
+    'Claude Sonnet 5.5',
+  ]);
+});
+
 test('a copy occupies a saved slot but only an enabled copy reserves images', () => {
   const { state, command } = lobby({ name: 'а'.repeat(21) + '😀!' });
   state.cameraSchedule = ['moving', 'moving'];

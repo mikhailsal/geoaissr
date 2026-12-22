@@ -12,7 +12,7 @@
   interface Props {
     view: ClientViewState;
     connected: boolean;
-    checkingVisionBotId: string | null | undefined;
+    checkingVisionBotIds: ReadonlyMap<string, unknown>;
     pending: boolean;
     error: string | null | undefined;
     onClose: () => void;
@@ -26,7 +26,7 @@
   let {
     view,
     connected,
-    checkingVisionBotId,
+    checkingVisionBotIds,
     pending,
     error,
     onClose,
@@ -37,6 +37,7 @@
     onRemove,
   }: Props = $props();
   const limitId = $props.id();
+  const questionId = `${limitId}-question`;
   const bots = $derived(view.bots);
   const playing = $derived(bots.filter((bot) => bot.enabled).length);
   const full = $derived(bots.length >= MAX_BOTS);
@@ -175,10 +176,11 @@
         {#if bot.disabledReason}<p class="warning">{bot.disabledReason}</p>{/if}
         <div class="bottom">
           {#if confirming === bot.id}
-            <p>Удалить ИИ „{label}“?</p>
+            <p id={questionId}>Удалить ИИ „{label}“?</p>
             <div class="actions">
               <button
                 class="btn cancel"
+                aria-describedby={questionId}
                 type="button"
                 onclick={() => {
                   void setConfirmation(null);
@@ -186,6 +188,7 @@
               >
               <button
                 class="btn btn-danger"
+                aria-describedby={questionId}
                 type="button"
                 disabled={busy}
                 onclick={(event) => {
@@ -197,7 +200,7 @@
             </div>
           {:else}
             <p class="vision" aria-live="polite">
-              {#if checkingVisionBotId === bot.id}{RU.lobby.visionRunning}
+              {#if checkingVisionBotIds.has(bot.id)}{RU.lobby.visionRunning}
               {:else if !check}Зрение: не проверено
               {:else if check.passed}<span class="passed"
                   >Зрение: проверено за {formatSecondsOnly(check.elapsedMs / 1000)}</span

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import type { BotSlotConfig } from '../../shared/storage-schemas';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, expectLobbyPlayers } from './lobby-navigation';
@@ -66,6 +67,9 @@ async function expectFull(list: Locator): Promise<void> {
 async function remove(list: Locator, label: string): Promise<void> {
   await button(list, `Удалить: ${label}`).click();
   await expect(button(list, 'Отмена')).toBeFocused();
+  for (const name of ['Отмена', 'Удалить']) {
+    await expect(button(list, name)).toHaveAccessibleDescription(`Удалить ИИ „${label}“?`);
+  }
   await button(list, 'Удалить').click();
   await expect(button(list, `Участвует: ${label}`)).toHaveCount(0);
 }
@@ -104,7 +108,9 @@ test('a copy starts off without vision history, still takes a place and stays in
     await add.click();
     await expect(list).toContainText('Играют: 2 · Мест занято: 3 из 3');
     await expectFull(list);
-    await add.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await add.evaluate((el) => {
+      el.scrollIntoView({ block: 'start' });
+    });
     await assertAxeClean(page, 'Full bot list');
     await capture(page, 'bot-list-full');
     await page.keyboard.press('Escape');
@@ -247,6 +253,128 @@ test('only the host can manage all saved bots across stage pages, including on p
     await expect(rows.first()).toContainText('Зрение: проверено за 4 с');
   } finally {
     await Promise.all(guests.map(({ guest }) => guest.close()));
+    await room.stop();
+  }
+});
+
+// Hold only the first copy and all vision requests. Retry against the isolated room.
+async function interceptBotActions(page: Page) {
+  const replies = new Map<string, () => void>();
+  let interceptCopy = true;
+  await page.routeWebSocket('**/*', (socket) => {
+    const room = socket.connectToServer();
+    function send(reply: ServerMessage): void {
+      socket.send(JSON.stringify(reply));
+    }
+    socket.onMessage((message) => {
+      if (typeof message === 'string') {
+        const command = JSON.parse(message) as ClientMessage;
+        if (command.type === 'copy_bot' && interceptCopy) {
+          interceptCopy = false;
+          replies.set('copy', () => {
+            send({
+              type: 'ack',
+              seq: command.seq,
+              serverNow: Date.now(),
+              result: 'invalid',
+              message: 'Копирование отклонено.',
+            });
+          });
+          return;
+        }
+        if (command.type === 'check_bot_vision') {
+          send({ type: 'ack', seq: command.seq, serverNow: Date.now(), result: 'ok' });
+          replies.set(command.botId, () => {
+            send({
+              type: 'vision_check_result',
+              botId: command.botId,
+              serverNow: Date.now(),
+              passed: true,
+              elapsedMs: 4000,
+              message: 'ОК',
+            });
+          });
+          return;
+        }
+      }
+      room.send(message);
+    });
+  });
+  return async (key: string): Promise<void> => {
+    await expect.poll(() => replies.has(key)).toBe(true);
+    replies.get(key)?.();
+    replies.delete(key);
+  };
+}
+
+test('a pending copy locks mutations and a rejected copy leaves the original ready to retry', async ({
+  page,
+}) => {
+  const room = await startIsolatedFakeServer({ bots: [detective], roundDurationSec: 120 });
+  try {
+    const reply = await interceptBotActions(page);
+    await enter(page, room.hostUrl, 'Луна');
+    const list = await openList(page);
+    const copy = button(list, 'Копировать: Север');
+    const source = button(list, 'Участвует: Север');
+    await copy.click();
+    for (const action of [
+      copy,
+      source,
+      button(list, 'Добавить ИИ'),
+      button(list, 'Удалить: Север'),
+    ]) {
+      await expect(action).toBeDisabled();
+    }
+    await reply('copy');
+    const error = list.getByRole('alert');
+    await expect(error).toHaveText('Копирование отклонено.');
+    await expect(error).toBeVisible();
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(source).toHaveAttribute('aria-pressed', 'true');
+    await expect(copy).toBeFocused();
+    await copy.press('Enter');
+    await expect(button(list, 'Участвует: Север 2')).toBeFocused();
+    await expect(error).toHaveCount(0);
+    await button(list, 'Настройки: Север 2').click();
+    await expect(page.getByLabel('Имя бота')).toHaveValue('Север 2');
+    await button(page, 'Удалить').click();
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(source).toBeFocused();
+  } finally {
+    await room.stop();
+  }
+});
+
+test('concurrent vision checks stay visible until each bot receives its own result', async ({
+  page,
+}) => {
+  const room = await startIsolatedFakeServer({
+    roundDurationSec: 120,
+    bots: [detective, { ...detective, id: 'east', name: 'Восток', color: 'p-5' }],
+  });
+  try {
+    const reply = await interceptBotActions(page);
+    await enter(page, room.hostUrl, 'Луна');
+    const list = await openList(page);
+    const running = 'Проверяем зрение…';
+    for (const name of ['Север', 'Восток']) {
+      const settings = button(list, `Настройки: ${name}`);
+      await settings.click();
+      await button(page, 'Проверить зрение').click();
+      await expect(button(page, running)).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await expect(settings).toBeFocused();
+    }
+    const rows = list.getByRole('listitem');
+    await expect(rows).toHaveText([/Проверяем зрение…/u, /Проверяем зрение…/u]);
+    await reply('east');
+    await expect(rows.last()).toContainText('Зрение: проверено за 4 с');
+    await expect(rows.first()).toContainText(running);
+    await reply('north');
+    await expect(rows.first()).toContainText('Зрение: проверено за 4 с');
+    await expect(list.getByText(running)).toHaveCount(0);
+  } finally {
     await room.stop();
   }
 });

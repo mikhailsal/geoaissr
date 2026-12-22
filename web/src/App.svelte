@@ -301,7 +301,7 @@
       }}
       starting={store.startMatchPending}
       profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
-      checkingVisionBotId={store.checkingVisionBotId}
+      checkingVisionBotIds={store.checkingVisionBotIds}
       visionToastByBot={store.visionToastByBot}
       onUpdateLobby={handleUpdateLobby}
       onManageBot={store.manageBot.bind(store)}

@@ -29,7 +29,7 @@
     profile: Snippet<[() => void]>;
     onResetBotWins: (id: string) => void;
     starting: boolean;
-    checkingVisionBotId: string | null;
+    checkingVisionBotIds: ReadonlyMap<string, unknown>;
     visionToastByBot: Record<string, VisionToast | undefined>;
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
     onManageBot: (action: BotAction) => void;
@@ -58,7 +58,7 @@
     profile,
     onResetBotWins,
     starting,
-    checkingVisionBotId,
+    checkingVisionBotIds,
     visionToastByBot,
     onUpdateLobby,
     onManageBot,
@@ -231,7 +231,7 @@
   <BotList
     {view}
     {connected}
-    {checkingVisionBotId}
+    {checkingVisionBotIds}
     pending={botPending}
     error={botError}
     onClose={() => {
@@ -298,7 +298,7 @@
       config={bot}
       availableHarnesses={view.availableHarnesses}
       {usedColors}
-      isCheckingVision={checkingVisionBotId === bot.id}
+      isCheckingVision={checkingVisionBotIds.has(bot.id)}
       visionToast={visionToastByBot[bot.id]}
       isHost={view.viewerIsHost && connected && !botPending}
       roundDurationSec={view.roundDurationSec}

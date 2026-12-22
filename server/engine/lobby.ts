@@ -155,6 +155,8 @@ function rejectBotAppend(state: RoomState, playerId: string): ReduceOutput | und
 }
 
 function copyName(source: BotSlotConfig, bots: BotSlotConfig[]): string {
+  // The lobby numbers duplicate labels without turning a model name into a manual one.
+  if (isAutoBotName(source.name, source.model)) return source.name;
   for (let index = 2; ; index++) {
     const suffix = ` ${index}`;
     let stem = '';
