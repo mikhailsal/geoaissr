@@ -15,7 +15,10 @@ function fixedCamera(mode: CameraMode, settings: CameraSelection) {
 
 /** A legacy mode switch replaces a selection, but a duration edit leaves it intact. */
 export function cameraPatch(patch: LobbySettingsPatch, previous: SettingsFile): LobbySettingsPatch {
-  const reset = { cameraModes: undefined, blinkNmpz: undefined, blinkMoveEnabled: undefined };
+  // Blink NMPZ forces movement off without selecting stationary Blink.
+  const previousMove = previous.blinkNmpz ? undefined : previous.blinkMoveEnabled;
+  const preferredMove = patch.blinkMoveEnabled ?? previousMove;
+  const reset = { cameraModes: undefined, blinkNmpz: undefined, blinkMoveEnabled: preferredMove };
   if (!patch.cameraModes) {
     if (patch.nmpz) return { ...patch, ...reset, blink: false };
     if (patch.blink) {
@@ -42,8 +45,7 @@ export function cameraPatch(patch: LobbySettingsPatch, previous: SettingsFile): 
   const keepBlink = patch.blinkMoveEnabled === undefined;
   const blinkNmpz =
     modes.includes('blink') && (patch.blinkNmpz ?? (keepBlink && previous.blinkNmpz));
-  const previousMove = previous.blinkNmpz ? undefined : previous.blinkMoveEnabled;
-  const blinkMoveEnabled = blinkNmpz ? false : (patch.blinkMoveEnabled ?? previousMove);
+  const blinkMoveEnabled = blinkNmpz ? false : preferredMove;
   return {
     ...patch,
     blinkNmpz: blinkNmpz || undefined,

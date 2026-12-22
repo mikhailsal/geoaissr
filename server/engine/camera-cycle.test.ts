@@ -59,6 +59,23 @@ test('legacy flags select one mode and legacy edits can replace a mixed selectio
   });
 });
 
+test('legacy mode switches preserve stationary Blink but not movement forced off by NMPZ', () => {
+  const stationary = lobby({ cameraModes: ['blink'], blinkMoveEnabled: false });
+  for (const patch of [{ nmpz: true }, { moveEnabled: true }, { blink: false }]) {
+    const switched = update(stationary, patch);
+    const mixed = update(switched, { cameraModes: ['nmpz', 'blink'] });
+    expect(roundCamera(mixed, 2)).toEqual({ moveEnabled: false, blinkSeconds: 10 });
+  }
+  const fixed = lobby({ cameraModes: ['blink'], blinkNmpz: true });
+  const reset = update(fixed, { nmpz: true });
+  expect(reset.settings.blinkMoveEnabled).toBeUndefined();
+  const explicit = update(fixed, { nmpz: true, blinkMoveEnabled: false });
+  expect(explicit.settings.blinkMoveEnabled).toBe(false);
+  expect(
+    update(stationary, { blink: false, blinkMoveEnabled: true }).settings.blinkMoveEnabled,
+  ).toBe(true);
+});
+
 test('legacy Blink restores movement unless explicitly disabled, independently of duration', () => {
   const stationary = lobby({ cameraModes: ['blink'], blinkMoveEnabled: false });
   const edited = update(stationary, { blinkSeconds: 7 });
@@ -345,7 +362,10 @@ test('each human loads the fixed frame, loses it at Blink expiry and can still s
     },
     2,
   ).state;
-  const loading = reduce(guest, start, 3);
+  const guestReady = reduce(guest, { type: 'lobby_ready', playerId: 'g', gen: guest.gen }, 2);
+  expect(guestReady.ack).toBe('ok');
+  const loading = reduce(guestReady.state, start, 3);
+  expect(loading.ack).toBe('ok');
   const { matchId, gen, roundNumber } = loading.state;
   expect(loading.effects.find((e) => e.type === 'prepare_round')).toMatchObject({
     nmpzViewers: [playerId, 'g'],
