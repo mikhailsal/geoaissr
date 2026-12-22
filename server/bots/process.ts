@@ -8,7 +8,12 @@ import { redactSecrets } from '../errors.ts';
 import { formatStderrTail, type ServerLogger } from '../log.ts';
 import { spawnManaged, type ManagedProcess } from '../proc/spawn.ts';
 import { getHarnessAdapter } from './adapters/index.ts';
-import { buildSanitizedChildEnv } from './adapters/shared.ts';
+import {
+  buildSanitizedChildEnv,
+  defaultCommandProbe,
+  getHarnessMeta,
+  type CommandProbe,
+} from './adapters/shared.ts';
 import { logAgyToolAttempts, logBotDiagnostic } from './diagnostics.ts';
 import type { BotToolApiServer } from './api.ts';
 import type { EngineEvent, RoundTarget } from '../engine/types.ts';
@@ -123,14 +128,16 @@ export function createGatePair(): {
 
 export function resolveInstalledCliVersions(
   harnesses: readonly HarnessCatalogEntry[],
+  probe: CommandProbe = defaultCommandProbe,
+  timeoutMs = 3000,
 ): Partial<Record<HarnessId, string>> {
   const out: Partial<Record<HarnessId, string>> = {};
   for (const h of harnesses) {
     if (!h.available) continue;
-    const bin = h.id;
-    const res = Bun.spawnSync([bin, '--version'], { stdout: 'pipe', stderr: 'ignore' });
-    const txt = new TextDecoder().decode(res.stdout).trim().split(/\r?\n/)[0];
-    if (res.exitCode === 0 && txt) out[h.id] = txt;
+    const res = probe(getHarnessMeta(h.id).binary, ['--version'], timeoutMs);
+    if (!res.found || res.status !== 0) continue;
+    const version = res.stdout.trim().split(/\r?\n/)[0];
+    if (version) out[h.id] = version;
   }
   return out;
 }

@@ -122,6 +122,7 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     cli.fake ? FAKE_HARNESS_CATALOG : detectAllHarnesses(deps.probe),
     paths.harnessVerifiedFile,
     cli.fake,
+    deps.probe,
   );
   const { settings, settingsOutcomeStatus, settingsNotice } = buildInitialSettings({
     settingsFile: paths.settingsFile,

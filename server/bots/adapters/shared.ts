@@ -87,10 +87,12 @@ export const defaultCommandProbe: CommandProbe = (binary, args, timeoutMs = 4000
   const res = spawnSync(binPath, args, {
     encoding: 'utf8',
     timeout: timeoutMs,
+    // spawnSync waits for exit even after timeout. A version probe must not trap SIGTERM.
+    killSignal: args[0] === '--version' ? 'SIGKILL' : 'SIGTERM',
   });
   return {
     found: true,
-    status: res.status,
+    status: res.error ? null : res.status,
     stdout: typeof res.stdout === 'string' ? res.stdout : '',
     stderr: typeof res.stderr === 'string' ? res.stderr : '',
   };
