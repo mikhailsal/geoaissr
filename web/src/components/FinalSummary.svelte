@@ -177,9 +177,6 @@
     font: 500 var(--text-xs)/1.4 var(--font-ui);
     color: var(--paper-dim);
   }
-  .winner-line:focus {
-    outline: none;
-  }
   .winner-line {
     font-size: clamp(20px, 2vw, 26px);
     color: var(--paper);
