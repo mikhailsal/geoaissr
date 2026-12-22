@@ -186,30 +186,32 @@ test('hover details dismiss and a same-card update preserves open state', async 
   }
 });
 
-// protects=accounting tap toggle and outside dismissal; fails_when=touch leaves details pinned or closes the card; no_claim=emulated touch, not physical hardware.
-test('accounting details toggle on tap and dismiss outside the badge', async ({ browser }) => {
-  const server = await startIsolatedFakeServer({ seedBot: true, rounds: 1 });
-  const page = await browser.newPage({ hasTouch: true });
-  try {
-    await injectSnapshot(page);
-    await openResults(page, server.hostUrl);
-    const card = page.locator('.bot-card');
-    const name = 'Расход токенов и оценка стоимости';
-    const badge = card.getByRole('button', { name });
-    const details = card.getByRole('region', { name });
-    await badge.tap();
-    await expect(details).toBeVisible();
-    await expect(badge).toHaveAttribute('aria-expanded', 'true');
-    await badge.tap();
-    await expect(details).toHaveCount(0);
-    await expect(badge).toHaveAttribute('aria-expanded', 'false');
-    await badge.tap();
-    await expect(details).toBeVisible();
-    await card.locator('h3').tap();
-    await expect(details).toHaveCount(0);
-    await expect(card).toBeVisible();
-  } finally {
-    await page.close();
-    await server.stop();
-  }
+test.describe('touch screens', () => {
+  test.use({ hasTouch: true });
+
+  // protects=accounting tap toggle and outside dismissal; fails_when=touch leaves details pinned or closes the card; no_claim=emulated touch, not physical hardware.
+  test('accounting details toggle on tap and dismiss outside the badge', async ({ page }) => {
+    const server = await startIsolatedFakeServer({ seedBot: true, rounds: 1 });
+    try {
+      await injectSnapshot(page);
+      await openResults(page, server.hostUrl);
+      const card = page.locator('.bot-card');
+      const name = 'Расход токенов и оценка стоимости';
+      const badge = card.getByRole('button', { name });
+      const details = card.getByRole('region', { name });
+      await badge.tap();
+      await expect(details).toBeVisible();
+      await expect(badge).toHaveAttribute('aria-expanded', 'true');
+      await badge.tap();
+      await expect(details).toHaveCount(0);
+      await expect(badge).toHaveAttribute('aria-expanded', 'false');
+      await badge.tap();
+      await expect(details).toBeVisible();
+      await card.locator('h3').tap();
+      await expect(details).toHaveCount(0);
+      await expect(card).toBeVisible();
+    } finally {
+      await server.stop();
+    }
+  });
 });
