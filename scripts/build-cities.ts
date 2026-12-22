@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   encodeRing,
+  ringsBbox,
   type CitiesDataset,
   type CityCentreRecord,
 } from '../server/maps/cities-format.ts';
@@ -73,22 +74,6 @@ export function flattenPlaces(dataset: PlacesDataset): KnownPlace[] {
   return all;
 }
 
-function ringBbox(rings: readonly LngLat[][]): [number, number, number, number] {
-  let minLng = Infinity;
-  let minLat = Infinity;
-  let maxLng = -Infinity;
-  let maxLat = -Infinity;
-  for (const ring of rings) {
-    for (const [lng, lat] of ring) {
-      minLng = Math.min(minLng, lng);
-      maxLng = Math.max(maxLng, lng);
-      minLat = Math.min(minLat, lat);
-      maxLat = Math.max(maxLat, lat);
-    }
-  }
-  return [minLng, minLat, maxLng, maxLat];
-}
-
 /** A place this close to the outline still belongs to it: outlines follow 1 km grid cells. */
 const CORE_PLACE_MARGIN_KM = 3;
 
@@ -123,7 +108,7 @@ function findCorePlace(
   rings: readonly LngLat[][],
   places: readonly KnownPlace[],
 ): KnownPlace | null {
-  const [minLng, minLat, maxLng, maxLat] = ringBbox(rings);
+  const [minLng, minLat, maxLng, maxLat] = ringsBbox(rings);
   // About 3 km in degrees of latitude; wider in longitude, where a degree is shorter.
   const padLat = CORE_PLACE_MARGIN_KM / 111;
   const padLng = padLat / Math.max(0.2, Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180));

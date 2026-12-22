@@ -54,3 +54,22 @@ export function decodeRing(flat: readonly number[]): [number, number][] {
   }
   return ring;
 }
+
+/** Bounds across all rings. With no points, minima stay Infinity and maxima stay -Infinity. */
+export function ringsBbox(
+  rings: readonly (readonly (readonly [number, number])[])[],
+): [minLng: number, minLat: number, maxLng: number, maxLat: number] {
+  let minLng = Infinity;
+  let minLat = Infinity;
+  let maxLng = -Infinity;
+  let maxLat = -Infinity;
+  for (const ring of rings) {
+    for (const [lng, lat] of ring) {
+      minLng = Math.min(minLng, lng);
+      maxLng = Math.max(maxLng, lng);
+      minLat = Math.min(minLat, lat);
+      maxLat = Math.max(maxLat, lat);
+    }
+  }
+  return [minLng, minLat, maxLng, maxLat];
+}

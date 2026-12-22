@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { decodeRing, encodeRing } from '../server/maps/cities-format.ts';
+import { decodeCityCentre } from '../server/maps/cities.ts';
+import { decodeRing, encodeRing, ringsBbox } from '../server/maps/cities-format.ts';
 import { PLACE_FLAG_DISTRICT, type PlacesDataset } from '../server/maps/places-format.ts';
 import {
   MIN_CENTRE_POPULATION,
@@ -71,6 +72,32 @@ test('buildCities keeps a centre with a core city inside', () => {
   expect(record?.pop).toBe(812_000);
   expect(record?.rings).toEqual([encodeRing(square(10, 50))]);
   expect(stats).toEqual({ considered: 1, kept: 1, droppedNoCity: 0, droppedNoCoverage: 0 });
+});
+
+// Value: protects=longitude-first bounds across all rings; fails_when=the builder skips a later core or the reader swaps axes or drops a ring;
+// why_new=single-ring fixtures never reached the runtime decoder; seam=none; no_claim=real GHSL data (inline fixture)
+test('buildCities finds the core in the second ring and decodeCityCentre bounds both rings', () => {
+  const rings = [square(10.1234, 51, 0.25), square(12, 49, 0.5)];
+  expect(ringsBbox(rings)).toEqual([10.1234, 49, 12.5, 51.25]);
+
+  const { dataset: out } = run([{ name: 'Split', population: 900_000, rings }], {
+    DE: place(49.25, 12.25, 400_000),
+  });
+  expect(out.centres).toHaveLength(1);
+  expect(out.centres[0]?.core).toEqual([49.25, 12.25]);
+  // The packed outline rounds the western edge to thousandths of a degree.
+  expect(out.centres.map(decodeCityCentre)[0]).toMatchObject({
+    core: { lat: 49.25, lng: 12.25 },
+    bbox: [10.123, 49, 12.5, 51.25],
+  });
+});
+
+// Value: protects=the no-points sentinel; fails_when=empty input throws or produces finite bounds;
+// why_new=the builder filters empty rings before computing bounds; seam=none; no_claim=validity of empty outlines
+test('ringsBbox preserves inverted infinite bounds with no points', () => {
+  const empty: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  expect(ringsBbox([])).toEqual(empty);
+  expect(ringsBbox([[], []])).toEqual(empty);
 });
 
 // Value: protects=a centre under 500 thousand is not considered at all; fails_when=the population threshold is lowered;
