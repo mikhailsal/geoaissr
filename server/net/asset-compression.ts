@@ -6,9 +6,13 @@ export function isClientAsset(staticDir: string, filePath: string): boolean {
   return name.startsWith('assets' + path.sep) && /\.(js|css)$/.test(name);
 }
 
+export function gzipAssetRoot(staticDir: string): string {
+  return path.resolve(staticDir, '../.gzip-assets', path.basename(path.resolve(staticDir)));
+}
+
 export function gzipAssetPath(staticDir: string, filePath: string): string {
   if (!isClientAsset(staticDir, filePath)) throw new Error('Not a client asset');
-  return path.resolve(staticDir, '../.gzip-assets', path.relative(staticDir, filePath) + '.gz');
+  return path.resolve(gzipAssetRoot(staticDir), path.relative(staticDir, filePath) + '.gz');
 }
 
 function encodingWeights(header: string) {
@@ -18,7 +22,8 @@ function encodingWeights(header: string) {
     const coding = name?.trim();
     if (coding !== 'gzip' && coding !== 'identity' && coding !== '*') continue;
     const weight = /^q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.exec(params.join(';').trim());
-    const q = params.length ? Number(weight?.[1] ?? 0) : 1;
+    if (params.length && !weight) continue;
+    const q = weight ? Number(weight[1]) : 1;
     weights[coding] = Math.min(weights[coding] ?? 1, q);
   }
   const { gzip, identity, '*': wildcard } = weights;
@@ -26,15 +31,16 @@ function encodingWeights(header: string) {
   return { gzip: gzip ?? wildcard ?? 0, identity: identity ?? (wildcard === 0 ? 0 : undefined) };
 }
 
-export function clientAssetResponse(
+export async function clientAssetResponse(
   req: Request,
   staticDir: string,
   filePath: string,
   headers: Headers,
-): Response {
+): Promise<Response> {
   headers.append('vary', 'Accept-Encoding');
   const { gzip, identity } = encodingWeights(req.headers.get('accept-encoding') ?? '');
-  const preferIdentity = req.headers.has('range') && identity !== 0;
+  const hasRange = req.method === 'GET' && req.headers.has('range');
+  const preferIdentity = hasRange && identity !== 0;
   let selected = filePath;
   if (!preferIdentity && gzip > 0 && gzip >= (identity ?? 0)) {
     const variant = gzipAssetPath(staticDir, filePath);
@@ -49,5 +55,8 @@ export function clientAssetResponse(
   }
   const file = Bun.file(selected);
   headers.set('content-length', String(file.size));
-  return new Response(req.method === 'HEAD' ? null : file, { headers });
+  if (req.method === 'HEAD') return new Response(null, { headers });
+  // Bun automatically slices file responses for Range, even with Content-Encoding.
+  const body = hasRange && selected !== filePath ? await file.arrayBuffer() : file;
+  return new Response(body, { headers });
 }

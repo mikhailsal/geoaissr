@@ -96,6 +96,12 @@ test('identity stays cache-safe for absent, empty, excluded and less preferred g
   }
 });
 
+test('malformed weights do not exclude identity or override a valid wildcard', async () => {
+  const { plain, gzip } = fixture(entry);
+  expectAsset(await request(entry, '*;q=.5'), entry, null, plain.length);
+  expectAsset(await request(entry, 'gzip;q=2, *'), entry, 'gzip', gzip.length);
+});
+
 test('HEAD reports the selected representation without sending bytes', async () => {
   const { plain, gzip } = fixture(worker);
   for (const compressed of [true, false]) {

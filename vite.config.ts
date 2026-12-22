@@ -1,16 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import { createHash } from 'node:crypto';
-import {
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { gzipSync } from 'node:zlib';
-import { gzipAssetPath, isClientAsset } from './server/net/asset-compression';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { clearVariants, writeVariant } from './server/net/asset-variants';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'node:path';
 import { version } from './package.json';
@@ -19,28 +10,6 @@ import {
   ORBIT_ENGINE_BOOTSTRAP,
   PAGES_ASSET_DIRECTORIES,
 } from './shared/build-assets';
-
-// Remove only generated variants, never following links outside the build cache.
-function clearVariants(root: string): void {
-  const info = lstatSync(root, { throwIfNoEntry: false });
-  if (!info) return;
-  if (!info.isDirectory()) throw new Error(`Expected a build cache directory: ${root}`);
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    const file = path.join(root, entry.name);
-    if (entry.isSymbolicLink()) throw new Error(`Unexpected build cache link: ${file}`);
-    if (entry.isDirectory()) clearVariants(file);
-    else if (/\.(js|css)\.gz$/.test(entry.name)) unlinkSync(file);
-  }
-}
-
-function writeVariant(dir: string, file: string, bytes: Buffer): void {
-  if (!isClientAsset(dir, file)) return;
-  const compressed = gzipSync(bytes, { level: 9 });
-  if (compressed.length >= bytes.length) return;
-  const variant = gzipAssetPath(dir, file);
-  mkdirSync(path.dirname(variant), { recursive: true });
-  writeFileSync(variant, compressed, { flag: 'wx' });
-}
 
 function buildAssetId(): Plugin {
   return {
@@ -62,7 +31,7 @@ function buildAssetId(): Plugin {
     },
     writeBundle({ dir }) {
       if (!dir) return;
-      clearVariants(path.resolve(dir, '../.gzip-assets'));
+      clearVariants(dir);
       const hash = createHash('sha256');
       for (const folder of PAGES_ASSET_DIRECTORIES) {
         const root = path.join(dir, folder);
