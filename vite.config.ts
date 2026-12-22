@@ -1,6 +1,16 @@
 import { defineConfig, type Plugin } from 'vite';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { gzipAssetPath, isClientAsset } from './server/net/asset-compression';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'node:path';
 import { version } from './package.json';
@@ -9,6 +19,28 @@ import {
   ORBIT_ENGINE_BOOTSTRAP,
   PAGES_ASSET_DIRECTORIES,
 } from './shared/build-assets';
+
+// Remove only generated variants, never following links outside the build cache.
+function clearVariants(root: string): void {
+  const info = lstatSync(root, { throwIfNoEntry: false });
+  if (!info) return;
+  if (!info.isDirectory()) throw new Error(`Expected a build cache directory: ${root}`);
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const file = path.join(root, entry.name);
+    if (entry.isSymbolicLink()) throw new Error(`Unexpected build cache link: ${file}`);
+    if (entry.isDirectory()) clearVariants(file);
+    else if (/\.(js|css)\.gz$/.test(entry.name)) unlinkSync(file);
+  }
+}
+
+function writeVariant(dir: string, file: string, bytes: Buffer): void {
+  if (!isClientAsset(dir, file)) return;
+  const compressed = gzipSync(bytes, { level: 9 });
+  if (compressed.length >= bytes.length) return;
+  const variant = gzipAssetPath(dir, file);
+  mkdirSync(path.dirname(variant), { recursive: true });
+  writeFileSync(variant, compressed, { flag: 'wx' });
+}
 
 function buildAssetId(): Plugin {
   return {
@@ -30,6 +62,7 @@ function buildAssetId(): Plugin {
     },
     writeBundle({ dir }) {
       if (!dir) return;
+      clearVariants(path.resolve(dir, '../.gzip-assets'));
       const hash = createHash('sha256');
       for (const folder of PAGES_ASSET_DIRECTORIES) {
         const root = path.join(dir, folder);
@@ -37,7 +70,9 @@ function buildAssetId(): Plugin {
           const file = path.join(root, name);
           if (!statSync(file).isFile()) continue;
           hash.update(folder + '/' + name.split(path.sep).join('/') + '\0');
-          hash.update(createHash('sha256').update(readFileSync(file)).digest());
+          const bytes = readFileSync(file);
+          hash.update(createHash('sha256').update(bytes).digest());
+          writeVariant(dir, file, bytes);
         }
       }
       writeFileSync(path.join(dir, ASSET_BUILD_FILE), hash.digest('hex'));
@@ -65,6 +100,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Keep Vite's default exclusions and hide the sibling cache in development too.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.gzip-assets/**'] },
     proxy: {
       '/ws': {
         target: `ws://127.0.0.1:${process.env.GEOAISSR_BACKEND_PORT ?? '5174'}`,
