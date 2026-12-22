@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.17] - 2026-12-22
+
+### Changed
+
+- **Maintenance:** View tests now share room setup code but create a fresh room for each scenario. Game behavior is unchanged.
+
 ## [0.7.16] - 2026-12-22
 
 ### Changed
