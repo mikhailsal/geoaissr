@@ -41,6 +41,9 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Run unit and integration tests
         run: bun run test
+      - name: Measure bot load for issue 78 (temporary)
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/active-bot-limits'
+        run: bun scripts/measure-bot-load.ts
 
   e2e:
     runs-on: ubuntu-latest
