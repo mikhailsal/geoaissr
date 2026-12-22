@@ -116,6 +116,8 @@ test('a copy starts off without vision history, still takes a place and stays in
     await page.keyboard.press('Escape');
     await expect(button(page, 'Список ИИ')).toBeFocused();
     await expect(button(page, 'Список ИИ')).toContainText(/3\s*\/\s*3/u);
+    const stage = page.getByRole('region', { name: 'Сцена лобби' });
+    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(4);
     await capture(page, 'bot-list-deck-full');
     await openList(page);
     await expect(copy).toHaveAttribute('aria-pressed', 'false');
