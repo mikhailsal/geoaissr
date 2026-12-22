@@ -18,6 +18,7 @@ import {
   addBotMessageSchema,
   applyBotPresetMessageSchema,
   checkBotVisionMessageSchema,
+  copyBotMessageSchema,
   removeBotMessageSchema,
   resetBotWinsMessageSchema,
   updateBotMessageSchema,
@@ -68,15 +69,7 @@ export {
   releaseGuestSeatMessageSchema,
 };
 export { MAX_NICK_LEN } from './profile-messages.ts';
-export {
-  addBotMessageSchema,
-  applyBotPresetMessageSchema,
-  botSlotPatchSchema,
-  checkBotVisionMessageSchema,
-  removeBotMessageSchema,
-  resetBotWinsMessageSchema,
-  updateBotMessageSchema,
-} from './bot-messages.ts';
+export * from './bot-messages.ts';
 export { ROUND_INTRO_MS, COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS } from './round-timing.ts';
 export const MAX_WS_MESSAGE_BYTES = 16 * 1024;
 
@@ -172,6 +165,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   pingMessageSchema,
   updateLobbyMessageSchema,
   addBotMessageSchema,
+  copyBotMessageSchema,
   removeBotMessageSchema,
   updateBotMessageSchema,
   applyBotPresetMessageSchema,

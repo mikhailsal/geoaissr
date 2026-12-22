@@ -8,11 +8,19 @@ import type {
   ClientViewState,
   LobbySettingsPatch,
   RoundResultEntryView,
+  ServerMessage,
 } from '$shared/protocol';
 import type { HarnessId } from '$shared/storage-schemas';
 import type { GeoWsClient } from './ws-client';
 
-const RESULTS_ACTION_TIMEOUT_MS = 10_000;
+const ACTION_TIMEOUT_MS = 10_000;
+// The server can wait 60 seconds for the vision process after accepting the request.
+const VISION_RESULT_TIMEOUT_MS = 75_000;
+
+export type BotAction =
+  | { type: 'add_bot' }
+  | { type: 'copy_bot' | 'remove_bot'; botId: string }
+  | { type: 'update_bot'; botId: string; patch: { enabled: boolean } };
 
 export abstract class GameCommands {
   protected abstract get client(): GeoWsClient;
@@ -83,7 +91,7 @@ export abstract class GameCommands {
       };
       const timer = window.setTimeout(() => {
         finish(null);
-      }, RESULTS_ACTION_TIMEOUT_MS);
+      }, ACTION_TIMEOUT_MS);
       this.pendingCards.set(seq, finish);
     });
   }
@@ -102,7 +110,7 @@ export abstract class GameCommands {
     this.resultsAction = 'pending';
     this.resultsActionTimer = window.setTimeout(() => {
       if (this.resultsActionSeq === seq) this.clearResultsAction('failed');
-    }, RESULTS_ACTION_TIMEOUT_MS);
+    }, ACTION_TIMEOUT_MS);
   }
 
   resetBotWins(botId: string): void {
@@ -129,12 +137,76 @@ export abstract class GameCommands {
     if (Object.keys(edit).length) this.pendingCamera.set(seq, edit);
   }
 
-  addBot(): void {
-    this.client.sendSequenced('add_bot');
+  readonly checkingVisionBotIds = new SvelteMap<string, { seq: number; timer: number }>();
+
+  protected clearVisionCheck(botId: string): void {
+    const check = this.checkingVisionBotIds.get(botId);
+    if (!check) return;
+    window.clearTimeout(check.timer);
+    this.checkingVisionBotIds.delete(botId);
   }
 
-  removeBot(botId: string): void {
-    this.client.sendSequenced('remove_bot', { botId });
+  protected syncVisionChecks(view?: ClientViewState): void {
+    const bots = view?.viewerIsHost && view.phase === 'LOBBY' ? view.bots : [];
+    for (const id of this.checkingVisionBotIds.keys()) {
+      if (!bots.some((bot) => bot.id === id)) this.clearVisionCheck(id);
+    }
+  }
+
+  private waitForVision(botId: string, seq: number, timeout: number): void {
+    const timer = window.setTimeout(() => {
+      if (this.checkingVisionBotIds.get(botId)?.seq === seq) this.clearVisionCheck(botId);
+    }, timeout);
+    this.checkingVisionBotIds.set(botId, { seq, timer });
+  }
+
+  protected startVisionCheck(botId: string): boolean {
+    if (this.checkingVisionBotIds.has(botId)) return false;
+    const { sent, seq } = this.client.sendSequencedWithSeq('check_bot_vision', { botId });
+    if (sent) this.waitForVision(botId, seq, ACTION_TIMEOUT_MS);
+    return sent;
+  }
+
+  private botActionSeq = $state<number | null>(null);
+  botActionError = $state<string | null>(null);
+  private botActionTimer: number | null = null;
+
+  get botActionPending(): boolean {
+    return this.botActionSeq !== null;
+  }
+
+  protected clearBotAction(error: string | null = null): void {
+    if (this.botActionTimer !== null) window.clearTimeout(this.botActionTimer);
+    this.botActionTimer = null;
+    this.botActionSeq = null;
+    this.botActionError = error;
+  }
+
+  protected onBotAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
+    for (const [id, check] of this.checkingVisionBotIds) {
+      if (msg.seq !== check.seq) continue;
+      this.clearVisionCheck(id);
+      if (msg.result === 'ok') this.waitForVision(id, msg.seq, VISION_RESULT_TIMEOUT_MS);
+      return;
+    }
+    if (msg.seq !== this.botActionSeq) return;
+    this.clearBotAction(
+      msg.result === 'ok' ? null : msg.message || 'Не удалось изменить список ИИ.',
+    );
+  }
+
+  manageBot({ type, ...fields }: BotAction): void {
+    if (this.botActionPending) return;
+    const { sent, seq } = this.client.sendSequencedWithSeq(type, fields);
+    if (!sent) {
+      this.clearBotAction('Нет соединения');
+      return;
+    }
+    this.botActionError = null;
+    this.botActionSeq = seq;
+    this.botActionTimer = window.setTimeout(() => {
+      this.clearBotAction('Нет ответа от сервера. Проверьте список ИИ.');
+    }, ACTION_TIMEOUT_MS);
   }
 
   releaseGuestSeat(playerId: string): void {

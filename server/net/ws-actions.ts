@@ -276,6 +276,8 @@ export function dispatchEngineClientMessage(
       return shell.dispatch({ type: 'update_lobby', playerId, patch: msg.patch }) ?? 'ok';
     case 'add_bot':
       return shell.dispatch({ type: 'add_bot', playerId }) ?? 'ok';
+    case 'copy_bot':
+      return shell.dispatch({ type: 'copy_bot', playerId, botId: msg.botId }) ?? 'ok';
     case 'remove_bot':
       return shell.dispatch({ type: 'remove_bot', playerId, botId: msg.botId }) ?? 'ok';
     case 'release_guest_seat':

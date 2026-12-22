@@ -1,7 +1,8 @@
 <script lang="ts">
   import { hasTerminalControlCharacters } from '$shared/display-name';
   import type { ParticipantColorId } from '$shared/colors';
-  import { slotHarnesses, visionSubject } from '$shared/play-style';
+  import { slotHarnesses } from '$shared/play-style';
+  import { currentVisionCheck } from './bot-list-vision';
   import BotPlayStyle from './BotPlayStyle.svelte';
   import BotSlotAdvanced from './BotSlotAdvanced.svelte';
   import ParticipantColorPicker from './ParticipantColorPicker.svelte';
@@ -53,19 +54,8 @@
   const selectedHarness = $derived(availableHarnesses.find((h) => h.id === slot.harness));
   const modelChoices = $derived(selectedHarness?.models ?? []);
   const isDetective = $derived(slot.playStyle === 'detective');
-  // A Detective's check tests its eyes: it counts while their model and effort are unchanged.
-  const visionTarget = $derived(visionSubject(slot));
-  const checkMatchesSettings = $derived(
-    slot.lastVisionCheck !== undefined &&
-      slot.lastVisionCheck.model === visionTarget.model &&
-      slot.lastVisionCheck.effort === visionTarget.effort &&
-      slot.lastVisionCheck.imageSize === slot.imageSize,
-  );
-  const visionSlowWarning = $derived(
-    slot.lastVisionCheck !== undefined &&
-      checkMatchesSettings &&
-      slot.lastVisionCheck.elapsedMs > slot.budgetSec * 500,
-  );
+  const check = $derived(currentVisionCheck(slot));
+  const visionSlowWarning = $derived(check && check.elapsedMs > slot.budgetSec * 500);
 
   $effect(() => {
     draftName = slot.name;
@@ -292,12 +282,12 @@
         {visionToast.passed
           ? `ОК за ${formatSecondsOnly(visionToast.elapsedMs / 1000)}`
           : visionToast.message}
-      {:else if !checkMatchesSettings}
+      {:else if !check}
         {RU.lobby.visionNotChecked}
-      {:else if slot.lastVisionCheck?.passed}
-        Проверено: {formatSecondsOnly(slot.lastVisionCheck.elapsedMs / 1000)}
+      {:else if check.passed}
+        Проверено: {formatSecondsOnly(check.elapsedMs / 1000)}
       {:else}
-        {slot.lastVisionCheck?.error ?? RU.lobby.visionNotChecked}
+        {check.error ?? RU.lobby.visionNotChecked}
       {/if}
     </span>
 
@@ -313,10 +303,10 @@
     </button>
   </div>
 
-  {#if visionSlowWarning && slot.lastVisionCheck}
+  {#if visionSlowWarning && check}
     <p class="slot-warn" role="note">
-      Проверка заняла {formatSecondsOnly(slot.lastVisionCheck.elapsedMs / 1000)} — больше половины бюджета
-      ({slot.budgetSec} с). Увеличьте бюджет или выберите более быструю модель.
+      Проверка заняла {formatSecondsOnly(check.elapsedMs / 1000)} — больше половины бюджета ({slot.budgetSec}
+      с). Увеличьте бюджет или выберите более быструю модель.
     </p>
   {/if}
 </div>

@@ -6,6 +6,7 @@ import { handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts'
 import {
   handleAddBot,
   handleApplyBotPreset,
+  handleCopyBot,
   handlePlayerJoinOrReclaim,
   handleRemoveBot,
   handleUpdateBot,
@@ -452,6 +453,8 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
       return handleUpdateLobby(state, event.playerId, event.patch);
     case 'add_bot':
       return handleAddBot(state, event.playerId);
+    case 'copy_bot':
+      return handleCopyBot(state, event.playerId, event.botId);
     case 'remove_bot':
       return handleRemoveBot(state, event.playerId, event.botId);
     case 'update_bot':

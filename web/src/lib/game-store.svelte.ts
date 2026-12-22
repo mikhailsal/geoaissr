@@ -61,7 +61,6 @@ export class GameStore extends GameCommands {
   submittingGuess = $state(false);
   closingRoundGen = $state<number | null>(null);
   localPin = $state<{ roundNumber: number; lat: number; lng: number } | null>(null);
-  checkingVisionBotId = $state<string | null>(null);
   visionToastByBot = $state<Record<string, VisionToast | undefined>>({});
   activeBotCard = $state<{ roundNumber: number; entry: RoundResultEntryView } | null>(null);
   clockTick = $state(0);
@@ -109,6 +108,7 @@ export class GameStore extends GameCommands {
   private handleAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
     const { seq } = msg;
     this.pendingCamera.delete(seq);
+    this.onBotAck(msg);
     this.avatars.onAck(msg);
     this.profile.onAck(msg);
     this.onResultsAck(seq, msg.result);
@@ -195,7 +195,7 @@ export class GameStore extends GameCommands {
         this.avatars.receive(msg);
       },
       onVisionCheckResult: (msg) => {
-        if (this.checkingVisionBotId === msg.botId) this.checkingVisionBotId = null;
+        this.clearVisionCheck(msg.botId);
         this.visionToastByBot = {
           ...this.visionToastByBot,
           [msg.botId]: { passed: msg.passed, elapsedMs: msg.elapsedMs, message: msg.message },
@@ -214,11 +214,12 @@ export class GameStore extends GameCommands {
   }
   private clearTransientPending(): void {
     this.pendingCamera.clear();
+    this.clearBotAction();
     this.resetResults();
     this.avatars.reset();
     this.profile.clearPending();
     this.joinPending = false;
-    this.checkingVisionBotId = null;
+    this.syncVisionChecks();
     this.startMatchPending = false;
     this.startMatchSeq = null;
     this.submittingGuess = false;
@@ -269,6 +270,8 @@ export class GameStore extends GameCommands {
     this.clock.seed(serverNow, Date.now());
     const prevRound = this.view?.roundNumber;
     const prevPhase = this.view?.phase;
+    if (view.phase !== 'LOBBY' || !view.viewerIsHost) this.clearBotAction();
+    this.syncVisionChecks(view);
     this.onResultsView(this.view, view);
     this.view = view;
     this.connectionState = 'connected';
@@ -428,11 +431,8 @@ export class GameStore extends GameCommands {
   }
 
   checkBotVision(botId: string): void {
-    this.checkingVisionBotId = botId;
+    if (!this.startVisionCheck(botId)) return;
     this.visionToastByBot = { ...this.visionToastByBot, [botId]: undefined };
-    if (!this.wsClient.sendSequenced('check_bot_vision', { botId })) {
-      this.checkingVisionBotId = null;
-    }
   }
 
   startMatch(confirmedReaders?: ConfirmedReaders): void {

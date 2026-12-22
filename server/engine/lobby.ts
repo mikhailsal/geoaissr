@@ -1,5 +1,11 @@
 import { cameraPatch, planMixedCamera } from './camera.ts';
-import { botNameFromModel, PRESET_CONFIGS, type DifficultyPreset } from '../../shared/bot-tools.ts';
+import {
+  BOT_NAME_MAX_LEN,
+  botNameFromModel,
+  isAutoBotName,
+  PRESET_CONFIGS,
+  type DifficultyPreset,
+} from '../../shared/bot-tools.ts';
 import { avatarAppearanceSchema, type AvatarAppearance } from '../../shared/avatar.ts';
 import { pickFirstFreeColor } from '../../shared/colors.ts';
 import {
@@ -137,7 +143,7 @@ export function handleUpdateLobby(
   };
 }
 
-export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
+function rejectBotAppend(state: RoomState, playerId: string): ReduceOutput | undefined {
   if (state.phase !== 'LOBBY' || !state.players[playerId]?.isHost) {
     return { state, effects: [], ack: 'forbidden' };
   }
@@ -145,14 +151,48 @@ export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
     return { state, effects: [], ack: 'invalid' };
   }
 
-  const used = getAllUsedColors(state);
-  const color = pickFirstFreeColor(used) ?? 'p-12';
+  return undefined;
+}
+
+function copyName(source: BotSlotConfig, bots: BotSlotConfig[]): string {
+  // The lobby numbers duplicate labels without turning a model name into a manual one.
+  if (isAutoBotName(source.name, source.model)) return source.name;
+  for (let index = 2; ; index++) {
+    const suffix = ` ${index}`;
+    let stem = '';
+    for (const character of source.name) {
+      if (stem.length + character.length + suffix.length > BOT_NAME_MAX_LEN) break;
+      stem += character;
+    }
+    const name = stem.trimEnd() + suffix;
+    if (!isAutoBotName(name, source.model) && !bots.some((bot) => bot.name === name)) return name;
+  }
+}
+
+export function handleCopyBot(state: RoomState, playerId: string, botId: string): ReduceOutput {
+  const rejected = rejectBotAppend(state, playerId);
+  if (rejected) return rejected;
+  const source = state.settings.bots.find((bot) => bot.id === botId);
+  if (!source) return { state, effects: [], ack: 'invalid' };
+
+  const copy = mergeBotSlotPatch(
+    structuredClone(source),
+    { enabled: false },
+    state.availableHarnesses,
+  );
+  delete copy.lastVisionCheck;
+  delete copy.winResetAt;
+  copy.name = copyName(source, state.settings.bots);
+  return appendBot(state, copy);
+}
+
+export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
+  const rejected = rejectBotAppend(state, playerId);
+  if (rejected) return rejected;
   const def = pickHarnessDefaults(state.availableHarnesses);
   const preset = PRESET_CONFIGS.amateur;
-  const newBot: BotSlotConfig = {
-    id: `bot-${Date.now().toString(36)}-${++botSeqCounter}`,
+  return appendBot(state, {
     name: botNameFromModel(def.model),
-    color,
     enabled: def.enabled,
     harness: def.harness,
     model: def.model,
@@ -164,6 +204,18 @@ export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
     personalityPreset: 'neutral',
     personalityText: '',
     disabledReason: def.disabledReason,
+  });
+}
+
+function appendBot(state: RoomState, config: Omit<BotSlotConfig, 'id' | 'color'>): ReduceOutput {
+  let id: string;
+  do {
+    id = `bot-${Date.now().toString(36)}-${++botSeqCounter}`;
+  } while (state.settings.bots.some((bot) => bot.id === id));
+  const newBot: BotSlotConfig = {
+    ...config,
+    id,
+    color: pickFirstFreeColor(getAllUsedColors(state)) ?? 'p-12',
   };
 
   const rawSettings: SettingsFile = {
