@@ -10,7 +10,7 @@ import {
   type BotSlotConfig,
   type SettingsFile,
 } from '../../shared/storage-schemas.ts';
-import { migrateSavedBotSlot } from '../bots/adapters/shared.ts';
+import { migrateSavedBotSlot, type CommandProbe } from '../bots/adapters/shared.ts';
 import type { BotRunner } from '../bots/runner.ts';
 import { resolveInstalledCliVersions } from '../bots/process.ts';
 import { createRoomShell, type RoomShell, type ShellDeps } from '../engine/shell.ts';
@@ -110,10 +110,12 @@ export function collectHarnessVersionWarnings(
   harnesses: readonly HarnessCatalogEntry[],
   verifiedFile: string,
   fakeMode: boolean,
+  probe?: CommandProbe,
+  timeoutMs?: number,
 ): HarnessCatalogEntry[] {
   if (fakeMode) return [...harnesses];
   const verified = loadHarnessVerified(verifiedFile).harnesses;
-  const installed = resolveInstalledCliVersions(harnesses);
+  const installed = resolveInstalledCliVersions(harnesses, probe, timeoutMs);
   return harnesses.map((h) => {
     const curVer = installed[h.id];
     const prevVer = verified[h.id]?.cliVersion;

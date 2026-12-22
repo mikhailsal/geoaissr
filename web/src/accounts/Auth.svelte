@@ -1,10 +1,16 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { api, describeError, type Account, type Ticket } from './api';
   let {
     ticket,
     done,
     discard,
   }: { ticket: Ticket; done: (a: Account) => Promise<void>; discard: () => void } = $props();
+  // Stop late Set-Cookie headers as well as stale UI updates when a ticket replaces Auth.
+  const auth = new AbortController();
+  onDestroy(() => {
+    auth.abort();
+  });
   let claim = $state(false);
   const enroll = $derived(claim || ticket?.kind === 'bootstrap' || ticket?.kind === 'invite');
   const reset = $derived(ticket?.kind === 'reset');
@@ -14,6 +20,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
+    // A new navigation replaces Auth, even for another ticket of the same kind.
     const form = event.currentTarget as HTMLFormElement;
     const body = Object.fromEntries(new FormData(form));
     busy = true;
@@ -21,7 +28,8 @@
     notice = '';
     try {
       if (reset && ticket) {
-        await api('account/reset', { token: ticket.value, password: body.password });
+        await api('account/reset', { token: ticket.value, password: body.password }, auth.signal);
+        if (!form.isConnected) return;
         form.reset();
         discard();
         notice = 'Пароль изменён. Войдите с новым паролем.';
@@ -32,15 +40,17 @@
         const { account } = await api<{ account: Account }>(
           enroll ? 'account/enroll' : 'account/login',
           body,
+          auth.signal,
         );
+        if (!form.isConnected) return;
         form.reset();
         discard();
         await done(account);
       }
     } catch (e) {
-      error = describeError(e);
+      if (form.isConnected) error = describeError(e);
     } finally {
-      busy = false;
+      if (form.isConnected) busy = false;
     }
   }
   function toggle() {

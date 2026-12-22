@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.14] - 2026-12-22
+
+### Fixed
+
+- **New invitations stay visible** when an earlier session check or room join finishes late in the same tab.
+- **Server startup no longer waits indefinitely** for a bot CLI to report its version. Startup continues after the check times out.
+
 ## [0.7.13] - 2026-12-22
 
 ### Changed

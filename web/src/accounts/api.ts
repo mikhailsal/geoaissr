@@ -37,10 +37,15 @@ export class RequestError extends Error {
     super(message);
   }
 }
-export async function api<T = unknown>(path: string, body?: Record<string, unknown>): Promise<T> {
+export async function api<T = unknown>(
+  path: string,
+  body?: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<T> {
   const res = await fetch(`/api/${path}`, {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
+    signal,
     ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
   if (!res.ok) {
