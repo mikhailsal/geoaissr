@@ -4,10 +4,18 @@ import { spawnManaged } from '../../proc/spawn.ts';
 // Adapter detection is synchronous. Run its timer in a separate Bun process so the
 // CLI and its wrapper share a managed process group, not the server's pipes or group.
 async function main(timeoutMs: number, cmd: string[]): Promise<void> {
+  // The detached CLI won't receive terminal signals. Exit through spawnManaged's cleanup hook.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+    process.on(signal, () => {
+      process.exit(1);
+    });
+  }
   const proc = spawnManaged({ cmd, cwd: process.cwd(), kind: 'cli-version' });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), timeoutMs);
+    timer = setTimeout(() => {
+      resolve(null);
+    }, timeoutMs);
   });
   const result = await Promise.race([proc.exited, deadline]);
   if (!result) {

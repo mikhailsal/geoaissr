@@ -1,10 +1,16 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { api, describeError, type Account, type Ticket } from './api';
   let {
     ticket,
     done,
     discard,
   }: { ticket: Ticket; done: (a: Account) => Promise<void>; discard: () => void } = $props();
+  // Stop late Set-Cookie headers as well as stale UI updates when a ticket replaces Auth.
+  const auth = new AbortController();
+  onDestroy(() => {
+    auth.abort();
+  });
   let claim = $state(false);
   const enroll = $derived(claim || ticket?.kind === 'bootstrap' || ticket?.kind === 'invite');
   const reset = $derived(ticket?.kind === 'reset');
@@ -22,7 +28,7 @@
     notice = '';
     try {
       if (reset && ticket) {
-        await api('account/reset', { token: ticket.value, password: body.password });
+        await api('account/reset', { token: ticket.value, password: body.password }, auth.signal);
         if (!form.isConnected) return;
         form.reset();
         discard();
@@ -34,6 +40,7 @@
         const { account } = await api<{ account: Account }>(
           enroll ? 'account/enroll' : 'account/login',
           body,
+          auth.signal,
         );
         if (!form.isConnected) return;
         form.reset();

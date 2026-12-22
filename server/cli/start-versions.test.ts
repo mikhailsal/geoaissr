@@ -104,3 +104,43 @@ wait
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+  test(`version helper cleans up a detached wrapper and child on ${signal}`, async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-interrupt-'));
+    const helper = path.join(import.meta.dir, '../bots/adapters/version-probe.ts');
+    const ready = path.join(dir, 'pids');
+    // Publish both PIDs before interruption. A finite sleep bounds leaks even on regression.
+    const script = `trap '' TERM INT HUP
+/bin/sleep 10 &
+echo "$$ $!" > pending
+/bin/mv pending pids
+wait`;
+    const probe = Bun.spawn([process.execPath, helper, '8000', '/bin/sh', '-c', script], {
+      cwd: dir,
+      stdout: 'ignore',
+      stderr: 'inherit',
+    });
+    try {
+      const start = performance.now();
+      while (!(await Bun.file(ready).exists()) && performance.now() - start < 4000) {
+        await Bun.sleep(10);
+      }
+      const pids = readFileSync(ready, 'utf8').trim().split(' ').map(Number);
+      expect(pids).toHaveLength(2);
+      for (const pid of pids) expect(isProcessAlive(pid)).toBe(true);
+
+      // Signal only this helper, never the test runner's process group.
+      probe.kill(signal);
+      expect(await probe.exited).toBe(1);
+      const deadline = performance.now() + 2000;
+      while (pids.some(isProcessAlive) && performance.now() < deadline) await Bun.sleep(10);
+      for (const pid of pids) expect(isProcessAlive(pid)).toBe(false);
+      expect(performance.now() - start).toBeLessThan(7000);
+    } finally {
+      if (probe.exitCode === null && probe.signalCode === null) probe.kill('SIGTERM');
+      await probe.exited;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
