@@ -13,7 +13,7 @@
       if (response.ok) location.replace('/');
     });
   }
-  import { onDestroy, onMount, tick, type Snippet } from 'svelte';
+  import { onDestroy, onMount, type Snippet } from 'svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
   import {
@@ -29,6 +29,7 @@
   import StatusBanner from './components/StatusBanner.svelte';
   import GameAudio from './components/GameAudio.svelte';
   import { audioPlayer } from './lib/audio-settings.svelte';
+  import { trackFinalEntry } from './lib/final-entry.svelte';
   import { GameStore } from './lib/game-store.svelte';
   import { roundCount } from './lib/round-count.svelte';
   import type { MapSize } from './lib/round-map-size';
@@ -52,26 +53,23 @@
   });
   const session = useAccount();
   let roundSettings = $state<{ show(): void }>();
-  let editingProfile = $state(false);
   let hudHeight = $state(0);
   let lobbyHeaderHeight = $state(0);
   let pinnedMapSize = $state<MapSize | null>(null);
-  let profileTrigger: HTMLElement | null = null;
   let lobby = $state<{ openProfile: (event: MouseEvent) => void }>();
   let afterProfileSave: (() => void) | undefined;
+
   function openProfile(e: MouseEvent): void {
     audioPlayer.cue('click');
-    profileTrigger = e.currentTarget as HTMLElement;
+    profileDialog.open(e.currentTarget as HTMLElement);
     store.profile.error = null;
-    editingProfile = true;
   }
+
   function closeProfile(): void {
     audioPlayer.cue('click');
-    editingProfile = false;
-    void tick().then(() => {
-      if (!editingProfile) profileTrigger?.focus();
-    });
+    profileDialog.close();
   }
+
   let wasPending = false;
   $effect(() => {
     if (wasPending && !store.profile.pending) {
@@ -87,6 +85,7 @@
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
+  const profileDialog = trackFinalEntry(() => (inGamePhase ? view : null));
   const checkingRoom = $derived(roomActions && store.authState === 'checking');
   const unreachable = $derived(Boolean(roomActions) && store.authError === 'unreachable');
   const pending = $derived(
@@ -421,7 +420,7 @@
   {/if}
 </div>
 
-{#if editingProfile && view}
+{#if profileDialog.editing && view}
   {@const me = view.players.find((p) => p.id === view.viewerId)}
   {#if me}<ProfileModal
       name={me.name}
@@ -429,7 +428,7 @@
       profileToken={store.profile.saved?.profileToken}
       editable={inGamePhase && (view.phase === 'LOBBY' || view.phase === 'FINAL')}
       onLogout={() => {
-        editingProfile = false;
+        profileDialog.close(false);
         profileLogout();
       }}
       pending={store.profile.pending}

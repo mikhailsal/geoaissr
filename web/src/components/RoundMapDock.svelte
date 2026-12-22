@@ -229,9 +229,9 @@
     bottom: 2.2rem;
     width: 340px;
     height: min(290px, 55dvh);
-    max-height: calc(100dvh - 2.2rem - var(--control-h));
-    /* Under the round shutter (24), which uncovers the map, and under the timer (23), which a
-       map pinned at its large size reaches in a low window. */
+    /* Leave the full toolbar below the measured HUD, including its top inset and timer pulse. */
+    max-height: calc(100dvh - 2.2rem - var(--control-h) - var(--hud-height) - var(--sp-4));
+    /* Under the round shutter (24) and timer (23). */
     z-index: 22;
     opacity: 0.8;
     transition:
@@ -264,24 +264,34 @@
     flex: 1;
     min-height: 0;
   }
-  /* The size buttons belong to the map: they show while the pointer or the focus is on it. */
+  /* Fade out only: a hit target must never appear before its icon. */
   .size-controls {
     position: absolute;
     left: 0;
     bottom: 100%;
     display: flex;
     opacity: 0;
+    pointer-events: none;
     transition: opacity var(--dur-fast) var(--ease);
   }
   .map-dock:hover .size-controls,
   .map-dock:focus-within .size-controls,
   .map-dock.expanded .size-controls {
     opacity: 1;
+    pointer-events: auto;
+    transition: none;
+  }
+  @media (hover: none), (any-pointer: coarse) {
+    .size-controls {
+      opacity: 1;
+      pointer-events: auto;
+      transition: none;
+    }
   }
   .size-button {
     display: grid;
     place-items: end center;
-    width: var(--sp-8);
+    width: var(--control-h);
     min-height: var(--control-h);
     padding: 0 0 var(--sp-1);
     border: 0;
