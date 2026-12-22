@@ -108,6 +108,7 @@ export function createNetTransport(opts: TransportOptions) {
   );
   const profiles = openProfiles(opts);
   const wsCoordinator = createWsRoomCoordinator({
+    logger,
     shell: opts.shell,
     profiles,
     hostToken: opts.optsInput.hostToken,

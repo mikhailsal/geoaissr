@@ -12,6 +12,7 @@ import { addRobotDetails } from './robot';
 import { IdleFrames } from './idle-frames';
 import { poseRig } from './pose';
 import { frameCamera, measureRig, measureStunts } from './framing';
+import type { PaintInfo } from './telemetry';
 import type { StageState, Surface } from './types';
 
 /** The longer side of a figure, in pixels: WebGL draws at full size, the CPU rasterizer smaller. */
@@ -50,7 +51,32 @@ export type StageRenderer = Pick<
   'setSize' | 'render' | 'dispose' | 'forceContextLoss'
 >;
 
-function makeWebGL(surface: Surface): WebGLRenderer | null {
+function gpuName(context: WebGL2RenderingContext): string | null {
+  const info = context.getExtension('WEBGL_debug_renderer_info');
+  const device: unknown = info && context.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  return typeof device === 'string' ? device : null;
+}
+
+/** Retry only to diagnose the failed hint. Never render with the relaxed context. */
+function diagnoseRefusal(
+  surface: Surface,
+  attributes: WebGLContextAttributes,
+  info: PaintInfo,
+): void {
+  const probe = surface.getContext('webgl2', {
+    ...attributes,
+    failIfMajorPerformanceCaveat: false,
+  });
+  info.reason = probe ? 'performance_caveat' : 'no_webgl2';
+  if (!probe) return;
+  try {
+    info.gpu = gpuName(probe);
+  } finally {
+    probe.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
+function makeWebGL(surface: Surface, info: PaintInfo): WebGLRenderer | null {
   try {
     const attributes: WebGLContextAttributes = {
       alpha: true,
@@ -59,15 +85,19 @@ function makeWebGL(surface: Surface): WebGLRenderer | null {
       failIfMajorPerformanceCaveat: true,
     };
     const context = surface.getContext('webgl2', attributes);
-    if (!context) return null;
+    if (!context) {
+      diagnoseRefusal(surface, attributes, info);
+      return null;
+    }
     // Some browsers accept the performance hint even when all shaders execute on the CPU.
     // The rig's orthographic rasterizer avoids the driver/readback overhead in that case.
-    const info = context.getExtension('WEBGL_debug_renderer_info');
-    const device: unknown = info && context.getParameter(info.UNMASKED_RENDERER_WEBGL);
+    const device = gpuName(context);
+    info.gpu = device;
     if (
       typeof device === 'string' &&
       /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test(device)
     ) {
+      info.reason = 'software_gpu';
       context.getExtension('WEBGL_lose_context')?.loseContext();
       return null;
     }
@@ -100,17 +130,29 @@ export class Painter {
   private readonly camera = new OrthographicCamera(-2, 2, 2, -2, 0.1, 30);
   // Switching between differently sized canvases preserves each rig's projected vertex cache.
   private readonly rasters = new WeakMap<OrbitRig, SoftwareFrame>();
-  private readonly surface: Surface;
+  private readonly surface: Surface | null;
   private readonly renderer;
-  readonly mode;
+  readonly info: PaintInfo = { renderer: 'software', reason: 'unknown', gpu: null };
+
+  get mode(): PaintInfo['renderer'] {
+    return this.info.renderer;
+  }
 
   constructor(
     private readonly makeSurface: () => Surface,
-    makeRenderer: (surface: Surface) => StageRenderer | null = makeWebGL,
+    makeRenderer: (surface: Surface, info: PaintInfo) => StageRenderer | null = makeWebGL,
+    private readonly onContextLost?: () => void,
   ) {
-    this.surface = this.makeSurface();
-    this.renderer = makeRenderer(this.surface);
-    this.mode = this.renderer ? 'webgl' : 'software';
+    const surface = this.makeSurface();
+    this.renderer = makeRenderer(surface, this.info);
+    // Don't retain an unused context when a browser doesn't expose WEBGL_lose_context.
+    this.surface = this.renderer ? surface : null;
+    if (this.renderer) {
+      this.info.renderer = 'webgl';
+      this.info.reason = null;
+      // Leave restoration to Three.js; don't observe intentional CPU/probe context releases.
+      if (onContextLost) surface.addEventListener('webglcontextlost', onContextLost);
+    }
     lighting(this.scene);
   }
 
@@ -120,7 +162,7 @@ export class Painter {
    * canvas takes one size that holds every figure, and changes only when the views do.
    */
   fit(views: readonly StageState[]): void {
-    if (!this.renderer || !views.length) return;
+    if (!this.renderer || !this.surface || !views.length) return;
     const { w, h } = sharedSize(views, webglLimit);
     if (this.surface.width !== w || this.surface.height !== h) this.renderer.setSize(w, h, false);
   }
@@ -136,7 +178,7 @@ export class Painter {
     const { w, h } = figureSize(state, this.renderer ? webglLimit : softwareLimit);
     const aspect = w / h;
     measureStunts(model.rig, model, state.gesture);
-    if (this.renderer) {
+    if (this.renderer && this.surface) {
       // The camera keeps the view's own proportions and fills the shared canvas. The page
       // stretches the picture back into the view, so a smaller view is only drawn finer.
       frameCamera(this.camera, model, aspect, poseRig(model.rig, state, now, seconds));
@@ -179,6 +221,8 @@ export class Painter {
   }
 
   dispose(): void {
+    if (this.surface && this.onContextLost)
+      this.surface.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
   }

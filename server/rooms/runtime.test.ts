@@ -367,6 +367,7 @@ async function openOwnerSocket(api: ReturnType<typeof roomRequests>) {
   const acks: [number, string][] = [];
   const closes: number[] = [];
   const socket = {
+    readyState: 1,
     data,
     send(raw: string) {
       const msg = JSON.parse(raw) as ServerMessage;
@@ -616,4 +617,64 @@ describe('room directory readmission', () => {
       await f.close();
     }
   });
+});
+
+test('account runtime attributes one setup to the seat and ignores stale or revoked sockets', async () => {
+  const f = fixture();
+  const api = roomRequests(f);
+  const records: Record<string, unknown>[] = [];
+  const log = f.base.logger.log;
+  f.base.logger.log = (event, data) => {
+    if (event === 'client_telemetry') records.push(data);
+    log(event, data);
+  };
+  try {
+    const client = await openOwnerSocket(api);
+    const session = client.data.accountRoom?.sessionId;
+    if (!session) throw new Error('Missing session');
+    const setup = {
+      kind: 'setup',
+      browser: 'Firefox 142',
+      os: session,
+      width: 1900,
+      height: 960,
+      screenWidth: 3840,
+      screenHeight: 2160,
+      dpr: 2,
+      refreshHz: null,
+      cores: 2,
+      webgl2: false,
+      offscreen: true,
+      reducedMotion: false,
+    };
+    function send(report: unknown) {
+      api.transport.message(
+        client.socket,
+        JSON.stringify({ type: 'telemetry', version: '0.7.20', report }),
+      );
+    }
+    send(setup);
+    send(setup);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      playerId: client.data.playerId,
+      connectionId: 'owner',
+      report: { browser: setup.browser },
+    });
+    expect(JSON.stringify(records)).not.toContain(session);
+    expect(client.acks).toEqual([]);
+    expect(client.data.lastSeqByPlayer.size).toBe(0);
+    const report = { kind: 'renderer', renderer: 'webgl', reason: null, gpu: null, workers: 1 };
+    const active = client.data.playerId;
+    client.data.playerId = 'missing';
+    send(report);
+    client.data.playerId = active;
+    expect((await api.request('account/logout', client.cookie, {})).status).toBe(200);
+    send(report);
+    expect(records).toHaveLength(1);
+    api.transport.close(client.socket);
+  } finally {
+    await api.transport.stop();
+    await f.close();
+  }
 });

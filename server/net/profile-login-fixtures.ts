@@ -64,6 +64,7 @@ export function fixture(dir: string, suffix = '', unauthTimeoutMs?: number) {
   });
   const rateLimiter = createAuthRateLimiter('tunnel');
   const coordinator = createWsRoomCoordinator({
+    logger,
     shell,
     profiles,
     hostToken: 'host' + suffix,

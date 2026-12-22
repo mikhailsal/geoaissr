@@ -56,6 +56,20 @@ Never commit `.env` to git (`bun run check` fails while `.env` is tracked, and t
 
 ## AI subscriptions and privacy
 
+### Browser diagnostics
+
+After you join a room, your browser sends diagnostics by default over the existing game connection. Reports stay on the host's computer in the data directory's `logs/` for 14 days. The host can run `bun run telemetry` to see recent sessions by player. No external analytics service receives the reports.
+
+The host can associate your player name and ID with:
+
+- Browser and version, OS, screen and window dimensions, pixel ratio, measured refresh rate, logical processor count, WebGL2 and OffscreenCanvas support, and reduced-motion preference.
+- Avatar rendering mode, CPU fallback reason, GPU name when available, worker count, and frame-rate summaries by game screen (page, slowest avatar, visible avatar count and canvas size), not individual frames.
+- Game version, screen, and error summaries including short stack traces, worker failures, fallback to the main thread and lost WebGL contexts.
+
+Turn off **«Отправлять диагностику»** before joining, in your lobby profile or in the round menu. This stops new reports for this browser without deleting earlier logs. Google Maps failures still reach the game server so other players can see when maps fail. The host logs their source and a limited error code even with diagnostics off.
+
+### AI opponents
+
 The AI opponents use CLI tools that are already installed and signed in on the host's machine (`claude`, `codex`, `agy`):
 
 - Before playing with friends, it is recommended to turn off model training on your prompts in the account settings of Claude, OpenAI Codex / ChatGPT and Antigravity (`agy`).

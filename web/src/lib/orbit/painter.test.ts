@@ -81,3 +81,69 @@ test('a frame without figures leaves the canvas as it is', () => {
   painter.fit([]);
   expect(resizes).toEqual(['578x465']);
 });
+
+function diagnosticStage(device: string | null, refuseHint: boolean) {
+  const attempts: boolean[] = [];
+  const releases: string[] = [];
+  const context = {
+    getExtension(name: string) {
+      if (name === 'WEBGL_debug_renderer_info') return { UNMASKED_RENDERER_WEBGL: 123 };
+      return { loseContext: () => releases.push(name) };
+    },
+    getParameter: () => device,
+  };
+  const surface = {
+    getContext(_kind: string, attributes: WebGLContextAttributes) {
+      const strict = attributes.failIfMajorPerformanceCaveat === true;
+      attempts.push(strict);
+      return !device || (strict && refuseHint) ? null : context;
+    },
+  };
+  const painter = new Painter(() => surface as unknown as Surface);
+  return { info: painter.info, attempts, releases };
+}
+
+test('a failed strict WebGL2 request distinguishes no context from a performance caveat', () => {
+  expect(diagnosticStage(null, true)).toEqual({
+    info: { renderer: 'software', reason: 'no_webgl2', gpu: null },
+    attempts: [true, false],
+    releases: [],
+  });
+  expect(diagnosticStage('SwiftShader', true)).toEqual({
+    info: { renderer: 'software', reason: 'performance_caveat', gpu: 'SwiftShader' },
+    attempts: [true, false],
+    releases: ['WEBGL_lose_context'],
+  });
+});
+
+test('an accepted context with a software renderer is rejected without another probe', () => {
+  expect(diagnosticStage('Mesa llvmpipe', false)).toEqual({
+    info: { renderer: 'software', reason: 'software_gpu', gpu: 'Mesa llvmpipe' },
+    attempts: [true],
+    releases: ['WEBGL_lose_context'],
+  });
+});
+
+test('real context loss is reported, intentional disposal is not', () => {
+  const surface = new EventTarget();
+  const lose = () => {
+    surface.dispatchEvent(new Event('webglcontextlost'));
+  };
+  let losses = 0;
+  const painter = new Painter(
+    () => surface as unknown as Surface,
+    () => ({
+      setSize: () => undefined,
+      render: () => undefined,
+      dispose: () => undefined,
+      forceContextLoss: lose,
+    }),
+    () => {
+      losses++;
+    },
+  );
+  expect(painter.info).toEqual({ renderer: 'webgl', reason: null, gpu: null });
+  lose();
+  painter.dispose();
+  expect(losses).toBe(1);
+});

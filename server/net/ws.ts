@@ -8,6 +8,8 @@ import {
   handleProfileEdit,
 } from './ws-auth.ts';
 import type { ServerWebSocket } from 'bun';
+import type { ServerLogger } from '../log.ts';
+import { createTelemetryRecorder } from './ws-telemetry.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
 import { pruneAvatarTurns, relayAvatarGesture } from './avatar-gestures.ts';
 import { handleAudioPreferences } from './ws-audio.ts';
@@ -45,7 +47,7 @@ type AckRecord = {
 };
 type AuthenticatedAction = Exclude<
   ClientMessage,
-  { type: 'ping' | 'join' | 'hello' | 'profile_login' | 'get_final_bot_card' }
+  { type: 'telemetry' | 'ping' | 'join' | 'hello' | 'profile_login' | 'get_final_bot_card' }
 >;
 
 export interface WsClientData {
@@ -82,6 +84,7 @@ export interface WsRoomCoordinator {
 }
 
 export interface CoordCtx {
+  record?: ReturnType<typeof createTelemetryRecorder>;
   profiles: ProfileStore;
   shell: RoomShell;
   hostToken: string;
@@ -219,6 +222,7 @@ function handleAuthenticatedAction(
       : handleAudioPreferences(ctx, ws, msg, playerId);
   }
 
+  if (msg.type === 'client_error') ctx.record?.(ctx, ws, { maps: msg });
   const mappedResult =
     msg.type === 'avatar_gesture' || msg.type === 'avatar_spin' || msg.type === 'avatar_turn'
       ? relayAvatarGesture(ctx, ws, playerId, msg)
@@ -303,14 +307,18 @@ function routeRawWsMessage(
   } catch {
     return;
   }
+  const type =
+    typeof parsedJson === 'object' && parsedJson !== null && 'type' in parsedJson
+      ? parsedJson.type
+      : undefined;
+  // Apply the per-player budget before schema validation, outside the game action queue.
+  if (type === 'telemetry') {
+    ctx.record?.(ctx, ws, { telemetry: parsedJson });
+    return;
+  }
   const parsed = clientMessageSchema.safeParse(parsedJson);
   if (!parsed.success) {
-    if (
-      typeof parsedJson === 'object' &&
-      parsedJson !== null &&
-      'type' in parsedJson &&
-      parsedJson.type === 'profile_login'
-    ) {
+    if (type === 'profile_login') {
       if (ws.data.authenticated) ws.close(4004, 'already_authenticated');
       else {
         ctx.rateLimiter.recordAuthFailure(ws.data.ip);
@@ -349,7 +357,7 @@ function routeRawWsMessage(
     return;
   }
   const { playerId } = ws.data;
-  if (!playerId) return;
+  if (!playerId || msg.type === 'telemetry') return;
   if (msg.type === 'get_final_bot_card') {
     const { seq, gen, roundNumber, botId } = msg;
     const entry = admitFinalBotCard(ws.data)
@@ -362,6 +370,7 @@ function routeRawWsMessage(
 }
 
 interface WsRoomCoordinatorOptions {
+  logger?: ServerLogger;
   accountRoomOwnerId?: string;
   shell: RoomShell;
   profiles: ProfileStore;
@@ -419,6 +428,7 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
 
   const ctx: CoordCtx = {
     ...opts,
+    record: opts.logger && createTelemetryRecorder(opts.logger),
     profiles: opts.profiles,
     sockets,
     avatarTurns,

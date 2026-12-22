@@ -1,3 +1,4 @@
+import { ConnectionTelemetry } from './telemetry';
 import { socketUrl, viewportInDevicePixels } from './nmpz-viewport';
 import { accountRoomId, returnToDirectory } from './account-room';
 import type { ParticipantColorId } from '$shared/colors';
@@ -61,6 +62,7 @@ export class GeoWsClient {
     return this.token !== null;
   }
   private ws: WebSocket | null = null;
+  private readonly telemetry = new ConnectionTelemetry((payload) => this.sendRaw(payload));
   private seq = 1;
   private pingTimer: number | null = null;
   private reconnectTimer: number | null = null;
@@ -150,6 +152,7 @@ export class GeoWsClient {
   }
 
   private detachSocket(): void {
+    this.telemetry.disconnect();
     const prev = this.ws;
     this.ws = null;
     this.clearPingLoop();
@@ -283,6 +286,7 @@ export class GeoWsClient {
     this.callbacks.onSocketConnecting();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(socketUrl(proto, room));
+    this.telemetry.disconnect();
     this.ws = ws;
 
     ws.addEventListener('open', () => {
@@ -327,6 +331,7 @@ export class GeoWsClient {
 
     ws.addEventListener('close', (event) => {
       if (this.ws !== ws) return;
+      this.telemetry.disconnect();
       if (room && [4008, 4009].includes(event.code)) {
         returnToDirectory();
         return;
@@ -410,6 +415,7 @@ export class GeoWsClient {
         this.callbacks.onVisionCheckResult(msg);
         break;
       case 'state':
+        this.telemetry.state(msg.view);
         if (!this.reportedViewport && msg.view.viewerId !== '__unjoined__') {
           this.reportedViewport = true;
           this.sendViewport();
