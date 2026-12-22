@@ -8,8 +8,16 @@ const engine = new StageEngine(
     const image = surface.transferToImageBitmap();
     self.postMessage({ id, revision, image, renderer }, { transfer: [image] });
   },
+  false,
+  () => {
+    try {
+      self.postMessage({ contextLost: true });
+    } catch {
+      // Reporting a lost context is best-effort.
+    }
+  },
 );
 self.onmessage = (event: MessageEvent<StageMessage>) => {
   engine.update(event.data);
 };
-self.postMessage({ ready: engine.mode });
+self.postMessage({ ready: engine.info });

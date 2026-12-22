@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TelemetryPreference from '../components/TelemetryPreference.svelte';
   import { UserRoundPlus } from '@lucide/svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
   import Avatar from '../components/Avatar.svelte';
@@ -179,6 +180,7 @@
       {#if editing}
         <ProfileEditor {name} {color} pending={busy} {error} onSave={save} />
       {:else}
+        {#if compact}<TelemetryPreference />{/if}
         {#if canEdit}
           <button type="button" class="btn" disabled={busy} onclick={edit}>Изменить профиль</button>
         {:else}

@@ -36,6 +36,7 @@ export type LogEventType =
   | 'tunnel_event'
   | 'tunnel_diagnostic'
   | 'client_error'
+  | 'client_telemetry'
   | 'shell_async_error';
 
 export interface LogRecord {

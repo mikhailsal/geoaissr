@@ -4,6 +4,13 @@ import {
   ORBIT_WORKER_BOOTSTRAP,
 } from '$shared/build-assets';
 import workerUrl from './worker?worker&url';
+import {
+  connectOrbitTelemetry,
+  orbitError,
+  orbitFrame,
+  workerLocationError,
+  type PaintInfo,
+} from './telemetry';
 import type { StageEngine } from './engine';
 import type { StageMessage, StageState, Surface } from './types';
 
@@ -21,6 +28,7 @@ const views = new Map<number, View>();
 interface WorkerSlot {
   worker: Worker;
   users: number;
+  info?: PaintInfo;
 }
 const workers: WorkerSlot[] = [];
 let nextId = 1;
@@ -28,6 +36,8 @@ let workerLimit = 0;
 let engine: StageEngine | null = null;
 let generation = 0;
 let fallbackLoading = false;
+connectOrbitTelemetry({ views, workers, main: () => engine?.info });
+
 /** Set while the frame meter is shown: it is called for every frame a view presents. */
 export const frameTap: { call: ((id: number) => void) | null } = { call: null };
 
@@ -67,6 +77,7 @@ function present(
   }
   if (canvas.dataset.avatarRenderer !== renderer) canvas.dataset.avatarRenderer = renderer;
   frameTap.call?.(id);
+  orbitFrame(id);
 }
 
 function stopWorkers(): void {
@@ -86,10 +97,16 @@ async function loadEngine(): Promise<typeof import('./engine')> {
   }
 }
 
-async function fallback(): Promise<void> {
+function workerFailed(error: unknown): void {
+  orbitError('worker', error);
+  void fallback('Avatar worker failed; switching to main thread');
+}
+
+async function fallback(message: string): Promise<void> {
   stopWorkers();
   if (fallbackLoading || engine || !views.size) return;
   fallbackLoading = true;
+  orbitError('fallback', new Error(message));
   const version = generation;
   try {
     const { StageEngine } = await loadEngine();
@@ -101,6 +118,9 @@ async function fallback(): Promise<void> {
           : document.createElement('canvas'),
       present,
       true,
+      () => {
+        orbitError('context_lost', new Error('Main-thread avatar WebGL context lost'));
+      },
     );
     for (const [id, view] of views)
       engine.update({ id, revision: view.revision, state: view.state });
@@ -118,14 +138,22 @@ function workerEntry(): string {
 
 function startWorker(): WorkerSlot {
   const worker = new Worker(workerEntry(), { type: 'module' });
-  const slot = { worker, users: 0 };
+  const slot: WorkerSlot = { worker, users: 0 };
   workers.push(slot);
-  worker.onmessage = ({ data }: MessageEvent<Frame | { ready: string }>) => {
+  worker.onmessage = ({
+    data,
+  }: MessageEvent<Frame | { ready: PaintInfo } | { contextLost: true }>) => {
+    if ('contextLost' in data) {
+      if (workers.includes(slot))
+        orbitError('context_lost', new Error('Worker avatar WebGL context lost'));
+      return;
+    }
     if ('ready' in data) {
+      slot.info = data.ready;
       if (!workerLimit && workers[0] === slot) {
         // Hardware WebGL shares one context. CPU rasterizers work independently by avatar.
         workerLimit =
-          data.ready === 'software'
+          data.ready.renderer === 'software'
             ? Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 2) - 2))
             : 1;
         for (const [id, view] of views) send(id, view);
@@ -139,8 +167,12 @@ function startWorker(): WorkerSlot {
       data.image.close();
     }
   };
-  worker.onerror = () => {
-    if (workers.includes(slot)) void fallback();
+  worker.onerror = (event) => {
+    if (workers.includes(slot)) workerFailed(event.error ?? workerLocationError(event));
+  };
+  worker.onmessageerror = () => {
+    if (workers.includes(slot))
+      workerFailed(new Error('Avatar worker message could not be decoded'));
   };
   return slot;
 }
@@ -160,8 +192,8 @@ function send(id: number, view: View): void {
   else if (workerLimit && (view.state?.visible || view.slot)) {
     try {
       workerFor(view).postMessage(message);
-    } catch {
-      void fallback();
+    } catch (error) {
+      workerFailed(error);
     }
   }
 }
@@ -173,9 +205,9 @@ export function mountStage(canvas: HTMLCanvasElement) {
   if (views.size === 1) {
     try {
       if (typeof OffscreenCanvas === 'function') startWorker();
-      else void fallback();
-    } catch {
-      void fallback();
+      else void fallback('OffscreenCanvas unavailable; switching to main thread');
+    } catch (error) {
+      workerFailed(error);
     }
   }
   return {

@@ -1,6 +1,7 @@
 import type { CameraSelection as CameraOptions } from './camera.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
+import { telemetryMessageSchema } from './telemetry.ts';
 import { updateAudioPreferencesMessageSchema } from './audio-preferences.ts';
 import type { AvatarGesture, AvatarAppearance } from './avatar.ts';
 import {
@@ -122,7 +123,6 @@ export const mapLoadedMessageSchema = z.object({
   seq: z.number().int().nonnegative(),
   kind: z.enum(['guess', 'results']),
 });
-
 export const clientErrorMessageSchema = z.object({
   type: z.literal('client_error'),
   seq: z.number().int().nonnegative(),
@@ -130,7 +130,6 @@ export const clientErrorMessageSchema = z.object({
   code: z.string().max(120),
   message: z.string().max(400),
 });
-
 export const setPinMessageSchema = z.object({
   type: z.literal('set_pin'),
   seq: z.number().int().nonnegative(),
@@ -183,6 +182,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   panoLoadedMessageSchema,
   mapLoadedMessageSchema,
   clientErrorMessageSchema,
+  telemetryMessageSchema,
   setPinMessageSchema,
   submitGuessMessageSchema,
   nextRoundMessageSchema,

@@ -208,6 +208,7 @@ function coordinator(
   runner: BotRunner,
 ) {
   return createWsRoomCoordinator({
+    logger: opts.logger,
     shell,
     profiles: opts.profiles,
     hostToken: randomBytes(32).toString('hex'),

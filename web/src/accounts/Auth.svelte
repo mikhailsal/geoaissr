@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TelemetryPreference from '../components/TelemetryPreference.svelte';
   import { onDestroy } from 'svelte';
   import { api, describeError, type Account, type Ticket } from './api';
   let {
@@ -72,6 +73,7 @@
           ? 'Создать аккаунт'
           : 'Вход в GeoAIssr'}
   </h1>
+  <TelemetryPreference />
   {#key reset ? 'reset' : enroll ? 'enroll' : 'login'}
     <form method="post" onsubmit={submit}>
       {#if !reset}<label

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TelemetryPreference from '../components/TelemetryPreference.svelte';
   import { hasTerminalControlCharacters } from '$shared/display-name';
   import { untrack } from 'svelte';
   import { PARTICIPANT_COLORS, type ParticipantColorId } from '$shared/colors';
@@ -120,6 +121,7 @@
         <span class="fake-tag">{RU.fakeModeBadge}</span>
       {/if}
     </header>
+    <TelemetryPreference />
 
     {#if viewportNarrow && !dismissNarrow}
       <div class="narrow-box" role="note">

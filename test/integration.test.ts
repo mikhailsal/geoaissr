@@ -466,6 +466,12 @@ async function checkReplayThumbLifetime(
   expect((await fetch(`${baseUrl}${savedThumbUrl}`)).status).toBe(404);
 }
 
+const telemetry = JSON.stringify({
+  type: 'telemetry',
+  version: '0.7.20',
+  report: { kind: 'renderer', renderer: 'webgl', reason: null, gpu: null, workers: 1 },
+});
+
 test('full 2-round fake match via WebSocket writes redacted logs, serves/clears thumbs, and supports play_again', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'geo-e2e-ws-'));
   const configDir = path.join(root, 'config');
@@ -506,6 +512,7 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     guest.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Гость', color: 'p-2' }));
     await host.waitFor((m) => m.type === 'join_ok');
     await guest.waitFor((m) => m.type === 'join_ok');
+    guest.ws.send(telemetry);
     await startJoinedMatch(host, guest);
 
     let savedThumbUrl = '';
@@ -528,6 +535,7 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
       const logText = readFileSync(path.join(dataDir, 'logs', firstLog), 'utf8');
       expect(logText).toContain('harness_start');
       expect(logText).toContain('harness_end');
+      expect(logText).toContain('client_telemetry');
       expect(logText).not.toContain(srv.hostToken);
       expect(logText).not.toContain(srv.guestToken);
     }

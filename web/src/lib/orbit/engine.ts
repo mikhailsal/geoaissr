@@ -25,12 +25,13 @@ export class StageEngine {
     makeSurface: () => Surface,
     private readonly paint: Paint,
     private readonly onMainThread = false,
+    onContextLost?: () => void,
   ) {
-    this.painter = new Painter(makeSurface);
+    this.painter = new Painter(makeSurface, undefined, onContextLost);
   }
 
-  get mode(): string {
-    return this.painter.mode;
+  get info() {
+    return this.painter.info;
   }
 
   update({ id, revision, state }: StageMessage): void {

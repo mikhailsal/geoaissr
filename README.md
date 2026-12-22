@@ -56,6 +56,22 @@ Never commit `.env` to git (`bun run check` fails while `.env` is tracked, and t
 
 ## AI subscriptions and privacy
 
+### Browser diagnostics
+
+After you join a room, your browser sends diagnostics by default over the existing game connection. The host stores reports locally in the data directory's `logs/` folder. No external analytics service receives them. After successful game history recovery, the server tries to remove log files older than 14 days. Files can remain longer if the server stays running, is offline or fails to recover the history.
+
+Hosts can run `bun run telemetry` to see the latest 50 connections by player from today's log and the previous 13 days of logs (UTC). For a different log directory, use `bun run telemetry --logs-dir <path>`.
+
+The host can associate your player name and ID with:
+
+- Browser and version, OS, screen and window dimensions, pixel ratio, measured refresh rate, logical processor count, WebGL2 and OffscreenCanvas support, and reduced-motion preference.
+- Avatar rendering mode, CPU fallback reason, GPU name when available, worker count, and frame-rate summaries by game screen (page, slowest avatar, visible avatar count and canvas size), not individual frames.
+- Game version, screen, and error summaries including short stack traces, worker failures, fallback to the main thread and lost WebGL contexts.
+
+Turn off **«Отправлять диагностику»** before joining, in your lobby profile or in the round menu. This stops new reports for this browser without deleting earlier logs. Google Maps failures still reach the game server so other players can see when maps fail. The host logs their source and a limited error code even with diagnostics off.
+
+### AI opponents
+
 The AI opponents use CLI tools that are already installed and signed in on the host's machine (`claude`, `codex`, `agy`):
 
 - Before playing with friends, it is recommended to turn off model training on your prompts in the account settings of Claude, OpenAI Codex / ChatGPT and Antigravity (`agy`).
