@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.12] - 2026-12-22
+
+### Fixed
+
+- **Final results open with the winners in view** even after you scroll down the round results. Keyboard focus moves to the top of the final results, and later score updates leave your scroll position alone.
+- **Hidden map size controls no longer intercept clicks.** Hover over the map or use the keyboard to reveal them. On touchscreens, they stay visible.
+
 ## [0.7.11] - 2026-12-22
 
 ### Changed
