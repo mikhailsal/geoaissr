@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.20] - 2026-12-22
+
+### Changed
+
+- **Maintenance** Quota and bot spending popovers open and close the same way with a mouse, keyboard or touchscreen. Their appearance and the game rules are unchanged.
+
 ## [0.7.19] - 2026-12-22
 
 ### Added
