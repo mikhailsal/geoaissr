@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import { buildQuotaMetric } from '../storage/quota.ts';
 import type { HarnessCatalogEntry } from '../../shared/protocol.ts';
 import { createDefaultSettings, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { patchJournalStep } from './journal.ts';
+import { makeQuotaSummary } from './quota-test-fixture.ts';
 import { reduce } from './reduce.ts';
 import { computeStartBlockedReasons, projectView } from './view.ts';
 import {
@@ -49,29 +49,11 @@ function makeRoom(
     allowBotPush: true,
     bots: [],
   };
-  const quota = { used: 0, ceiling: 8000, worst: 2 };
   const base = createInitialRoomState({
     matchId: 'm1',
     fakeMode: true,
     settings,
-    quotaSummary: {
-      metrics: {
-        static: buildQuotaMetric(0, 8000),
-        pano: buildQuotaMetric(0, 4000),
-        map: buildQuotaMetric(0, 8000),
-      },
-      staticUsed: quota.used,
-      staticCeiling: quota.ceiling,
-      staticWorstCase: 10,
-      panoUsed: quota.used,
-      panoCeiling: 4000,
-      panoWorstCase: quota.worst,
-      mapUsed: quota.used,
-      mapCeiling: quota.ceiling,
-      mapWorstCase: quota.worst,
-      needsResetConfirm: false,
-      sufficient: true,
-    },
+    quotaSummary: makeQuotaSummary(),
     tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
     availableHarnesses,
   });

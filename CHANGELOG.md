@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.18] - 2026-12-22
+
+### Changed
+
+- **Maintenance** Five test setups now use independent copies of the same quota data. Game behavior is unchanged.
+
 ## [0.7.17] - 2026-12-22
 
 ### Changed
