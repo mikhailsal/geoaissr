@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus } from '@lucide/svelte';
+  import { Plus, Square, SquareCheck } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { MAX_BOTS, type ClientViewState } from '$shared/protocol';
   import { eyesModel } from '$shared/play-style';
@@ -67,13 +67,13 @@
     confirming = id;
     await tick();
     const row = list.children.item(bots.findIndex((bot) => bot.id === target));
-    row?.querySelector<HTMLButtonElement>(id ? '.cancel' : '.remove')?.focus();
+    row?.querySelector<HTMLButtonElement>(id ? '.cancel' : busy ? '.settings' : '.remove')?.focus();
   }
 
   function cancel(event: Event): void {
     if (confirming) {
       event.preventDefault();
-      void setConfirmation(null);
+      if (!pending) void setConfirmation(null);
     }
   }
 
@@ -169,7 +169,14 @@
             onclick={(event) => {
               submitted = { kind: 'toggle', button: event.currentTarget };
               onToggle(bot.id, !bot.enabled);
-            }}>{bot.enabled ? 'Включён' : 'Выключен'}</button
+            }}
+          >
+            {#if bot.enabled}
+              <SquareCheck size={18} aria-hidden="true" />
+            {:else}
+              <Square size={18} aria-hidden="true" />
+            {/if}
+            Участвует</button
           >
         </div>
         {#if fallback}<p class="model">{fallback}</p>{/if}
@@ -180,6 +187,7 @@
             <div class="actions">
               <button
                 class="btn cancel"
+                disabled={pending}
                 aria-describedby={questionId}
                 type="button"
                 onclick={() => {
@@ -209,13 +217,14 @@
             </p>
             <div class="actions">
               <button
-                class="btn"
+                class="btn settings"
                 type="button"
                 aria-label={`Настройки: ${label}`}
-                disabled={busy}
                 onclick={(event) => {
-                  selected = { id: bot.id, index };
-                  confirming = null;
+                  if (!pending || submitted?.kind !== 'remove') {
+                    selected = { id: bot.id, index };
+                    confirming = null;
+                  }
                   onEdit(event, bot.id);
                 }}>Настройки</button
               >

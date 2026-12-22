@@ -316,8 +316,9 @@
         onCheckBotVision(bot.id);
       }}
       onRemove={() => {
-        closeWardrobe();
+        // Closing invalidates activeBot, including the reactive snippet binding above.
         onManageBot({ type: 'remove_bot', botId: bot.id });
+        closeWardrobe();
       }}
     />
   {/if}
@@ -327,7 +328,7 @@
     name={person?.name ?? editing.name}
     appearance={person?.avatar ?? editing.appearance}
     initialTab={editing.tab}
-    readOnly={!canEdit}
+    readOnly={!canEdit || (editing.bot && (!connected || botPending))}
     profile={editing.bot ? undefined : participantProfile}
     botSettings={activeBot ? botSettings : undefined}
     pending={savePending}
