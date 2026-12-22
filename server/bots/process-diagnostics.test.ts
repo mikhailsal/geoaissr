@@ -121,13 +121,15 @@ test('a failed child registry write reports one launch failure and releases the 
     expect(unregistered).toEqual([BOT_TOKEN]);
     expect(existsSync(handle.workDir)).toBe(false);
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
+    const event = events[0];
+    if (event?.type !== 'bot_finished') throw new Error('Expected bot_finished');
+    expect(event).toMatchObject({
       type: 'bot_finished',
       botId: SLOT.id,
       aborted: true,
       reason: 'сбой запуска',
-      diagnosticsTail: expect.stringContaining('children.json'),
     });
+    expect(event.diagnosticsTail ?? '').toContain('children.json');
   } finally {
     await bot?.handle.proc?.stop();
     rmSync(dir, { recursive: true, force: true });
