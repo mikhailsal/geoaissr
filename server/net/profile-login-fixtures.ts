@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { formatProfileToken } from '../../shared/profile-token.ts';
-import { type ServerMessage } from '../../shared/protocol.ts';
+import { type HarnessCatalogEntry, type ServerMessage } from '../../shared/protocol.ts';
 import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
 import { createRoomShell } from '../engine/shell.ts';
 import { createInitialRoomState } from '../engine/types.ts';
@@ -16,14 +16,11 @@ import { startAppHttpServer } from './http.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { createWsRoomCoordinator } from './ws.ts';
 
-export function fixture(dir: string, suffix = '', unauthTimeoutMs?: number) {
-  const logger = createServerLogger(path.join(dir, 'logs'));
-  const profiles = new ProfileStore(path.join(dir, 'profiles.json'), (tokens) => {
-    logger.registerSecrets([], tokens);
-  });
-  const quota = createQuotaManager(path.join(dir, 'quota.json'));
-  const settingsFile = path.join(dir, 'settings.json');
-  const initial = createInitialRoomState({
+function profileRoom(
+  quota: ReturnType<typeof createQuotaManager>,
+  availableHarnesses: HarnessCatalogEntry[],
+) {
+  return createInitialRoomState({
     matchId: 'profile-test',
     fakeMode: true,
     settings: {
@@ -34,8 +31,23 @@ export function fixture(dir: string, suffix = '', unauthTimeoutMs?: number) {
     },
     quotaSummary: buildQuotaSummaryForRoom(quota, { rounds: 1 }),
     tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
-    availableHarnesses: [],
+    availableHarnesses,
   });
+}
+
+export function fixture(
+  dir: string,
+  suffix = '',
+  unauthTimeoutMs?: number,
+  availableHarnesses: HarnessCatalogEntry[] = [],
+) {
+  const logger = createServerLogger(path.join(dir, 'logs'));
+  const profiles = new ProfileStore(path.join(dir, 'profiles.json'), (tokens) => {
+    logger.registerSecrets([], tokens);
+  });
+  const quota = createQuotaManager(path.join(dir, 'quota.json'));
+  const settingsFile = path.join(dir, 'settings.json');
+  const initial = profileRoom(quota, availableHarnesses);
   const shell = createRoomShell(initial, {
     onStateChange: () => {
       coordinator.broadcastState();

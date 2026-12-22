@@ -101,13 +101,19 @@ test('a copy occupies a saved slot but only an enabled copy reserves images', ()
   const { state, command } = lobby({ name: 'а'.repeat(21) + '😀!' });
   state.cameraSchedule = ['moving', 'moving'];
   const first = reduce(state, command).state;
-  const full = reduce(first, command).state;
+  let full = reduce(first, command).state;
   const copy = full.settings.bots[2];
   if (!copy) throw new Error('missing copy');
   expect(first.settings.bots[1]?.name).toBe('а'.repeat(21) + ' 2');
   expect(copy.name).toBe('а'.repeat(21) + ' 3');
   expect(copy.avatar).toBeUndefined();
   expect(copy.color).toBe('p-4');
+  for (let slot = 4; slot <= 12; slot++) {
+    const appended = reduce(full, command);
+    expect(appended.ack).toBe('ok');
+    full = appended.state;
+    expect(full.settings.bots[slot - 1]?.enabled).toBe(false);
+  }
   expect(reduce(full, command)).toEqual({ state: full, effects: [], ack: 'invalid' });
   const cost = futureStaticRequests(state);
   expect(cost).toBeGreaterThan(0);

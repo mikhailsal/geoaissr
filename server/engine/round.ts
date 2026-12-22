@@ -1,6 +1,6 @@
 import { blinkDeadline, roundCamera } from './camera.ts';
 import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
-import { playingHumansInRound } from './seats.ts';
+import { playingColors, playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
 import { resolvePlayStyle, roundHarnessProblem } from '../../shared/play-style.ts';
@@ -14,7 +14,6 @@ import type {
   ReduceOutput,
   RoomState,
 } from './types.ts';
-
 import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-attendance.ts';
 
 export { COUNTDOWN_MS };
@@ -31,7 +30,7 @@ function buildInitialBotsForRound(
   const enabledBots = state.settings.bots.filter(
     (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) === undefined,
   );
-
+  const colors = playingColors(state).bots;
   const bots: Record<string, BotRoundState> = {};
   for (const bot of enabledBots) {
     const { style } = resolvePlayStyle(bot, duration);
@@ -39,7 +38,7 @@ function buildInitialBotsForRound(
       ...(style === 'detective' ? { playStyle: style } : {}),
       slotId: bot.id,
       name: bot.name,
-      color: bot.color,
+      color: colors.get(bot.id) ?? bot.color,
       harness: bot.harness,
       model: bot.model,
       moveLimit: nmpz ? 0 : bot.moveLimit,

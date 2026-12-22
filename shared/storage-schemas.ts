@@ -1,3 +1,4 @@
+import { MAX_SAVED_BOTS } from './participant-limits.ts';
 import { CAMERA_MODES } from './camera.ts';
 import { avatarAppearanceSchema } from './avatar.ts';
 import { z } from 'zod';
@@ -167,7 +168,7 @@ export const settingsFileSchema = z.object({
   allowBotPush: z.boolean().default(true),
   ...countryBonusSettingsSchema.shape,
   ...roundGrowthSettingsSchema.shape,
-  bots: z.array(botSlotConfigSchema).max(3),
+  bots: z.array(botSlotConfigSchema).max(MAX_SAVED_BOTS),
   quotaCeilings: z
     .object({
       staticRequests: z.number().int().positive().optional(),

@@ -1,3 +1,4 @@
+import { botSeatLimit, MAX_PARTICIPANTS, MAX_SAVED_BOTS } from '../../../shared/participant-limits';
 import { MAX_MATCH_ROUNDS, ROUND_GROWTH_START_MIN } from '../../../shared/storage-schemas';
 
 /**
@@ -31,4 +32,24 @@ export function readGrowthStart(input: HTMLInputElement, stored: number): number
   input.value = String(stored);
   if (!Number.isFinite(typed)) return null;
   return Math.max(ROUND_GROWTH_START_MIN, Math.min(MAX_MATCH_ROUNDS, Math.trunc(typed)));
+}
+
+export const addOffHint = 'Новый ИИ будет выключен.';
+
+export function lobbyCapacity(humans: number, bots: readonly { enabled: boolean }[]) {
+  const playing = bots.filter((bot) => bot.enabled).length;
+  const excess = playing - botSeatLimit(humans);
+  const overfull = excess > 0 ? `Не хватает мест: ${excess}. Выключите лишних ИИ в списке.` : null;
+  const enableBlocked =
+    overfull ??
+    (excess === 0
+      ? `Все ${MAX_PARTICIPANTS} мест в партии заняты. Чтобы включить ИИ, выключите другого.`
+      : null);
+  return {
+    playing,
+    seats: `Места в партии: ${humans + playing} из ${MAX_PARTICIPANTS}`,
+    savedFull: bots.length >= MAX_SAVED_BOTS,
+    overfull,
+    enableBlocked,
+  };
 }

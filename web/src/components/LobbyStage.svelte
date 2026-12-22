@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobbyCapacity } from '../lib/lobby-number';
   import StatisticsButton from './StatisticsButton.svelte';
   import CountryName from './CountryName.svelte';
   import LobbyBotTools from './LobbyBotTools.svelte';
@@ -6,7 +7,7 @@
   import { onMount, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarGesture } from '$shared/avatar';
   import {
-    MAX_BOTS,
+    MAX_SAVED_BOTS,
     MAX_HUMANS,
     type ClientViewState,
     type ConfirmedReaders,
@@ -116,13 +117,13 @@
     ...(me ? [me] : []),
     ...others.slice(current * othersPerPage, (current + 1) * othersPerPage),
   ]);
-  const botCount = $derived(view.bots.filter((b) => b.enabled).length);
+  const capacity = $derived(lobbyCapacity(view.players.length, view.bots));
   const readyIds = $derived(view.lobbyReadyIds ?? []);
   const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
   const gameFormat = $derived(
     `${formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
   );
-  const blocked = $derived(view.startBlockedReasons[0]);
+  const blocked = $derived(capacity.overfull ?? view.startBlockedReasons[0]);
   const formatId = $props.id();
   let adding = $state(false);
   function addBot(): void {
@@ -140,7 +141,7 @@
     if (!added) return;
     const index = others.findIndex((member) => member.id === added.id);
     page = Math.floor(index / othersPerPage);
-    if (view.bots.length >= MAX_BOTS) reveal(index, true);
+    if (view.bots.length >= MAX_SAVED_BOTS) reveal(index, true);
   });
   const actor = $derived(view.viewerIsHost ? view.bots.find((b) => b.id === actingBot) : undefined);
 
@@ -229,6 +230,7 @@
       <div class="stage-tools">
         <LobbyBotTools
           bots={stageBots}
+          addOff={capacity.enableBlocked !== null}
           actorId={actor?.id ?? ''}
           {connected}
           {botPending}
@@ -279,7 +281,7 @@
     </div>
   </footer>
   <p class="room-meta count" inert={covered}>
-    Игроки {view.players.length}/{MAX_HUMANS} · ИИ {botCount}
+    <span>Игроки {view.players.length}/{MAX_HUMANS} · ИИ {capacity.playing}</span> · {capacity.seats}
   </p>
 </section>
 
@@ -323,6 +325,8 @@
     letter-spacing: -0.06em;
   }
   .count {
+    color: var(--paper-dim);
+    font-size: min(var(--text-xs), 3.65vw);
     margin: 0;
     padding: 0 var(--stage-inset) var(--sp-1);
   }
@@ -390,7 +394,6 @@
     white-space: nowrap;
     line-height: 1.2;
   }
-  .room-meta,
   .match-settings small {
     color: var(--paper-dim);
     font-size: var(--text-xs);

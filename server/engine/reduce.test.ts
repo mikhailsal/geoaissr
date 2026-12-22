@@ -7,7 +7,7 @@ import { projectView } from './view.ts';
 import { type RoomState } from './types.ts';
 import { makeSettings, makeRoom, makeTarget, startActiveBotRound } from './reduce-test-fixtures.ts';
 
-test('addBot enforces >= 60s duration and max 3 bots', () => {
+test('addBot enforces >= 60s duration and max 12 saved bots', () => {
   let s = makeRoom({ settings: makeSettings({ roundDurationSec: 30 }) });
   s = reduce(
     s,
@@ -23,9 +23,15 @@ test('addBot enforces >= 60s duration and max 3 bots', () => {
   s = reduce(r1.state, { type: 'add_bot', playerId: 'h' }, 102).state;
   s = reduce(s, { type: 'add_bot', playerId: 'h' }, 103).state;
   expect(s.settings.bots.length).toBe(3);
-  const r4 = reduce(s, { type: 'add_bot', playerId: 'h' }, 104);
-  expect(r4.ack).toBe('invalid');
-  expect(r4.state.settings.bots.length).toBe(3);
+  for (let slot = 4; slot <= 12; slot++) {
+    const added = reduce(s, { type: 'add_bot', playerId: 'h' }, 100 + slot);
+    expect(added.ack).toBe('ok');
+    s = added.state;
+    expect(s.settings.bots[slot - 1]?.enabled).toBe(slot <= 11);
+  }
+  const excess = reduce(s, { type: 'add_bot', playerId: 'h' }, 113);
+  expect(excess.ack).toBe('invalid');
+  expect(excess.state.settings.bots.length).toBe(12);
 });
 
 test('non-host cannot mutate lobby or start match', () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MAX_HUMANS } from '../../shared/protocol.ts';
+import { roomHumanCapacity } from './activity.ts';
 import { hasTerminalControlCharacters } from '../../shared/display-name.ts';
 import type { Account } from '../accounts/store.ts';
 import { HttpError } from '../accounts/http-request.ts';
@@ -32,9 +32,12 @@ export class Directory {
         .filter((p) => !p.leftRoom)
         .map((p) => p.profileId),
     );
+    // A match may have started between the HTTP reservation and WebSocket upgrade.
+    // Keep real seats (even disconnected ones) ahead of pending arrivals.
+    const capacity = roomHumanCapacity(r.runtime.shell.getState());
     for (const [id, until] of r.members) {
       if (ids.has(id)) r.members.set(id, 0);
-      else if (id === r.ownerId || until > Date.now()) ids.add(id);
+      else if (id === r.ownerId || (until > Date.now() && ids.size < capacity)) ids.add(id);
       else r.members.delete(id);
     }
     return ids;
@@ -53,7 +56,7 @@ export class Directory {
         host: this.account(r.ownerId)?.nick ?? '',
         ownerId: r.ownerId,
         players: this.occupants(r).size,
-        capacity: MAX_HUMANS,
+        capacity: roomHumanCapacity(r.runtime.shell.getState()),
         phase: r.runtime.shell.getState().phase,
       })),
       revokedRoom: this.revokedRooms.get(id),
@@ -93,7 +96,10 @@ export class Directory {
     )
       throw new HttpError(409, 'Вы вышли из комнаты. Вернуться можно после окончания партии.');
     const occupants = this.occupants(r);
-    if (!occupants.has(actor.profileId) && occupants.size >= MAX_HUMANS)
+    if (
+      !occupants.has(actor.profileId) &&
+      occupants.size >= roomHumanCapacity(r.runtime.shell.getState())
+    )
       throw new HttpError(409, 'Комната заполнена.');
     r.members.set(actor.profileId, Date.now() + 30_000);
   }

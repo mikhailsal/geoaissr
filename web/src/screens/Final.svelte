@@ -235,6 +235,10 @@
     gap: var(--sp-2);
   }
 
+  .profile-controls > .btn {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
   .profile-row {
     display: flex;
     align-items: center;

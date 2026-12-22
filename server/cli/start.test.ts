@@ -1,3 +1,5 @@
+import { startActiveBotRound } from '../engine/reduce-test-fixtures.ts';
+import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -581,4 +583,36 @@ test('room settings inherit only when missing and keep their own write status', 
     expect(buildInitialSettings(opts).settings.rounds).toBe(4);
     return Promise.resolve();
   });
+});
+
+test('startup preserves eleven enabled slots and one disabled preset across settings writes', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'geo-full-settings-'));
+  try {
+    const settingsFile = path.join(root, 'settings.json');
+    const saved = createDefaultSettings();
+    const [slot] = startActiveBotRound(saved).settings.bots;
+    if (!slot) throw new Error('Missing bot');
+    saved.bots = Array.from({ length: 12 }, (_, i) => ({
+      ...slot,
+      id: `slot-${i}`,
+      name: `Player ${i}`,
+      enabled: i !== 3,
+    }));
+    saveSettings(settingsFile, saved);
+    const opts = {
+      settingsFile,
+      cli: parseStartArgs(['--no-tunnel'], {}),
+      availableHarnesses: FAKE_HARNESS_CATALOG,
+      fakeMode: false,
+    };
+    const initial = buildInitialSettings(opts);
+    expect(initial.settingsOutcomeStatus).toBe('ok');
+    expect(initial.settings.bots.map(({ id, enabled }) => ({ id, enabled }))).toEqual(
+      saved.bots.map(({ id, enabled }) => ({ id, enabled })),
+    );
+    saveSettings(settingsFile, initial.settings);
+    expect(buildInitialSettings(opts).settings.bots).toEqual(initial.settings.bots);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

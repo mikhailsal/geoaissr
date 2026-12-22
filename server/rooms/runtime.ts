@@ -1,3 +1,4 @@
+import { limitRunner } from './limit-runner.ts';
 import { createStreetViewTiles } from '../images/street-view-tiles.ts';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
@@ -174,31 +175,7 @@ function makeRunner(
     estimateCost:
       opts.deps.estimateBotCost ?? createPricingService({ dataDir: paths.dataDir }).estimateCost,
   });
-  const pending = new Set<Promise<unknown>>();
-  const track = <T>(job: Promise<T>) => {
-    const tracked: Promise<T> = job.finally(() => {
-      pending.delete(tracked);
-    });
-    pending.add(tracked);
-    return tracked;
-  };
-  const stop = runner.stopAll;
-  runner.stopAll = (reason) => track(quota.drain(stop(reason)));
-  const close = runner.close.bind(runner);
-  runner.close = async () => {
-    await close();
-    await Promise.allSettled([...pending]);
-  };
-  const vision = runner.runVisionCheck;
-  runner.runVisionCheck = (slot) =>
-    track(
-      quota.vision(() => vision(slot), {
-        passed: false,
-        elapsedMs: 0,
-        message: 'Лимит процессов ИИ занят. Повторите проверку позже.',
-      }),
-    );
-  return runner;
+  return limitRunner(runner, quota);
 }
 
 function coordinator(

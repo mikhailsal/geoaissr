@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import type { BotSlotConfig } from '../../shared/storage-schemas';
+import { roomBots } from './full-room';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, expectLobbyPlayers } from './lobby-navigation';
 import { capture } from './results-screens';
@@ -53,10 +54,10 @@ async function openList(page: Page): Promise<Locator> {
 
 async function expectFull(list: Locator): Promise<void> {
   const reason =
-    'Все 3 места заняты. Выключенные ИИ тоже занимают место. Чтобы добавить или скопировать ИИ, удалите одного из списка.';
+    'Сохранено максимум ИИ: 12. Чтобы добавить или скопировать ИИ, удалите одного из списка.';
   await expect(list.getByText(reason)).toBeVisible();
   const copies = list.getByRole('button', { name: /^Копировать: /u });
-  await expect(copies).toHaveCount(3);
+  await expect(copies).toHaveCount(12);
   for (const action of [button(list, 'Добавить ИИ'), ...(await copies.all())]) {
     await expect(action).toBeVisible();
     await expect(action).toBeDisabled();
@@ -74,7 +75,7 @@ async function remove(list: Locator, label: string): Promise<void> {
   await expect(button(list, `Участвует: ${label}`)).toHaveCount(0);
 }
 
-test('a copy starts off without vision history, still takes a place and stays independently editable', async ({
+test('a copy starts off without vision history, saves without a playing seat and stays independently editable', async ({
   page,
 }) => {
   const room = await startIsolatedFakeServer({ bots: [detective], roundDurationSec: 120 });
@@ -106,19 +107,16 @@ test('a copy starts off without vision history, still takes a place and stays in
     await copy.click();
     await expect(copy).toHaveAttribute('aria-pressed', 'false');
     await add.click();
-    await expect(list).toContainText('Играют: 2 · Мест занято: 3 из 3');
-    await expectFull(list);
-    await add.evaluate((el) => {
-      el.scrollIntoView({ block: 'start' });
-    });
-    await assertAxeClean(page, 'Full bot list');
-    await capture(page, 'bot-list-full');
+    await expect(list).toContainText('Играют: 2 · Сохранено: 3 из 12');
+    await expect(list).toContainText('Места в партии: 3 из 12');
+    await expect(add).toBeEnabled();
+    await expect(button(list, 'Копировать: Север')).toBeEnabled();
     await page.keyboard.press('Escape');
     await expect(button(page, 'Список ИИ')).toBeFocused();
-    await expect(button(page, 'Список ИИ')).toContainText(/3\s*\/\s*3/u);
+    await expect(button(page, 'Добавить ИИ')).toBeEnabled();
     const stage = page.getByRole('region', { name: 'Сцена лобби' });
     await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(4);
-    await capture(page, 'bot-list-deck-full');
+    await capture(page, 'bot-list-deck-three');
     await openList(page);
     await expect(copy).toHaveAttribute('aria-pressed', 'false');
     const settings = button(list, 'Настройки: Север 2');
@@ -377,6 +375,123 @@ test('concurrent vision checks stay visible until each bot receives its own resu
     await expect(rows.first()).toContainText('Зрение: проверено за 4 с');
     await expect(list.getByText(running)).toHaveCount(0);
   } finally {
+    await room.stop();
+  }
+});
+
+const seatsFull = 'Все 12 мест в партии заняты. Чтобы включить ИИ, выключите другого.';
+
+test('a full match can save a disabled copy; only a full list blocks Add and Copy', async ({
+  page,
+}) => {
+  const room = await startIsolatedFakeServer({ bots: roomBots() });
+  try {
+    await enter(page, room.hostUrl, 'Луна');
+    const list = await openList(page);
+    const add = button(list, 'Добавить ИИ');
+    const copy = button(list, 'Копировать: Север');
+    const saved = button(list, 'Участвует: Север 2');
+    const settings = button(list, 'Настройки: Север 2');
+    await expect(list).toContainText('Играют: 11 · Сохранено: 11 из 12');
+    await expect(list).toContainText('Места в партии: 12 из 12');
+    await expect(add).toBeEnabled();
+    await copy.click();
+    await expect(settings).toBeFocused();
+    await expect(saved).toHaveAttribute('aria-pressed', 'false');
+    await expect(saved).toBeDisabled();
+    await expect(saved).toHaveAccessibleDescription(seatsFull);
+    await expect(list).toContainText('Играют: 11 · Сохранено: 12 из 12');
+    await expect(list).toContainText('Места в партии: 12 из 12');
+    await expect(list.getByText(seatsFull)).toBeVisible();
+    await expectFull(list);
+    await add.evaluate((el) => {
+      el.scrollIntoView({ block: 'start' });
+    });
+    await assertAxeClean(page, 'Full bot list');
+    await capture(page, 'bot-list-full');
+    await page.keyboard.press('Escape');
+    const launcher = button(page, 'Список ИИ');
+    await expect(launcher).toBeFocused();
+    await expect(launcher).toContainText(/12\s*\/\s*12/u);
+    await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
+    const stage = page.getByRole('region', { name: 'Сцена лобби' });
+    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(6);
+    await capture(page, 'bot-list-deck-full');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openList(page);
+    await settings.scrollIntoViewIfNeeded();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await assertNoHorizontalOverflow(page);
+    await capture(page, 'bot-list-full-phone');
+    await settings.click();
+    await expect(page.getByLabel('Имя бота')).toHaveValue('Север 2');
+    const editor = page.locator('.bot-editor');
+    await expect(editor.getByText(seatsFull)).toBeVisible();
+    await expect(editor.locator('.toggle-field button')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeFocused();
+    await remove(list, 'Север 2');
+    await expect(button(list, 'Участвует: Поиск 10')).toBeFocused();
+    await expect(add).toBeEnabled();
+    await expect(copy).toBeEnabled();
+    await expect(list).toContainText('Играют: 11 · Сохранено: 11 из 12');
+  } finally {
+    await room.stop();
+  }
+});
+
+test('stage Add saves the last preset off and a joining human takes priority over the selection', async ({
+  page,
+  browser,
+}) => {
+  const room = await startIsolatedFakeServer({ bots: roomBots() });
+  const guest = await browser.newPage({ reducedMotion: 'reduce' });
+  try {
+    await enter(page, room.hostUrl, 'Луна');
+    const add = button(page, 'Добавить ИИ');
+    const start = button(page, 'Начать');
+    const pager = page.getByRole('navigation', { name: 'Страницы сцены' });
+    await expect(start).toBeEnabled();
+    await expect(add).toHaveAccessibleDescription('Новый ИИ будет выключен.');
+    await add.click();
+    await expect(add).toHaveCount(0);
+    await expect(pager).toContainText('3 / 3');
+    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u }).last()).toBeFocused();
+    const list = await openList(page);
+    const toggles = list.getByRole('button', { name: /^Участвует: /u });
+    await expect(toggles).toHaveCount(12);
+    await expect(toggles.last()).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggles.last()).toBeDisabled();
+    await closeLobbyDialog(list);
+    await expect(start).toBeEnabled();
+    await enter(guest, room.guestUrl, 'Марс');
+    await expectLobbyPlayers(page, 2);
+    await expectLobbyPlayers(guest, 2);
+    const shortage = 'Не хватает мест: 1. Выключите лишних ИИ в списке.';
+    await expect(page.getByText(shortage, { exact: true })).toBeVisible();
+    await expect(start).toBeDisabled();
+    await capture(page, 'bot-list-overfull');
+    await openList(page);
+    await expect(list.getByText(shortage)).toBeVisible();
+    await expect(list).toContainText('Играют: 11 · Сохранено: 12 из 12');
+    await expect(toggles.last()).toBeDisabled();
+    await toggles.first().click();
+    await expect(toggles.first()).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggles.first()).toBeDisabled();
+    await expect(list.getByText(seatsFull)).toBeVisible();
+    await expect(list).toContainText('Играют: 10 · Сохранено: 12 из 12');
+    await toggles.nth(1).click();
+    await expect(toggles.last()).toBeEnabled();
+    await expect(button(list, 'Добавить ИИ')).toBeDisabled();
+    await expect(button(list, 'Копировать: Север')).toBeDisabled();
+    await toggles.last().click();
+    await expect(toggles.last()).toHaveAttribute('aria-pressed', 'true');
+    await expect(list).toContainText('Места в партии: 12 из 12');
+    await closeLobbyDialog(list);
+    await expect(page.getByText(shortage, { exact: true })).toHaveCount(0);
+    await expect(start).toBeEnabled();
+  } finally {
+    await guest.close();
     await room.stop();
   }
 });

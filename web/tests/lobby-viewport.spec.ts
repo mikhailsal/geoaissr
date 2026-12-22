@@ -168,8 +168,8 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
     await add.click();
     await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
     await add.click();
-    await expect(add).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u }).last()).toBeFocused();
+    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(3);
+    await expect(add).toBeEnabled();
     await Promise.all(
       guests.map(async (guest) => {
         await guest.page.goto(server.guestUrl);

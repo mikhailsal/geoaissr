@@ -130,7 +130,9 @@
     color: var(--signal);
   }
 
-  @media (max-width: 1279px) {
+  /* Compact the rail on short laptops too. Keep win counts available to screen readers. */
+  @media (max-width: 1279px), (max-height: 660px) {
+    .list:has(li:nth-child(7)) :global(.wins),
     .meta {
       position: absolute;
       width: 1px;

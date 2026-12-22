@@ -1,7 +1,8 @@
 <script lang="ts">
   import { Plus, Square, SquareCheck } from '@lucide/svelte';
   import { tick } from 'svelte';
-  import { MAX_BOTS, type ClientViewState } from '$shared/protocol';
+  import { addOffHint, lobbyCapacity } from '../lib/lobby-number';
+  import { MAX_SAVED_BOTS, type ClientViewState } from '$shared/protocol';
   import { eyesModel } from '$shared/play-style';
   import { formatSecondsOnly } from '../i18n/format';
   import { RU } from '../i18n/ru';
@@ -39,8 +40,10 @@
   const limitId = $props.id();
   const questionId = `${limitId}-question`;
   const bots = $derived(view.bots);
-  const playing = $derived(bots.filter((bot) => bot.enabled).length);
-  const full = $derived(bots.length >= MAX_BOTS);
+  const capacity = $derived(lobbyCapacity(view.players.length, bots));
+  const full = $derived(capacity.savedFull);
+  const seatId = `${limitId}-seats`;
+  const addHintId = `${limitId}-add`;
   const busy = $derived(!connected || pending);
   let list: HTMLUListElement;
   let add: HTMLButtonElement;
@@ -55,7 +58,7 @@
 
   function focusRow(index: number): void {
     const row = list.children.item(index);
-    const toggle = row?.querySelector<HTMLButtonElement>('.toggle');
+    const toggle = row?.querySelector<HTMLButtonElement>('.toggle:enabled, .settings');
     row?.scrollIntoView({ block: 'nearest' });
     // In landscape a long pair of model IDs can be taller than the scrollport.
     (toggle ?? add).focus({ preventScroll: true });
@@ -105,10 +108,17 @@
       button.focus({ preventScroll: true });
       errorMessage.scrollIntoView({ block: 'nearest' });
     } else if (kind === 'add' || kind === 'copy') {
-      announcement = kind === 'copy' ? 'Копия создана. ИИ выключен.' : 'ИИ добавлен.';
+      announcement =
+        kind === 'copy'
+          ? 'Копия создана. ИИ выключен.'
+          : bots.at(-1)?.enabled
+            ? 'ИИ добавлен.'
+            : 'ИИ добавлен и выключен.';
       focusRow(bots.length - 1);
     } else if (kind === 'remove') {
       announcement = 'ИИ удалён.';
+    } else if (button.disabled) {
+      button.closest('li')?.querySelector<HTMLButtonElement>('.settings')?.focus();
     } else {
       button.focus();
     }
@@ -117,14 +127,17 @@
 
 <LobbyDialog title="Список ИИ" {onClose} onCancel={cancel}>
   <div class="summary">
-    <p>Играют: {playing} · Мест занято: {bots.length} из {MAX_BOTS}</p>
+    <div aria-live="polite" aria-atomic="true">
+      <p>Играют: {capacity.playing} · Сохранено: {bots.length} из {MAX_SAVED_BOTS}</p>
+      <p class:warning={capacity.overfull !== null}>{capacity.seats}</p>
+    </div>
     <button
       bind:this={add}
       class="btn"
       class:btn-primary={!full && !busy}
       type="button"
       disabled={full || busy}
-      aria-describedby={full ? limitId : undefined}
+      aria-describedby={full ? limitId : capacity.enableBlocked ? addHintId : undefined}
       onclick={() => {
         announcement = '';
         submitted = { kind: 'add', button: add };
@@ -134,9 +147,17 @@
   </div>
   {#if full}
     <p id={limitId} class="limit">
-      Все {MAX_BOTS} места заняты. Выключенные ИИ тоже занимают место. Чтобы добавить или скопировать
-      ИИ, удалите одного из списка.
+      Сохранено максимум ИИ: {MAX_SAVED_BOTS}. Чтобы добавить или скопировать ИИ, удалите одного из
+      списка.
     </p>
+  {/if}
+  {#if capacity.enableBlocked}
+    <p id={seatId} class="limit" class:warning={capacity.overfull !== null} role="status">
+      {capacity.enableBlocked}
+    </p>
+    {#if !full}<p id={addHintId} class="limit">{addOffHint}</p>{/if}
+  {:else}
+    <p class="limit">Выключенные ИИ не занимают мест в партии.</p>
   {/if}
   <p role="status" class="sr-only">{announcement}</p>
   {#if !connected || error}
@@ -149,6 +170,7 @@
       {@const label = bots.some((other) => other.id !== bot.id && other.name === bot.name)
         ? `ИИ №${index + 1} · ${bot.name}`
         : bot.name}
+      {@const blocked = !bot.enabled && capacity.enableBlocked !== null}
       {@const check = currentVisionCheck(bot)}
       {@const fallback = fallbackNote(bot, view.roundDurationSec)}
       <li data-bot-id={bot.id}>
@@ -165,7 +187,8 @@
             type="button"
             aria-label={`Участвует: ${label}`}
             aria-pressed={bot.enabled}
-            disabled={busy}
+            disabled={busy || blocked}
+            aria-describedby={blocked ? seatId : undefined}
             onclick={(event) => {
               submitted = { kind: 'toggle', button: event.currentTarget };
               onToggle(bot.id, !bot.enabled);
@@ -179,6 +202,7 @@
             Участвует</button
           >
         </div>
+        {#if blocked}<p class="warning">Нет места в партии. Выключите другого ИИ.</p>{/if}
         {#if fallback}<p class="model">{fallback}</p>{/if}
         {#if bot.disabledReason}<p class="warning">{bot.disabledReason}</p>{/if}
         <div class="bottom">

@@ -37,7 +37,7 @@
     <h2>Очки по раундам</h2>
     {#if hasBonus}<small><Flag size={14} aria-hidden="true" /> Бонус за страну</small>{/if}
   </header>
-  <div class="table-scroll">
+  <div class="table-scroll" class:dense={fin.standings.length > 6}>
     <table class="rounds-matrix" style:--count={roundNums.length}>
       <colgroup>
         <col class="person" />
@@ -153,6 +153,20 @@
   }
   .table-scroll {
     overflow-x: auto;
+  }
+  /* The same matrix is used for the live final and the statistics archive. */
+  .dense {
+    max-height: max(260px, 72dvh);
+    scroll-padding-top: 6rem;
+  }
+  .dense th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background-color: var(--asphalt-800);
+  }
+  .dense th.sticky-col {
+    z-index: 4;
   }
   .rounds-matrix {
     --person: clamp(160px, 17cqi, 240px);

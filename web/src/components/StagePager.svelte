@@ -16,7 +16,7 @@
       onChange(current - 1);
     }}><ChevronLeft /></button
   >
-  <span>{current + 1} / {pages}</span>
+  <span aria-live="polite" aria-atomic="true">{current + 1} / {pages}</span>
   <button
     class="page-btn"
     aria-label="Следующие участники"

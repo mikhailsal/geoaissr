@@ -7,9 +7,9 @@ import {
   type DifficultyPreset,
 } from '../../shared/bot-tools.ts';
 import { avatarAppearanceSchema, type AvatarAppearance } from '../../shared/avatar.ts';
-import { pickFirstFreeColor } from '../../shared/colors.ts';
+import { remainingBotSeats, nextBotColor } from './seats.ts';
 import {
-  MAX_BOTS,
+  MAX_SAVED_BOTS,
   type HarnessCatalogEntry,
   type LobbySettingsPatch,
 } from '../../shared/protocol.ts';
@@ -54,14 +54,6 @@ function pickHarnessDefaults(availableHarnesses: readonly HarnessCatalogEntry[])
     enabled: false,
     disabledReason: first?.reason ?? 'нет доступных харнессов',
   };
-}
-
-function getAllUsedColors(state: RoomState): BotSlotConfig['color'][] {
-  const playerColors = state.playerOrder
-    .map((id) => state.players[id]?.color)
-    .filter((c): c is BotSlotConfig['color'] => Boolean(c));
-  const botColors = state.settings.bots.map((b) => b.color);
-  return [...playerColors, ...botColors];
 }
 
 function enforceMinRoundWithBots(settings: SettingsFile): {
@@ -147,7 +139,7 @@ function rejectBotAppend(state: RoomState, playerId: string): ReduceOutput | und
   if (state.phase !== 'LOBBY' || !state.players[playerId]?.isHost) {
     return { state, effects: [], ack: 'forbidden' };
   }
-  if (state.settings.bots.length >= MAX_BOTS) {
+  if (state.settings.bots.length >= MAX_SAVED_BOTS) {
     return { state, effects: [], ack: 'invalid' };
   }
 
@@ -193,7 +185,7 @@ export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
   const preset = PRESET_CONFIGS.amateur;
   return appendBot(state, {
     name: botNameFromModel(def.model),
-    enabled: def.enabled,
+    enabled: def.enabled && remainingBotSeats(state) > 0,
     harness: def.harness,
     model: def.model,
     effort: preset.effort,
@@ -215,7 +207,7 @@ function appendBot(state: RoomState, config: Omit<BotSlotConfig, 'id' | 'color'>
   const newBot: BotSlotConfig = {
     ...config,
     id,
-    color: pickFirstFreeColor(getAllUsedColors(state)) ?? 'p-12',
+    color: nextBotColor(state),
   };
 
   const rawSettings: SettingsFile = {
@@ -265,6 +257,9 @@ export function handleUpdateBot(
     return { state, effects: [], ack: 'invalid' };
   }
   const updated = mergeBotSlotPatch(existingBot, patch, state.availableHarnesses);
+  if (!existingBot.enabled && updated.enabled && remainingBotSeats(state) <= 0) {
+    return { state, effects: [], ack: 'invalid' };
+  }
   if (appearance) updated.avatar = appearance.data;
   const bots = state.settings.bots.map((b, i) => (i === idx ? updated : b));
   const { settings, notice } = enforceMinRoundWithBots({ ...state.settings, bots });

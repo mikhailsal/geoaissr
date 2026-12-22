@@ -678,3 +678,59 @@ test('account runtime attributes one setup to the seat and ignores stale or revo
     await f.close();
   }
 });
+
+test('pooled rooms can run six and five bots but cannot claim a twelfth', async () => {
+  const f = fixture();
+  try {
+    for (const [room, playerId] of [
+      [f.a, 'alice'],
+      [f.b, 'boris'],
+    ] as const) {
+      room.shell.dispatch({ type: 'update_lobby', playerId, patch: { rounds: 1 } });
+      for (let i = 0; i < 6; i++)
+        expect(room.shell.dispatch({ type: 'add_bot', playerId })).toBe('ok');
+    }
+    expect(start(f.a, 'alice')).toBe('ok');
+    expect(start(f.b, 'boris')).toBe('invalid');
+    const bot = f.b.shell.getState().settings.bots[0];
+    if (!bot) throw new Error('Missing bot');
+    expect(
+      f.b.shell.dispatch({
+        type: 'update_bot',
+        playerId: 'boris',
+        botId: bot.id,
+        patch: { enabled: false },
+      }),
+    ).toBe('ok');
+    expect(start(f.b, 'boris')).toBe('ok');
+    expect(Object.keys(f.a.shell.getState().loadingOrActive?.bots ?? {})).toHaveLength(6);
+    expect(Object.keys(f.b.shell.getState().loadingOrActive?.bots ?? {})).toHaveLength(5);
+  } finally {
+    await f.close();
+  }
+});
+
+test('directory gives humans priority in lobby but reserves playing seats during a match', async () => {
+  const f = fixture();
+  const directory = new Directory(
+    () => f.a,
+    actor,
+    () => {},
+  );
+  try {
+    const id = directory.create(actor('alice'), 'Room');
+    for (let i = 0; i < 11; i++)
+      expect(f.a.shell.dispatch({ type: 'add_bot', playerId: 'alice' })).toBe('ok');
+    directory.join(actor('guest'), id);
+    expect(directory.list('guest').rooms[0]).toMatchObject({ players: 2, capacity: 8 });
+    f.a.shell.dispatch({ type: 'update_lobby', playerId: 'alice', patch: { rounds: 1 } });
+    expect(start(f.a, 'alice')).toBe('ok');
+    expect(directory.list('guest').rooms[0]).toMatchObject({ players: 1, capacity: 1 });
+    expect(directory.current('guest')).toBeUndefined();
+    expect(() => directory.join(actor('guest'), id)).toThrow('заполнена');
+    directory.join(actor('alice'), id);
+    expect(directory.current('alice')?.id).toBe(id);
+  } finally {
+    await f.close();
+  }
+});

@@ -325,7 +325,7 @@
         {@const me = view.players.find((player) => player.id === view.viewerId)}
         {#if me}<ProfileEditor
             name={me.name}
-            color={me.color}
+            color={me.preferredColor ?? me.color}
             profileToken={store.profile.saved?.profileToken}
             pending={store.profile.pending}
             error={store.profile.error}
@@ -422,7 +422,7 @@
   {@const me = view.players.find((p) => p.id === view.viewerId)}
   {#if me}<ProfileModal
       name={me.name}
-      color={me.color}
+      color={me.preferredColor ?? me.color}
       profileToken={store.profile.saved?.profileToken}
       editable={inGamePhase && (view.phase === 'LOBBY' || view.phase === 'FINAL')}
       onLogout={() => {

@@ -1,7 +1,7 @@
 import { nmpzRounds, roundCamera } from '../engine/camera.ts';
-import { MAX_BOTS, MAX_HUMANS } from '../../shared/protocol.ts';
+import { MAX_BOTS } from '../../shared/protocol.ts';
 import type { RoomState } from '../engine/types.ts';
-import { matchInProgress } from './activity.ts';
+import { matchHumanCapacity, matchInProgress } from './activity.ts';
 import {
   calculateWorstCaseMatchCost,
   STATIC_FRAME_ATTEMPTS,
@@ -40,7 +40,7 @@ function preflight(
   reserved: ReturnType<typeof held>,
   opts: Parameters<QuotaManager['canStartMatch']>[0],
 ) {
-  const check = base.canStartMatch({ ...opts, humanCount: MAX_HUMANS });
+  const check = base.canStartMatch(opts);
   const used = base.getState(),
     cap = base.getCeilings();
   for (const k of ['staticRequests', 'panoLoads', 'mapLoads'] as const) {
@@ -51,7 +51,7 @@ function preflight(
   }
   if (reserved.bots + opts.botMoveLimits.length > MAX_BOTS)
     check.reasons.push(
-      'Лимит ИИ занят. Уменьшите число ботов или дождитесь окончания другой партии.',
+      'Лимит ИИ занят. Уменьшите число ботов или дождитесь завершения другой партии или проверки зрения.',
     );
   return { ...check, allowed: !check.reasons.length };
 }
@@ -63,7 +63,7 @@ function budget(state: RoomState, rounds = state.settings.rounds) {
   return {
     ...calculateWorstCaseMatchCost({
       rounds,
-      humanCount: MAX_HUMANS,
+      humanCount: matchHumanCapacity(botMoveLimits.length),
       botMoveLimits,
       tileViewer: true,
       nmpzRounds: nmpzRounds(state),
@@ -92,7 +92,11 @@ function roomManager(
     confirmReset: () => {
       throw new Error('Сброс общей квоты доступен только оператору установки');
     },
-    canStartMatch: (opts) => preflight(base, held(pool, own), opts),
+    canStartMatch: (opts) =>
+      preflight(base, held(pool, own), {
+        ...opts,
+        humanCount: matchHumanCapacity(opts.botMoveLimits.length),
+      }),
     tryReservePanorama(count) {
       return !own.nmpzRound && manager.tryReserveStatic(count);
     },
@@ -151,9 +155,27 @@ function roomManager(
   return manager;
 }
 
+function launchManager(
+  base: QuotaManager,
+  pool: Set<Lease>,
+  own: Lease,
+  active: () => boolean,
+  mode: 'pooled' | 'standalone',
+): QuotaManager {
+  // Standalone hosts keep their existing reset rights and image accounting. Only
+  // the launch limit is shared with concurrent vision checks and stopping bots.
+  return mode === 'standalone'
+    ? { ...base, canStartMatch: (opts) => preflight(base, held(pool, own), opts) }
+    : roomManager(base, pool, own, active);
+}
+
 // The engine verifies start and publishes its new phase in one synchronous dispatch. Reserve
 // for all seats, including mid-match arrivals. Debit the shared ledger only for actual usage.
-export function createRoomQuota(base: QuotaManager, notify: () => void) {
+export function createRoomQuota(
+  base: QuotaManager,
+  notify: () => void,
+  mode: 'pooled' | 'standalone' = 'pooled',
+) {
   const pool = pools.get(base) ?? new Set<Lease>();
   pools.set(base, pool);
   const own: Lease = { ...empty(), extraSlots: 0, futureStatic: 0, notify };
@@ -162,11 +184,18 @@ export function createRoomQuota(base: QuotaManager, notify: () => void) {
   const changed = () => {
     for (const peer of pool) queueMicrotask(peer.notify);
   };
-  const manager = roomManager(base, pool, own, () => active);
+  const manager = launchManager(base, pool, own, () => active, mode);
   return {
     manager,
     observe(state: RoomState) {
       const running = matchInProgress(state.phase);
+      if (mode === 'standalone') {
+        if (running !== active) {
+          active = running;
+          own.bots = running ? state.settings.bots.filter((bot) => bot.enabled).length : 0;
+        }
+        return;
+      }
       own.futureStatic = running ? futureStaticRequests(state) : 0;
       if (!running) own.nmpzRound = undefined;
       else if (own.nmpzRound?.number !== state.roundNumber) {

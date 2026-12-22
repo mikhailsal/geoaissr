@@ -1,3 +1,5 @@
+import { occupiedSeats } from '../engine/seats.ts';
+import { matchHumanCapacity } from '../rooms/activity.ts';
 import {
   sendJson,
   enterAccountRoom,
@@ -178,6 +180,19 @@ function handleAuthenticatedAction(
   msg: AuthenticatedAction,
   playerId: string,
 ): void | Promise<void> {
+  // An invitation join holds its seat while the profile write is in flight.
+  if (msg.type === 'start_match' && ctx.pendingJoinRoles.size) {
+    const state = ctx.shell.getState();
+    const capacity = matchHumanCapacity(state.settings.bots.filter((bot) => bot.enabled).length);
+    if (
+      state.players[playerId]?.isHost &&
+      occupiedSeats(state).length + ctx.pendingJoinRoles.size > capacity
+    ) {
+      const reason = 'В комнату входит игрок. Дождитесь входа и отключите лишних ИИ.';
+      acknowledgeAction(ws, playerId, msg.seq, 'invalid', undefined, reason);
+      return;
+    }
+  }
   if (ws.data.accountRoom && msg.type === 'confirm_quota_reset') {
     acknowledgeAction(ws, playerId, msg.seq, 'forbidden');
     return;

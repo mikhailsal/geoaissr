@@ -17,6 +17,7 @@
     config: BotSlotConfig;
     availableHarnesses: readonly HarnessCatalogEntry[];
     usedColors: readonly ParticipantColorId[];
+    enableBlocked: string | null;
     isCheckingVision: boolean;
     visionToast?: VisionToast;
     isHost: boolean;
@@ -34,6 +35,7 @@
     config: slot,
     availableHarnesses,
     usedColors,
+    enableBlocked,
     isCheckingVision,
     visionToast,
     isHost,
@@ -46,6 +48,7 @@
     onResetWins,
   }: Props = $props();
 
+  const seatId = $props.id();
   let draftName = $state('');
   const invalidName = $derived(hasTerminalControlCharacters(draftName));
   let draftModel = $state('');
@@ -108,7 +111,8 @@
         type="button"
         class="btn"
         aria-pressed={slot.enabled}
-        disabled={!isHost}
+        aria-describedby={!slot.enabled && enableBlocked ? seatId : undefined}
+        disabled={!isHost || (!slot.enabled && enableBlocked !== null)}
         onclick={() => {
           onUpdate({ enabled: !slot.enabled });
         }}
@@ -118,17 +122,25 @@
     </label>
   </div>
 
+  {#if !slot.enabled && enableBlocked}
+    <p class="slot-warn" id={seatId} role="status">{enableBlocked}</p>
+  {/if}
+
   <ParticipantColorPicker
     legend="Цвет фишки"
     label="Цвет бота"
     compact
     selected={slot.color}
-    unavailable={usedColors}
+    unavailable={slot.enabled ? usedColors : []}
     disabled={!isHost}
     onSelect={(color) => {
       onUpdate({ color });
     }}
   />
+
+  {#if !slot.enabled}
+    <small>Если цвет занят, для партии подберём другой. Выбранный цвет сохранится.</small>
+  {/if}
 
   <div class="slot-row">
     <label class="slot-field">
