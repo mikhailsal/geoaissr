@@ -4,72 +4,39 @@
   import { formatNumberRu } from '../i18n/format';
   import { roleTokensLine } from '../lib/detective-format';
   import { formatApiPrice } from '../lib/price';
+  import { createPopoverInteraction } from '../lib/popover-interaction.svelte';
+
   let { entry }: { entry: BotAccounting } = $props();
   const roleLine = $derived(roleTokensLine(entry));
   let root: HTMLDivElement;
-  let hovering = $state(false);
-  let focused = $state(false);
-  let pinned = $state(false);
-  let dismissed = $state(false);
-  let open = $derived(!dismissed && (hovering || focused || pinned));
-  function dismiss(): void {
-    pinned = false;
-    dismissed = true;
-  }
-  function pointerDown(event: PointerEvent): void {
-    if (!root.contains(event.target as Node)) dismiss();
-  }
-  function keyDown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && open) {
-      event.preventDefault();
-      event.stopPropagation();
-      dismiss();
-    }
-  }
+  const popover = createPopoverInteraction(() => root);
 </script>
 
-<svelte:document onpointerdown={pointerDown} onkeydown={keyDown} />
+<svelte:document onpointerdown={popover.pointerDown} onkeydown={popover.keyDown} />
+
 <div
   class="accounting"
   role="group"
   aria-label="Расход бота"
   bind:this={root}
-  onpointerenter={(event) => {
-    if (event.pointerType === 'mouse') {
-      hovering = true;
-      dismissed = false;
-    }
-  }}
-  onpointerleave={(event) => {
-    if (event.pointerType === 'mouse') hovering = false;
-  }}
+  onpointerenter={popover.pointerEnter}
+  onpointerleave={popover.pointerLeave}
 >
   <button
     type="button"
     aria-label="Расход токенов и оценка стоимости"
-    aria-expanded={open}
+    aria-expanded={popover.open}
     aria-controls="bot-accounting-details"
-    onfocus={() => {
-      focused = true;
-      dismissed = false;
-    }}
-    onblur={() => {
-      focused = false;
-    }}
-    onclick={() => {
-      if (pinned) dismiss();
-      else {
-        pinned = true;
-        dismissed = false;
-      }
-    }}
+    onfocus={popover.focus}
+    onblur={popover.blur}
+    onclick={popover.toggle}
   >
     <Coins size={16} aria-hidden="true" />
     {entry.tokenUsage ? formatNumberRu(entry.tokenUsage.totalTokens) : 'н/д'} · {formatApiPrice(
       entry.costUsd,
     )}
   </button>
-  {#if open}
+  {#if popover.open}
     <div
       id="bot-accounting-details"
       class="details"
