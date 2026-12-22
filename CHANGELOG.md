@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.22] - 2026-12-22
+
+### Added
+
+- **AI opponents** Hosts can open «Список ИИ» in the lobby to see every opponent’s model and vision status, add or remove opponents and choose who plays. The list explains when all three saved slots are full, including opponents switched off for the match.
+- **Copy an opponent** Try another play style or effort level without changing the original. A copy starts switched off with its own name and color, no wins and no vision check result.
+
 ## [0.7.21] - 2026-12-22
 
 ### Added
