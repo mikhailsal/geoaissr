@@ -48,9 +48,13 @@
   function showDirectory(dialog: HTMLDialogElement) {
     dialog.showModal();
   }
-  let generation = 0;
+  // Polls supersede other directory reads, not the navigation awaiting a refresh.
+  let directoryGeneration = 0;
+  let navigation = $state(0);
   function signedOut() {
-    generation++;
+    navigation++;
+    directoryGeneration++;
+    loading = false;
     refreshError = '';
     account = null;
     archive = false;
@@ -70,19 +74,20 @@
     error = describeError(e);
   }
   const { refresh, poll: pollDirectory } = createDirectoryRefresh(async () => {
-    const seq = ++generation;
+    if (!account) return;
+    const seq = ++directoryGeneration;
     try {
       const [data, session] = await Promise.all([
         api<Directory>('rooms'),
         api<{ account: Account | null }>('account/me'),
       ]);
-      if (seq !== generation) return;
+      if (seq !== directoryGeneration) return;
       refreshError = '';
       if (!session.account) {
         signedOut();
         return;
       }
-      if (account?.profileId !== session.account.profileId) {
+      if (account.profileId !== session.account.profileId) {
         location.replace('/');
         return;
       }
@@ -97,7 +102,7 @@
       directory = data;
       if (lostSeat) stale();
     } catch (e) {
-      if (seq !== generation) return;
+      if (seq !== directoryGeneration) return;
       if (e instanceof RequestError && e.status === 401) failed(e);
       else refreshError = describeError(e);
     }
@@ -115,50 +120,54 @@
     refresh,
   });
   async function ready(a: Account) {
+    const nav = navigation;
     account = a;
     loading = true;
     error = '';
     try {
       if (target && new URL(location.href).searchParams.get('room') === target) {
         const result = await api<{ ok: boolean }>('rooms/join', { roomId: target });
+        if (nav !== navigation) return;
         if (!result.ok) throw new RequestError(409, 'Не удалось войти в комнату.');
         playing = true;
       }
     } catch (e) {
+      if (nav !== navigation) return;
       history.replaceState(null, '', '/');
       failed(e);
-      if (e instanceof RequestError && e.status === 401) {
-        loading = false;
-        return;
-      }
+      if (e instanceof RequestError && e.status === 401) return;
     }
     await refresh();
-    loading = false;
+    if (nav === navigation) loading = false;
   }
   async function init() {
+    const nav = navigation;
     try {
       if (!ticket) {
         const { account: a } = await api<{ account: Account | null }>('account/me');
-        if (a) await ready(a);
+        if (nav === navigation && a) await ready(a);
       }
     } catch (e) {
+      if (nav !== navigation) return;
       if (!(e instanceof RequestError && e.status === 401)) failed(e);
     } finally {
-      loading = false;
+      if (nav === navigation) loading = false;
     }
   }
   const exit: ExitRoom = async (action, roomId, options) => {
     if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
+    const nav = navigation;
     options?.onConfirmed?.();
     try {
       await api(`rooms/${action}`, { roomId });
+      if (nav !== navigation) return;
       if (playing && roomId === target) {
         returnToDirectory();
         return;
       }
       await refresh();
     } catch (e) {
-      failed(e);
+      if (nav === navigation) failed(e);
     }
   };
   onMount(() => {
@@ -178,7 +187,6 @@
         signedOut();
         ticket = incoming;
         error = '';
-        loading = false;
       }
     };
     window.addEventListener('hashchange', readHash);
@@ -263,13 +271,16 @@
       <p class="panel account-card" role="alert">{error || refreshError}</p>
     {/if}
     {#if loading}<p role="status">Загрузка…</p>
-    {:else if !account}<Auth
-        {ticket}
-        discard={() => {
-          ticket = null;
-        }}
-        done={ready}
-      />
+    {:else if !account}
+      {#key navigation}
+        <Auth
+          {ticket}
+          discard={() => {
+            ticket = null;
+          }}
+          done={ready}
+        />
+      {/key}
     {:else}
       {#if archive}<Statistics
           profileToken=""

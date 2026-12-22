@@ -14,6 +14,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
+    // A new navigation replaces Auth, even for another ticket of the same kind.
     const form = event.currentTarget as HTMLFormElement;
     const body = Object.fromEntries(new FormData(form));
     busy = true;
@@ -22,6 +23,7 @@
     try {
       if (reset && ticket) {
         await api('account/reset', { token: ticket.value, password: body.password });
+        if (!form.isConnected) return;
         form.reset();
         discard();
         notice = 'Пароль изменён. Войдите с новым паролем.';
@@ -33,14 +35,15 @@
           enroll ? 'account/enroll' : 'account/login',
           body,
         );
+        if (!form.isConnected) return;
         form.reset();
         discard();
         await done(account);
       }
     } catch (e) {
-      error = describeError(e);
+      if (form.isConnected) error = describeError(e);
     } finally {
-      busy = false;
+      if (form.isConnected) busy = false;
     }
   }
   function toggle() {
