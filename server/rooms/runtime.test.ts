@@ -390,7 +390,7 @@ for (const session of ['signed out', 'active']) {
   test(`queued profile edits while the session is ${session}`, async () => {
     const f = fixture();
     const api = roomRequests(f);
-    const gate = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<undefined>();
     try {
       const client = await openOwnerSocket(api);
       const started: string[] = [];
@@ -411,17 +411,17 @@ for (const session of ['signed out', 'active']) {
         expect(client.closes).toEqual([4009]);
         expect(client.data.authenticated).toBe(false);
       }
-      gate.resolve();
+      gate.resolve(undefined);
       await drained;
       api.transport.close(client.socket);
       const signedOut = session === 'signed out';
       expect(started).toEqual(signedOut ? ['First'] : ['First', 'Second']);
       expect(f.profiles.getById(client.profileId)?.nick).toBe(signedOut ? 'First' : 'Second');
-      const expected = [[1, 'ok']];
+      const expected: typeof client.acks = [[1, 'ok']];
       if (!signedOut) expected.push([2, 'ok']);
       expect(client.acks).toEqual(expected);
     } finally {
-      gate.resolve();
+      gate.resolve(undefined);
       await api.transport.stop();
       await f.close();
     }
