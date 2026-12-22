@@ -65,11 +65,13 @@ export function cleanTelemetryName(value: string): string {
 // segments must still trigger redaction, even in the GPU field.
 const knownRenderer =
   /^(?:Microsoft Basic Render Driver|NVIDIA GeForce (?:RTX|GTX) \d{3,4}(?: Ti| SUPER)?\/PCIe(?:\/SSE2)?)$/;
+const linuxAngleRenderer =
+  /^ANGLE \(NVIDIA(?: Corporation)?, NVIDIA GeForce (?:RTX|GTX) \d{3,4}(?: Ti| SUPER)?\/PCIe\/SSE2, OpenGL \d\.\d\.\d\)$/;
 
 export function cleanTelemetryText(value: string, max: number): string {
   if (!Number.isFinite(max) || max < 1) return '';
   if (max === 20) return cleanTelemetryName(value);
-  if (max === 160 && knownRenderer.test(value)) return value;
+  if (max === 160 && (knownRenderer.test(value) || linuxAngleRenderer.test(value))) return value;
   // Bound raw work too. Cut the entire tail at a field marker: a password, URL or
   // quoted value may contain spaces, punctuation, line breaks or terminal escapes.
   const text = value.slice(0, 2048);

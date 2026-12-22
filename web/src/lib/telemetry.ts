@@ -6,7 +6,7 @@ import {
 } from '$shared/telemetry';
 import { cleanTelemetryText } from '$shared/telemetry-sanitize';
 import { avatarSnapshot, readRenderer, subscribeOrbitTelemetry } from './orbit/telemetry';
-import { ErrorBucket, RefreshSample, ScreenFrames } from './telemetry-samples';
+import { ErrorBucket, osLabel, RefreshSample, ScreenFrames } from './telemetry-samples';
 
 const preference = 'geoaissr.telemetry';
 const observers = new Set<() => void>();
@@ -51,11 +51,6 @@ function browserLabel(agent: string): string {
     Version: 'Safari',
   };
   return `${labels[match[1]] ?? match[1]} ${match[2]}`;
-}
-
-function osLabel(agent: string): string {
-  if (/iPhone|iPad|iPod/.test(agent)) return 'iOS';
-  return /Android|Windows|Mac OS X|CrOS|Linux/.exec(agent)?.[0] ?? 'Unknown';
 }
 
 function webgl2(): boolean {
@@ -209,11 +204,14 @@ class Collector {
     attempt(() => {
       if (document.hidden) {
         if (!this.active) return;
+        const now = performance.now();
+        this.refresh?.pause(now);
         this.pause();
-        this.flush(performance.now());
+        this.flush(now);
       } else if (!this.active) {
-        this.reset(performance.now());
-        if (this.refresh) this.refresh = new RefreshSample();
+        const now = performance.now();
+        this.reset(now);
+        this.refresh?.resume(now);
         this.raf = requestAnimationFrame(this.page);
         this.active = true;
       }
@@ -238,7 +236,7 @@ class Collector {
   private readonly tick = (): void => {
     for (const report of this.errors.drain(performance.now())) this.send(report);
     if (!this.active || document.hidden) return;
-    if (this.refresh) {
+    if (this.refresh?.ready(performance.now())) {
       const hz = this.refresh.hz();
       this.refresh = null;
       attempt(() => this.send(setup(hz)), false);

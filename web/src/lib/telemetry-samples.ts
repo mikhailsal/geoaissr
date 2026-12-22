@@ -78,10 +78,36 @@ export class ScreenFrames {
   }
 }
 
+export function osLabel(agent: string): string {
+  if (/iPhone|iPad|iPod/.test(agent)) return 'iOS';
+  if (/Android/.test(agent)) return 'Android';
+  return /Windows|Mac OS X|CrOS|Linux/.exec(agent)?.[0] ?? 'Unknown';
+}
+
 /** An estimate of the browser's refresh cadence, not the monitor's advertised rate. */
 export class RefreshSample {
   private previous: number | null = null;
   private readonly deltas: number[] = [];
+  private resumedAt: number | null = null;
+  // Allow six callbacks even at 1 Hz, but still report setup if RAF stalls.
+  private remainingMs = 7000;
+
+  resume(now: number): void {
+    this.resumedAt = now;
+  }
+
+  pause(now: number): void {
+    if (this.resumedAt !== null) this.remainingMs -= now - this.resumedAt;
+    this.resumedAt = null;
+    this.previous = null; // Never count the gap across a hidden tab.
+  }
+
+  ready(now: number): boolean {
+    return (
+      this.resumedAt !== null &&
+      (this.deltas.length >= 5 || now - this.resumedAt >= this.remainingMs)
+    );
+  }
 
   page(now: number): void {
     if (this.previous !== null && now > this.previous && this.deltas.length < 40) {
@@ -124,7 +150,7 @@ const diagnoses = [
 function diagnostic(error: unknown, source: Failure['source']): string {
   if (source === 'context_lost') return 'WebGL context lost';
   if (source === 'fallback') return 'Avatar rendering fallback to main thread';
-  const name =
+  let name =
     error instanceof TypeError
       ? 'TypeError'
       : error instanceof RangeError
@@ -138,10 +164,16 @@ function diagnostic(error: unknown, source: Failure['source']): string {
               : 'Unknown error';
   const message: unknown =
     error instanceof Error ? error.message : source === 'error' ? error : null;
-  if (typeof message === 'string' && message.startsWith("can't access property"))
-    return `${name}: Cannot access property`;
-  const detail =
-    typeof message === 'string' && diagnoses.find((prefix) => message.startsWith(prefix));
+  if (typeof message !== 'string') return name;
+  // Worker ErrorEvents can supply the exception type only in the message.
+  const prefix =
+    source === 'worker'
+      ? /^(?:Uncaught )?(TypeError|RangeError|SyntaxError|ReferenceError|Error): */.exec(message)
+      : null;
+  if (prefix?.[1]) name = prefix[1];
+  const text = prefix ? message.slice(prefix[0].length) : message;
+  if (text.startsWith("can't access property")) return `${name}: Cannot access property`;
+  const detail = diagnoses.find((diagnosis) => text.startsWith(diagnosis));
   return detail ? `${name}: ${detail}` : name;
 }
 

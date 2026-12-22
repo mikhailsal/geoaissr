@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { ErrorBucket, RefreshSample, ScreenFrames } from './telemetry-samples';
+import { workerLocationError } from './orbit/telemetry';
+import { ErrorBucket, osLabel, RefreshSample, ScreenFrames } from './telemetry-samples';
 
 const visible = { ids: [1, 2], width: 256, height: 180 };
 
@@ -137,4 +138,68 @@ test('repeat deltas are staggered even after a long pause', () => {
   expect(errors.drain(120_000)).toMatchObject([{ source: 'worker', count: 1 }]);
   expect(errors.drain(121_000)).toMatchObject([{ source: 'fallback', count: 1 }]);
   expect(errors.drain(122_000)).toEqual([]);
+});
+
+test('Android takes precedence over the earlier Linux token in Chrome user agents', () => {
+  expect(
+    osLabel(
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    ),
+  ).toBe('Android');
+  expect(osLabel('Mozilla/5.0 (X11; Linux x86_64)')).toBe('Linux');
+});
+
+test('a tick just after a background join becomes visible waits for five RAF gaps even at 1 Hz', () => {
+  const sample = new RefreshSample();
+  sample.resume(59_990);
+  expect(sample.ready(60_000)).toBe(false);
+  for (let i = 1; i <= 5; i++) {
+    sample.page(60_000 + i * 1000);
+    expect(sample.ready(60_000 + i * 1000)).toBe(false);
+  }
+  sample.page(66_000);
+  expect(sample.ready(66_000)).toBe(true);
+  expect(sample.hz()).toBe(1);
+});
+
+test('setup expires after bounded visible time, excluding hidden gaps from RAF samples', () => {
+  const sample = new RefreshSample();
+  sample.resume(0);
+  for (let i = 0; i < 5; i++) sample.page(i * 20);
+  sample.pause(3000);
+  sample.resume(90_000);
+  sample.page(90_010);
+  expect(sample.ready(93_999)).toBe(false);
+  expect(sample.ready(94_000)).toBe(true);
+  expect(sample.hz()).toBeNull();
+});
+
+test('worker location errors retain only recognized exception types and diagnoses', () => {
+  const errors = new ErrorBucket();
+  for (const message of [
+    `TypeError: can't access property "email", friend is null`,
+    `Uncaught TypeError: Cannot read properties of undefined (reading 'private')`,
+    'Uncaught TypeError: friend@example.org',
+    'PrivateName: Cannot read properties of null',
+  ]) {
+    errors.add(
+      0,
+      'round',
+      'worker',
+      workerLocationError({
+        message,
+        filename: 'https://private.example/assets/worker.js?token=private',
+        lineno: 42,
+        colno: 9,
+      }),
+    );
+  }
+  const reports = errors.drain();
+  expect(reports.map(({ message }) => message)).toEqual([
+    'TypeError: Cannot access property',
+    'TypeError: Cannot read properties of undefined',
+    'TypeError',
+    'Error',
+  ]);
+  for (const report of reports) expect(report.stack).toBe('at worker.js:42:9');
 });

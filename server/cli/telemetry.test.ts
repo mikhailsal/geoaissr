@@ -25,6 +25,21 @@ function summary(lines: string[]): string {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+const setup: TelemetryReport = {
+  kind: 'setup',
+  browser: 'Firefox 143',
+  os: 'Linux',
+  screenWidth: 3840,
+  screenHeight: 2160,
+  dpr: 2,
+  width: 1920,
+  height: 980,
+  refreshHz: 120,
+  cores: 2,
+  webgl2: false,
+  offscreen: true,
+  reducedMotion: false,
+};
 const renderer: TelemetryReport = {
   kind: 'renderer',
   renderer: 'software',
@@ -45,21 +60,7 @@ const fps: TelemetryReport = {
 
 test('host can compare reported hardware, renderer and duration-weighted rates by screen', () => {
   const out = summary([
-    line({
-      kind: 'setup',
-      browser: 'Firefox 143',
-      os: 'Linux',
-      screenWidth: 3840,
-      screenHeight: 2160,
-      dpr: 2,
-      width: 1920,
-      height: 980,
-      refreshHz: 120,
-      cores: 2,
-      webgl2: false,
-      offscreen: true,
-      reducedMotion: false,
-    }),
+    line(setup),
     line(renderer),
     line(fps),
     line({ ...fps, pageFps: 20, seconds: 10, avatarFps: null }),
@@ -143,6 +144,40 @@ test('retain only the most recent connections', () => {
   );
   expect(out).not.toContain('Player 0 ');
   expect(out).toContain('Player 50 ');
+});
+
+test('a returning connection retains diagnostics from before 50 intervening connections', () => {
+  const out = summary([
+    line(setup),
+    line(renderer),
+    line(fps),
+    line({
+      kind: 'error',
+      screen: 'round',
+      source: 'worker',
+      message: 'TypeError',
+      stack: '',
+      count: 2,
+    }),
+    ...Array.from({ length: 50 }, (_, i) =>
+      line(fps, { ...identity, name: `Player ${i}`, connectionId: String(i) }),
+    ),
+    line({ ...fps, pageFps: 20, seconds: 10, avatars: 3 }),
+    line(fps, { ...identity, name: 'Invalid', connectionId: 'bad' }).replace(
+      '"pageFps":60',
+      '"pageFps":-1',
+    ),
+  ]);
+  const blocks = out.split('\n\n');
+  expect(blocks).toHaveLength(50);
+  expect(blocks[0]).toContain('Саша');
+  expect(blocks[0]).toContain('Firefox 143');
+  expect(blocks[0]).toContain('Example GPU');
+  expect(blocks[0]).toContain('×2 · Раунд / worker: TypeError');
+  expect(blocks[0]).toMatch(/Лобби .*50\.0.*20\.0.*аватаров 3/);
+  expect(blocks[1]).toContain('Player 49 ');
+  expect(blocks[49]).toContain('Player 1 ');
+  expect(out).not.toMatch(/Player 0 |Invalid/);
 });
 
 test('logger to CLI: Unicode names and short player tags distinguish namesakes across connections', () => {

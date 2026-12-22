@@ -133,39 +133,57 @@ function record(session: Session, r: TelemetryReport): void {
   }
 }
 
-function consume(sessions: Map<string, Session>, line: string): void {
+interface Entry {
+  key: string;
+  playerId: string;
+  name: string;
+  ts: string;
+  payload: z.infer<typeof mapsSchema> | z.infer<typeof telemetryMessageSchema>;
+}
+
+function parseEntry(line: string): Entry | undefined {
   if (!line.includes('client_')) return;
   const parsed = entrySchema.safeParse(JSON.parse(line));
   if (!parsed.success) return;
   const { event, ts, data } = parsed.data;
-  const key = JSON.stringify([data.playerId, data.connectionId]);
+  const payload =
+    event === 'client_error'
+      ? mapsSchema.safeParse(data)
+      : telemetryMessageSchema.safeParse({
+          type: 'telemetry',
+          version: data.version,
+          report: data.report,
+        });
+  if (!payload.success) return;
+  const { playerId, connectionId, name } = data;
+  return {
+    key: JSON.stringify([playerId, connectionId]),
+    playerId,
+    name,
+    ts,
+    payload: payload.data,
+  };
+}
+
+function consume(sessions: Map<string, Session>, entry: Entry): void {
+  const { key, playerId, name, ts, payload } = entry;
   const session: Session = sessions.get(key) ?? {
-    playerTag: createHash('sha256').update(data.playerId).digest('hex').slice(0, 10),
+    playerTag: createHash('sha256').update(playerId).digest('hex').slice(0, 10),
     name: '',
     time: '',
     rates: new Map(),
     errors: new Map(),
   };
-  if (event === 'client_error') {
-    const maps = mapsSchema.safeParse(data);
-    if (!maps.success) return;
-    error(session, `Google Maps / ${maps.data.source}: ${maps.data.code}`, 1);
+  if ('report' in payload) {
+    session.version = text(payload.version);
+    record(session, payload.report);
   } else {
-    const message = telemetryMessageSchema.safeParse({
-      type: 'telemetry',
-      version: data.version,
-      report: data.report,
-    });
-    if (!message.success) return;
-    session.version = text(message.data.version);
-    record(session, message.data.report);
+    error(session, `Google Maps / ${payload.source}: ${payload.code}`, 1);
   }
-  session.name = terminal(data.name);
+  session.name = terminal(name);
   session.time = ts;
   sessions.delete(key);
   sessions.set(key, session);
-  const oldest = sessions.keys().next();
-  if (sessions.size > MAX_SESSIONS && !oldest.done) sessions.delete(oldest.value);
 }
 
 // A corrupt line can be much larger than a whole day's normal traffic.
@@ -211,9 +229,8 @@ function format(s: Session): string {
   return lines.join('\n');
 }
 
-export function summarizeTelemetry(directory: string, now = Date.now()): string {
-  const sessions = new Map<string, Session>();
-  let failed = false;
+function scan(directory: string, now: number, visit: (entry: Entry) => void): boolean {
+  let complete = true;
   for (let day = 13; day >= 0; day--) {
     const date = new Date(now - day * 86400000).toISOString().slice(0, 10);
     const file = join(directory, `${date}.jsonl`);
@@ -223,7 +240,8 @@ export function summarizeTelemetry(directory: string, now = Date.now()): string 
       try {
         readLines(fd, (line) => {
           try {
-            consume(sessions, line);
+            const entry = parseEntry(line);
+            if (entry) visit(entry);
           } catch {
             /* Skip a truncated or malformed record. */
           }
@@ -232,12 +250,31 @@ export function summarizeTelemetry(directory: string, now = Date.now()): string 
         closeSync(fd);
       }
     } catch {
-      failed = true;
+      complete = false;
     }
   }
+  return complete;
+}
+
+export function summarizeTelemetry(directory: string, now = Date.now()): string {
+  // Select by last activity before aggregating: a quiet connection can return
+  // after 50 others, without repeating its setup or renderer reports.
+  const recent = new Set<string>();
+  const selected = scan(directory, now, ({ key }) => {
+    recent.delete(key);
+    recent.add(key);
+    if (recent.size > MAX_SESSIONS) {
+      const oldest = recent.values().next();
+      if (!oldest.done) recent.delete(oldest.value);
+    }
+  });
+  const sessions = new Map<string, Session>();
+  const aggregated = scan(directory, now, (entry) => {
+    if (recent.has(entry.key)) consume(sessions, entry);
+  });
   const body = [...sessions.values()].reverse().map(format).join('\n\n');
   return [
-    failed ? 'Часть журналов прочитать не удалось.' : '',
+    selected && aggregated ? '' : 'Часть журналов прочитать не удалось.',
     `Последние подключения (до ${MAX_SESSIONS} за 14 дней, UTC)`,
     body || 'Нет данных.',
   ]

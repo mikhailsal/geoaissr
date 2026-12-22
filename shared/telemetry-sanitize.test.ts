@@ -8,6 +8,8 @@ import {
 test('preserves useful renderer, setup, version and diagnostic labels', () => {
   for (const [label, max] of [
     ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 (0x00002704) Direct3D11 vs_5_0 ps_5_0, D3D11)', 160],
+    ['ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4080/PCIe/SSE2, OpenGL 4.5.0)', 160],
+    ['ANGLE (NVIDIA, NVIDIA GeForce GTX 1080 Ti/PCIe/SSE2, OpenGL 4.6.0)', 160],
     ['Microsoft Basic Render Driver', 160],
     ['NVIDIA GeForce RTX 4080/PCIe/SSE2', 160],
     ['Mesa Intel(R) UHD Graphics 620 (KBL GT2)', 160],
@@ -154,6 +156,24 @@ test('renderer exceptions do not allow other paths or Basic credentials', () => 
     expect(cleanTelemetryText(`NVIDIA GeForce RTX 4080${suffix}`, 160)).toBe(
       'NVIDIA GeForce RTX [redacted]',
     );
+  }
+});
+
+test('only allows the complete Linux ANGLE label in the renderer field', () => {
+  const prefix = 'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX';
+  const label = `${prefix} 4080/PCIe/SSE2, OpenGL 4.5.0)`;
+  expect(cleanTelemetryText(label, 80)).toBe(`${prefix} [redacted]`);
+  for (const value of [
+    label.replace('/PCIe/SSE2', '/users/Alice'),
+    label.replace('SSE2', 'SSE2/private'),
+    label.replace('SSE2', 'SSE2?key=abc'),
+    `${label}/users/Alice`,
+    `${label}?key=abc`,
+    `${label} Basic abcdefg`,
+  ]) {
+    const result = cleanTelemetryText(value, 160);
+    expect(result).toBe(`${prefix} [redacted]`);
+    expect(cleanTelemetryText(result, 160)).toBe(result);
   }
 });
 
