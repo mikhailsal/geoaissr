@@ -81,7 +81,7 @@ test('loading view preserves the server timestamp when panorama preparation comp
   expect(projectView(prepared, 'h').loading?.startedLoadingAt).toBe(startedLoadingAt);
 });
 
-test('active view leaks neither target coordinates nor other players pins or bot guesses', () => {
+function makeActiveRoomWithGuestAndBot(): RoomState {
   let s = makeBaseRoom();
   s = reduce(
     s,
@@ -111,6 +111,11 @@ test('active view leaks neither target coordinates nor other players pins or bot
   s = reduce(s, { type: 'pano_loaded', playerId: 'h', roundNumber: 1 }, 1200).state;
   s = reduce(s, { type: 'pano_loaded', playerId: 'g', roundNumber: 1 }, 1201).state;
   s = reduce(s, { type: 'countdown_done', matchId: 'm-view', gen: s.gen }, 4201).state;
+  return s;
+}
+
+test('active view leaks neither target coordinates nor other players pins or bot guesses', () => {
+  let s = makeActiveRoomWithGuestAndBot();
   s = reduce(
     s,
     { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 48.85, lng: 2.35 },
@@ -430,35 +435,7 @@ const BOT_STDERR = 'claude: authentication failed, run `claude login` (cwd /home
 
 /** A one-round match where the only AI aborted with raw CLI output and both humans confirmed. */
 function makeResultsRoomWithFailedBot(): RoomState {
-  let s = makeBaseRoom();
-  s = reduce(
-    s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
-    100,
-  ).state;
-  s = reduce(
-    s,
-    {
-      type: 'player_join',
-      playerId: 'g',
-      secret: 's2',
-      name: 'Гость',
-      color: 'p-2',
-      isHost: false,
-    },
-    101,
-  ).state;
-  s = reduce(s, { type: 'add_bot', playerId: 'h' }, 102).state;
-  s = reduce(s, { type: 'lobby_ready', playerId: 'g', gen: s.gen }, 1000).state;
-  s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
-  s = reduce(
-    s,
-    { type: 'round_prepared', matchId: 'm-view', gen: s.gen, roundNumber: 1, target: TARGET },
-    1100,
-  ).state;
-  s = reduce(s, { type: 'pano_loaded', playerId: 'h', roundNumber: 1 }, 1200).state;
-  s = reduce(s, { type: 'pano_loaded', playerId: 'g', roundNumber: 1 }, 1201).state;
-  s = reduce(s, { type: 'countdown_done', matchId: 'm-view', gen: s.gen }, 4201).state;
+  let s = makeActiveRoomWithGuestAndBot();
   const botId = s.settings.bots[0]?.id ?? '';
   s = reduce(
     s,
@@ -520,67 +497,7 @@ test('final screen bot cards show raw bot diagnostics to the host only', () => {
   expect(JSON.stringify(projectView(s, 'g'))).not.toContain('claude login');
 });
 
-test('completed match records profile identity once and survives match storage', async () => {
-  // protects: actual match completion persists one unique winner under its public profile; fails_when: completion duplicates or omits identity; no_claim: browser storage.
-  const { mkdtempSync, rmSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const path = await import('node:path');
-  const { appendMatchRecord, readMatchRecords } = await import('../storage/matches.ts');
-  const { computeWins6h } = await import('./wins.ts');
-  const dir = mkdtempSync(path.join(tmpdir(), 'geo-wins-'));
-  try {
-    let s = makeBaseRoom();
-    s = reduce(
-      s,
-      {
-        type: 'player_join',
-        playerId: 'h',
-        secret: 's',
-        name: 'Host',
-        color: 'p-1',
-        isHost: true,
-        profileId: 'stable',
-      },
-      100,
-    ).state;
-    s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
-    s = reduce(
-      s,
-      { type: 'round_prepared', matchId: s.matchId, gen: s.gen, roundNumber: 1, target: TARGET },
-      1100,
-    ).state;
-    s = reduce(s, { type: 'pano_loaded', playerId: 'h', roundNumber: 1 }, 1200).state;
-    s = reduce(s, { type: 'countdown_done', matchId: s.matchId, gen: s.gen }, 4200).state;
-    s = reduce(
-      s,
-      { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 48, lng: 2 },
-      5000,
-    ).state;
-    const done = reduce(s, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 6000);
-    const records = done.effects.filter((e) => e.type === 'append_match_record');
-    expect(records).toHaveLength(1);
-    const effect = records[0];
-    if (!effect) throw new Error('missing match record');
-    const record = buildMatchRecord(effect.match, effect.endedAt);
-    expect(record.participants[0]?.profileId).toBe('stable');
-    const file = path.join(dir, 'matches.jsonl');
-    await appendMatchRecord(file, record);
-    expect(computeWins6h(readMatchRecords(file).records, 6000, {}).byProfileId.stable).toBe(1);
-    expect(
-      reduce(
-        done.state,
-        { type: 'next_round', playerId: 'h', roundNumber: 1 },
-        6001,
-      ).effects.filter((e) => e.type === 'append_match_record'),
-    ).toHaveLength(0);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('completed match wins wait for persistence and failures leave counts unchanged', async () => {
-  // protects: a real completed match counts only after append succeeds and failed writes report errors; fails_when: pending or rejected writes increment wins; no_claim: filesystem durability.
-  const { createRoomShell } = await import('./shell.ts');
+function makeSoloRoomAfterHostGuess(): RoomState {
   let s = makeBaseRoom();
   s = reduce(
     s,
@@ -608,6 +525,45 @@ test('completed match wins wait for persistence and failures leave counts unchan
     { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 48, lng: 2 },
     5000,
   ).state;
+  return s;
+}
+
+test('completed match records profile identity once and survives match storage', async () => {
+  // protects: actual match completion persists one unique winner under its public profile; fails_when: completion duplicates or omits identity; no_claim: browser storage.
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { appendMatchRecord, readMatchRecords } = await import('../storage/matches.ts');
+  const { computeWins6h } = await import('./wins.ts');
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-wins-'));
+  try {
+    const s = makeSoloRoomAfterHostGuess();
+    const done = reduce(s, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 6000);
+    const records = done.effects.filter((e) => e.type === 'append_match_record');
+    expect(records).toHaveLength(1);
+    const effect = records[0];
+    if (!effect) throw new Error('missing match record');
+    const record = buildMatchRecord(effect.match, effect.endedAt);
+    expect(record.participants[0]?.profileId).toBe('stable');
+    const file = path.join(dir, 'matches.jsonl');
+    await appendMatchRecord(file, record);
+    expect(computeWins6h(readMatchRecords(file).records, 6000, {}).byProfileId.stable).toBe(1);
+    expect(
+      reduce(
+        done.state,
+        { type: 'next_round', playerId: 'h', roundNumber: 1 },
+        6001,
+      ).effects.filter((e) => e.type === 'append_match_record'),
+    ).toHaveLength(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('completed match wins wait for persistence and failures leave counts unchanged', async () => {
+  // protects: a real completed match counts only after append succeeds and failed writes report errors; fails_when: pending or rejected writes increment wins; no_claim: filesystem durability.
+  const { createRoomShell } = await import('./shell.ts');
+  const s = makeSoloRoomAfterHostGuess();
   for (const success of [true, false]) {
     let resolveWrite!: () => void;
     let rejectWrite!: (error: Error) => void;
