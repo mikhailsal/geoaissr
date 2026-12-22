@@ -7,7 +7,7 @@ Notable changes to this locally run application are recorded here. Releases are 
 ### Added
 
 - **Player diagnostics** Hosts can run `bun run telemetry` to compare browser settings, avatar rendering, frame rates and errors by player in recent game logs. Use `--logs-dir <path>` to read another log directory.
-- **Privacy** Reporting starts by default when you join. Reports stay on the host’s computer for 14 days. You can turn reporting off in your browser. The game still sends Google Maps error codes.
+- **Privacy** Reporting starts by default when you join. The host stores reports locally. Cleanup targets log files older than 14 days only after successful game history recovery, so files may stay longer. You can turn reporting off in your browser. The game still sends Google Maps error codes.
 
 ## [0.7.20] - 2026-12-22
 

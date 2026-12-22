@@ -1,7 +1,7 @@
 import type { TelemetryReport, TelemetryScreen } from '$shared/telemetry';
 import { cleanTelemetryStack, cleanTelemetryText } from '../../../shared/telemetry-sanitize';
 
-type Snapshot = { ids: number[]; width: number; height: number };
+type Snapshot = { ids: number[]; visibleCount?: number; width: number; height: number };
 type Failure = Extract<TelemetryReport, { kind: 'error' }>;
 const MAX_AVATARS = 128;
 const MIN_SAMPLE_MS = 500;
@@ -70,7 +70,7 @@ export class ScreenFrames {
       screen,
       pageFps: Math.round((this.pages * 1000) / elapsed),
       avatarFps: Number.isFinite(slowest) ? Math.round(slowest) : null,
-      avatars: this.visible.ids.length,
+      avatars: this.visible.visibleCount ?? this.visible.ids.length,
       canvasWidth: this.visible.width,
       canvasHeight: this.visible.height,
       seconds: Math.round(elapsed / 100) / 10,
@@ -138,39 +138,73 @@ function diagnostic(error: unknown, source: Failure['source']): string {
               : 'Unknown error';
   const message: unknown =
     error instanceof Error ? error.message : source === 'error' ? error : null;
+  if (typeof message === 'string' && message.startsWith("can't access property"))
+    return `${name}: Cannot access property`;
   const detail =
     typeof message === 'string' && diagnoses.find((prefix) => message.startsWith(prefix));
   return detail ? `${name}: ${detail}` : name;
 }
 
+interface ErrorEntry {
+  report: Failure;
+  first: boolean;
+  nextDelta: number;
+  expires: number;
+}
+
 export class ErrorBucket {
-  private readonly pending = new Map<string, Failure>();
-  private budget = 10;
-  private received = 0;
-  private windowStart = 0;
+  private readonly entries = new Map<string, ErrorEntry>();
+  private readonly received = new Map<Failure['source'], number>();
+  private lastEvent = 0;
 
   add(now: number, screen: TelemetryScreen, source: Failure['source'], error: unknown): void {
-    if (now - this.windowStart >= 60_000) {
-      this.windowStart = now;
-      this.budget = 10;
-    }
-    if (!this.budget || ++this.received > 100) return;
+    this.lastEvent = now;
+    // Bound stack cleanup independently so a worker storm cannot hide context loss.
+    const received = this.received.get(source) ?? 0;
+    if (received >= 100) return;
+    this.received.set(source, received + 1);
     const message = cleanTelemetryText(diagnostic(error, source), 200);
     const raw: unknown = error instanceof Error ? error.stack : null;
     const stack = typeof raw === 'string' ? cleanTelemetryStack(raw.slice(0, 4096)) : '';
     const key = JSON.stringify([screen, source, message, stack]);
-    const entry = this.pending.get(key);
-    if (entry) entry.count = Math.min(999, entry.count + 1);
-    else if (this.pending.size < this.budget) {
-      this.pending.set(key, { kind: 'error', screen, source, message, stack, count: 1 });
+    if (this.entries.size >= 10) this.expire(now);
+    const entry = this.entries.get(key);
+    if (entry) entry.report.count = Math.min(10_000, entry.report.count + 1);
+    else if (this.entries.size < 10) {
+      this.entries.set(key, {
+        report: { kind: 'error', screen, source, message, stack, count: 1 },
+        first: true,
+        nextDelta: 0,
+        expires: now + 60_000,
+      });
     }
   }
 
-  drain(): Failure[] {
-    const reports = Array.from(this.pending.values());
-    this.received = 0;
-    this.pending.clear();
-    this.budget -= reports.length;
+  private expire(now: number): void {
+    for (const [key, entry] of this.entries) {
+      if (!entry.report.count && now >= entry.expires) this.entries.delete(key);
+    }
+  }
+
+  drain(now = this.lastEvent): Failure[] {
+    this.received.clear();
+    this.expire(now);
+    const reports: Failure[] = [];
+    let sentDelta = false;
+    for (const entry of this.entries.values()) {
+      if (!entry.report.count) continue;
+      if (entry.first) entry.nextDelta = now + 30_000;
+      else {
+        // Stagger updates across ticks; never replay missed windows after a pause.
+        if (sentDelta || now < entry.nextDelta) continue;
+        sentDelta = true;
+        entry.nextDelta = now + 60_000;
+        entry.expires = entry.nextDelta;
+      }
+      reports.push({ ...entry.report });
+      entry.first = false;
+      entry.report.count = 0;
+    }
     return reports;
   }
 }

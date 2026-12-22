@@ -58,7 +58,9 @@ Never commit `.env` to git (`bun run check` fails while `.env` is tracked, and t
 
 ### Browser diagnostics
 
-After you join a room, your browser sends diagnostics by default over the existing game connection. Reports stay on the host's computer in the data directory's `logs/` for 14 days. The host can run `bun run telemetry` to see recent sessions by player. No external analytics service receives the reports.
+After you join a room, your browser sends diagnostics by default over the existing game connection. The host stores reports locally in the data directory's `logs/` folder. No external analytics service receives them. After successful game history recovery, the server tries to remove log files older than 14 days. Files can remain longer if the server stays running, is offline or fails to recover the history.
+
+Hosts can run `bun run telemetry` to see the latest 50 connections by player from today's log and the previous 13 days of logs (UTC). For a different log directory, use `bun run telemetry --logs-dir <path>`.
 
 The host can associate your player name and ID with:
 

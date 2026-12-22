@@ -4,10 +4,14 @@
 
   // The round menu can remain mounted behind the profile dialog.
   const enabled = writable(false, (set) => {
-    const refresh = (): void => set(telemetryEnabled());
+    const refresh = (): void => {
+      set(telemetryEnabled());
+    };
     refresh();
     window.addEventListener('storage', refresh);
-    return () => window.removeEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+    };
   });
 </script>
 
@@ -30,9 +34,10 @@
     Отправлять диагностику
   </label>
   <div id={description}>
-    После входа в комнату ошибки, частота кадров и данные о браузере, ОС, экране и видеокарте
-    хранятся с вашим именем только на компьютере хоста 14 дней. Настройка действует в этом браузере.
-    Коды ошибок Google Карт отправляются всегда.
+    После входа в комнату хост сохраняет только у себя на компьютере ваше имя, ошибки, частоту
+    кадров и данные о браузере, ОС, экране и видеокарте. Журналы старше 14 дней очищаются только
+    после успешного восстановления истории игр и могут храниться дольше. Диагностику можно отключить
+    в этом браузере. Коды ошибок Google Карт отправляются всегда.
   </div>
 </div>
 

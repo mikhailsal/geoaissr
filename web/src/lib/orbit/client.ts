@@ -4,7 +4,13 @@ import {
   ORBIT_WORKER_BOOTSTRAP,
 } from '$shared/build-assets';
 import workerUrl from './worker?worker&url';
-import { connectOrbitTelemetry, orbitError, orbitFrame, type PaintInfo } from './telemetry';
+import {
+  connectOrbitTelemetry,
+  orbitError,
+  orbitFrame,
+  workerLocationError,
+  type PaintInfo,
+} from './telemetry';
 import type { StageEngine } from './engine';
 import type { StageMessage, StageState, Surface } from './types';
 
@@ -162,7 +168,7 @@ function startWorker(): WorkerSlot {
     }
   };
   worker.onerror = (event) => {
-    if (workers.includes(slot)) workerFailed(event.error ?? new Error(event.message));
+    if (workers.includes(slot)) workerFailed(event.error ?? workerLocationError(event));
   };
   worker.onmessageerror = () => {
     if (workers.includes(slot))

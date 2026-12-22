@@ -80,11 +80,61 @@ test('errors collapse within a batch without forwarding arbitrary private messag
 test('diagnostic budget spans batches, includes orbit failures and replenishes', () => {
   const errors = new ErrorBucket();
   for (let i = 0; i < 10; i++) {
-    errors.add(i, 'lobby', 'worker', null);
+    const worker = new Error();
+    worker.stack = `at paint (worker.js:${i + 1}:2)`;
+    errors.add(i, 'lobby', 'worker', worker);
     expect(errors.drain()).toHaveLength(1);
   }
   errors.add(59_999, 'round', 'fallback', null);
   expect(errors.drain()).toEqual([]);
   errors.add(60_000, 'round', 'context_lost', null);
   expect(errors.drain()).toMatchObject([{ source: 'context_lost', message: 'WebGL context lost' }]);
+});
+
+test('fixed avatars count towards visibility but not animation FPS', () => {
+  const meter = new ScreenFrames();
+  const fixed = { ...visible, ids: [], visibleCount: 2 };
+  meter.start(0, fixed);
+  meter.page();
+  meter.sample(1000, fixed);
+  expect(meter.report(1000, 'lobby')).toMatchObject({ avatars: 2, avatarFps: null });
+});
+
+test('Firefox property access failures do not expose property or object names', () => {
+  const errors = new ErrorBucket();
+  const error = new TypeError(`can't access property "email", friend is null`);
+  errors.add(0, 'round', 'error', error);
+  expect(errors.drain()[0]?.message).toBe('TypeError: Cannot access property');
+});
+
+test('a noisy worker sends deltas across ticks without hiding a later context loss', () => {
+  const errors = new ErrorBucket();
+  errors.add(0, 'round', 'worker', null);
+  const first = errors.drain(0);
+  for (let tick = 1; tick <= 90; tick++) {
+    const now = tick * 1000;
+    for (let i = 0; i < 100; i++) errors.add(now, 'round', 'worker', null);
+    if (tick === 20) errors.add(now, 'round', 'context_lost', null);
+    const reports = errors.drain(now);
+    if (tick === 20) expect(reports).toMatchObject([{ source: 'context_lost', count: 1 }]);
+    else if (tick === 30) expect(reports).toMatchObject([{ source: 'worker', count: 3000 }]);
+    else if (tick === 90) expect(reports).toMatchObject([{ source: 'worker', count: 6000 }]);
+    else expect(reports).toEqual([]);
+  }
+  expect(first).toMatchObject([{ source: 'worker', count: 1 }]);
+  errors.add(91_000, 'round', 'worker', null);
+  expect(errors.drain(91_000)).toEqual([]);
+  expect(errors.drain(150_000)).toMatchObject([{ count: 1 }]);
+});
+
+test('repeat deltas are staggered even after a long pause', () => {
+  const errors = new ErrorBucket();
+  for (const now of [0, 1000]) {
+    errors.add(now, 'round', 'worker', null);
+    errors.add(now, 'round', 'fallback', null);
+    expect(errors.drain(now)).toHaveLength(now === 0 ? 2 : 0);
+  }
+  expect(errors.drain(120_000)).toMatchObject([{ source: 'worker', count: 1 }]);
+  expect(errors.drain(121_000)).toMatchObject([{ source: 'fallback', count: 1 }]);
+  expect(errors.drain(122_000)).toEqual([]);
 });

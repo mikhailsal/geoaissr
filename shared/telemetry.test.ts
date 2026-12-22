@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { z } from 'zod';
 import { clientMessageSchema, MAX_WS_MESSAGE_BYTES } from './protocol.ts';
 import { telemetryMessageSchema, type TelemetryReport } from './telemetry.ts';
 
@@ -42,7 +43,7 @@ const error = {
   stack: 'y'.repeat(600),
   count: 1,
 } as const;
-const message = (report: TelemetryReport) => ({
+const message = (report: TelemetryReport): z.infer<typeof telemetryMessageSchema> => ({
   type: 'telemetry',
   version: '1'.repeat(40),
   report,

@@ -148,6 +148,30 @@ function durableActionType(msg: AuthenticatedAction): DurableAction | undefined 
   return msg.type === 'update_bot' && msg.patch.avatar !== undefined ? 'bot_appearance' : undefined;
 }
 
+function recordMapsLoad(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: Extract<AuthenticatedAction, { type: 'pano_loaded' | 'map_loaded' }>,
+  playerId: string,
+): AckResult {
+  const common = {
+    shell: ctx.shell,
+    quotaManager: ctx.quotaManager,
+    fakeMode: ctx.fakeMode,
+    playerId,
+  };
+  if (msg.type === 'pano_loaded') {
+    return handlePanoLoadedMsg({ ...common, countedPanoKeys: ctx.countedPanoKeys, msg });
+  }
+  return handleMapLoadedMsg({
+    ...common,
+    connId: ws.data.connId,
+    countedMapKindsByConnId: ctx.countedMapKindsByConnId,
+    countedMapCountsByMatchPlayer: ctx.countedMapCountsByMatchPlayer,
+    msg,
+  });
+}
+
 function handleAuthenticatedAction(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
@@ -188,31 +212,8 @@ function handleAuthenticatedAction(
     return;
   }
 
-  if (msg.type === 'pano_loaded') {
-    const res = handlePanoLoadedMsg({
-      shell: ctx.shell,
-      quotaManager: ctx.quotaManager,
-      fakeMode: ctx.fakeMode,
-      countedPanoKeys: ctx.countedPanoKeys,
-      playerId,
-      msg,
-    });
-    acknowledgeAction(ws, playerId, msg.seq, res);
-    return;
-  }
-
-  if (msg.type === 'map_loaded') {
-    const res = handleMapLoadedMsg({
-      shell: ctx.shell,
-      quotaManager: ctx.quotaManager,
-      fakeMode: ctx.fakeMode,
-      connId: ws.data.connId,
-      countedMapKindsByConnId: ctx.countedMapKindsByConnId,
-      countedMapCountsByMatchPlayer: ctx.countedMapCountsByMatchPlayer,
-      playerId,
-      msg,
-    });
-    acknowledgeAction(ws, playerId, msg.seq, res);
+  if (msg.type === 'pano_loaded' || msg.type === 'map_loaded') {
+    acknowledgeAction(ws, playerId, msg.seq, recordMapsLoad(ctx, ws, msg, playerId));
     return;
   }
 

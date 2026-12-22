@@ -1,4 +1,5 @@
 import type { RendererInfo } from '$shared/telemetry';
+import { cleanTelemetryStack } from '../../../../shared/telemetry-sanitize';
 
 export type PaintInfo = Omit<RendererInfo, 'workers'>;
 type Source = 'worker' | 'fallback' | 'context_lost';
@@ -10,7 +11,7 @@ interface StageSources {
   views: ReadonlyMap<
     number,
     {
-      state: { visible: boolean } | null;
+      state: { visible: boolean; reduced: boolean } | null;
       canvas: { width: number; height: number };
     }
   >;
@@ -32,21 +33,29 @@ export function readRenderer(): RendererInfo | null {
   return info ? { ...info, workers: workers.length } : null;
 }
 
-export function avatarSnapshot(): { ids: number[]; width: number; height: number } {
+export function avatarSnapshot(): {
+  ids: number[];
+  visibleCount?: number;
+  width: number;
+  height: number;
+} {
+  let visibleCount = 0;
   const ids: number[] = [];
   let width = 0;
   let height = 0;
   if (stage) {
     for (const [id, { state, canvas }] of stage.views) {
       if (!state?.visible) continue;
-      ids.push(id);
+      visibleCount++;
+      if (!state.reduced) ids.push(id);
       if (canvas.width * canvas.height > width * height) {
         width = canvas.width;
         height = canvas.height;
       }
     }
   }
-  return { ids, width, height };
+  const snapshot = { ids, width, height };
+  return visibleCount === ids.length ? snapshot : { ...snapshot, visibleCount };
 }
 
 const listeners: Handlers[] = [];
@@ -76,4 +85,19 @@ export function orbitError(source: Source, error: unknown): void {
       // Worker recovery must not depend on telemetry.
     }
   }
+}
+
+// The parent usually receives only the worker's location, not its Error object.
+export function workerLocationError({
+  message,
+  filename,
+  lineno,
+  colno,
+}: Pick<ErrorEvent, 'message' | 'filename' | 'lineno' | 'colno'>): Error {
+  const error = new Error(message);
+  error.stack =
+    filename && lineno > 0 && !/\s/.test(filename)
+      ? cleanTelemetryStack(`at ${filename}:${lineno}:${colno}`)
+      : '';
+  return error;
 }

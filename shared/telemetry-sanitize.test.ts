@@ -1,9 +1,15 @@
 import { expect, test } from 'bun:test';
-import { cleanTelemetryStack, cleanTelemetryText } from './telemetry-sanitize.ts';
+import {
+  cleanTelemetryName,
+  cleanTelemetryStack,
+  cleanTelemetryText,
+} from './telemetry-sanitize.ts';
 
 test('preserves useful renderer, setup, version and diagnostic labels', () => {
   for (const [label, max] of [
     ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 (0x00002704) Direct3D11 vs_5_0 ps_5_0, D3D11)', 160],
+    ['Microsoft Basic Render Driver', 160],
+    ['NVIDIA GeForce RTX 4080/PCIe/SSE2', 160],
     ['Mesa Intel(R) UHD Graphics 620 (KBL GT2)', 160],
     ['Саша', 20],
     ['Алёна-7', 20],
@@ -117,4 +123,50 @@ test('shortens stacks at frame boundaries and rejects bare messages', () => {
   expect(stack.length).toBeLessThanOrEqual(600);
   expect(stack.endsWith(frame)).toBe(true);
   expect(cleanTelemetryStack('Error: failure at renderer.js:10:20')).toBe('');
+});
+
+test('keeps public Unicode names without trusting credentials or address data', () => {
+  for (const name of ['José', "O'Neil", '小明', 'Author', 'Key', 'Мария', 'Zoë 🌙']) {
+    expect(cleanTelemetryName(name)).toBe(name);
+    expect(cleanTelemetryName(cleanTelemetryName(name))).toBe(name);
+  }
+  for (const value of [
+    'Key=private',
+    'Authorization: abc',
+    "O'Neil@host.test",
+    'https://host/path',
+    '192.168.0.1',
+    '2001:db8::1',
+    '0123456789abcdef',
+    'ghp_abcdefghijk',
+    'name\u001b[2K',
+    'name\u202eabc',
+  ]) {
+    expect(cleanTelemetryName(value)).toBe('[redacted]');
+  }
+  expect(cleanTelemetryName('José token=abc')).toBe('José [redacted]');
+});
+
+test('renderer exceptions do not allow other paths or Basic credentials', () => {
+  expect(cleanTelemetryText('Basic abcdefg', 160)).toBe('[redacted]');
+  expect(cleanTelemetryText('Microsoft Basic abcdefg', 160)).toBe('Microsoft [redacted]');
+  for (const suffix of ['/users/Alice', '/PCIe/SSE2/private', '/PCIe/SSE2?key=abc']) {
+    expect(cleanTelemetryText(`NVIDIA GeForce RTX 4080${suffix}`, 160)).toBe(
+      'NVIDIA GeForce RTX [redacted]',
+    );
+  }
+});
+
+test('retains only safe locations from anonymous Firefox and Chromium frames', () => {
+  const raw = [
+    'outer/<@https://host/users/Alice/main.js?private:4:2',
+    'at Object.<anonymous> (https://host/app.js:1:7)',
+    'at Object.<anonymous> (https://host/token.js:1:7)',
+    'outer/<@example.js:4:2',
+    'privateToken/<@https://host/main.js:4:2',
+    'at injected message (main.js:1:1)',
+  ].join('\n');
+  const stack = cleanTelemetryStack(raw);
+  expect(stack).toBe('at main.js:4:2\nat app.js:1:7');
+  expect(cleanTelemetryStack(stack)).toBe(stack);
 });

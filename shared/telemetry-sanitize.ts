@@ -43,8 +43,33 @@ function summary(text: string): string {
     .replace(/(?:\[redacted\] ){1,}\[redacted\]/g, hidden);
 }
 
+// Public display names have already passed through the server's secret masker.
+// Ignore apostrophes inside names only when scanning for credential markers.
+export function cleanTelemetryName(value: string): string {
+  const text = value.slice(0, 2048);
+  if (/^(?:Author|Key)$/i.test(text)) return text;
+  const marker = text.replace(/(?<=\p{L})'(?=\p{L})/gu, '-').search(sensitive);
+  const prefix = marker < 0 ? text : text.slice(0, text.lastIndexOf(' ', marker) + 1);
+  const words = prefix.trim().split(/\s+/u).filter(Boolean);
+  const safe = words.map((word) => {
+    if (word === hidden) return word;
+    return opaque.test(word) || address.test(word) || !/^[\p{L}\p{M}\p{N}\p{So}_'’-]+$/u.test(word)
+      ? hidden
+      : word;
+  });
+  if (marker >= 0 && safe.at(-1) !== hidden) safe.push(hidden);
+  return safe.join(' ').slice(0, 20);
+}
+
+// Match whole renderer labels only. Basic credentials and arbitrary path
+// segments must still trigger redaction, even in the GPU field.
+const knownRenderer =
+  /^(?:Microsoft Basic Render Driver|NVIDIA GeForce (?:RTX|GTX) \d{3,4}(?: Ti| SUPER)?\/PCIe(?:\/SSE2)?)$/;
+
 export function cleanTelemetryText(value: string, max: number): string {
   if (!Number.isFinite(max) || max < 1) return '';
+  if (max === 20) return cleanTelemetryName(value);
+  if (max === 160 && knownRenderer.test(value)) return value;
   // Bound raw work too. Cut the entire tail at a field marker: a password, URL or
   // quoted value may contain spaces, punctuation, line breaks or terminal escapes.
   const text = value.slice(0, 2048);
@@ -61,10 +86,7 @@ export function cleanTelemetryText(value: string, max: number): string {
     .map((word) => {
       // ANGLE reports a PCI device code in parentheses, not a device serial number.
       if (/^\(0x[\da-f]{8}\)$/i.test(word)) return word;
-      // Only the server-derived player name uses the 20-character field.
-      // Keep Cyrillic letters out of diagnostic, setup and renderer text.
-      const nameWord = max === 20 && /^[\wА-Яа-яЁё-]+$/u.test(word);
-      return opaque.test(word) || address.test(word) || (!nameWord && /[^\w.,:()+[\] -]/.test(word))
+      return opaque.test(word) || address.test(word) || /[^\w.,:()+[\] -]/.test(word)
         ? hidden
         : word;
     })
@@ -78,6 +100,9 @@ export function cleanTelemetryText(value: string, max: number): string {
 }
 
 const functionName = /^(?:async |new )?[a-z_$][\w$]*(?:\.[a-z_$][\w$]*){0,3}$/i;
+// Anonymous function syntax from Firefox and Chromium. Keep the source,
+// never the unrecognized name. Do not accept arbitrary prose as a frame.
+const anonymousName = /^((?:[a-z_$][\w$]*\.)*[a-z_$][\w$]*)(?:\.<anonymous>|\/<)$/i;
 const filename = /^[\w-]{1,48}(?:\.min|\.svelte)?\.(?:[cm]?js|ts|svelte)$/i;
 
 function locationOnly(location: string): string | null {
@@ -110,8 +135,10 @@ function frame(line: string): string | null {
   const source = locationOnly(location);
   if (!source) return null;
   if (!name) return `at ${source}`;
-  if (name.length > 64 || !functionName.test(name) || sensitive.test(name) || opaque.test(name))
-    return null;
+  if (name.length > 64 || opaque.test(name)) return null;
+  const anonymous = anonymousName.exec(name)?.[1];
+  if (anonymous) return sensitive.test(anonymous) ? null : `at ${source}`;
+  if (!functionName.test(name) || sensitive.test(name)) return null;
   return `at ${name} (${source})`;
 }
 

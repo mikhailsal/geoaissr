@@ -161,13 +161,19 @@ class Collector {
   }
 
   private readonly record = (source: Source, error: unknown): void => {
-    attempt(() => this.errors.add(performance.now(), this.screen, source, error), undefined);
+    attempt(() => {
+      this.errors.add(performance.now(), this.screen, source, error);
+    }, undefined);
   };
   private readonly onError = (event: ErrorEvent): void => {
-    attempt(() => this.record('error', event.error ?? event.message), undefined);
+    attempt(() => {
+      this.record('error', event.error ?? event.message);
+    }, undefined);
   };
   private readonly rejection = (event: PromiseRejectionEvent): void => {
-    attempt(() => this.record('rejection', event.reason), undefined);
+    attempt(() => {
+      this.record('rejection', event.reason);
+    }, undefined);
   };
 
   private readonly page = (now: number): void => {
@@ -230,14 +236,16 @@ class Collector {
   }
 
   private readonly tick = (): void => {
-    for (const report of this.errors.drain()) this.send(report);
+    for (const report of this.errors.drain(performance.now())) this.send(report);
     if (!this.active || document.hidden) return;
     if (this.refresh) {
       const hz = this.refresh.hz();
       this.refresh = null;
       attempt(() => this.send(setup(hz)), false);
     }
-    attempt(() => this.reportRenderer(), undefined);
+    attempt(() => {
+      this.reportRenderer();
+    }, undefined);
     const now = performance.now();
     if (now - this.since >= 30_000) {
       this.flush(now);
@@ -260,7 +268,9 @@ export class ConnectionTelemetry {
     }
     if (!this.screen) {
       observers.add(this.refresh);
-      attempt(() => window.addEventListener('storage', this.storage), undefined);
+      attempt(() => {
+        window.addEventListener('storage', this.storage);
+      }, undefined);
     }
     const next = screenOf(view.phase);
     if (next === this.screen) return;
@@ -276,7 +286,9 @@ export class ConnectionTelemetry {
   private leave(): void {
     this.screen = undefined;
     observers.delete(this.refresh);
-    attempt(() => window.removeEventListener('storage', this.storage), undefined);
+    attempt(() => {
+      window.removeEventListener('storage', this.storage);
+    }, undefined);
     this.stop();
   }
 

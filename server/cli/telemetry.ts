@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -7,7 +8,7 @@ import {
   type TelemetryReport,
   type TelemetryScreen,
 } from '../../shared/telemetry.ts';
-import { cleanTelemetryText } from '../../shared/telemetry-sanitize.ts';
+import { cleanTelemetryStack, cleanTelemetryText } from '../../shared/telemetry-sanitize.ts';
 import { resolveAppPaths } from '../paths.ts';
 
 const entrySchema = z.object({
@@ -56,6 +57,7 @@ interface Rates {
   latest: Fps;
 }
 interface Session {
+  playerTag: string;
   name: string;
   time: string;
   version?: string;
@@ -71,7 +73,10 @@ function terminal(value: string): string {
 function text(value: string, max = 80): string {
   return cleanTelemetryText(terminal(value), max);
 }
-function error(session: Session, label: string, count: number): void {
+function error(session: Session, message: string, count: number, stack = ''): void {
+  // Group by the entire sanitized stack, even when only the first frames are displayed.
+  const frames = cleanTelemetryStack(stack);
+  const label = frames ? `${message}\n${frames}` : message;
   const key = session.errors.size >= 12 && !session.errors.has(label) ? 'Другие ошибки' : label;
   session.errors.set(key, (session.errors.get(key) ?? 0) + count);
 }
@@ -118,7 +123,12 @@ function record(session: Session, r: TelemetryReport): void {
       sample(session, r);
       break;
     case 'error':
-      error(session, `${labels[r.screen]} / ${r.source}: ${text(r.message, 200)}`, r.count);
+      error(
+        session,
+        `${labels[r.screen]} / ${r.source}: ${text(r.message, 200)}`,
+        r.count,
+        r.stack,
+      );
       break;
   }
 }
@@ -130,6 +140,7 @@ function consume(sessions: Map<string, Session>, line: string): void {
   const { event, ts, data } = parsed.data;
   const key = JSON.stringify([data.playerId, data.connectionId]);
   const session: Session = sessions.get(key) ?? {
+    playerTag: createHash('sha256').update(data.playerId).digest('hex').slice(0, 10),
     name: '',
     time: '',
     rates: new Map(),
@@ -183,7 +194,7 @@ function average(frames: number, seconds: number): string {
 }
 function format(s: Session): string {
   const lines = [
-    `${s.name} · ${s.time} · версия ${s.version ?? '—'}`,
+    `${s.name} #${s.playerTag} · ${s.time} · версия ${s.version ?? '—'}`,
     `  Система: ${s.setup ?? '—'}`,
     `  Аватары: ${s.renderer ?? '—'}`,
   ];
@@ -193,7 +204,10 @@ function format(s: Session): string {
       `  ${labels[screen]} · средний FPS: страница ${average(r.frames, r.seconds)}, самый медленный аватар ${average(r.avatarFrames, r.avatarSeconds)}; последний замер: аватаров ${last.avatars}, холст ${last.canvasWidth}×${last.canvasHeight}`,
     );
   }
-  for (const [label, count] of s.errors) lines.push(`  Ошибка ×${count} · ${label}`);
+  for (const [label, count] of s.errors) {
+    const compact = label.split('\n', 4).map(terminal).join('\n    ');
+    lines.push(`  Ошибка ×${count} · ${compact}`);
+  }
   return lines.join('\n');
 }
 

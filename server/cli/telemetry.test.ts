@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TelemetryReport } from '../../shared/telemetry.ts';
+import { createServerLogger } from '../log.ts';
 import { summarizeTelemetry } from './telemetry.ts';
 
 const ts = '2026-12-15T01:02:03.000Z';
@@ -142,4 +143,60 @@ test('retain only the most recent connections', () => {
   );
   expect(out).not.toContain('Player 0 ');
   expect(out).toContain('Player 50 ');
+});
+
+test('logger to CLI: Unicode names and short player tags distinguish namesakes across connections', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'telemetry-'));
+  try {
+    const now = Date.parse(ts);
+    const logger = createServerLogger(dir, () => now);
+    const data = { ...identity, name: "José O'Neil 小明", version: '0.7.20' };
+    const report: TelemetryReport = {
+      kind: 'error',
+      source: 'error',
+      screen: 'round',
+      count: 2,
+      message: 'TypeError',
+      stack: 'at draw (avatar.js:15:3)\nat render (main.js:7:8)',
+    };
+    logger.log('client_telemetry', { ...data, report });
+    logger.log('client_telemetry', { ...data, connectionId: 'second-socket', report: renderer });
+    logger.log('client_telemetry', { ...data, playerId: 'second-player', report: fps });
+    const out = summarizeTelemetry(dir, now);
+    const tags = out.match(/José O'Neil 小明 #[0-9a-f]{10}/g) ?? [];
+    expect(tags).toHaveLength(3);
+    expect(tags[0]).not.toBe(tags[1]);
+    expect(tags[1]).toBe(tags[2]);
+    expect(out).not.toMatch(/private|second/);
+    expect(out).toContain(
+      '×2 · Раунд / error: TypeError\n    at draw (avatar.js:15:3)\n    at render (main.js:7:8)',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('group errors by all sanitized frames but display only three without URLs or terminal escapes', () => {
+  const failure = (host: string, last: number) =>
+    line({
+      kind: 'error',
+      source: 'worker',
+      screen: 'round',
+      count: 1,
+      message: 'TypeError',
+      stack: [
+        `at draw (https://${host}/path/avatar.js?token=abcdef:1:2)`,
+        '\u001b[31mpasted value',
+        'at render (main.js:3:4)',
+        'at frame (worker.js:5:6)',
+        `at start (init.js:${last}:8)`,
+      ].join('\n'),
+    });
+  const out = summary([failure('one.test', 7), failure('two.test', 7), failure('one.test', 9)]);
+  expect(out).toContain('×2 · Раунд / worker: TypeError');
+  expect(out).toContain('×1 · Раунд / worker: TypeError');
+  expect(out.match(/at draw \(avatar\.js:1:2\)/g)).toHaveLength(2);
+  expect(out).toContain('at frame (worker.js:5:6)');
+  expect(out).not.toMatch(/init\.js|https|\.test|path|abcdef|token|31m|pasted/);
+  expect(out).not.toContain('\u001b');
 });

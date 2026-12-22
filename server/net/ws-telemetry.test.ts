@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { LogRecord } from '../log.ts';
@@ -142,4 +142,36 @@ test('logging failure cannot interrupt Maps or disconnect a player', () =>
     expect(attempts).toBe(2);
     expect(f.shell.getState().players[owner.playerId]?.mapsError).toBe('guess_map_load: private');
     c.socket.close();
+  }));
+
+test('distinct stacks and one delayed count delta per error survive server collapse', () =>
+  withServer(async (f) => {
+    const c = await connect(f.url);
+    c.send({ type: 'hello', token: 'guest' });
+    await c.next('hello_ok');
+    c.send({ type: 'join', seq: 1, nick: 'José', color: 'p-1' });
+    await c.next('join_ok');
+    const now = Date.now();
+    const clock = spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      for (let i = 1; i <= 11; i++) {
+        c.send({ ...error, report: { ...report, stack: `at worker.js:${i}:2` } });
+      }
+      await flush(c);
+      clock.mockReturnValue(now + 30_000);
+      const delta = { ...error, report: { ...report, stack: 'at worker.js:1:2', count: 52 } };
+      c.send(delta);
+      await flush(c);
+      clock.mockReturnValue(now + 50_000);
+      c.send(delta);
+      await flush(c);
+      const logs = records(f).filter((l) => l.event === 'client_telemetry');
+      expect(logs).toHaveLength(11);
+      expect(logs[0]?.data).toMatchObject({ name: 'José', report: { stack: 'at worker.js:1:2' } });
+      expect(logs[9]?.data.report).toMatchObject({ stack: 'at worker.js:10:2' });
+      expect(logs[10]?.data.report).toEqual(delta.report);
+    } finally {
+      clock.mockRestore();
+      c.socket.close();
+    }
   }));

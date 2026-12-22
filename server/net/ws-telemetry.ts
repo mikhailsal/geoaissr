@@ -1,7 +1,11 @@
 import type { ServerWebSocket } from 'bun';
 import type { ClientMessage } from '../../shared/protocol.ts';
 import { telemetryMessageSchema, type TelemetryReport } from '../../shared/telemetry.ts';
-import { cleanTelemetryStack, cleanTelemetryText } from '../../shared/telemetry-sanitize.ts';
+import {
+  cleanTelemetryName,
+  cleanTelemetryStack,
+  cleanTelemetryText,
+} from '../../shared/telemetry-sanitize.ts';
 import type { ServerLogger } from '../log.ts';
 import type { CoordCtx, WsClientData } from './ws.ts';
 
@@ -24,7 +28,7 @@ interface Budget {
   until: number;
   attempts: number;
   maps: number;
-  errors: Set<string>;
+  errors: Map<string, number>;
 }
 
 // Keep a minute of history across tab replacement and seat re-enrollment. Refuse new
@@ -39,7 +43,7 @@ function createBudgets() {
       for (const [id, budget] of budgets) if (budget.until <= now) budgets.delete(id);
       if (budgets.size >= 256) return;
     }
-    const fresh: Budget = { until: now + 60000, attempts: 0, maps: 0, errors: new Set() };
+    const fresh: Budget = { until: now + 60000, attempts: 0, maps: 0, errors: new Map() };
     budgets.set(key, fresh);
     return fresh;
   };
@@ -71,9 +75,17 @@ function cleanReport(report: TelemetryReport, redact: (text: string) => string):
 
 function admitReport(budget: Budget, report: TelemetryReport): boolean {
   if (report.kind !== 'error') return true;
-  const key = JSON.stringify([report.screen, report.source, report.message]);
-  if (budget.errors.size >= 10 || budget.errors.has(key)) return false;
-  budget.errors.add(key);
+  const key = JSON.stringify([report.screen, report.source, report.message, report.stack]);
+  // A second report is a count delta, not a retransmission. Allow clock jitter
+  // around the client's 30 s delay but reject immediate duplicates even on reconnect.
+  const eligibleAt = budget.errors.get(key);
+  if (eligibleAt !== undefined) {
+    if (Date.now() < eligibleAt) return false;
+    budget.errors.set(key, budget.until);
+    return true;
+  }
+  if (budget.errors.size >= 10) return false;
+  budget.errors.set(key, Date.now() + 15_000);
   return true;
 }
 
@@ -109,7 +121,7 @@ export function createTelemetryRecorder(logger: ServerLogger) {
       };
       const identity = () => ({
         playerId: player.id,
-        name: cleanTelemetryText(redact(player.name), 20),
+        name: cleanTelemetryName(redact(player.name)),
         connectionId: ws.data.connId,
       });
       if ('maps' in input) {
