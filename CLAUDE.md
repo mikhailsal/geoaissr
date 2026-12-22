@@ -60,6 +60,7 @@ Steps 1–2 run first and the rest run in parallel. A failing step prints its ou
 ## Testing
 
 - GitHub Actions runs the quality gate (`check`), unit and integration tests (`unit`), and browser tests in three `e2e` shards with two workers each. Use these jobs for all routine verification, including `/ship`. Local runs are reserved for explicitly requested diagnosis.
+- CI sets `GEOAISSR_E2E_SHARD` to `1`, `2`, or `3` to select files by historical duration. Never combine it with `--shard`. Local runs default to all files with two workers.
 - Push early. Open the pull request (a draft is fine) right after the first push so CI runs while review goes on. CI runs only for pull requests and for `main`.
 - For `/ship`, use the GitHub Actions results for the exact release commit. If the tool expects a test command, use a lane that waits for or reads that CI run and verifies all five jobs. Every new candidate commit needs its own passing run.
 - Playwright runs with `retries: 0`. A flaky test is fixed (test or code), not retried; until it is fixed it is listed in TODOS.md.
