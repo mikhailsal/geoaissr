@@ -10,7 +10,7 @@ import {
 import { getDetectiveToolNames, type DetectiveRole } from '../../../shared/detective-tools.ts';
 import type { BotSlotConfig, HarnessId } from '../../../shared/storage-schemas.ts';
 import harnessesMeta from './harnesses.json' with { type: 'json' };
-import type { CommandProbe, HarnessAdapter } from './types.ts';
+import type { CommandProbe, HarnessAdapter, ProbeCommandResult } from './types.ts';
 
 interface HarnessMetaEntry {
   id: HarnessId;
@@ -84,12 +84,14 @@ export const defaultCommandProbe: CommandProbe = (binary, args, timeoutMs = 4000
       stderr: `Бинарник «${binary}» не найден в PATH`,
     };
   }
-  const res = spawnSync(binPath, args, {
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    // spawnSync waits for exit even after timeout. A version probe must not trap SIGTERM.
-    killSignal: args[0] === '--version' ? 'SIGKILL' : 'SIGTERM',
-  });
+  const res =
+    args[0] === '--version'
+      ? spawnSync(
+          process.execPath,
+          [path.join(import.meta.dir, 'version-probe.ts'), String(timeoutMs), binPath, ...args],
+          { encoding: 'utf8' },
+        )
+      : spawnSync(binPath, args, { encoding: 'utf8', timeout: timeoutMs });
   return {
     found: true,
     status: res.error ? null : res.status,
@@ -97,6 +99,19 @@ export const defaultCommandProbe: CommandProbe = (binary, args, timeoutMs = 4000
     stderr: typeof res.stderr === 'string' ? res.stderr : '',
   };
 };
+
+/** Share detection's exact result with the version warning pass for this startup only. */
+export function cacheVersionProbes(probe: CommandProbe = defaultCommandProbe): CommandProbe {
+  const versions = new Map<string, ProbeCommandResult>();
+  return (binary, args, timeoutMs) => {
+    if (args[0] !== '--version') return probe(binary, args, timeoutMs);
+    const cached = versions.get(binary);
+    if (cached) return cached;
+    const result = probe(binary, args, timeoutMs);
+    versions.set(binary, result);
+    return result;
+  };
+}
 
 export function resolveMcpToolsPath(override?: string): string {
   if (override) return path.resolve(override);

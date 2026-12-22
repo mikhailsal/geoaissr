@@ -15,7 +15,13 @@ function holdBody(path: string) {
       response.json = async () => {
         const body: unknown = await read();
         await new Promise<void>((resolve) => {
-          window.addEventListener('release-body', () => resolve(), { once: true });
+          window.addEventListener(
+            'release-body',
+            () => {
+              resolve();
+            },
+            { once: true },
+          );
           document.documentElement.dataset.held = 'yes';
         });
         return body;
@@ -28,7 +34,11 @@ function holdBody(path: string) {
 async function releaseBody(page: Page) {
   await page.evaluate(() => {
     window.dispatchEvent(new Event('release-body'));
-    return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    return new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
   });
 }
 

@@ -20,7 +20,13 @@ test('same-tab invitations survive a late login success', async ({ page }) => {
           const body: unknown = await response.json();
           response.json = async () => {
             await new Promise<void>((resolve) => {
-              window.addEventListener('release-login', () => resolve(), { once: true });
+              window.addEventListener(
+                'release-login',
+                () => {
+                  resolve();
+                },
+                { once: true },
+              );
               location.hash = 'invite=pending';
             });
             return body;
@@ -40,7 +46,11 @@ test('same-tab invitations survive a late login success', async ({ page }) => {
     await page.getByLabel('Логин').fill('player');
     await page.evaluate(() => {
       window.dispatchEvent(new Event('release-login'));
-      return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      return new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
     });
     await expect(create).toBeEnabled();
     await expect(page.getByLabel('Логин')).toHaveValue('player');

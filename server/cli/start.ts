@@ -5,7 +5,7 @@ import { createNetTransport, type PipelineBuildOpts } from './start-transport.ts
 import { randomBytes } from 'node:crypto';
 import type { BotCostEstimate, BotTokenUsage } from '../../shared/bot-results.ts';
 import { createPricingService } from '../bots/pricing.ts';
-import type { CommandProbe } from '../bots/adapters/types.ts';
+import { cacheVersionProbes, type CommandProbe } from '../bots/adapters/shared.ts';
 import { detectAllHarnesses } from '../bots/adapters/index.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { createBotRunner, type BotRunner, type CustomBotLaunchBuilder } from '../bots/runner.ts';
@@ -118,11 +118,12 @@ function createCameraServices(
 
 function createServerPipeline(opts: PipelineBuildOpts) {
   const { cli, deps, paths, guestToken, logger } = opts;
+  const probe = cacheVersionProbes(deps.probe);
   const availableHarnesses = collectHarnessVersionWarnings(
-    cli.fake ? FAKE_HARNESS_CATALOG : detectAllHarnesses(deps.probe),
+    cli.fake ? FAKE_HARNESS_CATALOG : detectAllHarnesses(probe),
     paths.harnessVerifiedFile,
     cli.fake,
-    deps.probe,
+    probe,
   );
   const { settings, settingsOutcomeStatus, settingsNotice } = buildInitialSettings({
     settingsFile: paths.settingsFile,
