@@ -94,7 +94,10 @@ function playRound(
 }
 
 test('human-only results hide the comparison after a scored round', () => {
-  const room = makeRoom({ rounds: 1, countryBonusEnabled: false, roundGrowthEnabled: false }, false);
+  const room = makeRoom(
+    { rounds: 1, countryBonusEnabled: false, roundGrowthEnabled: false },
+    false,
+  );
   const started = reduce(room, { type: 'start_match', playerId: 'h' }, 1000).state;
   const scored = playRound(started, 1, 42.93, 2000);
   expect(scored.results?.humanVsAi).toMatchObject({ visible: false, humansRound: 4000 });
