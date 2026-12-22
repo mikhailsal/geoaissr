@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.11] - 2026-12-22
+
+### Changed
+
+- **CI balances Playwright files across the existing three jobs** using observed test durations. CI and GitHub Pages jobs now have timeouts. Individual test deadlines and retry settings are unchanged.
+
 ## [0.7.10] - 2026-12-22
 
 ### Fixed
