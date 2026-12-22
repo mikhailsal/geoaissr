@@ -229,9 +229,9 @@
     bottom: 2.2rem;
     width: 340px;
     height: min(290px, 55dvh);
-    max-height: calc(100dvh - 2.2rem - var(--control-h));
-    /* Under the round shutter (24), which uncovers the map, and under the timer (23), which a
-       map pinned at its large size reaches in a low window. */
+    /* Leave the full toolbar below the measured HUD, including its top inset and timer pulse. */
+    max-height: calc(100dvh - 2.2rem - var(--control-h) - var(--hud-height) - var(--sp-4));
+    /* Under the round shutter (24) and timer (23). */
     z-index: 22;
     opacity: 0.8;
     transition:

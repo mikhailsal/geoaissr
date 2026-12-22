@@ -59,7 +59,9 @@ test('scrolled round results open at the winner for both the host and the waitin
     }
 
     // Returning to the lobby publishes another FINAL snapshot to the guest still reading.
-    await guest.evaluate(() => window.scrollTo(0, 240));
+    await guest.evaluate(() => {
+      window.scrollTo(0, 240);
+    });
     expect(await scrollY(guest)).toBe(240);
     const updated = socket.waitForEvent('framereceived', hostReturned);
     await host.getByRole('button', { name: 'В лобби', exact: true }).click();

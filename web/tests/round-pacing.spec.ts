@@ -2,7 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { formatNumberRu } from '../src/i18n/format';
 import { submitAt } from './results-fixture';
 import { startIsolatedFakeServer } from './helpers';
-import { closeLobbyDialog, expectLobbyPlayers, openLobbyDialog } from './lobby-navigation';
+import {
+  closeLobbyDialog,
+  expectLobbyPlayers,
+  openLobbyDialog,
+  readyInLobby,
+} from './lobby-navigation';
 
 async function join(page: Page, url: string, nick: string): Promise<void> {
   await page.goto(url);
@@ -207,6 +212,58 @@ test('block replay shows +0 for an earlier wrong-country guess', async ({ page }
     const table = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
     await expect(table.getByRole('cell').nth(2)).toHaveText('+0');
   } finally {
+    await server.stop();
+  }
+});
+
+test('the automatic deadline resets scrolled results and defers winner focus for an open profile', async ({
+  browser,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
+  const host = await browser.newPage({ reducedMotion: 'reduce' });
+  const guest = await browser.newPage({ reducedMotion: 'reduce' });
+  try {
+    await submitAt(host, [{ lat: 55.7558, lng: 37.6173 }]);
+    await join(host, server.hostUrl, 'Оля');
+    const settings = await openLobbyDialog(host, 'Настройки партии');
+    await settings.getByLabel('Пауза между раундами').selectOption('0');
+    await closeLobbyDialog(settings);
+    await join(guest, server.guestUrl, 'Дима');
+    await expectLobbyPlayers(host, 2);
+    await readyInLobby(host, guest);
+    await host.getByRole('button', { name: 'Начать', exact: true }).click();
+    await guess(host);
+    await host.setViewportSize({ width: 375, height: 480 });
+    await guess(guest);
+
+    const preview = 'Скоро — итоги партии';
+    await expect(host.getByText(preview)).toBeVisible();
+    await expect(guest.getByText(preview)).toBeVisible();
+    const offset = await host.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      return window.scrollY;
+    });
+    expect(offset).toBeGreaterThan(0);
+    await guest.getByRole('button', { name: 'Профиль', exact: true }).click();
+    const profile = guest.getByRole('dialog', { name: 'Профиль' });
+    const close = profile.getByRole('button', { name: 'Закрыть' });
+    await close.focus();
+    await expect(close).toBeFocused();
+    await expect(guest.getByText(preview)).toBeVisible();
+
+    // Neither player advances. The server deadline changes both views to FINAL.
+    const heading = { name: 'Победил: Оля', exact: true };
+    const winner = host.getByRole('heading', heading);
+    await expect(winner).toBeInViewport({ ratio: 1, timeout: 8_000 });
+    await expect(winner).toBeFocused();
+    expect(await host.evaluate(() => window.scrollY)).toBe(0);
+    await expect(profile.getByRole('button', { name: 'Сохранить' })).toBeVisible();
+    await expect(close).toBeFocused();
+    await guest.keyboard.press('Escape');
+    await expect(profile).toBeHidden();
+    await expect(guest.getByRole('heading', heading)).toBeFocused();
+  } finally {
+    await Promise.all([host.close(), guest.close()]);
     await server.stop();
   }
 });
