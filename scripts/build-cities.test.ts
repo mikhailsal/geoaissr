@@ -95,7 +95,7 @@ test('buildCities finds the core in the second ring and decodeCityCentre bounds 
 // Value: protects=the no-points sentinel; fails_when=empty input throws or produces finite bounds;
 // why_new=the builder filters empty rings before computing bounds; seam=none; no_claim=validity of empty outlines
 test('ringsBbox preserves inverted infinite bounds with no points', () => {
-  const empty = [Infinity, Infinity, -Infinity, -Infinity];
+  const empty: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   expect(ringsBbox([])).toEqual(empty);
   expect(ringsBbox([[], []])).toEqual(empty);
 });
