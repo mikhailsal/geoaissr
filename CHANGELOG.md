@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.16] - 2026-12-22
+
+### Changed
+
+- **Maintenance:** The city dataset generator and the game server now use the same bounding box calculation. The dataset was not regenerated.
+
 ## [0.7.15] - 2026-12-22
 
 ### Changed
