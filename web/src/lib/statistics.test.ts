@@ -64,3 +64,20 @@ test('camera labels describe the selection and order, not the last round', () =>
     'Города · в случайном порядке: с перемещением, без перемещения, NMPZ, Blink · 7 с · без перемещения',
   );
 });
+
+test('Blink NMPZ labels keep the duration and distinguish standalone NMPZ in a cycle', () => {
+  const blink = {
+    map: 'cities',
+    region: 'world',
+    moveEnabled: false,
+    blinkSeconds: 5,
+    blinkNmpz: true,
+    blinkMoveEnabled: false,
+  } as const;
+  expect(formatStatsMode({ ...blink, cameraModes: ['blink'], nmpz: true })).toBe(
+    'Города · Blink · 5 с · NMPZ',
+  );
+  expect(
+    formatStatsMode({ ...blink, cameraModes: ['nmpz', 'blink'], blinkMoveEnabled: true }),
+  ).toBe('Города · по очереди: NMPZ, Blink · 5 с · NMPZ');
+});

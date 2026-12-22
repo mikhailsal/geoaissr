@@ -2,6 +2,7 @@ import { readyInLobby, expectLobbyPlayers, openOwnProfile } from './lobby-naviga
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_AUDIO_PREFERENCES } from '../../shared/audio-preferences';
 import type { ParticipantColorId } from '../../shared/colors';
 import type { BotSlotConfig, MatchRecord } from '../../shared/storage-schemas';
 import { assertAxeClean, openRoundMenu, startIsolatedFakeServer } from './helpers';
@@ -210,6 +211,13 @@ test('codes restore both roles across origins and restart', async ({ browser }) 
     const hostCode = await codeOf(host);
     await join(guest, server.guestUrl, 'Гость');
     const guestCode = await codeOf(guest);
+    // First login persists audio defaults separately after the profile code is cached.
+    await expect
+      .poll(() => registry(server.dataDir))
+      .toMatchObject([
+        { profileToken: hostCode, audioPreferences: DEFAULT_AUDIO_PREFERENCES },
+        { profileToken: guestCode, audioPreferences: DEFAULT_AUDIO_PREFERENCES },
+      ]);
     const before = registry(server.dataDir);
     const oldHostUrl = server.hostUrl;
     await host.close();

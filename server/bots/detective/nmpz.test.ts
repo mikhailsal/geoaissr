@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test';
 import { ASK, FINAL, TARGET, makeSession, stubImageService } from './test-helpers.ts';
 
-function fixedRound() {
+function fixedRound(blinkExpired?: () => boolean) {
   const url = '/thumb/shared';
   const jpeg = Buffer.from('shared-image');
   const target = { ...TARGET, nmpzFrame: { url, width: 480, height: 270, heading: 127, jpeg } };
   const round = makeSession({
     target,
+    blinkExpired,
     moveEnabled: true,
     moveLimit: 4,
     imageService: {
@@ -99,6 +100,34 @@ test('an NMPZ Detective observes one still, exchanges descriptions, and guesses'
       params: { heading: 127 },
     });
     expect(log.guesses.at(-1)?.finalized).toBe(true);
+  } finally {
+    session.end();
+  }
+});
+
+test('Blink NMPZ closes the shared frame but still lets the Detective report and guess', async () => {
+  let closed = false;
+  const { session, log, jpeg } = fixedRound(() => closed);
+  try {
+    const still = await session.call('eyes', 'observe', {});
+    expect(still.images?.map((image) => image.base64)).toEqual([jpeg.toString('base64')]);
+    for (const tool of ['look', 'move']) {
+      expect((await session.call('eyes', tool, { heading: 90 })).isError).toBe(true);
+    }
+    closed = true;
+    const late = await session.call('eyes', 'observe', {});
+    expect(late.isError).toBe(true);
+    expect(late.images).toBeUndefined();
+    const report = await session.call('eyes', 'report', {
+      sections: { road: [{ text: 'Белая разметка', frame: 1 }] },
+    });
+    expect(report.isError).toBeUndefined();
+    const brief = await session.call('brain', 'briefing', {});
+    expect(brief.text).toContain('Белая разметка');
+    expect(brief.images).toBeUndefined();
+    expect((await session.call('brain', 'final_guess', FINAL)).isError).toBeUndefined();
+    expect(log.frames).toHaveLength(1);
+    expect(session.turnsUsed()).toBe(0);
   } finally {
     session.end();
   }

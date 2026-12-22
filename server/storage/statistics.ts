@@ -71,6 +71,7 @@ function sharedMatches(records: readonly MatchRecord[], profileId: string) {
 }
 
 function matchMode(record: MatchRecord): StatisticsMode {
+  const blinkMoveEnabled = record.blinkNmpz ? false : record.blinkMoveEnabled;
   return {
     map: record.map,
     region: record.region,
@@ -79,7 +80,8 @@ function matchMode(record: MatchRecord): StatisticsMode {
     ...(record.blinkSeconds && { blinkSeconds: record.blinkSeconds }),
     ...(record.cameraModes && { cameraModes: record.cameraModes }),
     ...(record.cameraShuffle !== undefined && { cameraShuffle: record.cameraShuffle }),
-    ...(record.blinkMoveEnabled !== undefined && { blinkMoveEnabled: record.blinkMoveEnabled }),
+    ...(record.blinkNmpz !== undefined && { blinkNmpz: record.blinkNmpz }),
+    ...(blinkMoveEnabled !== undefined && { blinkMoveEnabled }),
   };
 }
 

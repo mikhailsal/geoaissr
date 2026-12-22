@@ -29,6 +29,7 @@ export const cameraSelectionFields = {
     .optional(),
   cameraShuffle: z.boolean().optional(),
   blinkMoveEnabled: z.boolean().optional(),
+  blinkNmpz: z.boolean().optional(),
 };
 
 export const DEFAULT_BLINK_SECONDS = 10;

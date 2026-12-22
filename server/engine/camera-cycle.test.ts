@@ -59,6 +59,23 @@ test('legacy flags select one mode and legacy edits can replace a mixed selectio
   });
 });
 
+test('legacy mode switches preserve stationary Blink but not movement forced off by NMPZ', () => {
+  const stationary = lobby({ cameraModes: ['blink'], blinkMoveEnabled: false });
+  for (const patch of [{ nmpz: true }, { moveEnabled: true }, { blink: false }]) {
+    const switched = update(stationary, patch);
+    const mixed = update(switched, { cameraModes: ['nmpz', 'blink'] });
+    expect(roundCamera(mixed, 2)).toEqual({ moveEnabled: false, blinkSeconds: 10 });
+  }
+  const fixed = lobby({ cameraModes: ['blink'], blinkNmpz: true });
+  const reset = update(fixed, { nmpz: true });
+  expect(reset.settings.blinkMoveEnabled).toBeUndefined();
+  const explicit = update(fixed, { nmpz: true, blinkMoveEnabled: false });
+  expect(explicit.settings.blinkMoveEnabled).toBe(false);
+  expect(
+    update(stationary, { blink: false, blinkMoveEnabled: true }).settings.blinkMoveEnabled,
+  ).toBe(true);
+});
+
 test('legacy Blink restores movement unless explicitly disabled, independently of duration', () => {
   const stationary = lobby({ cameraModes: ['blink'], blinkMoveEnabled: false });
   const edited = update(stationary, { blinkSeconds: 7 });
@@ -240,5 +257,158 @@ test('single modes keep legacy records except for stationary Blink', () => {
   const stationary = startActiveBotRound(settings);
   const record = matchRecordSchema.parse(buildMatchRecord(stationary, 15_000));
   expect(record).toMatchObject({ moveEnabled: false, blinkMoveEnabled: false, blinkSeconds: 10 });
+  expect(record).not.toHaveProperty('cameraSchedule');
+});
+
+test('legacy Blink settings and records retain their movement without the new flag', () => {
+  for (const blinkMoveEnabled of [undefined, false]) {
+    const legacy = makeSettings({ blink: true, blinkMoveEnabled });
+    const settings = settingsFileSchema.parse(JSON.parse(JSON.stringify(legacy)));
+    expect(settings).not.toHaveProperty('blinkNmpz');
+    const active = startActiveBotRound(settings);
+    expect(roundCamera(active)).toEqual({
+      moveEnabled: blinkMoveEnabled !== false,
+      blinkSeconds: 10,
+    });
+    expect(nmpzRounds(active)).toBe(0);
+    const record = matchRecordSchema.parse(buildMatchRecord(active, 15_000));
+    expect(record).not.toHaveProperty('blinkNmpz');
+    expect(record).not.toHaveProperty('nmpz');
+  }
+});
+
+test('Blink NMPZ survives settings serialization, overrides movement and resets on mode changes', () => {
+  const patch = lobbySettingsPatchSchema.parse({
+    cameraModes: ['blink'],
+    blinkNmpz: true,
+    blinkMoveEnabled: true,
+  });
+  expect(patch.blinkNmpz).toBe(true);
+  expect(lobbySettingsPatchSchema.safeParse({ blinkNmpz: 'true' }).success).toBe(false);
+  const fixed = lobby(patch);
+  const settings = settingsFileSchema.parse(JSON.parse(JSON.stringify(fixed.settings)));
+  expect(settings).toMatchObject({
+    blink: true,
+    nmpz: false,
+    blinkNmpz: true,
+    moveEnabled: false,
+    blinkMoveEnabled: false,
+  });
+  const restored = makeRoom({ settings: { ...settings, blinkMoveEnabled: true } });
+  expect(projectView(restored, playerId)).toMatchObject({
+    cameraModes: ['blink'],
+    nmpz: true,
+    blinkNmpz: true,
+    blinkMoveEnabled: false,
+    moveEnabled: false,
+  });
+  expect(nmpzRounds(restored)).toBe(settings.rounds);
+  const stationary = update(fixed, { blinkMoveEnabled: false, blinkNmpz: false });
+  expect(roundCamera(stationary)).toEqual({ moveEnabled: false, blinkSeconds: 10 });
+  expect(nmpzRounds(stationary)).toBe(0);
+  const moving = update(fixed, { blinkMoveEnabled: true });
+  expect(roundCamera(moving)).toEqual({ moveEnabled: true, blinkSeconds: 10 });
+  const standalone = update(fixed, { cameraModes: ['nmpz'] });
+  expect(roundCamera(standalone)).toEqual({ moveEnabled: false, nmpz: true });
+  expect(standalone.settings.blinkNmpz).toBeUndefined();
+  expect(roundCamera(update(standalone, { cameraModes: ['blink'] }))).toEqual({
+    moveEnabled: true,
+    blinkSeconds: 10,
+  });
+  expect(roundCamera(update(fixed, { blink: true }))).toEqual({
+    moveEnabled: true,
+    blinkSeconds: 10,
+  });
+  expect(roundCamera(lobby({ blink: true, blinkNmpz: true }))).toEqual({
+    moveEnabled: false,
+    nmpz: true,
+    blinkSeconds: 10,
+  });
+});
+
+test('Blink and standalone NMPZ consume separate frame slots without sharing deadlines', () => {
+  const mixed = lobby({
+    rounds: 5,
+    cameraModes: ['moving', 'nmpz', 'blink'],
+    blinkNmpz: true,
+    blinkSeconds: 2,
+  });
+  expect(mixed.cameraSchedule).toEqual(['moving', 'nmpz', 'blink', 'moving', 'nmpz']);
+  expect(nmpzRounds(mixed)).toBe(3);
+  expect(nmpzRounds({ ...mixed, cameraSchedule: undefined })).toBe(3);
+  expect(roundCamera(mixed, 2)).toEqual({ moveEnabled: false, nmpz: true });
+  expect(roundCamera(mixed, 3)).toEqual({ moveEnabled: false, nmpz: true, blinkSeconds: 2 });
+  expect(roundCamera(mixed, 4)).toEqual({ moveEnabled: true });
+  const shuffled = update(mixed, { cameraShuffle: true, rounds: 2 });
+  const schedule = buildCameraSchedule(shuffled.settings, () => 0.99);
+  expect(schedule).toEqual(['blink', 'nmpz']);
+  expect(nmpzRounds({ ...shuffled, cameraSchedule: schedule })).toBe(2);
+  const edited = update(shuffled, { blinkMoveEnabled: true, blinkNmpz: false });
+  expect(edited.cameraSchedule).toBe(shuffled.cameraSchedule);
+  expect(nmpzRounds({ ...edited, cameraSchedule: schedule })).toBe(1);
+});
+
+test('each human loads the fixed frame, loses it at Blink expiry and can still score', () => {
+  const host = lobby({ cameraModes: ['blink'], blinkNmpz: true, blinkSeconds: 3 });
+  const guest = reduce(
+    host,
+    {
+      type: 'player_join',
+      playerId: 'g',
+      secret: 'guest',
+      name: 'Гость',
+      color: 'p-2',
+      isHost: false,
+    },
+    2,
+  ).state;
+  const guestReady = reduce(guest, { type: 'lobby_ready', playerId: 'g', gen: guest.gen }, 2);
+  expect(guestReady.ack).toBe('ok');
+  const loading = reduce(guestReady.state, start, 3);
+  expect(loading.ack).toBe('ok');
+  const { matchId, gen, roundNumber } = loading.state;
+  expect(loading.effects.find((e) => e.type === 'prepare_round')).toMatchObject({
+    nmpzViewers: [playerId, 'g'],
+    nmpzSize: { width: 320, height: 180 },
+  });
+  const target = {
+    ...makeTarget(),
+    nmpzFrame: { width: 320, height: 180, heading: 0, url: '/still', jpeg: Buffer.alloc(1) },
+  };
+  let ready = reduce(
+    loading.state,
+    { type: 'round_prepared', matchId, gen, roundNumber, target },
+    4,
+  ).state;
+  for (const id of [playerId, 'g']) {
+    expect(projectView(ready, id).loading?.nmpzFrame?.url).toBe('/still');
+    expect(ready.loadingOrActive?.countdownStartsAt).toBeNull();
+    ready = reduce(ready, { type: 'pano_loaded', playerId: id, roundNumber }, 5).state;
+  }
+  const active = reduce(ready, { type: 'countdown_done', matchId, gen }, 10_000).state;
+  let result = active;
+  for (const id of [playerId, 'g']) {
+    const before = projectView(active, id, 12_999).active;
+    expect(before).toMatchObject({ nmpzFrame: { url: '/still' }, blinkEndsAt: 13_000 });
+    expect(before?.panoId).toBeUndefined();
+    expect(projectView(active, id, 13_000).active?.nmpzFrame).toBeUndefined();
+    const answer = reduce(
+      result,
+      { type: 'submit_guess', playerId: id, roundNumber, lat: target.lat, lng: target.lng },
+      14_000,
+    );
+    expect(answer.ack).toBe('ok');
+    result = answer.state;
+  }
+  for (const id of [playerId, 'g']) expect(result.players[id]?.totalScore).toBe(5000);
+  const record = matchRecordSchema.parse(buildMatchRecord(result, 15_000));
+  expect(record).toMatchObject({
+    cameraModes: ['blink'],
+    nmpz: true,
+    blinkNmpz: true,
+    blinkMoveEnabled: false,
+    moveEnabled: false,
+    blinkSeconds: 3,
+  });
   expect(record).not.toHaveProperty('cameraSchedule');
 });

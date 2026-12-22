@@ -27,6 +27,10 @@
   const selected = $derived(
     selectedCameraModes({ ...view, blink: view.blinkSeconds !== undefined }),
   );
+  const blinkModes = ['moving', 'stationary', 'nmpz'] as const;
+  const blinkMode = $derived(
+    view.blinkNmpz ? 'nmpz' : view.blinkMoveEnabled === false ? 'stationary' : 'moving',
+  );
   const single = $derived(selected.length === 1 ? selected[0] : undefined);
   const cycle = $derived(selected.map((mode) => labels[mode]).join(' → '));
 
@@ -109,33 +113,44 @@
     {@const seconds = view.blinkSeconds}
     <fieldset class="blink" aria-describedby={`${uid}-blink`}>
       <legend>{RU.lobby.cameraBlink}</legend>
+      <label class="duration">
+        <span>{RU.lobby.blinkSeconds}</span>
+        <input
+          type="number"
+          class="field-input"
+          min={1}
+          max={view.roundDurationSec - 1}
+          value={seconds}
+          onchange={(e) => {
+            const value = readLobbyNumber(e.currentTarget, seconds, true);
+            if (value !== null) onUpdateLobby({ blinkSeconds: value });
+          }}
+        />
+      </label>
       <div class="row">
-        <label class="duration">
-          <span>{RU.lobby.blinkSeconds}</span>
-          <input
-            type="number"
-            class="field-input"
-            min={1}
-            max={view.roundDurationSec - 1}
-            value={seconds}
-            onchange={(e) => {
-              const value = readLobbyNumber(e.currentTarget, seconds, true);
-              if (value !== null) onUpdateLobby({ blinkSeconds: value });
-            }}
-          />
-        </label>
-        <label class="option">
-          <input
-            type="checkbox"
-            checked={view.blinkMoveEnabled ?? true}
-            onchange={(e) => {
-              onUpdateLobby({ blinkMoveEnabled: e.currentTarget.checked });
-            }}
-          />
-          <span>Разрешить движение</span>
-        </label>
+        {#each blinkModes as mode (mode)}
+          <label class="option">
+            <input
+              type="radio"
+              name={`${uid}-blink-mode`}
+              value={mode}
+              checked={blinkMode === mode}
+              onchange={() => {
+                onUpdateLobby({ blinkMoveEnabled: mode === 'moving', blinkNmpz: mode === 'nmpz' });
+              }}
+            />
+            <span>{labels[mode]}</span>
+          </label>
+        {/each}
       </div>
-      <p class="hint" id={`${uid}-blink`}>{RU.lobby.cameraBlinkHint}</p>
+      <p class="hint" id={`${uid}-blink`}>
+        {#if blinkMode === 'nmpz'}
+          Все увидят один неподвижный кадр. Когда он исчезнет, по-прежнему можно ставить точку и
+          отвечать.
+        {:else}
+          {RU.lobby.cameraBlinkHint}
+        {/if}
+      </p>
     </fieldset>
   {/if}
 </fieldset>

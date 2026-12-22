@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.19] - 2026-12-22
+
+### Added
+
+- **Blink** Hosts can now choose NMPZ alongside Moving and No Move. Players see one fixed frame until the timer runs out, then guess from memory. To alternate Blink with regular NMPZ rounds, select both modes in the cycle.
+
 ## [0.7.18] - 2026-12-22
 
 ### Changed

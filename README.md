@@ -193,9 +193,11 @@ In **«Настройки партии»**, the host opens **«Режим пан
 
 ### Blink
 
-The host sets how many seconds the panorama stays visible from the start of each Blink round. The default is 10 seconds. The minimum is one second and the maximum is one second less than the round duration. Clear **«Разрешить движение»** to disable street movement only in Blink rounds. Turning and zooming still work.
+The host sets how many seconds the panorama stays visible from the start of each Blink round. The default is 10 seconds. The minimum is one second and the maximum is one second less than the round duration.
 
-Players can place, move and confirm a pin from the start. When the panorama disappears, the map keeps any unconfirmed pin editable. The round timer and push rules still govern answers. Reconnecting only gives the player the time left on the shared viewing clock. AI opponents can request frames during that same window and use what they saw to guess afterward.
+For Blink rounds, the host chooses **«С движением»** (default), **«Без движения»** (turn and zoom only) or **NMPZ** (one fixed view). Choosing NMPZ here does not add or remove standalone NMPZ rounds in the cycle.
+
+Players can place, move and confirm a pin from the start. When the panorama disappears, the map keeps any unconfirmed pin editable. The round timer and push rules still govern answers. Reconnecting only gives the player the time left on the shared viewing clock. AI opponents can request frames during that same window and use what they saw to guess afterward. In Blink with NMPZ, they get only the shared still described below.
 
 ### NMPZ: one fixed view
 

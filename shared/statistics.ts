@@ -65,7 +65,11 @@ export function statisticsModeKey(mode: StatisticsMode): string {
   const prefix = `${mode.map}:${mode.region}:`;
   // Keep the original single-mode keys. Blink movement is independent of moveEnabled.
   const duration = mode.blinkSeconds ?? 'unknown';
-  const blink = mode.blinkMoveEnabled === false ? `stationary:${duration}` : String(duration);
+  const blink = mode.blinkNmpz
+    ? `nmpz:${duration}`
+    : mode.blinkMoveEnabled === false
+      ? `stationary:${duration}`
+      : String(duration);
   if (cameras.length === 1) {
     const camera = cameras[0];
     if (camera === 'blink') return prefix + blink;

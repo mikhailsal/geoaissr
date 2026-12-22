@@ -5,6 +5,7 @@ export interface CameraSelection {
   cameraModes?: CameraMode[];
   cameraShuffle?: boolean;
   blinkMoveEnabled?: boolean;
+  blinkNmpz?: boolean;
 }
 
 interface CameraSettings extends CameraSelection {

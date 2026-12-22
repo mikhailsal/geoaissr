@@ -29,7 +29,7 @@ export function formatStatsMode(mode: StatisticsMode): string {
   const cameras = statisticsCameraModes(mode);
   const moving = 'с перемещением';
   const stationary = 'без перемещения';
-  const movement = mode.blinkMoveEnabled === false ? stationary : moving;
+  const movement = mode.blinkNmpz ? 'NMPZ' : mode.blinkMoveEnabled === false ? stationary : moving;
   const time = mode.blinkSeconds ? ` · ${mode.blinkSeconds} с` : '';
   const labels = { moving, stationary, nmpz: 'NMPZ', blink: `Blink${time} · ${movement}` };
   const selection = cameras.map((camera) => labels[camera]).join(', ');

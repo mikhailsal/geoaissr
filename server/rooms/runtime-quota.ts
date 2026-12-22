@@ -56,7 +56,7 @@ function preflight(
   return { ...check, allowed: !check.reasons.length };
 }
 
-function budget(state: RoomState, rounds = state.settings.rounds, stills = nmpzRounds(state)) {
+function budget(state: RoomState, rounds = state.settings.rounds) {
   const botMoveLimits = state.settings.bots
     .filter((bot) => bot.enabled)
     .map((bot) => bot.moveLimit);
@@ -66,7 +66,7 @@ function budget(state: RoomState, rounds = state.settings.rounds, stills = nmpzR
       humanCount: MAX_HUMANS,
       botMoveLimits,
       tileViewer: true,
-      nmpzRounds: stills,
+      nmpzRounds: nmpzRounds(state),
     }),
     bots: botMoveLimits.length,
   };
@@ -78,8 +78,7 @@ export function futureStaticRequests(state: RoomState): number {
   // Single-mode games keep their original frame-only protection.
   if (!state.cameraSchedule) return Math.max(0, nmpzRounds(state) - played) * STATIC_FRAME_ATTEMPTS;
   const future = state.cameraSchedule.slice(played);
-  return budget(state, future.length, future.filter((mode) => mode === 'nmpz').length)
-    .staticRequests;
+  return budget({ ...state, cameraSchedule: future }, future.length).staticRequests;
 }
 
 function roomManager(

@@ -72,11 +72,11 @@
   let mobileMapOpen = $state(false);
 
   const myColor = $derived(view.players.find((p) => p.id === view.viewerId)?.color ?? 'p-1');
-  const nmpzFrame = $derived(view.active?.nmpzFrame ?? view.loading?.nmpzFrame);
-  const panoId = $derived(view.active?.panoId ?? view.loading?.panoId ?? '');
-  const fakeSceneIndex = $derived(
-    view.active?.fakeSceneIndex ?? view.loading?.fakeSceneIndex ?? view.roundNumber - 1,
-  );
+  // An expired Blink snapshot omits the camera. Never fall back to a preload for it.
+  const scene = $derived(view.active ?? view.loading);
+  const nmpzFrame = $derived(scene?.nmpzFrame);
+  const panoId = $derived(view.nmpz ? '' : (scene?.panoId ?? ''));
+  const fakeSceneIndex = $derived(scene?.fakeSceneIndex ?? view.roundNumber - 1);
   const currentPin = $derived(
     localPin && localPin.roundNumber === view.roundNumber
       ? { lat: localPin.lat, lng: localPin.lng }
@@ -99,7 +99,8 @@
     };
   });
   const blinkExpired = $derived(
-    blinkEndsAt !== undefined && (!panoId || blinkRemainingMs === 0 || expiredAt === blinkEndsAt),
+    blinkEndsAt !== undefined &&
+      ((!panoId && !nmpzFrame) || blinkRemainingMs === 0 || expiredAt === blinkEndsAt),
   );
   const timerSubLabel = $derived(
     view.active?.allHumansConfirmed && anyBotThinking
