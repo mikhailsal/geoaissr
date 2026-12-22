@@ -3,18 +3,18 @@ import type { TunnelStatusView } from '../../shared/protocol.ts';
 import { GeoError } from '../errors.ts';
 import type { ManagedProcess } from '../proc/spawn.ts';
 import {
-  checkDohAndHealthz,
   createCloudflaredManager,
   extractTryCloudflareUrl,
   probePublicReadiness,
 } from './cloudflared.ts';
 
-test('extractTryCloudflareUrl parses subdomain URL and checkDohAndHealthz falls back to dns.google', async () => {
+test('extractTryCloudflareUrl parses the URL and readiness falls back to dns.google', async () => {
   const sample = '2026-11-13 INF |  https://warm-sky-cloud-42.trycloudflare.com  |';
-  expect(extractTryCloudflareUrl(sample)).toBe('https://warm-sky-cloud-42.trycloudflare.com');
+  const base = 'https://warm-sky-cloud-42.trycloudflare.com';
+  expect(extractTryCloudflareUrl(sample)).toBe(base);
 
   const urlsCalled: string[] = [];
-  const ok = await checkDohAndHealthz('https://warm-sky-cloud-42.trycloudflare.com', (u) => {
+  const { ok } = await probePublicReadiness(base, (u) => {
     urlsCalled.push(u);
     if (u.startsWith('https://cloudflare-dns.com')) {
       return Promise.resolve(new Response('fail', { status: 503 }));
@@ -28,6 +28,11 @@ test('extractTryCloudflareUrl parses subdomain URL and checkDohAndHealthz falls 
   });
   expect(ok).toBe(true);
   expect(urlsCalled.length).toBe(3);
+  expect(urlsCalled).toEqual([
+    'https://cloudflare-dns.com/dns-query?name=warm-sky-cloud-42.trycloudflare.com&type=A',
+    'https://dns.google/resolve?name=warm-sky-cloud-42.trycloudflare.com&type=A',
+    `${base}/healthz`,
+  ]);
 });
 
 test('createCloudflaredManager throws GEO_CLOUDFLARED_MISSING when binary is absent', () => {

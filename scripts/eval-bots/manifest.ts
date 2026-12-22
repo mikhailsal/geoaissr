@@ -144,7 +144,3 @@ export function loadDatasetWithHash(datasetDir: string | null): LoadedDataset {
   }
   return { samples, datasetHash: hash.digest('hex').slice(0, 12) };
 }
-
-export function loadDataset(datasetDir: string | null): EvalSampleItem[] {
-  return loadDatasetWithHash(datasetDir).samples;
-}
