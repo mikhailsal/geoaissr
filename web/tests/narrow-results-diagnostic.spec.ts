@@ -115,7 +115,13 @@ async function diagnose(host: Page, guest: Page, scenario: Scenario) {
     players.map(async (page, index) => {
       const role = page === host ? 'host' : 'guest';
       const after = await finalMetrics(page);
-      const metric = { case: scenario, role, initial: initial[index], before: before[index], after };
+      const metric = {
+        case: scenario,
+        role,
+        initial: initial[index],
+        before: before[index],
+        after,
+      };
       console.log('NARROW_METRIC ' + JSON.stringify(metric));
       await snapshot(page, `narrow-${scenario}-${role}-after`);
       expect(after.innerWidth).toBe(viewport.width);

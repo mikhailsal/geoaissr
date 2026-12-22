@@ -116,9 +116,11 @@
       </div>{/if}
     <div class="winner">
       <svelte:element this={archive ? 'h2' : 'h1'} class="title">Итоги матча</svelte:element>
-      <svelte:element this={archive ? 'h3' : 'h2'} class="display-title winner-line"
-        >{headline}</svelte:element
-      >
+      {#if archive}
+        <h3 class="display-title winner-line">{headline}</h3>
+      {:else}
+        <h2 class="display-title winner-line" tabindex="-1">{headline}</h2>
+      {/if}
       {#if fin.playedRounds && topWinners[0]}<strong
           >{formatPointsRu(topWinners[0].totalScore)}</strong
         >{/if}
