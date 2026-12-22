@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.9] - 2026-12-22
+
+### Fixed
+
+- **Leaving a room or signing out now discards queued room actions** that haven’t started yet. Saves already in progress can still finish.
+
 ## [0.7.8] - 2026-12-21
 
 ### Fixed

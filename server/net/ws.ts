@@ -244,7 +244,7 @@ function dispatchOrderedAction(
   const limited = profileWrite && profileId && !ctx.profiles.admitWrite(profileId);
   const retryAfterMs = limited ? ctx.profiles.writeRetryAfterMs(profileId) : undefined;
   const run = () => {
-    if (ws.data.playerId !== playerId || !ctx.sockets.has(ws)) return;
+    if (!ws.data.authenticated || ws.data.playerId !== playerId || !ctx.sockets.has(ws)) return;
     if (replayAction(ws, playerId, msg.seq, durableType)) return;
     if (limited) {
       acknowledgeAction(
