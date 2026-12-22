@@ -29,10 +29,13 @@
   const loading = $derived(view.loading);
   const mixed = $derived((view.cameraModes?.length ?? 1) > 1);
   const camera = $derived.by(() => {
-    if (view.nmpz) return RU.lobby.cameraNmpz;
-    const movement = view.moveEnabled ? RU.lobby.cameraMoving : RU.lobby.cameraStationary;
+    const movement = view.nmpz
+      ? RU.lobby.cameraNmpz
+      : view.moveEnabled
+        ? RU.lobby.cameraMoving
+        : RU.lobby.cameraStationary;
     if (view.blinkSeconds === undefined) return movement;
-    return `Blink · ${view.blinkSeconds} с · ${movement.toLowerCase()}`;
+    return `Blink · ${view.blinkSeconds} с · ${view.nmpz ? movement : movement.toLowerCase()}`;
   });
 
   /** Marks the shutter as opening: the styles below hand the pointer over and swap the count. */

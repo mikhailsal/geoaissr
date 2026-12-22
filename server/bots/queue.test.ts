@@ -476,3 +476,33 @@ test('a failure after the turn was charged cannot reopen the operation', async (
     ['after charge', 'replayed', false],
   ]);
 });
+
+test('Blink NMPZ denies even cached observations after cutoff while keeping guesses open', async () => {
+  let closed = false;
+  const images = [{ name: 'frame-1.jpg', base64: 'YWJj', mimeType: 'image/jpeg' as const }];
+  const q = createBotToolQueue({
+    nmpz: true,
+    moveEnabled: true,
+    moveLimit: 3,
+    handlers: makeHandlers({
+      blinkExpired: () => closed,
+      executeObserve: () => Promise.resolve({ text: 'shared still', images }),
+    }),
+  });
+  expect((await q.dispatch('observe', {})).images).toEqual(images);
+  for (const tool of ['look', 'move']) {
+    expect((await q.dispatch(tool, { heading: 90 })).isError).toBe(true);
+  }
+  closed = true;
+  const late = await q.dispatch('observe', {});
+  expect(late.isError).toBe(true);
+  expect(late.images).toBeUndefined();
+  expect(q.getTurnsUsed()).toBe(0);
+  const final = await q.dispatch('final_guess', {
+    lat: 40,
+    lng: 20,
+    summary: 'Горы',
+    finding: 'Горы',
+  });
+  expect(final.isError).toBeUndefined();
+});

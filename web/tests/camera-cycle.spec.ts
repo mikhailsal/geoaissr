@@ -60,11 +60,14 @@ async function configure(host: Page, guest: Page): Promise<void> {
   await expect(read.getByText(/Каждый режим по разу/)).toBeVisible();
   await ordered.check();
   await expect(read.getByText(cycle)).toBeVisible();
-  const allow = { name: 'Разрешить движение' };
-  await expect(edit.getByRole('checkbox', allow)).toBeChecked();
-  await edit.getByRole('checkbox', allow).uncheck();
-  await expect(read.getByRole('checkbox', allow)).not.toBeChecked();
-  await expect(read.getByRole('checkbox', allow)).toBeDisabled();
+  const allow = { name: 'С движением', exact: true };
+  const stationary = { name: 'Без движения', exact: true };
+  await expect(edit.getByRole('radio', allow)).toBeChecked();
+  await edit.getByRole('radio', stationary).check();
+  await expect(read.getByRole('radio', allow)).not.toBeChecked();
+  await expect(read.getByRole('radio', allow)).toBeDisabled();
+  await expect(read.getByRole('radio', stationary)).toBeChecked();
+  await expect(read.getByRole('radio', stationary)).toBeDisabled();
   const duration = 'Время просмотра панорамы (с)';
   await edit.getByLabel(duration).fill('5');
   await edit.getByLabel(duration).press('Tab');
@@ -91,7 +94,9 @@ async function announcement(host: Page, guest: Page, label: string): Promise<voi
   for (const player of [host, guest]) {
     await expect(player.locator('.loading-veil').getByText(label, { exact: true })).toBeVisible();
   }
-  if (label.startsWith('Blink')) await capture(host, 'camera-round-blink');
+  if (label.startsWith('Blink')) {
+    await capture(host, label.endsWith('NMPZ') ? 'camera-round-blink-nmpz' : 'camera-round-blink');
+  }
   await Promise.all([roundMapReady(host), roundMapReady(guest)]);
 }
 
@@ -128,6 +133,76 @@ test('both players switch from a moving panorama to NMPZ to stationary Blink', a
     }
     await expect(guest.getByText('Время вышло, дальше по памяти')).toBeVisible({ timeout: 7000 });
     await expect(guest.locator('.pano-root')).toHaveCount(0);
+  } finally {
+    await guest.close();
+    await server.stop();
+  }
+});
+
+async function configureFixedBlinkCycle(host: Page, guest: Page): Promise<void> {
+  const settings = await openLobbyDialog(host, 'Настройки партии');
+  const rules = await openLobbyDialog(guest, 'Настройки партии');
+  const edit = camera(settings);
+  const read = camera(rules);
+  const nmpz = { name: 'NMPZ', exact: true };
+  await edit.getByRole('checkbox', { name: 'Blink', exact: true }).check();
+  await edit.getByRole('radio', nmpz).check();
+  await expect(read.getByRole('radio', nmpz)).toBeChecked();
+  await expect(read.getByRole('radio', nmpz)).toBeDisabled();
+  await expect(read.getByRole('checkbox', nmpz)).not.toBeChecked();
+  await edit.getByRole('checkbox', nmpz).check();
+  await edit.getByRole('checkbox', { name: 'С движением', exact: true }).uncheck();
+  const duration = edit.getByLabel('Время просмотра панорамы (с)');
+  await duration.fill('5');
+  await duration.press('Tab');
+  await expect(read.getByText('По очереди: NMPZ → Blink. Затем сначала.')).toBeVisible();
+  await expect(read.getByLabel('Время просмотра панорамы (с)')).toHaveValue('5');
+  await expect(read.getByRole('radio', nmpz)).toBeChecked();
+  await closeLobbyDialog(settings);
+  await closeLobbyDialog(rules);
+}
+
+test('only the Blink round in an NMPZ → Blink cycle hides the shared frame', async ({
+  page: host,
+  browser,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 2, shortRoundIntro: true });
+  const guest = await browser.newPage();
+  const still = (page: Page) => page.getByRole('img', { name: 'Общий кадр панорамы NMPZ' });
+  const timer = (page: Page) => page.getByText(/^Панорама · /);
+  const memory = guest.getByText('Время вышло, дальше по памяти');
+  try {
+    await join(host, server.hostUrl, 'Оля');
+    await join(guest, server.guestUrl, 'Дима');
+    await configureFixedBlinkCycle(host, guest);
+    await readyInLobby(host, guest);
+    await host.getByRole('button', { name: 'Начать', exact: true }).click();
+    await announcement(host, guest, 'NMPZ');
+    await expect(still(guest)).toBeVisible();
+    await expect(timer(guest)).toHaveCount(0);
+    await advance(host, guest);
+    await announcement(host, guest, 'Blink · 5 с · NMPZ');
+    for (const player of [host, guest]) {
+      await expect(still(player)).toBeVisible();
+      await expect(player.locator('.pano-root')).toHaveCount(0);
+      await expect(player.getByRole('button', { name: 'Шаг вперёд' })).toHaveCount(0);
+      await expect(timer(player)).toBeVisible();
+    }
+    await expect(still(host)).toHaveAttribute('src', /^\/thumb\//);
+    await expect(still(guest)).toHaveAttribute(
+      'src',
+      (await still(host).getAttribute('src')) ?? 'missing',
+    );
+    await expect(memory).toBeVisible({ timeout: 7000 });
+    await expect(still(guest)).toHaveCount(0);
+    await expect(timer(guest)).toHaveCount(0);
+    await guest.reload();
+    await roundMapReady(guest);
+    await expect(memory).toBeVisible();
+    await expect(still(guest)).toHaveCount(0);
+    await expect(guest.locator('.pano-root')).toHaveCount(0);
+    await guest.getByTestId('fake-guess-map').locator('canvas').click();
+    await expect(guest.getByRole('button', { name: 'Угадать', exact: true })).toBeEnabled();
   } finally {
     await guest.close();
     await server.stop();

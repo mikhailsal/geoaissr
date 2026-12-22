@@ -120,7 +120,7 @@ export function handleUpdateLobby(
     if (!modes.success) return { state, effects: [], ack: 'invalid' };
     patch = { ...patch, cameraModes: modes.data };
   }
-  patch = cameraPatch(patch);
+  patch = cameraPatch(patch, state.settings);
   const nextSettings = clampRoundGrowthStart(
     { ...state.settings, ...patch, region, pauseEveryRounds, roundDurationSec: requestedDuration },
     notices,

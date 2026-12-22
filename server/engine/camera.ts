@@ -1,39 +1,57 @@
-import { selectedCameraModes, type CameraMode } from '../../shared/camera.ts';
+import { selectedCameraModes, type CameraMode, type CameraSelection } from '../../shared/camera.ts';
 import type { LobbySettingsPatch } from '../../shared/lobby-messages.ts';
 import { DEFAULT_BLINK_SECONDS, type SettingsFile } from '../../shared/storage-schemas.ts';
 import type { RoomState } from './types.ts';
 
 type MatchCamera = Pick<RoomState, 'cameraSchedule' | 'roundNumber' | 'settings'>;
 
+function blinkMoves(settings: CameraSelection) {
+  return !settings.blinkNmpz && settings.blinkMoveEnabled !== false;
+}
+
+function fixedCamera(mode: CameraMode, settings: CameraSelection) {
+  return mode === 'nmpz' || (mode === 'blink' && settings.blinkNmpz === true);
+}
+
 /** A legacy mode switch replaces a selection, but a duration edit leaves it intact. */
-export function cameraPatch(patch: LobbySettingsPatch): LobbySettingsPatch {
-  if (patch.cameraModes) {
-    const [first] = patch.cameraModes;
-    return {
-      ...patch,
-      nmpz: first === 'nmpz',
-      blink: first === 'blink',
-      moveEnabled: first === 'moving' || (first === 'blink' && patch.blinkMoveEnabled !== false),
-    };
+export function cameraPatch(patch: LobbySettingsPatch, previous: SettingsFile): LobbySettingsPatch {
+  const reset = { cameraModes: undefined, blinkNmpz: undefined, blinkMoveEnabled: undefined };
+  if (!patch.cameraModes) {
+    if (patch.nmpz) return { ...patch, ...reset, blink: false };
+    if (patch.blink) {
+      const moveEnabled = blinkMoves(patch);
+      return {
+        ...patch,
+        cameraModes: undefined,
+        nmpz: false,
+        blinkNmpz: patch.blinkNmpz,
+        moveEnabled,
+        blinkMoveEnabled: moveEnabled,
+      };
+    }
+    if (patch.moveEnabled !== undefined) {
+      return { ...patch, ...reset, nmpz: false, blink: false };
+    }
+    if (patch.nmpz !== undefined || patch.blink !== undefined) return { ...patch, ...reset };
+    if (patch.blinkNmpz === undefined && patch.blinkMoveEnabled === undefined) return patch;
   }
-  if (patch.nmpz) return { ...patch, cameraModes: undefined, blink: false };
-  if (patch.blink) {
-    const blinkMoveEnabled = patch.blinkMoveEnabled ?? true;
-    return {
-      ...patch,
-      cameraModes: undefined,
-      nmpz: false,
-      moveEnabled: blinkMoveEnabled,
-      blinkMoveEnabled,
-    };
-  }
-  if (patch.moveEnabled !== undefined) {
-    return { ...patch, cameraModes: undefined, nmpz: false, blink: false };
-  }
-  if (patch.nmpz !== undefined || patch.blink !== undefined) {
-    return { ...patch, cameraModes: undefined };
-  }
-  return patch;
+
+  const modes = patch.cameraModes ?? selectedCameraModes(previous);
+  const [first] = modes;
+  // Changes to the cycle preserve Blink's movement while Blink remains selected.
+  const keepBlink = patch.blinkMoveEnabled === undefined;
+  const blinkNmpz =
+    modes.includes('blink') && (patch.blinkNmpz ?? (keepBlink && previous.blinkNmpz));
+  const previousMove = previous.blinkNmpz ? undefined : previous.blinkMoveEnabled;
+  const blinkMoveEnabled = blinkNmpz ? false : (patch.blinkMoveEnabled ?? previousMove);
+  return {
+    ...patch,
+    blinkNmpz: blinkNmpz || undefined,
+    blinkMoveEnabled,
+    nmpz: first === 'nmpz',
+    blink: first === 'blink',
+    moveEnabled: first === 'moving' || (first === 'blink' && blinkMoveEnabled !== false),
+  };
 }
 
 /** Draw without replacement, excluding the last round only from the first draw of a cycle. */
@@ -72,27 +90,31 @@ export function planMixedCamera(settings: SettingsFile, previous?: RoomState) {
 }
 
 export function nmpzRounds({ settings, cameraSchedule }: MatchCamera): number {
-  if (cameraSchedule) return cameraSchedule.filter((mode) => mode === 'nmpz').length;
+  if (cameraSchedule) return cameraSchedule.filter((mode) => fixedCamera(mode, settings)).length;
   const modes = selectedCameraModes(settings);
-  const index = modes.indexOf('nmpz');
-  return index < 0 ? 0 : Math.ceil((settings.rounds - index) / modes.length);
+  return modes.reduce((count, mode, index) => {
+    if (!fixedCamera(mode, settings)) return count;
+    return count + Math.ceil((settings.rounds - index) / modes.length);
+  }, 0);
 }
 
 function cameraSelection(settings: SettingsFile) {
+  const cameraModes = selectedCameraModes(settings);
   return {
-    cameraModes: selectedCameraModes(settings),
+    cameraModes,
     cameraShuffle: settings.cameraShuffle ?? false,
-    blinkMoveEnabled: settings.blinkMoveEnabled ?? true,
+    blinkMoveEnabled: blinkMoves(settings),
+    ...(settings.blinkNmpz && cameraModes.includes('blink') && { blinkNmpz: true }),
   };
 }
 
 function rules(settings: SettingsFile, modes: CameraMode[]) {
   const blink = modes.includes('blink');
-  const moveEnabled = modes.includes('moving') || (blink && settings.blinkMoveEnabled !== false);
+  const moveEnabled = modes.includes('moving') || (blink && blinkMoves(settings));
   const seconds = settings.blinkSeconds ?? DEFAULT_BLINK_SECONDS;
   return {
     moveEnabled,
-    ...(modes.includes('nmpz') && { nmpz: true as const }),
+    ...(modes.some((mode) => fixedCamera(mode, settings)) && { nmpz: true as const }),
     ...(blink && { blinkSeconds: Math.min(seconds, settings.roundDurationSec - 1) }),
   };
 }

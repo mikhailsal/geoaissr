@@ -824,3 +824,34 @@ test('mixed games group by selection and rules rather than the shuffled schedule
     expect(summary).not.toHaveProperty('cameraSchedule');
   }
 });
+
+test('Blink NMPZ keeps its own group and movement rules in single and mixed archives', () => {
+  const players = [player('seat', viewer.profileId)];
+  const blink = { blinkSeconds: 5, blinkMoveEnabled: false };
+  const games: MatchRecord[] = [
+    { ...record('10', players), ...blink, blinkNmpz: false },
+    { ...record('11', players), ...blink, cameraModes: ['blink'], blinkNmpz: true, nmpz: true },
+    { ...record('12', players), ...blink, cameraModes: ['nmpz', 'blink'] },
+    {
+      ...record('13', players),
+      ...blink,
+      cameraModes: ['nmpz', 'blink'],
+      blinkNmpz: true,
+      blinkMoveEnabled: true,
+    },
+  ];
+  const overview = getStatisticsOverview(games, viewer, 'self', 0);
+  if (!overview) throw new Error('Missing Blink statistics');
+  const keys = [
+    'cities:world:cycle:nmpz,blink:nmpz:5',
+    'cities:world:cycle:nmpz,blink:stationary:5',
+    'cities:world:nmpz:5',
+    'cities:world:stationary:5',
+  ];
+  expect(overview.modes.map(statisticsModeKey)).toEqual(keys);
+  expect(overview.matches.map(statisticsModeKey)).toEqual(keys);
+  for (const match of overview.matches.filter((m) => m.blinkNmpz)) {
+    const detail = getStatisticsMatch(games, viewer.profileId, match.id);
+    expect(detail).toMatchObject({ ...blink, blinkNmpz: true, cameraModes: match.cameraModes });
+  }
+});

@@ -125,6 +125,7 @@ export abstract class GameCommands {
     if (patch.cameraModes) edit.cameraModes = patch.cameraModes;
     if (patch.cameraShuffle !== undefined) edit.cameraShuffle = patch.cameraShuffle;
     if (patch.blinkMoveEnabled !== undefined) edit.blinkMoveEnabled = patch.blinkMoveEnabled;
+    if (patch.blinkNmpz !== undefined) edit.blinkNmpz = patch.blinkNmpz;
     if (Object.keys(edit).length) this.pendingCamera.set(seq, edit);
   }
 

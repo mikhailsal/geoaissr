@@ -255,6 +255,40 @@ function mixedLoading() {
 }
 
 for (const runtime of ['account room', 'standalone']) {
+  test(`${runtime}: Blink NMPZ and standalone NMPZ each reserve one shared frame`, () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'geo-blink-stills-'));
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+      ceilings: { staticRequests: 36 },
+    });
+    const room = runtime === 'account room' ? createRoomQuota(ledger, () => undefined) : undefined;
+    const quota = room ?? createStandaloneImageQuota(ledger);
+    const { manager } = quota;
+    try {
+      const loading = mixedLoading();
+      loading.settings = makeSettings({
+        rounds: 3,
+        bots: loading.settings.bots,
+        cameraModes: ['moving', 'blink', 'nmpz'],
+        blinkNmpz: true,
+        blinkMoveEnabled: true,
+      });
+      loading.cameraSchedule = ['moving', 'blink', 'nmpz'];
+      quota.observe(loading);
+      expect(manager.tryReservePanorama?.(32)).toBe(true);
+      expect(manager.tryReservePanorama?.(1)).toBe(false);
+      for (const roundNumber of [2, 3]) {
+        quota.observe({ ...loading, roundNumber });
+        expect(manager.tryReservePanorama?.(1)).toBe(false);
+        expect(manager.tryReserveStatic(2)).toBe(true);
+        expect(manager.tryReserveStatic(1)).toBe(false);
+      }
+      expect(ledger.getState().staticRequests).toBe(36);
+    } finally {
+      room?.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test(`${runtime}: panorama retries preserve every later bot panorama and shared frame`, () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'geo-scheduled-static-'));
     const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
