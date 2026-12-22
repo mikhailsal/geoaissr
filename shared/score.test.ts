@@ -4,7 +4,6 @@ import {
   WORLD_DIAGONAL_KM,
   applyRoundGrowth,
   calculateRoundScore,
-  computeHumanVsAiMatch,
   computeHumanVsAiRound,
   haversineDistanceKm,
   rankStandings,
@@ -55,31 +54,15 @@ test('computeHumanVsAiRound excludes spectators and counts unanswered as 0', () 
   expect(r.aiMean).toBe(1500);
 });
 
-test('computeHumanVsAiMatch hides when one side is absent and sums round means', () => {
-  const hidden = computeHumanVsAiMatch(
-    [[{ isAi: false, playedRound: true, score: 4000 }]],
-    true,
-    false,
-  );
-  expect(hidden.visible).toBe(false);
-
-  const visible = computeHumanVsAiMatch(
-    [
-      [
-        { isAi: false, playedRound: true, score: 4000 },
-        { isAi: true, playedRound: true, score: 3000 },
-      ],
-      [
-        { isAi: false, playedRound: true, score: 2000 },
-        { isAi: true, playedRound: true, score: 4000 },
-      ],
-    ],
-    true,
-    true,
-  );
-  expect(visible.visible).toBe(true);
-  expect(visible.humansTotal).toBe(6000);
-  expect(visible.aiTotal).toBe(7000);
+test('computeHumanVsAiRound rounds each side to the nearest point before accumulation', () => {
+  const round = computeHumanVsAiRound([
+    { isAi: false, playedRound: true, score: 4001 },
+    { isAi: false, playedRound: true, score: 4000 },
+    { isAi: true, playedRound: true, score: 3001 },
+    { isAi: true, playedRound: true, score: 3000 },
+    { isAi: true, playedRound: true, score: 3000 },
+  ]);
+  expect(round).toEqual({ humansMean: 4001, aiMean: 3000 });
 });
 
 // protects=strict final schema and tolerant ingress bounds; fails_when=invalid coordinates or empty summaries pass, or text exceeds its limit; no_claim=does not test model compliance

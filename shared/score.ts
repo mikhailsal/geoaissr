@@ -137,13 +137,6 @@ export interface HumanVsAiRound {
   aiMean: number | null;
 }
 
-export interface HumanVsAiMatch {
-  visible: boolean;
-  humansTotal: number;
-  aiTotal: number;
-  perRound: HumanVsAiRound[];
-}
-
 export function computeHumanVsAiRound(entries: readonly RoundSideInput[]): HumanVsAiRound {
   const humans = entries.filter((e) => !e.isAi && e.playedRound);
   const bots = entries.filter((e) => e.isAi && e.playedRound);
@@ -154,20 +147,4 @@ export function computeHumanVsAiRound(entries: readonly RoundSideInput[]): Human
   const aiMean =
     bots.length > 0 ? Math.round(bots.reduce((acc, e) => acc + e.score, 0) / bots.length) : null;
   return { humansMean, aiMean };
-}
-
-export function computeHumanVsAiMatch(
-  rounds: readonly (readonly RoundSideInput[])[],
-  hasHumanParticipant: boolean,
-  hasAiParticipant: boolean,
-): HumanVsAiMatch {
-  const visible = hasHumanParticipant && hasAiParticipant;
-  const perRound = rounds.map(computeHumanVsAiRound);
-  let humansTotal = 0;
-  let aiTotal = 0;
-  for (const r of perRound) {
-    humansTotal += r.humansMean ?? 0;
-    aiTotal += r.aiMean ?? 0;
-  }
-  return { visible, humansTotal, aiTotal, perRound };
 }

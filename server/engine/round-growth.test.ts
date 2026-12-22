@@ -13,7 +13,7 @@ import { projectView } from './view.ts';
 
 const MATCH_ID = 'm-growth';
 
-function makeRoom(settings: Partial<SettingsFile>): RoomState {
+function makeRoom(settings: Partial<SettingsFile>, withBot = true): RoomState {
   const room = createInitialRoomState({
     matchId: MATCH_ID,
     fakeMode: false,
@@ -46,11 +46,18 @@ function makeRoom(settings: Partial<SettingsFile>): RoomState {
     { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
     100,
   ).state;
+  if (!withBot) return joined;
   return reduce(joined, { type: 'add_bot', playerId: 'h' }, 110).state;
 }
 
-/** Plays one round where the host and the bot both answer `lng` on the latitude of Moscow. */
-function playRound(state: RoomState, roundNumber: number, lng: number, at: number): RoomState {
+/** Plays one round with guesses on the latitude of Moscow. */
+function playRound(
+  state: RoomState,
+  roundNumber: number,
+  lng: number,
+  at: number,
+  botLng = lng,
+): RoomState {
   const target = {
     panoId: `pano-${roundNumber}`,
     lat: 55.75,
@@ -68,21 +75,50 @@ function playRound(state: RoomState, roundNumber: number, lng: number, at: numbe
   ).state;
   s = reduce(s, { type: 'pano_loaded', playerId: 'h', roundNumber }, at + 100).state;
   s = reduce(s, { type: 'countdown_done', matchId: MATCH_ID, gen: s.gen }, at + 9_000).state;
-  const botId = s.settings.bots[0]?.id ?? '';
-  const round = { matchId: MATCH_ID, gen: s.gen, roundNumber, botId };
-  const guess = { lat: 55.75, lng, explanation: 'Берёзы' };
-  s = reduce(s, { type: 'bot_guess_recorded', ...round, guess }, at + 10_000).state;
-  s = reduce(
-    s,
-    { type: 'bot_finished', ...round, aborted: false, reason: 'done' },
-    at + 11_000,
-  ).state;
+  const botId = s.settings.bots[0]?.id;
+  if (botId) {
+    const round = { matchId: MATCH_ID, gen: s.gen, roundNumber, botId };
+    const guess = { lat: 55.75, lng: botLng, explanation: 'Берёзы' };
+    s = reduce(s, { type: 'bot_guess_recorded', ...round, guess }, at + 10_000).state;
+    s = reduce(
+      s,
+      { type: 'bot_finished', ...round, aborted: false, reason: 'done' },
+      at + 11_000,
+    ).state;
+  }
   return reduce(
     s,
     { type: 'submit_guess', playerId: 'h', roundNumber, lat: 55.75, lng },
     at + 12_000,
   ).state;
 }
+
+test('human-only results hide the comparison after a scored round', () => {
+  const room = makeRoom({ rounds: 1, countryBonusEnabled: false, roundGrowthEnabled: false }, false);
+  const started = reduce(room, { type: 'start_match', playerId: 'h' }, 1000).state;
+  const scored = playRound(started, 1, 42.93, 2000);
+  expect(scored.results?.humanVsAi).toMatchObject({ visible: false, humansRound: 4000 });
+  const final = reduce(scored, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 20_000).state;
+  expect(projectView(final, 'h').final?.humanVsAi).toEqual({
+    visible: false,
+    humansTotal: 4000,
+    aiTotal: 0,
+  });
+});
+
+test('mixed results show the sum of round means, not the match average', () => {
+  const room = makeRoom({ rounds: 2, countryBonusEnabled: false, roundGrowthEnabled: false });
+  const started = reduce(room, { type: 'start_match', playerId: 'h' }, 1000).state;
+  const first = playRound(started, 1, 42.93, 2000, 49.802);
+  expect(first.results?.humanVsAi).toMatchObject({ humansRound: 4000, aiRound: 3000 });
+  const next = reduce(first, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 20_000).state;
+  const second = playRound(next, 2, 59.545, 21_000, 42.93);
+  expect(second.results?.humanVsAi).toMatchObject({ humansRound: 2000, aiRound: 4000 });
+  const final = reduce(second, { type: 'next_round', playerId: 'h', roundNumber: 2 }, 40_000).state;
+  const expected = { visible: true, humansTotal: 6000, aiTotal: 7000 };
+  expect(projectView(final, 'h').final?.humanVsAi).toEqual(expected);
+  expect(buildMatchRecord(final, 41_000).humanVsAi).toEqual(expected);
+});
 
 // Value: protects=later rounds pay humans and bots the grown score, the country cap grows with the
 // round and the «за страну» line shows only the country part; fails_when=growth skips bots, scales
