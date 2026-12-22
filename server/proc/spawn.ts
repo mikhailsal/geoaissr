@@ -68,7 +68,7 @@ function keepTail(text: string): string {
 
 function attachStreamReaders(
   child: ChildProcess,
-  opts: SpawnManagedOptions,
+  opts: LaunchState,
 ): { getStdout: () => string; getStderr: () => string } {
   let stdoutAcc = '';
   let stderrAcc = '';
@@ -107,60 +107,38 @@ function waitForDrain(child: ChildProcess, exited: ManagedProcess['exited']): Pr
   });
 }
 
-export function spawnManaged(opts: SpawnManagedOptions): ManagedProcess {
-  installProcessExitHooks();
-  const [command, ...args] = opts.cmd;
-  if (!command) throw new Error('spawnManaged: empty cmd');
+interface LaunchState extends Pick<SpawnManagedOptions, 'onStdoutChunk' | 'onStderrChunk'> {
+  registeredFile?: string;
+}
 
-  const child = spawn(command, args, {
-    cwd: opts.cwd,
-    env: opts.env,
-    detached: true,
-    stdio: [opts.stdinText !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-  });
-
-  if (opts.stdinText !== undefined && child.stdin) {
-    child.stdin.on('error', () => {
-      // Ignore EPIPE when child exits before consuming stdin or fails to spawn.
-    });
-    child.stdin.write(opts.stdinText);
-    child.stdin.end();
-  }
-
+function trackChild(child: ChildProcess, command: string, state: LaunchState): ManagedProcess {
   const pid = child.pid ?? 0;
-  if (pid > 0 && opts.childrenFile) {
-    const startTime = getProcessStartTime(pid) ?? String(Date.now());
-    registerChildRecord(opts.childrenFile, {
-      pid,
-      startTime,
-      command,
-      kind: opts.kind,
-    });
-  }
-
-  const streams = attachStreamReaders(child, opts);
-  let handle: ManagedProcess | null = null;
-
-  const forget = (): void => {
-    if (handle) activeHandles.delete(handle);
-    if (pid > 0 && opts.childrenFile) unregisterChildRecord(opts.childrenFile, pid);
-  };
-  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
-    child.on('exit', (code, signal) => {
+  const streams = attachStreamReaders(child, state);
+  child.stdin?.on('error', () => {
+    // Ignore EPIPE when the child exits before consuming stdin or fails to spawn.
+  });
+  const exited = new Promise<Awaited<ManagedProcess['exited']>>((resolve) => {
+    child.once('exit', (code, signal) => {
       reapProcessGroup(pid);
-      forget();
+      activeHandles.delete(handle);
+      if (state.registeredFile) {
+        try {
+          unregisterChildRecord(state.registeredFile, pid);
+        } catch (err) {
+          console.warn(`Failed to unregister child ${pid} from ${state.registeredFile}`, err);
+        }
+      }
       resolve({ code, signal });
     });
     child.on('error', () => {
-      forget();
-      resolve({ code: 1, signal: null });
+      // Spawn failures have no PID or exit event. A live child still owns its group.
+      if (pid <= 0) resolve({ code: 1, signal: null });
     });
   });
-
   const drained = waitForDrain(child, exited);
 
   let stopping: Promise<void> | null = null;
-  handle = {
+  const handle: ManagedProcess = {
     pid,
     command,
     exited,
@@ -180,5 +158,42 @@ export function spawnManaged(opts: SpawnManagedOptions): ManagedProcess {
   };
 
   if (pid > 0) activeHandles.add(handle);
+  return handle;
+}
+
+export function spawnManaged(
+  opts: SpawnManagedOptions,
+  register = registerChildRecord,
+): ManagedProcess {
+  installProcessExitHooks();
+  const [command, ...args] = opts.cmd;
+  if (!command) throw new Error('spawnManaged: empty cmd');
+
+  const child = spawn(command, args, {
+    cwd: opts.cwd,
+    env: opts.env,
+    detached: true,
+    stdio: [opts.stdinText !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+  });
+
+  const state: LaunchState = {};
+  const handle = trackChild(child, command, state);
+  const { pid } = handle;
+  try {
+    const file = opts.childrenFile;
+    if (pid > 0 && file) {
+      const startTime = getProcessStartTime(pid) ?? String(Date.now());
+      register(file, { pid, startTime, command, kind: opts.kind });
+      state.registeredFile = file;
+    }
+    if (opts.stdinText !== undefined) child.stdin?.end(opts.stdinText);
+  } catch (err) {
+    reapProcessGroup(pid);
+    throw err;
+  }
+
+  // A failed launch has no caller-owned handle. Drain its pipes without invoking callbacks.
+  state.onStdoutChunk = opts.onStdoutChunk;
+  state.onStderrChunk = opts.onStderrChunk;
   return handle;
 }

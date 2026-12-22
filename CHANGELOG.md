@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.10] - 2026-12-22
+
+### Fixed
+
+- **Bots and tunnels no longer keep running after a failed launch** if the server can’t save their process details. Shutdown also finishes if the server can’t remove those records.
+
 ## [0.7.9] - 2026-12-22
 
 ### Fixed

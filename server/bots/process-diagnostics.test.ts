@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
@@ -55,49 +55,86 @@ async function waitForFinished(events: EngineEvent[]): Promise<BotFinished> {
   throw new Error('bot_finished was not dispatched within 5 s');
 }
 
+function launchBot(dir: string, launch: CustomBotLaunchBuilder, withLogger: boolean) {
+  const events: EngineEvent[] = [];
+  const logger = withLogger ? createServerLogger(dir) : undefined;
+  logger?.registerSecrets([GOOGLE_KEY], [INVITE_TOKEN]);
+  const unregistered: string[] = [];
+  const api: Pick<BotToolApiServer, 'baseUrl' | 'unregisterBot'> = {
+    baseUrl: 'http://127.0.0.1:1',
+    unregisterBot: (token) => {
+      unregistered.push(token);
+    },
+  };
+  const handle: ActiveBotHandle = {
+    matchId: 'm1',
+    gen: 1,
+    roundNumber: 1,
+    slotId: SLOT.id,
+    workDir: path.join(dir, 'work'),
+    token: BOT_TOKEN,
+    abortQueue: () => undefined,
+    stopped: false,
+    releaseObserve: () => undefined,
+    setStartedAt: () => undefined,
+  };
+  const activeHandles = new Map([[handle.slotId, handle]]);
+  spawnAndMonitorBotProcess({
+    childrenFile: path.join(dir, 'children.json'),
+    api: api as BotToolApiServer,
+    activeHandles,
+    handle,
+    slot: SLOT,
+    target: TARGET,
+    roundNumber: 1,
+    moveEnabled: false,
+    prompt: 'unused',
+    didSubmitGuess: () => false,
+    dispatch: (event) => events.push(event),
+    logger,
+    buildCustomLaunchSpec: launch,
+  });
+  return { events, handle, activeHandles, unregistered };
+}
+
 /** Runs one bot through the real spawn-and-monitor path and returns the verdict the room gets. */
 async function runBot(launch: CustomBotLaunchBuilder, withLogger: boolean): Promise<BotFinished> {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-diag-'));
   try {
-    const events: EngineEvent[] = [];
-    const logger = withLogger ? createServerLogger(dir) : undefined;
-    logger?.registerSecrets([GOOGLE_KEY], [INVITE_TOKEN]);
-    const api: Pick<BotToolApiServer, 'baseUrl' | 'unregisterBot'> = {
-      baseUrl: 'http://127.0.0.1:1',
-      unregisterBot: () => undefined,
-    };
-    const handle: ActiveBotHandle = {
-      matchId: 'm1',
-      gen: 1,
-      roundNumber: 1,
-      slotId: SLOT.id,
-      workDir: path.join(dir, 'work'),
-      token: BOT_TOKEN,
-      abortQueue: () => undefined,
-      stopped: false,
-      releaseObserve: () => undefined,
-      setStartedAt: () => undefined,
-    };
-    spawnAndMonitorBotProcess({
-      childrenFile: path.join(dir, 'children.json'),
-      api: api as BotToolApiServer,
-      activeHandles: new Map(),
-      handle,
-      slot: SLOT,
-      target: TARGET,
-      roundNumber: 1,
-      moveEnabled: false,
-      prompt: 'unused',
-      didSubmitGuess: () => false,
-      dispatch: (event) => events.push(event),
-      logger,
-      buildCustomLaunchSpec: launch,
-    });
+    const { events } = launchBot(dir, launch, withLogger);
     return await waitForFinished(events);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+test('a failed child registry write reports one launch failure and releases the bot', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-diag-'));
+  let bot: ReturnType<typeof launchBot> | undefined;
+  try {
+    mkdirSync(path.join(dir, 'children.json'));
+    bot = launchBot(dir, ({ workDir }) => ({ cmd: ['/bin/true'], cwd: workDir }), false);
+    const { handle, activeHandles, unregistered, events } = bot;
+    expect(handle.proc).toBeUndefined();
+    expect(handle.stopped).toBe(true);
+    expect(activeHandles.size).toBe(0);
+    expect(unregistered).toEqual([BOT_TOKEN]);
+    expect(existsSync(handle.workDir)).toBe(false);
+    expect(events).toHaveLength(1);
+    const event = events[0];
+    if (event?.type !== 'bot_finished') throw new Error('Expected bot_finished');
+    expect(event).toMatchObject({
+      type: 'bot_finished',
+      botId: SLOT.id,
+      aborted: true,
+      reason: 'сбой запуска',
+    });
+    expect(event.diagnosticsTail ?? '').toContain('children.json');
+  } finally {
+    await bot?.handle.proc?.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 // A CLI that dies at startup and echoes its secrets to stderr, like a verbose debug dump would.
 const echoSecretsAndFail: CustomBotLaunchBuilder = ({ workDir, botToken }) => ({
