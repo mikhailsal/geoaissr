@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Image, Map, Navigation, Layers } from '@lucide/svelte';
   import type { QuotaMetricView } from '$shared/protocol';
+  import { createPopoverInteraction } from '../lib/popover-interaction.svelte';
 
   let { kind, metric }: { kind: 'static' | 'pano' | 'map' | 'tiles'; metric: QuotaMetricView } =
     $props();
@@ -11,11 +12,7 @@
     tiles: 'Street View Tiles',
   };
   let root: HTMLDivElement;
-  let hovering = $state(false);
-  let focused = $state(false);
-  let pinned = $state(false);
-  let dismissed = $state(false);
-  let open = $derived(!dismissed && (hovering || focused || pinned));
+  const popover = createPopoverInteraction(() => root);
   let verdict = $derived(
     metric.used >= metric.ceiling
       ? 'Лимит исчерпан'
@@ -56,40 +53,17 @@
       },
     };
   }
-
-  function dismiss() {
-    pinned = false;
-    dismissed = true;
-  }
-
-  function handlePointerDown(event: PointerEvent) {
-    if (!root.contains(event.target as Node)) dismiss();
-  }
-
-  function handleKeyDown(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || !open) return;
-    event.preventDefault();
-    event.stopPropagation();
-    dismiss();
-  }
 </script>
 
-<svelte:document onpointerdown={handlePointerDown} onkeydown={handleKeyDown} />
+<svelte:document onpointerdown={popover.pointerDown} onkeydown={popover.keyDown} />
 
 <div
   class="metric"
   role="group"
   aria-label={names[kind]}
   bind:this={root}
-  onpointerenter={(event) => {
-    if (event.pointerType === 'mouse') {
-      hovering = true;
-      dismissed = false;
-    }
-  }}
-  onpointerleave={(event) => {
-    if (event.pointerType === 'mouse') hovering = false;
-  }}
+  onpointerenter={popover.pointerEnter}
+  onpointerleave={popover.pointerLeave}
 >
   <button
     type="button"
@@ -97,22 +71,11 @@
     class:warn={metric.status === 'warn'}
     class:danger={metric.status === 'danger'}
     aria-label={`${names[kind]}: ${metric.percent}%`}
-    aria-expanded={open}
+    aria-expanded={popover.open}
     aria-controls="quota-{kind}"
-    onfocus={() => {
-      focused = true;
-      dismissed = false;
-    }}
-    onblur={() => {
-      focused = false;
-    }}
-    onclick={() => {
-      if (pinned) dismiss();
-      else {
-        pinned = true;
-        dismissed = false;
-      }
-    }}
+    onfocus={popover.focus}
+    onblur={popover.blur}
+    onclick={popover.toggle}
   >
     <span class="reading">
       {#if kind === 'static'}<Image size={17} aria-hidden="true" />
@@ -128,7 +91,7 @@
       value={Math.min(metric.used, metric.ceiling)}
     ></meter>
   </button>
-  {#if open}
+  {#if popover.open}
     <div
       class="details"
       popover="manual"
