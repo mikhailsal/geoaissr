@@ -1,3 +1,4 @@
+import type { ServerWebSocket } from 'bun';
 import { describe, test, expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,6 +6,7 @@ import path from 'node:path';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { parseStartArgs } from '../cli/preflight.ts';
 import { createServerLogger } from '../log.ts';
+import type { WsClientData } from '../net/ws.ts';
 import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { ProfileStore } from '../storage/profiles.ts';
@@ -15,7 +17,7 @@ import { createRoomTransport } from './transport.ts';
 import { createProfileArchive } from './profile-archive.ts';
 import { Directory } from './directory.ts';
 import { roomActivity } from './activity.ts';
-import { MAX_HUMANS } from '../../shared/protocol.ts';
+import { MAX_HUMANS, type ServerMessage } from '../../shared/protocol.ts';
 
 function fixture(mapCeiling = 10000, pendingReset = false) {
   const root = mkdtempSync(path.join(tmpdir(), 'room-runtime-'));
@@ -294,7 +296,7 @@ test('full rooms admit returning members only and closing rooms retain their slo
   }
 });
 
-function quotaRequests(f: ReturnType<typeof fixture>) {
+function roomRequests(f: ReturnType<typeof fixture>) {
   const { paths, profiles, rateLimiter, quotaManager } = f.base;
   const transport = createRoomTransport({
     profiles,
@@ -323,6 +325,8 @@ function quotaRequests(f: ReturnType<typeof fixture>) {
     return response;
   }
   return {
+    transport,
+    request,
     async enroll(login: string, proof: Record<string, string>) {
       const response = await request('account/enroll', '', {
         login,
@@ -338,6 +342,92 @@ function quotaRequests(f: ReturnType<typeof fixture>) {
   };
 }
 
+async function openOwnerSocket(api: ReturnType<typeof roomRequests>) {
+  const cookie = await api.enroll('owner', { bootstrap: 'owner-proof' });
+  const response = await api.request('rooms/create', cookie, { name: 'Game' });
+  expect(response.status).toBe(200);
+  const { roomId } = (await response.json()) as { roomId: string };
+  const url = new URL(`http://localhost/ws?room=${roomId}`);
+  const req = new Request(url, { headers: { origin: url.origin, cookie } });
+  const ip = '127.0.0.1';
+  const accountRoom = api.transport.upgrade(req, url, ip);
+  if (accountRoom instanceof Response) throw new Error('Room upgrade rejected');
+  const data: WsClientData = {
+    accountRoom,
+    ip,
+    connId: 'owner',
+    authenticated: false,
+    role: null,
+    playerId: null,
+    authTimer: null,
+    authenticatedAt: null,
+    lastSeqByPlayer: new Map(),
+    countedPanoRounds: new Set(),
+  };
+  const acks: [number, string][] = [];
+  const closes: number[] = [];
+  const socket = {
+    data,
+    send(raw: string) {
+      const msg = JSON.parse(raw) as ServerMessage;
+      if (msg.type === 'ack') acks.push([msg.seq, msg.result]);
+    },
+    // Record the close request without delivering the transport's close callback yet.
+    close(code: number) {
+      closes.push(code);
+    },
+  } as unknown as ServerWebSocket<WsClientData>;
+  api.transport.open(socket);
+  expect(data.authenticated).toBe(true);
+  function edit(seq: number, nick: string) {
+    const msg = { type: 'update_profile', seq, nick, color: 'p-1' };
+    api.transport.message(socket, JSON.stringify(msg));
+  }
+  return { cookie, socket, data, acks, closes, edit, profileId: accountRoom.profileId };
+}
+
+for (const session of ['signed out', 'active']) {
+  test(`queued profile edits while the session is ${session}`, async () => {
+    const f = fixture();
+    const api = roomRequests(f);
+    const gate = Promise.withResolvers<void>();
+    try {
+      const client = await openOwnerSocket(api);
+      const started: string[] = [];
+      const edit = f.profiles.edit.bind(f.profiles);
+      f.profiles.edit = async (...args) => {
+        started.push(args[1]);
+        await gate.promise;
+        return edit(...args);
+      };
+      client.edit(1, 'First');
+      client.edit(2, 'Second');
+      expect(started).toEqual(['First']);
+      const drained = client.data.pendingAction;
+      expect(client.data.pendingActionCount).toBe(2);
+      expect(client.acks).toEqual([]);
+      if (session === 'signed out') {
+        expect((await api.request('account/logout', client.cookie, {})).status).toBe(200);
+        expect(client.closes).toEqual([4009]);
+        expect(client.data.authenticated).toBe(false);
+      }
+      gate.resolve();
+      await drained;
+      api.transport.close(client.socket);
+      const signedOut = session === 'signed out';
+      expect(started).toEqual(signedOut ? ['First'] : ['First', 'Second']);
+      expect(f.profiles.getById(client.profileId)?.nick).toBe(signedOut ? 'First' : 'Second');
+      const expected = [[1, 'ok']];
+      if (!signedOut) expected.push([2, 'ok']);
+      expect(client.acks).toEqual(expected);
+    } finally {
+      gate.resolve();
+      await api.transport.stop();
+      await f.close();
+    }
+  });
+}
+
 // Value: protects=installation-wide reset authority and durability; fails_when=a room host can
 // confirm, failed persistence unlocks play or peer lobbies stay blocked; seam=local HTTP requests.
 test('only the owner can confirm a pending reset and unblock all rooms after persistence', async () => {
@@ -350,7 +440,7 @@ test('only the owner can confirm a pending reset and unblock all rooms after per
       role: 'host',
       color: 'p-1',
     });
-    const api = quotaRequests(f);
+    const api = roomRequests(f);
     const ordinary = await api.enroll('alice', { code: host.profileToken });
     const owner = await api.enroll('owner', { bootstrap: 'owner-proof' });
     expect(await api.list(ordinary)).not.toHaveProperty('needsResetConfirm');
