@@ -29,6 +29,7 @@
   import StatusBanner from './components/StatusBanner.svelte';
   import GameAudio from './components/GameAudio.svelte';
   import { audioPlayer } from './lib/audio-settings.svelte';
+  import { trackFinalEntry } from './lib/final-entry.svelte';
   import { GameStore } from './lib/game-store.svelte';
   import { roundCount } from './lib/round-count.svelte';
   import type { MapSize } from './lib/round-map-size';
@@ -37,7 +38,6 @@
   import Lobby from './screens/Lobby.svelte';
   import Round from './screens/Round.svelte';
   import RoundResults from './screens/RoundResults.svelte';
-
   let {
     retainedPano = null,
     roomActions,
@@ -87,6 +87,7 @@
   const view = $derived(store.view);
   const hasProfile = $derived(store.joined && view !== null);
   const inGamePhase = $derived(hasProfile && store.authState !== 'error');
+  trackFinalEntry(() => (inGamePhase ? view : null));
   const checkingRoom = $derived(roomActions && store.authState === 'checking');
   const unreachable = $derived(Boolean(roomActions) && store.authError === 'unreachable');
   const pending = $derived(
@@ -107,7 +108,6 @@
     () => view,
     () => store.serverNow(),
   );
-
   const handleRetryConnect = (): void => {
     store.retryConnect();
   };
