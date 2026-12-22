@@ -7,7 +7,6 @@ import {
   BOT_NAME_MAX_LEN,
   DIFFICULTY_PRESETS,
   EFFORT_LEVELS,
-  IMAGE_SIZES,
   PERSONALITY_PRESETS,
   personalityTextSchema,
 } from './bot-tools.ts';
@@ -99,8 +98,6 @@ export const visionCheckRecordSchema = z.object({
   error: z.string().optional(),
   checkedAt: z.string(),
 });
-
-export type VisionCheckRecord = z.infer<typeof visionCheckRecordSchema>;
 
 export const botModelSchema = z.string().trim().min(1).max(120);
 
@@ -380,10 +377,6 @@ export const harnessVerifiedFileSchema = z.object({
 
 export type HarnessVerifiedFile = z.infer<typeof harnessVerifiedFileSchema>;
 
-export function isValidImageSize(val: number): val is (typeof IMAGE_SIZES)[number] {
-  return (IMAGE_SIZES as readonly number[]).includes(val);
-}
-
 export const storedProfileSchema = z.object({
   avatar: avatarAppearanceSchema.optional(),
   profileId: z.string().min(1).max(64),
@@ -394,7 +387,6 @@ export const storedProfileSchema = z.object({
   audioPreferences: audioPreferencesSchema.optional(),
 });
 export type StoredProfile = z.infer<typeof storedProfileSchema>;
-export type ProfileRole = StoredProfile['role'];
 export const profilesFileSchema = z
   .object({
     version: z.literal(1),
@@ -407,4 +399,3 @@ export const profilesFileSchema = z
       }
     }
   });
-export type ProfilesFile = z.infer<typeof profilesFileSchema>;

@@ -112,7 +112,7 @@ export function pickFirstFreeColor(
   usedColors: readonly ParticipantColorId[],
 ): ParticipantColorId | null {
   for (const id of PARTICIPANT_COLOR_IDS) {
-    if (!usedColors.includes(id)) {
+    if (isColorAvailable(id, usedColors)) {
       return id;
     }
   }

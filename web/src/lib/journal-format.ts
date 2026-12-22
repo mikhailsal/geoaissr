@@ -1,8 +1,6 @@
 import type { JournalStep, ShiftEffect } from '$shared/bot-journal';
 import { formatZoom, pluralizeRu } from '../i18n/format';
 
-export type ShiftTone = 'excluded' | 'weaker' | 'stronger';
-
 const SHIFT_LABELS: Record<ShiftEffect, string> = {
   excluded: 'Отпало',
   weaker: 'Менее вероятно',

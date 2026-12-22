@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import { EvalArgsError } from './args.ts';
-import { loadDataset } from './manifest.ts';
+import { loadDatasetWithHash } from './manifest.ts';
 import { selectSamples } from './select.ts';
 
-const SAMPLES = loadDataset(null);
+const SAMPLES = loadDatasetWithHash(null).samples;
 const base = { spotIds: [] as string[], limit: null, dry: true, nmpz: false };
 
 test('--spot selects spots by manifest id and keeps manifest order', () => {

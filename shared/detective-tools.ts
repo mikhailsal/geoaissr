@@ -155,7 +155,6 @@ export const detectiveAnswerSchema = z
       .max(MAX_REQUESTS),
   })
   .strict();
-export type DetectiveAnswerInput = z.infer<typeof detectiveAnswerSchema>;
 
 // The brain sees no frame, so the shared wording («что показали кадры») is replaced.
 const detectiveFinalSchema = finalGuessInputSchema.extend({

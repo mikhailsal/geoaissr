@@ -92,11 +92,6 @@ export function pickScoredGuess(events: readonly TimedEvent[]): ScoredGuess {
   return draft;
 }
 
-/** Select the first final guess, or the latest draft before the bot finishes. */
-export function pickFinalGuess(events: readonly EngineEvent[]): BotGuessData | null {
-  return pickScoredGuess(events.map((event) => ({ event, tMs: 0 }))).guess;
-}
-
 /** The first checkpoint (non-final guess) before the bot finishes; a final-only round has none. */
 function firstCheckpoint(
   events: readonly TimedEvent[],

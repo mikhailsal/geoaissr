@@ -4,8 +4,6 @@ import type { TunnelStatusView } from '../../shared/protocol.ts';
 import { GeoError } from '../errors.ts';
 import { spawnManaged, type ManagedProcess } from '../proc/spawn.ts';
 
-export type TunnelStatus = TunnelStatusView['status'];
-
 export interface TunnelManager {
   start: () => void;
   stop: () => Promise<void>;
@@ -159,14 +157,6 @@ export async function probePublicReadiness(
       detail: `GET /healthz ошибка: ${err instanceof Error ? err.message : String(err)}${context}`,
     };
   }
-}
-
-export async function checkDohAndHealthz(
-  inviteUrl: string,
-  fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
-): Promise<boolean> {
-  const probe = await probePublicReadiness(inviteUrl, fetchImpl);
-  return probe.ok;
 }
 
 export interface CloudflaredDependencies {

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { BotCostEstimate, BotTokenUsage } from '../../shared/bot-results.ts';
 import { createUsageParser } from './usage.ts';
@@ -458,8 +458,4 @@ export function spawnAndMonitorBotProcess(opts: {
       logger: opts.logger,
     });
   }
-}
-
-export function cleanEmptyWorkDir(dir: string): boolean {
-  return existsSync(dir);
 }

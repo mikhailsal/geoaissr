@@ -16,11 +16,6 @@ export const REPORT_SECTIONS = [
 
 export type ReportSectionId = (typeof REPORT_SECTIONS)[number]['id'];
 
-export const REPORT_SECTION_IDS = REPORT_SECTIONS.map((s) => s.id) as [
-  ReportSectionId,
-  ...ReportSectionId[],
-];
-
 /** The schema allows more than the prompt asks for, so a long line is not a failed call. */
 const LINE_MAX_LEN = 400;
 const SECTION_MAX_LINES = 20;

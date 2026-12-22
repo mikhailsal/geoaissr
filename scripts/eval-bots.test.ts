@@ -6,13 +6,13 @@ import sharp from 'sharp';
 import { createBotRunner } from '../server/bots/runner.ts';
 import type { EngineEvent } from '../server/engine/types.ts';
 import { createFakeLocationService } from '../server/location.ts';
-import { loadDataset, loadDatasetWithHash } from './eval-bots/manifest.ts';
-import { pickFinalGuess } from './eval-bots/records.ts';
+import { loadDatasetWithHash } from './eval-bots/manifest.ts';
+import { pickScoredGuess, type TimedEvent } from './eval-bots/records.ts';
 
-test('loadDataset rejects missing manifest when --dataset is passed and resolves imagePaths', async () => {
+test('loadDatasetWithHash rejects a missing manifest and resolves imagePaths', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-eval-ds-'));
   try {
-    expect(() => loadDataset(path.join(dir, 'missing'))).toThrow();
+    expect(() => loadDatasetWithHash(path.join(dir, 'missing'))).toThrow();
     const imgBuf = await sharp({
       create: { width: 64, height: 64, channels: 3, background: { r: 20, g: 40, b: 80 } },
     })
@@ -39,11 +39,10 @@ test('loadDataset rejects missing manifest when --dataset is passed and resolves
         },
       ]),
     );
-    const items = loadDataset(dir);
+    const { samples: items, datasetHash: before } = loadDatasetWithHash(dir);
     expect(items.length).toBe(1);
     expect(items[0]?.imagePaths?.[0]).toBe(path.join(dir, '0.jpg'));
     // Value: protects=the dataset fingerprint changes when a frame is replaced without a manifest edit; fails_when=only manifest bytes are hashed; why_new=two runs over different photos looked identical; seam=none; no_claim=which frame changed.
-    const before = loadDatasetWithHash(dir).datasetHash;
     writeFileSync(path.join(dir, '90.jpg'), Buffer.concat([imgBuf, Buffer.from([0])]));
     expect(loadDatasetWithHash(dir).datasetHash).not.toBe(before);
   } finally {
@@ -223,51 +222,60 @@ test('fake bot runner dispatches aborted bot_finished when fake sequence rejects
 
 const GUESS_IDS = { matchId: 'm', gen: 1, roundNumber: 1, botId: 'b' } as const;
 
-function guessEvent(lat: number, lng: number, finalized?: boolean): EngineEvent {
+function guessEvent(lat: number, lng: number, finalized?: boolean): TimedEvent {
   return {
-    type: 'bot_guess_recorded',
-    ...GUESS_IDS,
-    guess: { lat, lng, explanation: 'test' },
-    finalized,
+    tMs: 0,
+    event: {
+      type: 'bot_guess_recorded',
+      ...GUESS_IDS,
+      guess: { lat, lng, explanation: 'test' },
+      finalized,
+    },
   };
 }
 
-const FINISHED_EVENT: EngineEvent = {
-  type: 'bot_finished',
-  ...GUESS_IDS,
-  aborted: false,
-  reason: 'done',
+const FINISHED_EVENT: TimedEvent = {
+  tMs: 0,
+  event: { type: 'bot_finished', ...GUESS_IDS, aborted: false, reason: 'done' },
 };
 
 // protects=latest draft fallback; fails_when=an earlier checkpoint is scored; no_claim=live model quality.
-test('pickFinalGuess scores the latest draft when no final arrives', () => {
-  const picked = pickFinalGuess([
+test('pickScoredGuess scores the latest draft when no final arrives', () => {
+  const picked = pickScoredGuess([
     guessEvent(10, 20, false),
     guessEvent(11, 21, false),
     FINISHED_EVENT,
   ]);
-  expect(picked).toMatchObject({ lat: 11, lng: 21 });
+  expect(picked.source).toBe('checkpoint');
+  expect(picked.guess).toMatchObject({ lat: 11, lng: 21 });
 });
 
 // protects=final immutability and legacy final events; fails_when=later draft or final overwrites a final; no_claim=queue behavior.
-test('pickFinalGuess preserves the first final against later guesses', () => {
+test('pickScoredGuess preserves the first final against later guesses', () => {
   for (const finalized of [true, undefined]) {
-    const picked = pickFinalGuess([
+    const picked = pickScoredGuess([
       guessEvent(1, 2, false),
       guessEvent(10, 20, finalized),
       guessEvent(11, 21, false),
       guessEvent(12, 22, true),
       FINISHED_EVENT,
     ]);
-    expect(picked).toMatchObject({ lat: 10, lng: 20 });
+    expect(picked.source).toBe('final');
+    expect(picked.guess).toMatchObject({ lat: 10, lng: 20 });
   }
 });
 
-test('pickFinalGuess ignores guesses recorded after the bot finished, like the reducer', () => {
-  const picked = pickFinalGuess([guessEvent(10, 20), FINISHED_EVENT, guessEvent(11, 21)]);
-  expect(picked).toMatchObject({ lat: 10, lng: 20 });
+test('pickScoredGuess ignores guesses recorded after the bot finished, like the reducer', () => {
+  for (const finalized of [undefined, false]) {
+    const picked = pickScoredGuess([
+      guessEvent(10, 20, finalized),
+      FINISHED_EVENT,
+      guessEvent(11, 21),
+    ]);
+    expect(picked.guess).toMatchObject({ lat: 10, lng: 20 });
+  }
 });
 
-test('pickFinalGuess returns null when the bot never guessed', () => {
-  expect(pickFinalGuess([FINISHED_EVENT])).toBeNull();
+test('pickScoredGuess returns a null guess when the bot never guessed', () => {
+  expect(pickScoredGuess([FINISHED_EVENT]).guess).toBeNull();
 });

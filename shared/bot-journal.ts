@@ -100,7 +100,6 @@ export const REQUEST_STATUSES = [
   'timeout',
   'eyes_down',
 ] as const;
-export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export const journalRequestSchema = z.object({
   n: z.number().int().positive(),

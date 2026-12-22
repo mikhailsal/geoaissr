@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.15] - 2026-12-22
+
+### Changed
+
+- **Maintenance:** Removed unused code and a redundant direct dependency. Tests now exercise dataset loading, guess scoring and tunnel readiness directly.
+
 ## [0.7.14] - 2026-12-22
 
 ### Fixed
