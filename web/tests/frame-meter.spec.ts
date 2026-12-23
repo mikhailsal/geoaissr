@@ -226,14 +226,16 @@ test('the meter leaves the header controls of a lobby with two stage pages in pl
     await join(host, room.hostUrl, 'Хост');
     await Promise.all(guests.map((page, i) => join(page, room.guestUrl, `Гость ${i + 1}`)));
     const launcher = host.getByRole('button', { name: 'Список ИИ' });
-    for (const count of [2, 3]) {
+    for (const count of [2, 3, 4]) {
       await launcher.click();
       const list = host.getByRole('dialog', { name: 'Список ИИ' });
       await list.getByRole('button', { name: 'Добавить ИИ' }).click();
       await expect(list.getByRole('listitem')).toHaveCount(count);
       await closeLobbyDialog(list);
       await expect(launcher).toBeFocused();
-      await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
+      await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(
+        Math.min(count, 3),
+      );
     }
     const pager = host.getByRole('navigation', { name: 'Страницы сцены' });
     await expect(pager).toContainText('1 / 2');

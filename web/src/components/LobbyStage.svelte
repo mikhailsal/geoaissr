@@ -73,7 +73,7 @@
   let scene: HTMLElement | undefined;
   let revealFocus = $state<string | null>(null);
   let actingBot = $state('');
-  const othersPerPage = 5;
+  const othersPerPage = 6;
   const stageBots = $derived(
     view.bots.flatMap((bot, index, bots) => {
       if (!bot.enabled) return [];
@@ -196,7 +196,7 @@
     </div>
   </header>
   <div class="lineup">
-    <div inert={covered}>
+    <div class="seats" inert={covered}>
       {#each visible as p, i (p.id)}
         <LobbyPerformer
           member={p}
@@ -356,6 +356,11 @@
   .lineup {
     position: relative;
     flex: 1 0 min(38dvh, 240px);
+  }
+  .seats {
+    position: absolute;
+    inset: 0;
+    container-type: size;
   }
   .deck {
     display: grid;

@@ -19,6 +19,23 @@ async function expectStageHits(page: Page): Promise<void> {
     const scene = page.getByRole('region', { name: 'Сцена лобби' });
     await expect(scene).toHaveCSS('min-height', `${height}px`);
     await expect(page.getByText('Загружаем персонажей', { exact: true })).toHaveCount(0);
+    // The viewport unit updates before the resized header and seats have painted.
+    // Wait for matching geometry across frames, never for a successful hit test.
+    await scene.evaluate(async (stage) => {
+      await document.fonts.ready;
+      const layout = async () => {
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+        return JSON.stringify(
+          Array.from(stage.querySelectorAll('button'), (button) => button.getBoundingClientRect()),
+        );
+      };
+      let previous = await layout();
+      let current = await layout();
+      while (previous !== current) {
+        previous = current;
+        current = await layout();
+      }
+    });
     const cue = page.getByRole('button', { name: /^Показать на сцене:/u });
     await expect(cue).toBeInViewport({ ratio: 1 });
     if (width === 320) {
@@ -29,18 +46,19 @@ async function expectStageHits(page: Page): Promise<void> {
     }
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     const actors = page.getByRole('article').getByRole('button');
-    await expect(actors).toHaveCount(12);
+    await expect(actors).toHaveCount(14);
     const blocked = await actors.evaluateAll((buttons) =>
-      buttons
-        .filter((button) => {
-          const rect = button.getBoundingClientRect();
-          const hit = document.elementFromPoint(
-            rect.left + rect.width / 2,
-            rect.top + rect.height / 2,
-          );
-          return !button.contains(hit);
-        })
-        .map((button) => button.getAttribute('aria-label')),
+      buttons.flatMap((button) => {
+        const rect = button.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (button.contains(hit)) return [];
+        const target = button.getAttribute('aria-label');
+        const blocker =
+          hit?.getAttribute('aria-label') ?? hit?.getAttribute('class') ?? hit?.tagName;
+        return [{ target, x, y, blocker: blocker ?? 'outside viewport' }];
+      }),
     );
     expect(blocked, `Covered actor controls at ${width}×${height}`).toEqual([]);
   }
@@ -67,10 +85,12 @@ test('an off-page actor leaves a gesture notice until the viewer chooses to see 
     await add.click();
     await add.click();
     await expect(list.getByRole('listitem')).toHaveCount(3);
+    await add.click();
+    await expect(list.getByRole('listitem')).toHaveCount(4);
     await closeLobbyDialog(list);
     await expect(host.getByRole('navigation', { name: 'Страницы сцены' })).toContainText('1 / 2');
     const picker = host.getByLabel('Жесты персонажа');
-    await expect(picker.getByRole('option')).toHaveCount(4);
+    await expect(picker.getByRole('option')).toHaveCount(5);
     const name = await picker.getByRole('option').last().innerText();
     const card = guest.getByRole('article', { name, exact: true });
     const pager = guest.getByRole('navigation', { name: 'Страницы сцены' });

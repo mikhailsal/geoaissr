@@ -7,6 +7,7 @@
   import type { ClientViewState } from '$shared/protocol';
   import { formatRoundCamera, RU } from '../i18n/ru';
   import { formatTimerClock } from '../i18n/format';
+  import { removeFlagPreview } from '../lib/flag-preview';
   import { prefersReducedMotion } from '../lib/keys';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
 
@@ -39,6 +40,7 @@
 
   /** Marks the shutter as opening: the styles below hand the pointer over and swap the count. */
   function markParting(node: HTMLElement): void {
+    removeFlagPreview();
     node.parentElement?.classList.add('parting');
   }
 

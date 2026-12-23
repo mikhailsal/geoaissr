@@ -2,6 +2,16 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.30] - 2026-12-23
+
+### Added
+
+- **Flag previews** Click or tap a country or territory flag to enlarge it in place without selecting a region or opening a replay. Click or tap anywhere or press Escape to close it.
+
+### Changed
+
+- **Lobby** See seven characters together on one page, even on a narrow phone. You stay front and center when you switch pages.
+
 ## [0.7.29] - 2026-12-23
 
 ### Added

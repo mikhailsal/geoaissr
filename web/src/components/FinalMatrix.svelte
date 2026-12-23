@@ -62,7 +62,7 @@
                     onReplay(rn);
                   }}
                 >
-                  {#if flag}<img src={flag} alt="" width="20" height="15" />{/if}
+                  {#if flag}<img data-country-flag src={flag} alt="" width="20" height="15" />{/if}
                   Р{rn}
                 </button>
                 {#if camera}<div class="camera">{camera}</div>{/if}

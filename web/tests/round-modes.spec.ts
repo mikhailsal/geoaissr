@@ -62,7 +62,9 @@ async function recordDraws(host: Page, guest: Page) {
 
 async function reopen(host: Page) {
   await host.getByRole('button', { name: 'В лобби', exact: true }).click();
-  await host.getByRole('button', { name: 'Статистика', exact: true }).click();
+  // The final screen still has its own Statistics button until the server returns us to the lobby.
+  const lobby = host.getByRole('region', { name: 'Сцена лобби', exact: true });
+  await lobby.getByRole('button', { name: 'Статистика', exact: true }).click();
   const stats = host.getByRole('dialog', { name: 'Статистика', exact: true });
   await stats.getByRole('button', { name: 'Прошлые игры' }).click();
   await stats.getByRole('button', { name: /Стандартная/ }).click();

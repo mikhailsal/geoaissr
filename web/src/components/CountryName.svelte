@@ -5,7 +5,7 @@
   const flag = $derived(countryFlag(name));
 </script>
 
-{#if flag}<img src={flag} alt="" width="24" height="18" />{/if}{name}
+{#if flag}<img data-country-flag src={flag} alt="" width="24" height="18" />{/if}{name}
 
 <style>
   img {

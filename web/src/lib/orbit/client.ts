@@ -4,6 +4,7 @@ import {
   ORBIT_WORKER_BOOTSTRAP,
 } from '$shared/build-assets';
 import workerUrl from './worker?worker&url';
+import { availableWorker } from './worker-pool';
 import {
   connectOrbitTelemetry,
   orbitError,
@@ -179,8 +180,7 @@ function startWorker(): WorkerSlot {
 
 function workerFor(view: View): Worker {
   if (!view.slot) {
-    const lightest = workers.reduce((a, b) => (a.users <= b.users ? a : b));
-    view.slot = lightest.users > 0 && workers.length < workerLimit ? startWorker() : lightest;
+    view.slot = availableWorker(workers, workerLimit) ?? startWorker();
     view.slot.users++;
   }
   return view.slot.worker;
