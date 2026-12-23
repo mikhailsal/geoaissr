@@ -32,6 +32,7 @@
     "web/src/i18n/ru.ts",
     "web/src/lib/clock.ts",
     "web/src/lib/detective-format.ts",
+    "web/src/lib/flag-geometry.ts",
     "web/src/lib/journal-format.ts",
     "web/src/lib/play-style.ts",
     "web/src/lib/price.ts",

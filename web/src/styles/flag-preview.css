@@ -1,0 +1,14 @@
+img[data-country-flag] {
+  cursor: zoom-in;
+}
+
+img.flag-preview {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: var(--shadow-panel);
+  cursor: zoom-out;
+}
