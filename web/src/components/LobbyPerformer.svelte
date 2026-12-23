@@ -25,6 +25,7 @@
     member,
     position,
     count,
+    narrowSix,
     self,
     gesture,
     onSpin,
@@ -39,6 +40,7 @@
     member: Member;
     position: number;
     count: number;
+    narrowSix: boolean;
     self: boolean;
     gesture?: OrbitGesture;
     onSpin: () => void;
@@ -77,7 +79,9 @@
   const side = $derived(position === 0 ? 0 : count === 2 || position % 2 === 0 ? 1 : -1);
   // With six, spread the right rear seat outward opposite the leftmost seat.
   const outer = $derived(position >= 5 || (count === 6 && position === 4));
-  const facingYaw = $derived(-side * (position >= 3 && !outer ? 0.17 : 0.36));
+  // In three rows the right rear seat rejoins the middle pair.
+  const inner = $derived(position === 3 || (position === 4 && (!outer || narrowSix)));
+  const facingYaw = $derived(-side * (inner ? 0.17 : 0.36));
   const caption = $derived(
     member.slotLabel ??
       `${member.name} · ${self ? 'Вы' : member.ai ? 'ИИ' : member.isHost ? 'Хост' : 'Игрок'}`,
