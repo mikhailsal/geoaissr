@@ -129,7 +129,7 @@ export class LobbyAvatars {
       ? this.client.sendSequencedWithSeq('update_bot', { botId, patch: { avatar } })
       : this.client.sendSequencedWithSeq('update_profile', {
           nick: me.name,
-          color: me.color,
+          color: me.preferredColor ?? me.color,
           avatar,
         });
     if (!res.sent) return Promise.resolve(RU.join.serverUnreachable);

@@ -51,6 +51,9 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  .player-list:has(.player:nth-of-type(9)) .player {
+    padding-block: var(--sp-2);
+  }
   .player:hover,
   .player[aria-pressed='true'] {
     background: var(--asphalt-700);

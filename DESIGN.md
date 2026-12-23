@@ -115,7 +115,9 @@ The finish screen and past games share the winner portrait, position chart and s
 
 ## AI play style in the lobby
 
-The host’s «Список ИИ» stays below the stage even when the list is empty or full. The dialog counts active opponents separately from saved slots and lists every saved opponent regardless of stage page. At 3/3 the stage hides its Add shortcut. The list keeps Add and Copy visible but disabled and explains that switching an opponent off does not free a slot.
+The host’s «Список ИИ» stays below the stage even when the list is empty or full. The dialog counts active opponents separately from saved slots and lists every saved opponent regardless of stage page. At 12/12 saved, keep Add and Copy visible but disabled in the list. Explain that only removal frees a saved slot.
+
+The match has 12 seats for up to eight people and up to 11 active opponents. When seats run out, prevent enabling another opponent but allow Add to save it switched off. Copies always start off. If a person joins a full lobby, keep the host’s selection and explain how many opponents to switch off before starting. Use distinct colors in play without overwriting saved preferences.
 
 Each row shows participation and vision status separately. Confirm removal in the row with focus on Cancel. Closing settings returns to the same row when it still exists.
 

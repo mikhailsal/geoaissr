@@ -57,7 +57,9 @@ export class GameStore extends GameCommands {
 
   joinPending = $state(false);
   joinError = $state<{ code: string; message: string } | null>(null);
-  startMatchPending = $state(false);
+  private startMatchSeq = $state<number | null>(null);
+  readonly startMatchPending = $derived(this.startMatchSeq !== null);
+  startMatchError = $state<string | null>(null);
   submittingGuess = $state(false);
   closingRoundGen = $state<number | null>(null);
   localPin = $state<{ roundNumber: number; lat: number; lng: number } | null>(null);
@@ -71,7 +73,6 @@ export class GameStore extends GameCommands {
   private backOnlineTimer: number | null = null;
   private clockTimer: number | null = null;
   private unsubMapsAuth: (() => void) | null = null;
-  private startMatchSeq: number | null = null;
   private submitGuessSeq: number | null = null;
   private pinDirty = false;
   /** After a reconnect, re-send a pin the server may never have received. */
@@ -118,8 +119,8 @@ export class GameStore extends GameCommands {
       this.submitGuessSeq = null;
     }
     if (seq === this.startMatchSeq) {
-      this.startMatchPending = false;
       this.startMatchSeq = null;
+      this.startMatchError = msg.result === 'ok' ? null : (msg.message ?? null);
     }
   }
 
@@ -220,7 +221,7 @@ export class GameStore extends GameCommands {
     this.profile.clearPending();
     this.joinPending = false;
     this.syncVisionChecks();
-    this.startMatchPending = false;
+    this.startMatchError = null;
     this.startMatchSeq = null;
     this.submittingGuess = false;
     this.submitGuessSeq = null;
@@ -270,7 +271,11 @@ export class GameStore extends GameCommands {
     this.clock.seed(serverNow, Date.now());
     const prevRound = this.view?.roundNumber;
     const prevPhase = this.view?.phase;
-    if (view.phase !== 'LOBBY' || !view.viewerIsHost) this.clearBotAction();
+    this.startMatchError = null;
+    if (view.phase !== 'LOBBY' || !view.viewerIsHost) {
+      this.clearBotAction();
+      this.startMatchSeq = null;
+    }
     this.syncVisionChecks(view);
     this.onResultsView(this.view, view);
     this.view = view;
@@ -278,10 +283,6 @@ export class GameStore extends GameCommands {
     this.reconnectAttempt = 0;
     this.profile.onState(view);
     this.joined = view.viewerId !== '__unjoined__';
-    if (view.phase !== 'LOBBY') {
-      this.startMatchPending = false;
-      this.startMatchSeq = null;
-    }
     if (prevPhase === 'LOBBY' && prevPhase !== view.phase) this.avatars.reset();
     if (prevRound !== view.roundNumber || prevPhase !== view.phase) {
       if (view.phase !== 'ROUND_RESULTS') this.activeBotCard = null;
@@ -436,16 +437,12 @@ export class GameStore extends GameCommands {
   }
 
   startMatch(confirmedReaders?: ConfirmedReaders): void {
-    this.startMatchPending = true;
+    this.startMatchError = null;
     const res = this.wsClient.sendSequencedWithSeq('start_match', {
       confirmedReaders,
       lobbyReady: true,
     });
-    this.startMatchSeq = res.seq;
-    if (!res.sent) {
-      this.startMatchPending = false;
-      this.startMatchSeq = null;
-    }
+    this.startMatchSeq = res.sent ? res.seq : null;
   }
 
   sendPanoLoaded(roundNumber: number, countedLoad: boolean): void {

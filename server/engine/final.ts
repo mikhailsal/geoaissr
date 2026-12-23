@@ -1,4 +1,5 @@
 import { planMixedCamera } from './camera.ts';
+import { playingColors } from './seats.ts';
 import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
 import type {
   EngineEffect,
@@ -55,7 +56,20 @@ export function handleEndMatch(state: RoomState, playerId: string, now: number):
   };
 }
 
+/** Scored rounds already retain their palette. An interrupted round may have new seats. */
+function freezeRoundColors(state: RoomState): RoomState {
+  if (!state.loadingOrActive) return state;
+  const { humans } = playingColors(state);
+  const players = { ...state.players };
+  for (const id of Object.keys(state.loadingOrActive.humanGuesses)) {
+    const player = players[id];
+    if (player && !player.isSpectator) players[id] = { ...player, finalColor: humans.get(id) };
+  }
+  return { ...state, players };
+}
+
 export function finishMatch(state: RoomState, now: number, effects: EngineEffect[]): ReduceOutput {
+  state = freezeRoundColors(state);
   if (state.playedRounds.length > 0) {
     effects.push({ type: 'append_match_record', match: state, endedAt: now });
   }
@@ -108,6 +122,7 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
     resetPlayerOrder.push(id);
     resetPlayers[id] = {
       ...p,
+      finalColor: undefined,
       finalViewerId: id === returningPlayerId ? undefined : id,
       isSpectator: false,
       panoLoaded: false,

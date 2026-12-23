@@ -1,3 +1,6 @@
+import { limitRunner } from '../rooms/limit-runner.ts';
+import { createRoomQuota } from '../rooms/runtime-quota.ts';
+import { syncQuotaToShell } from '../net/ws-actions.ts';
 import { createStreetViewTiles } from '../images/street-view-tiles.ts';
 import type { LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import { cleanupRoomChildren } from '../rooms/runtime.ts';
@@ -116,8 +119,7 @@ function createCameraServices(
   };
 }
 
-function createServerPipeline(opts: PipelineBuildOpts) {
-  const { cli, deps, paths, guestToken, logger } = opts;
+function startupSettings({ cli, deps, paths }: PipelineBuildOpts) {
   const probe = cacheVersionProbes(deps.probe);
   const availableHarnesses = collectHarnessVersionWarnings(
     cli.fake ? FAKE_HARNESS_CATALOG : detectAllHarnesses(probe),
@@ -131,8 +133,27 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     availableHarnesses,
     fakeMode: cli.fake,
   });
-  const quotaManager = createConfiguredQuotaManager(paths, settings),
-    thumbStore = createThumbStore();
+  return { settings, settingsOutcomeStatus, settingsNotice, availableHarnesses };
+}
+
+function createPipelineQuota(
+  { cli, paths }: PipelineBuildOpts,
+  settings: ReturnType<typeof startupSettings>['settings'],
+  onChange: () => void,
+) {
+  const base = createConfiguredQuotaManager(paths, settings);
+  const quota = cli.rooms ? undefined : createRoomQuota(base, onChange, 'standalone');
+  return { quota, quotaManager: quota?.manager ?? base };
+}
+
+function createServerPipeline(opts: PipelineBuildOpts) {
+  const { cli, deps, paths, guestToken, logger } = opts;
+  const { settings, settingsOutcomeStatus, settingsNotice, availableHarnesses } =
+    startupSettings(opts);
+  const { quota, quotaManager } = createPipelineQuota(opts, settings, () => {
+    syncQuotaToShell(shell, quotaManager);
+  });
+  const thumbStore = createThumbStore();
   const imageQuota = createStandaloneImageQuota(quotaManager);
   const { locationService, imageService, tileService } = createCameraServices(
     opts,
@@ -165,6 +186,7 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     logger,
     getBotRunner: () => botRunnerRef,
     onStateChanged: (state) => {
+      quota?.observe(state);
       imageQuota.observe(state);
       wsCoordRef?.broadcastState();
     },
@@ -182,6 +204,7 @@ function createServerPipeline(opts: PipelineBuildOpts) {
     buildCustomLaunchSpec: deps.buildCustomLaunchSpec,
     estimateCost: resolveEstimateBotCost(deps, paths),
   });
+  if (quota) limitRunner(botRunnerRef, quota);
   const { wsCoordinator, httpServer, profiles, pagesAssets, rooms } = createNetTransport({
     availableHarnesses,
     cli,

@@ -1,3 +1,4 @@
+import { startDisplacesJoin } from '../rooms/activity.ts';
 import {
   sendJson,
   enterAccountRoom,
@@ -100,6 +101,7 @@ export interface CoordCtx {
   countedPanoKeys: Set<string>;
   countedMapKindsByConnId: Map<string, Set<string>>;
   countedMapCountsByMatchPlayer: Map<string, number>;
+  accountMembers?: ReadonlyMap<string, number>;
   pendingJoinRoles: Map<ServerWebSocket<WsClientData>, 'host' | 'guest' | null>;
   versionRef: { value: number };
   broadcastState: () => void;
@@ -178,6 +180,15 @@ function handleAuthenticatedAction(
   msg: AuthenticatedAction,
   playerId: string,
 ): void | Promise<void> {
+  if (msg.type === 'start_match') {
+    const state = ctx.shell.getState();
+    const pending = [...ctx.pendingJoinRoles.keys()].filter((s) => ctx.sockets.has(s)).length;
+    if (state.players[playerId]?.isHost && startDisplacesJoin(state, pending, ctx.accountMembers)) {
+      const reason = 'В комнату входит игрок. Дождитесь входа и отключите лишних ИИ.';
+      acknowledgeAction(ws, playerId, msg.seq, 'invalid', undefined, reason);
+      return;
+    }
+  }
   if (ws.data.accountRoom && msg.type === 'confirm_quota_reset') {
     acknowledgeAction(ws, playerId, msg.seq, 'forbidden');
     return;
@@ -373,6 +384,7 @@ function routeRawWsMessage(
 interface WsRoomCoordinatorOptions {
   logger?: ServerLogger;
   accountRoomOwnerId?: string;
+  accountMembers?: ReadonlyMap<string, number>;
   shell: RoomShell;
   profiles: ProfileStore;
   hostToken: string;

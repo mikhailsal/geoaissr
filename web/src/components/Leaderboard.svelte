@@ -21,7 +21,7 @@
     })),
   );
   const flipDuration = $derived(prefersReducedMotion() ? 0 : 250);
-  const step = 64;
+  const step = $derived(standings.length > 8 ? 48 : 64);
   let width = $state(330);
   const labelStep = $derived(
     Math.max(1, Math.ceil((34 * (rounds.length - 1)) / Math.max(1, width - 58))),

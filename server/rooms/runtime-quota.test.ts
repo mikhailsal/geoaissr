@@ -463,3 +463,47 @@ test('standalone NMPZ retries cannot spend the next bot panorama or the last sha
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const mode of ['pooled', 'standalone'] as const) {
+  test(`${mode} launch pool counts vision checks and draining bots until completion`, async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'geo-launch-'));
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now);
+    const lease = createRoomQuota(ledger, () => undefined, mode);
+    const opts = { rounds: 1, humanCount: 1, botMoveLimits: Array<number>(11).fill(0) };
+    try {
+      expect(lease.manager.canStartMatch(opts).allowed).toBe(true);
+      expect(lease.manager.canStartMatch(opts).worstCase.mapLoads).toBe(2);
+      expect(
+        lease.manager.canStartMatch({ ...opts, botMoveLimits: opts.botMoveLimits.slice(1) })
+          .worstCase.mapLoads,
+      ).toBe(mode === 'pooled' ? 4 : 2);
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const vision = lease.vision(() => pending.then(() => true), false);
+      expect(lease.manager.canStartMatch(opts).allowed).toBe(false);
+      finish();
+      expect(await vision).toBe(true);
+      expect(lease.manager.canStartMatch(opts).allowed).toBe(true);
+      const [slot] = mixedLoading().settings.bots;
+      if (!slot) throw new Error('Missing bot');
+      const lobby = makeRoom({
+        settings: makeSettings({
+          rounds: 1,
+          bots: opts.botMoveLimits.map((moveLimit, i) => ({ ...slot, id: `bot-${i}`, moveLimit })),
+        }),
+      });
+      lease.observe({ ...lobby, phase: 'ROUND_LOADING', roundNumber: 1 });
+      expect(await lease.vision(() => Promise.resolve(true), false)).toBe(false);
+      const drains = lease.drain(Promise.resolve());
+      lease.observe(lobby);
+      expect(lease.manager.canStartMatch(opts).allowed).toBe(false);
+      await drains;
+      expect(lease.manager.canStartMatch(opts).allowed).toBe(true);
+    } finally {
+      lease.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

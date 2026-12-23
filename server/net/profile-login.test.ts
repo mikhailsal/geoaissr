@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { defaultAvatar } from '../../shared/avatar.ts';
 import { MAX_HUMANS, UNAUTH_TIMEOUT_MS } from '../../shared/protocol.ts';
+import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { loadSettings } from '../storage/settings.ts';
 import { scheduleUnauthClose } from './ws-actions.ts';
@@ -910,6 +911,41 @@ test('only the host can copy a bot and replaying its sequence appends just once'
     expect(bots[1]?.enabled).toBe(false);
     expect(loadSettings(path.join(dir, 'settings.json')).value.bots).toEqual(bots);
   } finally {
+    f.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a pending invitation enrollment holds its seat against a full bot lineup', async () => {
+  const dir = temporary();
+  const f = fixture(dir, '', undefined, FAKE_HARNESS_CATALOG);
+  const gate = Promise.withResolvers<undefined>();
+  try {
+    const host = await register(f, 'host');
+    const playerId = host.owner.playerId;
+    for (let i = 0; i < 11; i++) expect(f.shell.dispatch({ type: 'add_bot', playerId })).toBe('ok');
+    const guest = await connect(f.url);
+    guest.send({ type: 'hello', token: 'guest' });
+    await guest.next('hello_ok');
+    const started = Promise.withResolvers<undefined>();
+    const create = f.profiles.create.bind(f.profiles);
+    f.profiles.create = async (...args) => {
+      started.resolve(undefined);
+      await gate.promise;
+      return create(...args);
+    };
+    guest.send({ type: 'join', seq: 1, nick: 'Guest', color: 'p-2' });
+    await started.promise;
+    host.c.send({ type: 'start_match', seq: 2 });
+    const ack = await host.c.next('ack');
+    expect(ack.result).toBe('invalid');
+    expect(ack.message).toContain('входит игрок');
+    expect(f.shell.getState().phase).toBe('LOBBY');
+    gate.resolve(undefined);
+    await guest.next('join_ok');
+    expect(f.shell.getState().playerOrder).toHaveLength(2);
+  } finally {
+    gate.resolve(undefined);
     f.stop();
     rmSync(dir, { recursive: true, force: true });
   }

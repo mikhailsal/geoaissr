@@ -197,7 +197,12 @@
     />
   </header>
 
-  <div class="hud-left" class:metered={frameMeter.enabled} inert={mobileMapOpen}>
+  <div
+    class="hud-left"
+    class:metered={frameMeter.enabled}
+    class:crowded={view.players.length + (view.active?.botProgress.length ?? 0) > 6}
+    inert={mobileMapOpen}
+  >
     {#if frameMeter.enabled}<div class="panel round-meter"><VersionMeter /></div>{/if}
     {#if view.phase === 'ROUND_ACTIVE' && view.active}
       <PlayerList players={view.players} botProgress={view.active.botProgress} />
@@ -423,8 +428,9 @@
       grid-row: 2;
       grid-column: 1 / -1;
     }
-    /* The avatars fit beside the compass; the wider frame meter goes below it. */
-    .hud-left.metered {
+    /* Multiple columns of avatars or the frame meter need the width below the timer. */
+    .hud-left.metered,
+    .hud-left.crowded {
       top: calc(var(--hud-height) + 2 * var(--sp-3));
     }
   }

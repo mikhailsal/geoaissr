@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { capture } from './results-screens';
 import { assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
@@ -288,3 +289,48 @@ for (const mode of ['denied', 'unavailable'] as const) {
     }
   });
 }
+
+test('a rejected start explains the pending guest and allows an immediate retry', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer({});
+  const reason = 'В комнату входит игрок. Дождитесь входа и отключите лишних ИИ.';
+  let starts = 0;
+  try {
+    await page.routeWebSocket(
+      (url) => url.pathname === '/ws',
+      (socket) => {
+        const upstream = socket.connectToServer();
+        socket.onMessage((message) => {
+          const frame = typeof message === 'string' ? (JSON.parse(message) as ClientMessage) : null;
+          if (frame?.type !== 'start_match') {
+            upstream.send(message);
+            return;
+          }
+          // Hold the retry so the alert must disappear before any new state or success ACK.
+          if (++starts !== 1) return;
+          const ack: ServerMessage = {
+            type: 'ack',
+            seq: frame.seq,
+            serverNow: Date.now(),
+            result: 'invalid',
+            message: reason,
+          };
+          socket.send(JSON.stringify(ack));
+        });
+      },
+    );
+    await join(page, server.hostUrl, 'Оля');
+    const start = page.getByRole('button', { name: 'Начать', exact: true });
+    await start.click();
+    const alert = page.getByRole('alert').filter({ hasText: reason });
+    await expect(alert).toBeVisible();
+    await expect(start).toBeEnabled();
+    await start.click();
+    await expect.poll(() => starts).toBe(2);
+    await expect(alert).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Готовим раунд…' })).toBeDisabled();
+  } finally {
+    await server.stop();
+  }
+});

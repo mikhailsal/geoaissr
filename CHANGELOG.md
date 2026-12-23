@@ -2,6 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.23] - 2026-12-23
+
+### Changed
+
+- **Larger matches** Play solo against 11 AI opponents or bring eight people and four AI opponents. All rooms share the server’s limit of 11 active opponents. If a friend joins a full lobby, switch off an opponent before starting.
+- **Saved opponents** Keep up to 12 opponents in «Список ИИ». Only active opponents take seats. When the match is full, new opponents start switched off.
+
+### Added
+
+- **Host load** Compare [MCP bridge discovery times and memory use](https://github.com/mikhailsal/geoaissr/actions/runs/51165447246/job/158021392872) for Intuits and Detectives. The synthetic benchmark runs only on Linux in GitHub Actions, not locally.
+
 ## [0.7.22] - 2026-12-22
 
 ### Added

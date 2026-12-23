@@ -73,8 +73,7 @@ export * from './bot-messages.ts';
 export { ROUND_INTRO_MS, COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS } from './round-timing.ts';
 export const MAX_WS_MESSAGE_BYTES = 16 * 1024;
 
-export const MAX_HUMANS = 8;
-export const MAX_BOTS = 3;
+export * from './participant-limits.ts';
 export const MAX_WS_CONNECTIONS = 32;
 export const MAX_PENDING_AUTH_CONNECTIONS = 8;
 export const UNAUTH_TIMEOUT_MS = 5_000;
@@ -215,6 +214,8 @@ export interface PlayerView {
   id: string;
   name: string;
   color: (typeof PARTICIPANT_COLOR_IDS)[number];
+  /** Original profile choice when a temporary playing color resolves a collision. */
+  preferredColor?: (typeof PARTICIPANT_COLOR_IDS)[number];
   isHost: boolean;
   connected: boolean;
   /** This lobby seat still has the previous match open. */
@@ -307,7 +308,11 @@ export interface TunnelStatusView {
   changedSinceStart: boolean;
 }
 
-export type BotSlotLobbyView = BotSlotConfig & { wins6h: number };
+export type BotSlotLobbyView = BotSlotConfig & {
+  wins6h: number;
+  /** Saved choice when the playing color is a temporary substitute. */
+  preferredColor?: BotSlotConfig['color'];
+};
 
 type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIndex?: number };
 

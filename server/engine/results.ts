@@ -1,3 +1,4 @@
+import { playingColors } from './seats.ts';
 import { finishMatch } from './final.ts';
 import { archivedCamera } from './camera.ts';
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
@@ -18,6 +19,7 @@ import {
 import type {
   ActiveRoundState,
   BotRoundState,
+  FinalMatchState,
   ReduceOutput,
   RoomState,
   RoundArchiveRecord,
@@ -87,6 +89,7 @@ function scoreHumansForRound(
   answeredNames: string[];
 } {
   const nextPlayers = { ...state.players };
+  const colors = playingColors(state).humans;
   const rawEntries: UnrankedEntry[] = [];
   const answeredNames: string[] = [];
 
@@ -109,7 +112,7 @@ function scoreHumansForRound(
       wins6h: p.profileId ? (state.wins6h.byProfileId[p.profileId] ?? 0) : 0,
       id: p.id,
       name: p.name,
-      color: p.color,
+      color: colors.get(pid) ?? p.color,
       isAi: false,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
@@ -350,9 +353,9 @@ interface AggregatedParticipant {
   totalAnsweredDistanceKm: number;
 }
 
-export function computeFinalRankings(
-  state: Pick<RoomState, 'playerOrder' | 'players' | 'playedRounds'>,
-) {
+export function computeFinalRankings(state: FinalMatchState) {
+  // The host can end a round before a newly seated human has a scored entry.
+  const colors = playingColors(state).humans;
   const agg = new Map<string, AggregatedParticipant>();
   for (const id of state.playerOrder) {
     const p = state.players[id];
@@ -360,7 +363,7 @@ export function computeFinalRankings(
     agg.set(p.id, {
       id: p.id,
       name: p.name,
-      color: p.color,
+      color: colors.get(id) ?? p.color,
       isAi: false,
       totalScore: 0,
       answeredRounds: 0,
@@ -380,6 +383,7 @@ export function computeFinalRankings(
       };
       agg.set(id, {
         ...cur,
+        color: entry.color,
         totalScore: cur.totalScore + entry.roundScore,
         answeredRounds: cur.answeredRounds + (entry.distanceKm !== null ? 1 : 0),
         totalAnsweredDistanceKm: cur.totalAnsweredDistanceKm + (entry.distanceKm ?? 0),

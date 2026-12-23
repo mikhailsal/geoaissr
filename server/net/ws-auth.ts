@@ -1,12 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ServerWebSocket } from 'bun';
-import {
-  MAX_HUMANS,
-  MAX_NICK_LEN,
-  type ClientMessage,
-  type ServerMessage,
-} from '../../shared/protocol.ts';
+import { MAX_NICK_LEN, type ClientMessage, type ServerMessage } from '../../shared/protocol.ts';
 import type { StoredProfile } from '../../shared/storage-schemas.ts';
+import { roomHumanCapacity } from '../rooms/activity.ts';
 import type { RoomState } from '../engine/types.ts';
 import { computeLobbySummary, occupiedSeats } from '../engine/seats.ts';
 import { handleProfileAction } from '../engine/profile.ts';
@@ -106,7 +102,7 @@ export function profileError(
     code,
     message: {
       profile_store_unavailable: STORE_UNAVAILABLE,
-      room_full: 'Комната заполнена (максимум 8 игроков).',
+      room_full: 'Комната заполнена. Попробуйте войти позже.',
       host_required:
         'Для входа хоста нужен код профиля хоста или личная ссылка из терминала сервера.',
       invalid_profile_token: 'Неверный код профиля.',
@@ -131,9 +127,8 @@ function checkNewJoinEligibility(
   const reservations = [...pendingRoles];
   const seats = occupiedSeats(state);
   const hasHost = seats.some((p) => p.isHost) || reservations.includes('host');
-  return (
-    seats.length + reservations.length < (role !== 'host' && !hasHost ? MAX_HUMANS - 1 : MAX_HUMANS)
-  );
+  const reservedHost = role !== 'host' && !hasHost ? 1 : 0;
+  return seats.length + reservations.length + reservedHost < roomHumanCapacity(state);
 }
 export function handleProfileLogin(
   ctx: CoordCtx,
@@ -419,7 +414,7 @@ export async function handleJoinMsg(
     return;
   }
   if (!checkNewJoinEligibility(state, ws.data.role, ctx.pendingJoinRoles.values())) {
-    sendJoinErr('room_full', 'Комната заполнена (максимум 8 игроков).');
+    sendJoinErr('room_full', 'Комната заполнена. Попробуйте войти позже.');
     return;
   }
   let profile: StoredProfile;

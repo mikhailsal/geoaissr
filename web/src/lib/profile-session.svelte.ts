@@ -80,7 +80,7 @@ export class ProfileSession {
     if (!me) return;
     const profileId = this.restoredProfileId ?? this.pendingJoin?.profileId;
     if (!profileId) return;
-    this.saved = { ...this.saved, profileId, nick: me.name, color: me.color };
+    this.saved = { ...this.saved, profileId, nick: me.name, color: me.preferredColor ?? me.color };
     saveProfile(this.saved);
     this.pendingJoin = null;
     this.restoredProfileId = null;

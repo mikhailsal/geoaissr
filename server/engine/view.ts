@@ -1,11 +1,12 @@
 import { cameraView } from './camera.ts';
-import { playingHumansInRound } from './seats.ts';
+import { playingColors, playingHumansInRound, remainingBotSeats } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
 import { roundHarnessProblem } from '../../shared/play-style.ts';
 import {
   COUNTDOWN_MS,
+  MAX_PARTICIPANTS,
   type ClientViewState,
   type PlayerView,
   type RoundResultEntryView,
@@ -18,6 +19,12 @@ import type { FinalMatchState, RoomState } from './types.ts';
 
 export function computeStartBlockedReasons(state: RoomState): string[] {
   const reasons: string[] = [];
+  const remaining = remainingBotSeats(state);
+  if (remaining < 0) {
+    reasons.push(
+      `В партии не больше ${MAX_PARTICIPANTS} участников. Отключите лишних ИИ: ${-remaining}.`,
+    );
+  }
   if (state.quotaSummary.needsResetConfirm) {
     reasons.push('До старта требуется подтверждение сброса квоты');
   } else if (!state.quotaSummary.sufficient) {
@@ -43,18 +50,23 @@ export function computeStartBlockedReasons(state: RoomState): string[] {
   return reasons;
 }
 
-function projectPlayers(state: RoomState): PlayerView[] {
+function projectPlayers(
+  state: RoomState,
+  colors: ReturnType<typeof playingColors>['humans'],
+): PlayerView[] {
   const active = state.loadingOrActive;
   const players: PlayerView[] = [];
   for (const id of state.playerOrder) {
     const p = state.players[id];
     if (!p) continue;
     const hg = active?.humanGuesses[id];
+    const color = colors.get(id) ?? p.color;
     players.push({
       wins6h: p.profileId ? (state.wins6h.byProfileId[p.profileId] ?? 0) : 0,
       id: p.id,
       name: p.name,
-      color: p.color,
+      color,
+      ...(color !== p.color ? { preferredColor: p.color } : {}),
       avatar: p.avatar,
       isHost: p.isHost,
       connected: p.connected,
@@ -341,6 +353,7 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
   const final = finalForViewer(state, viewerId);
   const match = final ?? state;
   const settings = match.settings;
+  const colors = playingColors(match);
   const hostConnected = state.playerOrder.some((id) => {
     const p = state.players[id];
     return Boolean(p?.isHost && p.connected);
@@ -381,8 +394,16 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     winsWarning: state.winsWarning,
     tunnel: state.tunnel,
     quota: state.quotaSummary,
-    players: projectPlayers(state),
-    bots: settings.bots.map((b) => ({ ...b, wins6h: state.wins6h.byBotId[b.id] ?? 0 })),
+    players: projectPlayers(state, colors.humans),
+    bots: settings.bots.map((b) => {
+      const color = colors.bots.get(b.id) ?? b.color;
+      return {
+        ...b,
+        color,
+        ...(color !== b.color ? { preferredColor: b.color } : {}),
+        wins6h: state.wins6h.byBotId[b.id] ?? 0,
+      };
+    }),
     availableHarnesses: state.availableHarnesses,
     loading: projectLoading(state, viewerId),
     active: projectActive(state, viewerId, now),

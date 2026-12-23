@@ -1,6 +1,6 @@
 # geoaissr
 
-A multiplayer geography guessing game for 1–8 people and up to 3 AI opponents (`claude`, `codex`, `agy`). The server runs on the host's computer and shares a common room with friends through a one-time link, using a Cloudflare Quick Tunnel or your own `--public-url`.
+A multiplayer geography guessing game for up to 12 participants, including 1–8 people and up to 11 AI opponents (`claude`, `codex`, `agy`). The server runs on the host's computer and shares a common room with friends through a one-time link, using a Cloudflare Quick Tunnel or your own `--public-url`.
 
 ## Quick start (4 steps)
 
@@ -78,9 +78,11 @@ The AI opponents use CLI tools that are already installed and signed in on the h
 - **Important about `agy`:** `agy` can technically read the user's files when it runs on the system (unlike `claude`/`codex`, where snapshots are passed only in the memory of the MCP process). Do not keep plaintext secrets or private keys in your home directory; `.env` is passed only to the game process.
 - The lobby has a **«Проверить зрение»** ("Check vision") button for each AI slot — use it after choosing a new model or snapshot size.
 
-As host, open **«Список ИИ»** below the lobby stage to see every saved opponent, its model, play style and vision check result. Add or remove opponents there and switch them on or off for the match. All three saved slots count, even when switched off. At **3/3**, remove an opponent to make room for a new one or a copy.
+As host, open **«Список ИИ»** below the lobby stage to see every saved opponent, its model, play style and vision check result. Add or remove opponents there and switch them on or off for the match. You can save 12 opponents. Only those switched on take a seat. At **12/12** saved, remove one before adding or copying another.
 
-Use **«Копировать»** to try a different effort or play style without changing the original. The copy keeps the settings and appearance but gets a new color. Custom names get a numbered suffix. Automatic names follow the model, and the lobby numbers matching names for display. The copy starts switched off with no wins or vision check result. Open **«Настройки»** to adjust it and run the vision check, then switch it on when ready.
+People get priority in the lobby. With eight people, four seats remain for AI. If someone joins after you fill the seats, switch off enough opponents to start. You can still add an opponent with no seat available. It starts switched off.
+
+Use **«Копировать»** to try a different effort or play style without changing the original. The copy keeps the settings and appearance. Players in a match get distinct colors even when their saved preferences overlap. Custom names get a numbered suffix. Automatic names follow the model, and the lobby numbers matching names for display. The copy starts switched off with no wins or vision check result. Open **«Настройки»** to adjust it and run the vision check, then switch it on when ready.
 
 Each AI slot has a play style (**«Стиль игры»** in the slot settings). **«Интуит»** is one process that sees the frames and guesses. **«Детектив»** is two processes: the «глаза» see the frames and describe them without naming a place, the «мозг» reads the descriptions, asks for more and places the pin. It runs on `claude`, `codex` and `agy`. By default both processes use the slot's harness and model; under «Глаза детектива» the eyes can run on another harness and model, for example a cheap vision model for the eyes and a strong one for the brain. The brain and the eyes have their own effort («Усилия мозга», «Усилия глаз»); the eyes default to low, which is usually enough to describe frames and keeps their answers fast. A Detective needs a round of at least 90 seconds; otherwise the slot plays Intuit for that match and the lobby says why. It spends tokens for both processes. On `agy` the brain's file guard denies every file read, so the brain cannot open the eyes' frames; if the guard leaves no record, the result card says that isolation was not confirmed.
 
@@ -93,6 +95,31 @@ The token badge shows CLI-reported usage when available. Its tooltip separates i
 For a Detective the card shows the eyes' report, every exchange between the brain and the eyes, and the token split by process.
 
 The [bot tool and accounting reference](docs/bot-tools.md) describes the step journal fields, checkpoints and final submissions, camera parameters, the Detective play style and token normalization. The dry evaluation exercises the runtime and scoring pipeline with fake bots; a live `bun run eval:bots` run measures one real bot configuration on the licensed photo set ([details](docs/evals/README.md)), and neither guarantees how well a model follows the prompt.
+
+**Host load and quotas**
+
+The server can run up to 11 opponents across all rooms combined. If another room has claimed the remaining capacity, choose fewer opponents or wait for that match to end. Eleven Intuits launch 11 CLI processes per round and eleven Detectives launch 22. Both roles use the host’s subscriptions. Start small and watch CPU, memory and provider limits before adding more.
+
+At the 11-opponent limit, [a GitHub Actions run on December 22, 2026](https://github.com/mikhailsal/geoaissr/actions/runs/51165447246/job/158021392872) measured tool discovery in 533 ms for Intuits (11 MCP bridges, 590 MiB summed RSS) and 1,021 ms for Detectives (22 bridges, 1,176 MiB summed RSS). The synthetic benchmark starts real bridges but simulates the CLI roles. Summing resident memory across concurrent bridges counts shared pages more than once. These figures exclude AI CLIs, gameplay and image processing, so they do not predict total host load or subscription usage.
+
+The benchmark runs only on Linux in GitHub Actions. It does not run by default and needs no live tokens. To reproduce it on a PR branch, temporarily add this step after **Run unit and integration tests** in the `unit` job of `.github/workflows/ci.yml`:
+
+```yaml
+- name: Measure bot load
+  run: bun scripts/measure-bot-load.ts
+```
+
+Push the change, read **Measure bot load** in the PR’s Actions log, then remove the step before merging.
+
+For panorama rounds with AI, the [pre-match quota calculation](server/storage/quota.ts) budgets 12 shared Static Street View requests per round plus `4 × (move limit + 3)` per opponent. With four moves each, five rounds need at most `5 × (12 + 28 × opponents)` requests out of the default 8,000 per month.
+
+| Active opponents | Requests per round | Requests over five rounds |
+| ---------------: | -----------------: | ------------------------: |
+|                3 |                 96 |                       480 |
+|                6 |                180 |                       900 |
+|               11 |                320 |                     1,600 |
+
+If the forecast exceeds the remaining quota, reduce the move limit, opponents or rounds. NMPZ rounds use a separate allowance of two shared static requests per round.
 
 ---
 

@@ -5,22 +5,39 @@ import type { LocationService } from '../location.ts';
 import type { ServerLogger } from '../log.ts';
 import { createBotToolApiServer, type BotToolApiServer } from './api.ts';
 import { logBotDiagnostic } from './diagnostics.ts';
-import type { ActiveBotHandle, CustomBotLaunchBuilder } from './process.ts';
+import type { CustomBotLaunchBuilder } from './process.ts';
 import { dispatchLaunchFailure, launchBotProcess, stopBotHandle } from './runner-launch.ts';
+import { createRoundRunner, type RoundLaunch } from './runner-rounds.ts';
 import type { BotRunner, RunnerCtx } from './runner-types.ts';
 import { runVisionCheck } from './vision-check.ts';
 
 export type { BotRunner } from './runner-types.ts';
 
-function roundHandles(
+function launchSlot(
   ctx: RunnerCtx,
-  matchId: string,
-  gen: number,
-  roundNumber: number,
-): ActiveBotHandle[] {
-  return [...ctx.activeHandles.values()].filter(
-    (h) => h.matchId === matchId && h.gen === gen && h.roundNumber === roundNumber,
-  );
+  { matchId, gen, roundNumber, target, moveEnabled, styleFallbacks }: RoundLaunch,
+  slot: RoundLaunch['bots'][number],
+): void {
+  const params = { matchId, gen, roundNumber, target, slot, moveEnabled };
+  const reason = styleFallbacks?.[slot.id];
+  if (reason) {
+    logBotDiagnostic(ctx.logger, 'bot_style_fallback', {
+      matchId,
+      gen,
+      roundNumber,
+      slotId: slot.id,
+      harness: slot.harness,
+      requested: 'detective',
+      played: 'intuit',
+      reason,
+    });
+  }
+  try {
+    launchBotProcess(ctx, params);
+  } catch (err) {
+    // One bot failing to launch (e.g. disk full) must not block the others.
+    dispatchLaunchFailure(ctx, params, err);
+  }
 }
 
 const closedVisionCheck = () =>
@@ -68,50 +85,14 @@ export function createBotRunner(opts: {
 
   let closed = false;
   return {
-    startRoundBots({ matchId, gen, roundNumber, target, bots, moveEnabled, styleFallbacks }) {
-      if (closed) return;
-      for (const slot of bots) {
-        const params = { matchId, gen, roundNumber, target, slot, moveEnabled };
-        const reason = styleFallbacks?.[slot.id];
-        if (reason) {
-          logBotDiagnostic(ctx.logger, 'bot_style_fallback', {
-            matchId,
-            gen,
-            roundNumber,
-            slotId: slot.id,
-            harness: slot.harness,
-            requested: 'detective',
-            played: 'intuit',
-            reason,
-          });
-        }
-        try {
-          launchBotProcess(ctx, params);
-        } catch (err) {
-          // One bot failing to launch (e.g. disk full) must not block the others.
-          dispatchLaunchFailure(ctx, params, err);
-        }
-      }
-    },
-    releaseObserve(matchId, gen, roundNumber, blinkEndsAt) {
-      const now = Date.now();
-      for (const h of roundHandles(ctx, matchId, gen, roundNumber)) {
-        h.setStartedAt(now);
-        h.releaseObserve(blinkEndsAt);
-      }
-    },
-    setRoundDeadline(matchId, gen, roundNumber, atMs) {
-      for (const h of roundHandles(ctx, matchId, gen, roundNumber)) h.setRoundDeadline?.(atMs);
-    },
-    stopBot(matchId, gen, botId, reason) {
-      const h = ctx.activeHandles.get(botId);
-      if (!h || h.matchId !== matchId || h.gen !== gen) return;
-      void stopBotHandle(ctx, h, reason);
-    },
-    async stopAll(reason) {
-      const stops = [...ctx.activeHandles.values()].map((h) => stopBotHandle(ctx, h, reason));
-      await Promise.allSettled(stops);
-    },
+    ...createRoundRunner({
+      activeHandles: ctx.activeHandles,
+      isClosed: () => closed,
+      launch: (round, slot) => {
+        launchSlot(ctx, round, slot);
+      },
+      stop: (handle, reason) => stopBotHandle(ctx, handle, reason),
+    }),
     runVisionCheck: (slot) => (closed ? closedVisionCheck() : startVisionCheck(ctx, slot)),
     getApiBaseUrl: () => ctx.api.baseUrl,
     async close() {

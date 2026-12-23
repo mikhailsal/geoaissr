@@ -168,6 +168,10 @@
   }
 
   .results-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--asphalt-800);
     text-align: left;
     font-size: 0.78rem;
     color: var(--paper-dim);
@@ -190,6 +194,7 @@
   }
 
   .player-cell {
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     gap: 0.5rem;

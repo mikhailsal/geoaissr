@@ -11,6 +11,7 @@
   import type { ParticipantColorId } from '$shared/colors';
   import type { ClientViewState, ConfirmedReaders, LobbySettingsPatch } from '$shared/protocol';
   import type { BotAction } from '../lib/game-commands.svelte';
+  import { lobbyCapacity } from '../lib/lobby-number';
   import BotList from '../components/BotList.svelte';
   import BotSlotEditor from '../components/BotSlotEditor.svelte';
   import HostMenu from '../components/HostMenu.svelte';
@@ -29,6 +30,7 @@
     profile: Snippet<[() => void]>;
     onResetBotWins: (id: string) => void;
     starting: boolean;
+    startError: string | null;
     checkingVisionBotIds: ReadonlyMap<string, unknown>;
     visionToastByBot: Record<string, VisionToast | undefined>;
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
@@ -58,6 +60,7 @@
     profile,
     onResetBotWins,
     starting,
+    startError,
     checkingVisionBotIds,
     visionToastByBot,
     onUpdateLobby,
@@ -166,10 +169,10 @@
   });
   const usedColors = $derived<ParticipantColorId[]>([
     ...view.players.map((p) => p.color),
-    ...view.bots.map((b) => b.color),
+    ...view.bots.filter((b) => b.enabled).map((b) => b.color),
   ]);
-  const enabledBotsCount = $derived(view.bots.filter((b) => b.enabled).length);
-  const minDurationSec = $derived(enabledBotsCount > 0 ? 60 : 30);
+  const capacity = $derived(lobbyCapacity(view.players.length, view.bots));
+  const minDurationSec = $derived(capacity.playing > 0 ? 60 : 30);
 </script>
 
 <main bind:this={stageRoot}>
@@ -180,6 +183,7 @@
     {connected}
     {returning}
     {starting}
+    {startError}
     onEdit={openWardrobe}
     onStart={onStartMatch}
     {onReady}
@@ -298,6 +302,7 @@
       config={bot}
       availableHarnesses={view.availableHarnesses}
       {usedColors}
+      enableBlocked={capacity.enableBlocked}
       isCheckingVision={checkingVisionBotIds.has(bot.id)}
       visionToast={visionToastByBot[bot.id]}
       isHost={view.viewerIsHost && connected && !botPending}

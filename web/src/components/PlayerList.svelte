@@ -14,7 +14,11 @@
   const visibleHumans = $derived(players.filter((p) => !p.isSpectator));
 </script>
 
-<aside class="rail panel" aria-label="Участники раунда">
+<aside
+  class="rail panel"
+  class:dense={visibleHumans.length + botProgress.length >= 7}
+  aria-label="Участники раунда"
+>
   <ul class="list">
     {#each visibleHumans as p (p.id)}
       <li class="row" class:answered={p.confirmed}>
@@ -130,6 +134,32 @@
     color: var(--signal);
   }
 
+  /* Keep details accessible when the rail switches to avatars only. */
+  @media (max-width: 1279px), (max-height: 660px) {
+    .dense :global(.wins),
+    .dense .meta {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .dense .mark {
+      display: grid;
+    }
+
+    .dense .list {
+      flex-wrap: wrap;
+      max-height: min(45dvh, 280px);
+    }
+
+    .rail.dense {
+      max-width: none;
+    }
+  }
+
   @media (max-width: 1279px) {
     .meta {
       position: absolute;
@@ -144,7 +174,6 @@
       display: grid;
     }
 
-    /* A full room folds into a second column and leaves the lower half of the panorama free. */
     .list {
       flex-wrap: wrap;
       max-height: min(45dvh, 280px);
