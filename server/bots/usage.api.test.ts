@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { apiUsage, complete } from './api-client/provider.ts';
 import { createUsageParser } from './usage.ts';
 
-const turn = { type: 'api_usage', inputTokens: 10, outputTokens: 3, cachedInputTokens: 8 };
+const turn = { type: 'api_usage' as const, inputTokens: 10, outputTokens: 3, cachedInputTokens: 8 };
 
 test('API counts cached input once and aggregates split usage and cost across JSONL turns', () => {
   const usage = createUsageParser('api');
