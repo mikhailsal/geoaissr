@@ -696,6 +696,37 @@ test('a bot rename and model change preserve character totals across legacy game
   ]);
 });
 
+test('namesake character labels survive reversed finishes in later games without other humans', () => {
+  function finish(day: string, copyWins: boolean) {
+    const record = copiedBots(day, false);
+    const [viewer, original, peer, copy] = record.participants;
+    if (!viewer || !original || !peer || !copy) throw new Error('Missing namesakes');
+    original.name = 'Atlas';
+    const [winner, runnerUp] = copyWins ? ([copy, original] as const) : ([original, copy] as const);
+    winner.rank = 1;
+    runnerUp.rank = 2;
+    record.participants = [winner, runnerUp, viewer];
+    if (!copyWins) record.participants.push(peer);
+    return record;
+  }
+  const first = finish('21', false);
+  const original = { name: 'Atlas', isAi: true, wins: 1, games: 1 };
+  const copy = { name: 'Atlas №2', isAi: true, wins: 0, games: 1 };
+  const before = standings([first]).winBreakdown;
+  expect(before.characters.filter((row) => row.isAi)).toEqual([original, copy]);
+  const stopped = apiMatch('guest', 'host', '24', 'Atlas', 'alpha');
+  stopped.plannedRounds = 2;
+  const extra = stopped.participants[1];
+  if (!extra) throw new Error('Missing stopped bot');
+  extra.id = 'another-private-id';
+  const after = standings([first, finish('22', true), finish('23', true), stopped]).winBreakdown;
+  expect(after.characters.filter((row) => row.isAi)).toEqual([
+    { ...copy, wins: 2, games: 3 },
+    { ...original, games: 3 },
+  ]);
+  expect(after.charactersWithOthers.filter((row) => row.isAi)).toEqual([original, copy]);
+});
+
 test('excluded matches still protect API and vision aliases in both filtered standings', () => {
   const route = 'private/api';
   const eyes = 'private/vision';
@@ -717,5 +748,57 @@ test('excluded matches still protect API and vision aliases in both filtered sta
     expect(table.filter((row) => row.isAi)).toEqual([
       { name: 'Scout', isAi: true, wins: 0, games: 2 },
     ]);
+  }
+});
+
+test('all four standings reject sensitive aliases, internal IDs and numbered private copies', () => {
+  const route = 'private/primary';
+  const token = 'a'.repeat(32);
+  for (const alias of [
+    route,
+    `${route} 2`,
+    `${route} 2 2`,
+    'sk-secret',
+    token,
+    `${token} 2`,
+    'b',
+    'b 10 2',
+  ]) {
+    const latest = apiMatch('guest', 'host', '23', alias, route);
+    const safe = apiMatch('guest', 'host', '22', 'Scout 2', route);
+    const old = apiMatch('guest', 'host', '21', 'Old', route);
+    for (const records of [[latest], [old, safe, latest]]) {
+      const { winTable, winBreakdown } = standings(records);
+      const name = records.length === 1 ? 'Бот' : 'Scout 2';
+      for (const table of [
+        winTable,
+        winBreakdown.modelsWithOthers,
+        winBreakdown.characters,
+        winBreakdown.charactersWithOthers,
+      ]) {
+        expect(table?.filter((row) => row.isAi)).toEqual([
+          { name, isAi: true, wins: 0, games: records.length },
+        ]);
+      }
+    }
+  }
+});
+
+test('a copied bot cannot publish the source seat ID, but a distinct public label survives', () => {
+  const source = apiMatch('guest', 'host', '21', 'Scout', 'private/source');
+  const copy = apiMatch('guest', 'host', '22', 'b 2', 'private/copy');
+  const bot = copy.participants[1];
+  const telemetry = copy.rounds[0]?.bots[0];
+  if (!bot || !telemetry) throw new Error('Missing copied bot');
+  bot.id = 'copy';
+  telemetry.botId = 'copy';
+  const { winTable, winBreakdown } = standings([source, copy]);
+  for (const table of [winTable, ...Object.values(winBreakdown)]) {
+    expect(
+      table
+        ?.filter((row) => row.isAi)
+        .map((row) => row.name)
+        .sort((a, b) => a.localeCompare(b, 'en')),
+    ).toEqual(['Scout', 'Бот']);
   }
 });

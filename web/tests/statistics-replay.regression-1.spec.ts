@@ -882,7 +882,8 @@ test('win table spans the archive and preserves the selected player in history',
     await page.goto(server.hostUrl);
     await open.click();
     await wins.click();
-    await dialog.getByRole('button', { name: 'По моделям', exact: true }).click();
+    const byModel = dialog.getByRole('button', { name: 'По моделям', exact: true });
+    await byModel.click();
     const table = dialog.getByRole('table', { name: 'Таблица побед' });
     const headers = [/^Наблюдатель\s*Вы$/, /^meridian\/compass-v2\s*ИИ$/, /^atlas-mini\s*ИИ$/];
     await expect(table.getByRole('rowheader')).toHaveText(headers);
@@ -902,14 +903,14 @@ test('win table spans the archive and preserves the selected player in history',
     const error = dialog.getByRole('alert');
     await expect(error).toContainText('Не удалось загрузить статистику.');
     await wins.click();
-    await dialog.getByRole('button', { name: 'По моделям', exact: true }).click();
+    await expect(byModel).toHaveAttribute('aria-pressed', 'true');
     await expect(table.getByRole('cell')).toHaveText(totals);
     await expect(error).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Обзор', exact: true }).click();
     await dialog.getByRole('button', { name: 'Повторить', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Атлас', exact: true })).toBeVisible();
     await wins.click();
-    await dialog.getByRole('button', { name: 'По моделям', exact: true }).click();
+    await expect(byModel).toHaveAttribute('aria-pressed', 'true');
     await expect(table.getByRole('cell')).toHaveText(totals);
     await expect(table.getByRole('rowheader')).toHaveText(headers);
     await page.setViewportSize({ width: 320, height: 700 });

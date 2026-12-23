@@ -59,6 +59,18 @@ function compareRows(a: WinTableRow, b: WinTableRow) {
   );
 }
 
+// Manual lobby copies append " 2", " 3", etc. A copy can itself be copied
+// and has a different seat ID, so check each stem against all shared bot IDs.
+function safeAlias(name: string, privateModels: Set<string>, botIds: Set<string>) {
+  let stem = name;
+  while (true) {
+    if (sensitiveName.test(stem) || botIds.has(stem) || privateModels.has(stem)) return false;
+    const suffix = / (?:[2-9]|[1-9]\d+)$/.exec(stem);
+    if (!suffix) return true;
+    stem = stem.slice(0, suffix.index);
+  }
+}
+
 // Resolve labels only once, using privacy evidence and names from the full shared
 // history. Filtering must neither expose a private route nor renumber namesakes.
 function publicRows(
@@ -66,6 +78,7 @@ function publicRows(
   tallies: Map<string, Tally>,
   names: Map<string, string[]>,
   privateModels: Set<string>,
+  botIds: Set<string>,
 ) {
   const used = new Set<string>();
   if (grouping === 'models') used.add('Неизвестная модель');
@@ -79,7 +92,7 @@ function publicRows(
       if (!model) return 'Неизвестная модель';
       if (!privateModels.has(model)) return model;
     }
-    const base = names.get(key)?.find((name) => !privateModels.has(name)) ?? 'Бот';
+    const base = names.get(key)?.find((name) => safeAlias(name, privateModels, botIds)) ?? 'Бот';
     let label = base;
     let n = nextSuffix.get(base) ?? 2;
     while (used.has(label)) label = `${base} №${n++}`;
@@ -131,6 +144,7 @@ function count(
 export function getWinTables(games: readonly SharedGame[], viewerName: string) {
   const names = new Map<string, string[]>();
   const privateModels = new Set<string>();
+  const botIds = new Set<string>();
   const byModel = new Map<string, Tally>();
   const byCharacter = new Map<string, Tally>();
   for (const { record, self } of games) {
@@ -160,10 +174,10 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
       const model = models.get(id) ?? undefined;
       const modelKey = `model:${model ?? ''}`;
       const characterKey = `character:${id}`;
+      botIds.add(id);
       const alias = name.trim();
       if (alias) {
         for (const key of [modelKey, characterKey]) {
-          if (key === characterKey && (alias === id || sensitiveName.test(alias))) continue;
           const candidates = names.get(key);
           if (candidates) candidates.push(alias);
           else names.set(key, [alias]);
@@ -174,8 +188,12 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
       count(byCharacter, characterKey, undefined, result, seen);
     }
   }
-  const models = publicRows('models', byModel, names, privateModels);
-  const characters = publicRows('characters', byCharacter, names, privateModels);
+  const models = publicRows('models', byModel, names, privateModels, botIds);
+  // Allocate namesake suffixes by competitive seat key, not the latest finish order.
+  const stableCharacters = new Map(
+    [...byCharacter].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  const characters = publicRows('characters', stableCharacters, names, privateModels, botIds);
   return {
     winTable: models.all,
     winBreakdown: {
