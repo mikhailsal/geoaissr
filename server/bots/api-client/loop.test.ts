@@ -5,6 +5,7 @@ import { createBotToolQueue, type ToolResponsePayload } from '../queue.ts';
 import { runClient } from './loop.ts';
 import type { Launch } from './transport.ts';
 
+const providerKey = crypto.randomUUID();
 const point = { lat: 39, lng: 12 };
 const step = {
   operation_id: 'turn-1',
@@ -79,8 +80,9 @@ async function scripted(
     port: 0,
     async fetch(request) {
       const body = (await request.json()) as Body;
+      const auth = request.headers.get('authorization');
       requests.push({
-        auth: request.headers.get('authorization'),
+        auth,
         path: new URL(request.url).pathname,
         body,
       });
@@ -90,7 +92,7 @@ async function scripted(
   });
   const config = {
     baseUrl: `http://127.0.0.1:${provider.port ?? 0}/v1`,
-    key: 'provider-only',
+    key: providerKey,
     model: 'vision+arena',
     apiUrl: api.baseUrl,
     botToken,
@@ -179,7 +181,7 @@ test('mixed frame history keeps the finding and replaces all four stale pixels w
       expect(requests).toHaveLength(4);
       for (const { body, auth, path } of requests) {
         expect(path).toBe('/v1/chat/completions');
-        expect(auth).toBe('Bearer provider-only');
+        expect(auth).toBe(`Bearer ${providerKey}`);
         expect(body.model).toBe('vision+arena');
         expect(body.tools.map((t) => t.function.name)).toEqual([
           'observe',
