@@ -10,7 +10,7 @@ import {
 } from '../../shared/protocol.ts';
 import { visionSubject } from '../../shared/play-style.ts';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
-import type { BotRunner } from '../bots/runner.ts';
+import type { BotRunner, VisionCheckOutcome } from '../bots/runner-types.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { EngineEvent } from '../engine/types.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
@@ -177,7 +177,7 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
   inflightVisionChecks.add(snap.id);
   sendAck('ok');
   void (async () => {
-    let outcome: { passed: boolean; elapsedMs: number; message: string };
+    let outcome: VisionCheckOutcome;
     try {
       outcome = await botRunner.runVisionCheck(snap);
     } catch (err) {
@@ -192,14 +192,14 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
     const cur = shell.getState();
     const live = cur.settings.bots.find((b) => b.id === snap.id);
     const tested = visionSubject(snap);
-    if (cur.phase !== 'LOBBY' || !live || !sameVisionSubject(snap, live)) {
+    if (outcome.skipped || cur.phase !== 'LOBBY' || !live || !sameVisionSubject(snap, live)) {
       onVisionResult?.({
         type: 'vision_check_result',
         serverNow: Date.now(),
         botId: snap.id,
         passed: false,
         elapsedMs: outcome.elapsedMs,
-        message: 'Параметры слота изменились во время проверки',
+        message: outcome.skipped ? outcome.message : 'Параметры слота изменились во время проверки',
       });
       return;
     }

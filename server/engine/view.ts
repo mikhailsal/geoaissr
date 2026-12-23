@@ -353,7 +353,7 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
   const final = finalForViewer(state, viewerId);
   const match = final ?? state;
   const settings = match.settings;
-  const colors = playingColors(state);
+  const colors = playingColors(match);
   const hostConnected = state.playerOrder.some((id) => {
     const p = state.players[id];
     return Boolean(p?.isHost && p.connected);
@@ -397,7 +397,7 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     players: projectPlayers(state, colors.humans),
     bots: settings.bots.map((b) => ({
       ...b,
-      color: final ? b.color : (colors.bots.get(b.id) ?? b.color),
+      color: colors.bots.get(b.id) ?? b.color,
       wins6h: state.wins6h.byBotId[b.id] ?? 0,
     })),
     availableHarnesses: state.availableHarnesses,

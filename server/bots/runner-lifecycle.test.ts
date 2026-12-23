@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
@@ -11,6 +11,8 @@ import { createBotImageService } from '../images/bot-image-service.ts';
 import { createFakeLocationService } from '../location.ts';
 import { createServerLogger, type ServerLogger } from '../log.ts';
 import { createQuotaManager } from '../storage/quota.ts';
+import type { ActiveBotHandle } from './process.ts';
+import { createRoundRunner } from './runner-rounds.ts';
 import { createBotRunner } from './runner.ts';
 
 function makeSlot(id: string): BotSlotConfig {
@@ -312,3 +314,104 @@ test('Blink publishes before launch and releases a late bot for guessing only', 
     },
   );
 });
+
+function controlledShutdown() {
+  const activeHandles = new Map<string, ActiveBotHandle>();
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const launched: string[] = [];
+  const releases: (number | undefined)[] = [];
+  const starts: number[] = [];
+  const deadlines: number[] = [];
+  const runner = createRoundRunner({
+    activeHandles,
+    isClosed: () => false,
+    launch({ matchId, gen, roundNumber }, slot) {
+      launched.push(`${gen}:${slot.id}`);
+      activeHandles.set(slot.id, {
+        matchId,
+        gen,
+        roundNumber,
+        slotId: slot.id,
+        workDir: '',
+        token: slot.id,
+        stopped: false,
+        abortQueue: () => {},
+        releaseObserve: (at) => releases.push(at),
+        setStartedAt: (at) => starts.push(at),
+        setRoundDeadline: (at) => deadlines.push(at),
+      });
+    },
+    stop(handle) {
+      // The monitor can remove the handle before process-group shutdown completes.
+      activeHandles.delete(handle.slotId);
+      return handle.slotId === 'b1' ? first.promise : second.promise;
+    },
+  });
+  return { runner, first, second, launched, releases, starts, deadlines };
+}
+
+test('the next round waits for all stops and retains its original release and shortened deadline', async () => {
+  const { runner, first, second, launched, releases, starts, deadlines } = controlledShutdown();
+  const round = { ...(await roundParams()), bots: [makeSlot('b1'), makeSlot('b2')] };
+  runner.startRoundBots(round);
+  expect(launched).toEqual(['1:b1', '1:b2']);
+  runner.stopBot('m1', 1, 'b1', 'budget');
+  const stopped = runner.stopAll('timeout');
+  runner.startRoundBots({ ...round, gen: 2, roundNumber: 2 });
+  const before = Date.now();
+  runner.releaseObserve('m1', 2, 2, before + 1000);
+  const after = Date.now();
+  runner.setRoundDeadline('m1', 2, 2, before + 5000);
+  runner.stopBot('m1', 2, 'b2', 'budget');
+  runner.releaseObserve('m1', 1, 1);
+  runner.setRoundDeadline('m1', 1, 1, before);
+  second.resolve();
+  await second.promise;
+  expect(launched).toEqual(['1:b1', '1:b2']);
+  first.resolve();
+  await stopped;
+  expect(launched).toEqual(['1:b1', '1:b2', '2:b1']);
+  expect(releases).toEqual([before + 1000]);
+  expect(starts).toHaveLength(1);
+  expect(starts[0]).toBeGreaterThanOrEqual(before);
+  expect(starts[0]).toBeLessThanOrEqual(after);
+  expect(deadlines).toEqual([before + 5000]);
+});
+
+test('a retry drains the old generation even without stopAll and only the latest retry launches', async () => {
+  const { runner, first, launched, releases } = controlledShutdown();
+  const round = { ...(await roundParams()), bots: [makeSlot('b1')] };
+  runner.startRoundBots(round);
+  runner.startRoundBots({ ...round, gen: 2 });
+  runner.releaseObserve('m1', 2, 1);
+  runner.startRoundBots({ ...round, gen: 3 });
+  expect(launched).toEqual(['1:b1']);
+  first.resolve();
+  await first.promise;
+  expect(launched).toEqual(['1:b1', '3:b1']);
+  expect(releases).toEqual([]);
+  runner.releaseObserve('m1', 3, 1);
+  expect(releases).toEqual([undefined]);
+});
+
+test.each(['stopAll', 'close'])(
+  '%s cancels a round queued behind an unfinished shutdown',
+  async (action) => {
+    let runDir = '';
+    await withRunner(
+      (dir) => (runDir = path.join(dir, 'run')),
+      async (runner) => {
+        const round = { ...(await roundParams()), bots: [makeSlot('b1')] };
+        runner.startRoundBots(round);
+        expect(existsSync(path.join(runDir, 'm1', 'r1-g1'))).toBe(true);
+        const stopped = runner.stopAll('timeout');
+        runner.startRoundBots({ ...round, gen: 2, roundNumber: 2 });
+        if (action === 'close') await runner.close();
+        else await runner.stopAll('match ended');
+        await stopped;
+        expect(existsSync(path.join(runDir, 'm1', 'r2-g2'))).toBe(false);
+      },
+    );
+  },
+);

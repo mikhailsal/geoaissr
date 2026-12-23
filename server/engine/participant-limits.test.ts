@@ -165,3 +165,90 @@ test('a full palette stays unique through round start, scoring and rankings with
   expect(new Set(computeFinalRankings(scored).map(({ item }) => item.color)).size).toBe(12);
   expect(scored.settings.bots.every((bot) => bot.color === 'p-1')).toBe(true);
 });
+
+function fullAutomaticMatch() {
+  const state = lobby(2, 10);
+  state.settings.pauseEveryRounds = 0;
+  const confirmedReaders = { gen: state.gen, playerIds: ['g1'] };
+  return reduce(state, { ...start, confirmedReaders }, 1000).state;
+}
+
+function secondAutomaticRound() {
+  let state = fullAutomaticMatch();
+  const { matchId, gen } = state;
+  state = reduce(
+    state,
+    { type: 'round_prepared', matchId, gen, roundNumber: 1, target: makeTarget() },
+    1100,
+  ).state;
+  for (const playerId of ['h', 'g1'])
+    state = reduce(state, { type: 'pano_loaded', playerId, roundNumber: 1 }, 1200).state;
+  state = reduce(state, { type: 'countdown_done', matchId, gen }, 10_800).state;
+  state = reduce(
+    state,
+    { type: 'submit_guess', playerId: 'g1', roundNumber: 1, lat: 55.75, lng: 37.61 },
+    11_000,
+  ).state;
+  state = reduce(state, { type: 'deadline_tick', matchId, gen, kind: 'round' }, 101_800).state;
+  return reduce(state, { type: 'deadline_tick', matchId, gen: state.gen, kind: 'results' }, 106_800)
+    .state;
+}
+
+test('an automatic replacement wakes an empty full round without displacing a reconnect or earlier scores', () => {
+  let state = secondAutomaticRound();
+  const { matchId, gen, roundNumber } = state;
+  expect(roundNumber).toBe(2);
+  const first = state.playedRounds[0]?.entriesByParticipant.g1;
+  expect(first?.roundScore).toBeGreaterThan(0);
+  state = reduce(state, { type: 'player_disconnect', playerId: 'g1', explicitLeave: true }).state;
+  state = reduce(state, { type: 'player_disconnect', playerId: 'h' }).state;
+  const prepared = reduce(state, {
+    type: 'round_prepared',
+    matchId,
+    gen,
+    roundNumber,
+    target: makeTarget(2),
+  });
+  expect(prepared.effects).toEqual([]);
+  state = join(prepared.state, 'new');
+  expect(state.players.new?.isSpectator).toBe(false);
+  expect(state.players.g1?.isSpectator).toBe(true);
+  expect(Object.keys(state.loadingOrActive?.humanGuesses ?? {})).toEqual(['h', 'new']);
+  const ready = reduce(state, { type: 'pano_loaded', playerId: 'new', roundNumber });
+  const timer = ready.effects.find((effect) => effect.type === 'schedule_countdown');
+  if (!timer) throw new Error('The replacement must restart the countdown without the host');
+  state = reduce(ready.state, { type: 'player_reconnect', playerId: 'h', isHost: true }).state;
+  state = reduce(state, { type: 'pano_loaded', playerId: 'h', roundNumber }).state;
+  state = reduce(state, { type: 'countdown_done', matchId, gen }, timer.atMs).state;
+  expect(state.phase).toBe('ROUND_ACTIVE');
+  const scored = reduce(
+    state,
+    { type: 'deadline_tick', matchId, gen, kind: 'round' },
+    timer.atMs + 90_000,
+  ).state;
+  const entries = scored.results?.entries ?? [];
+  expect(entries).toHaveLength(12);
+  expect(new Set(entries.map((entry) => entry.color)).size).toBe(12);
+  expect(
+    entries
+      .filter((entry) => !entry.isAi)
+      .map((entry) => entry.id)
+      .sort(),
+  ).toEqual(['h', 'new']);
+  expect(scored.playedRounds[0]?.entriesByParticipant.g1).toEqual(first);
+  expect(scored.playedRounds[1]?.entriesByParticipant.g1).toBeUndefined();
+  const departed = computeFinalRankings(scored).find(({ item }) => item.id === 'g1');
+  expect(departed?.item.totalScore).toBe(first?.roundScore);
+});
+
+test('temporary disconnects reserve every full-round slot until a guest explicitly leaves', () => {
+  let state = fullAutomaticMatch();
+  for (const playerId of ['h', 'g1'])
+    state = reduce(state, { type: 'player_disconnect', playerId }).state;
+  state = join(state, 'new');
+  expect(state.players.new?.isSpectator).toBe(true);
+  expect(Object.keys(state.loadingOrActive?.humanGuesses ?? {})).toEqual(['h', 'g1']);
+  state = reduce(state, { type: 'player_disconnect', playerId: 'g1', explicitLeave: true }).state;
+  expect(state.players.new?.isSpectator).toBe(false);
+  expect(Object.keys(state.loadingOrActive?.humanGuesses ?? {})).toEqual(['h', 'new']);
+});

@@ -1,3 +1,4 @@
+import { MAX_HUMANS, MAX_PARTICIPANTS } from '../../shared/protocol.ts';
 import type { RoomState } from './types.ts';
 
 export function getPlayingConnected(state: RoomState): Array<RoomState['players'][string]> {
@@ -18,8 +19,18 @@ export function seatSpectatorsInEmptyLoadingRound(state: RoomState, now: number)
   });
   if (!arrivals.length) return state;
   const players = { ...state.players };
-  const humanGuesses = { ...active.humanGuesses };
-  for (const player of arrivals) {
+  // Nobody has played yet. Only explicit departures free a slot; a disconnected
+  // player can still return to this round, even after the countdown resumes.
+  const humanGuesses: typeof active.humanGuesses = {};
+  for (const [id, guess] of Object.entries(active.humanGuesses)) {
+    const player = players[id];
+    if (player?.leftRoom) players[id] = { ...player, isSpectator: true };
+    else humanGuesses[id] = guess;
+  }
+  const capacity = Math.min(MAX_HUMANS, MAX_PARTICIPANTS - Object.keys(active.bots).length);
+  const available = capacity - Object.keys(humanGuesses).length;
+  if (available <= 0) return state;
+  for (const player of arrivals.slice(0, available)) {
     players[player.id] = { ...player, isSpectator: false };
     humanGuesses[player.id] = { pin: null, confirmed: false, confirmedAt: null };
   }

@@ -399,7 +399,7 @@ export function handlePlayerJoinOrReclaim(
     return reclaimExistingPlayer(state, opts);
   }
 
-  const isSpectator = state.phase !== 'LOBBY' && state.phase !== 'FINAL';
+  const isSpectator = state.phase !== 'LOBBY';
   const joined: PlayerState = {
     viewport: opts.viewport,
     id: opts.playerId,

@@ -1,4 +1,5 @@
 import { MAX_HUMANS, MAX_PARTICIPANTS } from '../../shared/protocol.ts';
+import { occupiedSeats } from '../engine/seats.ts';
 import type { RoomState } from '../engine/types.ts';
 
 export function matchInProgress(phase: RoomState['phase']) {
@@ -27,4 +28,22 @@ export function roomActivity(states: readonly RoomState[]) {
     }
   }
   return { rooms: states.length, activeMatches, playersOnline };
+}
+
+/** Would starting the enabled bots displace an admitted player who is still joining? */
+export function startDisplacesJoin(
+  state: RoomState,
+  pendingEnrollments: number,
+  members?: ReadonlyMap<string, number>,
+) {
+  if (state.phase !== 'LOBBY') return false;
+  const seats = occupiedSeats(state);
+  const capacity = matchHumanCapacity(state.settings.bots.filter((bot) => bot.enabled).length);
+  if (seats.length > capacity) return false; // Already overfull: let the engine explain why.
+  const now = Date.now();
+  let pending = pendingEnrollments;
+  for (const [id, until] of members ?? []) {
+    if (until > now && !seats.some((seat) => seat.profileId === id)) pending++;
+  }
+  return seats.length + pending > capacity;
 }

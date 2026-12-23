@@ -1,4 +1,4 @@
-import type { BotRunner } from '../bots/runner.ts';
+import type { BotRunner, VisionCheckOutcome } from '../bots/runner-types.ts';
 import type { createRoomQuota } from './runtime-quota.ts';
 
 /** Keep vision checks and draining processes within the same launch pool as matches. */
@@ -24,7 +24,8 @@ export function limitRunner(
   const vision = runner.runVisionCheck;
   runner.runVisionCheck = (slot) =>
     track(
-      quota.vision(() => vision(slot), {
+      quota.vision<VisionCheckOutcome>(() => vision(slot), {
+        skipped: 'launch_limit',
         passed: false,
         elapsedMs: 0,
         message: 'Лимит процессов ИИ занят. Повторите проверку позже.',

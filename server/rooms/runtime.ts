@@ -183,8 +183,10 @@ function coordinator(
   shell: RoomShell,
   manager: QuotaManager,
   runner: BotRunner,
+  accountMembers: ReadonlyMap<string, number>,
 ) {
   return createWsRoomCoordinator({
+    accountMembers,
     logger: opts.logger,
     shell,
     profiles: opts.profiles,
@@ -228,7 +230,8 @@ export function createRoomRuntime(opts: RoomRuntimeOptions) {
   archive.attach(shell);
   const tools = createRoomTools(opts.id, opts.cli.port);
   runner = makeRunner(opts, paths, shell, services, tools, quota);
-  ws = coordinator(opts, shell, quota.manager, runner);
+  const members = new Map([[opts.ownerId, Infinity]]);
+  ws = coordinator(opts, shell, quota.manager, runner, members);
   let closing: Promise<void> | undefined;
   async function close() {
     ac.abort();
@@ -248,6 +251,7 @@ export function createRoomRuntime(opts: RoomRuntimeOptions) {
   return {
     shell,
     wsCoordinator: ws,
+    members,
     thumbStore: services.thumbStore,
     botTools: tools.botTools,
     ...statisticsApi(opts, shell, archive, quota.manager, services.imageService),

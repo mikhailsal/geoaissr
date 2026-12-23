@@ -16,7 +16,7 @@ import { createRoomTools } from './runtime-tools.ts';
 import { createRoomTransport } from './transport.ts';
 import { createProfileArchive } from './profile-archive.ts';
 import { Directory } from './directory.ts';
-import { roomActivity } from './activity.ts';
+import { roomActivity, startDisplacesJoin } from './activity.ts';
 import { MAX_HUMANS, type ServerMessage } from '../../shared/protocol.ts';
 
 function fixture(mapCeiling = 10000, pendingReset = false) {
@@ -347,6 +347,10 @@ async function openOwnerSocket(api: ReturnType<typeof roomRequests>) {
   const response = await api.request('rooms/create', cookie, { name: 'Game' });
   expect(response.status).toBe(200);
   const { roomId } = (await response.json()) as { roomId: string };
+  return openAccountSocket(api, cookie, roomId);
+}
+
+function openAccountSocket(api: ReturnType<typeof roomRequests>, cookie: string, roomId: string) {
   const url = new URL(`http://localhost/ws?room=${roomId}`);
   const req = new Request(url, { headers: { origin: url.origin, cookie } });
   const ip = '127.0.0.1';
@@ -355,7 +359,7 @@ async function openOwnerSocket(api: ReturnType<typeof roomRequests>) {
   const data: WsClientData = {
     accountRoom,
     ip,
-    connId: 'owner',
+    connId: accountRoom.profileId,
     authenticated: false,
     role: null,
     playerId: null,
@@ -365,13 +369,17 @@ async function openOwnerSocket(api: ReturnType<typeof roomRequests>) {
     countedPanoRounds: new Set(),
   };
   const acks: [number, string][] = [];
+  const messages = new Map<number, string>();
   const closes: number[] = [];
   const socket = {
     readyState: 1,
     data,
     send(raw: string) {
       const msg = JSON.parse(raw) as ServerMessage;
-      if (msg.type === 'ack') acks.push([msg.seq, msg.result]);
+      if (msg.type === 'ack') {
+        acks.push([msg.seq, msg.result]);
+        if (msg.message) messages.set(msg.seq, msg.message);
+      }
     },
     // Record the close request without delivering the transport's close callback yet.
     close(code: number) {
@@ -384,7 +392,7 @@ async function openOwnerSocket(api: ReturnType<typeof roomRequests>) {
     const msg = { type: 'update_profile', seq, nick, color: 'p-1' };
     api.transport.message(socket, JSON.stringify(msg));
   }
-  return { cookie, socket, data, acks, closes, edit, profileId: accountRoom.profileId };
+  return { cookie, socket, data, acks, messages, closes, edit, profileId: accountRoom.profileId };
 }
 
 for (const session of ['signed out', 'active']) {
@@ -732,6 +740,57 @@ test('directory gives humans priority in lobby but reserves playing seats during
     }).toThrow('заполнена');
     directory.join(actor('alice'), id);
     expect(directory.current('alice')?.id).toBe(id);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a host cannot start over an admitted guest between HTTP join and socket open', async () => {
+  const f = fixture();
+  const api = roomRequests(f);
+  try {
+    const host = await openOwnerSocket(api);
+    const roomId = host.data.accountRoom?.roomId;
+    if (!roomId) throw new Error('Missing room');
+    const profile = await f.profiles.create({ nick: 'Guest', role: 'guest', color: 'p-2' });
+    const cookie = await api.enroll('guest', { code: profile.profileToken });
+    const send = (type: string, seq: number) => {
+      api.transport.message(host.socket, JSON.stringify({ type, seq }));
+    };
+    for (let seq = 1; seq <= 11; seq++) {
+      send('add_bot', seq);
+      expect(host.acks.at(-1)).toEqual([seq, 'ok']);
+    }
+    expect((await api.request('rooms/join', cookie, { roomId })).status).toBe(200);
+    send('start_match', 12);
+    expect(host.acks.at(-1)).toEqual([12, 'invalid']);
+    expect(host.messages.get(12)).toContain('входит игрок');
+    expect(await api.list(cookie)).toMatchObject({
+      activeRoomId: roomId,
+      rooms: [{ phase: 'LOBBY', players: 2 }],
+    });
+    const guest = openAccountSocket(api, cookie, roomId);
+    expect(guest.data.playerId).toBeTruthy();
+  } finally {
+    await api.transport.stop();
+    await f.close();
+  }
+});
+
+test('start counts only live, unseated reservations beyond available human seats', async () => {
+  const f = fixture();
+  try {
+    for (let i = 0; i < 10; i++)
+      expect(f.a.shell.dispatch({ type: 'add_bot', playerId: 'alice' })).toBe('ok');
+    const members = new Map([
+      ['alice', Infinity],
+      ['guest', Date.now() + 30000],
+      ['expired', Date.now()],
+    ]);
+    const state = f.a.shell.getState();
+    expect(startDisplacesJoin(state, 0, members)).toBe(false);
+    members.set('another', Date.now() + 30000);
+    expect(startDisplacesJoin(state, 0, members)).toBe(true);
   } finally {
     await f.close();
   }

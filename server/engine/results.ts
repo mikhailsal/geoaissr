@@ -19,6 +19,7 @@ import {
 import type {
   ActiveRoundState,
   BotRoundState,
+  FinalMatchState,
   ReduceOutput,
   RoomState,
   RoundArchiveRecord,
@@ -352,9 +353,9 @@ interface AggregatedParticipant {
   totalAnsweredDistanceKm: number;
 }
 
-export function computeFinalRankings(
-  state: Pick<RoomState, 'playerOrder' | 'players' | 'playedRounds'>,
-) {
+export function computeFinalRankings(state: FinalMatchState) {
+  // The host can end a round before a newly seated human has a scored entry.
+  const colors = playingColors(state).humans;
   const agg = new Map<string, AggregatedParticipant>();
   for (const id of state.playerOrder) {
     const p = state.players[id];
@@ -362,7 +363,7 @@ export function computeFinalRankings(
     agg.set(p.id, {
       id: p.id,
       name: p.name,
-      color: p.color,
+      color: colors.get(id) ?? p.color,
       isAi: false,
       totalScore: 0,
       answeredRounds: 0,

@@ -18,6 +18,11 @@ export function describePlayAreaRu(target: Pick<RoundTarget, 'map' | 'region'>):
   return `${getRegionLabelRu(target.region)}${getMapPromptNoteRu(target.map)}`;
 }
 
+/** A launch refusal completes the host request but is not evidence about the bot. */
+export type VisionCheckOutcome =
+  | { passed: boolean; elapsedMs: number; message: string; skipped?: never }
+  | { passed: false; elapsedMs: 0; message: string; skipped: 'launch_limit' };
+
 export interface BotRunner {
   startRoundBots: (opts: {
     matchId: string;
@@ -34,9 +39,7 @@ export interface BotRunner {
   setRoundDeadline: (matchId: string, gen: number, roundNumber: number, atMs: number) => void;
   stopBot: (matchId: string, gen: number, botId: string, reason: string) => void;
   stopAll: (reason: string) => Promise<void>;
-  runVisionCheck: (
-    bot: BotSlotConfig,
-  ) => Promise<{ passed: boolean; elapsedMs: number; message: string }>;
+  runVisionCheck: (bot: BotSlotConfig) => Promise<VisionCheckOutcome>;
   getApiBaseUrl: () => string;
   close: () => Promise<void>;
 }

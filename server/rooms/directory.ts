@@ -78,7 +78,7 @@ export class Directory {
       id,
       ownerId,
       name: name.trim(),
-      members: new Map([[ownerId, Infinity]]),
+      members: runtime.members,
       runtime,
     });
     return id;

@@ -136,22 +136,24 @@ function startupSettings({ cli, deps, paths }: PipelineBuildOpts) {
   return { settings, settingsOutcomeStatus, settingsNotice, availableHarnesses };
 }
 
+function createPipelineQuota(
+  { cli, paths }: PipelineBuildOpts,
+  settings: ReturnType<typeof startupSettings>['settings'],
+  onChange: () => void,
+) {
+  const base = createConfiguredQuotaManager(paths, settings);
+  const quota = cli.rooms ? undefined : createRoomQuota(base, onChange, 'standalone');
+  return { quota, quotaManager: quota?.manager ?? base };
+}
+
 function createServerPipeline(opts: PipelineBuildOpts) {
   const { cli, deps, paths, guestToken, logger } = opts;
   const { settings, settingsOutcomeStatus, settingsNotice, availableHarnesses } =
     startupSettings(opts);
-  const base = createConfiguredQuotaManager(paths, settings);
-  const quota = cli.rooms
-    ? undefined
-    : createRoomQuota(
-        base,
-        () => {
-          syncQuotaToShell(shell, quotaManager);
-        },
-        'standalone',
-      );
-  const quotaManager = quota?.manager ?? base,
-    thumbStore = createThumbStore();
+  const { quota, quotaManager } = createPipelineQuota(opts, settings, () => {
+    syncQuotaToShell(shell, quotaManager);
+  });
+  const thumbStore = createThumbStore();
   const imageQuota = createStandaloneImageQuota(quotaManager);
   const { locationService, imageService, tileService } = createCameraServices(
     opts,
