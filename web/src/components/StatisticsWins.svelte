@@ -30,10 +30,12 @@
       <tbody>
         {#each rows as row, index (index)}
           <tr>
-            <th scope="row"
-              ><bdi>{row.name}</bdi>{#if row.isAi}
-                <span>ИИ</span>{/if}</th
-            >
+            <th scope="row">
+              <bdi>{row.name}</bdi>
+              {#if row.isAi || row.isSelf}
+                <span>{row.isAi ? 'ИИ' : 'Вы'}</span>
+              {/if}
+            </th>
             <td class="wins">{formatNumberRu(row.wins)}</td>
             <td>{formatNumberRu(row.games)}</td>
             <td>{formatScorePercentRu(row.wins, row.games)}</td>
@@ -113,6 +115,7 @@
   }
   span {
     display: inline-block;
+    white-space: nowrap;
     padding: 0 var(--sp-1);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);

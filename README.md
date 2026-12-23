@@ -306,7 +306,7 @@ Open **«Статистика»** in the lobby to see your results or select a p
 
 Open **«Статистика» → «Таблица побед»** to compare all-time wins, games and win rates across all saved matches you played, regardless of the selected player or history page. Only completed games with at least two participants count. A sole first place earns one win regardless of the number of opponents. A tie for first counts as a game but gives nobody a win.
 
-The table groups people by profile and AI opponents by recorded model. Each model counts once per game even if several bots used it. Unidentified models share the **«Неизвестная модель»** row. The table ranks participants by wins, then win rate, then name. Lobby trophies still cover only the last six hours.
+The table groups people by profile and AI opponents by recorded model. Each model counts once per game even if several bots used it. For API models, the table shows the most recent public opponent name from your match history, never a private route. If no safe name is available, it shows **«Бот»**. Unidentified models share the **«Неизвестная модель»** row. **«Вы»** marks your row and **«ИИ»** marks AI opponents. The table ranks participants by wins, then win rate, then name. Lobby trophies still cover only the last six hours.
 
 **«Обзор»** separates four questions:
 

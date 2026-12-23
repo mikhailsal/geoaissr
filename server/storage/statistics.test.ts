@@ -874,7 +874,7 @@ test('wins use all shared competitive finishes regardless of field size, selecte
   const options = { includeWinTable: true, limit: 1 };
   const overview = getStatisticsOverview(records, viewer, 'self', 0, options);
   const expected = [
-    { name: 'Оля', isAi: false, wins: 2, games: 4 },
+    { name: 'Оля', isAi: false, isSelf: true, wins: 2, games: 4 },
     { name: 'Яна', isAi: false, wins: 1, games: 1 },
     { name: 'Анна', isAi: false, wins: 0, games: 1 },
     { name: 'Маша', isAi: false, wins: 0, games: 1 },
@@ -886,6 +886,18 @@ test('wins use all shared competitive finishes regardless of field size, selecte
   const filtered = getStatisticsOverview(records, viewer, peerKey, 1, options);
   expect(filtered?.matches.map((match) => match.endedAt)).toEqual([first.endedAt]);
   expect(filtered?.winTable).toEqual(expected);
+  const namesakes = getStatisticsOverview(
+    records,
+    { ...viewer, nick: 'Маша' },
+    peerKey,
+    1,
+    options,
+  );
+  expect(namesakes?.winTable?.filter((row) => row.name === 'Маша')).toEqual([
+    { name: 'Маша', isAi: false, isSelf: true, wins: 2, games: 4 },
+    { name: 'Маша', isAi: false, wins: 0, games: 1 },
+    { name: 'Маша', isAi: false, wins: 0, games: 2 },
+  ]);
   expect(
     getStatisticsOverview([solo, stopped, foreign], viewer, 'self', 0, options)?.winTable,
   ).toEqual([]);
@@ -935,7 +947,7 @@ test('model copies share one game, not one place, and model changes follow the a
   ).toEqual([
     { name: 'provider/beta', isAi: true, wins: 1, games: 1 },
     { name: 'alpha', isAi: true, wins: 1, games: 2 },
-    { name: 'Оля', isAi: false, wins: 0, games: 3 },
+    { name: 'Оля', isAi: false, isSelf: true, wins: 0, games: 3 },
   ]);
 });
 
@@ -957,6 +969,26 @@ test('missing or unsafe models do not expose bot settings or invent a model from
   expect(stats?.winTable).toEqual([
     { name: 'Неизвестная модель', isAi: true, wins: 2, games: 2 },
     { name: 'primary', isAi: true, wins: 1, games: 1 },
-    { name: 'Оля', isAi: false, wins: 0, games: 3 },
+    { name: 'Оля', isAi: false, isSelf: true, wins: 0, games: 3 },
+  ]);
+});
+
+test('an API route stays private across CLI reuse and an API brain fallback with empty telemetry', () => {
+  const route = 'provider/private';
+  const api = botGame('01', [['bot', '', 1]]);
+  const saved = api.rounds[0];
+  const telemetry = saved?.bots[0];
+  const answer = saved?.answers?.find((a) => a.id === 'bot');
+  if (!telemetry || !answer) throw new Error('Missing brain fixture');
+  telemetry.harness = 'api';
+  answer.bot = { roleModels: { brain: route, eyes: 'provider/eyes' } };
+  const cli = botGame('02', [
+    ['new-copy', route, 1],
+    ['bot', 'public-cli', 2],
+  ]);
+  const stats = getStatisticsOverview([api, cli], viewer, 'self', 0, { includeWinTable: true });
+  expect(stats?.winTable?.filter((row) => row.isAi)).toEqual([
+    { name: 'Same bot', isAi: true, wins: 2, games: 2 },
+    { name: 'public-cli', isAi: true, wins: 0, games: 1 },
   ]);
 });

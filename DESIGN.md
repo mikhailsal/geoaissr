@@ -95,7 +95,7 @@ The panorama is the screen; the interface keeps to its edges and shows only what
 
 On the round results screen, the correct country and its four location links sit in a toolbar above the map. The links wrap without covering the menu button or map pins. The answer marker still opens the panorama. Desktop results keep the map on the left and the scores on the right even for a solo game. On a phone the scores follow the map.
 
-The **«Таблица побед»** tab in **«Статистика»** hides the player selector because the table covers the viewer’s entire match history. The counting rules sit above the standings or the empty state. An **«ИИ»** label distinguishes models from people without relying on color.
+The **«Таблица побед»** tab in **«Статистика»** hides the player selector because the table covers the viewer’s entire match history. The counting rules sit beside the standings on wide screens and above them on narrow screens. **«Вы»** marks the viewer’s row and **«ИИ»** distinguishes AI opponents from people without relying on color. API opponents are grouped by model but labeled with their most recent public opponent name, never a private route.
 
 The final and statistics replays place the title and round controls above the country and location links. On desktop the standings sit beside the replay map. The groups wrap on narrow screens and keep 44 px targets. Selected round and trail buttons have a light fill, distinct from both hover and focus. The subtler links leave the country as the main answer. The trail legend appears below the map so toggling it does not push the map down.
 

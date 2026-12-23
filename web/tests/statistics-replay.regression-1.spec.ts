@@ -882,23 +882,32 @@ test('win table spans the archive and preserves the selected player in history',
     await open.click();
     await wins.click();
     const table = dialog.getByRole('table', { name: 'Таблица побед' });
-    await expect(table.getByRole('rowheader')).toHaveText([
-      'Наблюдатель',
-      /meridian\/compass-v2\s*ИИ/,
-      /atlas-mini\s*ИИ/,
-    ]);
+    const headers = [/^Наблюдатель\s*Вы$/, /^meridian\/compass-v2\s*ИИ$/, /^atlas-mini\s*ИИ$/];
+    await expect(table.getByRole('rowheader')).toHaveText(headers);
     const totals = ['8', '15', '53,3%', '4', '12', '33,3%', '2', '3', '66,7%'];
     await expect(table.getByRole('cell')).toHaveText(totals);
     await assertAxeClean(page, 'All-time win table');
     await capture(page, 'statistics-wins');
+    // A failed player switch must not mask the viewer's already loaded standings.
+    await page.route('**/api/statistics?*', (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
     await dialog.getByRole('button', { name: 'Обзор', exact: true }).click();
     await dialog
       .getByRole('complementary', { name: 'Выбор игрока' })
       .getByRole('button', { name: /Атлас/ })
       .click();
+    const error = dialog.getByRole('alert');
+    await expect(error).toContainText('Не удалось загрузить статистику.');
+    await wins.click();
+    await expect(table.getByRole('cell')).toHaveText(totals);
+    await expect(error).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Обзор', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Повторить', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Атлас', exact: true })).toBeVisible();
     await wins.click();
     await expect(table.getByRole('cell')).toHaveText(totals);
+    await expect(table.getByRole('rowheader')).toHaveText(headers);
     await page.setViewportSize({ width: 320, height: 700 });
     expect(await table.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(
       320,

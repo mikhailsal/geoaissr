@@ -135,6 +135,8 @@ export interface AnswerAccuracy {
 }
 
 export interface WinTableRow {
+  /** The viewer, independent of the selected player. */
+  isSelf?: true;
   name: string;
   isAi: boolean;
   wins: number;

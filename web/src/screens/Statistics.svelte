@@ -231,7 +231,9 @@
     {/if}
 
     <div class="body" bind:this={body}>
-      {#if loading}
+      {#if tab === 'wins' && overview?.winTable}
+        <StatisticsWins rows={overview.winTable} />
+      {:else if loading}
         <InlineState variant="loading" message="Загружаем статистику…" />
       {:else if overviewError}
         <InlineState
@@ -243,9 +245,7 @@
           }}
         />
       {:else if overview}
-        {#if tab === 'wins'}
-          <StatisticsWins rows={overview.winTable ?? []} />
-        {:else if !overview.selectedPlayer.games}
+        {#if !overview.selectedPlayer.games}
           <InlineState
             message="Сыграйте первую партию, чтобы увидеть статистику и разобрать раунды."
             actionLabel={backLabel}

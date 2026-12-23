@@ -6,7 +6,13 @@ import { createPinScorer } from '../engine/pin-scoring.ts';
 import type { RoundTarget } from '../engine/types.ts';
 import { landCountryIds, uniquePinCountryId } from '../maps/country-boundaries.ts';
 import { settlementSource, type SourceGroup } from '../maps/sources.ts';
-import { createRecentPlaces, polygonRoll, sourceRoll, type RollContext } from './rolls.ts';
+import {
+  createRecentPlaces,
+  polygonRoll,
+  sourceRoll,
+  townRoll,
+  type RollContext,
+} from './rolls.ts';
 
 const tsabong = { lat: -26.13, lng: 22.51 };
 const gaborone = { lat: -24.65, lng: 25.91 };
@@ -60,6 +66,58 @@ function expectBonus(target: RoundTarget, inside: LatLng, outside: LatLng) {
   }
 }
 
+function estonia(rng: () => number) {
+  const probes: LatLng[] = [];
+  const ctx: RollContext = {
+    map: 'retro',
+    region: 'country:EST',
+    exclude: new Set(),
+    recent: createRecentPlaces(),
+    rng,
+    find: (pos) => {
+      probes.push(pos);
+      return Promise.resolve({ ...pos, panoId: 'at-probe', year: 2009 });
+    },
+  };
+  return { ctx, probes, countries: getWeightedCountriesForRegion(ctx.region) };
+}
+
+test('a coarse Estonia sample in Latvia is redrawn before the single land lookup', async () => {
+  // Country draw, then two (longitude, latitude) pairs in the Estonian bounding box.
+  const draws = [0, 0.7, 0.01, 0.5, 0.5];
+  const { ctx, probes, countries } = estonia(() => draws.shift() ?? 0);
+  const first = { lat: 57.49636, lng: 26.6944 };
+  expect(findCountryAtPoint(first)?.id).toBe('EST');
+  expect(uniquePinCountryId(first)).toBe('LVA');
+  const hit = await polygonRoll(ctx, countries, 5000)();
+  expect(hit?.target.countryId).toBe('EST');
+  expect(probes.map(uniquePinCountryId)).toEqual(['EST']);
+});
+
+test('a border town redraws inside the same settlement before its single lookup', async () => {
+  // Narva's centre is on the Russian side of the detailed outline. Redraw west of it.
+  const narva = { lat: 59.377, lng: 28.19 };
+  expect(uniquePinCountryId(narva)).toBe('RUS');
+  const draws = [0, 0, 0, 0, 0.64, 0.75];
+  const { ctx, probes, countries } = estonia(() => draws.shift() ?? 0);
+  const key = `town:${narva.lat},${narva.lng}`;
+  ctx.recent.has = (place) => place !== key;
+  const hit = await townRoll(ctx, countries, { landRadiusM: 5000 })();
+  expect(hit?.placeKey).toBe(key);
+  expect(probes.map(uniquePinCountryId)).toEqual(['EST']);
+});
+
+test('repeated foreign samples still spend one lookup and reject the identical foreign fix', async () => {
+  let draws = 0;
+  const { ctx, probes, countries } = estonia(() => {
+    if (++draws > 100) throw new Error('Unbounded redraw');
+    return draws % 2 === 0 ? 0.7 : 0.01;
+  });
+  expect(await polygonRoll(ctx, countries, 5000)()).toBeNull();
+  expect(probes.map(uniquePinCountryId)).toEqual(['LVA']);
+  expect(draws).toBeGreaterThan(3);
+});
+
 test('the synthetic A20 panorama uses Botswana for both the result label and the bonus', async () => {
   expect(findCountryAtPoint(tsabong)?.id).toBe('ZAF');
   const hit = await land(context(tsabong), 'ZAF', 'BWA');
@@ -86,8 +144,11 @@ test('a place probe across the A20 border follows the fix unless Botswana is exc
 });
 
 test('labels and bonuses follow both directions across the Alberta–Montana border', async () => {
-  const north = { lat: 49.003, lng: -110 };
-  const south = { lat: 48.997, lng: -110 };
+  // The detailed archive puts this segment at 48.99262°, not exactly 49°.
+  const north = { lat: 48.996, lng: -111 };
+  const south = { lat: 48.99, lng: -111 };
+  expect(uniquePinCountryId(north)).toBe('CAN');
+  expect(uniquePinCountryId(south)).toBe('USA');
   const calgary = { lat: 51.05, lng: -114.07 };
   const greatFalls = { lat: 47.5, lng: -111.3 };
   const canada = await place(context(north), 'US', south);
