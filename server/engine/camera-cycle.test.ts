@@ -246,6 +246,26 @@ function compareDraws(state: RoomState, modes: CameraMode[]) {
   return record;
 }
 
+function expectMixedBlinkSummary(record: MatchRecord) {
+  for (const newest of [true, undefined]) {
+    const older = newest === undefined ? true : undefined;
+    const records = [
+      { ...record, blinkMoveEnabled: newest },
+      { ...record, endedAt: new Date(500_000).toISOString(), blinkMoveEnabled: older },
+    ];
+    const overview = getStatisticsOverview(records, viewer, 'self', 0, {
+      includeMatchMetrics: true,
+    });
+    expect(overview?.modes).toHaveLength(1);
+    expect(overview?.modes[0]?.games).toBe(2);
+    expect(overview?.modes[0]).not.toHaveProperty('blinkMoveEnabled');
+    expect(overview?.matches.map((match) => match.blinkMoveEnabled)).toEqual([newest, older]);
+    expect(getStatisticsOverview(records, viewer, 'self', 0)?.modes[0]?.blinkMoveEnabled).toBe(
+      newest,
+    );
+  }
+}
+
 test('shuffled results stop at the last scored round and old archives never redraw', async () => {
   const initial = lobby({
     rounds: 5,
@@ -262,6 +282,7 @@ test('shuffled results stop at the last scored round and old archives never redr
   const ended = reduce(current.state, { type: 'end_match', playerId }, 500_000);
   expect(ended.state.phase).toBe('FINAL');
   const record = compareDraws(ended.state, played);
+  expectMixedBlinkSummary(record);
   expect(archivedDraws({ ...record, cameraSchedule: undefined })).toEqual(
     played.map(() => undefined),
   );

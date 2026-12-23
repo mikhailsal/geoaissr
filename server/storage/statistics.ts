@@ -301,6 +301,17 @@ function selectPlayers(
 
 type ModeTotals = StatisticsMode & { games: number; totals: Totals };
 
+function unknownMixedBlinkMovement(record: MatchRecord): boolean {
+  const { cameraModes, blinkMoveEnabled, blinkNmpz } = record;
+  return (
+    blinkMoveEnabled === undefined &&
+    !blinkNmpz &&
+    cameraModes !== undefined &&
+    cameraModes.length > 1 &&
+    cameraModes.includes('blink')
+  );
+}
+
 export function getStatisticsOverview(
   records: readonly MatchRecord[],
   profile: { profileId: string; nick: string; color: StatisticsPlayer['color'] },
@@ -352,6 +363,10 @@ export function getStatisticsOverview(
       games: 0,
       totals: emptyTotals(),
     };
+    // Legacy and moving Blink share a key, but only confirmed movement belongs in the UI label.
+    if (options.includeMatchMetrics && unknownMixedBlinkMovement(record)) {
+      delete mode.blinkMoveEnabled;
+    }
     mode.games++;
     addTotals(mode.totals, result);
     modes.set(key, mode);
