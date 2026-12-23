@@ -76,6 +76,7 @@
     "web/src/lib/orbit/telemetry.ts",
     "web/src/lib/orbit/timeline.ts",
     "web/src/lib/orbit/types.ts",
+    "web/src/lib/orbit/worker-pool.ts",
     "web/src/lib/orbit/workout.ts",
     "web/src/lib/map-load-reports.ts",
     "web/src/lib/maps-loader.ts",
