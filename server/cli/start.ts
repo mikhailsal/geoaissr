@@ -143,7 +143,13 @@ function createServerPipeline(opts: PipelineBuildOpts) {
   const base = createConfiguredQuotaManager(paths, settings);
   const quota = cli.rooms
     ? undefined
-    : createRoomQuota(base, () => syncQuotaToShell(shell, quotaManager), 'standalone');
+    : createRoomQuota(
+        base,
+        () => {
+          syncQuotaToShell(shell, quotaManager);
+        },
+        'standalone',
+      );
   const quotaManager = quota?.manager ?? base,
     thumbStore = createThumbStore();
   const imageQuota = createStandaloneImageQuota(quotaManager);

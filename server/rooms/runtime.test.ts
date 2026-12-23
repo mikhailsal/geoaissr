@@ -727,7 +727,9 @@ test('directory gives humans priority in lobby but reserves playing seats during
     expect(start(f.a, 'alice')).toBe('ok');
     expect(directory.list('guest').rooms[0]).toMatchObject({ players: 1, capacity: 1 });
     expect(directory.current('guest')).toBeUndefined();
-    expect(() => directory.join(actor('guest'), id)).toThrow('заполнена');
+    expect(() => {
+      directory.join(actor('guest'), id);
+    }).toThrow('заполнена');
     directory.join(actor('alice'), id);
     expect(directory.current('alice')?.id).toBe(id);
   } finally {

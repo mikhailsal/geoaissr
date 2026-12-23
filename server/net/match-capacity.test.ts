@@ -44,7 +44,7 @@ test('a late profile can fill the twelfth seat but the next profile must wait', 
     const { ok } = await login(f, guest);
     expect(f.shell.getState().players[ok.playerId]?.isSpectator).toBe(true);
     const rejected = await connect(f.url);
-    rejected.send({ type: 'profile_login', token: formatProfileToken(extra) });
+    rejected.send({ type: 'profile_login', profileToken: formatProfileToken(extra.profileToken) });
     expect((await rejected.next('profile_login_error')).code).toBe('room_full');
     expect(f.shell.getState().playerOrder).toHaveLength(2);
   } finally {
