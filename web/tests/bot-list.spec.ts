@@ -201,6 +201,43 @@ test('only participating bots have stage slots, nametags and gesture choices', a
   }
 });
 
+test('disabling the only bot on page two returns to a full first page that stays selected on re-enable', async ({
+  page,
+}) => {
+  const bots = roomBots().slice(0, 6);
+  const room = await startIsolatedFakeServer({ bots });
+  try {
+    await enter(page, room.hostUrl, 'Луна');
+    const stage = page.getByRole('region', { name: 'Сцена лобби' });
+    const pager = stage.getByRole('navigation', { name: 'Страницы сцены' });
+    const plates = stage.locator('article .nameplate');
+    const firstPage = ['Луна · Вы', ...bots.slice(0, 5).map(({ name }) => `${name} · ИИ`)];
+    async function visitLastPage(): Promise<void> {
+      await expect(pager).toContainText('1 / 2');
+      await expect(plates).toHaveText(firstPage);
+      await button(pager, 'Следующие участники').click();
+      await expect(pager).toContainText('2 / 2');
+      await expect(plates).toHaveText(['Луна · Вы', 'Поиск 5 · ИИ']);
+    }
+    await visitLastPage();
+    const list = await openList(page);
+    const toggle = button(list, 'Участвует: Поиск 5');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await closeLobbyDialog(list);
+    await expect(pager).toHaveCount(0);
+    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(6);
+    await expect(plates).toHaveText(firstPage);
+    await openList(page);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await closeLobbyDialog(list);
+    await visitLastPage();
+  } finally {
+    await room.stop();
+  }
+});
+
 test('the empty list supports keyboard add, inline cancellation and removing the final bot', async ({
   page,
 }) => {

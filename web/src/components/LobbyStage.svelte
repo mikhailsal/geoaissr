@@ -4,7 +4,7 @@
   import CountryName from './CountryName.svelte';
   import LobbyBotTools from './LobbyBotTools.svelte';
   import { Settings2 } from '@lucide/svelte';
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarGesture } from '$shared/avatar';
   import { MAX_HUMANS, type ClientViewState, type ConfirmedReaders } from '$shared/protocol';
   import { MAP_LABELS_RU } from '$shared/maps';
@@ -70,7 +70,7 @@
       observer.disconnect();
     };
   });
-  let scene: HTMLElement;
+  let scene: HTMLElement | undefined;
   let revealFocus = $state<string | null>(null);
   let actingBot = $state('');
   const othersPerPage = 5;
@@ -129,6 +129,24 @@
     if (actingBot && !actor) actingBot = '';
   });
 
+  // A remote lineup change can remove a focused performer or the entire pager.
+  $effect.pre(() => {
+    const stage = scene;
+    if (!visible.length || revealFocus || !stage) return;
+    const focused = stage.querySelector('.stage-pages :focus, .lineup article :focus');
+    if (!focused) return;
+    void tick().then(() => {
+      const active = document.activeElement;
+      if (active !== document.body && active !== focused) return;
+      if (!stage.isConnected || document.querySelector('dialog:modal')) return;
+      if (focused.isConnected && !focused.matches(':disabled')) return;
+      const pager = focused
+        .closest('.stage-pages')
+        ?.querySelector<HTMLElement>('nav button:enabled');
+      (pager ?? stage.querySelector<HTMLElement>('.nameplate'))?.focus({ preventScroll: true });
+    });
+  });
+
   function reveal(index: number): void {
     const member = others[index];
     if (!member) return;
@@ -138,7 +156,7 @@
   $effect(() => {
     if (!revealFocus || covered) return;
     const index = visible.findIndex((member) => member.id === revealFocus);
-    const performer = scene.querySelectorAll('article')[index];
+    const performer = scene?.querySelectorAll('article')[index];
     performer?.querySelector<HTMLElement>('.figure button')?.focus({ preventScroll: true });
     revealFocus = null;
   });

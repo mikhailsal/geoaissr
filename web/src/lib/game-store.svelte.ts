@@ -283,7 +283,8 @@ export class GameStore extends GameCommands {
     this.reconnectAttempt = 0;
     this.profile.onState(view);
     this.joined = view.viewerId !== '__unjoined__';
-    if (prevPhase === 'LOBBY' && prevPhase !== view.phase) this.avatars.reset();
+    if (view.phase === 'LOBBY') this.avatars.syncBots(view.bots);
+    else if (prevPhase === 'LOBBY') this.avatars.reset();
     if (prevRound !== view.roundNumber || prevPhase !== view.phase) {
       if (view.phase !== 'ROUND_RESULTS') this.activeBotCard = null;
       this.closingRoundGen = null;

@@ -24,6 +24,13 @@ async function addBot(page: Page): Promise<void> {
   await expect(launcher).toBeFocused();
 }
 
+async function disableRobot(host: Page): Promise<void> {
+  await host.getByRole('button', { name: 'Список ИИ', exact: true }).click();
+  const toggle = host.getByRole('button', { name: `Участвует: ${botName}`, exact: true });
+  await toggle.press('Space');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+}
+
 async function join(page: Page, url: string, nick: string): Promise<void> {
   await page.goto(url);
   if ((page.viewportSize()?.width ?? 1280) < 900) {
@@ -325,6 +332,12 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
     await expect(card(guest, lastBot).getByRole('status')).toContainText('Помахать');
     await pager.getByRole('button', { name: 'Предыдущие участники' }).click();
     await expect(card(guest, botName)).toBeVisible();
+    const next = pager.getByRole('button', { name: 'Следующие участники' });
+    await next.press('Enter');
+    await expect(pager.getByRole('button', { name: 'Предыдущие участники' })).toBeFocused();
+    await disableRobot(host);
+    await expect(pager).toHaveCount(0);
+    await expect(guest.getByRole('button', { name: /^Мой персонаж: /u })).toBeFocused();
   } finally {
     await Promise.all(extras.map(({ page }) => page.close()));
     await guest.close();
@@ -386,6 +399,11 @@ test('clicking a stage avatar turns the same person or bot for both players', as
     await expect(avatar(host, guestName)).toHaveAttribute('data-avatar-gesture', 'spin');
     await turn(guest, botName).click();
     await expect(avatar(host, botName)).toHaveAttribute('data-avatar-gesture', 'spin');
+    await turn(guest, botName).press('Tab');
+    await expect(guest.getByRole('button', { name: `Настройки ИИ: ${botName}` })).toBeFocused();
+    await disableRobot(host);
+    await expect(card(guest, botName)).toHaveCount(0);
+    await expect(guest.getByRole('button', { name: /^Мой персонаж: /u })).toBeFocused();
   } finally {
     await guest.close();
     await host.close();
