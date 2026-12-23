@@ -143,7 +143,10 @@
       const pager = focused
         .closest('.stage-pages')
         ?.querySelector<HTMLElement>('nav button:enabled');
-      (pager ?? stage.querySelector<HTMLElement>('.nameplate'))?.focus({ preventScroll: true });
+      (pager && stage.contains(pager)
+        ? pager
+        : stage.querySelector<HTMLElement>('.nameplate')
+      )?.focus({ preventScroll: true });
     });
   });
 

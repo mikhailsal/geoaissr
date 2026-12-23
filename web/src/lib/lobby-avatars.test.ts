@@ -39,13 +39,15 @@ test('re-enabling a bot cannot replay a seen motion or a queued gesture', async 
         return { sent: true, seq: sent.push(command.botId) };
       },
     });
-    const sync = (enabled: boolean) =>
+    const sync = (enabled: boolean) => {
       avatars.syncBots([
         { id: 'bot', enabled },
         { id: 'other', enabled: true },
       ]);
-    const wave = (participantId: string) =>
+    };
+    const wave = (participantId: string) => {
       avatars.receive({ type: 'avatar_gesture', participantId, gesture: 'wave', serverNow: 0 });
+    };
     sync(true);
     avatars.animate('wave');
     avatars.animate('wave', 'bot');
