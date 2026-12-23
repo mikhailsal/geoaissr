@@ -18,6 +18,7 @@ import { createThumbStore } from '../server/http/thumbs.ts';
 import { createBotImageService } from '../server/images/bot-image-service.ts';
 import { createFakeLocationService } from '../server/location.ts';
 import { createServerLogger } from '../server/log.ts';
+import { createRoomTools } from '../server/rooms/runtime-tools.ts';
 import { createQuotaManager } from '../server/storage/quota.ts';
 
 const key = 'fixture-provider-credential';
@@ -120,8 +121,29 @@ function provider(mode: Mode, challenge: string) {
   return { server, baseUrl: `http://127.0.0.1:${server.port}/v1`, requests, headers };
 }
 
-function harness(dir: string) {
-  const api = createBotToolApiServer();
+function roomToolServer(roomId: string, paths: string[]) {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(req): Promise<Response> {
+      const url = new URL(req.url);
+      paths.push(url.pathname);
+      return room.botTools(req, url);
+    },
+  });
+  const room = createRoomTools(roomId, server.port ?? 0);
+  return {
+    ...room.api,
+    close() {
+      room.api.close();
+      void server.stop(true);
+    },
+  };
+}
+
+function harness(dir: string, roomId?: string) {
+  const paths: string[] = [];
+  const api = roomId ? roomToolServer(roomId, paths) : createBotToolApiServer();
   const tokens: string[] = [];
   const actions: { name: string; args: unknown }[] = [];
   const events: EngineEvent[] = [];
@@ -164,7 +186,16 @@ function harness(dir: string) {
       if (event.type === 'bot_finished') finished.resolve(undefined);
     },
   });
-  return { runner, actions, events, tokens, probes, locationService, finished: finished.promise };
+  return {
+    runner,
+    actions,
+    paths,
+    events,
+    tokens,
+    probes,
+    locationService,
+    finished: finished.promise,
+  };
 }
 
 function vision(runner: BotRunner) {
@@ -271,12 +302,12 @@ function assertIsolation(game: Game, mock: ReturnType<typeof provider>, result: 
   for (const token of game.tokens) expect(mock.headers.join('\n').includes(token)).toBe(false);
 }
 
-async function exercise(mode: Mode) {
+async function exercise(mode: Mode, roomId?: string) {
   const jpeg = await renderVisionDigitsImage(digits, slot.imageSize);
   const challenge = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-api-opponent-'));
   const mock = provider(mode, challenge);
-  const game = harness(dir);
+  const game = harness(dir, roomId);
   try {
     const checkId = await configure(mock.baseUrl);
     const result = await vision(game.runner);
@@ -312,6 +343,11 @@ async function exercise(mode: Mode) {
         'observe',
         'final_guess',
       ]);
+      if (roomId) {
+        expect(game.paths).toEqual(
+          game.actions.map(({ name }) => `/api/rooms/${roomId}/tool/${name}`),
+        );
+      }
       expect(new Set(game.tokens).size).toBe(2);
     } else {
       expect(game.actions.map((action) => action.name)).toEqual(['observe']);
@@ -329,6 +365,8 @@ async function exercise(mode: Mode) {
 
 test('API subprocess passes JPEG vision, then submits a native round guess and actual usage', () =>
   exercise('native'));
+test('API subprocess routes JPEG vision and native round tools to the selected room', () =>
+  exercise('native', crypto.randomUUID()));
 test('API vision rejects a correct answer sent as text instead of a tool call', () =>
   exercise('text'));
 test('API vision rejects a correct answer inside malformed native arguments', () =>

@@ -12,6 +12,7 @@ import { spawnManaged, type ManagedProcess } from '../proc/spawn.ts';
 import { getHarnessAdapter } from './adapters/index.ts';
 import { buildSanitizedChildEnv } from './adapters/shared.ts';
 import type { BotToolApiServer } from './api.ts';
+import { visionFailureMessage } from './api-client/vision-errors.ts';
 import { logBotDiagnostic } from './diagnostics.ts';
 import { createUsageParser } from './usage.ts';
 import { buildVisionCheckPrompt } from './prompt.ts';
@@ -54,6 +55,7 @@ interface VisionState {
   native: boolean;
   observed: boolean;
   sawDigits: boolean;
+  wrongDigits: boolean;
 }
 
 /** The game queue may save incomplete guesses and even forgive missing fields on retry.
@@ -68,7 +70,9 @@ function recordNativeTool(state: VisionState, digits: string, audit: ToolDispatc
   const final = finalGuessInputSchema.safeParse(audit.args);
   if (!final.success) return;
   const { lat, lng, summary } = final.data;
-  state.sawDigits = lat === 0 && lng === 0 && /^\d{4}(?!\d)/.exec(summary)?.[0] === digits;
+  const answer = lat === 0 && lng === 0 ? /^\d{4}(?!\d)/.exec(summary)?.[0] : undefined;
+  state.sawDigits = answer === digits;
+  state.wrongDigits = answer !== undefined && answer !== digits;
 }
 
 function buildVisionQueue(digits: string, visionState: VisionState, size: BotImageSize) {
@@ -115,27 +119,28 @@ export function withCliError(message: string, stderr: string, botToken = ''): st
   return `${message}: ${redactSecrets(clipped, keys, botToken ? [botToken] : [])}`;
 }
 
+type VisionExit = Awaited<ManagedProcess['exited']> | undefined;
+
 async function waitForVisionExitOrAbort(
   procExited: ManagedProcess['exited'],
   signal?: AbortSignal,
-): Promise<boolean> {
+): Promise<VisionExit> {
   let abortListener: (() => void) | undefined;
-  let resolveWait: () => void = () => undefined;
-  const waitDone = new Promise<void>((resolve) => {
+  let resolveWait: (value: undefined) => void = () => undefined;
+  const waitDone = new Promise<undefined>((resolve) => {
     resolveWait = resolve;
   });
   const timer = setTimeout(() => {
-    resolveWait();
+    resolveWait(undefined);
   }, 60_000);
   try {
     if (signal) {
       abortListener = () => {
-        resolveWait();
+        resolveWait(undefined);
       };
       signal.addEventListener('abort', abortListener, { once: true });
     }
-    const exit = await Promise.race([procExited, waitDone]);
-    return exit?.code === 0 && exit.signal === null;
+    return await Promise.race([procExited, waitDone]);
   } finally {
     clearTimeout(timer);
     if (abortListener && signal) {
@@ -147,19 +152,27 @@ async function waitForVisionExitOrAbort(
 function visionResult(
   state: VisionState,
   digits: string,
-  cleanExit: boolean,
+  exit: VisionExit,
   signal: AbortSignal | undefined,
   cliFailure: () => string,
 ): { passed: boolean; message: string } {
   const aborted = signal?.aborted === true;
   if (state.native) {
-    const passed = state.sawDigits && cleanExit && !aborted;
-    if (aborted) return { passed, message: 'Проверка зрения отменена' };
+    if (aborted) return { passed: false, message: 'Проверка зрения отменена' };
+    if (!exit) return { passed: false, message: 'Время проверки зрения истекло.' };
+    if (exit.signal !== null || exit.code !== 0) {
+      return {
+        passed: false,
+        message: visionFailureMessage(exit.signal === null ? exit.code : null),
+      };
+    }
+    if (state.sawDigits)
+      return { passed: true, message: 'Модель прочитала код и вызвала инструменты.' };
     return {
-      passed,
-      message: passed
-        ? 'Модель прочитала код и вызвала инструменты.'
-        : 'Модель не прошла проверку зрения и вызова инструментов.',
+      passed: false,
+      message: state.wrongDigits
+        ? 'Модель назвала неверный код с изображения.'
+        : 'Модель не передала ответ в нужном формате через observe и final_guess.',
     };
   }
   if (state.sawDigits) return { passed: true, message: `Зрение подтверждено (${digits})` };
@@ -209,7 +222,7 @@ export async function runVisionCheck(opts: {
     return { passed: false, elapsedMs: 0, message: 'Проверка зрения отменена' };
   }
   const workDir = joinUnder(opts.runDir, `vision-${opts.slot.id}-${t0}`);
-  const visionState = { native, observed: false, sawDigits: false };
+  const visionState = { native, observed: false, sawDigits: false, wrongDigits: false };
   // A Detective sees through its eyes: their harness, model and effort are what is checked.
   const subject = visionSubject(opts.slot);
   const adapter = getHarnessAdapter(subject.harness);
@@ -238,10 +251,10 @@ export async function runVisionCheck(opts: {
       kind: 'bot-vision',
       childrenFile: opts.childrenFile,
     });
-    const cleanExit = await waitForVisionExitOrAbort(proc.exited, opts.signal);
+    const exit = await waitForVisionExitOrAbort(proc.exited, opts.signal);
     await proc.stop(500);
     if (parser) await proc.drained;
-    const result = visionResult(visionState, digits, cleanExit, opts.signal, () =>
+    const result = visionResult(visionState, digits, exit, opts.signal, () =>
       withCliError(`Харнесс не считал код ${digits}`, proc.getStderr(), token),
     );
     if (parser) logVisionUsage(opts.logger, opts.slot, parser, result.passed);

@@ -20,10 +20,13 @@ export const launchSchema = z
       }),
     key: secret,
     model: z.string().min(1),
+    // Match raw input before URL normalization can hide traversal. RoomDirectory uses randomUUID().
     apiUrl: z
       .string()
       .url()
-      .regex(/^http:\/\/127\.0\.0\.1:\d{1,5}\/?$/),
+      .regex(
+        /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}(?:\/|\/api\/rooms\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?$/,
+      ),
     botToken: secret,
     prompt: z.string().min(1),
     moveEnabled: z.boolean(),
