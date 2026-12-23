@@ -204,29 +204,29 @@ test('only participating bots have stage slots, nametags and gesture choices', a
 test('disabling the only bot on page two returns to a full first page that stays selected on re-enable', async ({
   page,
 }) => {
-  const bots = roomBots().slice(0, 6);
+  const bots = roomBots().slice(0, 7);
   const room = await startIsolatedFakeServer({ bots });
   try {
     await enter(page, room.hostUrl, 'Луна');
     const stage = page.getByRole('region', { name: 'Сцена лобби' });
     const pager = stage.getByRole('navigation', { name: 'Страницы сцены' });
     const plates = stage.locator('article .nameplate');
-    const firstPage = ['Луна · Вы', ...bots.slice(0, 5).map(({ name }) => `${name} · ИИ`)];
+    const firstPage = ['Луна · Вы', ...bots.slice(0, 6).map(({ name }) => `${name} · ИИ`)];
     async function visitLastPage(): Promise<void> {
       await expect(pager).toContainText('1 / 2');
       await expect(plates).toHaveText(firstPage);
       await button(pager, 'Следующие участники').click();
       await expect(pager).toContainText('2 / 2');
-      await expect(plates).toHaveText(['Луна · Вы', 'Поиск 5 · ИИ']);
+      await expect(plates).toHaveText(['Луна · Вы', 'Поиск 6 · ИИ']);
     }
     await visitLastPage();
     const list = await openList(page);
-    const toggle = button(list, 'Участвует: Поиск 5');
+    const toggle = button(list, 'Участвует: Поиск 6');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await closeLobbyDialog(list);
     await expect(pager).toHaveCount(0);
-    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(6);
+    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(7);
     await expect(plates).toHaveText(firstPage);
     await openList(page);
     await toggle.click();
@@ -319,7 +319,7 @@ test('only the host can manage all saved bots across stage pages, including on p
     ],
   });
   const guests = await Promise.all(
-    ['Земля', 'Марс', 'Венера'].map(async (name) => ({
+    ['Земля', 'Марс', 'Венера', 'Сатурн'].map(async (name) => ({
       name,
       guest: await browser.newPage({ reducedMotion: 'reduce' }),
     })),
@@ -329,7 +329,7 @@ test('only the host can manage all saved bots across stage pages, including on p
     await Promise.all(
       guests.map(async ({ guest, name }) => {
         await enter(guest, room.guestUrl, name);
-        await expectLobbyPlayers(guest, 4);
+        await expectLobbyPlayers(guest, 5);
         await expect(button(guest, 'Список ИИ')).toHaveCount(0);
         await expect(button(guest, 'Добавить ИИ')).toHaveCount(0);
         await expect(
@@ -518,8 +518,8 @@ test('a full match can save a disabled copy; only a full list blocks Add and Cop
     await expect(launcher).toContainText(/12\s*\/\s*12/u);
     await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
     const stage = page.getByRole('region', { name: 'Сцена лобби' });
-    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(6);
-    await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toContainText('1 / 3');
+    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(7);
+    await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toContainText('1 / 2');
     await expect(stage.getByLabel('Жесты персонажа').getByRole('option')).toHaveCount(12);
     await capture(page, 'bot-list-deck-full');
     await page.setViewportSize({ width: 375, height: 812 });
@@ -557,7 +557,7 @@ test('list Add saves the last preset off and a joining human takes priority over
     const start = button(page, 'Начать');
     const pager = page.getByRole('navigation', { name: 'Страницы сцены' });
     await expect(start).toBeEnabled();
-    await expect(pager).toContainText('1 / 3');
+    await expect(pager).toContainText('1 / 2');
     const list = await openList(page);
     const add = button(list, 'Добавить ИИ');
     await expect(add).toHaveAccessibleDescription('Новый ИИ будет выключен.');
@@ -572,7 +572,7 @@ test('list Add saves the last preset off and a joining human takes priority over
     await closeLobbyDialog(list);
     await expect(button(page, 'Список ИИ')).toBeFocused();
     await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
-    await expect(pager).toContainText('1 / 3');
+    await expect(pager).toContainText('1 / 2');
     await expect(start).toBeEnabled();
     await enter(guest, room.guestUrl, 'Марс');
     await expectLobbyPlayers(page, 2);

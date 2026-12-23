@@ -29,7 +29,7 @@ async function expectStageHits(page: Page): Promise<void> {
     }
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     const actors = page.getByRole('article').getByRole('button');
-    await expect(actors).toHaveCount(12);
+    await expect(actors).toHaveCount(14);
     const blocked = await actors.evaluateAll((buttons) =>
       buttons
         .filter((button) => {
@@ -67,10 +67,12 @@ test('an off-page actor leaves a gesture notice until the viewer chooses to see 
     await add.click();
     await add.click();
     await expect(list.getByRole('listitem')).toHaveCount(3);
+    await add.click();
+    await expect(list.getByRole('listitem')).toHaveCount(4);
     await closeLobbyDialog(list);
     await expect(host.getByRole('navigation', { name: 'Страницы сцены' })).toContainText('1 / 2');
     const picker = host.getByLabel('Жесты персонажа');
-    await expect(picker.getByRole('option')).toHaveCount(4);
+    await expect(picker.getByRole('option')).toHaveCount(5);
     const name = await picker.getByRole('option').last().innerText();
     const card = guest.getByRole('article', { name, exact: true });
     const pager = guest.getByRole('navigation', { name: 'Страницы сцены' });

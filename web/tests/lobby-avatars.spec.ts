@@ -290,6 +290,9 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
     await addBot(host);
     await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
     await addBot(host);
+    await expect(guest.getByRole('article')).toHaveCount(7);
+    await expect(guest.getByRole('navigation', { name: 'Страницы сцены' })).toHaveCount(0);
+    await addBot(host);
     const pager = guest.getByRole('navigation', { name: 'Страницы сцены' });
     await expect(pager).toBeVisible();
     const hostPager = host.getByRole('navigation', { name: 'Страницы сцены' });
@@ -297,10 +300,10 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
     await hostPager.getByRole('button', { name: 'Следующие участники' }).click();
     await expect(hostPager).toContainText('2 / 2');
     await hostPager.getByRole('button', { name: 'Предыдущие участники' }).click();
-    await expect(guest.getByRole('article')).toHaveCount(6);
+    await expect(guest.getByRole('article')).toHaveCount(7);
     await host.setViewportSize({ width: 320, height: 568 });
     const spinTargets = host.getByRole('button', { name: /^Повернуть на 360°:/u });
-    await expect(spinTargets).toHaveCount(6);
+    await expect(spinTargets).toHaveCount(7);
     const heights = await spinTargets.evaluateAll((buttons) =>
       buttons.map((button) => button.getBoundingClientRect().height),
     );
