@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { MAX_BOTS, type ApiModelInfo, type ServerMessage } from '../../shared/protocol.ts';
 import type { BotSlotConfig, SettingsFile } from '../../shared/storage-schemas.ts';
 import type { BotRunner, VisionCheckOutcome } from '../bots/runner-types.ts';
@@ -314,6 +315,13 @@ test('an accepted API recheck revokes the pass before launch and blocks start th
     expect(shell.getState().phase).toBe('LOBBY');
     gate.resolve({ passed: false, elapsedMs: 8, message: 'Не удалось прочитать код' });
     expect(await recheck).toMatchObject({ passed: false, elapsedMs: 8 });
+    expect(shell.getState().settings.bots[0]?.lastVisionCheck).toMatchObject({
+      passed: false,
+      elapsedMs: 8,
+    });
+    // The socket reports the result synchronously after dispatch. Let the shell's
+    // serialized settings writes drain behind the pending revocation before reading them.
+    await setImmediate();
     expect(writes.at(-1)?.bots[0]?.lastVisionCheck).toMatchObject({ passed: false, elapsedMs: 8 });
     expect(start()).toBe('invalid');
     expect(await request(runner)).toMatchObject({ passed: true });
@@ -348,5 +356,86 @@ test('a stale free listing or missing API identity cannot launch a now chargeabl
     expect(launches).toBe(1);
   } finally {
     shell.dispose();
+  }
+});
+
+test('stale vision requests cannot launch after switching from API to CLI or back', async () => {
+  const { shell, model, request } = apiVisionLobby();
+  let launches = 0;
+  const runner = visionRunner(() => ++launches);
+  const switchTo = (harness: 'claude' | 'api', model: string) => {
+    shell.dispatch({
+      type: 'update_bot',
+      playerId: 'host',
+      botId: apiSubject.id,
+      patch: { harness, model },
+    });
+    expect(shell.getState().settings.bots[0]).toMatchObject({ harness, model });
+  };
+  try {
+    const apiIdentity = { apiCheckId: model.checkId };
+    switchTo('claude', 'haiku');
+    expect(await request(runner, apiIdentity)).toBe('invalid');
+    const cliIdentity = {};
+    switchTo('api', model.id);
+    expect(await request(runner, cliIdentity)).toBe('invalid');
+    expect(launches).toBe(0);
+  } finally {
+    shell.dispose();
+  }
+});
+
+const launchLimit: VisionCheckOutcome = {
+  passed: false,
+  elapsedMs: 0,
+  skipped: 'launch_limit',
+  message: 'Повторите проверку позже',
+};
+
+test('a launch-limited API recheck restores the exact current pass and permits start', async () => {
+  const { shell, request, writes } = apiVisionLobby();
+  const runner = visionRunner(() => 17);
+  try {
+    expect(await request(runner)).toMatchObject({ passed: true });
+    const saved = shell.getState().settings.bots[0]?.lastVisionCheck;
+    expect(saved).toMatchObject({ passed: true, elapsedMs: 17, apiCheckId: 'route-A' });
+    const recheck = request({ ...runner, runVisionCheck: () => Promise.resolve(launchLimit) });
+    expect(shell.dispatch({ type: 'start_match', playerId: 'host' })).toBe('invalid');
+    expect(await recheck).toMatchObject({ passed: false, message: launchLimit.message });
+    expect(shell.getState().settings.bots[0]?.lastVisionCheck).toEqual(saved);
+    await setImmediate();
+    expect(writes.at(-1)?.bots[0]?.lastVisionCheck).toEqual(saved);
+    expect(shell.getView('host').startBlockedReasons).toEqual([]);
+    shell.dispatch({ type: 'start_match', playerId: 'host' });
+    expect(shell.getState().phase).not.toBe('LOBBY');
+  } finally {
+    shell.dispose();
+  }
+});
+
+test('a launch limit cannot restore a stale pass, changed route or replaced pending check', async () => {
+  for (const change of ['before', 'during', 'replaced'] as const) {
+    const { shell, request, model } = apiVisionLobby();
+    const runner = visionRunner(() => 17);
+    try {
+      expect(await request(runner)).toMatchObject({ passed: true });
+      if (change === 'before') model.checkId = 'route-B';
+      const recheck = request({ ...runner, runVisionCheck: () => Promise.resolve(launchLimit) });
+      if (change === 'during') model.checkId = 'route-B';
+      if (change === 'replaced') {
+        const pending = shell.getState().settings.bots[0]?.lastVisionCheck;
+        if (!pending) throw new Error('Expected pending revocation');
+        shell.dispatch({
+          type: 'update_bot_vision_check',
+          botId: apiSubject.id,
+          check: { ...pending, elapsedMs: 9 },
+        });
+      }
+      expect(await recheck).toMatchObject({ passed: false });
+      expect(shell.getState().settings.bots[0]?.lastVisionCheck?.passed).toBe(false);
+      expect(shell.dispatch({ type: 'start_match', playerId: 'host' })).toBe('invalid');
+    } finally {
+      shell.dispose();
+    }
   }
 });

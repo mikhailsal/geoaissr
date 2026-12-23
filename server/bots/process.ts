@@ -212,21 +212,22 @@ function recordBotAccounting(opts: Parameters<typeof attachBotProcessMonitor>[0]
       opts.harnessName === 'codex' || opts.harnessName === 'api' ? 'last-turn' : 'terminal',
     tokenUsage: tokenUsage ?? null,
   });
-  if (!tokenUsage) return;
+  const costUsd = opts.parser.getCostUsd() ?? null;
+  if (!tokenUsage && (opts.harnessName !== 'api' || costUsd === null)) return;
   const identity = {
     matchId: opts.handle.matchId,
     gen: opts.handle.gen,
     roundNumber: opts.handle.roundNumber,
     botId: opts.handle.slotId,
   };
-  const costUsd = opts.parser.getCostUsd() ?? null;
-  opts.dispatch({ type: 'bot_accounting', ...identity, accounting: { tokenUsage, costUsd } });
+  const accounting = tokenUsage ? { tokenUsage, costUsd } : { costUsd };
+  opts.dispatch({ type: 'bot_accounting', ...identity, accounting });
   if (opts.harnessName === 'api') {
     // A similarly named model's list price cannot replace a route's actual bill.
     logBotDiagnostic(opts.logger, 'harness_cost', { ...botLogIdentity(opts), costUsd });
     return;
   }
-  if (!opts.estimateCost) return;
+  if (!tokenUsage || !opts.estimateCost) return;
   void Promise.resolve()
     .then(() => opts.estimateCost?.(opts.model, tokenUsage))
     .then((estimate) => {

@@ -62,6 +62,22 @@ test('missing provider usage never turns into reported zero or a partial round t
   }
 });
 
+test('missing and null provider cache details both count as zero cached tokens', () => {
+  const counts = { prompt_tokens: 10, completion_tokens: 3, cost: 0.25 };
+  for (const details of [
+    {},
+    { prompt_tokens_details: null },
+    { prompt_tokens_details: {} },
+    { prompt_tokens_details: { cached_tokens: null } },
+  ]) {
+    expect(apiUsage({ ...counts, ...details })).toEqual({
+      ...turn,
+      cachedInputTokens: 0,
+      costUsd: 0.25,
+    });
+  }
+});
+
 test('incomplete or malformed provider counters invalidate tokens but preserve a complete bill', () => {
   const counts = { prompt_tokens: 3, completion_tokens: 2 };
   for (const partial of [
@@ -70,6 +86,7 @@ test('incomplete or malformed provider counters invalidate tokens but preserve a
     { ...counts, prompt_tokens: -1 },
     { ...counts, completion_tokens: 'private' },
     { ...counts, completion_tokens: 0.5 },
+    { ...counts, prompt_tokens_details: 'private' },
     { ...counts, prompt_tokens_details: { cached_tokens: 4 } },
     { ...counts, prompt_tokens_details: { cached_tokens: 'private' } },
   ]) {
@@ -119,9 +136,16 @@ async function failedCompletion(reply: () => Response | Promise<Response>, timeo
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: reply });
   const parser = createUsageParser('api');
   parser.push(`${start}\n${billed}\n`);
-  const report = Object.assign((row: unknown) => parser.push(`${JSON.stringify(row)}\n`), {
-    start: () => parser.push(`${start}\n`),
-  });
+  const report = Object.assign(
+    (row: unknown) => {
+      parser.push(`${JSON.stringify(row)}\n`);
+    },
+    {
+      start: () => {
+        parser.push(`${start}\n`);
+      },
+    },
+  );
   const config = {
     baseUrl: `http://127.0.0.1:${server.port ?? 0}/v1`,
     key: 'test',

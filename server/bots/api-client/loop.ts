@@ -1,5 +1,4 @@
 import { parseCurrentGuessInput } from '../../../shared/bot-tools.ts';
-import { JOURNAL_FIELD_MISSING_CODE } from '../queue-journal.ts';
 import { History, shortenReply } from './messages.ts';
 import { complete, type RecordUsage } from './provider.ts';
 import { nativeTools, relay, validateCall, type Call, type Result } from './relay.ts';
@@ -22,19 +21,24 @@ function remaining(deadline: number) {
 // A coordinate-only final_guess saves a checkpoint only on the first journal
 // correction for a step. Sending it again would finalize on the model's behalf.
 class LateGuess {
-  private corrected = false;
+  private checkpointAllowed = false;
   private readonly operations = new Set<string>();
 
-  record(call: Call, result: Result) {
+  record(call: Call, result: Result): Result {
+    this.checkpointAllowed = result.checkpointAllowed;
     const { name } = call.function;
-    if (name === 'look' || name === 'move') {
-      const args = JSON.parse(call.function.arguments) as { operation_id: string };
-      // Replaying an earlier frame cannot renew the correction allowance.
-      if (this.operations.has(args.operation_id)) return;
-      this.operations.add(args.operation_id);
+    if (name !== 'look' && name !== 'move') return result;
+    const args = JSON.parse(call.function.arguments) as { operation_id: string };
+    if (this.operations.has(args.operation_id) && !result.isError) {
+      // The queue refreshed the clock but returned an old frame and camera description.
+      return {
+        ...result,
+        images: [],
+        text: `Повтор операции. Камера не изменилась.${result.timing}`,
+      };
     }
-    if (!result.isError) this.corrected = false;
-    else if (result.text.includes(JOURNAL_FIELD_MISSING_CODE)) this.corrected = true;
+    this.operations.add(args.operation_id);
+    return result;
   }
 
   checkpoint(call: Call): Call | string {
@@ -43,7 +47,7 @@ class LateGuess {
       current_guess?: unknown;
     };
     const point = parseCurrentGuessInput(args.current_guess);
-    if (!point || this.corrected || this.operations.has(args.operation_id))
+    if (!point || !this.checkpointAllowed || this.operations.has(args.operation_id))
       return 'Времени на новый кадр нет.';
     return { ...call, function: { name: 'final_guess', arguments: JSON.stringify(point) } };
   }
@@ -94,7 +98,6 @@ export async function runClient(
       if (call !== requested) throw new ClientFailure('end');
       return;
     }
-    late.record(call, result);
     if (result.seconds !== undefined) {
       // The queue floors seconds. The parent's round timer is authoritative.
       deadline = Math.min(deadline, performance.now() + result.seconds * 1000 + 999);
@@ -103,7 +106,7 @@ export async function runClient(
       observed = true;
       failures = 0;
     } else if (++failures >= 3) throw new ClientFailure('calls');
-    history.append(call, result);
+    history.append(call, late.record(call, result));
   }
   throw new ClientFailure('end');
 }

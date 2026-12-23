@@ -168,7 +168,34 @@ test('retains stopped usage and finishes despite optional accounting errors', as
   }
 });
 
+const apiTurn = {
+  type: 'api_usage',
+  inputTokens: 12,
+  outputTokens: 2,
+  cachedInputTokens: 4,
+  costUsd: 0.125,
+};
+
 test('a failed API bot keeps the provider bill before finish without consulting CLI prices', async () => {
+  const event = await failedApiAccounting([apiTurn]);
+  expect(event).toMatchObject({
+    accounting: { costUsd: 0.125, tokenUsage: { totalTokens: 14, cachedInputTokens: 4 } },
+  });
+});
+
+test('API bills survive missing token counts, including explicit zero cost', async () => {
+  const event = await failedApiAccounting([
+    { ...apiTurn, costUsd: 0.5 },
+    { type: 'api_usage', inputTokens: 3, cachedInputTokens: 0, costUsd: 0.25 },
+  ]);
+  expect(event).toMatchObject({ accounting: { costUsd: 0.75 } });
+  expect(event).not.toHaveProperty('accounting.tokenUsage');
+  const free = await failedApiAccounting([{ type: 'api_usage', costUsd: 0 }]);
+  expect(free).toMatchObject({ accounting: { costUsd: 0 } });
+  expect(free).not.toHaveProperty('accounting.tokenUsage');
+});
+
+async function failedApiAccounting(turns: unknown[]) {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-api-accounting-'));
   const events: EngineEvent[] = [];
   let estimated = false;
@@ -183,13 +210,6 @@ test('a failed API bot keeps the provider bill before finish without consulting 
     stopped: false,
     releaseObserve: () => {},
     setStartedAt: () => {},
-  };
-  const turn = {
-    type: 'api_usage',
-    inputTokens: 12,
-    outputTokens: 2,
-    cachedInputTokens: 4,
-    costUsd: 0.125,
   };
   try {
     spawnAndMonitorBotProcess({
@@ -215,7 +235,7 @@ test('a failed API bot keeps the provider bill before finish without consulting 
           process.execPath,
           '--no-env-file',
           '-e',
-          `console.log(JSON.stringify(${JSON.stringify(turn)})); process.exitCode = 1`,
+          `for (const turn of ${JSON.stringify(turns)}) console.log(JSON.stringify(turn)); process.exitCode = 1`,
         ],
         cwd: workDir,
       }),
@@ -226,13 +246,11 @@ test('a failed API bot keeps the provider bill before finish without consulting 
     while (!events.some((event) => event.type === 'bot_finished') && Date.now() < deadline)
       await Bun.sleep(10);
     expect(events.map((event) => event.type)).toEqual(['bot_accounting', 'bot_finished']);
-    expect(events[0]).toMatchObject({
-      accounting: { costUsd: 0.125, tokenUsage: { totalTokens: 14, cachedInputTokens: 4 } },
-    });
     expect(events[1]).toMatchObject({ aborted: true });
     expect(estimated).toBe(false);
+    return events[0];
   } finally {
     await handle.proc?.stop();
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}

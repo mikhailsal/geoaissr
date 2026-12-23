@@ -8,6 +8,7 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from '../../shared/protocol.ts';
+import { apiStartProblem } from '../../shared/api-opponents.ts';
 import { apiModelCheckId } from '../engine/bot-eligibility.ts';
 import { apiRoleProblem, visionSubject } from '../../shared/play-style.ts';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
@@ -176,22 +177,20 @@ function recordVisionCheck(
   snap: BotSlotConfig,
   apiCheckId: string | undefined,
   outcome: VisionCheckOutcome,
-): void {
+): NonNullable<BotSlotConfig['lastVisionCheck']> {
   const tested = visionSubject(snap);
-  shell.dispatch({
-    type: 'update_bot_vision_check',
-    botId: snap.id,
-    check: {
-      passed: outcome.passed,
-      elapsedMs: outcome.elapsedMs,
-      model: tested.model,
-      effort: tested.effort,
-      imageSize: snap.imageSize,
-      ...(apiCheckId ? { apiCheckId } : {}),
-      error: outcome.passed ? undefined : outcome.message,
-      checkedAt: new Date().toISOString(),
-    },
-  });
+  const check = {
+    passed: outcome.passed,
+    elapsedMs: outcome.elapsedMs,
+    model: tested.model,
+    effort: tested.effort,
+    imageSize: snap.imageSize,
+    ...(apiCheckId ? { apiCheckId } : {}),
+    error: outcome.passed ? undefined : outcome.message,
+    checkedAt: new Date().toISOString(),
+  };
+  shell.dispatch({ type: 'update_bot_vision_check', botId: snap.id, check });
+  return check;
 }
 
 function rejectStaleApiCheck({ shell, msg, sendAck, onVisionResult }: VisionCheckActionDeps): void {
@@ -228,7 +227,7 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
     sendAck('invalid');
     return;
   }
-  if (slot.harness === 'api' && (!apiCheckId || msg.apiCheckId !== apiCheckId)) {
+  if (msg.apiCheckId !== apiCheckId || (slot.harness === 'api' && !apiCheckId)) {
     rejectStaleApiCheck(deps);
     return;
   }
@@ -240,8 +239,11 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
   const snap = { ...slot };
   inflightVisionChecks.add(snap.id);
   // A match must not start on the old pass while the replacement check is pending.
+  const previous =
+    apiCheckId && !apiStartProblem(snap, st.availableHarnesses) ? snap.lastVisionCheck : undefined;
+  let pending: BotSlotConfig['lastVisionCheck'];
   if (apiCheckId && snap.lastVisionCheck?.passed) {
-    recordVisionCheck(shell, snap, apiCheckId, {
+    pending = recordVisionCheck(shell, snap, apiCheckId, {
       passed: false,
       elapsedMs: 0,
       message: 'Повторная проверка зрения модели API не завершена.',
@@ -253,32 +255,34 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
     inflightVisionChecks.delete(snap.id);
     const cur = shell.getState();
     const live = cur.settings.bots.find((b) => b.id === snap.id);
-    if (
-      outcome.skipped ||
-      cur.phase !== 'LOBBY' ||
-      !live ||
-      !sameVisionSubject(snap, live) ||
-      apiRoleProblem(live) ||
-      apiModelCheckId(live, cur.availableHarnesses) !== apiCheckId
+    const current =
+      cur.phase === 'LOBBY' &&
+      live &&
+      sameVisionSubject(snap, live) &&
+      !apiRoleProblem(live) &&
+      apiModelCheckId(live, cur.availableHarnesses) === apiCheckId;
+    if (current && !outcome.skipped) {
+      recordVisionCheck(shell, snap, apiCheckId, outcome);
+    } else if (
+      current &&
+      outcome.skipped === 'launch_limit' &&
+      previous &&
+      pending &&
+      live.lastVisionCheck === pending
     ) {
-      onVisionResult?.({
-        type: 'vision_check_result',
-        serverNow: Date.now(),
-        botId: snap.id,
-        passed: false,
-        elapsedMs: outcome.elapsedMs,
-        message: outcome.skipped ? outcome.message : 'Параметры слота изменились во время проверки',
-      });
-      return;
+      // No launch took place. Only undo this request's own pending revocation.
+      shell.dispatch({ type: 'update_bot_vision_check', botId: snap.id, check: previous });
     }
-    recordVisionCheck(shell, snap, apiCheckId, outcome);
     onVisionResult?.({
       type: 'vision_check_result',
       serverNow: Date.now(),
       botId: snap.id,
-      passed: outcome.passed,
+      passed: !!current && outcome.passed,
       elapsedMs: outcome.elapsedMs,
-      message: outcome.message,
+      message:
+        current || outcome.skipped
+          ? outcome.message
+          : 'Параметры слота изменились во время проверки',
     });
   })().catch(() => {
     // Ignore dispatch errors if the room coordinator is shutting down.

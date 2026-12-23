@@ -114,7 +114,12 @@ async function scripted(
   }
 }
 
-function queue(opening: ToolResponsePayload, next: ToolResponsePayload, seconds = () => 60) {
+function queue(
+  opening: ToolResponsePayload,
+  next: ToolResponsePayload,
+  seconds = () => 60,
+  move = next,
+) {
   const guesses: boolean[] = [];
   const points: (typeof point)[] = [];
   const audits: unknown[] = [];
@@ -127,7 +132,7 @@ function queue(opening: ToolResponsePayload, next: ToolResponsePayload, seconds 
       waitObserveRelease: () => Promise.resolve(),
       executeObserve: () => Promise.resolve(opening),
       executeLook: () => Promise.resolve(next),
-      executeMove: () => Promise.resolve(next),
+      executeMove: () => Promise.resolve(move),
       onGuess: ({ lat, lng }, finalized) => {
         guesses.push(finalized);
         points.push({ lat, lng });
@@ -317,7 +322,7 @@ test('provider echoes never reach dispatch, the journal, audit logs or client di
           // The wire JSON need not contain a literal copy of the credential.
           guess.function.arguments = guess.function.arguments.replace(
             secret,
-            [...secret]
+            Array.from(secret)
               .map((char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
               .join(''),
           );
@@ -333,6 +338,16 @@ test('provider echoes never reach dispatch, the journal, audit logs or client di
       session,
     );
   }
+});
+
+test('a short local credential in a decoded summary never reaches the game', async () => {
+  const guess = call('last', 'final_guess', { ...final, summary: 'Ответ: k7x9p.' });
+  guess.function.arguments = guess.function.arguments.replace('k7x9p', 'k7\\u00789p');
+  await scripted([observe(), answer(guess)], async ({ config, run, calls }) => {
+    config.key = 'k7x9p';
+    expect(await failure(run())).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
+    expect(calls).toEqual(['observe']);
+  });
 });
 
 test('a short local credential does not match ordinary argument substrings', async () => {
@@ -730,4 +745,82 @@ test('child stdin is private; stdout contains only usage JSONL and stderr only a
       expect(stderr.trim()).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
     },
   );
+});
+
+test('replaying an old look preserves the current move frame and refreshes time even after history trims', async () => {
+  const old = await frame(70);
+  const current = await frame(200);
+  let remaining = 60;
+  const { session } = queue(
+    { text: 'Старт', images: [await frame(0)] },
+    { text: 'Старый кадр', images: [old] },
+    () => remaining--,
+    { text: 'Новый кадр', images: [current] },
+  );
+  const retries = Array.from({ length: 7 }, (_, i) => answer(call(`retry-${i}`, 'look', step)));
+  await scripted(
+    [
+      observe(),
+      answer(call('a', 'look', step)),
+      answer(call('b', 'move', { ...step, operation_id: 'move' })),
+      ...retries,
+      finish(),
+    ],
+    async ({ run, requests }) => {
+      await run();
+      expect(session.getTurnsUsed()).toBe(2);
+      expect(requests).toHaveLength(11);
+      for (const [i, { body }] of requests.slice(4).entries()) {
+        expect(body.messages.filter((m) => Array.isArray(m.content))).toEqual([
+          imagesMessage([current]),
+        ]);
+        expect(JSON.stringify(body)).not.toContain(old.base64);
+        expect(body.messages.at(-2)?.tool_calls).toEqual([call(`retry-${i}`, 'look', step)]);
+        expect(body.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: `retry-${i}` });
+        expect(body.messages.at(-1)?.content).toContain(`Осталось времени: ${57 - i} с.`);
+        expect(body.messages.at(-1)?.content).not.toContain('Старый кадр');
+      }
+    },
+    session,
+  );
+});
+
+test('a corrected move reaching a dead end permits a new urgent checkpoint, but a validation refusal does not', async () => {
+  const opening = { text: 'Старт', images: [await frame(20)] };
+  const newest = { lat: 52, lng: 13 };
+  for (const accepted of [true, false]) {
+    let remaining = 60;
+    const { session, guesses, points } = queue(
+      opening,
+      { text: 'Тупик', isError: true },
+      () => remaining,
+    );
+    const move = { ...step, operation_id: 'move', heading: accepted ? 90 : 400 };
+    await scripted(
+      [
+        observe(),
+        answer(call('incomplete', 'look', { operation_id: 'incomplete', heading: 0 })),
+        () => {
+          remaining = 15;
+          return Promise.resolve(answer(call('corrected', 'move', move)));
+        },
+        answer(call('late', 'look', { ...step, current_guess: newest })),
+      ],
+      async ({ run, calls }) => {
+        expect(await failure(run())).toContain('инструмент');
+        expect(calls).toEqual(['observe', 'look', 'move', ...(accepted ? ['final_guess'] : [])]);
+        expect(guesses).toEqual(accepted ? [false, false] : []);
+        expect(points).toEqual(accepted ? [point, newest] : []);
+        expect(session.getTurnsUsed()).toBe(0);
+      },
+      session,
+    );
+  }
+});
+
+test('an unconfirmed correction allowance never authorizes a synthetic final guess', async () => {
+  await scripted([observe(), answer(call('late', 'look', step))], async ({ run, calls }) => {
+    expect(await failure(run({ turns: 2 }))).toContain('лимит');
+    expect(calls).toEqual(['observe']);
+  });
 });

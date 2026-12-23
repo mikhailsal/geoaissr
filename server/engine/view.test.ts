@@ -64,7 +64,7 @@ test('loading view preserves the server timestamp when panorama preparation comp
   expect(projectView(prepared, 'h').loading?.startedLoadingAt).toBe(startedLoadingAt);
 });
 
-function makeActiveRoomWithGuestAndBot(): RoomState {
+function makeLobbyWithGuest(): RoomState {
   let s = makeBaseRoom();
   s = reduce(
     s,
@@ -83,8 +83,17 @@ function makeActiveRoomWithGuestAndBot(): RoomState {
     },
     101,
   ).state;
-  s = reduce(s, { type: 'add_bot', playerId: 'h' }, 102).state;
-  s = reduce(s, { type: 'lobby_ready', playerId: 'g', gen: s.gen }, 1000).state;
+  return s;
+}
+
+function makeActiveRoomWithGuestAndBot(): RoomState {
+  return startWithGuest(
+    reduce(makeLobbyWithGuest(), { type: 'add_bot', playerId: 'h' }, 102).state,
+  );
+}
+
+function startWithGuest(lobby: RoomState): RoomState {
+  let s = reduce(lobby, { type: 'lobby_ready', playerId: 'g', gen: lobby.gen }, 1000).state;
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
   s = reduce(
     s,
@@ -598,21 +607,22 @@ test('completed match wins wait for persistence and failures leave counts unchan
 });
 
 test('only the host receives API catalog, configured routes and vision proofs', () => {
-  const state = makeActiveRoomWithGuestAndBot();
-  const slot = state.settings.bots[0];
-  if (!slot) throw new Error('missing bot fixture');
-  const model = 'private/route+arena';
+  const lobby = makeLobbyWithGuest();
+  const model = 'Private/route+arena';
   const checkId = 'fixture-route-hmac';
-  const cli = [...state.availableHarnesses];
-  state.availableHarnesses.push({
+  const cli = [...lobby.availableHarnesses];
+  lobby.availableHarnesses.unshift({
     id: 'api',
     available: true,
     readsOwnerFiles: false,
     models: [model, 'private/unused'],
     apiModels: [{ id: model, source: 'arena', checkId }],
   });
-  slot.harness = 'api';
-  slot.model = model;
+  const state = reduce(lobby, { type: 'add_bot', playerId: 'h' }, 102).state;
+  const slot = state.settings.bots[0];
+  if (!slot) throw new Error('missing bot fixture');
+  expect(slot.name).toBe('Штурман №1');
+  slot.enabled = true;
   slot.lastVisionCheck = {
     model,
     apiCheckId: checkId,
@@ -622,15 +632,36 @@ test('only the host receives API catalog, configured routes and vision proofs', 
     imageSize: slot.imageSize,
     elapsedMs: 10,
   };
-  for (const viewer of ['g', 'unknown']) {
-    const view = projectView(state, viewer);
-    expect(view.availableHarnesses).toEqual(cli);
-    expect(view.bots[0]).toMatchObject({ id: slot.id, name: slot.name, harness: 'api' });
-    expect(JSON.stringify(view)).not.toContain('private/');
-    expect(JSON.stringify(view)).not.toContain(checkId);
+  const active = startWithGuest(state);
+  expect(active.phase).toBe('ROUND_ACTIVE');
+  expect(projectView(active, 'g').active?.botProgress[0]?.name).toBe(slot.name);
+  const results = reduce(
+    active,
+    {
+      type: 'deadline_tick',
+      matchId: active.matchId,
+      gen: active.gen,
+      kind: 'round',
+    },
+    100_000,
+  ).state;
+  expect(results.phase).toBe('ROUND_RESULTS');
+  expect(
+    projectView(results, 'g').results?.entries.find((entry) => entry.id === slot.id)?.name,
+  ).toBe(slot.name);
+  for (const phase of [state, active, results]) {
+    for (const viewer of ['g', 'unknown']) {
+      const view = projectView(phase, viewer);
+      expect(view.availableHarnesses).toEqual(cli);
+      expect(view.bots[0]).toMatchObject({ id: slot.id, name: slot.name, harness: 'api' });
+      expect(JSON.stringify(view)).not.toContain('private/');
+      expect(JSON.stringify(view)).not.toContain('Private/');
+      expect(JSON.stringify(view)).not.toContain('+arena');
+      expect(JSON.stringify(view)).not.toContain(checkId);
+    }
   }
-  const host = projectView(state, 'h');
-  expect(host.availableHarnesses.at(-1)?.apiModels?.[0]?.checkId).toBe(checkId);
+  const host = projectView(active, 'h');
+  expect(host.availableHarnesses[0]?.apiModels?.[0]?.checkId).toBe(checkId);
   expect(host.bots[0]?.model).toBe(model);
   expect(host.bots[0]?.lastVisionCheck?.apiCheckId).toBe(checkId);
 });

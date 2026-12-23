@@ -9,7 +9,11 @@ function emit(row: unknown): void {
 
 try {
   const envelope: unknown = JSON.parse(await Bun.stdin.text());
-  const report = Object.assign(emit, { start: () => emit({ type: 'api_usage_start' }) });
+  const report = Object.assign(emit, {
+    start: () => {
+      emit({ type: 'api_usage_start' });
+    },
+  });
   await runClient(envelope, report);
 } catch (error) {
   // Both streams reach the host. Never print a thrown object or provider body.

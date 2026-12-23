@@ -351,7 +351,7 @@ test('direct OpenRouter is not an Arena proxy and does not receive an extra enri
 
 function scheduledCatalog() {
   let now = 0;
-  let tick = () => Promise.reject<void>(new Error('Catalog is not attached'));
+  let tick: () => Promise<void> = () => Promise.reject(new Error('Catalog is not attached'));
   let stopped = false;
   const catalog = createApiCatalog(
     () => now,

@@ -29,7 +29,8 @@ export class History {
       for (const turn of this.turns) turn.result.images = [];
     }
     this.turns.push({ call, result });
-    if (this.turns.length > 6) this.turns.shift();
+    // Even a long series of replays must not evict the current frame.
+    if (this.turns.length > 6) this.turns.splice(this.turns[0]?.result.images.length ? 1 : 0, 1);
     this.correction = '';
   }
 

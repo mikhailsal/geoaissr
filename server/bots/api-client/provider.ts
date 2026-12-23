@@ -12,10 +12,10 @@ const accounting = z.object({
   prompt_tokens: count.optional().catch(undefined),
   completion_tokens: count.optional().catch(undefined),
   prompt_tokens_details: z
-    .object({ cached_tokens: count.default(0) })
-    .default({})
-    .nullable()
-    .catch(null),
+    .object({ cached_tokens: count.nullish() })
+    .nullish()
+    .transform<number | undefined>((details) => details?.cached_tokens ?? 0)
+    .catch(undefined),
   cost: z.number().finite().nonnegative().optional().catch(undefined),
 });
 
@@ -24,7 +24,7 @@ export function apiUsage(value: unknown) {
   const info = accounting.safeParse(value).data;
   const inputTokens = info?.prompt_tokens;
   const outputTokens = info?.completion_tokens;
-  const cachedInputTokens = info?.prompt_tokens_details?.cached_tokens;
+  const cachedInputTokens = info?.prompt_tokens_details;
   return {
     type: 'api_usage' as const,
     ...(inputTokens !== undefined ? { inputTokens } : {}),

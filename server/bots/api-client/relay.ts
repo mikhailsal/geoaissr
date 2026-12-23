@@ -78,6 +78,7 @@ export function validateCall(
 const reply = z.object({
   text: z.string().max(4096),
   isError: z.boolean().optional(),
+  checkpointAllowed: z.boolean().optional(),
   images: z
     .array(z.object({ mimeType: z.string(), base64: z.string() }))
     .max(4)
@@ -105,7 +106,9 @@ export interface Result {
   text: string;
   images: string[];
   isError: boolean;
+  checkpointAllowed: boolean;
   seconds?: number;
+  timing: string;
 }
 
 function result(config: Launch, call: Call, data: z.infer<typeof reply>): Result {
@@ -133,6 +136,8 @@ function result(config: Launch, call: Call, data: z.infer<typeof reply>): Result
     text,
     images: data.isError ? [] : (data.images ?? []).map(jpeg),
     isError: data.isError === true,
+    checkpointAllowed: data.checkpointAllowed === true,
+    timing: time?.[0] ?? '',
     seconds: time ? Number(time[1]) : undefined,
   };
 }
@@ -141,15 +146,20 @@ function result(config: Launch, call: Call, data: z.infer<typeof reply>): Result
 // unknown ones) before dispatch, not just the provider's escaped JSON string.
 function containsPrivateData(config: Launch, raw: string): boolean {
   const secrets = [config.key, config.botToken, config.baseUrl, config.apiUrl];
-  const sensitive = (text: string) =>
-    secrets.some((secret) =>
-      // Match short local credentials only as a value or explicit bearer token.
-      secret.length >= 6
-        ? text.includes(secret)
-        : text.trim() === secret || text.includes(`Bearer ${secret}`),
-    );
   const args = argumentsObject(raw);
-  if (!args || sensitive(raw)) return true;
+  if (!args) return true;
+  // JSON punctuation is not a standalone credential. Check short tokens on decoded fields.
+  if (secrets.some((secret) => raw.includes(secret.length >= 6 ? secret : `Bearer ${secret}`))) {
+    return true;
+  }
+  const matches = secrets.map((secret) => {
+    if (secret.length >= 6) return (text: string) => text.includes(secret);
+    // Match short keys as standalone tokens, not substrings of ordinary words.
+    const literal = secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const token = new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, 'u');
+    return (text: string) => text.includes(`Bearer ${secret}`) || token.test(text);
+  });
+  const sensitive = (text: string) => matches.some((match) => match(text));
   const pending: unknown[] = [args];
   while (pending.length) {
     const value = pending.pop();

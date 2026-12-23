@@ -204,6 +204,12 @@ function withTime(st: QueueState, response: ToolResponsePayload): ToolResponsePa
   const urgent = remaining <= 15 && !st.finalized && !st.signal.aborted;
   return {
     ...response,
+    // Like the clock, this must reflect the current step even on a cached replay.
+    checkpointAllowed:
+      st.requireCompleteReasoning &&
+      st.correctedStep !== st.turnsUsed &&
+      !st.finalized &&
+      !st.signal.aborted,
     text: `${response.text}\nОсталось времени: ${remaining} с.${urgent ? ' Немедленно отправь лучшую версию через final_guess с выводом по последнему кадру.' : ''}`,
   };
 }

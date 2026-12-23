@@ -113,3 +113,31 @@ test('adding a slot with only an API catalog does not enable or auto-check it', 
   expect(added.state.settings.bots[0]).toMatchObject({ harness: 'api', model, enabled: false });
   expect(added.state.settings.bots[0]?.lastVisionCheck).toBeUndefined();
 });
+
+test('API defaults are unique and custom names survive model changes', () => {
+  const room = lobby({ ...slot, harness: 'claude', model: 'haiku', name: 'Haiku' });
+  const other = 'Private/route+arena';
+  room.availableHarnesses = [
+    {
+      ...entry,
+      models: [model, other],
+      apiModels: [
+        { id: model, source: 'free', checkId: 'current' },
+        { id: other, source: 'arena', checkId: 'other' },
+      ],
+    },
+  ];
+  const switched = update(room, { harness: 'api', model }).state;
+  expect(switched.settings.bots[0]?.name).toBe('Штурман №1');
+  const copy = reduce(switched, { type: 'copy_bot', playerId: 'h', botId: slot.id }, 130).state;
+  const added = reduce(copy, { type: 'add_bot', playerId: 'h' }, 140).state;
+  expect(added.settings.bots.map((bot) => bot.name)).toEqual([
+    'Штурман №1',
+    'Штурман №2',
+    'Штурман №3',
+  ]);
+  const renamed = update(added, { name: 'Восток' }).state;
+  const changed = update(renamed, { model: other }).state;
+  expect(changed.settings.bots[0]).toMatchObject({ model: other, name: 'Восток' });
+  expect(update(changed, { name: '' }).state.settings.bots[0]?.name).toBe('Штурман №1');
+});
