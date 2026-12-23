@@ -130,7 +130,9 @@ export function cameraView(match: MatchCamera) {
   return { ...cameraSelection(match.settings), ...roundCamera(match) };
 }
 
-export function archivedCamera(state: RoomState) {
+export function archivedCamera(
+  state: Pick<RoomState, 'settings' | 'cameraSchedule' | 'playedRounds'>,
+) {
   const selection = cameraSelection(state.settings);
   const { cameraModes, blinkMoveEnabled } = selection;
   const mixed = cameraModes.length > 1;

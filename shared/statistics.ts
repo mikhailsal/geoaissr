@@ -1,5 +1,10 @@
 import type { AvatarAppearance } from './avatar.ts';
-import { selectedCameraModes, type CameraMode, type CameraSelection } from './camera.ts';
+import {
+  selectedCameraModes,
+  type CameraMode,
+  type CameraSelection,
+  type PlayedCamera,
+} from './camera.ts';
 import type { ParticipantColorId } from './colors.ts';
 import type { PinPointFeedback } from './guess-trail.ts';
 import type { MapId } from './maps.ts';
@@ -177,6 +182,7 @@ export type StatisticsAnswer = Omit<ArchivedAnswer, 'privateGuessTrail' | 'priva
 
 export interface StatisticsRound {
   roundNumber: number;
+  camera?: PlayedCamera;
   targetLat: number;
   targetLng: number;
   countryNameRu: string;

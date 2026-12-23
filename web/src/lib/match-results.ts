@@ -9,15 +9,15 @@ export type ResultStanding = Omit<FinalEntryView, 'wins6h' | 'perRound'> & {
   perRound: (FinalEntryView['perRound'][number] & { inspectable?: boolean })[];
 };
 
+export type RoundLabel = Pick<StatisticsRound, 'roundNumber' | 'countryNameRu' | 'camera'>;
+
 export interface MatchResults {
   playedRounds: number;
   plannedRounds: number;
   standings: ResultStanding[];
-  rounds: {
-    roundNumber: number;
-    countryNameRu: string;
+  rounds: (RoundLabel & {
     entries: { id: string; rank?: number; countryBonusPoints?: number }[];
-  }[];
+  })[];
 }
 
 function archivedRound(round: StatisticsRound, match: StatisticsMatchDetail) {

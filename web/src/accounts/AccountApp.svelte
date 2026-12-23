@@ -5,6 +5,7 @@
   import Statistics from '../screens/Statistics.svelte';
   import { provideAccount } from './context';
   import Auth from './Auth.svelte';
+  import MissingRoomNotice from './MissingRoomNotice.svelte';
   import Rooms from './Rooms.svelte';
   import { takeRoomDraft } from '../lib/room-name';
   import DirectoryHeader from './DirectoryHeader.svelte';
@@ -19,6 +20,7 @@
   } from './api';
   import './accounts.css';
   let roomNav = $state<HTMLElement>();
+  let missingRoom = $state(false);
   let refreshError = $state('');
   function revealError(node: HTMLElement) {
     node.scrollIntoView({ block: 'nearest' });
@@ -53,6 +55,7 @@
   let navigation = $state(0);
   function signedOut() {
     navigation++;
+    missingRoom = false;
     directoryGeneration++;
     loading = false;
     refreshError = '';
@@ -134,8 +137,11 @@
     } catch (e) {
       if (nav !== navigation) return;
       history.replaceState(null, '', '/');
-      failed(e);
-      if (e instanceof RequestError && e.status === 401) return;
+      if (e instanceof RequestError && e.status === 404) missingRoom = true;
+      else {
+        failed(e);
+        if (e instanceof RequestError && e.status === 401) return;
+      }
     }
     await refresh();
     if (nav === navigation) loading = false;
@@ -289,6 +295,14 @@
             archive = false;
           }}
         />{/if}
+      {#if missingRoom}
+        <MissingRoomNotice
+          {directory}
+          dismiss={() => {
+            missingRoom = false;
+          }}
+        />
+      {/if}
       <Rooms
         {account}
         {directory}

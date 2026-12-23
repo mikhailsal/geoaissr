@@ -21,7 +21,7 @@
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onClientError: (source: 'maps_js' | 'pano', code: string, message: string) => void;
     /** Camera heading in degrees, for the compass tape. */
-    heading?: number;
+    heading?: number | null;
   }
 
   let {
@@ -67,7 +67,7 @@
   function resetCamera(pano: StreetView): void {
     pano.setPov({ heading: 0, pitch: 0 });
     pano.setZoom(0);
-    heading = 0;
+    heading = pano.getPov().heading;
   }
 
   function canPreload(): boolean {
@@ -190,7 +190,7 @@
         const alreadyLoaded = pano.getPano() === id && pano.getStatus() === 'OK';
         statusListener = pano.addListener('status_changed', notifyStatus);
         povListener = pano.addListener('pov_changed', () => {
-          heading = pano.getPov().heading;
+          if (!cancelled) heading = pano.getPov().heading;
         });
         // Keep the player's camera when options change within the same round.
         if (shownPanoKey !== loadKey) {

@@ -2,6 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.29] - 2026-12-23
+
+### Added
+
+- **Mixed matches** See which panorama mode you played in each round in «Очки по раундам» and on the review map, both at the finish and in «Статистика». Blink labels include the saved viewing time and camera setting.
+
+### Fixed
+
+- **Room links** If a linked room no longer exists, you stay signed in and can use the room list. Close the notice with × or let it disappear after 10 seconds.
+- **Blink** When the image disappears, the compass holds the last direction you saw so you can line up roads on the map.
+
 ## [0.7.28] - 2026-12-23
 
 ### Added

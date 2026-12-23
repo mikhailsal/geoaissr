@@ -1,4 +1,5 @@
 import type { DifficultyPreset, PersonalityPreset } from '$shared/bot-tools';
+import type { PlayedCamera } from '$shared/camera';
 import type { CountryBonusSettings, RoundGrowthSettings } from '$shared/storage-schemas';
 import { MAX_ROUND_SCORE } from '../../../shared/score';
 import { formatNumberRu, formatPercentRu, formatPointsRu, formatRoundsRu } from './format';
@@ -9,6 +10,23 @@ export const PRESET_LABELS: Record<DifficultyPreset, string> = {
   master: 'Мастер',
   custom: 'Свои настройки',
 };
+
+/** The shutter and both replays name the same draw, even for incomplete old records. */
+export function formatRoundCamera(camera: PlayedCamera): string {
+  const labels = {
+    moving: RU.lobby.cameraMoving,
+    stationary: RU.lobby.cameraStationary,
+    nmpz: RU.lobby.cameraNmpz,
+  };
+  if (camera.mode !== 'blink') return labels[camera.mode];
+  const parts: string[] = [RU.lobby.cameraBlink];
+  if (camera.seconds !== undefined) parts.push(`${camera.seconds} с`);
+  if (camera.movement) {
+    const name = labels[camera.movement];
+    parts.push(camera.movement === 'nmpz' ? name : name.toLowerCase());
+  }
+  return parts.join(' · ');
+}
 
 function notPressedReady(names: readonly string[]): string {
   return `${names.join(', ')} ${names.length === 1 ? 'ещё не нажал(а)' : 'ещё не нажали'} «Готов».`;

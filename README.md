@@ -280,11 +280,15 @@ On the final screen and in match history, **«Очки по раундам»** h
 
 In **«Настройки партии»**, the host opens **«Режим панорамы»** and selects one or more of **«С движением»**, **«Без движения»** (turning and zooming still work), **NMPZ** or **Blink**. To switch modes, check the new one before clearing the old one. With several selected, **«По очереди»** repeats them in the order shown. **«В случайном порядке»** shuffles the selected modes for each cycle. Each mode appears once per full cycle and never in consecutive rounds. The game can end partway through the final cycle.
 
+After a mixed match, **«Очки по раундам»** shows the mode you played above each round’s scores, even in shuffled games. Select a round to see the same label beside the country on the map. Reopening the match in **«Статистика»** shows the saved labels, including Blink settings such as **«Blink · 3 с · без движения»**. Older matches omit any details they didn’t record. Single-mode games show the mode only in the summary.
+
 ### Blink
 
 The host sets how many seconds the panorama stays visible from the start of each Blink round. The default is 10 seconds. The minimum is one second and the maximum is one second less than the round duration.
 
 For Blink rounds, the host chooses **«С движением»** (default), **«Без движения»** (turn and zoom only) or **NMPZ** (one fixed view). Choosing NMPZ here does not add or remove standalone NMPZ rounds in the cycle.
+
+When the image disappears, the compass above the timer freezes at the last heading you saw until the round ends. In NMPZ that’s the direction of the shared still. Moving the map won’t turn the compass. If you reload after viewing ends, the compass stays hidden until the next round.
 
 Players can place, move and confirm a pin from the start. When the panorama disappears, the map keeps any unconfirmed pin editable. The round timer and push rules still govern answers. Reconnecting only gives the player the time left on the shared viewing clock. AI opponents can request frames during that same window and use what they saw to guess afterward. In Blink with NMPZ, they get only the shared still described below.
 
@@ -373,5 +377,7 @@ Start the optional room directory with `bun run start -- --rooms --no-tunnel` on
 - Before switching a real installation, finish current matches and follow the [storage and rooms operator guide](docs/rooms-migration.md) for adoption, rehearsal, proof and cutover. The old single-room launcher is not a rollback path for migrated accounts; never overwrite newer state with a stale backup.
 
 The directory supports up to eight open or closing rooms per installation. Use a room name of up to 60 characters. The creation form suggests **Комната ·** followed by your nickname, then remembers the most recent room you created in this browser for your account. Select your profile in the header to change your name or color, manage players, change your password or sign out. You can edit your profile before joining a room, in the lobby and after the match. If you have a seat, the button beside **Вернуться в комнату** lets you leave as a player or close the room as its host. Choose **Статистика** in the directory to view your matches without taking a seat. If you forget your password, ask the owner to select **Выдать ссылку сброса** next to your login. To cancel an unused invitation, open **Отозвать приглашение**, paste the link and confirm.
+
+If a room link points to a closed or missing room, you stay signed in at the directory. The notice suggests choosing another room only when you can join one. It disappears after 10 seconds. To dismiss it sooner, click **×** or focus **«Закрыть уведомление»** and press Enter or Space.
 
 If the quota ledger needs recovery, the installation owner sees **Сброс квоты для всех комнат** in the directory. Compare recorded use with Google Cloud Console before choosing **Подтвердить сброс квоты**. This affects every room, not just one host. For the rationale behind these permissions, see the [account and room design](docs/designs/accounts-and-rooms.md).

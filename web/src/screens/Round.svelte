@@ -68,7 +68,9 @@
     onEndMatch,
   }: Props = $props();
 
-  let heading = $state(0);
+  const cameraKey = $derived(`${view.matchId}:${view.roundNumber}:${view.viewerId}`);
+  let camera = $state<{ key: string; heading: number }>();
+  let lastVisible = $state<{ key: string; heading: number }>();
   let mobileMapOpen = $state(false);
 
   const myColor = $derived(view.players.find((p) => p.id === view.viewerId)?.color ?? 'p-1');
@@ -86,22 +88,27 @@
     view.active?.botProgress.some((b) => b.status === 'thinking') ?? false,
   );
   const blinkEndsAt = $derived(view.active?.blinkEndsAt);
-  let expiredAt = $state<number>();
+  let expiredRound = $state<string>();
+  const blinkExpired = $derived(
+    blinkEndsAt !== undefined &&
+      ((!panoId && !nmpzFrame) || blinkRemainingMs === 0 || expiredRound === cameraKey),
+  );
   // Close between clock ticks and never reopen on a backwards clock correction.
   $effect(() => {
-    if (blinkRemainingMs === null || blinkEndsAt === undefined) return;
-    const deadline = blinkEndsAt;
+    if (blinkEndsAt === undefined) return;
+    const key = cameraKey;
+    if (blinkExpired) {
+      expiredRound = key;
+      return;
+    }
+    if (blinkRemainingMs === null) return;
     const timer = window.setTimeout(() => {
-      expiredAt = deadline;
+      expiredRound = key;
     }, blinkRemainingMs);
     return () => {
       window.clearTimeout(timer);
     };
   });
-  const blinkExpired = $derived(
-    blinkEndsAt !== undefined &&
-      ((!panoId && !nmpzFrame) || blinkRemainingMs === 0 || expiredAt === blinkEndsAt),
-  );
   const timerSubLabel = $derived(
     view.active?.allHumansConfirmed && anyBotThinking
       ? RU.round.allHumansAnsweredAiThinking
@@ -111,10 +118,47 @@
   );
   const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
+  const heading = $derived(camera?.key === cameraKey ? camera.heading : null);
+  const liveHeading = $derived(nmpzFrame?.heading ?? heading);
+  const compass = $derived(
+    blinkEndsAt === undefined
+      ? (liveHeading ?? 0)
+      : lastVisible?.key === cameraKey
+        ? lastVisible.heading
+        : null,
+  );
+
+  function setHeading(degrees: number | null): void {
+    if (degrees !== null) camera = { key: cameraKey, heading: degrees };
+  }
+
   const loading = $derived(view.phase === 'ROUND_LOADING' ? view.loading : null);
   // Even a one-second Blink round needs the whole window for looking and placing pins.
   const covered = $derived(!!loading || (shutterHeld && blinkEndsAt === undefined));
   const sceneCovered = $derived(covered || mobileMapOpen);
+
+  // Track whether a frame is needed, not each turn. A provider animating in rAF
+  // can update the pending bearing without cancelling and starving that frame.
+  const needsCompassFrame = $derived(
+    playing &&
+      !sceneCovered &&
+      blinkEndsAt !== undefined &&
+      !blinkExpired &&
+      liveHeading !== null &&
+      liveHeading !== compass,
+  );
+  $effect(() => {
+    if (!needsCompassFrame) return;
+    const key = cameraKey;
+    const frame = requestAnimationFrame(() => {
+      // Blink displays this same frame-committed reading before and after cutoff.
+      if (liveHeading !== null) lastVisible = { key, heading: liveHeading };
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  });
+
   // Reserve the last second for Street View to render the restored starting view.
   const preloadAllowed = $derived(
     !!loading && !loading.prepError && (countdownSeconds === null || countdownSeconds > 1),
@@ -157,7 +201,7 @@
       {preloadAllowed}
       blink={view.blinkSeconds !== undefined}
       {onPanoLoaded}
-      bind:heading
+      bind:heading={() => heading, setHeading}
       {onClientError}
     />
   {/if}
@@ -170,9 +214,9 @@
       {/if}
     </div>
 
-    <div class="hud-center" class:from-memory={blinkExpired}>
+    <div class="hud-center" class:blink={blinkEndsAt !== undefined}>
       {#if playing}
-        {#if !blinkExpired}<CompassTape heading={nmpzFrame?.heading ?? heading} />{/if}
+        {#if compass !== null}<CompassTape heading={compass} />{/if}
         <TimerRing
           {remainingMs}
           totalMs={view.roundDurationSec * 1000}
@@ -321,10 +365,15 @@
     align-items: center;
     gap: var(--sp-2);
   }
-  /* Keep the timer anchored when the 32px compass goes away. */
-  .hud-center.from-memory::before {
-    content: '';
-    height: var(--sp-8);
+  /* Reserve the compass row even on an expired reload with no known bearing. */
+  .blink {
+    display: grid;
+    justify-items: center;
+    grid-template-rows: 32px auto;
+  }
+  .blink > :global(.timer-pill) {
+    grid-row: 2;
+    min-width: 14rem;
   }
   .hud-left {
     position: absolute;

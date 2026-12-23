@@ -5,7 +5,7 @@
   import { expoOut } from 'svelte/easing';
   import type { TransitionConfig } from 'svelte/transition';
   import type { ClientViewState } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { formatRoundCamera, RU } from '../i18n/ru';
   import { formatTimerClock } from '../i18n/format';
   import { prefersReducedMotion } from '../lib/keys';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
@@ -29,13 +29,12 @@
   const loading = $derived(view.loading);
   const mixed = $derived((view.cameraModes?.length ?? 1) > 1);
   const camera = $derived.by(() => {
-    const movement = view.nmpz
-      ? RU.lobby.cameraNmpz
-      : view.moveEnabled
-        ? RU.lobby.cameraMoving
-        : RU.lobby.cameraStationary;
-    if (view.blinkSeconds === undefined) return movement;
-    return `Blink · ${view.blinkSeconds} с · ${view.nmpz ? movement : movement.toLowerCase()}`;
+    const movement = view.nmpz ? 'nmpz' : view.moveEnabled ? 'moving' : 'stationary';
+    return formatRoundCamera(
+      view.blinkSeconds === undefined
+        ? { mode: movement }
+        : { mode: 'blink', seconds: view.blinkSeconds, movement },
+    );
   });
 
   /** Marks the shutter as opening: the styles below hand the pointer over and swap the count. */

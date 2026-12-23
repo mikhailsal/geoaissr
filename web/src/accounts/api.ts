@@ -29,6 +29,9 @@ export interface Directory {
   revokedRoom?: Pick<Room, 'id' | 'name'>;
   activeRoomId: string | null;
 }
+export function canEnterRoom(directory: Directory, room: Room) {
+  return !directory.activeRoomId && room.players < room.capacity;
+}
 export class RequestError extends Error {
   constructor(
     readonly status: number,

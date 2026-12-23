@@ -1,8 +1,13 @@
 import { expect, test } from 'bun:test';
-import { CAMERA_MODES, type CameraMode } from '../../shared/camera.ts';
+import { CAMERA_MODES, type CameraMode, type PlayedCamera } from '../../shared/camera.ts';
 import { lobbySettingsPatchSchema, type LobbySettingsPatch } from '../../shared/lobby-messages.ts';
-import { matchRecordSchema, settingsFileSchema } from '../../shared/storage-schemas.ts';
+import {
+  matchRecordSchema,
+  settingsFileSchema,
+  type MatchRecord,
+} from '../../shared/storage-schemas.ts';
 import { createBotToolQueue } from '../bots/queue.ts';
+import { getStatisticsMatch, getStatisticsOverview } from '../storage/statistics.ts';
 import { buildCameraSchedule, nmpzRounds, roundCamera } from './camera.ts';
 import { makeRoom, makeSettings, makeTarget, startActiveBotRound } from './reduce-test-fixtures.ts';
 import { reduce } from './reduce.ts';
@@ -11,6 +16,7 @@ import type { ReduceOutput, RoomState, RoundTarget } from './types.ts';
 import { projectView } from './view.ts';
 
 const playerId = 'h';
+const viewer = { profileId: 'host-profile', nick: 'Хост', color: 'p-1' } as const;
 const start = { type: 'start_match', playerId } as const;
 
 function update(state: RoomState, patch: LobbySettingsPatch) {
@@ -20,7 +26,15 @@ function update(state: RoomState, patch: LobbySettingsPatch) {
 function lobby(patch: LobbySettingsPatch) {
   const joined = reduce(
     makeRoom(),
-    { type: 'player_join', playerId, secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    {
+      type: 'player_join',
+      playerId,
+      secret: 's',
+      name: viewer.nick,
+      color: viewer.color,
+      profileId: viewer.profileId,
+      isHost: true,
+    },
     0,
   );
   return update(joined.state, patch);
@@ -211,6 +225,75 @@ async function play(loading: ReduceOutput, mode: CameraMode) {
   return reduce(results.state, next, now + 91_000);
 }
 
+function archivedDraws(record: MatchRecord) {
+  const id = getStatisticsOverview([record], viewer, 'self', 0)?.matches[0]?.id;
+  if (!id) throw new Error('Missing match');
+  const detail = getStatisticsMatch([record], viewer.profileId, id);
+  expect(detail).not.toHaveProperty('cameraSchedule');
+  return detail?.rounds.map((round) => round.camera);
+}
+
+function compareDraws(state: RoomState, modes: CameraMode[]) {
+  const expected = modes.map<PlayedCamera>((mode) =>
+    mode === 'blink' ? { mode, seconds: 3, movement: 'stationary' } : { mode },
+  );
+  const view = projectView(state, playerId);
+  expect(view).not.toHaveProperty('cameraSchedule');
+  expect(view.final?.rounds.map((round) => round.camera)).toEqual(expected);
+  const record = matchRecordSchema.parse(buildMatchRecord(state, 600_000));
+  expect(record.cameraSchedule).toEqual(modes);
+  expect(archivedDraws(record)).toEqual(expected);
+  return record;
+}
+
+function expectMixedBlinkSummary(record: MatchRecord) {
+  for (const newest of [true, undefined]) {
+    const older = newest === undefined ? true : undefined;
+    const records = [
+      { ...record, blinkMoveEnabled: newest },
+      { ...record, endedAt: new Date(500_000).toISOString(), blinkMoveEnabled: older },
+    ];
+    const overview = getStatisticsOverview(records, viewer, 'self', 0, {
+      includeMatchMetrics: true,
+    });
+    expect(overview?.modes).toHaveLength(1);
+    expect(overview?.modes[0]?.games).toBe(2);
+    expect(overview?.modes[0]).not.toHaveProperty('blinkMoveEnabled');
+    expect(overview?.matches.map((match) => match.blinkMoveEnabled)).toEqual([newest, older]);
+    expect(getStatisticsOverview(records, viewer, 'self', 0)?.modes[0]?.blinkMoveEnabled).toBe(
+      newest,
+    );
+  }
+}
+
+test('shuffled results stop at the last scored round and old archives never redraw', async () => {
+  const initial = lobby({
+    rounds: 5,
+    cameraModes: [...CAMERA_MODES],
+    cameraShuffle: true,
+    blinkSeconds: 3,
+    blinkMoveEnabled: false,
+  });
+  const seeded = reduce(initial, { type: 'add_bot', playerId }, 2).state;
+  const cameraSchedule = buildCameraSchedule(seeded.settings, () => 0.99);
+  let current = reduce({ ...seeded, cameraSchedule }, start, 3);
+  const played: CameraMode[] = ['blink', 'nmpz', 'stationary', 'moving'];
+  for (const mode of played) current = await play(current, mode);
+  const ended = reduce(current.state, { type: 'end_match', playerId }, 500_000);
+  expect(ended.state.phase).toBe('FINAL');
+  const record = compareDraws(ended.state, played);
+  expectMixedBlinkSummary(record);
+  expect(archivedDraws({ ...record, cameraSchedule: undefined })).toEqual(
+    played.map(() => undefined),
+  );
+  const partial = { ...record, rounds: record.rounds.slice(1), cameraSchedule: played.slice(0, 2) };
+  expect(archivedDraws(partial)).toEqual([{ mode: 'nmpz' }, undefined, undefined]);
+  expect(archivedDraws({ ...record, blinkMoveEnabled: undefined })?.[0]).toEqual({
+    mode: 'blink',
+    seconds: 3,
+  });
+});
+
 test('human and bot cameras follow the schedule without leaking rules across rounds or games', async () => {
   const initial = lobby({
     rounds: 5,
@@ -225,7 +308,7 @@ test('human and bot cameras follow the schedule without leaking rules across rou
   for (const mode of modes) current = await play(current, mode);
   expect(current.state.phase).toBe('FINAL');
   expect(current.state.settings).toEqual(settings);
-  expect(matchRecordSchema.parse(buildMatchRecord(current.state, 600_000))).toMatchObject({
+  expect(compareDraws(current.state, modes)).toMatchObject({
     cameraModes: [...CAMERA_MODES],
     cameraSchedule: modes,
     cameraShuffle: false,

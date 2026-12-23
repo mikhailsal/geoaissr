@@ -18,6 +18,7 @@
   } from '../lib/room-name';
   import {
     api,
+    canEnterRoom,
     describeError,
     roomUrl,
     type Account,
@@ -279,7 +280,6 @@
         <div class="cards">
           {#each visible as room, i (room.id)}
             {@const cover = covers[i % covers.length] ?? covers[0]}
-            {@const full = room.players >= room.capacity}
             <article class="panel card">
               <img src={cover.image} alt="" />
               <div class="info">
@@ -289,14 +289,14 @@
                   <span class="host"
                     ><Avatar name={room.host} colorId={cover.color} size="sm" /> Хост · {room.host}</span
                   >
-                  {#if !directory.activeRoomId && !full}
+                  {#if canEnterRoom(directory, room)}
                     <a
                       class="enter"
                       href={roomUrl(room.id)}
                       aria-label="Войти в комнату «{room.name}»"
                       ><ArrowRight size={20} aria-hidden="true" /></a
                     >
-                  {:else if full}
+                  {:else if room.players >= room.capacity}
                     <span class="full">Нет свободных мест</span>
                   {/if}
                   <RoomActions {room} {account} seated={false} {exit} />

@@ -2,6 +2,7 @@ import { statisticsModeKey } from '../../shared/statistics.ts';
 import { createHash } from 'node:crypto';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { getRegionDiagonalKm, isKnownRegion } from '../../shared/regions.ts';
+import { playedCamera } from '../../shared/camera.ts';
 import { calculateRoundScore } from '../../shared/score.ts';
 import type {
   AnswerAccuracy,
@@ -300,6 +301,17 @@ function selectPlayers(
 
 type ModeTotals = StatisticsMode & { games: number; totals: Totals };
 
+function unknownMixedBlinkMovement(record: MatchRecord): boolean {
+  const { cameraModes, blinkMoveEnabled, blinkNmpz } = record;
+  return (
+    blinkMoveEnabled === undefined &&
+    !blinkNmpz &&
+    cameraModes !== undefined &&
+    cameraModes.length > 1 &&
+    cameraModes.includes('blink')
+  );
+}
+
 export function getStatisticsOverview(
   records: readonly MatchRecord[],
   profile: { profileId: string; nick: string; color: StatisticsPlayer['color'] },
@@ -351,6 +363,10 @@ export function getStatisticsOverview(
       games: 0,
       totals: emptyTotals(),
     };
+    // Legacy and moving Blink share a key, but only confirmed movement belongs in the UI label.
+    if (options.includeMatchMetrics && unknownMixedBlinkMovement(record)) {
+      delete mode.blinkMoveEnabled;
+    }
     mode.games++;
     addTotals(mode.totals, result);
     modes.set(key, mode);
@@ -432,6 +448,7 @@ export function getStatisticsMatch(
       );
       return {
         roundNumber: round.roundNumber,
+        camera: playedCamera(record, round.roundNumber),
         targetLat: round.targetLat,
         targetLng: round.targetLng,
         countryNameRu: round.countryNameRu,

@@ -7,7 +7,8 @@
   import { haversineDistanceKm, roundGrowthFactor } from '$shared/score';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import { formatDistanceRu } from '../i18n/format';
-  import { RU } from '../i18n/ru';
+  import { formatRoundCamera, RU } from '../i18n/ru';
+  import type { RoundLabel } from '../lib/match-results';
   import ReplayLocationLinks from './ReplayLocationLinks.svelte';
   import ResultsMap from './ResultsMap.svelte';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
@@ -16,7 +17,6 @@
     FinalRoundEntryView,
     'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'guessTrail' | 'pinFeedback'
   >;
-  type RoundLabel = { roundNumber: number; countryNameRu: string };
   type RoundLocation = RoundLabel & { targetLat: number; targetLng: number };
 
   let {
@@ -49,6 +49,10 @@
     entries.find((entry) => entry.pinFeedback)?.pinFeedback?.bestEarlierGain ?? 0,
   );
   const countries = $derived([...new Set(rounds.map((item) => item.countryNameRu))]);
+  const cameras = $derived([
+    ...new Set(rounds.flatMap(({ camera }) => (camera ? [formatRoundCamera(camera)] : []))),
+  ]);
+  const selectedCamera = $derived(round?.camera && formatRoundCamera(round.camera));
   const maxGrowth = $derived(
     growth ? roundGrowthFactor(Math.max(1, ...rounds.map((item) => item.roundNumber)), growth) : 1,
   );
@@ -121,6 +125,13 @@
               <strong class:hidden={name !== round.countryNameRu}><CountryName {name} /></strong>
             {/each}
           </div>
+          {#if cameras.length}
+            <div class="cameras">
+              {#each cameras as camera (camera)}
+                <span class:hidden={camera !== selectedCamera}>{camera}</span>
+              {/each}
+            </div>
+          {/if}
           {#if maxGrowth > 1}
             <div class="bonus">
               <span class="hidden">{RU.round.growthTag(maxGrowth)}</span>
@@ -281,13 +292,19 @@
   }
   /* Size the row for the whole match so changing countries cannot wrap the links. */
   .countries,
+  .cameras,
   .bonus {
     display: grid;
     min-width: 0;
   }
   .countries strong,
+  .cameras span,
   .bonus :global(span) {
     grid-area: 1 / 1;
+  }
+  .cameras {
+    color: var(--paper-dim);
+    font-size: var(--text-xs);
   }
   .bonus {
     font-variant-numeric: tabular-nums;
