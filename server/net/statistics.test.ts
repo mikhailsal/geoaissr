@@ -576,3 +576,41 @@ test('win tables count private routes exactly but only show public aliases to gu
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function botStandings(records: MatchRecord[]) {
+  const viewer = { profileId: 'guest', nick: 'Guest', color: 'p-1' } as const;
+  const overview = getStatisticsOverview(records, viewer, 'self', 0, { includeWinTable: true });
+  return overview?.winTable?.filter((row) => row.isAi);
+}
+
+test('Detective eyes stay private on CLI reuse with a CLI brain or missing harness evidence', () => {
+  for (const withTelemetry of [true, false]) {
+    const eyes = 'private/vision';
+    const detective = apiMatch('guest', 'host', '21', 'Scout', 'primary');
+    const cli = apiMatch('guest', 'host', '22', 'Atlas', eyes);
+    const round = detective.rounds[0];
+    const answer = round?.answers?.[0];
+    const brain = round?.bots[0];
+    const reused = cli.rounds[0]?.bots[0];
+    if (!round || !answer || !brain || !reused) throw new Error('Missing Detective fixture');
+    brain.harness = 'codex';
+    if (!withTelemetry) round.bots = [];
+    answer.bot = { roleModels: { brain: 'primary', eyes } };
+    reused.harness = 'claude';
+    expect(botStandings([detective, cli])).toEqual([
+      { name: 'Atlas', isAi: true, wins: 0, games: 1 },
+      { name: withTelemetry ? 'primary' : 'Scout', isAi: true, wins: 0, games: 1 },
+    ]);
+  }
+});
+
+test('a private route as the newest bot name falls back to the latest safe alias', () => {
+  const route = 'private/primary';
+  expect(
+    botStandings([
+      apiMatch('guest', 'host', '21', 'Old', route),
+      apiMatch('guest', 'host', '22', 'Scout', route),
+      apiMatch('guest', 'host', '23', route, route),
+    ]),
+  ).toEqual([{ name: 'Scout', isAi: true, wins: 0, games: 3 }]);
+});

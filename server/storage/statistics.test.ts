@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { statisticsModeKey } from '../../shared/statistics.ts';
+import { statisticsModeKey, type WinTableRow } from '../../shared/statistics.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import { calculateRoundScore, haversineDistanceKm } from '../../shared/score.ts';
 import {
@@ -873,7 +873,7 @@ test('wins use all shared competitive finishes regardless of field size, selecte
   const records = [first, third, stopped, foreign, tie, solo, other];
   const options = { includeWinTable: true, limit: 1 };
   const overview = getStatisticsOverview(records, viewer, 'self', 0, options);
-  const expected = [
+  const expected: WinTableRow[] = [
     { name: 'Оля', isAi: false, isSelf: true, wins: 2, games: 4 },
     { name: 'Яна', isAi: false, wins: 1, games: 1 },
     { name: 'Анна', isAi: false, wins: 0, games: 1 },

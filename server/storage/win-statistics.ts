@@ -30,7 +30,12 @@ function archivedModels(record: MatchRecord, privateModels: Set<string>) {
     }
     // Role names alone don't establish which harness ran the brain.
     for (const answer of round.answers ?? []) {
-      remember(answer.id, answer.bot?.roleModels?.brain, cli.has(answer.id));
+      const roles = answer.bot?.roleModels;
+      if (!roles) continue;
+      remember(answer.id, roles.brain, cli.has(answer.id));
+      // Eyes can use an API independently; the archive only identifies the brain harness.
+      const eyes = roles.eyes.trim();
+      if (eyes) privateModels.add(eyes);
     }
   }
   return models;
@@ -44,7 +49,7 @@ function humanKey(player: Participant): string {
 // match used the same ID on a CLI. The archive doesn't establish a per-match host.
 function publicRows(
   tallies: Map<string, Tally>,
-  names: Map<string, string>,
+  names: Map<string, string[]>,
   privateModels: Set<string>,
 ): WinTableRow[] {
   const used = new Set<string>(['Неизвестная модель']);
@@ -54,8 +59,7 @@ function publicRows(
   function botLabel(key: string, model: string | undefined) {
     if (!model) return 'Неизвестная модель';
     if (!privateModels.has(model)) return model;
-    const name = names.get(key)?.trim();
-    const base = name && !privateModels.has(name) ? name : 'Бот';
+    const base = names.get(key)?.find((name) => !privateModels.has(name)) ?? 'Бот';
     let label = base;
     for (let n = 2; used.has(label); n++) label = `${base} №${n}`;
     used.add(label);
@@ -63,13 +67,13 @@ function publicRows(
   }
   return [...tallies].map(([key, { model, ...counts }]) => ({
     ...counts,
-    name: counts.isAi ? botLabel(key, model) : (names.get(key) ?? 'Игрок'),
+    name: counts.isAi ? botLabel(key, model) : (names.get(key)?.[0] ?? 'Игрок'),
   }));
 }
 
 /** Input is the viewer's shared archive, newest first, before filtering by player or page. */
 export function getWinTable(games: readonly SharedGame[], viewerName: string): WinTableRow[] {
-  const names = new Map<string, string>();
+  const names = new Map<string, string[]>();
   const privateModels = new Set<string>();
   const tallies = new Map<string, Tally>();
   for (const { record, self } of games) {
@@ -85,7 +89,12 @@ export function getWinTable(games: readonly SharedGame[], viewerName: string): W
       const model = isAi ? (models.get(id) ?? undefined) : undefined;
       const key = isAi ? `model:${model ?? ''}` : humanKey(participant);
       const name = participant === self ? viewerName : participant.name;
-      if (!names.has(key) && name.trim()) names.set(key, name);
+      // Older matches may establish that a newer bot alias is a private route.
+      if (name.trim()) {
+        const candidates = names.get(key);
+        if (!candidates) names.set(key, [isAi ? name.trim() : name]);
+        else if (isAi) candidates.push(name.trim());
+      }
       if (!competitive) continue;
       let row = tallies.get(key);
       if (!row) {
