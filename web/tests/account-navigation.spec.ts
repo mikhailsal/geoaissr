@@ -130,7 +130,16 @@ async function freezeBeforeNavigation(page: Page) {
 }
 
 function missingNotice(page: Page) {
-  return page.getByRole('status').filter({ hasText: missingMessage });
+  return page.getByRole('alert').filter({ hasText: missingMessage });
+}
+
+async function expectOnlyNotice(page: Page, text: string) {
+  const notice = missingNotice(page);
+  await expect(notice).toHaveText(text);
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveAttribute('aria-live', 'polite');
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Закрыть уведомление' })).toBeVisible();
 }
 
 test('fresh login with a missing link offers another room and dismissal survives polling and reload', async ({
@@ -158,9 +167,8 @@ test('fresh login with a missing link offers another room and dismissal survives
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     const notice = missingNotice(page);
     const close = page.getByRole('button', { name: 'Закрыть уведомление' });
-    await expect(notice).toHaveText(chooseRoom);
+    await expectOnlyNotice(page, chooseRoom);
     await expect(close).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page).toHaveURL(root);
     await expect(page.getByRole('link', { name: `Войти в комнату «${room.name}»` })).toBeVisible();
     await capture(page, 'missing-room-notice-desktop');
@@ -178,7 +186,7 @@ test('fresh login with a missing link offers another room and dismissal survives
     expect(joins).toEqual([404]);
     for (const action of ['Space', 'click']) {
       await page.goto(target);
-      await expect(notice).toHaveText(chooseRoom);
+      await expectOnlyNotice(page, chooseRoom);
       if (action === 'click') await close.click();
       else await close.press(action);
       await expect(notice).toHaveCount(0);
@@ -203,16 +211,15 @@ test('restored session updates missing-link guidance without moving the ten-seco
     );
     await page.goto(new URL('/?room=missing', server.url).href);
     const notice = missingNotice(page);
-    await expect(notice).toHaveText(missingMessage);
+    await expectOnlyNotice(page, missingMessage);
     await expect(page).toHaveURL(new URL('/', server.url).href);
     await expect(page.getByText('Нет свободных мест')).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveCount(0);
     players = 1;
     await page.clock.runFor(4000);
-    await expect(notice).toHaveText(chooseRoom);
+    await expectOnlyNotice(page, chooseRoom);
     players = otherRoom.capacity;
     await page.clock.runFor(4000);
-    await expect(notice).toHaveText(missingMessage);
+    await expectOnlyNotice(page, missingMessage);
     await page.clock.runFor(1999);
     await expect(notice).toBeVisible();
     await page.clock.runFor(1);
@@ -242,14 +249,17 @@ test('missing link preserves the reserved seat and expiry does not clear a later
       route.fulfill({ status: 404, json: { error: 'Комната закрыта или не существует.' } }),
     );
     await page.goto(new URL('/?room=missing', server.url).href);
-    await expect(missingNotice(page)).toHaveText(missingMessage);
+    await expectOnlyNotice(page, missingMessage);
     await expect(page.getByRole('link', { name: 'Вернуться в комнату' })).toHaveAttribute(
       'href',
       '/?room=reserved',
     );
     await page.getByRole('button', { name: 'Покинуть комнату' }).click();
-    const alert = page.getByRole('alert');
-    await expect(alert).toHaveText('Комната закрыта или не существует.');
+    const error = 'Комната закрыта или не существует.';
+    const alert = page.getByRole('alert').filter({ hasText: error });
+    await expect(alert).toHaveText(error);
+    await expect(missingNotice(page)).toHaveText(missingMessage);
+    await expect(page.getByRole('alert')).toHaveCount(2);
     await page.clock.runFor(10_000);
     await expect(missingNotice(page)).toHaveCount(0);
     await expect(alert).toBeVisible();

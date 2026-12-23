@@ -31,7 +31,10 @@ export function formatStatsMode(mode: StatisticsMode): string {
   const stationary = 'без перемещения';
   const movement = mode.blinkNmpz ? 'NMPZ' : mode.blinkMoveEnabled === false ? stationary : moving;
   const time = mode.blinkSeconds ? ` · ${mode.blinkSeconds} с` : '';
-  const labels = { moving, stationary, nmpz: 'NMPZ', blink: `Blink${time} · ${movement}` };
+  const unknownMovement =
+    cameras.length > 1 && !mode.blinkNmpz && mode.blinkMoveEnabled === undefined;
+  const blink = unknownMovement ? `Blink${time}` : `Blink${time} · ${movement}`;
+  const labels = { moving, stationary, nmpz: 'NMPZ', blink };
   const selection = cameras.map((camera) => labels[camera]).join(', ');
   const map = MAP_LABELS_RU[mode.map];
   if (cameras.length === 1) return `${map} · ${selection}`;

@@ -108,7 +108,9 @@ test('mixed results and statistics identify the draw announced at each round sta
     const labels = await recordDraws(host, guest);
     const matrix = await compareReplay(host.locator('body'), labels);
     await host.setViewportSize({ width: 1440, height: 1000 });
-    await matrix.evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await matrix.evaluate((node) => {
+      node.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
     await expect(matrix.locator('thead')).toBeInViewport({ ratio: 1 });
     await expect(host.locator('.cameras span:visible')).toBeInViewport({ ratio: 1 });
     await capture(host, 'mixed-round-modes-desktop');

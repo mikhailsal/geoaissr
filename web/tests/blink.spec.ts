@@ -83,7 +83,7 @@ async function recordFrames(page: Page) {
     const frames: { visible: boolean; memory: boolean; transform: string; name: string | null }[] =
       [];
     let id: number;
-    const sample = () => {
+    const record = () => {
       const tape = document.querySelector('.compass-tape');
       const strip = tape?.querySelector('.strip');
       frames.push({
@@ -92,11 +92,21 @@ async function recordFrames(page: Page) {
         transform: strip ? getComputedStyle(strip).transform : '',
         name: tape?.getAttribute('aria-label') ?? null,
       });
+    };
+    // The tape may commit later in the same frame than our rAF callback. Keep
+    // every frame sample and also record the final transform and spoken name.
+    const tape = document.querySelector('.compass-tape');
+    if (!tape) throw new Error('Missing live compass');
+    const observer = new MutationObserver(record);
+    observer.observe(tape, { subtree: true, attributeFilter: ['style', 'aria-label'] });
+    const sample = () => {
+      record();
       id = requestAnimationFrame(sample);
     };
     id = requestAnimationFrame(sample);
     return () => {
       cancelAnimationFrame(id);
+      observer.disconnect();
       return frames;
     };
   });

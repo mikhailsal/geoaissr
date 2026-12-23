@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { CAMERA_MODES, type CameraMode } from '../../shared/camera.ts';
+import { CAMERA_MODES, type CameraMode, type PlayedCamera } from '../../shared/camera.ts';
 import { lobbySettingsPatchSchema, type LobbySettingsPatch } from '../../shared/lobby-messages.ts';
 import {
   matchRecordSchema,
@@ -234,7 +234,7 @@ function archivedDraws(record: MatchRecord) {
 }
 
 function compareDraws(state: RoomState, modes: CameraMode[]) {
-  const expected = modes.map((mode) =>
+  const expected = modes.map<PlayedCamera>((mode) =>
     mode === 'blink' ? { mode, seconds: 3, movement: 'stationary' } : { mode },
   );
   const view = projectView(state, playerId);

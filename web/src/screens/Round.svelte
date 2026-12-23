@@ -121,41 +121,44 @@
   const heading = $derived(camera?.key === cameraKey ? camera.heading : null);
   const liveHeading = $derived(nmpzFrame?.heading ?? heading);
   const compass = $derived(
-    blinkExpired
-      ? lastVisible?.key === cameraKey
+    blinkEndsAt === undefined
+      ? (liveHeading ?? 0)
+      : lastVisible?.key === cameraKey
         ? lastVisible.heading
-        : null
-      : (liveHeading ?? (blinkEndsAt === undefined ? 0 : null)),
+        : null,
   );
 
   function setHeading(degrees: number | null): void {
     if (degrees !== null) camera = { key: cameraKey, heading: degrees };
   }
 
-  // A turn received between the last paint and teardown was never shown. Cancel it
-  // at cutoff, even if the same snapshot also removes the shared NMPZ frame.
+  const loading = $derived(view.phase === 'ROUND_LOADING' ? view.loading : null);
+  // Even a one-second Blink round needs the whole window for looking and placing pins.
+  const covered = $derived(!!loading || (shutterHeld && blinkEndsAt === undefined));
+  const sceneCovered = $derived(covered || mobileMapOpen);
+
+  // Track whether a frame is needed, not each turn. A provider animating in rAF
+  // can update the pending bearing without cancelling and starving that frame.
+  const needsCompassFrame = $derived(
+    playing &&
+      !sceneCovered &&
+      blinkEndsAt !== undefined &&
+      !blinkExpired &&
+      liveHeading !== null &&
+      liveHeading !== compass,
+  );
   $effect(() => {
-    if (
-      !playing ||
-      mobileMapOpen ||
-      blinkEndsAt === undefined ||
-      blinkExpired ||
-      liveHeading === null
-    )
-      return;
-    const sample = { key: cameraKey, heading: liveHeading };
+    if (!needsCompassFrame) return;
+    const key = cameraKey;
     const frame = requestAnimationFrame(() => {
-      lastVisible = sample;
+      // Blink displays this same frame-committed reading before and after cutoff.
+      if (liveHeading !== null) lastVisible = { key, heading: liveHeading };
     });
     return () => {
       cancelAnimationFrame(frame);
     };
   });
 
-  const loading = $derived(view.phase === 'ROUND_LOADING' ? view.loading : null);
-  // Even a one-second Blink round needs the whole window for looking and placing pins.
-  const covered = $derived(!!loading || (shutterHeld && blinkEndsAt === undefined));
-  const sceneCovered = $derived(covered || mobileMapOpen);
   // Reserve the last second for Street View to render the restored starting view.
   const preloadAllowed = $derived(
     !!loading && !loading.prepError && (countdownSeconds === null || countdownSeconds > 1),

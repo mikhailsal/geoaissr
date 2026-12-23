@@ -41,6 +41,15 @@ test('recorded bonus values take priority and insufficient evidence yields no bo
   expect(archivedCountryBonusPoints(answer, false, 'country:ZZZ')).toBeUndefined();
 });
 
+test('mixed archives omit unknown Blink movement but retain known details', () => {
+  const game = { map: 'cities', region: 'world', moveEnabled: false, blinkSeconds: 3 } as const;
+  const cameraModes: ('nmpz' | 'blink')[] = ['nmpz', 'blink'];
+  expect(formatStatsMode({ ...game, cameraModes })).toBe('Города · по очереди: NMPZ, Blink · 3 с');
+  expect(formatStatsMode({ ...game, cameraModes, blinkMoveEnabled: true })).toBe(
+    'Города · по очереди: NMPZ, Blink · 3 с · с перемещением',
+  );
+});
+
 test('camera labels describe the selection and order, not the last round', () => {
   const game = { map: 'cities', region: 'world', moveEnabled: false } as const;
   expect(formatStatsMode(game)).toBe('Города · без перемещения');

@@ -12,13 +12,15 @@
 
   onMount(() => {
     const timeout = setTimeout(dismiss, 10_000);
-    return () => clearTimeout(timeout);
+    return () => {
+      clearTimeout(timeout);
+    };
   });
 </script>
 
 <div class="panel notice">
   <Info size={20} aria-hidden="true" />
-  <p role="status">
+  <p role="alert" aria-live="polite">
     {canJoin ? `${message} Выберите другую комнату из списка.` : message}
   </p>
   <button class="btn" type="button" aria-label="Закрыть уведомление" onclick={dismiss}>
