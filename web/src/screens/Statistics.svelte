@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ParticipantColorId } from '$shared/colors';
   import HeaderProfile from '../accounts/HeaderProfile.svelte';
+  import StatisticsWins from '../components/StatisticsWins.svelte';
   import StatisticsHistory from '../components/StatisticsHistory.svelte';
   import SegmentedControl from '../components/SegmentedControl.svelte';
   import { ArrowLeft } from '@lucide/svelte';
@@ -37,15 +38,22 @@
   const titleId = $props.id();
   let dialog: HTMLDialogElement;
   let body: HTMLDivElement;
-  let previousTab: 'overview' | 'history' = 'overview';
+  type Tab = 'overview' | 'history' | 'wins';
+  let previousTab: Tab = 'overview';
   $effect(() => {
     if (previousTab !== tab) body.scrollTop = 0;
     previousTab = tab;
   });
   let replayFocus: HTMLDivElement | undefined = $state();
   let playerId = $state('self');
-  let tab = $state<'overview' | 'history'>('overview');
+  let tab = $state<Tab>('overview');
   let overview = $state<Overview | null>(null);
+  const sections = $derived.by(() => {
+    const options: { label: string; value: Tab }[] = [{ label: 'Обзор', value: 'overview' }];
+    if (overview?.selectedPlayer.games) options.push({ label: 'Прошлые игры', value: 'history' });
+    if (overview?.winTable) options.push({ label: 'Таблица побед', value: 'wins' });
+    return options;
+  });
   const me = $derived(overview?.players.find((p) => p.id === 'self'));
   let overviewError = $state(false);
   let loading = $state(true);
@@ -174,15 +182,8 @@
 
   <div class="section-bar">
     <h1 class="display-title" id={titleId}>Статистика</h1>
-    {#if overview?.selectedPlayer.games}
-      <SegmentedControl
-        label="Раздел статистики"
-        options={[
-          { label: 'Обзор', value: 'overview' },
-          { label: 'Прошлые игры', value: 'history' },
-        ]}
-        bind:value={tab}
-      />
+    {#if sections.length > 1}
+      <SegmentedControl label="Раздел статистики" options={sections} bind:value={tab} />
     {/if}
     {#if tab === 'history' && activeMatch}
       <button class="btn list-back" onclick={closeMatch}
@@ -191,7 +192,7 @@
     {/if}
   </div>
   <div class="layout" class:list={tab === 'history' && !activeMatch}>
-    {#if overview?.players.length}
+    {#if tab !== 'wins' && overview?.players.length}
       <aside class="sidebar" aria-label={tab === 'history' ? 'Выбор партии' : 'Выбор игрока'}>
         <h2 class="sr-only" id={`${titleId}-players`}>Чьи результаты</h2>
         <select
@@ -242,7 +243,9 @@
           }}
         />
       {:else if overview}
-        {#if !overview.selectedPlayer.games}
+        {#if tab === 'wins'}
+          <StatisticsWins rows={overview.winTable ?? []} />
+        {:else if !overview.selectedPlayer.games}
           <InlineState
             message="Сыграйте первую партию, чтобы увидеть статистику и разобрать раунды."
             actionLabel={backLabel}
@@ -446,6 +449,9 @@
     }
   }
   @media (max-width: 380px) {
+    .section-bar :global(.segmented > button) {
+      padding-inline: var(--sp-1);
+    }
     .list-back :global(svg) {
       display: none;
     }

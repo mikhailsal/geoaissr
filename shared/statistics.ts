@@ -134,7 +134,16 @@ export interface AnswerAccuracy {
   averageBaseScore: number | null;
 }
 
+export interface WinTableRow {
+  name: string;
+  isAi: boolean;
+  wins: number;
+  games: number;
+}
+
 export interface StatisticsOverview {
+  /** All completed competitive matches shared with the viewer, independent of selection and page. */
+  winTable?: WinTableRow[];
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
   /** Current lobby appearance. Historical match records do not contain wardrobe snapshots. */

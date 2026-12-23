@@ -855,3 +855,108 @@ test('Blink NMPZ keeps its own group and movement rules in single and mixed arch
     expect(detail).toMatchObject({ ...blink, blinkNmpz: true, cameraModes: match.cameraModes });
   }
 });
+
+test('wins use all shared competitive finishes regardless of field size, selected peer or page', () => {
+  const self = player('a', viewer.profileId, 'Old name');
+  const peer = player('b', 'peer', 'Old peer');
+  const first = record('01', [self, { ...peer, rank: 2 }]);
+  const tie = record('02', [self, player('new-seat', 'peer', 'Маша')]);
+  const third = record('11', [
+    self,
+    { ...player('c', 'third', 'Маша'), rank: 2 },
+    { ...player('d', 'fourth', 'Анна'), rank: 2 },
+  ]);
+  const other = record('12', [{ ...self, rank: 2 }, player('e', 'fifth', 'Яна')]);
+  const foreign = record('13', [player('b', 'peer', 'Private rename'), player('x', 'private')]);
+  const solo = record('14', [self]);
+  const stopped = { ...record('15', [self, player('z', 'stopped')]), plannedRounds: 2 };
+  const records = [first, third, stopped, foreign, tie, solo, other];
+  const options = { includeWinTable: true, limit: 1 };
+  const overview = getStatisticsOverview(records, viewer, 'self', 0, options);
+  const expected = [
+    { name: 'Оля', isAi: false, wins: 2, games: 4 },
+    { name: 'Яна', isAi: false, wins: 1, games: 1 },
+    { name: 'Анна', isAi: false, wins: 0, games: 1 },
+    { name: 'Маша', isAi: false, wins: 0, games: 1 },
+    { name: 'Маша', isAi: false, wins: 0, games: 2 },
+  ];
+  expect(overview?.winTable).toEqual(expected);
+  const peerKey = overview?.players.find((p) => p.games === 2)?.id;
+  if (!peerKey) throw new Error('Missing peer');
+  const filtered = getStatisticsOverview(records, viewer, peerKey, 1, options);
+  expect(filtered?.matches.map((match) => match.endedAt)).toEqual([first.endedAt]);
+  expect(filtered?.winTable).toEqual(expected);
+  expect(
+    getStatisticsOverview([solo, stopped, foreign], viewer, 'self', 0, options)?.winTable,
+  ).toEqual([]);
+});
+
+function botGame(hour: string, slots: [string, string, number][]): MatchRecord {
+  const human = { ...player('a', viewer.profileId), rank: 2 };
+  const bots = slots.map(([id, , rank]) => ({
+    ...player(id, '', 'Same bot'),
+    profileId: undefined,
+    isAi: true,
+    rank,
+  }));
+  const game = record(hour, [human, ...bots]);
+  const round = game.rounds[0];
+  if (!round) throw new Error('Missing round');
+  round.bots = slots.map<MatchRecord['rounds'][number]['bots'][number]>(([botId, model]) => ({
+    botId,
+    model,
+    name: 'Same bot',
+    harness: 'codex',
+    hadGuessBeforeStop: true,
+    timeToFirstGuessMs: 0,
+    timeToLastGuessMs: 0,
+    turnsUsed: 1,
+    score: 4000,
+    distanceKm: 12,
+    terminationReason: 'done',
+  }));
+  return game;
+}
+
+test('model copies share one game, not one place, and model changes follow the archive', () => {
+  const games = [
+    botGame('01', [
+      ['bot', 'alpha', 2],
+      ['second', 'alpha', 1],
+    ]),
+    botGame('02', [
+      ['second', 'alpha', 1],
+      ['third', 'alpha', 1],
+    ]),
+    botGame('03', [['bot', 'provider/beta', 1]]),
+  ];
+  expect(
+    getStatisticsOverview(games, viewer, 'self', 0, { includeWinTable: true })?.winTable,
+  ).toEqual([
+    { name: 'provider/beta', isAi: true, wins: 1, games: 1 },
+    { name: 'alpha', isAi: true, wins: 1, games: 2 },
+    { name: 'Оля', isAi: false, wins: 0, games: 3 },
+  ]);
+});
+
+test('missing or unsafe models do not expose bot settings or invent a model from billing', () => {
+  const legacy = botGame('01', [['bot', '', 1]]);
+  const detective = botGame('02', [['bot', '', 1]]);
+  const unsafe = botGame('03', [['bot', 'sk-not-a-model', 1]]);
+  const old = legacy.rounds[0];
+  const answer = detective.rounds[0]?.answers?.find((a) => a.id === 'bot');
+  if (!old || !answer) throw new Error('Missing archived answer');
+  old.bots = [];
+  for (const entry of old.answers ?? []) {
+    if (entry.id === 'bot') entry.bot = { matchedModelId: 'estimate', isApproximateMatch: true };
+  }
+  answer.bot = { roleModels: { brain: 'primary', eyes: 'secondary' } };
+  const stats = getStatisticsOverview([legacy, detective, unsafe], viewer, 'self', 0, {
+    includeWinTable: true,
+  });
+  expect(stats?.winTable).toEqual([
+    { name: 'Неизвестная модель', isAi: true, wins: 2, games: 2 },
+    { name: 'primary', isAi: true, wins: 1, games: 1 },
+    { name: 'Оля', isAi: false, wins: 0, games: 3 },
+  ]);
+});

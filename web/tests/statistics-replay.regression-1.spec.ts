@@ -821,3 +821,95 @@ test('three human players share one continuous score bar in a legacy match', asy
     await server.stop();
   }
 });
+
+function seedWinTable(server: StartedFakeApp): void {
+  const { match } = seedLegacyMatch(server);
+  const [host, ai] = match.participants;
+  const round = match.rounds[0];
+  const botRound = round?.bots[0];
+  if (!host || !ai || !round || !botRound) throw new Error('Missing standings fixture');
+  // The first opponent appears only outside the initial twelve-game history window.
+  const games = Array.from({ length: 15 }, (_, index): MatchRecord => {
+    const early = index < 3;
+    const botId = early ? 'early-seat' : ai.id;
+    const name = early ? 'Атлас' : ai.name;
+    const model = early ? 'atlas-mini' : 'meridian/compass-v2';
+    const botWins = index < 2 || (index >= 3 && index < 7);
+    const tied = index === 14;
+    const humansTotal = botWins ? 2100 : 3200;
+    const aiTotal = botWins || tied ? 3200 : 2100;
+    const end = Date.parse(match.endedAt) + index * 120_000;
+    return {
+      ...match,
+      matchId: `standings-${String(index)}`,
+      startedAt: new Date(end - 60_000).toISOString(),
+      endedAt: new Date(end).toISOString(),
+      plannedRounds: 1,
+      playedRounds: 1,
+      participants: [
+        { ...host, totalScore: humansTotal, rank: botWins ? 2 : 1 },
+        { ...ai, id: botId, name, totalScore: aiTotal, rank: botWins || tied ? 1 : 2 },
+      ],
+      humanVsAi: { visible: true, humansTotal, aiTotal },
+      rounds: [{ ...round, bots: [{ ...botRound, botId, name, model, score: aiTotal }] }],
+    };
+  });
+  writeFileSync(
+    path.join(server.dataDir, 'matches.jsonl'),
+    games.map((game) => JSON.stringify(game)).join('\n') + '\n',
+  );
+}
+
+// Value: protects=all-time standings survive player and section changes;
+// fails_when=the client uses the visible page, selected seat, or credits a shared first;
+// why_new=existing archive tests cover individual results only; seam=synthetic match records.
+test('win table spans the archive and preserves the selected player in history', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    const open = page.getByRole('button', { name: 'Статистика', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    const wins = dialog.getByRole('button', { name: 'Таблица побед' });
+    await open.click();
+    await wins.click();
+    await expect(dialog.getByText('Пока нет завершённых партий с соперниками.')).toBeVisible();
+    await page.goto('about:blank');
+    seedWinTable(server);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await open.click();
+    await wins.click();
+    const table = dialog.getByRole('table', { name: 'Таблица побед' });
+    await expect(table.getByRole('rowheader')).toHaveText([
+      'Наблюдатель',
+      /meridian\/compass-v2\s*ИИ/,
+      /atlas-mini\s*ИИ/,
+    ]);
+    const totals = ['8', '15', '53,3%', '4', '12', '33,3%', '2', '3', '66,7%'];
+    await expect(table.getByRole('cell')).toHaveText(totals);
+    await assertAxeClean(page, 'All-time win table');
+    await capture(page, 'statistics-wins');
+    await dialog.getByRole('button', { name: 'Обзор', exact: true }).click();
+    await dialog
+      .getByRole('complementary', { name: 'Выбор игрока' })
+      .getByRole('button', { name: /Атлас/ })
+      .click();
+    await expect(dialog.getByRole('heading', { name: 'Атлас', exact: true })).toBeVisible();
+    await wins.click();
+    await expect(table.getByRole('cell')).toHaveText(totals);
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(await table.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(
+      320,
+    );
+    await capture(page, 'statistics-wins-phone');
+    await dialog.getByRole('button', { name: 'Прошлые игры' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Атлас', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Стандартная.*с перемещением/ })).toHaveCount(
+      3,
+    );
+  } finally {
+    await server.stop();
+  }
+});

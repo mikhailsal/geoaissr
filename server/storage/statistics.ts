@@ -20,6 +20,7 @@ import type { LegacyJournals } from './legacy-journals.ts';
 import { countMixup } from './country-statistics.ts';
 import { opponentStatistics } from './opponent-statistics.ts';
 import { getPinStatistics } from './pin-statistics.ts';
+import { getWinTable } from './win-statistics.ts';
 
 type Participant = MatchRecord['participants'][number];
 type Round = MatchRecord['rounds'][number];
@@ -297,6 +298,8 @@ function selectPlayers(
   ];
 }
 
+type ModeTotals = StatisticsMode & { games: number; totals: Totals };
+
 export function getStatisticsOverview(
   records: readonly MatchRecord[],
   profile: { profileId: string; nick: string; color: StatisticsPlayer['color'] },
@@ -305,6 +308,7 @@ export function getStatisticsOverview(
   // Keep the baseline overview stable across builds. The UI also needs chart samples.
   options: {
     includeMatchMetrics?: boolean;
+    includeWinTable?: boolean;
     limit?: number;
     avatarFor?: (participant: Participant) => StatisticsOverview['selectedAvatar'];
   } = {},
@@ -315,17 +319,12 @@ export function getStatisticsOverview(
   const players = selectPlayers(games, { name: profile.nick, color: profile.color });
   const selectedPlayer = players.find((player) => player.id === playerId);
   if (!selectedPlayer) return null;
+  const winTable = options.includeWinTable ? getWinTable(games, profile.nick) : undefined;
   const totals = emptyTotals();
   const accuracy = accuracySample();
   const countries: Countries = new Map();
   const opponents = playerId === 'self' ? opponentStatistics(subjectKey) : undefined;
-  const modes = new Map<
-    string,
-    StatisticsMode & {
-      games: number;
-      totals: Totals;
-    }
-  >();
+  const modes = new Map<string, ModeTotals>();
   const matches: StatisticsMatch[] = [];
   let selectedAvatar: StatisticsOverview['selectedAvatar'];
   let count = 0;
@@ -358,6 +357,7 @@ export function getStatisticsOverview(
   }
   return {
     players,
+    ...(winTable && { winTable }),
     selectedPlayer,
     ...(selectedAvatar && { selectedAvatar }),
     metrics: metrics(totals),

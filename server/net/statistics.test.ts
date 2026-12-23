@@ -467,3 +467,37 @@ test('statistics resolve only the selected profile and reflect wardrobe changes'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('win tables are scoped to participation even for hosts, never to the whole archive', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-wins-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const host = await profiles.create({ nick: 'Host', color: 'p-1', role: 'host' });
+    const guest = await profiles.create({ nick: 'Guest', color: 'p-2', role: 'guest' });
+    const record = matchRecord(guest.profileId, 'a'.repeat(32));
+    const handler = createStatisticsHandler(
+      { getMatchRecords: () => [record], flushMatchWrites: () => Promise.resolve() },
+      profiles,
+      createAuthRateLimiter('local'),
+      {},
+    );
+    async function overview(token: string) {
+      const url = new URL('http://localhost/api/statistics?offset=1');
+      const request = new Request(url, { headers: { authorization: `Bearer ${token}` } });
+      const response = await handler(request, url);
+      if (!response?.ok) throw new Error('Missing overview');
+      return (await response.json()) as StatisticsOverview;
+    }
+    expect((await overview(host.profileToken)).winTable).toEqual([]);
+    const own = await overview(guest.profileToken);
+    expect(own.matches).toEqual([]);
+    expect(own.winTable).toEqual([
+      { name: 'Guest', isAi: false, wins: 1, games: 1 },
+      { name: 'Неизвестная модель', isAi: true, wins: 0, games: 1 },
+    ]);
+    expect(JSON.stringify(own)).not.toContain(guest.profileId);
+    expect(JSON.stringify(own)).not.toContain(guest.profileToken);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

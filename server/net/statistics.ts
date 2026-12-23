@@ -130,6 +130,7 @@ export function createStatisticsHandler(
       return error(400);
     const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
       includeMatchMetrics: true,
+      includeWinTable: true,
       limit,
       avatarFor,
     });
