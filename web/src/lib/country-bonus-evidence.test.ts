@@ -15,7 +15,12 @@ const rule = {
   countryScoreCap: 4500,
 };
 
-function hit(base: number, points = 0, growth = 0): ArchivedAnswer {
+function hit(
+  base: number,
+  points = 0,
+  roundScore = base + points,
+  growthPoints = 0,
+): ArchivedAnswer {
   const diagonal = getRegionDiagonalKm('world');
   const distanceKm = base === 0 ? 20_000 : (diagonal / 10) * Math.log(MAX_ROUND_SCORE / base);
   expect(calculateRoundScore(distanceKm, diagonal)).toBe(base);
@@ -26,8 +31,8 @@ function hit(base: number, points = 0, growth = 0): ArchivedAnswer {
     distanceKm,
     correctCountry: true,
     countryBonusPoints: points,
-    roundScore: base + points + growth,
-    growthPoints: growth,
+    roundScore,
+    growthPoints,
   };
 }
 
@@ -43,6 +48,7 @@ function expectDisplay(
     const live = { ...answer, isAi, countryBonusPoints: points === 0 ? undefined : points };
     const round = liveRound({ entries: [live] }, { region: 'world', ...settings });
     expect(round.entries[0]?.roundScore).toBe(answer.roundScore);
+    expect(round.entries[0]?.growthPoints).toBe(answer.growthPoints);
     expect(round.entries[0]?.countryBonusPoints).toBe(expected);
     expect(round.entries[0]?.countryBonusZeroReason).toBe(reason);
     const saved = archivedBonusDisplay(answer, isAi, 'world', settings);
@@ -51,17 +57,22 @@ function expectDisplay(
   }
 }
 
-test('live and saved hits use the award before 5% growth at the cap boundary', () => {
-  expectDisplay(hit(4499, 1, 225), 1);
-  expectDisplay(hit(4500, 0, 225), 0, 'capped');
-  expectDisplay(hit(4501, 0, 225), 0, 'capped');
+test('live and saved hits show the actual award at the cap boundary before and after growth', () => {
+  expectDisplay(hit(4499, 1), 1);
+  expectDisplay(hit(4500), 0, 'capped');
+  // One 5% step grows 4499 to 4723 and 4500 to 4725. Growth and bonus overlap.
+  expectDisplay(hit(4499, 2, 4725, 225), 2);
+  expectDisplay(hit(4500, 0, 4725, 225), 0, 'capped');
+  expectDisplay(hit(4501, 0, 4726, 225), 0, 'capped');
+  // Two steps, matching the third round of the server fixture.
+  expectDisplay(hit(4501, 0, 4962, 461), 0, 'capped');
 });
 
 test('a confirmed hit with a zero base or a one-point base rounded back to one shows +0', () => {
   expectDisplay(hit(0), 0, 'rounded');
   expectDisplay(hit(1), 0, 'rounded');
   // Growth doubles the displayed score to the cap, but the base still rounds down.
-  expectDisplay(hit(1, 0, 1), 0, 'rounded', { ...rule, countryScoreCap: 2 });
+  expectDisplay(hit(1, 0, 2, 1), 0, 'rounded', { ...rule, countryScoreCap: 2 });
 });
 
 test('live and saved misses never get a flag, even one point below or above the cap', () => {
