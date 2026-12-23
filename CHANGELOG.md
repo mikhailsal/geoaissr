@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.28] - 2026-12-23
+
+### Added
+
+- **Statistics** «Таблица побед» now shows each saved bot separately by default. Switch to «По моделям» to compare models as before. In either view, check «Только с другими людьми» to count only matches you played with at least one other person.
+
 ## [0.7.27] - 2026-12-23
 
 ### Added

@@ -146,6 +146,12 @@ export interface WinTableRow {
 export interface StatisticsOverview {
   /** All completed competitive matches shared with the viewer, independent of selection and page. */
   winTable?: WinTableRow[];
+  /** Alternate standings. WithOthers requires a human participant besides the viewer. */
+  winBreakdown?: {
+    characters: WinTableRow[];
+    charactersWithOthers: WinTableRow[];
+    modelsWithOthers: WinTableRow[];
+  };
   players: StatisticsPlayer[];
   selectedPlayer: StatisticsPlayer;
   /** Current lobby appearance. Historical match records do not contain wardrobe snapshots. */
