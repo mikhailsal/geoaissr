@@ -91,6 +91,7 @@ export const checkBotVisionMessageSchema = z.object({
   type: z.literal('check_bot_vision'),
   seq: z.number().int().nonnegative(),
   botId: z.string().min(1).max(64),
+  apiCheckId: z.string().min(1).max(256).optional(),
 });
 
 export const resetBotWinsMessageSchema = z.object({

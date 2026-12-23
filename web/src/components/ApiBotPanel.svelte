@@ -3,6 +3,7 @@
   import type { ApiModelInfo, BotSlotLobbyView, HarnessCatalogEntry } from '$shared/protocol';
   import { formatSecondsOnly } from '../i18n/format';
   import { RU } from '../i18n/ru';
+  import type { VisionToast } from '../lib/game-store.svelte';
   import { currentVisionCheck } from './bot-list-vision';
 
   interface Props {
@@ -11,6 +12,7 @@
     models: readonly ApiModelInfo[];
     isHost: boolean;
     isCheckingVision: boolean;
+    visionToast?: VisionToast;
     onUpdate: (patch: Record<string, unknown>) => void;
     onCheckVision: () => void;
   }
@@ -21,6 +23,7 @@
     models,
     isHost,
     isCheckingVision,
+    visionToast,
     onUpdate,
     onCheckVision,
   }: Props = $props();
@@ -36,7 +39,7 @@
 
   function rate(model: ApiModelInfo): string {
     const { inputUsdPerMillion: input, outputUsdPerMillion: output } = model;
-    if (model.source === 'free' || (input === 0 && output === 0)) return 'бесплатно';
+    if (model.source === 'free') return 'бесплатно';
     if (input === undefined && output === undefined) return 'цена неизвестна';
     return `вход ${price(input)} · выход ${price(output)} за 1 млн токенов`;
   }
@@ -97,6 +100,9 @@
       {isCheckingVision ? RU.lobby.visionRunning : RU.lobby.visionBtn}
     </button>
     <div class="status" id="{panelId}-status" role="status">
+      {#if !isCheckingVision && visionToast && !visionToast.passed && visionToast.message !== check?.error}
+        <div class="error">Последняя попытка: {visionToast.message}</div>
+      {/if}
       {#if isCheckingVision}
         Проверяем зрение и вызов инструментов…
       {:else if check?.passed && !problem}
@@ -105,6 +111,7 @@
         <span class="error">{check.error || 'Проверка не пройдена.'}</span>
         До старта повторите проверку или выберите другую модель.
       {:else if selected}
+        {#if slot.lastVisionCheck?.passed}Предыдущая проверка больше не действует.{/if}
         {problem}
       {/if}
     </div>

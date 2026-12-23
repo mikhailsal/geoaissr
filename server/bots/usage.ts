@@ -99,6 +99,7 @@ function metadata(raw: ObjectValue): UsageDiagnostics['metadata'] {
 interface ParserState {
   usage: BotTokenUsage | undefined;
   costUsd: number | undefined;
+  pendingRequest: boolean;
   invalidTurn: boolean;
   truncated: boolean;
   diagnostics: UsageDiagnostics;
@@ -121,10 +122,20 @@ function turnConsumer(harness: HarnessId, state: ParserState) {
     if (!line.trim()) return;
     try {
       const item = object(JSON.parse(line) as unknown);
-      if (!item || item.type !== (api ? 'api_usage' : 'turn.completed')) {
-        if (api) state.invalidTurn = true;
+      if (api && item?.type === 'api_usage_start') {
+        // Requests are serial. A second start cannot repair a missing reply.
+        if (state.pendingRequest) state.truncated = true;
+        state.pendingRequest = true;
         return;
       }
+      if (!item || item.type !== (api ? 'api_usage' : 'turn.completed')) {
+        if (api) {
+          state.invalidTurn = true;
+          state.costUsd = undefined;
+        }
+        return;
+      }
+      state.pendingRequest = false;
       state.diagnostics.terminalRecordCount++;
       const raw = api ? item : item.usage;
       const turn = normalize(harness, raw);
@@ -145,6 +156,7 @@ function turnConsumer(harness: HarnessId, state: ParserState) {
       if (!Number.isSafeInteger(state.usage.totalTokens)) state.invalidTurn = true;
     } catch {
       if (terminalPrefix(harness, line)) {
+        state.costUsd = undefined;
         state.diagnostics.terminalRecordCount++;
         state.diagnostics.rawCounters = {};
         if (incomplete && !line.trimEnd().endsWith('}')) state.truncated = true;
@@ -158,6 +170,7 @@ function createState(harness: HarnessId): ParserState {
   return {
     usage: undefined,
     costUsd: harness === 'api' ? 0 : undefined,
+    pendingRequest: false,
     invalidTurn: false,
     truncated: false,
     diagnostics: { status: 'missing', rawCounters: {}, terminalRecordCount: 0, metadata: {} },
@@ -235,6 +248,7 @@ export function createUsageParser(harness: HarnessId): {
     } else if (!skipping && buffer.trim()) {
       consumeSingleResult(harness, state, buffer);
     }
+    if (state.pendingRequest) state.truncated = true;
     diagnostics.status = state.truncated
       ? 'truncated'
       : state.invalidTurn
@@ -248,6 +262,10 @@ export function createUsageParser(harness: HarnessId): {
     push,
     finish,
     getDiagnostics: () => structuredClone(diagnostics),
-    getCostUsd: () => (diagnostics.status === 'reported' ? state.costUsd : undefined),
+    // A provider can report a complete bill without reporting complete token counts.
+    getCostUsd: () =>
+      finished && !state.truncated && diagnostics.terminalRecordCount > 0
+        ? state.costUsd
+        : undefined,
   };
 }

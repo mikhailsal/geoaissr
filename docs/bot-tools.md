@@ -178,7 +178,9 @@ With `--fake` a scripted brain and scripted eyes play through the real session: 
 
 Each tool reply carries text and the matching call ID. The next user message carries any frames as `image_url` parts with JPEG data URLs. Only the newest batch of images stays in context. Earlier findings remain in the tool arguments within a window of six exchanges. The request limit is 6 MiB, including at most 128 KiB outside image data URLs.
 
-A round allows up to 48 model turns, a vision check up to six. Each turn requests at most 1,024 output tokens and has a 30-second provider timeout. A short HTTP 429 wait permits one retry. Repeated invalid calls, persistent rate limits and timeouts stop the bot. The game deadline and checkpoint rules still apply. These limits do not cap charges.
+A round allows up to 48 model turns, a vision check up to six. Each turn requests at most 1,024 output tokens and has a 30-second provider timeout. On `finish_reason: "length"` the client discards the incomplete call and asks for a shorter reply within the same limits. A short HTTP 429 wait permits one retry. Repeated invalid calls, persistent rate limits and timeouts stop the bot. These limits do not cap charges.
+
+With less than 16 seconds left or on the last model turn, the client skips new camera actions. If the pending step still has its one correction, the client submits a valid `current_guess` from a new `look` or `move` as a coordinate-only `final_guess` checkpoint. It never repeats that fallback to force finalization. If time and turns remain, the model can still submit its own final answer.
 
 ## Usage and price estimates
 

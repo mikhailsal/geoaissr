@@ -51,12 +51,11 @@ export function validateCall(
   const parsed = assistant.safeParse(message);
   if (!parsed.success) return 'Вызови ровно один инструмент через tool_calls, не текстом.';
   const [call] = parsed.data.tool_calls;
-  if (seen.has(call.id)) return 'Для каждого вызова нужен новый tool_call_id.';
-  seen.add(call.id);
   const name = call.function.name;
   if (!observed && name !== 'observe') return 'Сначала вызови observe({}).';
   if (observed && name === 'observe') return 'Ты уже получил стартовые кадры.';
   if (!tools.some((tool) => tool.function.name === name)) return 'Этот инструмент недоступен.';
+  if (name === 'observe' && call.function.arguments === '') call.function.arguments = '{}';
   const args = argumentsObject(call.function.arguments);
   if (!args) return 'Аргументы должны быть объектом JSON.';
   if (name === 'observe' && !observeInputSchema.safeParse(args).success)
@@ -68,6 +67,11 @@ export function validateCall(
     return 'Укажи operation_id: от 1 до 64 латинских букв, цифр, знаков _ или -.';
   }
   // Do not pre-validate journal fields. Even an incomplete guess may save a checkpoint.
+  // Providers can restart numbering on every reply. Only the history ID needs
+  // to be unique; the queue still deduplicates paid actions by operation_id.
+  let suffix = seen.size;
+  while (seen.has(call.id)) call.id = `call_${suffix++}`;
+  seen.add(call.id);
   return call;
 }
 
@@ -133,7 +137,35 @@ function result(config: Launch, call: Call, data: z.infer<typeof reply>): Result
   };
 }
 
+// The queue audits even rejected arguments. Inspect decoded fields (including
+// unknown ones) before dispatch, not just the provider's escaped JSON string.
+function containsPrivateData(config: Launch, raw: string): boolean {
+  const secrets = [config.key, config.botToken, config.baseUrl, config.apiUrl];
+  const sensitive = (text: string) =>
+    secrets.some((secret) =>
+      // Match short local credentials only as a value or explicit bearer token.
+      secret.length >= 6
+        ? text.includes(secret)
+        : text.trim() === secret || text.includes(`Bearer ${secret}`),
+    );
+  const args = argumentsObject(raw);
+  if (!args || sensitive(raw)) return true;
+  const pending: unknown[] = [args];
+  while (pending.length) {
+    const value = pending.pop();
+    if (typeof value === 'string' && sensitive(value)) return true;
+    if (value && typeof value === 'object') {
+      for (const [key, field] of Object.entries(value)) {
+        if (sensitive(key)) return true;
+        pending.push(field);
+      }
+    }
+  }
+  return false;
+}
+
 export async function relay(config: Launch, call: Call, timeoutMs: number): Promise<Result> {
+  if (containsPrivateData(config, call.function.arguments)) throw new ClientFailure('provider');
   const url = `${config.apiUrl.replace(/\/$/, '')}/tool/${encodeURIComponent(call.function.name)}`;
   try {
     const response = await post(

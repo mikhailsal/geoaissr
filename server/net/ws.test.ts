@@ -3,7 +3,8 @@ import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { ServerMessage } from '../../shared/protocol.ts';
+import type { HarnessCatalogEntry, ServerMessage } from '../../shared/protocol.ts';
+import { createApiCatalog } from '../bots/api-catalog/index.ts';
 import { reduce } from '../engine/reduce.ts';
 import { createRoomShell } from '../engine/shell.ts';
 import { createInitialRoomState } from '../engine/types.ts';
@@ -46,7 +47,11 @@ function connectWsAndCollect(
   });
 }
 
-function setupTestServer(dir: string, staticDir = path.join(dir, 'missing-dist')) {
+function setupTestServer(
+  dir: string,
+  staticDir = path.join(dir, 'missing-dist'),
+  availableHarnesses: HarnessCatalogEntry[] = [],
+) {
   const quota = createQuotaManager(path.join(dir, 'quota.json'));
   const thumbs = createThumbStore();
   const initial = createInitialRoomState({
@@ -68,7 +73,7 @@ function setupTestServer(dir: string, staticDir = path.join(dir, 'missing-dist')
     },
     quotaSummary: buildQuotaSummaryForRoom(quota, { rounds: 2 }),
     tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
-    availableHarnesses: [],
+    availableHarnesses,
   });
   let coordinatorRef: ReturnType<typeof createWsRoomCoordinator> | null = null;
   const shell = createRoomShell(initial, {
@@ -155,6 +160,86 @@ async function joinPinTestPeer(
   await waitForRoomMessage(client, (message) => message.type === 'join_ok');
   return client;
 }
+
+function catalogResponse(prompt: string) {
+  const id = 'example/vision';
+  const model = {
+    id,
+    supports_vision: true,
+    supports_tools: true,
+    pricing: { prompt, completion: '0', image: '0', request: '0' },
+  };
+  return {
+    env: {
+      GEOAISSR_AI_BASE_URL: 'https://openrouter.ai/api/v1',
+      GEOAISSR_AI_KEY: 'fake-key',
+      GEOAISSR_AI_MODELS: JSON.stringify([id]),
+    },
+    fetchImpl: () => Promise.resolve(Response.json({ data: [model] })),
+  };
+}
+
+// A pong bounds the queue without a sleep or another state-producing action.
+async function catalogStates(peer: Awaited<ReturnType<typeof joinPinTestPeer>>) {
+  const entries: HarnessCatalogEntry[][] = [];
+  peer.ws.send(JSON.stringify({ type: 'ping', clientNow: 1 }));
+  for (;;) {
+    const msg = await peer.nextMsg();
+    if (msg.type === 'pong') return entries;
+    if (msg.type === 'state') entries.push(msg.view.availableHarnesses);
+  }
+}
+
+test('a connected host alone sees API price changes, expiry and recovery without a lobby edit', async () => {
+  let now = 0;
+  const catalog = createApiCatalog(
+    () => now,
+    () => () => {},
+  );
+  const harnesses: HarnessCatalogEntry[] = [];
+  await catalog.refresh(catalogResponse('0'));
+  catalog.attach(harnesses, () => {
+    coordinator.broadcastState('host');
+  });
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-ws-catalog-'));
+  const { shell, srv, coordinator } = setupTestServer(dir, undefined, harnesses);
+  try {
+    const url = srv.baseUrl.replace('http://', 'ws://') + '/ws';
+    const host = await joinPinTestPeer(url, 'host-secret-tok', 'Host', 'p-1');
+    const guest = await joinPinTestPeer(url, 'guest-secret-tok', 'Guest', 'p-2');
+    coordinator.broadcastState();
+    const free = (await catalogStates(host)).at(-1)?.[0]?.apiModels?.[0];
+    expect(free?.source).toBe('free');
+    expect((await catalogStates(guest)).at(-1)).toEqual([]);
+
+    await catalog.refresh(catalogResponse('0'));
+    expect(await catalogStates(host)).toEqual([]);
+    await catalog.refresh(catalogResponse('0.000001'));
+    const paid = await catalogStates(host);
+    expect(paid).toHaveLength(1);
+    const changed = paid[0]?.[0]?.apiModels?.[0];
+    expect(changed).toMatchObject({
+      id: 'example/vision',
+      source: 'configured',
+      inputUsdPerMillion: 1,
+    });
+    expect(changed?.checkId).not.toBe(free?.checkId);
+    now += 86_400_000;
+    expect(catalog.resolve('example/vision')).toBeUndefined();
+    expect((await catalogStates(host))[0]?.[0]).toMatchObject({ available: false, models: [] });
+    await catalog.refresh(catalogResponse('0'));
+    expect((await catalogStates(host))[0]?.[0]).toMatchObject({
+      available: true,
+      apiModels: [free],
+    });
+    expect(await catalogStates(guest)).toEqual([]);
+  } finally {
+    catalog.reset();
+    srv.stop();
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 // Value: protects=closing a peer's socket unblocks collection only after the remaining peer
 // replies for the current round; fails_when=the stale reply counts or the closed peer is still

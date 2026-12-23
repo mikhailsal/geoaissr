@@ -12,6 +12,9 @@ type State = Extract<ServerMessage, { type: 'state' }>;
 const free = 'vision/example:free';
 const arena = 'native/vision+arena';
 const extra = 'operator/vision';
+const zeroArena = 'native/zero+arena';
+const zeroExtra = 'operator/zero';
+const zeroRates = { inputUsdPerMillion: 0, outputUsdPerMillion: 0 };
 
 function snapshot(state: State, bot: BotSlotLobbyView, models: ApiModelInfo[]): State {
   const view = structuredClone(state.view);
@@ -33,8 +36,18 @@ function snapshot(state: State, bot: BotSlotLobbyView, models: ApiModelInfo[]): 
 function visionResult(
   slot: BotSlotLobbyView,
   models: ApiModelInfo[],
-  passed: boolean,
+  passed: boolean | string,
 ): ServerMessage {
+  if (typeof passed === 'string') {
+    return {
+      type: 'vision_check_result',
+      botId: slot.id,
+      passed: false,
+      message: passed,
+      elapsedMs: 0,
+      serverNow: Date.now(),
+    };
+  }
   const { id: botId, model, imageSize, effort } = slot;
   const apiCheckId = models.find((entry) => entry.id === model)?.checkId;
   const error = passed ? undefined : 'Модель не вызвала инструмент.';
@@ -61,8 +74,9 @@ function visionResult(
 // Only the join flow uses the isolated room. Never forward a vision request or API slot to it.
 async function interceptApi(page: Page) {
   const models: ApiModelInfo[] = [];
+  let requestedCheckId: string | undefined;
   let refresh: (() => void) | undefined;
-  let pending: ((success: boolean) => void) | undefined;
+  let pending: ((result: boolean | string) => void) | undefined;
   await page.routeWebSocket('**/*', (socket) => {
     const room = socket.connectToServer();
     let bot: BotSlotLobbyView | undefined;
@@ -97,6 +111,7 @@ async function interceptApi(page: Page) {
         return;
       }
       const slot = bot;
+      requestedCheckId = command.apiCheckId;
       pending = (passed) => {
         const result = visionResult(slot, models, passed);
         refresh?.();
@@ -109,6 +124,7 @@ async function interceptApi(page: Page) {
       models.push(
         { id: free, source: 'free', checkId: 'free-1' },
         { id: arena, source: 'arena', checkId: 'arena-1' },
+        { id: zeroArena, source: 'arena', checkId: 'arena-zero', ...zeroRates },
         {
           id: extra,
           source: 'configured',
@@ -116,15 +132,17 @@ async function interceptApi(page: Page) {
           inputUsdPerMillion: 2.5,
           outputUsdPerMillion: 10,
         },
+        { id: zeroExtra, source: 'configured', checkId: 'extra-zero', ...zeroRates },
       );
       refresh?.();
     },
-    finish(passed: boolean) {
+    finish(passed: boolean | string) {
       if (!pending) throw new Error('No pending vision check');
       pending(passed);
       pending = undefined;
     },
     waiting: () => !!pending,
+    requestedCheckId: () => requestedCheckId,
     changeRoute() {
       for (const entry of models) entry.checkId += '-new';
       refresh?.();
@@ -140,6 +158,8 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 async function selectApi(page: Page): Promise<void> {
+  const effort = page.getByRole('combobox', { name: 'Усилия (effort)' });
+  await expect(effort).toBeVisible();
   await button(page, 'Детектив').click();
   for (const name of ['CLI-харнесс мозга', 'CLI-харнесс глаз']) {
     const cli = page.getByRole('combobox', { name });
@@ -150,10 +170,13 @@ async function selectApi(page: Page): Promise<void> {
   await page.getByRole('combobox', { name: 'Харнесс (CLI или API)' }).selectOption('api');
   const model = page.getByRole('combobox', { name: 'Модель API' });
   await expect(button(page, 'Детектив')).toBeDisabled();
+  await expect(effort).toHaveCount(0);
   await expect(model.locator('option')).toHaveText([
     `${free} · бесплатно`,
     `${arena} · цена неизвестна`,
+    `${zeroArena} · вход $0 · выход $0 за 1 млн токенов`,
     `${extra} · вход $2,5 · выход $10 за 1 млн токенов`,
+    `${zeroExtra} · вход $0 · выход $0 за 1 млн токенов`,
   ]);
   for (const label of ['OpenRouter · бесплатно', 'Arena', 'Добавлены владельцем']) {
     await expect(model.locator(`optgroup[label="${label}"]`)).toHaveCount(1);
@@ -164,6 +187,11 @@ async function selectApi(page: Page): Promise<void> {
     `${extra} · вход $2,5 · выход $10 за 1 млн токенов`,
   );
   await expect(page.getByText(/Проверка и игра могут быть платными/)).toBeVisible();
+  for (const id of [zeroArena, zeroExtra]) {
+    await model.selectOption(id);
+    await expect(model).toHaveAccessibleDescription(`${id} · вход $0 · выход $0 за 1 млн токенов`);
+    await expect(page.getByText(/Проверка и игра могут быть платными/)).toBeVisible();
+  }
   await model.selectOption(arena);
   await expect(model).toHaveAccessibleDescription(`${arena} · цена неизвестна`);
 }
@@ -192,6 +220,12 @@ test('API requires the current vision and tools check and only offers approved I
     await expect(button(page, 'Проверяем зрение…')).toBeDisabled();
     await expect(page.getByRole('combobox', { name: 'Модель API' })).toBeDisabled();
     await expect.poll(api.waiting).toBe(true);
+    expect(api.requestedCheckId()).toBe('arena-1');
+    const skipped = 'Лимит процессов ИИ занят. Повторите проверку позже.';
+    api.finish(skipped);
+    await expect(verify).toHaveAccessibleDescription(/Лимит процессов ИИ занят/);
+    await verify.click();
+    await expect.poll(api.waiting).toBe(true);
     api.finish(false);
     await expect(page.getByText(/повторите проверку или выберите другую модель/)).toContainText(
       'Модель не вызвала инструмент.',
@@ -209,6 +243,15 @@ test('API requires the current vision and tools check and only offers approved I
     await openSettings(page);
     await expect(page.getByText('Проверка пройдена', { exact: true })).toHaveCount(0);
     await expect(verify).toHaveAccessibleDescription(/Перед игрой нажмите/);
+    await expect(verify).toHaveAccessibleDescription(/Предыдущая проверка больше не действует/);
+    await verify.click();
+    await expect.poll(api.waiting).toBe(true);
+    expect(api.requestedCheckId()).toBe('arena-1-new');
+    api.changeRoute();
+    api.finish('Параметры слота изменились во время проверки');
+    await expect(verify).toHaveAccessibleDescription(
+      /Параметры слота изменились во время проверки/,
+    );
     await page.setViewportSize({ width: 375, height: 812 });
     await assertNoHorizontalOverflow(page);
   } finally {

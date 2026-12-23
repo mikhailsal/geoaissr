@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { HarnessCatalogEntry } from '../../../shared/protocol.ts';
 import { readConfig, type ApiEnv } from './config.ts';
 import { eligibleModels, modelIndex } from './models.ts';
@@ -16,6 +17,22 @@ export interface CatalogSnapshot {
 }
 
 class KeyRejected extends Error {}
+
+// Unlimited keys can have null limits; zero usage and false flags are still meaningful.
+const keyResponse = z.object({
+  error: z.null().optional(),
+  data: z
+    .object({
+      error: z.null().optional(),
+      label: z.string().trim().min(1).nullish(),
+      usage: z.number().finite().nullish(),
+      limit: z.number().finite().nullish(),
+      limit_remaining: z.number().finite().nullish(),
+      is_free_tier: z.boolean().nullish(),
+      is_provisioning_key: z.boolean().nullish(),
+    })
+    .refine((data) => Object.values(data).some((value) => value != null)),
+});
 
 async function request(
   url: string,
@@ -76,14 +93,7 @@ export async function loadCatalog(
     // OpenRouter /models is public. Its key endpoint verifies authentication without inference.
     if (doctor && direct) {
       const auth = await request(`${OPENROUTER}/key`, deps, signal, key);
-      if (
-        !auth ||
-        typeof auth !== 'object' ||
-        !('data' in auth) ||
-        !auth.data ||
-        typeof auth.data !== 'object'
-      )
-        throw new KeyRejected();
+      if (!keyResponse.safeParse(auth).success) throw new KeyRejected();
     }
     const routes = modelIndex(await request(`${baseUrl}/models`, deps, signal, key));
     if (direct) {

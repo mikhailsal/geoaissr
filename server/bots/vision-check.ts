@@ -7,11 +7,13 @@ import { apiRoleProblem, visionSubject } from '../../shared/play-style.ts';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import { joinUnder } from '../paths.ts';
 import { redactSecrets } from '../errors.ts';
-import { formatStderrTail } from '../log.ts';
+import { formatStderrTail, type ServerLogger } from '../log.ts';
 import { spawnManaged, type ManagedProcess } from '../proc/spawn.ts';
 import { getHarnessAdapter } from './adapters/index.ts';
 import { buildSanitizedChildEnv } from './adapters/shared.ts';
 import type { BotToolApiServer } from './api.ts';
+import { logBotDiagnostic } from './diagnostics.ts';
+import { createUsageParser } from './usage.ts';
 import { buildVisionCheckPrompt } from './prompt.ts';
 import { createBotToolQueue, type ToolDispatchAudit } from './queue.ts';
 
@@ -164,12 +166,32 @@ function visionResult(
   return { passed: false, message: aborted ? 'Проверка зрения отменена' : cliFailure() };
 }
 
+function logVisionUsage(
+  logger: ServerLogger | undefined,
+  slot: BotSlotConfig,
+  parser: ReturnType<typeof createUsageParser>,
+  passed: boolean,
+): void {
+  // A probe has no round identity. Keep its bill out of match accounting and player replies.
+  const tokenUsage = parser.finish() ?? null;
+  logBotDiagnostic(logger, 'harness_usage', {
+    scope: 'vision',
+    harness: 'api',
+    slotId: slot.id,
+    model: slot.model,
+    passed,
+    tokenUsage,
+    costUsd: parser.getCostUsd() ?? null,
+  });
+}
+
 export async function runVisionCheck(opts: {
   runDir: string;
   childrenFile: string;
   fakeMode: boolean;
   api: BotToolApiServer;
   slot: BotSlotConfig;
+  logger?: ServerLogger;
   signal?: AbortSignal;
 }): Promise<{ passed: boolean; elapsedMs: number; message: string }> {
   const t0 = Date.now();
@@ -206,22 +228,24 @@ export async function runVisionCheck(opts: {
       moveEnabled: false,
       vision: true,
     });
+    const parser = native ? createUsageParser('api') : undefined;
     const proc = spawnManaged({
+      onStdoutChunk: parser?.push,
       cmd: spec.cmd,
       cwd: spec.cwd,
-      env: buildSanitizedChildEnv(),
+      env: native ? {} : buildSanitizedChildEnv(),
       stdinText: spec.stdinText,
       kind: 'bot-vision',
       childrenFile: opts.childrenFile,
     });
     const cleanExit = await waitForVisionExitOrAbort(proc.exited, opts.signal);
     await proc.stop(500);
-    return {
-      ...visionResult(visionState, digits, cleanExit, opts.signal, () =>
-        withCliError(`Харнесс не считал код ${digits}`, proc.getStderr(), token),
-      ),
-      elapsedMs: Date.now() - t0,
-    };
+    if (parser) await proc.drained;
+    const result = visionResult(visionState, digits, cleanExit, opts.signal, () =>
+      withCliError(`Харнесс не считал код ${digits}`, proc.getStderr(), token),
+    );
+    if (parser) logVisionUsage(opts.logger, opts.slot, parser, result.passed);
+    return { ...result, elapsedMs: Date.now() - t0 };
   } finally {
     q.abort('vision_check_done');
     opts.api.unregisterBot(token);

@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
+import { createServerLogger } from '../log.ts';
 import { getHarnessAdapter } from './adapters/index.ts';
 import { createBotToolApiServer } from './api.ts';
 import sharp from 'sharp';
@@ -141,6 +142,7 @@ interface NativeTrial {
 /** A loopback-only native tool caller. No model request or provider credentials. */
 function nativeScript(trial: NativeTrial): string {
   return `
+    if (process.env.GEO_VISION_CLI_SECRET !== undefined) process.exit(3);
     const { apiUrl, botToken } = JSON.parse(await Bun.stdin.text());
     async function call(tool, args) {
       const res = await fetch(apiUrl + '/tool/' + tool, {
@@ -159,10 +161,29 @@ function nativeScript(trial: NativeTrial): string {
     await call('final_guess', final);
     if (trial.retry) await call('final_guess', final);
     if (trial.fail) {
+      console.log(JSON.stringify({type: 'api_usage_start'}));
+      console.log(JSON.stringify({type: 'api_usage', inputTokens: 7, outputTokens: 3, cachedInputTokens: 0, costUsd: 1}));
+      console.log(JSON.stringify({type: 'api_usage_start'}));
       console.error('private fixture diagnostic');
       process.exit(1);
     }
   `;
+}
+
+function assertInterruptedProbe(record: unknown, slot: BotSlotConfig) {
+  // The final failing trial exited after starting a second billable request.
+  expect(record).toEqual([
+    'harness_usage',
+    {
+      scope: 'vision',
+      harness: 'api',
+      slotId: slot.id,
+      model: slot.model,
+      passed: false,
+      tokenUsage: null,
+      costUsd: null,
+    },
+  ]);
 }
 
 test('API vision requires JPEG observation, valid native final, matching code prefix and clean exit', async () => {
@@ -191,8 +212,11 @@ test('API vision requires JPEG observation, valid native final, matching code pr
     effort: 'low',
     imageSize: 256,
   } as BotSlotConfig;
+  const logger = createServerLogger(runDir);
+  const logs = spyOn(logger, 'log');
   const opts = {
     slot,
+    logger,
     api,
     runDir,
     childrenFile: path.join(runDir, 'children.json'),
@@ -215,9 +239,19 @@ test('API vision requires JPEG observation, valid native final, matching code pr
       expect(result.message).not.toContain('private fixture diagnostic');
       expect(result.message).not.toContain('1234');
     }
+    assertInterruptedProbe(logs.mock.calls.at(-1), slot);
     trial = good;
-    expect((await runVisionCheck(opts)).passed).toBe(true);
+    // A CLI-only variable would survive the ordinary sanitized environment.
+    const previous = process.env.GEO_VISION_CLI_SECRET;
+    try {
+      process.env.GEO_VISION_CLI_SECRET = 'fixture';
+      expect((await runVisionCheck(opts)).passed).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.GEO_VISION_CLI_SECRET;
+      else process.env.GEO_VISION_CLI_SECRET = previous;
+    }
   } finally {
+    logs.mockRestore();
     launch.mockRestore();
     random.mockRestore();
     api.close();

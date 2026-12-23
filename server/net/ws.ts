@@ -80,7 +80,7 @@ export interface WsRoomCoordinator {
   closeSocket: (ws: ServerWebSocket<WsClientData>) => void;
   handleRawMessage: (ws: ServerWebSocket<WsClientData>, raw: string | Buffer) => void;
   collectRoundPins: (gen: number) => Promise<boolean> | undefined;
-  broadcastState: () => void;
+  broadcastState: (audience?: 'host') => void;
   closeAll: () => void;
 }
 
@@ -424,12 +424,15 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
   const avatarTurns = new Map<string, number>();
   const roundPins = createRoundPinCollection(opts.shell, sockets);
 
-  const broadcastState = (): void => {
-    pruneAvatarTurns(avatarTurns, opts.shell.getState());
+  const broadcastState = (audience?: 'host'): void => {
+    const state = opts.shell.getState();
+    pruneAvatarTurns(avatarTurns, state);
     versionRef.value += 1;
     const now = Date.now();
     for (const s of sockets) {
       if (!s.data.authenticated || s.data.pendingProfileEnrollment) continue;
+      if (audience === 'host' && (!s.data.playerId || !state.players[s.data.playerId]?.isHost))
+        continue;
       sendJson(s, {
         type: 'state',
         serverNow: now,

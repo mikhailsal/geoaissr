@@ -596,3 +596,41 @@ test('completed match wins wait for persistence and failures leave counts unchan
     }
   }
 });
+
+test('only the host receives API catalog, configured routes and vision proofs', () => {
+  const state = makeActiveRoomWithGuestAndBot();
+  const slot = state.settings.bots[0];
+  if (!slot) throw new Error('missing bot fixture');
+  const model = 'private/route+arena';
+  const checkId = 'fixture-route-hmac';
+  const cli = [...state.availableHarnesses];
+  state.availableHarnesses.push({
+    id: 'api',
+    available: true,
+    readsOwnerFiles: false,
+    models: [model, 'private/unused'],
+    apiModels: [{ id: model, source: 'arena', checkId }],
+  });
+  slot.harness = 'api';
+  slot.model = model;
+  slot.lastVisionCheck = {
+    model,
+    apiCheckId: checkId,
+    passed: true,
+    checkedAt: '2026-01-01',
+    effort: slot.effort,
+    imageSize: slot.imageSize,
+    elapsedMs: 10,
+  };
+  for (const viewer of ['g', 'unknown']) {
+    const view = projectView(state, viewer);
+    expect(view.availableHarnesses).toEqual(cli);
+    expect(view.bots[0]).toMatchObject({ id: slot.id, name: slot.name, harness: 'api' });
+    expect(JSON.stringify(view)).not.toContain('private/');
+    expect(JSON.stringify(view)).not.toContain(checkId);
+  }
+  const host = projectView(state, 'h');
+  expect(host.availableHarnesses.at(-1)?.apiModels?.[0]?.checkId).toBe(checkId);
+  expect(host.bots[0]?.model).toBe(model);
+  expect(host.bots[0]?.lastVisionCheck?.apiCheckId).toBe(checkId);
+});

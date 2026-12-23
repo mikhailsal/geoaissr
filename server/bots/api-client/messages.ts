@@ -1,6 +1,9 @@
 import type { Call, Result, nativeTools } from './relay.ts';
 import { ClientFailure, type Launch } from './transport.ts';
 
+const maxTokens = 1024;
+export const shortenReply = `Ответ обрезан на лимите ${maxTokens} токенов. Сократи рассуждения и текстовые поля. Повтори один вызов инструмента с полным JSON без лишних пояснений.`;
+
 interface Exchange {
   call: Call;
   result: Result;
@@ -43,7 +46,7 @@ export class History {
       ],
       tools,
       stream: false,
-      max_tokens: 1024,
+      max_tokens: maxTokens,
     });
     const imageBytes = this.turns.reduce(
       (sum, turn) => sum + turn.result.images.reduce((n, url) => n + url.length, 0),

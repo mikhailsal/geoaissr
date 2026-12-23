@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { HarnessCatalogEntry } from '../../../shared/protocol.ts';
 import { createApiCatalog, takeApiEnv } from './index.ts';
-import { readConfig } from './config.ts';
+import { readConfig, type ApiEnv } from './config.ts';
 import { loadCatalog, type CatalogDeps } from './load.ts';
 
 const proxy = 'http://192.168.20.4:1987/v1';
@@ -36,7 +36,12 @@ function fixture(
 }
 
 test('server captures only private API settings and strips them before spawning children', () => {
-  const values = { ...env, GEOAISSR_AI_MODELS: '[]', GEOAISSR_AI_OTHER: 'test', KEEP: 'value' };
+  const values: ApiEnv = {
+    ...env,
+    GEOAISSR_AI_MODELS: '[]',
+    GEOAISSR_AI_OTHER: 'test',
+    KEEP: 'value',
+  };
   expect(takeApiEnv(values)).toEqual({
     ...env,
     GEOAISSR_AI_MODELS: '[]',
@@ -234,6 +239,30 @@ test('additional configured models require exact ID, listed route and explicit v
   expect(result?.entry.apiModels?.[0]?.outputUsdPerMillion).toBe(1);
 });
 
+test('explicit capability flags fill missing lists but never override a negative signal', async () => {
+  const flags = { supports_vision: true, supports_tools: true };
+  const routes = [
+    { id: 'example/flags', ...flags },
+    { id: 'example/upstream' },
+    { id: 'example/missing-tools', supports_vision: true },
+    { id: 'example/text', ...flags, input_modalities: ['text'] },
+    { id: 'example/no-tools', ...flags, supported_parameters: [] },
+    { id: 'example/vision-veto', ...capable, supports_vision: false },
+    { id: 'example/tools-veto', ...capable, supports_tools: false },
+    { id: 'example/upstream-veto', ...flags },
+  ];
+  const metadata = [
+    { id: 'example/upstream', ...flags },
+    { id: 'example/upstream-veto', supports_tools: false },
+  ];
+  const result = await loadCatalog(
+    fixture(routes, metadata, {
+      GEOAISSR_AI_MODELS: JSON.stringify(routes.map(({ id }) => id)),
+    }),
+  );
+  expect(result?.entry.models).toEqual(['example/flags', 'example/upstream']);
+});
+
 test('API check identity is stable but invalidated by model, configuration or credential changes', async () => {
   const catalog = createApiCatalog();
   const ids = new Set<string | undefined>();
@@ -318,4 +347,118 @@ test('direct OpenRouter is not an Arena proxy and does not receive an extra enri
   });
   expect(direct?.entry.models).toEqual([free.id]);
   expect(urls).toEqual([`${router}/models`]);
+});
+
+function scheduledCatalog() {
+  let now = 0;
+  let tick = () => Promise.reject<void>(new Error('Catalog is not attached'));
+  let stopped = false;
+  const catalog = createApiCatalog(
+    () => now,
+    (callback) => {
+      tick = callback;
+      return () => {
+        stopped = true;
+      };
+    },
+  );
+  const rooms: HarnessCatalogEntry[] = [];
+  return {
+    catalog,
+    rooms,
+    stopped: () => stopped,
+    advance(ms: number) {
+      now += ms;
+    },
+    tick: () => tick(),
+  };
+}
+
+test('failed loads retry after 1, 5 and then 15 minutes until recovery resets the schedule', async () => {
+  const clock = scheduledCatalog();
+  const { catalog, rooms } = clock;
+  let calls = 0;
+  let broken = true;
+  await catalog.refresh({
+    env: { ...env, GEOAISSR_AI_BASE_URL: router },
+    fetchImpl: () => {
+      calls++;
+      return Promise.resolve(
+        broken ? new Response(null, { status: 503 }) : Response.json({ data: [free] }),
+      );
+    },
+  });
+  catalog.attach(rooms);
+  async function retry(minutes: number) {
+    const before = calls;
+    clock.advance(minutes * 60_000 - 1);
+    await clock.tick();
+    expect(calls).toBe(before);
+    clock.advance(1);
+    await clock.tick();
+    expect(calls).toBe(before + 1);
+  }
+  for (const wait of [1, 5, 15]) {
+    await retry(wait);
+    expect(rooms[0]?.available).toBe(false);
+    expect(catalog.resolve(free.id)).toBeUndefined();
+  }
+  broken = false;
+  await retry(15);
+  expect(rooms[0]?.models).toEqual([free.id]);
+  expect(rooms[0]?.reason).toBeUndefined();
+  expect(catalog.resolve(free.id)).toBeDefined();
+  broken = true;
+  await retry(24 * 60 - 1);
+  expect(rooms[0]?.models).toEqual([]);
+  expect(catalog.resolve(free.id)).toBeUndefined();
+  await retry(1);
+  catalog.reset();
+});
+
+test('idle expiry closes the lobby before refresh, skips overlapping ticks and ignores late success after reset', async () => {
+  const clock = scheduledCatalog();
+  const { catalog, rooms } = clock;
+  const pending = Promise.withResolvers<Response>();
+  let calls = 0;
+  await catalog.refresh({
+    env: { ...env, GEOAISSR_AI_BASE_URL: router },
+    fetchImpl: () =>
+      ++calls === 1 ? Promise.resolve(Response.json({ data: [free] })) : pending.promise,
+  });
+  catalog.attach(rooms);
+  clock.advance(86_400_000);
+  expect(rooms[0]?.available).toBe(false);
+  expect(rooms[0]?.models).toEqual([]);
+  const loading = clock.tick();
+  await clock.tick();
+  expect(calls).toBe(2);
+  expect(catalog.resolve(free.id)).toBeUndefined();
+  catalog.reset();
+  expect(clock.stopped()).toBe(true);
+  pending.resolve(Response.json({ data: [free] }));
+  await loading;
+  await clock.tick();
+  expect(calls).toBe(2);
+  expect(catalog.entry()).toBeUndefined();
+  expect(rooms[0]?.available).toBe(false);
+});
+
+test('a wall-clock jump refreshes an idle shared entry without a reader', async () => {
+  const clock = scheduledCatalog();
+  const { catalog, rooms } = clock;
+  let routes = [arena];
+  await catalog.refresh({
+    env,
+    fetchImpl: (url) =>
+      Promise.resolve(Response.json({ data: url === `${router}/models` ? [free] : routes })),
+  });
+  catalog.attach(rooms);
+  routes = [free];
+  clock.advance(2 * 86_400_000);
+  await clock.tick();
+  expect(rooms[0]?.models).toEqual([free.id]);
+  expect(catalog.resolve(arena.id)).toBeUndefined();
+  expect(catalog.resolve(free.id)).toBeDefined();
+  catalog.reset();
 });

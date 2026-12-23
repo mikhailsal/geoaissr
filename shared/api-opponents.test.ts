@@ -86,7 +86,7 @@ test('neither Detective role may use API, even on budget fallback', () => {
 });
 
 test('patches allow API selection, not API Detective roles, credentials or forged checks', () => {
-  const patch = { harness: 'api', model, playStyle: 'intuit' };
+  const patch = { harness: 'api', model, playStyle: 'intuit' } as const;
   expect(botSlotPatchSchema.parse(patch)).toEqual(patch);
   for (const field of [
     { playStyle: 'detective' },

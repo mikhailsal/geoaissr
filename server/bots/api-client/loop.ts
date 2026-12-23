@@ -1,6 +1,8 @@
-import { History } from './messages.ts';
+import { parseCurrentGuessInput } from '../../../shared/bot-tools.ts';
+import { JOURNAL_FIELD_MISSING_CODE } from '../queue-journal.ts';
+import { History, shortenReply } from './messages.ts';
 import { complete, type RecordUsage } from './provider.ts';
-import { nativeTools, relay, validateCall } from './relay.ts';
+import { nativeTools, relay, validateCall, type Call, type Result } from './relay.ts';
 import { ClientFailure, launchSchema } from './transport.ts';
 
 const limits = {
@@ -17,6 +19,36 @@ function remaining(deadline: number) {
   return ms;
 }
 
+// A coordinate-only final_guess saves a checkpoint only on the first journal
+// correction for a step. Sending it again would finalize on the model's behalf.
+class LateGuess {
+  private corrected = false;
+  private readonly operations = new Set<string>();
+
+  record(call: Call, result: Result) {
+    const { name } = call.function;
+    if (name === 'look' || name === 'move') {
+      const args = JSON.parse(call.function.arguments) as { operation_id: string };
+      // Replaying an earlier frame cannot renew the correction allowance.
+      if (this.operations.has(args.operation_id)) return;
+      this.operations.add(args.operation_id);
+    }
+    if (!result.isError) this.corrected = false;
+    else if (result.text.includes(JOURNAL_FIELD_MISSING_CODE)) this.corrected = true;
+  }
+
+  checkpoint(call: Call): Call | string {
+    const args = JSON.parse(call.function.arguments) as {
+      operation_id: string;
+      current_guess?: unknown;
+    };
+    const point = parseCurrentGuessInput(args.current_guess);
+    if (!point || this.corrected || this.operations.has(args.operation_id))
+      return 'Времени на новый кадр нет.';
+    return { ...call, function: { name: 'final_guess', arguments: JSON.stringify(point) } };
+  }
+}
+
 export async function runClient(
   envelope: unknown,
   report: RecordUsage,
@@ -28,29 +60,41 @@ export async function runClient(
   const tools = nativeTools(config);
   const seen = new Set<string>();
   const history = new History();
+  const late = new LateGuess();
   let observed = false;
   let failures = 0;
   const turns = config.vision ? Math.min(6, budget.turns) : budget.turns;
   for (let i = 0; i < turns; i++) {
     const finalOnly = observed && (i === turns - 1 || remaining(deadline) < 16_000);
     const body = history.request(config, tools, finalOnly);
-    const message = await complete(
+    const choice = await complete(
       config,
       body,
       report,
       Math.min(budget.requestMs, remaining(deadline)),
     );
-    const call = validateCall(message, tools, seen, observed);
+    const requested =
+      choice?.finish_reason === 'length'
+        ? shortenReply
+        : validateCall(choice?.message, tools, seen, observed);
     const urgent = observed && (finalOnly || remaining(deadline) < 16_000);
-    if (typeof call === 'string' || (urgent && call.function.name !== 'final_guess')) {
-      history.correction = typeof call === 'string' ? call : 'Времени на новый кадр нет.';
+    const call =
+      urgent && typeof requested !== 'string' && requested.function.name !== 'final_guess'
+        ? late.checkpoint(requested)
+        : requested;
+    if (typeof call === 'string') {
+      history.correction = call;
       if (++failures >= 3) throw new ClientFailure('calls');
       continue;
     }
     const name = call.function.name;
     const timeout = name === 'observe' ? budget.observeMs : budget.toolMs;
     const result = await relay(config, call, Math.min(timeout, remaining(deadline)));
-    if (!result.isError && name === 'final_guess') return;
+    if (!result.isError && name === 'final_guess') {
+      if (call !== requested) throw new ClientFailure('end');
+      return;
+    }
+    late.record(call, result);
     if (result.seconds !== undefined) {
       // The queue floors seconds. The parent's round timer is authoritative.
       deadline = Math.min(deadline, performance.now() + result.seconds * 1000 + 999);

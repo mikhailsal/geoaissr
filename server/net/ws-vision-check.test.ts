@@ -3,9 +3,9 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { MAX_BOTS, type ServerMessage } from '../../shared/protocol.ts';
+import { MAX_BOTS, type ApiModelInfo, type ServerMessage } from '../../shared/protocol.ts';
 import type { BotSlotConfig, SettingsFile } from '../../shared/storage-schemas.ts';
-import type { BotRunner } from '../bots/runner.ts';
+import type { BotRunner, VisionCheckOutcome } from '../bots/runner-types.ts';
 import { makeRoom, makeSettings, makeTarget } from '../engine/reduce-test-fixtures.ts';
 import { createRoomShell, type RoomShell } from '../engine/shell.ts';
 import { limitRunner } from '../rooms/limit-runner.ts';
@@ -212,7 +212,7 @@ const apiSubject: BotSlotConfig = {
 };
 
 function apiVisionLobby(slot: BotSlotConfig = apiSubject) {
-  const model = { id: apiSubject.model, source: 'free' as const, checkId: 'route-A' };
+  const model: ApiModelInfo = { id: apiSubject.model, source: 'free', checkId: 'route-A' };
   const settings = makeSettings({ bots: [slot] });
   const state = makeRoom({ settings });
   state.availableHarnesses.push({
@@ -224,21 +224,29 @@ function apiVisionLobby(slot: BotSlotConfig = apiSubject) {
   });
   const writes: SettingsFile[] = [];
   const shell = visionLobby(undefined, writes, state);
-  const request = (botRunner: BotRunner) =>
+  const inflightVisionChecks = new Set<string>();
+  const results: VisionResult[] = [];
+  const request = (
+    botRunner: BotRunner,
+    identity: { apiCheckId?: string } = { apiCheckId: model.checkId },
+  ) =>
     new Promise<VisionResult | string>((resolve) => {
       handleVisionCheckMsg({
         shell,
         botRunner,
-        inflightVisionChecks: new Set(),
+        inflightVisionChecks,
         playerId: 'host',
-        msg: { type: 'check_bot_vision', botId: slot.id, seq: 1 },
+        msg: { type: 'check_bot_vision', botId: slot.id, seq: 1, ...identity },
         sendAck: (status) => {
           if (status !== 'ok') resolve(status);
         },
-        onVisionResult: resolve,
+        onVisionResult: (result) => {
+          results.push(result);
+          resolve(result);
+        },
       });
     });
-  return { model, writes, request };
+  return { shell, model, writes, request, results };
 }
 
 test('API vision writes the server route ID only for an unchanged subject and route', async () => {
@@ -283,4 +291,62 @@ test('API launch errors never leak into a socket response or saved vision result
   expect(result).toMatchObject({ passed: false });
   expect(writes.at(-1)?.bots[0]?.lastVisionCheck?.passed).toBe(false);
   expect(JSON.stringify({ writes, result })).not.toContain('private launch diagnostic');
+});
+
+test('an accepted API recheck revokes the pass before launch and blocks start through failure', async () => {
+  const { shell, request, writes } = apiVisionLobby();
+  const gate = Promise.withResolvers<VisionCheckOutcome>();
+  const start = () => shell.dispatch({ type: 'start_match', playerId: 'host' });
+  const runner = visionRunner(() => 7);
+  let passedAtLaunch: boolean | undefined;
+  try {
+    expect(await request(runner)).toMatchObject({ passed: true });
+    expect(shell.getView('host').startBlockedReasons).toEqual([]);
+    const recheck = request({
+      ...runner,
+      runVisionCheck: () => {
+        passedAtLaunch = shell.getState().settings.bots[0]?.lastVisionCheck?.passed;
+        return gate.promise;
+      },
+    });
+    expect(passedAtLaunch).toBe(false);
+    expect(start()).toBe('invalid');
+    expect(shell.getState().phase).toBe('LOBBY');
+    gate.resolve({ passed: false, elapsedMs: 8, message: 'Не удалось прочитать код' });
+    expect(await recheck).toMatchObject({ passed: false, elapsedMs: 8 });
+    expect(writes.at(-1)?.bots[0]?.lastVisionCheck).toMatchObject({ passed: false, elapsedMs: 8 });
+    expect(start()).toBe('invalid');
+    expect(await request(runner)).toMatchObject({ passed: true });
+    expect(shell.getView('host').startBlockedReasons).toEqual([]);
+  } finally {
+    shell.dispose();
+  }
+});
+
+test('a stale free listing or missing API identity cannot launch a now chargeable check', async () => {
+  const { shell, model, request, writes, results } = apiVisionLobby();
+  const hostModel = () =>
+    shell.getView('host').availableHarnesses.find((entry) => entry.id === 'api')?.apiModels?.[0];
+  const displayed = hostModel()?.checkId;
+  expect(displayed).toBe('route-A');
+  model.source = 'configured';
+  model.inputUsdPerMillion = 2;
+  model.checkId = 'route-B';
+  let launches = 0;
+  const runner = visionRunner(() => ++launches);
+  try {
+    for (const identity of [{ apiCheckId: displayed }, {}]) {
+      const version = shell.getVersion();
+      expect(await request(runner, identity)).toBe('invalid');
+      expect(results.at(-1)?.message).toContain('стоимость');
+      expect(shell.getVersion()).toBeGreaterThan(version);
+      expect(hostModel()).toMatchObject({ source: 'configured', checkId: 'route-B' });
+    }
+    expect(launches).toBe(0);
+    expect(writes).toHaveLength(0);
+    expect(await request(runner, { apiCheckId: 'route-B' })).toMatchObject({ passed: true });
+    expect(launches).toBe(1);
+  } finally {
+    shell.dispose();
+  }
 });

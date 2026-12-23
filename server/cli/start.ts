@@ -8,10 +8,9 @@ import { createNetTransport, type PipelineBuildOpts } from './start-transport.ts
 import { randomBytes } from 'node:crypto';
 import type { BotCostEstimate, BotTokenUsage } from '../../shared/bot-results.ts';
 import { createPricingService } from '../bots/pricing.ts';
-import { cacheVersionProbes, type CommandProbe } from '../bots/adapters/shared.ts';
+import type { CommandProbe } from '../bots/adapters/shared.ts';
 import * as catalog from '../bots/api-catalog/index.ts';
-import { detectAllHarnesses } from '../bots/adapters/index.ts';
-import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
+import { startupSettings } from './start-settings.ts';
 import { createBotRunner, type BotRunner, type CustomBotLaunchBuilder } from '../bots/runner.ts';
 import { createInitialRoomState } from '../engine/types.ts';
 import { type RoomShell } from '../engine/shell.ts';
@@ -42,9 +41,7 @@ import {
 import {
   buildConfiguredShell,
   buildCrashHandler,
-  buildInitialSettings,
   buildQuotaSummaryForState,
-  collectHarnessVersionWarnings,
   computeInitialTunnelView,
   openUrlInBrowser,
   registerCrashHandlers,
@@ -120,24 +117,6 @@ function createCameraServices(
   };
 }
 
-function startupSettings({ cli, deps, paths }: PipelineBuildOpts) {
-  const probe = cacheVersionProbes(deps.probe);
-  const availableHarnesses = collectHarnessVersionWarnings(
-    cli.fake ? FAKE_HARNESS_CATALOG : detectAllHarnesses(probe),
-    paths.harnessVerifiedFile,
-    cli.fake,
-    probe,
-  );
-  if (!cli.fake) catalog.attachApiCatalog(availableHarnesses);
-  const { settings, settingsOutcomeStatus, settingsNotice } = buildInitialSettings({
-    settingsFile: paths.settingsFile,
-    cli,
-    availableHarnesses,
-    fakeMode: cli.fake,
-  });
-  return { settings, settingsOutcomeStatus, settingsNotice, availableHarnesses };
-}
-
 function createPipelineQuota(
   { cli, paths }: PipelineBuildOpts,
   settings: ReturnType<typeof startupSettings>['settings'],
@@ -150,8 +129,13 @@ function createPipelineQuota(
 
 function createServerPipeline(opts: PipelineBuildOpts) {
   const { cli, deps, paths, guestToken, logger } = opts;
-  const { settings, settingsOutcomeStatus, settingsNotice, availableHarnesses } =
-    startupSettings(opts);
+  const { settings, settingsOutcomeStatus, settingsNotice, availableHarnesses } = startupSettings(
+    opts,
+    () => {
+      if (rooms) rooms.broadcastApiCatalog();
+      else wsCoordinator.broadcastState('host');
+    },
+  );
   const { quota, quotaManager } = createPipelineQuota(opts, settings, () => {
     syncQuotaToShell(shell, quotaManager);
   });
@@ -336,6 +320,7 @@ function finalizeServerHandle(opts: {
 }
 
 async function initializeAndLaunchServer(opts: {
+  apiKey: string | undefined;
   cli: StartCliOptions;
   deps: StartGeoServerDeps;
   paths: ReturnType<typeof resolveAppPaths>;
@@ -354,7 +339,10 @@ async function initializeAndLaunchServer(opts: {
   const hostToken = randomBytes(16).toString('hex');
   const guestToken = randomBytes(16).toString('hex');
   const logger = createServerLogger(opts.paths.logsDir);
-  logger.registerSecrets([opts.browserKey ?? '', opts.serverKey ?? ''], [hostToken, guestToken]);
+  logger.registerSecrets(
+    [opts.browserKey ?? '', opts.serverKey ?? '', opts.apiKey ?? ''],
+    [hostToken, guestToken],
+  );
   logger.log('server_start', {
     fake: opts.cli.fake,
     port: opts.cli.port,
@@ -455,6 +443,7 @@ export async function startGeoServer(
       await catalog.refreshApiCatalog({ env: apiEnv, fetchImpl: deps.fetchImpl });
     if (isStopped()) throw new Error('Запуск сервера отменён.');
     return await initializeAndLaunchServer({
+      apiKey: apiEnv.GEOAISSR_AI_KEY,
       cli,
       deps,
       paths,

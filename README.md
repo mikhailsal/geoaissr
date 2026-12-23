@@ -112,7 +112,7 @@ export GEOAISSR_AI_BASE_URL='https://openrouter.ai/api/v1'
 
 Use HTTPS or a protected local connection. The server sends the key as a Bearer token. The base must end in `/v1`, not `/chat/completions`. Run `bun run doctor` in the same environment before restarting the game. It checks the configuration and `GET /models`, plus `GET /key` for direct OpenRouter, without running inference. A proxy may serve a catalog without valid upstream credentials. Enforce authentication on [ai-proxy2](https://github.com/mikhailsal/ai-proxy2), disable key bypass and restrict the key to audited model mappings.
 
-**Choose eligible routes.** The server refreshes the list at startup and daily. It compares the endpoint’s IDs with the public OpenRouter catalog, even for a proxy. A failed refresh blocks API play rather than authorizing stale routes. By default the list includes only:
+**Choose eligible routes.** The server refreshes the list at startup and daily. After a temporary catalog load error, it retries after 1 minute, then 5 minutes, then every 15 minutes until the catalog loads. It compares the endpoint’s IDs with the public OpenRouter catalog, even for a proxy. A failed refresh blocks API play rather than authorizing stale routes. By default the list includes only:
 
 - **Free OpenRouter models** with image and native tool support. The exact ID must have zero input, output, image and request prices. For an explicit `:free` ID the last two may be absent. All reported prices, including the proxy’s, must be valid and zero. Cheap paid models do not qualify.
 - **Native Arena routes** advertised with an explicit `+arena` suffix. Missing capability data is not proof of support. Restrict the list to verified native mappings that accept `POST /chat/completions`, not Responses-only routes. Arena does not inherit the base model’s price.
@@ -132,9 +132,9 @@ To restrict Arena instead, set `GEOAISSR_AI_ARENA_MODELS` to an array of exact I
 
 **«Проверить зрение» makes real model requests.** Checks and games send prompts, tool exchanges and JPEG images to the configured service and its providers. Review retention and data use terms first, especially for Arena, which may retain submissions. Disable Arena if those terms are unsuitable.
 
-Both checks and games can use quota, draw down a provider grant or incur charges. The game sums reported tokens and costs, not your remaining credit. Check grant usage and limits with the provider. A camera turn can take several model calls. See [API limits and accounting](docs/bot-tools.md#api-harness).
+Both checks and games can use quota, draw down a provider grant or incur charges. The game sums reported tokens and costs, not your remaining credit. The server logs API vision check usage separately (`harness_usage` with `scope: "vision"`) and excludes it from match totals. Check grant usage and limits with the provider. A camera turn can take several model calls. See [API limits and accounting](docs/bot-tools.md#api-harness).
 
-Wait for **«Проверка пройдена»**. The model must use native tools to obtain an image and submit the random four-digit code it sees. A text reply is not enough. Repeat after copying an opponent or changing the model, route, effort or image size. If verification fails, retry, choose another model or switch off that opponent before starting.
+Wait for **«Проверка пройдена»**. The model must use native tools to obtain an image and submit the random four-digit code it sees. A text reply is not enough. Repeat after copying an opponent or changing the model, route or image size. You cannot adjust effort for API opponents. If verification fails, retry, choose another model or switch off that opponent before starting.
 
 #### Host load and quotas
 

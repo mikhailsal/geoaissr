@@ -17,6 +17,7 @@ import type { EngineEvent } from '../server/engine/types.ts';
 import { createThumbStore } from '../server/http/thumbs.ts';
 import { createBotImageService } from '../server/images/bot-image-service.ts';
 import { createFakeLocationService } from '../server/location.ts';
+import { createServerLogger } from '../server/log.ts';
 import { createQuotaManager } from '../server/storage/quota.ts';
 
 const key = 'fixture-provider-credential';
@@ -111,7 +112,7 @@ function provider(mode: Mode, challenge: string) {
           prompt_tokens: 13,
           completion_tokens: 5,
           prompt_tokens_details: { cached_tokens: 2 },
-          cost: 0,
+          cost: mode === 'native' && requests.length > 2 ? 0 : 0.125,
         },
       });
     },
@@ -124,9 +125,16 @@ function harness(dir: string) {
   const tokens: string[] = [];
   const actions: { name: string; args: unknown }[] = [];
   const events: EngineEvent[] = [];
-  const finished = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<undefined>();
   const locationService = createFakeLocationService();
+  const probes: Record<string, unknown>[] = [];
   const runner = createBotRunner({
+    logger: {
+      ...createServerLogger(path.join(dir, 'logs')),
+      log(event, data) {
+        if (event === 'harness_usage' && data.scope === 'vision') probes.push(data);
+      },
+    },
     api: {
       ...api,
       registerBot(endpoint) {
@@ -153,10 +161,10 @@ function harness(dir: string) {
     }),
     dispatch(event) {
       events.push(event);
-      if (event.type === 'bot_finished') finished.resolve();
+      if (event.type === 'bot_finished') finished.resolve(undefined);
     },
   });
-  return { runner, actions, events, tokens, locationService, finished: finished.promise };
+  return { runner, actions, events, tokens, probes, locationService, finished: finished.promise };
 }
 
 function vision(runner: BotRunner) {
@@ -274,6 +282,24 @@ async function exercise(mode: Mode) {
     const result = await vision(game.runner);
     expect(result.passed).toBe(mode === 'native');
     expect(mock.requests.length).toBeGreaterThanOrEqual(2);
+    const turns = mock.requests.length;
+    expect(game.probes).toEqual([
+      {
+        scope: 'vision',
+        harness: 'api',
+        slotId: slot.id,
+        model,
+        passed: result.passed,
+        tokenUsage: {
+          inputTokens: 13 * turns,
+          outputTokens: 5 * turns,
+          cachedInputTokens: 2 * turns,
+          totalTokens: 18 * turns,
+        },
+        costUsd: 0.125 * turns,
+      },
+    ]);
+    expect(game.events.some((e) => e.type === 'bot_accounting')).toBe(false);
     assertExchange(mock.requests, challenge);
     if (mode === 'native') {
       expect(mock.requests).toHaveLength(2);
@@ -291,6 +317,7 @@ async function exercise(mode: Mode) {
       expect(game.actions.map((action) => action.name)).toEqual(['observe']);
       expect(game.tokens).toHaveLength(1);
     }
+    expect(game.probes).toHaveLength(1);
     assertIsolation(game, mock, result);
   } finally {
     await game.runner.close();

@@ -25,6 +25,14 @@ interface Options {
   factory: Factory;
   archive: ReturnType<typeof createProfileArchive>;
 }
+
+function broadcastApiCatalog(directory: Directory) {
+  for (const { runtime } of directory.rooms.values()) {
+    if (runtime.shell.getState().availableHarnesses.some((entry) => entry.id === 'api'))
+      runtime.wsCoordinator.broadcastState('host');
+  }
+}
+
 export function createRoomTransport(opts: Options) {
   const accounts = new AccountStore(opts.profiles, opts.bootstrap);
   const sockets = new Set<Socket>();
@@ -58,6 +66,7 @@ export function createRoomTransport(opts: Options) {
   });
   const service = new RoomHttp(opts, auth, directory);
   return {
+    broadcastApiCatalog: broadcastApiCatalog.bind(null, directory),
     activity: () =>
       roomActivity(Array.from(directory.rooms.values(), (r) => r.runtime.shell.getState())),
     handle: service.handle.bind(service),

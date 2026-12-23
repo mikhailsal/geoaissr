@@ -171,6 +171,45 @@ async function visionOutcome(runner: BotRunner, slot: BotSlotConfig): Promise<Vi
   }
 }
 
+function recordVisionCheck(
+  shell: RoomShell,
+  snap: BotSlotConfig,
+  apiCheckId: string | undefined,
+  outcome: VisionCheckOutcome,
+): void {
+  const tested = visionSubject(snap);
+  shell.dispatch({
+    type: 'update_bot_vision_check',
+    botId: snap.id,
+    check: {
+      passed: outcome.passed,
+      elapsedMs: outcome.elapsedMs,
+      model: tested.model,
+      effort: tested.effort,
+      imageSize: snap.imageSize,
+      ...(apiCheckId ? { apiCheckId } : {}),
+      error: outcome.passed ? undefined : outcome.message,
+      checkedAt: new Date().toISOString(),
+    },
+  });
+}
+
+function rejectStaleApiCheck({ shell, msg, sendAck, onVisionResult }: VisionCheckActionDeps): void {
+  sendAck('invalid');
+  onVisionResult?.({
+    type: 'vision_check_result',
+    serverNow: Date.now(),
+    botId: msg.botId,
+    passed: false,
+    elapsedMs: 0,
+    message:
+      'Список моделей API изменился. Проверьте модель и стоимость перед повторной проверкой.',
+  });
+  // Republish the current lobby without changing settings or the previous check.
+  const { quotaSummary, quotaWarning } = shell.getState();
+  shell.dispatch({ type: 'quota_updated', quotaSummary, quotaWarning });
+}
+
 /** Validate host authority, deduplicate in-flight checks per slot, and launch async vision check. */
 export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
   const { shell, botRunner, inflightVisionChecks, playerId, msg, sendAck, onVisionResult } = deps;
@@ -185,8 +224,12 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
     return;
   }
   const apiCheckId = apiModelCheckId(slot, st.availableHarnesses);
-  if (apiRoleProblem(slot) || (slot.harness === 'api' && (!apiCheckId || st.fakeMode))) {
+  if (apiRoleProblem(slot) || (slot.harness === 'api' && st.fakeMode)) {
     sendAck('invalid');
+    return;
+  }
+  if (slot.harness === 'api' && (!apiCheckId || msg.apiCheckId !== apiCheckId)) {
+    rejectStaleApiCheck(deps);
     return;
   }
   if (inflightVisionChecks.has(slot.id)) {
@@ -196,13 +239,20 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
 
   const snap = { ...slot };
   inflightVisionChecks.add(snap.id);
+  // A match must not start on the old pass while the replacement check is pending.
+  if (apiCheckId && snap.lastVisionCheck?.passed) {
+    recordVisionCheck(shell, snap, apiCheckId, {
+      passed: false,
+      elapsedMs: 0,
+      message: 'Повторная проверка зрения модели API не завершена.',
+    });
+  }
   sendAck('ok');
   void (async () => {
     const outcome = await visionOutcome(botRunner, snap);
     inflightVisionChecks.delete(snap.id);
     const cur = shell.getState();
     const live = cur.settings.bots.find((b) => b.id === snap.id);
-    const tested = visionSubject(snap);
     if (
       outcome.skipped ||
       cur.phase !== 'LOBBY' ||
@@ -221,20 +271,7 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
       });
       return;
     }
-    shell.dispatch({
-      type: 'update_bot_vision_check',
-      botId: snap.id,
-      check: {
-        passed: outcome.passed,
-        elapsedMs: outcome.elapsedMs,
-        model: tested.model,
-        effort: tested.effort,
-        imageSize: snap.imageSize,
-        ...(apiCheckId ? { apiCheckId } : {}),
-        error: outcome.passed ? undefined : outcome.message,
-        checkedAt: new Date().toISOString(),
-      },
-    });
+    recordVisionCheck(shell, snap, apiCheckId, outcome);
     onVisionResult?.({
       type: 'vision_check_result',
       serverNow: Date.now(),

@@ -2,29 +2,45 @@ import { z } from 'zod';
 import { ClientFailure, post, readJson, type Launch } from './transport.ts';
 
 const completion = z.object({
-  choices: z.array(z.object({ message: z.unknown() })).optional(),
+  choices: z.unknown(),
   usage: z.unknown(),
   error: z.unknown(),
 });
-const count = z.number().int().safe().nonnegative().catch(0);
+const choices = z.array(z.object({ message: z.unknown(), finish_reason: z.unknown() })).optional();
+const count = z.number().int().safe().nonnegative();
 const accounting = z.object({
-  prompt_tokens: count,
-  completion_tokens: count,
-  prompt_tokens_details: z.object({ cached_tokens: count }).optional().catch(undefined),
+  prompt_tokens: count.optional().catch(undefined),
+  completion_tokens: count.optional().catch(undefined),
+  prompt_tokens_details: z
+    .object({ cached_tokens: count.default(0) })
+    .default({})
+    .nullable()
+    .catch(null),
   cost: z.number().finite().nonnegative().optional().catch(undefined),
 });
 
-function usage(value: unknown) {
-  const info = accounting.parse(value);
+// Emit one record per reply even when counters are unavailable. Only the cache breakdown is optional.
+export function apiUsage(value: unknown) {
+  const info = accounting.safeParse(value).data;
+  const inputTokens = info?.prompt_tokens;
+  const outputTokens = info?.completion_tokens;
+  const cachedInputTokens = info?.prompt_tokens_details?.cached_tokens;
   return {
     type: 'api_usage' as const,
-    inputTokens: info.prompt_tokens,
-    outputTokens: info.completion_tokens,
-    cachedInputTokens: Math.min(info.prompt_tokens, info.prompt_tokens_details?.cached_tokens ?? 0),
-    ...(info.cost !== undefined ? { costUsd: info.cost } : {}),
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(inputTokens !== undefined &&
+    cachedInputTokens !== undefined &&
+    cachedInputTokens <= inputTokens
+      ? { cachedInputTokens }
+      : {}),
+    ...(info?.cost !== undefined ? { costUsd: info.cost } : {}),
   };
 }
-export type RecordUsage = (row: ReturnType<typeof usage>) => void;
+export interface RecordUsage {
+  (row: ReturnType<typeof apiUsage>): void;
+  start?: () => void;
+}
 
 function delay(header: string | null): number {
   if (!header) return 250;
@@ -59,14 +75,15 @@ export async function complete(
   body: string,
   report: RecordUsage,
   timeoutMs: number,
-): Promise<unknown> {
+) {
   const signal = AbortSignal.timeout(timeoutMs);
   try {
+    report.start?.();
     const response = await request(config, body, signal, timeoutMs);
     const data = completion.parse(await readJson(response, 256 * 1024));
-    report(usage(data.usage ?? {}));
+    report(apiUsage(data.usage));
     if (data.error != null) throw new ClientFailure('provider');
-    return data.choices?.[0]?.message;
+    return choices.parse(data.choices)?.[0];
   } catch (error) {
     if (signal.aborted) throw new ClientFailure('timeout');
     throw error instanceof ClientFailure ? error : new ClientFailure('provider');

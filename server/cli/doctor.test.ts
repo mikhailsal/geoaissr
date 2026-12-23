@@ -222,13 +222,12 @@ test('doctor rejects a public address containing credentials before writing diag
   expect(() => parseDoctorArgs(['--public-url', 'https://user@play.example'])).toThrow();
 });
 
-test('doctor verifies direct OpenRouter key and catalog without inference or CLI version requests for API', async () => {
+async function directDoctor(auth: unknown, key = 'test-credential') {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-api-doc-'));
   try {
     const urls: string[] = [];
     const bins: string[] = [];
     const base = 'https://openrouter.ai/api/v1';
-    const key = 'test-credential';
     const result = await runDoctorChecks(parseDoctorArgs(['--no-tunnel']), {
       env: {
         HOME: dir,
@@ -250,33 +249,69 @@ test('doctor verifies direct OpenRouter key and catalog without inference or CLI
         urls.push(url);
         expect(init?.method).toBe('GET');
         expect(init?.headers).toEqual({ Authorization: `Bearer ${key}` });
+        if (url.endsWith('/key')) return Promise.resolve(Response.json(auth));
         return Promise.resolve(
           Response.json({
-            data: url.endsWith('/key')
-              ? { label: key }
-              : [
-                  {
-                    id: 'test/model:free',
-                    pricing: { prompt: '0', completion: '0' },
-                    architecture: { input_modalities: ['image'] },
-                    supported_parameters: ['tools'],
-                  },
-                ],
+            data: [
+              {
+                id: 'test/model:free',
+                pricing: { prompt: '0', completion: '0' },
+                architecture: { input_modalities: ['image'] },
+                supported_parameters: ['tools'],
+              },
+            ],
           }),
         );
       },
     });
-    expect(urls).toEqual([`${base}/key`, `${base}/models`]);
-    expect(bins).not.toContain('api');
-    expect(result.checks.find((c) => c.code === 'API_CATALOG')).toMatchObject({
-      ok: true,
-      context: 'models=1',
-    });
-    expect(result.checks.find((c) => c.code === 'GEO_HARNESS_NOT_LOGGED_IN')?.ok).toBe(true);
-    expect(JSON.stringify(result)).not.toContain(key);
-    expect(JSON.stringify(result)).not.toContain(base);
+    return { result, urls, bins, base };
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('doctor verifies direct OpenRouter key and catalog without inference or CLI version requests for API', async () => {
+  const key = 'test-credential';
+  const { result, urls, bins, base } = await directDoctor({ data: { label: key } }, key);
+  expect(urls).toEqual([`${base}/key`, `${base}/models`]);
+  expect(bins).not.toContain('api');
+  expect(result.checks.find((c) => c.code === 'API_CATALOG')).toMatchObject({
+    ok: true,
+    context: 'models=1',
+  });
+  expect(result.checks.find((c) => c.code === 'GEO_HARNESS_NOT_LOGGED_IN')?.ok).toBe(true);
+  expect(JSON.stringify(result)).not.toContain(key);
+  expect(JSON.stringify(result)).not.toContain(base);
+});
+
+test('doctor accepts meaningful OpenRouter key metadata with nullable limits', async () => {
+  for (const data of [{ usage: 0 }, { is_free_tier: false }]) {
+    const { result } = await directDoctor({
+      data: { ...data, limit: null, limit_remaining: null },
+    });
+    expect(result.checks.find((c) => c.code === 'API_CATALOG')?.ok).toBe(true);
+  }
+});
+
+test('doctor rejects malformed OpenRouter key responses before querying public models', async () => {
+  for (const auth of [
+    { data: [] },
+    { data: {} },
+    { data: { unknown: true } },
+    { data: { label: '  ' } },
+    { data: { limit: null } },
+    { data: { usage: '0' } },
+    { data: { label: 'key' }, error: { message: 'private-error' } },
+    { data: { usage: 0, error: 'private-error' } },
+  ]) {
+    const { result, urls, base } = await directDoctor(auth);
+    expect(urls).toEqual([`${base}/key`]);
+    expect(result.ok).toBe(false);
+    expect(result.checks.find((c) => c.code === 'API_CATALOG')).toMatchObject({
+      ok: false,
+      level: 'required',
+    });
+    expect(JSON.stringify(result)).not.toContain('private-error');
   }
 });
 

@@ -251,6 +251,7 @@
       models={apiModels}
       {isHost}
       {isCheckingVision}
+      {visionToast}
       {onUpdate}
       {onCheckVision}
     />
@@ -282,21 +283,23 @@
   </div>
 
   <div class="slot-row">
-    <label class="slot-field">
-      <span class="slot-label">{isDetective ? RU.playStyle.brainEffort : 'Усилия (effort)'}</span>
-      <select
-        class="field-select"
-        disabled={!isHost}
-        value={slot.effort}
-        onchange={(e) => {
-          onUpdate({ effort: e.currentTarget.value });
-        }}
-      >
-        {#each ['low', 'medium', 'high'] as const as lvl (lvl)}
-          <option value={lvl}>{EFFORT_LABELS[lvl]}</option>
-        {/each}
-      </select>
-    </label>
+    {#if !isApi}
+      <label class="slot-field">
+        <span class="slot-label">{isDetective ? RU.playStyle.brainEffort : 'Усилия (effort)'}</span>
+        <select
+          class="field-select"
+          disabled={!isHost}
+          value={slot.effort}
+          onchange={(e) => {
+            onUpdate({ effort: e.currentTarget.value });
+          }}
+        >
+          {#each ['low', 'medium', 'high'] as const as lvl (lvl)}
+            <option value={lvl}>{EFFORT_LABELS[lvl]}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
     <label class="slot-field">
       <span class="slot-label">

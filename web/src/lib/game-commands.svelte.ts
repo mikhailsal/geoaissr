@@ -160,9 +160,17 @@ export abstract class GameCommands {
     this.checkingVisionBotIds.set(botId, { seq, timer });
   }
 
-  protected startVisionCheck(botId: string): boolean {
+  protected startVisionCheck(botId: string, view: ClientViewState | null): boolean {
     if (this.checkingVisionBotIds.has(botId)) return false;
-    const { sent, seq } = this.client.sendSequencedWithSeq('check_bot_vision', { botId });
+    const bot = view?.bots.find((slot) => slot.id === botId);
+    let apiCheckId: string | undefined;
+    if (bot?.harness === 'api') {
+      const api = view?.availableHarnesses.find((entry) => entry.id === 'api');
+      apiCheckId = api?.apiModels?.find((model) => model.id === bot.model)?.checkId;
+      if (!apiCheckId) return false;
+    }
+    const payload = apiCheckId ? { botId, apiCheckId } : { botId };
+    const { sent, seq } = this.client.sendSequencedWithSeq('check_bot_vision', payload);
     if (sent) this.waitForVision(botId, seq, ACTION_TIMEOUT_MS);
     return sent;
   }

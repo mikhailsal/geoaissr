@@ -25,6 +25,12 @@ export function modelIndex(response: unknown): Map<string, Row> {
   return index;
 }
 
+function support(flag: unknown, list: unknown, feature: string): boolean | undefined {
+  if (flag === false) return false;
+  if (Array.isArray(list)) return list.includes(feature);
+  return flag === true ? true : undefined;
+}
+
 function capabilities(row?: Row) {
   const arch = record(row?.architecture);
   const modality = arch?.modality;
@@ -33,18 +39,8 @@ function capabilities(row?: Row) {
   const input = arch?.input_modalities ?? row?.input_modalities ?? legacyInput;
   const params = row?.supported_parameters;
   return {
-    vision:
-      row?.supports_vision === false
-        ? false
-        : Array.isArray(input)
-          ? input.includes('image')
-          : undefined,
-    tools:
-      row?.supports_tools === false
-        ? false
-        : Array.isArray(params)
-          ? params.includes('tools')
-          : undefined,
+    vision: support(row?.supports_vision, input, 'image'),
+    tools: support(row?.supports_tools, params, 'tools'),
   };
 }
 
