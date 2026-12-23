@@ -1,3 +1,4 @@
+import { closeLobbyDialog } from './lobby-navigation';
 import { expect, test, type Page } from '@playwright/test';
 import {
   assertAxeClean,
@@ -224,11 +225,19 @@ test('the meter leaves the header controls of a lobby with two stage pages in pl
   try {
     await join(host, room.hostUrl, 'Хост');
     await Promise.all(guests.map((page, i) => join(page, room.guestUrl, `Гость ${i + 1}`)));
-    const add = host.getByRole('button', { name: 'Добавить ИИ' });
-    await add.click();
-    await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
-    await add.click();
+    const launcher = host.getByRole('button', { name: 'Список ИИ' });
+    for (const count of [2, 3]) {
+      await launcher.click();
+      const list = host.getByRole('dialog', { name: 'Список ИИ' });
+      await list.getByRole('button', { name: 'Добавить ИИ' }).click();
+      await expect(list.getByRole('listitem')).toHaveCount(count);
+      await closeLobbyDialog(list);
+      await expect(launcher).toBeFocused();
+      await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
+    }
     const pager = host.getByRole('navigation', { name: 'Страницы сцены' });
+    await expect(pager).toContainText('1 / 2');
+    await pager.getByRole('button', { name: 'Следующие участники' }).click();
     await expect(pager).toContainText('2 / 2');
     await pager.getByRole('button', { name: 'Предыдущие участники' }).click();
     const next = pager.getByRole('button', { name: 'Следующие участники' });

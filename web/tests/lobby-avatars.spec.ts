@@ -1,4 +1,4 @@
-import { openBotWardrobe, openOwnProfile } from './lobby-navigation';
+import { closeLobbyDialog, openBotWardrobe, openOwnProfile } from './lobby-navigation';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
@@ -12,6 +12,16 @@ function card(page: Page, name: string) {
 
 function avatar(page: Page, name: string) {
   return card(page, name).locator('[data-avatar-base]');
+}
+
+async function addBot(page: Page): Promise<void> {
+  const launcher = page.getByRole('button', { name: 'Список ИИ', exact: true });
+  await launcher.click();
+  const list = page.getByRole('dialog', { name: 'Список ИИ' });
+  await list.getByRole('button', { name: 'Добавить ИИ' }).click();
+  await expect(list.getByRole('status')).toHaveText('ИИ добавлен.');
+  await closeLobbyDialog(list);
+  await expect(launcher).toBeFocused();
 }
 
 async function join(page: Page, url: string, nick: string): Promise<void> {
@@ -270,13 +280,14 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
     await Promise.all(extras.map(({ page, name }) => join(page, server.guestUrl, name)));
-    const add = host.getByRole('button', { name: 'Добавить ИИ', exact: true });
-    await add.click();
+    await addBot(host);
     await expect(host.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
-    await add.click();
+    await addBot(host);
     const pager = guest.getByRole('navigation', { name: 'Страницы сцены' });
     await expect(pager).toBeVisible();
     const hostPager = host.getByRole('navigation', { name: 'Страницы сцены' });
+    await expect(hostPager).toContainText('1 / 2');
+    await hostPager.getByRole('button', { name: 'Следующие участники' }).click();
     await expect(hostPager).toContainText('2 / 2');
     await hostPager.getByRole('button', { name: 'Предыдущие участники' }).click();
     await expect(guest.getByRole('article')).toHaveCount(6);
@@ -331,15 +342,14 @@ test('bots with the same name have matching slot labels in the gesture picker an
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
-    const addBot = host.getByRole('button', { name: 'Добавить ИИ', exact: true });
-    await addBot.click();
+    await addBot(host);
 
     const picker = host.getByLabel('Жесты персонажа');
     const firstBot = picker.getByRole('option').nth(1);
     await expect(firstBot).toHaveText(/^ИИ · .+/);
     const name = (await firstBot.innerText()).replace('ИИ · ', '');
-    await addBot.click();
-    await addBot.click();
+    await addBot(host);
+    await addBot(host);
 
     const slotLabel = (slot: number) => `ИИ №${slot} · ${name}`;
     const labels = [1, 2, 3].map(slotLabel);

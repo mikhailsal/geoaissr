@@ -1,3 +1,4 @@
+import { closeLobbyDialog } from './lobby-navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 
@@ -60,9 +61,14 @@ test('an off-page actor leaves a gesture notice until the viewer chooses to see 
       enter(mars, room.guestUrl, 'Марс'),
       enter(venus, room.guestUrl, 'Венера'),
     ]);
-    const add = host.getByRole('button', { name: 'Добавить ИИ' });
+    await host.getByRole('button', { name: 'Список ИИ' }).click();
+    const list = host.getByRole('dialog', { name: 'Список ИИ' });
+    const add = list.getByRole('button', { name: 'Добавить ИИ' });
     await add.click();
     await add.click();
+    await expect(list.getByRole('listitem')).toHaveCount(3);
+    await closeLobbyDialog(list);
+    await expect(host.getByRole('navigation', { name: 'Страницы сцены' })).toContainText('1 / 2');
     const picker = host.getByLabel('Жесты персонажа');
     await expect(picker.getByRole('option')).toHaveCount(4);
     const name = await picker.getByRole('option').last().innerText();

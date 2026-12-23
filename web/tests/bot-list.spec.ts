@@ -81,7 +81,8 @@ test('a copy starts off without vision history, saves without a playing seat and
   const room = await startIsolatedFakeServer({ bots: [detective], roundDurationSec: 120 });
   try {
     await enter(page, room.hostUrl, 'Луна');
-    await expect(button(page, 'Добавить ИИ')).toBeVisible();
+    await expect(button(page, 'Список ИИ')).toBeVisible();
+    await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
     await capture(page, 'bot-list-deck');
     const list = await openList(page);
     const rows = list.getByRole('listitem');
@@ -113,9 +114,10 @@ test('a copy starts off without vision history, saves without a playing seat and
     await expect(button(list, 'Копировать: Север')).toBeEnabled();
     await page.keyboard.press('Escape');
     await expect(button(page, 'Список ИИ')).toBeFocused();
-    await expect(button(page, 'Добавить ИИ')).toBeEnabled();
+    await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
     const stage = page.getByRole('region', { name: 'Сцена лобби' });
-    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(4);
+    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(3);
+    await expect(stage.locator('article .nameplate').filter({ hasText: 'Север 2' })).toHaveCount(0);
     await capture(page, 'bot-list-deck-three');
     await openList(page);
     await expect(copy).toHaveAttribute('aria-pressed', 'false');
@@ -130,6 +132,70 @@ test('a copy starts off without vision history, saves without a playing seat and
     await expect(button(list, 'Копировать: Север')).toBeEnabled();
     await expect(source).toHaveAttribute('aria-pressed', 'true');
     await expect(rows.first()).toContainText('Зрение: проверено за 4 с');
+  } finally {
+    await room.stop();
+  }
+});
+
+test('only participating bots have stage slots, nametags and gesture choices', async ({ page }) => {
+  const bots = roomBots().slice(0, 5);
+  const room = await startIsolatedFakeServer({ bots });
+  try {
+    await enter(page, room.hostUrl, 'Луна');
+    const stage = page.getByRole('region', { name: 'Сцена лобби' });
+    const picker = stage.getByLabel('Жесты персонажа');
+    const pager = stage.getByRole('navigation', { name: 'Страницы сцены' });
+    const names = bots.map((bot) => bot.name);
+    async function expectCast(active: string[]): Promise<void> {
+      await expect(stage.locator('article')).toHaveCount(active.length + 1);
+      await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(
+        active.length + 1,
+      );
+      await expect(stage.locator('article .nameplate')).toHaveText([
+        'Луна · Вы',
+        ...active.map((name) => `${name} · ИИ`),
+      ]);
+      await expect(picker.getByRole('option')).toHaveText([
+        'Мой персонаж',
+        ...active.map((name) => `ИИ · ${name}`),
+      ]);
+      await expect(pager).toHaveCount(0);
+    }
+    await expectCast(names);
+    await picker.selectOption({ label: 'ИИ · Север' });
+    const list = await openList(page);
+    const source = button(list, 'Участвует: Север');
+    await button(list, 'Копировать: Север').click();
+    await expect(button(list, 'Участвует: Север 2')).toHaveAttribute('aria-pressed', 'false');
+    await expect(list).toContainText('Играют: 5 · Сохранено: 6 из 12');
+    await closeLobbyDialog(list);
+    await expectCast(names);
+    await openList(page);
+    await source.click();
+    await expect(list).toContainText('Играют: 4 · Сохранено: 6 из 12');
+    await closeLobbyDialog(list);
+    await expectCast(names.slice(1));
+    await expect(picker).toHaveValue('');
+    await openList(page);
+    await expect(source).toHaveAttribute('aria-pressed', 'false');
+    await source.click();
+    await expect(list).toContainText('Играют: 5 · Сохранено: 6 из 12');
+    await closeLobbyDialog(list);
+    await expectCast(names);
+    await expect(picker).toHaveValue('');
+    const copy = button(list, 'Участвует: Север 2');
+    await openList(page);
+    await source.click();
+    await expect(source).toHaveAttribute('aria-pressed', 'false');
+    await copy.click();
+    await expect(copy).toHaveAttribute('aria-pressed', 'true');
+    await closeLobbyDialog(list);
+    await expectCast([...names.slice(1), 'Север 2']);
+    await openList(page);
+    await copy.click();
+    await expect(copy).toHaveAttribute('aria-pressed', 'false');
+    await closeLobbyDialog(list);
+    await expectCast(names.slice(1));
   } finally {
     await room.stop();
   }
@@ -416,6 +482,8 @@ test('a full match can save a disabled copy; only a full list blocks Add and Cop
     await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
     const stage = page.getByRole('region', { name: 'Сцена лобби' });
     await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(6);
+    await expect(stage.getByRole('navigation', { name: 'Страницы сцены' })).toContainText('1 / 3');
+    await expect(stage.getByLabel('Жесты персонажа').getByRole('option')).toHaveCount(12);
     await capture(page, 'bot-list-deck-full');
     await page.setViewportSize({ width: 375, height: 812 });
     await openList(page);
@@ -440,7 +508,7 @@ test('a full match can save a disabled copy; only a full list blocks Add and Cop
   }
 });
 
-test('stage Add saves the last preset off and a joining human takes priority over the selection', async ({
+test('list Add saves the last preset off and a joining human takes priority over the selection', async ({
   page,
   browser,
 }) => {
@@ -448,21 +516,26 @@ test('stage Add saves the last preset off and a joining human takes priority ove
   const guest = await browser.newPage({ reducedMotion: 'reduce' });
   try {
     await enter(page, room.hostUrl, 'Луна');
-    const add = button(page, 'Добавить ИИ');
+    await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
     const start = button(page, 'Начать');
     const pager = page.getByRole('navigation', { name: 'Страницы сцены' });
     await expect(start).toBeEnabled();
+    await expect(pager).toContainText('1 / 3');
+    const list = await openList(page);
+    const add = button(list, 'Добавить ИИ');
     await expect(add).toHaveAccessibleDescription('Новый ИИ будет выключен.');
     await add.click();
-    await expect(add).toHaveCount(0);
-    await expect(pager).toContainText('3 / 3');
-    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u }).last()).toBeFocused();
-    const list = await openList(page);
+    await expect(add).toBeDisabled();
+    await expect(list.getByRole('button', { name: /^Настройки: /u }).last()).toBeFocused();
+    await expect(list.getByText('ИИ добавлен и выключен.')).toHaveCount(1);
     const toggles = list.getByRole('button', { name: /^Участвует: /u });
     await expect(toggles).toHaveCount(12);
     await expect(toggles.last()).toHaveAttribute('aria-pressed', 'false');
     await expect(toggles.last()).toBeDisabled();
     await closeLobbyDialog(list);
+    await expect(button(page, 'Список ИИ')).toBeFocused();
+    await expect(button(page, 'Добавить ИИ')).toHaveCount(0);
+    await expect(pager).toContainText('1 / 3');
     await expect(start).toBeEnabled();
     await enter(guest, room.guestUrl, 'Марс');
     await expectLobbyPlayers(page, 2);

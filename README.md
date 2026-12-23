@@ -78,7 +78,7 @@ By default, AI opponents use CLI tools that are already installed and signed in 
 - **Important about `agy`:** `agy` can technically read the user's files when it runs on the system (unlike `claude`/`codex`, where snapshots are passed only in the memory of the MCP process). Do not keep plaintext secrets or private keys in your home directory; `.env` is passed only to the game process.
 - The lobby has a **«Проверить зрение»** ("Check vision") button for each AI slot — use it after choosing a new model or snapshot size.
 
-As host, open **«Список ИИ»** below the lobby stage to see every saved opponent, its model, play style and vision check result. Add or remove opponents there and switch them on or off for the match. You can save 12 opponents. Only those switched on take a seat. At **12/12** saved, remove one before adding or copying another.
+As host, open **«Список ИИ»** below the lobby stage to see every saved opponent, its model, play style and vision check result. Add or remove opponents there and switch them on or off for the match. You can save 12 opponents. Only opponents switched on for the match appear on stage and take a seat. You can still edit or re-enable the others in **«Список ИИ»**. At **12/12** saved, remove one before adding or copying another.
 
 People get priority in the lobby. With eight people, four seats remain for AI. If someone joins after you fill the seats, switch off enough opponents to start. You can still add an opponent with no seat available. It starts switched off.
 

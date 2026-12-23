@@ -1,43 +1,23 @@
 <script lang="ts">
-  import { addOffHint } from '../lib/lobby-number';
-  import { Plus } from '@lucide/svelte';
   import { MAX_SAVED_BOTS } from '$shared/protocol';
 
   let {
     bots,
+    savedCount,
     actorId,
-    connected,
-    botPending,
-    addOff,
-    onAdd,
     onOpen,
     onSelect,
   }: {
     bots: { id: string; name: string; slotLabel: string | null }[];
+    savedCount: number;
     actorId: string;
-    connected: boolean;
-    botPending: boolean;
-    addOff: boolean;
-    onAdd: () => void;
     onOpen: () => void;
     onSelect: (id: string) => void;
   } = $props();
   const capacityId = $props.id();
-  const full = $derived(bots.length >= MAX_SAVED_BOTS);
+  const full = $derived(savedCount >= MAX_SAVED_BOTS);
 </script>
 
-{#if !full}
-  <button
-    type="button"
-    class="btn add"
-    aria-label="Добавить ИИ"
-    title={addOff ? addOffHint : 'Добавить ИИ'}
-    aria-describedby={addOff ? capacityId : undefined}
-    disabled={!connected}
-    aria-disabled={botPending || !connected}
-    onclick={onAdd}><Plus size={17} aria-hidden="true" /><span>Добавить ИИ</span></button
-  >
-{/if}
 <button
   type="button"
   class="btn"
@@ -50,12 +30,10 @@
   }}
 >
   Список ИИ{#if full}
-    · {bots.length}/{MAX_SAVED_BOTS}{/if}
+    · {savedCount}/{MAX_SAVED_BOTS}{/if}
 </button>
 {#if full}
-  <span hidden id={capacityId}>Сохранено ИИ: {bots.length} из {MAX_SAVED_BOTS}</span>
-{:else if addOff}
-  <span hidden id={capacityId}>{addOffHint}</span>
+  <span hidden id={capacityId}>Сохранено ИИ: {savedCount} из {MAX_SAVED_BOTS}</span>
 {/if}
 {#if bots.length}
   <select
@@ -91,13 +69,6 @@
     }
   }
   @container (max-width: 370px) {
-    .add {
-      width: var(--control-h);
-      padding: 0;
-    }
-    .add span {
-      display: none;
-    }
     select {
       flex: 1;
     }

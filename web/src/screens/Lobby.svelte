@@ -188,11 +188,6 @@
     onStart={onStartMatch}
     {onReady}
     {readyAction}
-    {botPending}
-    {botError}
-    onAddBot={() => {
-      onManageBot({ type: 'add_bot' });
-    }}
     onOpenBots={() => {
       roomDialog = 'bots';
     }}
