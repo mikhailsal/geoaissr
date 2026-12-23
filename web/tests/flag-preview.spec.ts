@@ -3,6 +3,7 @@ import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { capture } from './results-screens';
 import { seedFlagHistory } from './flag-history';
+import { measureFlagScroll } from './flag-scroll';
 
 test.afterEach(async ({ page }, info) => {
   if (info.status !== info.expectedStatus && !page.isClosed()) {
@@ -101,6 +102,40 @@ async function scrollOption(page: Page) {
   });
   await expect(page.getByTestId('flag-preview')).toHaveCount(0);
 }
+
+// Value: protects=tracking through sustained scrolling, including direction changes;
+// fails_when=the preview disappears or stays at its original position; why_new=paired frame
+// measurements on the same long list; seam=fake lobby; no_claim=hardware FPS or timing budget.
+test('region flag tracks repeated scrolling with a stationary viewport', async ({ page }) => {
+  test.skip(!process.env.CI, 'Compare headless Chromium samples on Actions runners only');
+  const app = await startIsolatedFakeServer();
+  try {
+    await join(page, app.hostUrl);
+    const settings = await openLobbyDialog(page, 'Настройки партии');
+    await settings.getByTestId('region-select').click();
+    const list = settings.getByTestId('region-options');
+    const flag = list.getByRole('option', { name: 'Германия', exact: true }).locator('img');
+    await flag.evaluate(async (el: HTMLImageElement) => {
+      await document.fonts.ready;
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await el.decode();
+      await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    });
+    const start = await list.evaluate((el) => el.scrollTop);
+    await expect(page.getByTestId('flag-preview')).toHaveCount(0);
+    const closed = await measureFlagScroll(flag, start);
+    await list.evaluate((el, top) => {
+      el.scrollTop = top;
+    }, start);
+    await flag.click();
+    await expectPreview(flag);
+    const open = await measureFlagScroll(flag, start);
+    console.log(`FLAG_SCROLL ${JSON.stringify({ closed, open })}`);
+    await expectPreview(flag);
+  } finally {
+    await app.stop();
+  }
+});
 
 async function filterRetainedOption(search: Locator) {
   const page = search.page();
