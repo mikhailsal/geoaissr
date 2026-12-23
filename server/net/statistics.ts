@@ -70,6 +70,20 @@ function replayFrame(
   return frames?.find((frame) => frame.thumbUrl === `/thumb/${id}`)?.replay;
 }
 
+function overviewQuery(url: URL) {
+  const player = url.searchParams.get('player') ?? 'self';
+  const offset = Number(url.searchParams.get('offset') ?? 0);
+  const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
+  if (
+    (player !== 'self' && !opaqueIdPattern.test(player)) ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
+  )
+    return;
+  return { player, offset, limit };
+}
+
 export function createStatisticsHandler(
   shell: Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'> &
     Partial<Pick<RoomShell, 'getState'>>,
@@ -118,18 +132,12 @@ export function createStatisticsHandler(
       const frame = replayFrame(detail, round, id);
       return frame ? serveReplayFrame(renderFrame, frame) : error(404);
     }
-    const player = url.searchParams.get('player') ?? 'self';
-    const offset = Number(url.searchParams.get('offset') ?? 0);
-    const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
-    if (
-      (player !== 'self' && !opaqueIdPattern.test(player)) ||
-      !Number.isSafeInteger(offset) ||
-      offset < 0 ||
-      (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
-    )
-      return error(400);
+    const query = overviewQuery(url);
+    if (!query) return error(400);
+    const { player, offset, limit } = query;
     const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
       includeMatchMetrics: true,
+      includeWinTable: true,
       limit,
       avatarFor,
     });

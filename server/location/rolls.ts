@@ -1,15 +1,23 @@
 import type { MapId } from '../../shared/maps.ts';
-import type { RegionId } from '../../shared/region-ids.ts';
+import { countryRegionId, type RegionId } from '../../shared/region-ids.ts';
 import {
   findCountryAtPoint,
+  getCountryOfRegion,
   samplePointInPolygon,
   sampleWeightedItem,
   type RegionPolygon,
   type WeightedCountry,
 } from '../../shared/regions.ts';
+import type { LatLng } from '../../shared/score.ts';
 import type { RoundTarget } from '../engine/types.ts';
-import { countryForIso, isPlaceInRegion, isoCodesOfCountryIds } from '../maps/countries.ts';
+import {
+  countryForIso,
+  isPlaceInRegion,
+  isoCodesOfCountryIds,
+  ISO_ID_PREFIX,
+} from '../maps/countries.ts';
 import type { MapCountry } from '../maps/countries.ts';
+import { landCountryIds, uniquePinCountryId } from '../maps/country-boundaries.ts';
 import { labelCountryIso } from '../maps/country-label.ts';
 import { placesOfIso } from '../maps/places.ts';
 import { settlementSource, type RoundSource, type SourceGroup } from '../maps/sources.ts';
@@ -76,6 +84,43 @@ function pickWeightedPolygon(entry: WeightedCountry, rng: () => number): RegionP
   ).poly;
 }
 
+/** Coarse outlines and border towns can put a probe on foreign land. Redraw within
+ * the same polygon or town, leaving water and shared claims alone. Even if every
+ * draw misses, spend just the usual one lookup: it can still snap back across. */
+function countryProbe(countryId: string, sample: () => LatLng): LatLng {
+  let pos = sample();
+  for (let i = 0; i < 32; i += 1) {
+    const id = uniquePinCountryId(pos);
+    if (id === null || id === countryId) break;
+    pos = sample();
+  }
+  return pos;
+}
+
+/** Keep each map's old label off land. On overlapping land (e.g. French Guiana),
+ * accept that label only if it is one of the claims, never by polygon order. */
+function panoramaCountry(
+  ctx: RollContext,
+  fix: PanoFix,
+  fallbackIso: () => string,
+): MapCountry | null {
+  const claims = landCountryIds(fix);
+  const [id] = claims;
+  let iso: string;
+  if (id && claims.size === 1) {
+    const code = id.startsWith(ISO_ID_PREFIX)
+      ? id.slice(ISO_ID_PREFIX.length)
+      : getCountryOfRegion(countryRegionId(id))?.iso;
+    if (!code) return null;
+    iso = code;
+  } else {
+    iso = fallbackIso();
+  }
+  const country = countryForIso(iso);
+  if (claims.size > 0 && !claims.has(country.id)) return null;
+  return isPlaceInRegion(iso, fix, ctx.region) ? country : null;
+}
+
 /** One lookup at a random point of the land of a country that was already picked. */
 async function rollLand(
   ctx: RollContext,
@@ -83,15 +128,17 @@ async function rollLand(
   allowedIds: ReadonlySet<string>,
   radiusM: number,
 ): Promise<RollHit | null> {
-  const pos = samplePointInPolygon(pickWeightedPolygon(picked, ctx.rng), ctx.rng);
+  const polygon = pickWeightedPolygon(picked, ctx.rng);
+  const pos = countryProbe(picked.country.id, () => samplePointInPolygon(polygon, ctx.rng));
   const fix = await ctx.find(pos, radiusM);
   if (!fix || ctx.accepts?.(fix) === false) return null;
-  const resolved = findCountryAtPoint(fix);
-  // The snapped pano can sit across a border: in a country already played, outside the region,
-  // or on the other continent of a country that spans two.
-  if (resolved && !allowedIds.has(resolved.id)) return null;
-  if (resolved && !isPlaceInRegion(resolved.iso, fix, ctx.region)) return null;
-  return { target: makeTarget(ctx, fix, resolved ?? picked.country) };
+  const country = panoramaCountry(
+    ctx,
+    fix,
+    () => findCountryAtPoint(fix)?.iso ?? picked.country.iso,
+  );
+  if (!country || !allowedIds.has(country.id)) return null;
+  return { target: makeTarget(ctx, fix, country) };
 }
 
 /** A random point of a country's land: mostly far from any town. */
@@ -108,13 +155,12 @@ async function rollSource(
   ctx: RollContext,
   source: RoundSource,
   allows: (country: MapCountry) => boolean,
+  probe = source.probe(ctx.rng),
 ): Promise<RollHit | null> {
-  const fix = await ctx.find(source.probe(ctx.rng), source.snapRadiusM);
+  const fix = await ctx.find(probe, source.snapRadiusM);
   if (!fix || !source.accepts(fix) || ctx.accepts?.(fix) === false) return null;
-  const iso = labelCountryIso(source, fix);
-  if (!isPlaceInRegion(iso, fix, ctx.region)) return null;
-  const country = countryForIso(iso);
-  if (!allows(country)) return null;
+  const country = panoramaCountry(ctx, fix, () => labelCountryIso(source, fix));
+  if (!country || !allows(country)) return null;
   return { target: makeTarget(ctx, fix, country), placeKey: source.placeKey };
 }
 
@@ -174,6 +220,8 @@ export function townRoll(
     const picked = sampleWeightedItem(countries, ctx.rng);
     const towns = townSources(picked.country.iso, ctx.region, opts.minLat ?? null);
     if (towns.length === 0) return rollLand(ctx, picked, allowedIds, opts.landRadiusM);
-    return rollSource(ctx, pickSource(towns, ctx), (country) => allowedIds.has(country.id));
+    const town = pickSource(towns, ctx);
+    const probe = countryProbe(picked.country.id, () => town.probe(ctx.rng));
+    return rollSource(ctx, town, (country) => allowedIds.has(country.id), probe);
   };
 }

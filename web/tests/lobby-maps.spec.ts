@@ -221,3 +221,23 @@ test('a country flag reserves its space at phone and desktop widths', async ({ p
     await server.stop();
   }
 });
+
+// Value: protects=the result pairs Botswana with its own flag; fails_when=the Russian label maps to a missing or incorrect flag;
+// why_new=the server border fixture cannot load Vite flag assets; seam=fake one-country round; no_claim=live metadata.
+test('the Botswana result displays the Botswana flag', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
+  try {
+    await join(page, server.hostUrl, 'Оля');
+    const settings = await openLobbyDialog(page, 'Настройки партии');
+    await pickRegion(settings, 'Ботсвана');
+    await closeLobbyDialog(settings);
+    await page.getByRole('button', { name: 'Начать' }).click();
+    await guess(page);
+    const answer = page.getByText('Правильный ответ: Ботсвана');
+    await expect(answer).toBeVisible({ timeout: 15000 });
+    await expect(answer.locator('img')).toHaveAttribute('src', /\/bw[.-]/);
+    await expect(answer.locator('img')).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});

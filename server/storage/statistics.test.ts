@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { statisticsModeKey } from '../../shared/statistics.ts';
+import { statisticsModeKey, type WinTableRow } from '../../shared/statistics.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import { calculateRoundScore, haversineDistanceKm } from '../../shared/score.ts';
 import {
@@ -854,4 +854,141 @@ test('Blink NMPZ keeps its own group and movement rules in single and mixed arch
     const detail = getStatisticsMatch(games, viewer.profileId, match.id);
     expect(detail).toMatchObject({ ...blink, blinkNmpz: true, cameraModes: match.cameraModes });
   }
+});
+
+test('wins use all shared competitive finishes regardless of field size, selected peer or page', () => {
+  const self = player('a', viewer.profileId, 'Old name');
+  const peer = player('b', 'peer', 'Old peer');
+  const first = record('01', [self, { ...peer, rank: 2 }]);
+  const tie = record('02', [self, player('new-seat', 'peer', 'Маша')]);
+  const third = record('11', [
+    self,
+    { ...player('c', 'third', 'Маша'), rank: 2 },
+    { ...player('d', 'fourth', 'Анна'), rank: 2 },
+  ]);
+  const other = record('12', [{ ...self, rank: 2 }, player('e', 'fifth', 'Яна')]);
+  const foreign = record('13', [player('b', 'peer', 'Private rename'), player('x', 'private')]);
+  const solo = record('14', [self]);
+  const stopped = { ...record('15', [self, player('z', 'stopped')]), plannedRounds: 2 };
+  const records = [first, third, stopped, foreign, tie, solo, other];
+  const options = { includeWinTable: true, limit: 1 };
+  const overview = getStatisticsOverview(records, viewer, 'self', 0, options);
+  const expected: WinTableRow[] = [
+    { name: 'Оля', isAi: false, isSelf: true, wins: 2, games: 4 },
+    { name: 'Яна', isAi: false, wins: 1, games: 1 },
+    { name: 'Анна', isAi: false, wins: 0, games: 1 },
+    { name: 'Маша', isAi: false, wins: 0, games: 1 },
+    { name: 'Маша', isAi: false, wins: 0, games: 2 },
+  ];
+  expect(overview?.winTable).toEqual(expected);
+  const peerKey = overview?.players.find((p) => p.games === 2)?.id;
+  if (!peerKey) throw new Error('Missing peer');
+  const filtered = getStatisticsOverview(records, viewer, peerKey, 1, options);
+  expect(filtered?.matches.map((match) => match.endedAt)).toEqual([first.endedAt]);
+  expect(filtered?.winTable).toEqual(expected);
+  const namesakes = getStatisticsOverview(
+    records,
+    { ...viewer, nick: 'Маша' },
+    peerKey,
+    1,
+    options,
+  );
+  expect(namesakes?.winTable?.filter((row) => row.name === 'Маша')).toEqual([
+    { name: 'Маша', isAi: false, isSelf: true, wins: 2, games: 4 },
+    { name: 'Маша', isAi: false, wins: 0, games: 1 },
+    { name: 'Маша', isAi: false, wins: 0, games: 2 },
+  ]);
+  expect(
+    getStatisticsOverview([solo, stopped, foreign], viewer, 'self', 0, options)?.winTable,
+  ).toEqual([]);
+});
+
+function botGame(hour: string, slots: [string, string, number][]): MatchRecord {
+  const human = { ...player('a', viewer.profileId), rank: 2 };
+  const bots = slots.map(([id, , rank]) => ({
+    ...player(id, '', 'Same bot'),
+    profileId: undefined,
+    isAi: true,
+    rank,
+  }));
+  const game = record(hour, [human, ...bots]);
+  const round = game.rounds[0];
+  if (!round) throw new Error('Missing round');
+  round.bots = slots.map<MatchRecord['rounds'][number]['bots'][number]>(([botId, model]) => ({
+    botId,
+    model,
+    name: 'Same bot',
+    harness: 'codex',
+    hadGuessBeforeStop: true,
+    timeToFirstGuessMs: 0,
+    timeToLastGuessMs: 0,
+    turnsUsed: 1,
+    score: 4000,
+    distanceKm: 12,
+    terminationReason: 'done',
+  }));
+  return game;
+}
+
+test('model copies share one game, not one place, and model changes follow the archive', () => {
+  const games = [
+    botGame('01', [
+      ['bot', 'alpha', 2],
+      ['second', 'alpha', 1],
+    ]),
+    botGame('02', [
+      ['second', 'alpha', 1],
+      ['third', 'alpha', 1],
+    ]),
+    botGame('03', [['bot', 'provider/beta', 1]]),
+  ];
+  expect(
+    getStatisticsOverview(games, viewer, 'self', 0, { includeWinTable: true })?.winTable,
+  ).toEqual([
+    { name: 'provider/beta', isAi: true, wins: 1, games: 1 },
+    { name: 'alpha', isAi: true, wins: 1, games: 2 },
+    { name: 'Оля', isAi: false, isSelf: true, wins: 0, games: 3 },
+  ]);
+});
+
+test('missing or unsafe models do not expose bot settings or invent a model from billing', () => {
+  const legacy = botGame('01', [['bot', '', 1]]);
+  const detective = botGame('02', [['bot', '', 1]]);
+  const unsafe = botGame('03', [['bot', 'sk-not-a-model', 1]]);
+  const old = legacy.rounds[0];
+  const answer = detective.rounds[0]?.answers?.find((a) => a.id === 'bot');
+  if (!old || !answer) throw new Error('Missing archived answer');
+  old.bots = [];
+  for (const entry of old.answers ?? []) {
+    if (entry.id === 'bot') entry.bot = { matchedModelId: 'estimate', isApproximateMatch: true };
+  }
+  answer.bot = { roleModels: { brain: 'primary', eyes: 'secondary' } };
+  const stats = getStatisticsOverview([legacy, detective, unsafe], viewer, 'self', 0, {
+    includeWinTable: true,
+  });
+  expect(stats?.winTable).toEqual([
+    { name: 'Неизвестная модель', isAi: true, wins: 2, games: 2 },
+    { name: 'primary', isAi: true, wins: 1, games: 1 },
+    { name: 'Оля', isAi: false, isSelf: true, wins: 0, games: 3 },
+  ]);
+});
+
+test('an API route stays private across CLI reuse and an API brain fallback with empty telemetry', () => {
+  const route = 'provider/private';
+  const api = botGame('01', [['bot', '', 1]]);
+  const saved = api.rounds[0];
+  const telemetry = saved?.bots[0];
+  const answer = saved?.answers?.find((a) => a.id === 'bot');
+  if (!telemetry || !answer) throw new Error('Missing brain fixture');
+  telemetry.harness = 'api';
+  answer.bot = { roleModels: { brain: route, eyes: 'provider/eyes' } };
+  const cli = botGame('02', [
+    ['new-copy', route, 1],
+    ['bot', 'public-cli', 2],
+  ]);
+  const stats = getStatisticsOverview([api, cli], viewer, 'self', 0, { includeWinTable: true });
+  expect(stats?.winTable?.filter((row) => row.isAi)).toEqual([
+    { name: 'Same bot', isAi: true, wins: 2, games: 2 },
+    { name: 'public-cli', isAi: true, wins: 0, games: 1 },
+  ]);
 });

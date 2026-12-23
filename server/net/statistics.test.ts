@@ -467,3 +467,150 @@ test('statistics resolve only the selected profile and reflect wardrobe changes'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('win tables are scoped to participation even for hosts, never to the whole archive', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-wins-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const host = await profiles.create({ nick: 'Host', color: 'p-1', role: 'host' });
+    const guest = await profiles.create({ nick: 'Guest', color: 'p-2', role: 'guest' });
+    const record = matchRecord(guest.profileId, 'a'.repeat(32));
+    const handler = createStatisticsHandler(
+      { getMatchRecords: () => [record], flushMatchWrites: () => Promise.resolve() },
+      profiles,
+      createAuthRateLimiter('local'),
+      {},
+    );
+    async function overview(token: string) {
+      const url = new URL('http://localhost/api/statistics?offset=1');
+      const request = new Request(url, { headers: { authorization: `Bearer ${token}` } });
+      const response = await handler(request, url);
+      if (!response?.ok) throw new Error('Missing overview');
+      return (await response.json()) as StatisticsOverview;
+    }
+    expect((await overview(host.profileToken)).winTable).toEqual([]);
+    const own = await overview(guest.profileToken);
+    expect(own.matches).toEqual([]);
+    expect(own.winTable).toEqual([
+      { name: 'Guest', isAi: false, isSelf: true, wins: 1, games: 1 },
+      { name: 'Неизвестная модель', isAi: true, wins: 0, games: 1 },
+    ]);
+    expect(JSON.stringify(own)).not.toContain(guest.profileId);
+    expect(JSON.stringify(own)).not.toContain(guest.profileToken);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function apiMatch(guestId: string, hostId: string, day: string, name: string, model: string) {
+  const record = matchRecord(guestId, 'a'.repeat(32));
+  record.endedAt = `2026-11-${day}T00:10:00.000Z`;
+  const [guest, bot] = record.participants;
+  const round = record.rounds[0];
+  if (!guest || !bot || !round) throw new Error('Missing API fixture');
+  record.participants.push({ ...guest, id: 'host', name: 'Host', profileId: hostId, rank: 3 });
+  bot.name = name;
+  round.bots.push({
+    botId: bot.id,
+    name,
+    harness: 'api',
+    model,
+    hadGuessBeforeStop: false,
+    timeToFirstGuessMs: null,
+    timeToLastGuessMs: null,
+    turnsUsed: 0,
+    score: 0,
+    distanceKm: null,
+    terminationReason: 'done',
+  });
+  return record;
+}
+
+test('win tables count private routes exactly but only show public aliases to guests and hosts', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-routes-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const guest = await profiles.create({ nick: 'Guest', color: 'p-1', role: 'guest' });
+    const host = await profiles.create({ nick: 'Host', color: 'p-3', role: 'host' });
+    const route = 'private/primary:free';
+    const old = apiMatch(guest.profileId, host.profileId, '21', 'Old', route);
+    const other = apiMatch(guest.profileId, host.profileId, '22', 'Atlas', 'private/other');
+    const recent = apiMatch(guest.profileId, host.profileId, '23', 'Atlas', route);
+    const [human, bot] = recent.participants;
+    const round = recent.rounds[0];
+    const telemetry = round?.bots[0];
+    if (!human || !bot || !round || !telemetry) throw new Error('Missing API seats');
+    human.rank = 2;
+    recent.participants.push({ ...bot, id: 'copy', name: 'Copy', rank: 1, totalScore: 2 });
+    round.bots.push({ ...telemetry, botId: 'copy', name: 'Copy', score: 2 });
+
+    const legacy = apiMatch(guest.profileId, host.profileId, '24', 'Scout', '');
+    const saved = legacy.rounds[0];
+    const answer = saved?.answers?.[0];
+    if (!saved || !answer) throw new Error('Missing legacy answer');
+    saved.bots = [];
+    answer.bot = { roleModels: { brain: 'private/brain', eyes: 'private/eyes' } };
+    const handler = createStatisticsHandler(
+      {
+        getMatchRecords: () => [old, other, recent, legacy],
+        flushMatchWrites: () => Promise.resolve(),
+      },
+      profiles,
+      createAuthRateLimiter('local'),
+      {},
+    );
+    const url = new URL('http://localhost/api/statistics');
+    for (const viewer of [guest, host]) {
+      const headers = { authorization: `Bearer ${viewer.profileToken}` };
+      const response = await handler(new Request(url, { headers }), url);
+      if (!response?.ok) throw new Error('Missing statistics');
+      const data = (await response.json()) as StatisticsOverview;
+      expect(JSON.stringify(data)).not.toContain('private/');
+      expect(data.winTable?.filter((row) => row.isAi)).toEqual([
+        { name: 'Atlas', isAi: true, wins: 1, games: 2 },
+        { name: 'Atlas №2', isAi: true, wins: 0, games: 1 },
+        { name: 'Scout', isAi: true, wins: 0, games: 1 },
+      ]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function botStandings(records: MatchRecord[]) {
+  const viewer = { profileId: 'guest', nick: 'Guest', color: 'p-1' } as const;
+  const overview = getStatisticsOverview(records, viewer, 'self', 0, { includeWinTable: true });
+  return overview?.winTable?.filter((row) => row.isAi);
+}
+
+test('Detective eyes stay private on CLI reuse with a CLI brain or missing harness evidence', () => {
+  for (const withTelemetry of [true, false]) {
+    const eyes = 'private/vision';
+    const detective = apiMatch('guest', 'host', '21', 'Scout', 'primary');
+    const cli = apiMatch('guest', 'host', '22', 'Atlas', eyes);
+    const round = detective.rounds[0];
+    const answer = round?.answers?.[0];
+    const brain = round?.bots[0];
+    const reused = cli.rounds[0]?.bots[0];
+    if (!round || !answer || !brain || !reused) throw new Error('Missing Detective fixture');
+    brain.harness = 'codex';
+    if (!withTelemetry) round.bots = [];
+    answer.bot = { roleModels: { brain: 'primary', eyes } };
+    reused.harness = 'claude';
+    expect(botStandings([detective, cli])).toEqual([
+      { name: 'Atlas', isAi: true, wins: 0, games: 1 },
+      { name: withTelemetry ? 'primary' : 'Scout', isAi: true, wins: 0, games: 1 },
+    ]);
+  }
+});
+
+test('a private route as the newest bot name falls back to the latest safe alias', () => {
+  const route = 'private/primary';
+  expect(
+    botStandings([
+      apiMatch('guest', 'host', '21', 'Old', route),
+      apiMatch('guest', 'host', '22', 'Scout', route),
+      apiMatch('guest', 'host', '23', route, route),
+    ]),
+  ).toEqual([{ name: 'Scout', isAi: true, wins: 0, games: 3 }]);
+});

@@ -138,15 +138,48 @@ export function isPinInCountry(pin: LatLng, countryId: string): boolean {
   return isPinInBoundaries(pin, countryId, boundaries);
 }
 
+type LandClaim = { id: string; polygon: CountryPolygon };
+let landIndex: Map<string, LandClaim[]> | undefined;
+
+// Index whole polygons by bounding box, not by vertices: a cell can be entirely inland.
+function cell(degrees: number): number {
+  return Math.floor(degrees / 2);
+}
+
+function indexLand(data: CountryBoundaries): Map<string, LandClaim[]> {
+  const index = new Map<string, LandClaim[]>();
+  for (const [id, polygons] of Object.entries(data)) {
+    for (const polygon of polygons ?? []) {
+      const [west, south, east, north] = polygon.bbox;
+      const claim = { id, polygon };
+      for (let x = cell(west); x <= cell(east); x += 1) {
+        for (let y = cell(south); y <= cell(north); y += 1) {
+          const key = `${x}:${y}`;
+          const bucket = index.get(key);
+          if (bucket) bucket.push(claim);
+          else index.set(key, [claim]);
+        }
+      }
+    }
+  }
+  return index;
+}
+
+/** Detailed land only. A territory and its parent can both own the same polygon. */
+export function landCountryIds(pin: LatLng): ReadonlySet<string> {
+  boundaries ??= readBoundaries();
+  landIndex ??= indexLand(boundaries);
+  const ids = new Set<string>();
+  const candidates = landIndex.get(`${cell(pin.lng)}:${cell(pin.lat)}`);
+  for (const { id, polygon } of candidates ?? []) {
+    if (!ids.has(id) && containsPin(pin, polygon)) ids.add(id);
+  }
+  return ids;
+}
+
 /** Attribute only unambiguous land pins. The stored hit flag, not a new water ruling,
  * determines whether a historic guess was right. Parent/territory overlaps are skipped. */
 export function uniquePinCountryId(pin: LatLng): string | null {
-  boundaries ??= readBoundaries();
-  let match: string | null = null;
-  for (const id of Object.keys(boundaries)) {
-    if (!boundaries[id]?.some((polygon) => containsPin(pin, polygon))) continue;
-    if (match !== null) return null;
-    match = id;
-  }
-  return match;
+  const ids = landCountryIds(pin);
+  return ids.size === 1 ? ([...ids][0] ?? null) : null;
 }
