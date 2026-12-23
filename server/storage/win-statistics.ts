@@ -4,7 +4,15 @@ import { exactId } from '../bots/api-catalog/config.ts';
 
 type Participant = MatchRecord['participants'][number];
 type SharedGame = { record: MatchRecord; self: Participant };
-type Tally = Omit<WinTableRow, 'name'> & { model: string | undefined };
+type Counts = Pick<WinTableRow, 'games' | 'wins'>;
+type Tally = {
+  model: string | undefined;
+  isAi: boolean;
+  isSelf?: true;
+  all: Counts;
+  withOthers: Counts;
+};
+const sensitiveName = /^(?:sk-|AIza|ghp_|github_pat_|[a-f\d]{32}$)/i;
 
 const cliHarnesses = new Set<HarnessId>(['codex', 'claude', 'agy']);
 
@@ -18,7 +26,7 @@ function archivedModels(record: MatchRecord, privateModels: Set<string>) {
     if (!isPublic) privateModels.add(model);
     const previous = models.get(id);
     const ambiguous = previous !== undefined && previous !== model;
-    const sensitive = /^(?:sk-|AIza|ghp_|github_pat_|[a-f\d]{32}$)/i.test(model);
+    const sensitive = sensitiveName.test(model);
     models.set(id, !ambiguous && !sensitive && exactId(model) ? model : null);
   }
   for (const round of record.rounds) {
@@ -45,40 +53,90 @@ function humanKey(player: Participant): string {
   return player.profileId ? `profile:${player.profileId}` : `seat:${player.id}`;
 }
 
-// A route recorded anywhere in this shared history stays private, even if a newer
-// match used the same ID on a CLI. The archive doesn't establish a per-match host.
+function compareRows(a: WinTableRow, b: WinTableRow) {
+  return (
+    b.wins - a.wins || b.wins / b.games - a.wins / a.games || a.name.localeCompare(b.name, 'ru')
+  );
+}
+
+// Resolve labels only once, using privacy evidence and names from the full shared
+// history. Filtering must neither expose a private route nor renumber namesakes.
 function publicRows(
+  grouping: 'characters' | 'models',
   tallies: Map<string, Tally>,
   names: Map<string, string[]>,
   privateModels: Set<string>,
-): WinTableRow[] {
-  const used = new Set<string>(['Неизвестная модель']);
-  for (const { model } of tallies.values()) {
+) {
+  const used = new Set<string>();
+  if (grouping === 'models') used.add('Неизвестная модель');
+  for (const [key, { model, isAi }] of tallies) {
     if (model && !privateModels.has(model)) used.add(model);
+    if (!isAi && grouping === 'characters') used.add(names.get(key)?.[0] ?? 'Игрок');
   }
+  const nextSuffix = new Map<string, number>();
   function botLabel(key: string, model: string | undefined) {
-    if (!model) return 'Неизвестная модель';
-    if (!privateModels.has(model)) return model;
+    if (grouping === 'models') {
+      if (!model) return 'Неизвестная модель';
+      if (!privateModels.has(model)) return model;
+    }
     const base = names.get(key)?.find((name) => !privateModels.has(name)) ?? 'Бот';
     let label = base;
-    for (let n = 2; used.has(label); n++) label = `${base} №${n}`;
+    let n = nextSuffix.get(base) ?? 2;
+    while (used.has(label)) label = `${base} №${n++}`;
+    nextSuffix.set(base, n);
     used.add(label);
     return label;
   }
-  return [...tallies].map(([key, { model, ...counts }]) => ({
-    ...counts,
-    name: counts.isAi ? botLabel(key, model) : (names.get(key)?.[0] ?? 'Игрок'),
-  }));
+  const all: WinTableRow[] = [];
+  const withOthers: WinTableRow[] = [];
+  for (const [key, { model, all: counts, withOthers: filtered, ...player }] of tallies) {
+    const name = player.isAi ? botLabel(key, model) : (names.get(key)?.[0] ?? 'Игрок');
+    all.push({ name, ...player, ...counts });
+    if (filtered.games) withOthers.push({ name, ...player, ...filtered });
+  }
+  return { all: all.sort(compareRows), withOthers: withOthers.sort(compareRows) };
+}
+
+function count(
+  tallies: Map<string, Tally>,
+  key: string,
+  model: string | undefined,
+  result: { isAi: boolean; isSelf: boolean; won: boolean; withOthers: boolean },
+  seen: Set<string>,
+) {
+  let row = tallies.get(key);
+  if (!row) {
+    row = {
+      model,
+      isAi: result.isAi,
+      all: { games: 0, wins: 0 },
+      withOthers: { games: 0, wins: 0 },
+    };
+    tallies.set(key, row);
+  }
+  if (result.isSelf) row.isSelf = true;
+  if (!seen.has(key)) {
+    row.all.games++;
+    if (result.withOthers) row.withOthers.games++;
+    seen.add(key);
+  }
+  if (result.won) {
+    row.all.wins++;
+    if (result.withOthers) row.withOthers.wins++;
+  }
+  return row;
 }
 
 /** Input is the viewer's shared archive, newest first, before filtering by player or page. */
-export function getWinTable(games: readonly SharedGame[], viewerName: string): WinTableRow[] {
+export function getWinTables(games: readonly SharedGame[], viewerName: string) {
   const names = new Map<string, string[]>();
   const privateModels = new Set<string>();
-  const tallies = new Map<string, Tally>();
+  const byModel = new Map<string, Tally>();
+  const byCharacter = new Map<string, Tally>();
   for (const { record, self } of games) {
     const { participants } = record;
     const competitive = record.playedRounds === record.plannedRounds && participants.length >= 2;
+    const withOthers = participants.some((p) => !p.isAi && p.profileId !== self.profileId);
     // A tie is still a tie when both leaders ran the same model.
     const leaders = participants.filter((p) => p.rank === 1);
     const winner = leaders.length === 1 ? leaders[0] : undefined;
@@ -86,29 +144,44 @@ export function getWinTable(games: readonly SharedGame[], viewerName: string): W
     const seen = new Set<string>();
     for (const participant of participants) {
       const { id, isAi } = participant;
-      const model = isAi ? (models.get(id) ?? undefined) : undefined;
-      const key = isAi ? `model:${model ?? ''}` : humanKey(participant);
       const name = participant === self ? viewerName : participant.name;
-      // Older matches may establish that a newer bot alias is a private route.
-      if (name.trim()) {
-        const candidates = names.get(key);
-        if (!candidates) names.set(key, [isAi ? name.trim() : name]);
-        else if (isAi) candidates.push(name.trim());
+      const result = {
+        isAi,
+        isSelf: participant === self,
+        won: participant === winner,
+        withOthers,
+      };
+      if (!isAi) {
+        const key = humanKey(participant);
+        if (name.trim() && !names.has(key)) names.set(key, [name]);
+        if (competitive) byCharacter.set(key, count(byModel, key, undefined, result, seen));
+        continue;
+      }
+      const model = models.get(id) ?? undefined;
+      const modelKey = `model:${model ?? ''}`;
+      const characterKey = `character:${id}`;
+      const alias = name.trim();
+      if (alias) {
+        for (const key of [modelKey, characterKey]) {
+          if (key === characterKey && (alias === id || sensitiveName.test(alias))) continue;
+          const candidates = names.get(key);
+          if (candidates) candidates.push(alias);
+          else names.set(key, [alias]);
+        }
       }
       if (!competitive) continue;
-      let row = tallies.get(key);
-      if (!row) {
-        row = { model, isAi, games: 0, wins: 0 };
-        tallies.set(key, row);
-      }
-      if (participant === self) row.isSelf = true;
-      if (!seen.has(key)) row.games++;
-      seen.add(key);
-      if (participant === winner) row.wins++;
+      count(byModel, modelKey, model, result, seen);
+      count(byCharacter, characterKey, undefined, result, seen);
     }
   }
-  return publicRows(tallies, names, privateModels).sort(
-    (a, b) =>
-      b.wins - a.wins || b.wins / b.games - a.wins / a.games || a.name.localeCompare(b.name, 'ru'),
-  );
+  const models = publicRows('models', byModel, names, privateModels);
+  const characters = publicRows('characters', byCharacter, names, privateModels);
+  return {
+    winTable: models.all,
+    winBreakdown: {
+      characters: characters.all,
+      charactersWithOthers: characters.withOthers,
+      modelsWithOthers: models.withOthers,
+    },
+  };
 }

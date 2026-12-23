@@ -20,7 +20,7 @@ import type { LegacyJournals } from './legacy-journals.ts';
 import { countMixup } from './country-statistics.ts';
 import { opponentStatistics } from './opponent-statistics.ts';
 import { getPinStatistics } from './pin-statistics.ts';
-import { getWinTable } from './win-statistics.ts';
+import { getWinTables } from './win-statistics.ts';
 
 type Participant = MatchRecord['participants'][number];
 type Round = MatchRecord['rounds'][number];
@@ -319,7 +319,7 @@ export function getStatisticsOverview(
   const players = selectPlayers(games, { name: profile.nick, color: profile.color });
   const selectedPlayer = players.find((player) => player.id === playerId);
   if (!selectedPlayer) return null;
-  const winTable = options.includeWinTable ? getWinTable(games, profile.nick) : undefined;
+  const standings = options.includeWinTable ? getWinTables(games, profile.nick) : {};
   const totals = emptyTotals();
   const accuracy = accuracySample();
   const countries: Countries = new Map();
@@ -357,7 +357,7 @@ export function getStatisticsOverview(
   }
   return {
     players,
-    ...(winTable && { winTable }),
+    ...standings,
     selectedPlayer,
     ...(selectedAvatar && { selectedAvatar }),
     metrics: metrics(totals),

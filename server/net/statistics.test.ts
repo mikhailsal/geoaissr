@@ -488,13 +488,27 @@ test('win tables are scoped to participation even for hosts, never to the whole 
       if (!response?.ok) throw new Error('Missing overview');
       return (await response.json()) as StatisticsOverview;
     }
-    expect((await overview(host.profileToken)).winTable).toEqual([]);
+    const outside = await overview(host.profileToken);
+    expect(outside.winTable).toEqual([]);
+    expect(outside.winBreakdown).toEqual({
+      characters: [],
+      charactersWithOthers: [],
+      modelsWithOthers: [],
+    });
     const own = await overview(guest.profileToken);
     expect(own.matches).toEqual([]);
     expect(own.winTable).toEqual([
       { name: 'Guest', isAi: false, isSelf: true, wins: 1, games: 1 },
       { name: 'Неизвестная модель', isAi: true, wins: 0, games: 1 },
     ]);
+    expect(own.winBreakdown).toEqual({
+      characters: [
+        { name: 'Guest', isAi: false, isSelf: true, wins: 1, games: 1 },
+        { name: 'Bot', isAi: true, wins: 0, games: 1 },
+      ],
+      charactersWithOthers: [],
+      modelsWithOthers: [],
+    });
     expect(JSON.stringify(own)).not.toContain(guest.profileId);
     expect(JSON.stringify(own)).not.toContain(guest.profileToken);
   } finally {
@@ -566,6 +580,12 @@ test('win tables count private routes exactly but only show public aliases to gu
       if (!response?.ok) throw new Error('Missing statistics');
       const data = (await response.json()) as StatisticsOverview;
       expect(JSON.stringify(data)).not.toContain('private/');
+      expect(data.winBreakdown?.characters.filter((row) => row.isAi)).toEqual([
+        { name: 'Copy', isAi: true, wins: 1, games: 1 },
+        { name: 'Scout', isAi: true, wins: 0, games: 4 },
+      ]);
+      expect(data.winBreakdown?.charactersWithOthers).toEqual(data.winBreakdown?.characters);
+      expect(data.winBreakdown?.modelsWithOthers).toEqual(data.winTable);
       expect(data.winTable?.filter((row) => row.isAi)).toEqual([
         { name: 'Atlas', isAi: true, wins: 1, games: 2 },
         { name: 'Atlas №2', isAi: true, wins: 0, games: 1 },
@@ -613,4 +633,89 @@ test('a private route as the newest bot name falls back to the latest safe alias
       apiMatch('guest', 'host', '23', route, route),
     ]),
   ).toEqual([{ name: 'Scout', isAi: true, wins: 0, games: 3 }]);
+});
+
+function standings(records: MatchRecord[], player = 'self', offset = 0) {
+  const viewer = { profileId: 'guest', nick: 'Guest', color: 'p-1' } as const;
+  const overview = getStatisticsOverview(records, viewer, player, offset, {
+    includeWinTable: true,
+    limit: 1,
+  });
+  if (!overview?.winBreakdown) throw new Error('Missing standings');
+  return { ...overview, winBreakdown: overview.winBreakdown };
+}
+
+function copiedBots(day: string, tied: boolean) {
+  const record = apiMatch('guest', 'host', day, 'Old', 'alpha');
+  const [viewer, bot, peer] = record.participants;
+  const round = record.rounds[0];
+  const telemetry = round?.bots[0];
+  if (!viewer || !peer || !bot || !round || !telemetry) throw new Error('Missing seats');
+  for (const human of [viewer, peer]) {
+    human.rank = 3;
+    human.totalScore = 0;
+    human.answeredRounds = 0;
+    human.totalDistanceKm = 0;
+  }
+  bot.rank = tied ? 1 : 2;
+  record.participants.push({ ...bot, id: 'private-copy-id', name: 'Atlas', rank: 1 });
+  telemetry.harness = 'codex';
+  round.bots.push({ ...telemetry, botId: 'private-copy-id', name: 'Atlas' });
+  delete round.answers;
+  return record;
+}
+
+test('a bot rename and model change preserve character totals across legacy games and filters', () => {
+  const recent = apiMatch('guest', 'host', '24', 'Atlas', 'beta');
+  recent.participants.pop();
+  const telemetry = recent.rounds[0]?.bots[0];
+  if (!telemetry) throw new Error('Missing telemetry');
+  telemetry.harness = 'codex';
+  const stopped = copiedBots('20', false);
+  stopped.plannedRounds = 2;
+  const records = [copiedBots('21', false), recent, copiedBots('22', true), stopped];
+  const own = standings(records);
+  const peer = own.players.find((p) => p.name === 'Host');
+  if (!peer) throw new Error('Missing peer');
+  const page = standings(records, peer.id, 9);
+  expect(page.matches).toEqual([]);
+  expect(page.winBreakdown).toEqual(own.winBreakdown);
+  expect(JSON.stringify(page.winBreakdown)).not.toContain('private-copy-id');
+  const guest = { name: 'Guest', isAi: false, isSelf: true, wins: 0, games: 2 };
+  const host = { name: 'Host', isAi: false, wins: 0, games: 2 };
+  const first = { name: 'Atlas', isAi: true, wins: 0, games: 2 };
+  const copy = { name: 'Atlas №2', isAi: true, wins: 1, games: 2 };
+  expect(own.winBreakdown).toEqual({
+    characters: [copy, { ...guest, wins: 1, games: 3 }, { ...first, games: 3 }, host],
+    charactersWithOthers: [copy, first, guest, host],
+    modelsWithOthers: [{ name: 'alpha', isAi: true, wins: 1, games: 2 }, guest, host],
+  });
+  expect(own.winTable?.filter((row) => row.isAi)).toEqual([
+    { name: 'alpha', isAi: true, wins: 1, games: 2 },
+    { name: 'beta', isAi: true, wins: 0, games: 1 },
+  ]);
+});
+
+test('excluded matches still protect API and vision aliases in both filtered standings', () => {
+  const route = 'private/api';
+  const eyes = 'private/vision';
+  const old = apiMatch('guest', 'host', '20', 'Scout', route);
+  old.participants.pop();
+  const answer = old.rounds[0]?.answers?.[0];
+  if (!answer) throw new Error('Missing Detective answer');
+  answer.bot = { roleModels: { brain: route, eyes } };
+  const newer = apiMatch('guest', 'host', '21', route, route);
+  const newest = apiMatch('guest', 'host', '22', eyes, route);
+  for (const game of [newer, newest]) {
+    const telemetry = game.rounds[0]?.bots[0];
+    if (!telemetry) throw new Error('Missing CLI telemetry');
+    telemetry.harness = 'codex';
+  }
+  const { winBreakdown, winTable } = standings([newer, newest, old]);
+  expect(JSON.stringify({ winBreakdown, winTable })).not.toContain('private/');
+  for (const table of [winBreakdown.charactersWithOthers, winBreakdown.modelsWithOthers]) {
+    expect(table.filter((row) => row.isAi)).toEqual([
+      { name: 'Scout', isAi: true, wins: 0, games: 2 },
+    ]);
+  }
 });
