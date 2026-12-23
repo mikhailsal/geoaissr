@@ -50,13 +50,18 @@ async function enterFullLobby(page: Page, url: string): Promise<void> {
   const settings = stage.getByRole('button', { name: /^Настройки ИИ: /u });
   for (const current of [1, 2, 3]) {
     await expect(pager).toContainText(`${current} / 3`);
-    await expect(settings).toHaveCount(current === 3 ? 2 : 5);
+    await expect(settings).toHaveCount(current === 3 ? 1 : 5);
+    await expect(stage.getByRole('article')).toHaveCount(current === 3 ? 2 : 6);
+    await expect(stage.getByRole('button', { name: 'Настройки ИИ: Поиск 11' })).toHaveCount(0);
     if (current !== 3) await next.click();
   }
   await expect(next).toBeDisabled();
-  await expect(settings.first()).toHaveAccessibleName('Настройки ИИ: Поиск 10');
-  await expect(settings.last()).toHaveAccessibleName('Настройки ИИ: Поиск 11');
-  await captureBoth(page, 'lobby', settings.last());
+  await expect(settings).toHaveAccessibleName('Настройки ИИ: Поиск 10');
+  for (const name of [host, 'Поиск 10']) {
+    const card = stage.getByRole('article', { name, exact: true });
+    await expect(card.locator('[data-avatar-base] canvas[data-avatar-renderer]')).toBeVisible();
+  }
+  await captureBoth(page, 'lobby', settings);
   await page.getByRole('button', { name: 'Начать', exact: true }).click();
 }
 

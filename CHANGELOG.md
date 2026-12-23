@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.26] - 2026-12-23
+
+### Changed
+
+- **Lobby** Only AI opponents selected for the match appear alongside players on stage. Hosts now use a single menu, «Список ИИ», to add, edit, disable or re-enable opponents.
+
 ## [0.7.25] - 2026-12-23
 
 ### Fixed

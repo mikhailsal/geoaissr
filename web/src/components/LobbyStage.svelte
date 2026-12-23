@@ -4,14 +4,9 @@
   import CountryName from './CountryName.svelte';
   import LobbyBotTools from './LobbyBotTools.svelte';
   import { Settings2 } from '@lucide/svelte';
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarGesture } from '$shared/avatar';
-  import {
-    MAX_SAVED_BOTS,
-    MAX_HUMANS,
-    type ClientViewState,
-    type ConfirmedReaders,
-  } from '$shared/protocol';
+  import { MAX_HUMANS, type ClientViewState, type ConfirmedReaders } from '$shared/protocol';
   import { MAP_LABELS_RU } from '$shared/maps';
   import { getRegionLabelRu } from '$shared/regions';
   import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
@@ -33,10 +28,7 @@
     returning,
     onEdit,
     onOpenSettings,
-    onAddBot,
     onOpenBots,
-    botPending,
-    botError,
     onOpenStatistics,
     starting,
     startError,
@@ -53,10 +45,7 @@
     returning: boolean;
     onEdit: (event: MouseEvent, id: string, bot: boolean) => void;
     onOpenSettings: () => void;
-    onAddBot: () => void;
     onOpenBots: () => void;
-    botPending: boolean;
-    botError: string | null;
     onOpenStatistics: (() => void) | undefined;
     starting: boolean;
     startError: string | null;
@@ -81,24 +70,29 @@
       observer.disconnect();
     };
   });
-  let scene: HTMLElement;
-  let revealFocus = $state<{ id: string; nameplate: boolean } | null>(null);
+  let scene: HTMLElement | undefined;
+  let revealFocus = $state<string | null>(null);
   let actingBot = $state('');
   const othersPerPage = 5;
   const stageBots = $derived(
-    view.bots.map((bot, index, bots) => ({
-      ...bot,
-      slotLabel: bots.some((other) => other.id !== bot.id && other.name === bot.name)
-        ? `ИИ №${index + 1} · ${bot.name}`
-        : null,
-      note:
-        fallbackNote(bot, view.roundDurationSec) ??
-        styleSuffix(bot, view.roundDurationSec).replace(/^ · /, ''),
-      appearance: lobbyAppearance(bot, true),
-      ai: true,
-      isHost: false,
-      available: bot.enabled,
-    })),
+    view.bots.flatMap((bot, index, bots) => {
+      if (!bot.enabled) return [];
+      return [
+        {
+          ...bot,
+          slotLabel: bots.some((other) => other.id !== bot.id && other.name === bot.name)
+            ? `ИИ №${index + 1} · ${bot.name}`
+            : null,
+          note:
+            fallbackNote(bot, view.roundDurationSec) ??
+            styleSuffix(bot, view.roundDurationSec).replace(/^ · /, ''),
+          appearance: lobbyAppearance(bot, true),
+          ai: true,
+          isHost: false,
+          available: true,
+        },
+      ];
+    }),
   );
   const members = $derived([
     ...view.players.map((p) => ({
@@ -127,38 +121,46 @@
   );
   const blocked = $derived(capacity.overfull ?? view.startBlockedReasons[0]);
   const formatId = $props.id();
-  let adding = $state(false);
-  function addBot(): void {
-    if (botPending) return;
-    adding = true;
-    onAddBot();
-  }
+  const actor = $derived(view.viewerIsHost ? stageBots.find((b) => b.id === actingBot) : undefined);
 
-  // Only a successful stage shortcut should page the lineup or focus a nameplate.
+  // A later re-enable must not restore a discarded page or gesture target.
   $effect(() => {
-    if (!adding || botPending) return;
-    adding = false;
-    if (!connected || !view.viewerIsHost || botError) return;
-    const added = view.bots.at(-1);
-    if (!added) return;
-    const index = others.findIndex((member) => member.id === added.id);
-    page = Math.floor(index / othersPerPage);
-    if (view.bots.length >= MAX_SAVED_BOTS) reveal(index, true);
+    if (page !== current) page = current;
+    if (actingBot && !actor) actingBot = '';
   });
-  const actor = $derived(view.viewerIsHost ? view.bots.find((b) => b.id === actingBot) : undefined);
 
-  function reveal(index: number, nameplate = false): void {
+  // A remote lineup change can remove a focused performer or the entire pager.
+  $effect.pre(() => {
+    const stage = scene;
+    if (!visible.length || revealFocus || !stage) return;
+    const focused = stage.querySelector('.stage-pages :focus, .lineup article :focus');
+    if (!focused) return;
+    void tick().then(() => {
+      const active = document.activeElement;
+      if (active !== document.body && active !== focused) return;
+      if (!stage.isConnected || document.querySelector('dialog:modal')) return;
+      if (focused.isConnected && !focused.matches(':disabled')) return;
+      const pager = focused
+        .closest('.stage-pages')
+        ?.querySelector<HTMLElement>('nav button:enabled');
+      (pager && stage.contains(pager)
+        ? pager
+        : stage.querySelector<HTMLElement>('.nameplate')
+      )?.focus({ preventScroll: true });
+    });
+  });
+
+  function reveal(index: number): void {
     const member = others[index];
     if (!member) return;
-    revealFocus = { id: member.id, nameplate };
+    revealFocus = member.id;
     page = Math.floor(index / othersPerPage);
   }
   $effect(() => {
     if (!revealFocus || covered) return;
-    const index = visible.findIndex((member) => member.id === revealFocus?.id);
-    const performer = scene.querySelectorAll('article')[index];
-    const selector = revealFocus.nameplate ? '.nameplate' : '.figure button';
-    performer?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    const index = visible.findIndex((member) => member.id === revealFocus);
+    const performer = scene?.querySelectorAll('article')[index];
+    performer?.querySelector<HTMLElement>('.figure button')?.focus({ preventScroll: true });
     revealFocus = null;
   });
   function selectActor(id: string): void {
@@ -234,15 +236,9 @@
       <div class="stage-tools">
         <LobbyBotTools
           bots={stageBots}
-          addOff={capacity.enableBlocked !== null}
+          savedCount={view.bots.length}
           actorId={actor?.id ?? ''}
-          {connected}
-          {botPending}
-          onAdd={addBot}
-          onOpen={() => {
-            adding = false;
-            onOpenBots();
-          }}
+          onOpen={onOpenBots}
           onSelect={selectActor}
         />
       </div>

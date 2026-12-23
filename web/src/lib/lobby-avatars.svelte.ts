@@ -1,5 +1,9 @@
-import { SvelteMap } from 'svelte/reactivity';
-import { GESTURE_INTERVAL_MS, type AvatarAppearance, type AvatarGesture } from '$shared/avatar';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import {
+  GESTURE_INTERVAL_MS,
+  type AvatarAppearance,
+  type AvatarGesture,
+} from '../../../shared/avatar';
 import type { ClientViewState, ServerMessage } from '$shared/protocol';
 import { RU } from '../i18n/ru';
 import { motionEnd, nextMotion, withoutTurning } from './orbit/timeline';
@@ -33,6 +37,7 @@ export class LobbyAvatars {
   private lastTurnAt = -Infinity;
   private readonly confirmedYaw = new SvelteMap<string, number>();
   private readonly pendingTurns = new SvelteMap<string, number>();
+  private readonly hiddenBots = new SvelteSet<string>();
   private readonly timers = new SvelteMap<string, number>();
   private saveRequest: { seq: number; finish: (error: string | null) => void } | null = null;
 
@@ -46,7 +51,22 @@ export class LobbyAvatars {
 
   constructor(private readonly client: GeoWsClient) {}
 
+  syncBots(bots: readonly { id: string; enabled: boolean }[]): void {
+    // A returning bot must not replay an old performance or trigger a new offstage notice.
+    this.hiddenBots.clear();
+    for (const { id, enabled } of bots) {
+      if (enabled) continue;
+      this.hiddenBots.add(id);
+      if (this.playing[id]) this.show(id, null);
+    }
+    for (let i = this.pendingGestures.length - 1; i >= 0; i--) {
+      const id = this.pendingGestures[i]?.botId;
+      if (id && this.hiddenBots.has(id)) this.pendingGestures.splice(i, 1);
+    }
+  }
+
   animate(gesture: AvatarGesture, botId?: string): void {
+    if (botId && this.hiddenBots.has(botId)) return;
     if (gesture === 'spin' && this.pendingGestures.length === 0) {
       this.client.sendSequenced('avatar_gesture', { gesture, botId });
       return;
@@ -118,6 +138,7 @@ export class LobbyAvatars {
   }
 
   private play(participantId: string, gesture: AvatarGesture): void {
+    if (this.hiddenBots.has(participantId)) return;
     // A press during a performance continues it or follows it; it never restarts it.
     this.show(participantId, nextMotion(this.playing[participantId], gesture, Date.now()));
   }
@@ -170,6 +191,7 @@ export class LobbyAvatars {
     this.saveRequest = null;
     for (const timer of this.timers.values()) window.clearTimeout(timer);
     this.timers.clear();
+    this.hiddenBots.clear();
     this.playing = {};
     this.yawById = {};
     this.confirmedYaw.clear();

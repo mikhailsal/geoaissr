@@ -1,3 +1,4 @@
+import { closeLobbyDialog } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 import manifest from '../../package.json' with { type: 'json' };
@@ -98,6 +99,7 @@ async function checkStage(page: Page, width: number, height: number): Promise<vo
     'Настройки звука',
     'Настройки партии',
     'Статистика',
+    'Список ИИ',
     'Начать',
   ]) {
     await expect(stage.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
@@ -162,14 +164,21 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
     await expect(page.getByText('Профиль создан. Вы уже в игре.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeInViewport({ ratio: 1 });
     if (await notice.isVisible()) await notice.click();
-    const add = page.getByRole('button', { name: 'Добавить ИИ', exact: true });
-    await expect(add).toBeVisible();
+    const launcher = page.getByRole('button', { name: 'Список ИИ', exact: true });
+    await expect(launcher).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Добавить ИИ' })).toHaveCount(0);
     await expectCenteredGestures(page.getByRole('group', { name: 'Жесты', exact: true }));
-    await add.click();
-    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(2);
-    await add.click();
-    await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(3);
-    await expect(add).toBeEnabled();
+    for (const count of [2, 3]) {
+      await launcher.click();
+      const list = page.getByRole('dialog', { name: 'Список ИИ' });
+      const add = list.getByRole('button', { name: 'Добавить ИИ', exact: true });
+      await add.click();
+      await expect(list.getByRole('listitem')).toHaveCount(count);
+      await expect(add).toBeEnabled();
+      await closeLobbyDialog(list);
+      await expect(launcher).toBeFocused();
+      await expect(page.getByRole('button', { name: /^Настройки ИИ: /u })).toHaveCount(count);
+    }
     await Promise.all(
       guests.map(async (guest) => {
         await guest.page.goto(server.guestUrl);
