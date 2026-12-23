@@ -274,31 +274,32 @@
     .crowded {
       --seat: 24%;
       --turn-target-width: min(100%, 13cqw);
+      /* Share the center column without a gap. Reserve a turn target, trophy
+         and nameplate for the back seat even on short landscape stages. */
+      --back-height: max(39%, var(--control-h) * 2 + var(--trophy-space));
       --frame: 34cqh;
-      height: 56%;
+      height: calc(100% - var(--back-height));
     }
     .crowded.wing {
       --distance: 34%;
-      --frame: 37cqh;
-      height: 60%;
+      --frame: 31cqh;
+      height: 56%;
       bottom: 10%;
     }
     .rear {
       --distance: 17%;
       --seat: 16%;
-      --frame: 28cqh;
+      --frame: 26cqh;
       height: 49%;
       bottom: 40%;
     }
     .rear.centered {
-      --frame: 25cqh;
-      height: 42%;
-      bottom: 58%;
+      --frame: 21cqh;
+      height: var(--back-height);
+      bottom: calc(100% - var(--back-height));
     }
     .group-4.wing {
       --distance: 28%;
-      --frame: 40cqh;
-      height: 67%;
     }
     .staggered.lead {
       --frame: 56cqh;

@@ -85,7 +85,8 @@ async function sample(page: Page, active: boolean) {
     // Equal consecutive readings need not mutate the DOM. Observe only the interval
     // registered while switching the meter on, without changing its cadence.
     const timers: Window = window;
-    const schedule = timers.setInterval;
+    const original = Object.getOwnPropertyDescriptor(timers, 'setInterval');
+    const schedule = timers.setInterval.bind(timers);
     let publications = 0;
     timers.setInterval = (handler, delay, ...args: unknown[]) => {
       if (delay !== 1000 || typeof handler !== 'function' || args.length) {
@@ -102,7 +103,8 @@ async function sample(page: Page, active: boolean) {
       version.click();
       start = await next();
     } finally {
-      timers.setInterval = schedule;
+      if (original) Object.defineProperty(timers, 'setInterval', original);
+      else Reflect.deleteProperty(timers, 'setInterval');
     }
     let previous = start;
     const readings = [];

@@ -108,6 +108,23 @@ async function filterRetainedOption(search: Locator) {
   await search.fill('Австр');
   await expect(options).toHaveText(['Австралия', 'Австрия']);
   const flag = options.filter({ hasText: 'Австрия' }).locator('img');
+  const list = page.getByTestId('region-options');
+  await list.evaluate((el) => {
+    el.addEventListener(
+      'click',
+      () => {
+        el.setAttribute('data-clicked', 'true');
+      },
+      { once: true },
+    );
+  });
+  await flag.hover();
+  await page.mouse.down();
+  await options.first().hover();
+  await page.mouse.up();
+  await expect(page.getByTestId('flag-preview')).toHaveCount(0);
+  await expect(list).not.toHaveAttribute('data-clicked', 'true');
+  await expect(search).toBeFocused();
   await flag.tap();
   await expectPreview(flag);
   await expect(search).toBeFocused();

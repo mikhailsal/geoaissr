@@ -3,7 +3,8 @@ import { prefersReducedMotion } from './keys';
 import '../styles/flag-preview.css';
 
 let current: { closing: boolean; dismiss(): void; remove(): void } | undefined;
-let pending: { pointerId: number; source: HTMLImageElement | undefined } | undefined;
+let pending:
+  { pointerId: number; x: number; y: number; source: HTMLImageElement | undefined } | undefined;
 
 function consume(event: Event): void {
   event.preventDefault();
@@ -26,13 +27,30 @@ function press(event: PointerEvent): void {
   // A small drift can retarget the click to the enclosing button. Wait for the click
   // rather than opening here: a touch scroll cancels the pointer instead.
   if (event.isPrimary) {
-    pending = { pointerId: event.pointerId, source: dismissing ? undefined : source };
+    pending = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      source: dismissing ? undefined : source,
+    };
   }
   consume(event);
 }
 
 function release(event: PointerEvent): void {
-  if (!pending || pending.pointerId !== event.pointerId || pending.source) return;
+  if (!pending || pending.pointerId !== event.pointerId) return;
+  if (pending.source) {
+    const { clientX: x, clientY: y } = event;
+    // Touch capture can keep targeting the image even after the pointer leaves it.
+    if (
+      Math.hypot(x - pending.x, y - pending.y) > 4 &&
+      document.elementFromPoint(x, y) !== pending.source
+    ) {
+      // Still consume the click, which may land on an ancestor of both options.
+      pending.source = undefined;
+    }
+    return;
+  }
   // Disabled controls can suppress click entirely. Keep the press reserved in case
   // a child still generates a compatibility click after the preview disappears.
   if (event.target instanceof Element && event.target.closest(':disabled')) current?.dismiss();
