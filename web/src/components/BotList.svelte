@@ -171,14 +171,15 @@
         ? `ИИ №${index + 1} · ${bot.name}`
         : bot.name}
       {@const blocked = !bot.enabled && capacity.enableBlocked !== null}
-      {@const check = currentVisionCheck(bot)}
+      {@const check = currentVisionCheck(bot, view.availableHarnesses)}
       {@const fallback = fallbackNote(bot, view.roundDurationSec)}
       <li data-bot-id={bot.id}>
         <div class="identity">
           <div class="details">
             <strong>{label}</strong>
             <p class="model">
-              {bot.model} · {#if bot.playStyle === 'detective'}{RU.playStyle.detective} · {RU
+              {#if bot.harness === 'api'}API ·
+              {/if}{bot.model} · {#if bot.playStyle === 'detective'}{RU.playStyle.detective} · {RU
                   .playStyle.eyes}: {eyesModel(bot).model}{:else}{RU.playStyle.intuit}{/if}
             </p>
           </div>

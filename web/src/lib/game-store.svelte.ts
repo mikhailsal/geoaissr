@@ -432,7 +432,7 @@ export class GameStore extends GameCommands {
   }
 
   checkBotVision(botId: string): void {
-    if (!this.startVisionCheck(botId)) return;
+    if (!this.startVisionCheck(botId, this.view)) return;
     this.visionToastByBot = { ...this.visionToastByBot, [botId]: undefined };
   }
 

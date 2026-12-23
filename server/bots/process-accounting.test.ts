@@ -167,3 +167,90 @@ test('retains stopped usage and finishes despite optional accounting errors', as
     }
   }
 });
+
+const apiTurn = {
+  type: 'api_usage',
+  inputTokens: 12,
+  outputTokens: 2,
+  cachedInputTokens: 4,
+  costUsd: 0.125,
+};
+
+test('a failed API bot keeps the provider bill before finish without consulting CLI prices', async () => {
+  const event = await failedApiAccounting([apiTurn]);
+  expect(event).toMatchObject({
+    accounting: { costUsd: 0.125, tokenUsage: { totalTokens: 14, cachedInputTokens: 4 } },
+  });
+});
+
+test('API bills survive missing token counts, including explicit zero cost', async () => {
+  const event = await failedApiAccounting([
+    { ...apiTurn, costUsd: 0.5 },
+    { type: 'api_usage', inputTokens: 3, cachedInputTokens: 0, costUsd: 0.25 },
+  ]);
+  expect(event).toMatchObject({ accounting: { costUsd: 0.75 } });
+  expect(event).not.toHaveProperty('accounting.tokenUsage');
+  const free = await failedApiAccounting([{ type: 'api_usage', costUsd: 0 }]);
+  expect(free).toMatchObject({ accounting: { costUsd: 0 } });
+  expect(free).not.toHaveProperty('accounting.tokenUsage');
+});
+
+async function failedApiAccounting(turns: unknown[]) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-api-accounting-'));
+  const events: EngineEvent[] = [];
+  let estimated = false;
+  const handle: ActiveBotHandle = {
+    matchId: 'match',
+    gen: 2,
+    roundNumber: 3,
+    slotId: 'bot',
+    workDir: path.join(dir, 'bot'),
+    token: 'secret',
+    abortQueue: () => {},
+    stopped: false,
+    releaseObserve: () => {},
+    setStartedAt: () => {},
+  };
+  try {
+    spawnAndMonitorBotProcess({
+      childrenFile: path.join(dir, 'children.json'),
+      api: { baseUrl: '', unregisterBot: () => {} } as unknown as BotToolApiServer,
+      activeHandles: new Map([[handle.slotId, handle]]),
+      handle,
+      slot: { id: 'bot', harness: 'api', model: 'test:free' } as BotSlotConfig,
+      target: {} as RoundTarget,
+      roundNumber: 3,
+      moveEnabled: false,
+      prompt: '',
+      didSubmitGuess: () => false,
+      dispatch: (event) => {
+        events.push(event);
+      },
+      estimateCost: () => {
+        estimated = true;
+        return Promise.resolve({ costUsd: 10 });
+      },
+      buildCustomLaunchSpec: ({ workDir }) => ({
+        cmd: [
+          process.execPath,
+          '--no-env-file',
+          '-e',
+          `for (const turn of ${JSON.stringify(turns)}) console.log(JSON.stringify(turn)); process.exitCode = 1`,
+        ],
+        cwd: workDir,
+      }),
+    });
+    await handle.proc?.exited;
+    await handle.proc?.drained;
+    const deadline = Date.now() + 3000;
+    while (!events.some((event) => event.type === 'bot_finished') && Date.now() < deadline)
+      await Bun.sleep(10);
+    expect(events.map((event) => event.type)).toEqual(['bot_accounting', 'bot_finished']);
+    expect(events[1]).toMatchObject({ aborted: true });
+    expect(estimated).toBe(false);
+    return events[0];
+  } finally {
+    await handle.proc?.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

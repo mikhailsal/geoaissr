@@ -1,13 +1,17 @@
-import { HARNESS_IDS, type HarnessId } from '../../shared/storage-schemas.ts';
+import type { HarnessId } from '../../shared/storage-schemas.ts';
 import { SPOT_ID_PATTERN } from './manifest.ts';
 
 export type EvalImageSize = 256 | 400 | 640;
+
+// Evaluations launch bots outside the lobby's API vision and route checks.
+const EVAL_HARNESSES = ['codex', 'claude', 'agy'] as const satisfies readonly HarnessId[];
+type EvalHarness = (typeof EVAL_HARNESSES)[number];
 
 export interface EvalArgs {
   dry: boolean;
   nmpz: boolean;
   help: boolean;
-  harness: HarnessId;
+  harness: EvalHarness;
   datasetDir: string | null;
   /** Manifest ids selected with `--spot`; empty means every spot. */
   spotIds: string[];
@@ -51,7 +55,7 @@ export const FLAG_SPECS: readonly FlagSpec[] = [
     help: 'fake bots, no CLI launched, never committed',
   },
   { name: '--nmpz', kind: 'bool', fallback: 'off', help: 'one fixed frame, no look or move' },
-  { name: '--harness', kind: 'value', fallback: 'claude', help: HARNESS_IDS.join(' | ') },
+  { name: '--harness', kind: 'value', fallback: 'claude', help: EVAL_HARNESSES.join(' | ') },
   {
     name: '--dataset',
     kind: 'value',
@@ -225,12 +229,16 @@ function parseImageSize(raw: RawFlags): EvalImageSize {
   return size;
 }
 
-function parseHarness(raw: RawFlags): HarnessId {
+function parseHarness(raw: RawFlags): EvalHarness {
   const harness = raw.values.get('--harness') ?? 'claude';
-  if (!(HARNESS_IDS as readonly string[]).includes(harness)) {
-    throw new EvalArgsError(`unknown harness "${harness}"`, `allowed: ${HARNESS_IDS.join(', ')}`);
+  const allowed = EVAL_HARNESSES.find((id) => id === harness);
+  if (!allowed) {
+    throw new EvalArgsError(
+      `unknown harness "${harness}"`,
+      `allowed: ${EVAL_HARNESSES.join(', ')}`,
+    );
   }
-  return harness as HarnessId;
+  return allowed;
 }
 
 function parseLabel(raw: RawFlags): string | null {

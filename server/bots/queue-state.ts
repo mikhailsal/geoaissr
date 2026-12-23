@@ -5,6 +5,8 @@ export interface ToolResponsePayload {
   text: string;
   images?: Array<{ name: string; base64: string; mimeType: string }>;
   isError?: boolean;
+  /** A coordinate-only final_guess would be corrected, not finalized. */
+  checkpointAllowed?: boolean;
 }
 
 /** A guess as the engine stores it: the finding and shifts travel through `onFinding`. */

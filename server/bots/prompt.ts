@@ -45,6 +45,7 @@ export function buildBotRoundPrompt(opts: {
   personalityPreset: PersonalityPreset;
   personalityText: string;
   deliveryMode: 'mcp' | 'file';
+  apiDelivery?: boolean;
 }): string {
   return loadPrompt(opts.nmpz ? 'nmpz.txt' : 'intuit.txt', {
     botName: sanitizeSingleLine(opts.botName, 24) || 'Bot',
@@ -56,6 +57,7 @@ export function buildBotRoundPrompt(opts: {
     quipMaxLen: QUIP_MAX_LEN,
     toneLine: buildToneLine(opts.personalityPreset, opts.personalityText),
     fileDelivery: opts.deliveryMode === 'file',
+    apiDelivery: opts.apiDelivery ?? false,
   });
 }
 
@@ -66,7 +68,7 @@ export function buildVisionCheckPrompt(
   const readInstruction =
     deliveryMode === 'file'
       ? 'Прочитай сохранённый файл из рабочей директории через read_file.'
-      : 'Просмотри полученное изображение из ответа observe.';
+      : 'Рассмотри изображение, которое получишь после вызова observe.';
   return [
     `Служебная самопроверка зрения (${imageSize}px).`,
     `1. Вызови observe().`,

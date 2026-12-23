@@ -39,7 +39,7 @@
         class="btn"
         class:btn-primary={selected === style}
         aria-pressed={selected === style}
-        disabled={!isHost}
+        disabled={!isHost || (style === 'detective' && slot.harness === 'api')}
         onclick={() => {
           if (selected !== style) onUpdate({ playStyle: style });
         }}
@@ -55,6 +55,11 @@
       {RU.playStyle.intuitHint}
     {/if}
   </span>
+  {#if slot.harness === 'api' || (selected === 'detective' && availableHarnesses.some((entry) => entry.id === 'api' && entry.available && entry.apiModels?.length))}
+    <span class="slot-hint"
+      >Для API доступен только «Интуит». «Детективу» нужен CLI для мозга и глаз.</span
+    >
+  {/if}
   {#if fallback}
     <p class="slot-warn" role="note">{fallback}</p>
   {:else if frameNote}

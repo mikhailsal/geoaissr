@@ -1,11 +1,5 @@
 import { cameraPatch, planMixedCamera } from './camera.ts';
-import {
-  BOT_NAME_MAX_LEN,
-  botNameFromModel,
-  isAutoBotName,
-  PRESET_CONFIGS,
-  type DifficultyPreset,
-} from '../../shared/bot-tools.ts';
+import { BOT_NAME_MAX_LEN, PRESET_CONFIGS, type DifficultyPreset } from '../../shared/bot-tools.ts';
 import { avatarAppearanceSchema, type AvatarAppearance } from '../../shared/avatar.ts';
 import { remainingBotSeats, nextBotColor } from './seats.ts';
 import {
@@ -14,6 +8,8 @@ import {
   type LobbySettingsPatch,
 } from '../../shared/protocol.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
+import { apiRoleProblem } from '../../shared/play-style.ts';
+import { apiModelCheckId } from './bot-eligibility.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
 import {
   cameraSelectionFields,
@@ -22,7 +18,13 @@ import {
   type HarnessId,
   type SettingsFile,
 } from '../../shared/storage-schemas.ts';
-import { eyesPatchInvalid, keepVisionCheck, mergeBotSlotPatch } from './bot-slot-patch.ts';
+import {
+  defaultSlotName,
+  hasDefaultSlotName,
+  eyesPatchInvalid,
+  keepVisionCheck,
+  mergeBotSlotPatch,
+} from './bot-slot-patch.ts';
 import type { PlayerState, ReduceOutput, RoomState } from './types.ts';
 
 let botSeqCounter = 0;
@@ -44,7 +46,7 @@ function pickHarnessDefaults(availableHarnesses: readonly HarnessCatalogEntry[])
           : usable.id === 'codex'
             ? 'gpt-6-luna'
             : 'gemini-3.8-flash-low'),
-      enabled: true,
+      enabled: usable.id !== 'api',
     };
   }
   const first = availableHarnesses[0];
@@ -93,6 +95,7 @@ export function handleUpdateLobby(
   const player = state.players[playerId];
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
 
+  if ('bots' in patch) return { state, effects: [], ack: 'invalid' };
   const hasEnabledBot = state.settings.bots.some((b) => b.enabled);
   let requestedDuration = patch.roundDurationSec ?? state.settings.roundDurationSec;
   // One patch can be corrected twice; the host reads about both.
@@ -148,7 +151,8 @@ function rejectBotAppend(state: RoomState, playerId: string): ReduceOutput | und
 
 function copyName(source: BotSlotConfig, bots: BotSlotConfig[]): string {
   // The lobby numbers duplicate labels without turning a model name into a manual one.
-  if (isAutoBotName(source.name, source.model)) return source.name;
+  if (hasDefaultSlotName(source))
+    return source.harness === 'api' ? defaultSlotName(source, bots) : source.name;
   for (let index = 2; ; index++) {
     const suffix = ` ${index}`;
     let stem = '';
@@ -157,7 +161,8 @@ function copyName(source: BotSlotConfig, bots: BotSlotConfig[]): string {
       stem += character;
     }
     const name = stem.trimEnd() + suffix;
-    if (!isAutoBotName(name, source.model) && !bots.some((bot) => bot.name === name)) return name;
+    if (!hasDefaultSlotName({ ...source, name }) && !bots.some((bot) => bot.name === name))
+      return name;
   }
 }
 
@@ -171,6 +176,7 @@ export function handleCopyBot(state: RoomState, playerId: string, botId: string)
     structuredClone(source),
     { enabled: false },
     state.availableHarnesses,
+    state.settings.bots,
   );
   delete copy.lastVisionCheck;
   delete copy.winResetAt;
@@ -184,7 +190,7 @@ export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
   const def = pickHarnessDefaults(state.availableHarnesses);
   const preset = PRESET_CONFIGS.amateur;
   return appendBot(state, {
-    name: botNameFromModel(def.model),
+    name: defaultSlotName(def, state.settings.bots),
     enabled: def.enabled && remainingBotSeats(state) > 0,
     harness: def.harness,
     model: def.model,
@@ -249,6 +255,8 @@ export function handleUpdateBot(
   }
   const idx = state.settings.bots.findIndex((b) => b.id === botId);
   const existingBot = idx >= 0 ? state.settings.bots[idx] : undefined;
+  if ('lastVisionCheck' in patch || 'apiCheckId' in patch)
+    return { state, effects: [], ack: 'invalid' };
   if (!existingBot) return { state, effects: [], ack: 'invalid' };
   const appearance =
     patch.avatar === undefined ? undefined : avatarAppearanceSchema.safeParse(patch.avatar);
@@ -256,7 +264,21 @@ export function handleUpdateBot(
   if (eyesPatchInvalid(existingBot, patch, state.availableHarnesses)) {
     return { state, effects: [], ack: 'invalid' };
   }
-  const updated = mergeBotSlotPatch(existingBot, patch, state.availableHarnesses);
+  const updated = mergeBotSlotPatch(
+    existingBot,
+    patch,
+    state.availableHarnesses,
+    state.settings.bots,
+  );
+  if (apiRoleProblem(updated)) return { state, effects: [], ack: 'invalid' };
+  // A stale saved model can still be disabled or replaced, never selected or enabled.
+  if (
+    updated.harness === 'api' &&
+    (patch.harness !== undefined || patch.model !== undefined || patch.enabled === true) &&
+    !apiModelCheckId(updated, state.availableHarnesses)
+  ) {
+    return { state, effects: [], ack: 'invalid' };
+  }
   if (!existingBot.enabled && updated.enabled && remainingBotSeats(state) <= 0) {
     return { state, effects: [], ack: 'invalid' };
   }

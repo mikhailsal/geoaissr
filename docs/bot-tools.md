@@ -172,7 +172,19 @@ The start prompts are plain text files in `server/bots/prompts/`: `intuit.txt`, 
 
 With `--fake` a scripted brain and scripted eyes play through the real session: a report, three exchanges (one with a drive when movement is on, one unreadable text, one unsure answer, one control check) and a final guess. The token numbers on the badge are made up, so the split by process can be seen without a CLI.
 
+## API harness
+
+[Server setup and verification](../README.md#api-opponents) are required for each API opponent. The built-in client runs one Intuit process. It sends the selected model ID unchanged to `POST /chat/completions` and relays one native function call at a time to the same local game tools as the CLI bridge. It requires `observe` first and an accepted `final_guess` to finish. During verification the code appears only in the JPEG. Neither a plain text answer nor a checkpoint passes the check.
+
+Each tool reply carries text and the matching call ID. The next user message carries any frames as `image_url` parts with JPEG data URLs. Only the newest batch of images stays in context. Earlier findings remain in the tool arguments within a window of six exchanges. The request limit is 6 MiB, including at most 128 KiB outside image data URLs.
+
+A round allows up to 48 model turns, a vision check up to six. Each turn requests at most 1,024 output tokens and has a 30-second provider timeout. On `finish_reason: "length"` the client discards the incomplete call and asks for a shorter reply within the same limits. A short HTTP 429 wait permits one retry. Repeated invalid calls, persistent rate limits and timeouts stop the bot. These limits do not cap charges.
+
+With less than 16 seconds left or on the last model turn, the client skips new camera actions. If the pending step still has its one correction, the client submits a valid `current_guess` from a new `look` or `move` as a coordinate-only `final_guess` checkpoint. It never repeats that fallback to force finalization. If time and turns remain, the model can still submit its own final answer.
+
 ## Usage and price estimates
+
+The API harness sums per-response `usage.prompt_tokens`, `usage.completion_tokens` and `usage.prompt_tokens_details.cached_tokens`. It sums `usage.cost` in USD only when reported throughout, including explicit zero. Missing cost is unknown, not a free round. Consult the provider for actual charges and grant usage.
 
 Normalized `inputTokens` includes cached reads; `cachedInputTokens` is a subset. `totalTokens` is normalized input plus output. Claude input includes its separately reported cache creation and cache reads. Codex already includes cached reads in its input count. AGY's reported total determines whether its raw input already includes cache reads or reports them separately, so cached input is counted once. Ambiguous or contradictory AGY usage is unavailable. See its [official headless documentation](https://antigravity.google/docs/cli/headless/#read-the-results) for the raw counters. Terminal totals are used without also summing intermediate snapshots. Missing or invalid usage is unavailable. Codex skips unrelated oversized lines and discards accumulated counters when a malformed, truncated or oversized terminal event is identifiable in its bounded prefix.
 
@@ -180,7 +192,7 @@ A Detective bot reports the sum of its two processes as `tokenUsage`, the parts 
 
 A paid game turn counts a successful `look` or `move`, not a model request. Observation, checkpoint and final submissions and image-file reads can require further model exchanges and repeated input processing even when only one paid turn is used.
 
-The public [OpenRouter model list](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties) supplies USD-per-token prompt, completion and optional cache-read prices. The estimate is:
+For CLI opponents, the public [OpenRouter model list](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties) supplies USD-per-token prompt, completion and optional cache-read prices. The estimate is:
 
 ```text
 max(0, inputTokens - cachedInputTokens) * promptPrice
@@ -204,7 +216,7 @@ The server writes daily JSON Lines files at `{dataDir}/logs/YYYY-MM-DD.jsonl` an
 - `harness_tool_call` copies AGY guard attempts with `phase: "attempt"`, observed time, tool and allow/deny decision; a record shows an attempted operation, not proof that it completed successfully. The hook journal is copied before the round's `workDir` is removed. Concurrent writes are serialized and capped at 256 KiB; collection accepts at most 512 records. Malformed, overflowing or dropped journal records produce `harness_monitor_error`, while permission decisions remain unchanged.
 - `harness_monitor_error` reports issues collecting usage or diagnostics. Diagnostic capture is best-effort and does not alter gameplay.
 
-The logger redacts known tokens and keys, omits payload fields such as base64/data and data URIs, and bounds diagnostic content (strings to 4,096 characters, approximately 16 KiB of total text, nesting depth 6, arrays to 32 items and objects to 40 keys). Terminal JSON does not provide hidden model reasoning or per-generation provider usage, so those details are not captured. Usage values and cost estimates describe only the counters and pricing available from the CLI and catalog.
+The logger redacts known tokens and keys, omits payload fields such as base64/data and data URIs, and bounds diagnostic content (strings to 4,096 characters, approximately 16 KiB of total text, nesting depth 6, arrays to 32 items and objects to 40 keys). CLI terminal JSON does not provide hidden model reasoning or per-generation provider usage. Usage values and costs reflect only available counters, prices and provider reports.
 
 For example, filter one match and event from the current day's file with `jq`:
 

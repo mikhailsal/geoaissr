@@ -133,7 +133,7 @@ export function resolveInstalledCliVersions(
 ): Partial<Record<HarnessId, string>> {
   const out: Partial<Record<HarnessId, string>> = {};
   for (const h of harnesses) {
-    if (!h.available) continue;
+    if (!h.available || h.id === 'api') continue;
     const res = probe(getHarnessMeta(h.id).binary, ['--version'], timeoutMs);
     if (!res.found || res.status !== 0) continue;
     const version = res.stdout.trim().split(/\r?\n/)[0];
@@ -208,18 +208,26 @@ function recordBotAccounting(opts: Parameters<typeof attachBotProcessMonitor>[0]
   logBotDiagnostic(opts.logger, 'harness_usage', {
     ...botLogIdentity(opts),
     ...opts.parser.getDiagnostics(),
-    rawCounterScope: opts.harnessName === 'codex' ? 'last-turn' : 'terminal',
+    rawCounterScope:
+      opts.harnessName === 'codex' || opts.harnessName === 'api' ? 'last-turn' : 'terminal',
     tokenUsage: tokenUsage ?? null,
   });
-  if (!tokenUsage) return;
+  const costUsd = opts.parser.getCostUsd() ?? null;
+  if (!tokenUsage && (opts.harnessName !== 'api' || costUsd === null)) return;
   const identity = {
     matchId: opts.handle.matchId,
     gen: opts.handle.gen,
     roundNumber: opts.handle.roundNumber,
     botId: opts.handle.slotId,
   };
-  opts.dispatch({ type: 'bot_accounting', ...identity, accounting: { tokenUsage, costUsd: null } });
-  if (!opts.estimateCost) return;
+  const accounting = tokenUsage ? { tokenUsage, costUsd } : { costUsd };
+  opts.dispatch({ type: 'bot_accounting', ...identity, accounting });
+  if (opts.harnessName === 'api') {
+    // A similarly named model's list price cannot replace a route's actual bill.
+    logBotDiagnostic(opts.logger, 'harness_cost', { ...botLogIdentity(opts), costUsd });
+    return;
+  }
+  if (!tokenUsage || !opts.estimateCost) return;
   void Promise.resolve()
     .then(() => opts.estimateCost?.(opts.model, tokenUsage))
     .then((estimate) => {
@@ -424,7 +432,7 @@ export function spawnAndMonitorBotProcess(opts: {
     const proc = spawnManaged({
       cmd: spec.cmd,
       cwd: path.resolve(spec.cwd),
-      env: buildSanitizedChildEnv(),
+      env: opts.slot.harness === 'api' ? {} : buildSanitizedChildEnv(),
       stdinText: spec.stdinText,
       kind: 'bot',
       childrenFile: opts.childrenFile,

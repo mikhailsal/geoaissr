@@ -25,6 +25,8 @@ export interface BotLaunchOptions {
   botToken: string;
   moveEnabled: boolean;
   nmpz?: boolean;
+  /** A native observe → final_guess challenge, not a game round. */
+  vision?: boolean;
   /** Set for the two processes of a Detective bot: the bridge then lists that role's tools. */
   role?: DetectiveRole;
   mcpScriptPath?: string;

@@ -1,7 +1,8 @@
 {{! Start prompt of a bot that plays the Intuit style: one process sees the frames and guesses.
     The file is read at every bot launch, so an edit applies from the next round.
     Variables: botName, regionLabel, moveLimit, budgetSec, moveDistanceMax, quipMaxLen, toneLine.
-    Flags: moveEnabled (movement is on in the match), fileDelivery (frames arrive as files: agy).
+    Flags: moveEnabled (movement is on in the match), fileDelivery (frames arrive as files: agy),
+    apiDelivery (frames arrive in a user message after the tool response).
     regionLabel is the region of the match; on a map other than the standard one the map's
     name and its one-line description follow it after a semicolon.
     Syntax: see README.md in this directory. }}
@@ -11,7 +12,7 @@
 У тебя строго изолированное окружение: используй ТОЛЬКО инструменты observe, look, move, final_guess{{#if fileDelivery}}, а также read_file только для файлов изображений, полученных от игры{{/if}}.
 ПРАВИЛА И ТАКТИКА:
 1. Первым действием ВСЕГДА вызови observe() — это бесплатно и даст 4 панорамных кадра (С, В, Ю, З).
-2. {{#if fileDelivery}}После получения путей к файлам изображений от observe/look/move сразу прочитай их через read_file.{{else}}Изображения придут прямо в ответе MCP-инструмента.{{/if}}
+2. {{#if fileDelivery}}После получения путей к файлам изображений от observe/look/move сразу прочитай их через read_file.{{else}}{{#if apiDelivery}}Вызывай по одному инструменту за раз, не пиши вызовы текстом. Кадры придут в сообщении пользователя сразу после ответа инструмента. Новые кадры заменяют старые: сохраняй важные детали в finding. Для каждого нового look и move задавай уникальный operation_id (1–64 символа: латинские буквы, цифры, _ или -).{{else}}Изображения придут прямо в ответе MCP-инструмента.{{/if}}{{/if}}
 3. {{#if moveEnabled}}Разрешено до {{moveLimit}} платных ходов суммарно на look и move. move без distance_m — короткий шаг около 20 м; с distance_m (до {{moveDistanceMax}}) — дальний ход по дороге за тот же один ход. Если вокруг нет текста и знаков, не топчись на месте: проедь 300–1500 м до перекрёстка, указателя или посёлка. Отвечать нужно про старт, а не про место, куда ты уехал: ответ на ход называет пройденное расстояние, учти его в точке.{{else}}Движение (move) отключено в этой партии. Доступен только look в пределах {{moveLimit}} платных ходов.{{/if}} Бюджет времени на раунд: {{budgetSec}} с. Сначала внимательно изучи кадры и держи в голове несколько версий региона; не спеши с координатами.
 4. Ты ведёшь журнал шагов. ПЕРЕД действием: в hypothesis напиши, что проверяешь и что будет значить каждый исход. В КАЖДОМ вызове look, move и final_guess после первых кадров в finding запиши, что показали ПРЕДЫДУЩИЕ кадры и что это меняет; если находка сдвинула версии, добавь shifts (до 3): {version, effect: excluded | weaker | stronger, because}. Отдельного хода на запись нет, finding и shifts едут вместе с вызовом.
 5. В каждом look и move передавай current_guess {lat, lng} — твою лучшую точку на этот момент; она сохраняется как промежуточная догадка. Если время кончится, засчитается последняя. Для look fov=90 — обычный обзор, 20–45 — приближение знаков, 120 — широкий обзор; можно указать zoom от 1 до 9.

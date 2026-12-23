@@ -3,7 +3,7 @@ import { playingColors, playingHumansInRound, remainingBotSeats } from './seats.
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
-import { roundHarnessProblem } from '../../shared/play-style.ts';
+import { botStartProblem } from './bot-eligibility.ts';
 import {
   COUNTDOWN_MS,
   MAX_PARTICIPANTS,
@@ -11,6 +11,7 @@ import {
   type PlayerView,
   type RoundResultEntryView,
 } from '../../shared/protocol.ts';
+import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import { getRegionLabelRu } from '../../shared/regions.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { computeFinalRankings } from './results.ts';
@@ -36,13 +37,13 @@ export function computeStartBlockedReasons(state: RoomState): string[] {
     reasons.push(`Карта у хоста не загрузилась: ${hostPlayer.mapsError}`);
   }
 
-  // The same check as the round start: a Detective needs the harness of its eyes as well.
-  const duration = state.settings.roundDurationSec;
-  const unavailableBot = state.settings.bots.find(
-    (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) !== undefined,
-  );
-  if (unavailableBot) {
-    reasons.push(`ИИ-бот «${unavailableBot.name}» недоступен в текущей среде`);
+  for (const bot of state.settings.bots) {
+    if (!bot.enabled) continue;
+    const problem = botStartProblem(bot, state);
+    if (problem) {
+      reasons.push(problem);
+      break;
+    }
   }
   const { map, region } = state.settings;
   const emptyReason = emptyMapRegionReason(map, region, getRegionLabelRu(region));
@@ -347,6 +348,18 @@ function projectBlock(
   };
 }
 
+/** Keep public opponent names, but never send API route IDs or vision proofs to guests. */
+function guestSlot(slot: BotSlotConfig): BotSlotConfig {
+  const api = slot.harness === 'api';
+  const apiEyes = slot.eyes?.harness === 'api';
+  if (!api && !apiEyes && slot.lastVisionCheck?.apiCheckId === undefined) return slot;
+  const projected = { ...slot };
+  if (api) projected.model = 'API';
+  if (apiEyes) delete projected.eyes;
+  delete projected.lastVisionCheck;
+  return projected;
+}
+
 export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
@@ -398,13 +411,15 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     bots: settings.bots.map((b) => {
       const color = colors.bots.get(b.id) ?? b.color;
       return {
-        ...b,
+        ...(viewerIsHost ? b : guestSlot(b)),
         color,
         ...(color !== b.color ? { preferredColor: b.color } : {}),
         wins6h: state.wins6h.byBotId[b.id] ?? 0,
       };
     }),
-    availableHarnesses: state.availableHarnesses,
+    availableHarnesses: viewerIsHost
+      ? state.availableHarnesses
+      : state.availableHarnesses.filter((h) => h.id !== 'api'),
     loading: projectLoading(state, viewerId),
     active: projectActive(state, viewerId, now),
     results: projectResults(state, viewerId, viewerIsHost),

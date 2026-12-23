@@ -1,6 +1,6 @@
 # geoaissr
 
-A multiplayer geography guessing game for up to 12 participants, including 1–8 people and up to 11 AI opponents (`claude`, `codex`, `agy`). The server runs on the host's computer and shares a common room with friends through a one-time link, using a Cloudflare Quick Tunnel or your own `--public-url`.
+A multiplayer geography guessing game for up to 12 participants, including 1–8 people and up to 11 AI opponents (`claude`, `codex`, `agy` or an [optional API](#api-opponents)). The server runs on the host's computer and shares a common room with friends through a one-time link, using a Cloudflare Quick Tunnel or your own `--public-url`.
 
 ## Quick start (4 steps)
 
@@ -72,7 +72,7 @@ Turn off **«Отправлять диагностику»** before joining, in 
 
 ### AI opponents
 
-The AI opponents use CLI tools that are already installed and signed in on the host's machine (`claude`, `codex`, `agy`):
+By default, AI opponents use CLI tools that are already installed and signed in on the host's machine (`claude`, `codex`, `agy`):
 
 - Before playing with friends, it is recommended to turn off model training on your prompts in the account settings of Claude, OpenAI Codex / ChatGPT and Antigravity (`agy`).
 - **Important about `agy`:** `agy` can technically read the user's files when it runs on the system (unlike `claude`/`codex`, where snapshots are passed only in the memory of the MCP process). Do not keep plaintext secrets or private keys in your home directory; `.env` is passed only to the game process.
@@ -90,15 +90,55 @@ The bots' start prompts are plain text files in `server/bots/prompts/`. Edit a f
 
 After a round, open an AI's **«почему?»** card to inspect its step journal: the reason before each action, the finding after it, which region versions were excluded or weakened, and a first-person summary. A **«Черновик»** badge means the latest saved checkpoint (`current_guess`) was scored because the bot ended without a final submission.
 
-The token badge shows CLI-reported usage when available. Its tooltip separates input, output and cached input and identifies the matched OpenRouter model. The dollar value shows three decimal places with **«API-цена для справки»**, using OpenRouter reference prices rather than the host's subscription bill; approximate model matches are labelled. Missing usage, prices or a suitable match appear as **«н/д»**. The model-price list is cached for 24 hours in `openrouter-models-cache.json` in the data directory; failed refreshes use the last readable cache.
+For CLI opponents, the token badge shows CLI-reported usage when available. Its tooltip separates input, output and cached input and identifies the matched OpenRouter model. The dollar value shows three decimal places with **«API-цена для справки»**, using OpenRouter reference prices rather than the host's subscription bill; approximate model matches are labelled. Missing usage, prices or a suitable match appear as **«н/д»**. The model-price list is cached for 24 hours in `openrouter-models-cache.json` in the data directory; failed refreshes use the last readable cache.
 
 For a Detective the card shows the eyes' report, every exchange between the brain and the eyes, and the token split by process.
 
 The [bot tool and accounting reference](docs/bot-tools.md) describes the step journal fields, checkpoints and final submissions, camera parameters, the Detective play style and token normalization. The dry evaluation exercises the runtime and scoring pipeline with fake bots; a live `bun run eval:bots` run measures one real bot configuration on the licensed photo set ([details](docs/evals/README.md)), and neither guarantees how well a model follows the prompt.
 
-**Host load and quotas**
+#### API opponents
 
-The server can run up to 11 opponents across all rooms combined. If another room has claimed the remaining capacity, choose fewer opponents or wait for that match to end. Eleven Intuits launch 11 CLI processes per round and eleven Detectives launch 22. Both roles use the host’s subscriptions. Start small and watch CPU, memory and provider limits before adding more.
+API play is off by default. Only the host can use it. In `--rooms`, only the installation owner can use it in a room they host. Granting another account hosting rights does not grant use of the server’s API key. API opponents play **«Интуит»** only, never either role in **«Детектив»**.
+
+**Connect the server.** Set these variables in the private server environment, not in the browser or a `VITE_` variable. For example, in Bash on Linux, with `GEOAISSR_AI_KEY` supplied separately by your secret manager, choose **one** base:
+
+```bash
+# Direct OpenRouter: use a dedicated OpenRouter key.
+export GEOAISSR_AI_BASE_URL='https://openrouter.ai/api/v1'
+
+# OR ai-proxy2: replace this example and use a dedicated proxy inference key.
+# export GEOAISSR_AI_BASE_URL='https://proxy.example.org/v1'
+```
+
+Use HTTPS or a protected local connection. The server sends the key as a Bearer token. The base must end in `/v1`, not `/chat/completions`. Run `bun run doctor` in the same environment before restarting the game. It checks the configuration and `GET /models`, plus `GET /key` for direct OpenRouter, without running inference. A proxy may serve a catalog without valid upstream credentials. Enforce authentication on [ai-proxy2](https://github.com/mikhailsal/ai-proxy2), disable key bypass and restrict the key to audited model mappings.
+
+**Choose eligible routes.** The server refreshes the list at startup and daily. After a temporary catalog load error, it retries after 1 minute, then 5 minutes, then every 15 minutes until the catalog loads. It compares the endpoint’s IDs with the public OpenRouter catalog, even for a proxy. A failed refresh blocks API play rather than authorizing stale routes. By default the list includes only:
+
+- **Free OpenRouter models** with image and native tool support. The exact ID must have zero input, output, image and request prices. For an explicit `:free` ID the last two may be absent. All reported prices, including the proxy’s, must be valid and zero. Cheap paid models do not qualify.
+- **Native Arena routes** advertised with an explicit `+arena` suffix. Missing capability data is not proof of support. Restrict the list to verified native mappings that accept `POST /chat/completions`, not Responses-only routes. Arena does not inherit the base model’s price.
+
+Use JSON arrays of exact catalog IDs, not patterns or automatic routers. Omit a restriction to allow that eligible group, or use `'[]'` to disable it. For example, to keep only one audited free route and disable Arena:
+
+```bash
+export GEOAISSR_AI_FREE_MODELS='["google/gemma-4-31b-it:free"]'
+export GEOAISSR_AI_ARENA_MODELS='[]'
+```
+
+To restrict Arena instead, set `GEOAISSR_AI_ARENA_MODELS` to an array of exact IDs ending in `+arena`. Verify where the proxy sends each alias. A matching name alone cannot guarantee the provider or the bill.
+
+**Optional BYOK.** Configure your own provider key at OpenRouter or the proxy first. Only then opt in to additional models, for example `export GEOAISSR_AI_MODELS='["openai/gpt-4o-mini"]'`. This adds an ID, not a billing policy. Enforce provider selection, disable paid fallback and set spending limits upstream. GeoAIssr cannot guarantee BYOK routing or enforce a dollar cap per match. Restart after changing the environment.
+
+**Verify before play.** In **«Список ИИ» → «Настройки»**, select **«Интуит» → «Харнесс (CLI или API)» → «API»**. Choose **«Модель API»** from the server list. Rates are USD per million input and output tokens where known. An unknown price does not mean free.
+
+**«Проверить зрение» makes real model requests.** Checks and games send prompts, tool exchanges and JPEG images to the configured service and its providers. Review retention and data use terms first, especially for Arena, which may retain submissions. Disable Arena if those terms are unsuitable.
+
+Both checks and games can use quota, draw down a provider grant or incur charges. The game sums reported tokens and costs, not your remaining credit. The server logs API vision check usage separately (`harness_usage` with `scope: "vision"`) and excludes it from match totals. Check grant usage and limits with the provider. A camera turn can take several model calls. See [API limits and accounting](docs/bot-tools.md#api-harness).
+
+Wait for **«Проверка пройдена»**. The model must use native tools to obtain an image and submit the random four-digit code it sees. A text reply is not enough. Repeat after copying an opponent or changing the model, route or image size. You cannot adjust effort for API opponents. If verification fails, retry, choose another model or switch off that opponent before starting.
+
+#### Host load and quotas
+
+The server can run up to 11 opponents across all rooms combined. If another room has claimed the remaining capacity, choose fewer opponents or wait for that match to end. With CLI opponents, eleven Intuits launch 11 CLI processes per round and eleven Detectives launch 22. Both roles use the host’s subscriptions. Start small and watch CPU, memory and provider limits before adding more.
 
 At the 11-opponent limit, [a GitHub Actions run on December 22, 2026](https://github.com/mikhailsal/geoaissr/actions/runs/51165447246/job/158021392872) measured tool discovery in 533 ms for Intuits (11 MCP bridges, 590 MiB summed RSS) and 1,021 ms for Detectives (22 bridges, 1,176 MiB summed RSS). The synthetic benchmark starts real bridges but simulates the CLI roles. Summing resident memory across concurrent bridges counts shared pages more than once. These figures exclude AI CLIs, gameplay and image processing, so they do not predict total host load or subscription usage.
 

@@ -54,6 +54,7 @@ function startVisionCheck(
     childrenFile: ctx.childrenFile,
     fakeMode: ctx.fakeMode,
     api: ctx.api,
+    logger: ctx.logger,
     slot,
     signal: ac.signal,
   }).finally(() => {

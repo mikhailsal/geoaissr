@@ -91,18 +91,49 @@ export function keepVisionCheck(slot: BotSlotConfig): BotSlotConfig['lastVisionC
     : undefined;
 }
 
+/** A configured API id can be a private alias, even without a namespace or suffix. */
+export function defaultSlotName(
+  slot: Pick<BotSlotConfig, 'harness' | 'model'>,
+  bots: readonly BotSlotConfig[],
+): string {
+  if (slot.harness !== 'api') return botNameFromModel(slot.model);
+  for (let index = 1; ; index++) {
+    const name = `Штурман №${index}`;
+    if (!bots.some((bot) => bot.name === name)) return name;
+  }
+}
+
+export function hasDefaultSlotName(slot: BotSlotConfig): boolean {
+  return slot.harness === 'api'
+    ? /^Штурман №[1-9]\d*$/u.test(slot.name)
+    : isAutoBotName(slot.name, slot.model);
+}
+
+function patchedName(
+  slot: BotSlotConfig,
+  next: BotSlotConfig,
+  name: unknown,
+  bots: readonly BotSlotConfig[],
+): string {
+  if (typeof name === 'string' && name.trim()) return name;
+  const reset = typeof name === 'string';
+  const changed =
+    slot.model !== next.model || (slot.harness === 'api') !== (next.harness === 'api');
+  if (!reset && (!changed || !hasDefaultSlotName(slot))) return slot.name;
+  if (!reset && slot.harness === 'api' && next.harness === 'api') return slot.name;
+  return defaultSlotName(
+    next,
+    bots.filter((bot) => bot.id !== slot.id),
+  );
+}
+
 export function mergeBotSlotPatch(
   slot: BotSlotConfig,
   patch: Record<string, unknown>,
   availableHarnesses: readonly HarnessCatalogEntry[],
+  bots: readonly BotSlotConfig[],
 ): BotSlotConfig {
   const next: BotSlotConfig = { ...slot };
-  // An empty name hands naming back to the model (see the end of this function).
-  const nameFollowsModel =
-    typeof patch.name === 'string'
-      ? patch.name.trim() === ''
-      : isAutoBotName(slot.name, slot.model);
-  if (typeof patch.name === 'string' && !nameFollowsModel) next.name = patch.name;
   if (typeof patch.color === 'string') next.color = patch.color as BotSlotConfig['color'];
   if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
   if (typeof patch.harness === 'string') {
@@ -161,9 +192,7 @@ export function mergeBotSlotPatch(
   }
   // The presets tune the brain only, so the eyes' effort leaves the preset as it is.
   if (typeof patch.eyesEffort === 'string') next.eyesEffort = patch.eyesEffort as EffortLevel;
-  if (nameFollowsModel && (next.model !== slot.model || typeof patch.name === 'string')) {
-    next.name = botNameFromModel(next.model);
-  }
+  next.name = patchedName(slot, next, patch.name, bots);
   // The stored check does not name its harness: one run by another CLI does not count, even
   // when that CLI lists the same model id.
   next.lastVisionCheck =
