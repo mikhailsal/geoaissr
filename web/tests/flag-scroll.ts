@@ -6,6 +6,41 @@ async function counters(session: CDPSession) {
   return { layouts: value('LayoutCount'), recalcs: value('RecalcStyleCount') };
 }
 
+// Observe at the scroll target, after window capture but before a deferred frame or outro can run.
+export async function expectScrollDismissal<T>(
+  scroller: Locator,
+  scroll: () => Promise<T>,
+  viewport: 'visual' | 'layout' = 'layout',
+) {
+  const preview = scroller.page().getByTestId('flag-preview');
+  await expect(preview).toHaveCount(1);
+  const first = await scroller.evaluateHandle((el, viewport) => {
+    const visual = viewport === 'visual' ? window.visualViewport : null;
+    if (viewport === 'visual' && !visual) throw new Error('Missing visual viewport');
+    const target = visual ?? (el === document.scrollingElement ? document : el);
+    const offset = () => [visual?.offsetLeft ?? el.scrollLeft, visual?.offsetTop ?? el.scrollTop];
+    const before = offset();
+    const result = { moved: false, removed: false };
+    target.addEventListener(
+      'scroll',
+      () => {
+        result.moved = offset().some((value, index) => value !== before[index]);
+        result.removed = !document.querySelector('[data-testid="flag-preview"]');
+      },
+      { once: true },
+    );
+    return result;
+  }, viewport);
+  try {
+    const value = await scroll();
+    await expect.poll(() => first.jsonValue()).toEqual({ moved: true, removed: true });
+    await expect(preview).toHaveCount(0);
+    return value;
+  } finally {
+    await first.dispose();
+  }
+}
+
 export async function measureFlagScroll(flag: Locator, start: number) {
   const page = flag.page();
   // Keep pointer hover changes and Playwright round trips out of the frame loop.
@@ -27,7 +62,7 @@ export async function measureFlagScroll(flag: Locator, start: number) {
         throw new Error('Expected space to scroll in both directions without clipping the flag');
       }
       const gaps: number[] = [];
-      // Travel 0 → +40 → -40 → +40 px. Leave a nonzero offset so a frozen preview fails.
+      // Travel 0 → +40 → -40 → +40 px, keeping the source fully in view throughout.
       let offset = 0;
       const first = await next();
       let previous = first;
@@ -36,11 +71,14 @@ export async function measureFlagScroll(flag: Locator, start: number) {
           offset += Math.sign(target - offset) * 4;
           list.scrollTop = origin + offset;
           const now = await next();
+          if (document.querySelector('[data-testid="flag-preview"]')) {
+            throw new Error(`Preview still present after scrolling ${offset}px`);
+          }
           gaps.push(now - previous);
           previous = now;
         }
       }
-      // Allow the last scroll event and a deferred positioning frame to finish before reading layout.
+      // Include any trailing work from the last scroll event in the layout counters.
       await next();
       await next();
       gaps.sort((a, b) => a - b);

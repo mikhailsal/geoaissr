@@ -2,7 +2,8 @@ import { flagPreviewBounds } from './flag-geometry';
 import { prefersReducedMotion } from './keys';
 import '../styles/flag-preview.css';
 
-let current: { closing: boolean; dismiss(): void; remove(): void } | undefined;
+let current:
+  { source: HTMLImageElement; closing: boolean; dismiss(): void; remove(): void } | undefined;
 let pending:
   { pointerId: number; x: number; y: number; source: HTMLImageElement | undefined } | undefined;
 
@@ -21,9 +22,8 @@ function flagTarget(event: MouseEvent): HTMLImageElement | undefined {
 function press(event: PointerEvent): void {
   if (event.button !== 0) return;
   if (event.isPrimary) pending = undefined;
-  const dismissing = current && !current.closing;
   const source = flagTarget(event);
-  if (!dismissing && !source) return;
+  if (!source && (!current || current.closing)) return;
   // A small drift can retarget the click to the enclosing button. Wait for the click
   // rather than opening here: a touch scroll cancels the pointer instead.
   if (event.isPrimary) {
@@ -31,7 +31,7 @@ function press(event: PointerEvent): void {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      source: dismissing ? undefined : source,
+      source,
     };
   }
   consume(event);
@@ -63,11 +63,12 @@ function activate(event: MouseEvent): void {
   if (pointer) pending = undefined;
   const source = origin ? origin.source : flagTarget(event);
   if (origin || source || (pointer && current && !current.closing)) consume(event);
-  if (current && !current.closing) {
-    current.dismiss();
-  } else if (source?.isConnected) {
+  // Two rows can show the same country. Only the original image toggles its preview.
+  if (source?.isConnected && (current?.closing || current?.source !== source)) {
     current?.remove();
     openFlag(source);
+  } else {
+    current?.dismiss();
   }
 }
 
@@ -94,7 +95,7 @@ export function installFlagPreviews(): void {
   window.addEventListener('click', activate, true);
 }
 
-/** The shutter hands off input before its leaves are unmounted. Skip even a pending outro. */
+/** Scrolling and shutter handoff release input immediately, even during an outro. */
 export function removeFlagPreview(): void {
   pending = undefined;
   current?.remove();
@@ -122,6 +123,7 @@ function openFlag(source: HTMLImageElement): void {
   function remove(): void {
     if (signal.aborted) return;
     lifetime.abort();
+    motion?.cancel();
     preview.remove();
     current = undefined;
   }
@@ -138,7 +140,7 @@ function openFlag(source: HTMLImageElement): void {
     motion.reverse();
   }
 
-  current = { closing: false, dismiss, remove };
+  current = { source, closing: false, dismiss, remove };
   const motion = prefersReducedMotion() ? null : zoomFlag(preview, initial.collapsed);
   function position(): void {
     const next = measureFlag(source, participant);
@@ -146,7 +148,7 @@ function openFlag(source: HTMLImageElement): void {
       remove();
       return;
     }
-    // Only an active zoom needs a new endpoint when clamping changes during scroll.
+    // Only an active zoom needs a new endpoint when the source moves or resizes.
     if (next.collapsed !== placement.collapsed && motion?.playState === 'running') {
       preview.style.setProperty('--collapsed', next.collapsed);
     }
@@ -154,6 +156,14 @@ function openFlag(source: HTMLImageElement): void {
     placement = next;
   }
   watchSource(source, position, remove, signal);
+  // The top-layer image sits outside the panel, so a wheel here may never scroll it.
+  preview.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey && (event.deltaX !== 0 || event.deltaY !== 0)) removeFlagPreview();
+    },
+    { passive: true, signal },
+  );
   window.addEventListener(
     'keydown',
     (event) => {
@@ -227,6 +237,12 @@ function watchSource(
   remove: () => void,
   signal: AbortSignal,
 ): void {
+  const openedAt = performance.now();
+  function onScroll(event: Event): void {
+    // scrollIntoView can queue a scroll before the click that opens this preview.
+    if (event.timeStamp < openedAt) return;
+    removeFlagPreview();
+  }
   let frame: number | undefined;
   function schedule(): void {
     if (signal.aborted || frame !== undefined) return;
@@ -259,8 +275,8 @@ function watchSource(
     size.disconnect();
     changes.disconnect();
   });
-  window.addEventListener('scroll', schedule, { capture: true, passive: true, signal });
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true, signal });
   window.addEventListener('resize', schedule, { signal });
-  window.visualViewport?.addEventListener('scroll', schedule, { passive: true, signal });
+  window.visualViewport?.addEventListener('scroll', onScroll, { passive: true, signal });
   window.visualViewport?.addEventListener('resize', schedule, { signal });
 }
