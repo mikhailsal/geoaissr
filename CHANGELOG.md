@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.31] - 2026-12-23
+
+### Fixed
+
+- **Lobby** With two characters on stage, the other character stands to your right, facing you. Groups of four and six now use staggered rows so nobody stands directly behind you.
+- **Flag previews** Scrolling is smoother with an enlarged flag open. The cursor now shows a pointing hand over both the flag and its preview.
+
 ## [0.7.30] - 2026-12-23
 
 ### Added

@@ -101,6 +101,10 @@ export function removeFlagPreview(): void {
 }
 
 function openFlag(source: HTMLImageElement): void {
+  const participant = source.closest('.rounds-matrix thead tr')?.querySelector('.sticky-col');
+  const initial = measureFlag(source, participant);
+  if (!initial) return;
+  let placement = initial;
   const dialog = source.closest('dialog');
   const preview = new Image();
   preview.className = 'flag-preview';
@@ -109,6 +113,7 @@ function openFlag(source: HTMLImageElement): void {
   preview.alt = '';
   preview.src = source.src;
   preview.draggable = false;
+  placeFlag(preview, initial);
   (dialog ?? document.body).append(preview);
   preview.showPopover();
 
@@ -128,24 +133,26 @@ function openFlag(source: HTMLImageElement): void {
       remove();
       return;
     }
+    preview.style.setProperty('--collapsed', placement.collapsed);
     motion.onfinish = remove;
     motion.reverse();
   }
 
   current = { closing: false, dismiss, remove };
-  const participant = source.closest('.rounds-matrix thead tr')?.querySelector('.sticky-col');
+  const motion = prefersReducedMotion() ? null : zoomFlag(preview, initial.collapsed);
   function position(): void {
-    positionFlag(source, preview, remove, participant);
+    const next = measureFlag(source, participant);
+    if (!next) {
+      remove();
+      return;
+    }
+    // Only an active zoom needs a new endpoint when clamping changes during scroll.
+    if (next.collapsed !== placement.collapsed && motion?.playState === 'running') {
+      preview.style.setProperty('--collapsed', next.collapsed);
+    }
+    placeFlag(preview, next, placement);
+    placement = next;
   }
-  position();
-  if (signal.aborted) return;
-  const motion = prefersReducedMotion()
-    ? null
-    : preview.animate([{ transform: 'var(--collapsed)' }, { transform: 'none' }], {
-        duration: 150,
-        easing: 'ease-out',
-        fill: 'both',
-      });
   watchSource(source, position, remove, signal);
   window.addEventListener(
     'keydown',
@@ -161,12 +168,21 @@ function openFlag(source: HTMLImageElement): void {
   dialog?.addEventListener('close', remove, { signal });
 }
 
-function positionFlag(
+function zoomFlag(preview: HTMLImageElement, collapsed: string): Animation {
+  preview.style.setProperty('--collapsed', collapsed);
+  return preview.animate([{ transform: 'var(--collapsed)' }, { transform: 'none' }], {
+    duration: 150,
+    easing: 'ease-out',
+    fill: 'backwards',
+  });
+}
+
+type Placement = ReturnType<typeof flagPreviewBounds> & { collapsed: string };
+
+function measureFlag(
   source: HTMLImageElement,
-  preview: HTMLImageElement,
-  remove: () => void,
   participant: Element | null | undefined,
-): void {
+): Placement | undefined {
   const flag = source.getBoundingClientRect();
   const visual = window.visualViewport;
   const viewport = {
@@ -185,20 +201,24 @@ function positionFlag(
     flag.left >= viewport.left + viewport.width ||
     flag.top >= viewport.top + viewport.height
   ) {
-    remove();
-    return;
+    return undefined;
   }
-  const { left, top, width, height } = flagPreviewBounds(flag, viewport);
-  const x = flag.left - left + (flag.width - width) / 2;
-  const y = flag.top - top + (flag.height - height) / 2;
-  preview.style.left = `${left}px`;
-  preview.style.top = `${top}px`;
-  preview.style.width = `${width}px`;
-  preview.style.height = `${height}px`;
-  preview.style.setProperty(
-    '--collapsed',
-    `translate(${x}px, ${y}px) scale(${flag.width / width})`,
-  );
+  const bounds = flagPreviewBounds(flag, viewport);
+  const x = flag.left - bounds.left + (flag.width - bounds.width) / 2;
+  const y = flag.top - bounds.top + (flag.height - bounds.height) / 2;
+  return {
+    ...bounds,
+    collapsed: `translate(${x}px, ${y}px) scale(${flag.width / bounds.width})`,
+  };
+}
+
+function placeFlag(preview: HTMLImageElement, next: Placement, previous?: Placement): void {
+  if (next.width !== previous?.width) preview.style.width = `${next.width}px`;
+  if (next.height !== previous?.height) preview.style.height = `${next.height}px`;
+  // Keep tracking independent of the zoom's animated transform.
+  if (!previous || next.left !== previous.left || next.top !== previous.top) {
+    preview.style.translate = `${next.left}px ${next.top}px`;
+  }
 }
 
 function watchSource(
@@ -207,6 +227,14 @@ function watchSource(
   remove: () => void,
   signal: AbortSignal,
 ): void {
+  let frame: number | undefined;
+  function schedule(): void {
+    if (signal.aborted || frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      position();
+    });
+  }
   // IntersectionObserver also accounts for clipping by nested scrollers.
   const visibility = new IntersectionObserver(
     (entries) => {
@@ -214,10 +242,10 @@ function watchSource(
     },
     { threshold: [0, Number.EPSILON] },
   );
-  const size = new ResizeObserver(position);
+  const size = new ResizeObserver(schedule);
   const changes = new MutationObserver((records) => {
     if (records.some((record) => record.type === 'attributes')) remove();
-    else position();
+    else schedule();
   });
   visibility.observe(source);
   size.observe(source);
@@ -226,12 +254,13 @@ function watchSource(
   const list = source.closest('[role="listbox"]');
   if (list) changes.observe(list, { childList: true });
   signal.addEventListener('abort', () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
     visibility.disconnect();
     size.disconnect();
     changes.disconnect();
   });
-  window.addEventListener('scroll', position, { capture: true, signal });
-  window.addEventListener('resize', position, { signal });
-  window.visualViewport?.addEventListener('scroll', position, { signal });
-  window.visualViewport?.addEventListener('resize', position, { signal });
+  window.addEventListener('scroll', schedule, { capture: true, passive: true, signal });
+  window.addEventListener('resize', schedule, { signal });
+  window.visualViewport?.addEventListener('scroll', schedule, { passive: true, signal });
+  window.visualViewport?.addEventListener('resize', schedule, { signal });
 }

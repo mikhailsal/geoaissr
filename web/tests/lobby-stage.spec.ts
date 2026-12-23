@@ -88,7 +88,30 @@ async function expectClearTargets(page: Page): Promise<void> {
   expect(problems).toEqual([]);
 }
 
-type Seat = { x: number; bottom: number; height: number };
+type Seat = {
+  x: number;
+  bottom: number;
+  height: number;
+  figureWidth: number;
+  figureHeight: number;
+};
+
+function expectOneVacancy(even: Seat[], odd: Seat[]): void {
+  const vacant = [...odd];
+  for (const seat of even) {
+    const index = vacant.findIndex((other) => Math.abs(other.x - seat.x) < 1);
+    const match = vacant[index];
+    if (!match) throw new Error(`Unexpected seat at x=${seat.x}`);
+    expect(Math.abs(match.bottom - seat.bottom)).toBeLessThan(1);
+    expect(Math.abs(match.height - seat.height)).toBeLessThan(1);
+    expect(Math.abs(match.figureWidth - seat.figureWidth)).toBeLessThan(1);
+    expect(Math.abs(match.figureHeight - seat.figureHeight)).toBeLessThan(1);
+    vacant.splice(index, 1);
+  }
+  expect(vacant).toHaveLength(1);
+  // Either side may be vacant in the rear, but never sacrifice a front wing.
+  if (even.length > 2) expect(odd.slice(3)).toContain(vacant[0]);
+}
 
 function expectMirrored(row: Seat[]): void {
   const ordered = row.toSorted((a, b) => a.x - b.x);
@@ -101,17 +124,30 @@ function expectMirrored(row: Seat[]): void {
   }
 }
 
-async function expectArrangement(page: Page, width: number): Promise<void> {
-  const seats = await page.getByRole('article').evaluateAll((actors) =>
+async function readSeats(page: Page): Promise<Seat[]> {
+  return page.getByRole('article').evaluateAll((actors) =>
     actors.map((actor) => {
       const { left, width, bottom, height } = actor.getBoundingClientRect();
-      return { x: left + width / 2 - innerWidth / 2, bottom, height };
+      const figure = actor.querySelector('.figure')?.getBoundingClientRect();
+      if (!figure) throw new Error('Missing figure');
+      return {
+        x: left + width / 2 - innerWidth / 2,
+        bottom,
+        height,
+        figureWidth: figure.width,
+        figureHeight: figure.height,
+      };
     }),
   );
+}
+
+function expectArrangement(seats: Seat[], width: number): void {
   const self = seats[0];
   if (!self) throw new Error('Missing viewer');
   expect(Math.abs(self.x)).toBeLessThan(1);
   expect(self.bottom).toBeGreaterThanOrEqual(Math.max(...seats.map((seat) => seat.bottom)) - 1);
+  for (const seat of seats.slice(1)) expect(Math.abs(seat.x - self.x)).toBeGreaterThan(1);
+  if (seats.length === 2) expect(seats[1]?.x).toBeGreaterThan(1);
   if (seats.length === 6) {
     const mean = seats.reduce((sum, seat) => sum + seat.x, 0) / seats.length;
     expect(Math.abs(mean)).toBeLessThan(width * 0.04);
@@ -141,7 +177,13 @@ async function expectArrangement(page: Page, width: number): Promise<void> {
   }
 }
 
-async function inspectPage(page: Page, count: number, current: number): Promise<void> {
+async function inspectPage(
+  page: Page,
+  count: number,
+  current: number,
+  screenshotLabel = String(count),
+): Promise<Map<number, Seat[]>> {
+  const layouts = new Map<number, Seat[]>();
   const names = [
     viewer,
     ...cast.slice((current - 1) * 6, Math.min(current * 6, count - 1)).map((bot) => bot.name),
@@ -164,10 +206,12 @@ async function inspectPage(page: Page, count: number, current: number): Promise<
       await actors.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
     ).toEqual(names);
     await expect(actors.locator('.wins-plate:visible')).toHaveText(names.map(() => '0'));
-    await capture(page, `lobby-stage-${count}-p${current}-${width}x${height}`);
+    await capture(page, `lobby-stage-${screenshotLabel}-p${current}-${width}x${height}`);
     await expectClearTargets(page);
-    await expectArrangement(page, width);
-    if (width === 375 && current === 1) {
+    const seats = await readSeats(page);
+    expectArrangement(seats, width);
+    layouts.set(width, seats);
+    if (width === 375 && names.includes(longName)) {
       const label = page.getByRole('article', { name: longName }).locator('.nameplate span');
       await expect(label).toHaveCSS('text-overflow', 'ellipsis');
       expect(
@@ -175,20 +219,48 @@ async function inspectPage(page: Page, count: number, current: number): Promise<
       ).toBe(true);
     }
   }
+  return layouts;
 }
 
-for (const count of [6, 7, 8]) {
-  test(`stage preserves identity and reachable controls across layouts with ${count} characters`, async ({
+async function inspectWithOneFewer(
+  page: Page,
+  count: number,
+  odd: Map<number, Seat[]>,
+): Promise<void> {
+  const last = cast[count - 2];
+  if (!last) throw new Error('Missing final bot');
+  await page.getByRole('button', { name: 'Список ИИ' }).click();
+  const toggle = page.getByRole('button', { name: `Участвует: ${last.name}`, exact: true });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  const even = await inspectPage(page, count - 1, 1, count === 7 ? '7-to-6' : undefined);
+  for (const [width, seats] of even) {
+    const reference = odd.get(width);
+    if (!reference) throw new Error(`Missing odd layout at ${width}px`);
+    expectOneVacancy(seats, reference);
+  }
+}
+
+for (const count of [1, 3, 5, 6, 7, 8]) {
+  const paired = [3, 5, 7].includes(count);
+  const counts = paired ? `${count} and ${count - 1}` : String(count);
+  test(`stage preserves identity and reachable controls across layouts with ${counts} characters`, async ({
     page,
   }) => {
-    const room = await startIsolatedFakeServer({ bots: cast.slice(0, count - 1) });
+    const bots =
+      count === 1
+        ? cast.slice(0, 1).map((bot) => ({ ...bot, enabled: false }))
+        : cast.slice(0, count - 1);
+    const room = await startIsolatedFakeServer({ bots });
     try {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(room.hostUrl);
       await page.getByLabel('Ваше имя').fill(viewer);
       await page.getByRole('button', { name: 'Войти', exact: true }).click();
       await page.getByRole('button', { name: 'Понятно', exact: true }).click();
-      await inspectPage(page, count, 1);
+      const layouts = await inspectPage(page, count, 1);
+      if (paired) await inspectWithOneFewer(page, count, layouts);
       if (count !== 8) return;
       await page.getByRole('button', { name: 'Следующие участники' }).click();
       await inspectPage(page, count, 2);

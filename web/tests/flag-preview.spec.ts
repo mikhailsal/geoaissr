@@ -3,6 +3,7 @@ import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { capture } from './results-screens';
 import { seedFlagHistory } from './flag-history';
+import { measureFlagScroll } from './flag-scroll';
 
 test.afterEach(async ({ page }, info) => {
   if (info.status !== info.expectedStatus && !page.isClosed()) {
@@ -17,10 +18,20 @@ async function join(page: Page, url: string) {
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }
 
+async function expectPointerHit(image: Locator) {
+  await image.hover();
+  const cursor = await image.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return hit === el ? getComputedStyle(hit).cursor : 'covered';
+  });
+  expect(cursor).toBe('pointer');
+}
+
 async function expectPreview(flag: Locator) {
   const preview = flag.page().getByTestId('flag-preview');
   await expect(preview).toHaveCount(1);
-  await expect(flag).toHaveCSS('cursor', 'zoom-in');
+  await expect(flag).toHaveCSS('cursor', 'pointer');
   await expect(preview).toHaveAttribute(
     'src',
     await flag.evaluate((el: HTMLImageElement) => el.src),
@@ -101,6 +112,64 @@ async function scrollOption(page: Page) {
   });
   await expect(page.getByTestId('flag-preview')).toHaveCount(0);
 }
+
+async function previewPosition(page: Page) {
+  return page.getByTestId('flag-preview').evaluate((el: HTMLImageElement) => ({
+    layout: { left: el.offsetLeft, top: el.offsetTop },
+    visualTop: el.getBoundingClientRect().top,
+  }));
+}
+
+// Value: protects=tracking without layout movement through sustained scrolling and reversals;
+// fails_when=the preview disappears, freezes on reversal or lays out every frame; why_new=paired frame
+// measurements on the same long list; seam=fake lobby; no_claim=hardware FPS or timing budget.
+test('region flag tracks repeated scrolling with a stationary viewport', async ({ page }) => {
+  test.skip(!process.env.CI, 'Compare headless Chromium samples on Actions runners only');
+  const app = await startIsolatedFakeServer();
+  try {
+    await join(page, app.hostUrl);
+    const settings = await openLobbyDialog(page, 'Настройки партии');
+    await settings.getByTestId('region-select').click();
+    const list = settings.getByTestId('region-options');
+    const flag = list.getByRole('option', { name: 'Германия', exact: true }).locator('img');
+    await flag.evaluate(async (el: HTMLImageElement) => {
+      await document.fonts.ready;
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await el.decode();
+      await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    });
+    const start = await list.evaluate((el) => el.scrollTop);
+    await expect(page.getByTestId('flag-preview')).toHaveCount(0);
+    const closed = await measureFlagScroll(flag, start);
+    await list.evaluate((el, top) => {
+      el.scrollTop = top;
+    }, start);
+    await flag.click();
+    await expectPreview(flag);
+    const before = await previewPosition(page);
+    const open = await measureFlagScroll(flag, start);
+    console.log(`FLAG_SCROLL ${JSON.stringify({ closed, open })}`);
+    await expectPreview(flag);
+    const after = await previewPosition(page);
+    expect(after.layout).toEqual(before.layout);
+    expect(after.visualTop - before.visualTop).toBeCloseTo(open.flagShift, 1);
+    // Allow incidental lobby layouts, but not one extra layout per scroll frame.
+    expect(open.layouts).toBeLessThan(closed.layouts + 10);
+
+    // Reverse from +40 and back outside the sample so geometry reads cannot skew the counters.
+    for (const offset of [-40, 40]) {
+      await list.evaluate((el, top) => {
+        el.scrollTop = top;
+      }, start + offset);
+      await expectPreview(flag);
+      const turn = await previewPosition(page);
+      expect(turn.layout).toEqual(before.layout);
+      expect(turn.visualTop - before.visualTop).toBeCloseTo(-offset, 1);
+    }
+  } finally {
+    await app.stop();
+  }
+});
 
 async function filterRetainedOption(search: Locator) {
   const page = search.page();
@@ -352,8 +421,10 @@ async function finalFlags(page: Page) {
   await flag.evaluate((el) => {
     el.scrollIntoView({ block: 'center' });
   });
+  await expectPointerHit(flag);
   await flag.click();
   await expectPreview(flag);
+  await expectPointerHit(page.getByTestId('flag-preview'));
   await expect(replay).not.toBeFocused();
   await capture(page, 'flag-preview-final');
   await page.setViewportSize({ width: 1100, height: 720 });

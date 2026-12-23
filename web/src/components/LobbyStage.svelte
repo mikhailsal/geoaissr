@@ -113,6 +113,11 @@
     ...(me ? [me] : []),
     ...others.slice(current * othersPerPage, (current + 1) * othersPerPage),
   ]);
+  let seats = $state<DOMRectReadOnly>();
+  // Match LobbyPerformer's three-row container query, including fractional sizes.
+  const narrowSix = $derived(
+    visible.length === 6 && seats !== undefined && seats.width <= 559 && seats.height >= 400,
+  );
   const capacity = $derived(lobbyCapacity(view.players.length, view.bots));
   const readyIds = $derived(view.lobbyReadyIds ?? []);
   const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
@@ -196,13 +201,14 @@
     </div>
   </header>
   <div class="lineup">
-    <div class="seats" inert={covered}>
+    <div class="seats" bind:contentRect={seats} inert={covered}>
       {#each visible as p, i (p.id)}
         <LobbyPerformer
           member={p}
           ready={p.available && readyIds.includes(p.id)}
           position={i}
           count={visible.length}
+          {narrowSix}
           self={p.id === view.viewerId}
           gesture={avatars.playing[p.id]}
           onSpin={() => {
