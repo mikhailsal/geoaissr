@@ -306,7 +306,13 @@ Open **«Статистика»** in the lobby to see your results or select a p
 
 Open **«Статистика» → «Таблица побед»** to compare all-time wins, games and win rates across all saved matches you played, regardless of the selected player or history page. Only completed games with at least two participants count. A sole first place earns one win regardless of the number of opponents. A tie for first counts as a game but gives nobody a win.
 
-The table groups people by profile and AI opponents by recorded model. Each model counts once per game even if several bots used it. For API models, the table shows the most recent public opponent name from your match history, never a private route. If no safe name is available, it shows **«Бот»**. Unidentified models share the **«Неизвестная модель»** row. **«Вы»** marks your row and **«ИИ»** marks AI opponents. The table ranks participants by wins, then win rate, then name. Lobby trophies still cover only the last six hours.
+**«По персонажам»** is the default. Each saved bot has its own row under its latest safe public name in your archive. Renaming a bot or changing its settings keeps its history together. A new room can reuse the same bot slot. To compare settings separately, create a copy for each setup, even if both use the same model.
+
+Select **«По моделям»** to group bots by recorded model. Each model counts once per game even if several bots used it. For API models, the table shows the most recent public opponent name from your match history, never a private route. If no safe name is available, it shows **«Бот»**. Unidentified models share the **«Неизвестная модель»** row.
+
+**«Только с другими людьми»** starts unchecked. In either view, check it to include only games where at least one other person played alongside you, even if they never guessed. Spectators don’t count. AI opponents in those games stay in the table.
+
+Both views group people by profile. **«Вы»** marks your row and **«ИИ»** marks AI opponents. The table ranks participants by wins, then win rate, then name. Lobby trophies still cover only the last six hours.
 
 **«Обзор»** separates four questions:
 
