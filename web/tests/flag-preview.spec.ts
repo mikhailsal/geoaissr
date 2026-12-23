@@ -18,10 +18,20 @@ async function join(page: Page, url: string) {
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }
 
+async function expectPointerHit(image: Locator) {
+  await image.hover();
+  const cursor = await image.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return hit === el ? getComputedStyle(hit).cursor : 'covered';
+  });
+  expect(cursor).toBe('pointer');
+}
+
 async function expectPreview(flag: Locator) {
   const preview = flag.page().getByTestId('flag-preview');
   await expect(preview).toHaveCount(1);
-  await expect(flag).toHaveCSS('cursor', 'zoom-in');
+  await expect(flag).toHaveCSS('cursor', 'pointer');
   await expect(preview).toHaveAttribute(
     'src',
     await flag.evaluate((el: HTMLImageElement) => el.src),
@@ -103,7 +113,14 @@ async function scrollOption(page: Page) {
   await expect(page.getByTestId('flag-preview')).toHaveCount(0);
 }
 
-// Value: protects=tracking through sustained scrolling, including direction changes;
+async function previewPosition(page: Page) {
+  return page.getByTestId('flag-preview').evaluate((el: HTMLImageElement) => ({
+    layout: { left: el.offsetLeft, top: el.offsetTop },
+    visualTop: el.getBoundingClientRect().top,
+  }));
+}
+
+// Value: protects=tracking without layout movement through sustained scrolling and reversals;
 // fails_when=the preview disappears or stays at its original position; why_new=paired frame
 // measurements on the same long list; seam=fake lobby; no_claim=hardware FPS or timing budget.
 test('region flag tracks repeated scrolling with a stationary viewport', async ({ page }) => {
@@ -129,9 +146,13 @@ test('region flag tracks repeated scrolling with a stationary viewport', async (
     }, start);
     await flag.click();
     await expectPreview(flag);
+    const before = await previewPosition(page);
     const open = await measureFlagScroll(flag, start);
     console.log(`FLAG_SCROLL ${JSON.stringify({ closed, open })}`);
     await expectPreview(flag);
+    const after = await previewPosition(page);
+    expect(after.layout).toEqual(before.layout);
+    expect(after.visualTop - before.visualTop).toBeCloseTo(open.flagShift, 1);
   } finally {
     await app.stop();
   }
@@ -387,8 +408,10 @@ async function finalFlags(page: Page) {
   await flag.evaluate((el) => {
     el.scrollIntoView({ block: 'center' });
   });
+  await expectPointerHit(flag);
   await flag.click();
   await expectPreview(flag);
+  await expectPointerHit(page.getByTestId('flag-preview'));
   await expect(replay).not.toBeFocused();
   await capture(page, 'flag-preview-final');
   await page.setViewportSize({ width: 1100, height: 720 });
