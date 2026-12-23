@@ -2,6 +2,16 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.27] - 2026-12-23
+
+### Added
+
+- **Statistics** Open «Статистика» → «Таблица побед» to compare wins, games and win rates for players and AI models across your saved matches. Lobby trophies still show the last six hours.
+
+### Fixed
+
+- **Country borders** On land and place maps, new rounds now use the final panorama’s country when the detailed country bonus boundaries identify a single country on land. Saved scores and the rules for guesses on water are unchanged.
+
 ## [0.7.26] - 2026-12-23
 
 ### Changed
