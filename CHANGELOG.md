@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.33] - 2026-12-23
+
+### Fixed
+
+- **Country bonus (#166)** Misses no longer show a grey **+0** flag. Correct guesses now show **+0** when the cap or rounding leaves no extra points, and the tooltip explains why. Past games show **+0** only when the saved results confirm an eligible hit and a zero award. Scores and saved history are unchanged.
+
 ## [0.7.32] - 2026-12-23
 
 ### Changed

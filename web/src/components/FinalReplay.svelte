@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DisplayRound } from '../lib/country-bonus';
   import { tick } from 'svelte';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
@@ -15,7 +16,7 @@
     growth,
     loadBotCard,
   }: {
-    rounds: FinalRoundView[];
+    rounds: DisplayRound<FinalRoundView>[];
     standings: ReplayStandings;
     /** Lobby settings cannot change before the match leaves the final screen. */
     growth: RoundGrowthSettings;

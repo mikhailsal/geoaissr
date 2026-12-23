@@ -101,7 +101,7 @@
               {#snippet score()}
                 <ReplayScore total={standing?.totalScore} earned={cell?.score ?? undefined} />
                 <ReplayPlace {standing} />
-                <CountryBonus compact points={result?.countryBonusPoints} />
+                <CountryBonus compact entry={result} />
               {/snippet}
               <td class:best={result?.rank === 1}>
                 {#if row.isAi && cell?.played && cell.score !== null && cell.inspectable !== false}

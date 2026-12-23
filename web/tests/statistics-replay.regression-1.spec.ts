@@ -742,11 +742,12 @@ test('ten rounds fit the desktop archive with aligned scores, bonuses and two te
     await expect(totals.locator('.legend strong')).toHaveText(['44,9%', '39%', '35%']);
     await expect(totals.locator('.combined strong')).toHaveText('39,6%');
     await expect(matrix.locator('.bonus')).toHaveCount(10);
-    // All three seats played below the cap; only one earned points each round.
-    const zeros = matrix.locator('.bonus-zero');
-    await expect(zeros).toHaveCount(20);
-    await expect(zeros.getByText('+0 за страну', { exact: true })).toHaveCount(20);
-    await expect(zeros.first()).toHaveAttribute('title', 'Бонус за страну не начислен');
+    // The other two pins in each round are explicit misses, not zero-gain hits.
+    const misses = matrix.locator('td:has(.earned):not(:has(.bonus))');
+    await expect(misses).toHaveCount(20);
+    await expect(matrix.locator('.bonus-zero')).toHaveCount(0);
+    await expect(misses.getByText(/за страну|Страна угадана/)).toHaveCount(0);
+    await expect(misses.getByTitle(/за страну|Страна угадана/)).toHaveCount(0);
     await expect(matrix.getByRole('columnheader', { name: 'Итого' })).toBeVisible();
     await expect(
       stats.getByRole('region', { name: 'Счёт люди против ИИ' }).locator('.track'),

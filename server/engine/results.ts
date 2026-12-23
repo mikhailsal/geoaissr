@@ -8,7 +8,6 @@ import { accountingFields } from './bot-accounting.ts';
 import { finalizeJournal, hasFinalGuess } from './journal.ts';
 import { compareRoundEntries, computeHumanVsAiRound, rankStandings } from '../../shared/score.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
-import { isPinInCountry } from '../maps/country-boundaries.ts';
 import {
   MATCH_RECORD_VERSION,
   type ArchivedAnswer,
@@ -404,10 +403,7 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     growthPoints: entry.growthPoints,
     privateGuessTrail: entry.isAi ? undefined : round.humanGuessTrails?.[entry.id],
     privatePinFeedback: entry.isAi ? undefined : round.humanPinFeedback?.[entry.id],
-    correctCountry:
-      entry.lat !== null && entry.lng !== null
-        ? isPinInCountry({ lat: entry.lat, lng: entry.lng }, round.target.countryId)
-        : false,
+    correctCountry: entry.correctCountry ?? false,
     explanation: entry.isAi ? entry.journal?.summary || entry.explanation : undefined,
     usedDraft: entry.isAi ? entry.usedDraft : undefined,
     bot: entry.isAi

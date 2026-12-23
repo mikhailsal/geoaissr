@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CountryBonusDisplay } from '../lib/country-bonus';
   import type { ParticipantColorId } from '$shared/colors';
   import { formatDistanceRu } from '../i18n/format';
   import type { ReplayStanding } from '../lib/replay-standings';
@@ -17,12 +18,11 @@
   }: {
     id: string;
     player: { name: string; color: ParticipantColorId; isAi: boolean };
-    answer?: {
+    answer?: CountryBonusDisplay & {
       lat: number | null;
       lng: number | null;
       roundScore: number;
       distanceKm: number | null;
-      countryBonusPoints?: number;
     };
     standing?: ReplayStanding;
     selected: boolean;
@@ -50,7 +50,7 @@
           {formatDistanceRu(answer.distanceKm)}
         {/if}
       </small>
-      <CountryBonus points={answer?.countryBonusPoints} />
+      <CountryBonus entry={answer} />
     </span>
   </span>
   <span class="place"><ReplayPlace {standing} /></span>

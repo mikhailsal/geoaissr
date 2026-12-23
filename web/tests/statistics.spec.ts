@@ -142,6 +142,7 @@ async function assertArchiveRunningScores(
       .getByText('+600 за страну', { exact: true })
       .first(),
   ).toBeVisible();
+  await verifyMatrixZeros(summary.getByRole('region', { name: 'Очки по раундам' }));
   await checkPlayerBars(summary, first + second);
   await capture(host, 'archive-bonus');
   await assertLocationLinks(replay, 55.7558, 37.6173);
@@ -151,12 +152,12 @@ async function assertArchiveRunningScores(
   await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();
   await switchToRoundWithoutTrails(replay);
   await assertLocationLinks(replay, 48.8566, 2.3522);
-  await expect(replay.getByText('+0 за страну', { exact: true })).toBeVisible();
+  await expectCappedBonus(answer);
   await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
   await expect(answer.locator('.earned')).toContainText(`+${formatNumberRu(second)}`);
   await expect(answer.locator('.total')).toContainText(formatNumberRu(first + second));
   await expect(answer).toHaveAccessibleName(/Место 1.*Подъём на 1 место с прошлого раунда/);
-  await expect(answer.getByText(/за страну/)).toHaveCount(0);
+  await expectCountryMiss(replay.getByRole('button', { name: /Оля.*Игрок/ }));
   await summary.getByRole('button', { name: /Открыть разбор.*Р1/ }).click();
   await assertLocationLinks(replay, 55.7558, 37.6173);
   await expect(statistics.getByText('geoaissr', { exact: true })).toBeInViewport({ ratio: 1 });
@@ -386,7 +387,6 @@ test('the final screen shows the country bonus and the replay recovers it from o
     const secondScore = Number((await second.locator('.earned').innerText()).replace(/\D/g, ''));
     expect(firstScore).toBe(2601);
     await verifyMatrixBonus(matrix, first, second);
-    await expect(matrix.getByText('+0 за страну', { exact: true })).toBeVisible();
     await checkPlayerBars(host.locator('.final-page'), firstScore + secondScore);
     await capture(host, 'final-bonus');
     const total = firstScore + secondScore;
@@ -410,8 +410,8 @@ test('the final screen shows the country bonus and the replay recovers it from o
     await expect(replay.locator('.explanation')).toHaveCount(0);
     await switchToRoundWithoutTrails(replay);
     await assertLocationLinks(replay, 48.8566, 2.3522);
-    await expect(replay.getByText('+0 за страну', { exact: true })).toBeVisible();
-    await expect(answer.getByText(/за страну/)).toHaveCount(0);
+    await expectCappedBonus(answer);
+    await expectCountryMiss(replay.getByRole('button', { name: /Оля.*Игрок/ }));
     await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
     await expect(replay.getByRole('button', { name: /Оля/ })).toHaveAccessibleName(
       /Место 2.*Снижение на 1 место с прошлого раунда/,
@@ -443,9 +443,32 @@ async function verifyNarrowBonus(host: Page, matrix: Locator, first: Locator) {
 
 async function verifyMatrixBonus(matrix: Locator, first: Locator, second: Locator): Promise<void> {
   await expect(first.getByText('+600 за страну', { exact: true })).toBeVisible();
-  await expect(second.getByText(/за страну/)).toHaveCount(0);
+  await verifyMatrixZeros(matrix);
   await expect(matrix.getByRole('group', { name: 'Основной счёт' })).toHaveCount(0);
   await expect(second.locator('.earned')).toBeVisible();
   await expect(second.locator('.total')).toBeVisible();
   await expect(second.locator('.placement')).toBeVisible();
+}
+
+async function verifyMatrixZeros(matrix: Locator): Promise<void> {
+  const host = matrix.getByRole('row').filter({ hasText: 'Оля' }).getByRole('cell');
+  const guest = matrix.getByRole('row').filter({ hasText: 'Дима' }).getByRole('cell');
+  await expectCappedBonus(host.nth(1));
+  await expectCountryMiss(host.nth(2));
+  await expectCappedBonus(guest.nth(2));
+}
+
+async function expectCappedBonus(scope: Locator): Promise<void> {
+  const reason = 'Страна угадана, но достигнут лимит очков для бонуса.';
+  const badge = scope.locator('.bonus-zero');
+  await expect(badge).toHaveAttribute('title', reason);
+  await expect(badge.locator('.sr-only').first()).toHaveText(reason);
+  await expect(badge.getByText('+0 за страну', { exact: true })).toBeVisible();
+}
+
+async function expectCountryMiss(scope: Locator): Promise<void> {
+  await expect(scope).toBeVisible();
+  await expect(scope.getByText(/за страну|Страна угадана/)).toHaveCount(0);
+  await expect(scope.locator('.bonus, .bonus-zero')).toHaveCount(0);
+  await expect(scope.getByTitle(/стран/i)).toHaveCount(0);
 }

@@ -189,7 +189,7 @@ test('a block without standings still lets players read and close an earlier bot
   }
 });
 
-test('block replay shows +0 for an earlier wrong-country guess', async ({ page }) => {
+test('block replay shows +0 for a capped hit and a dash for the earlier miss', async ({ page }) => {
   const server = await startIsolatedFakeServer({ rounds: 2 });
   try {
     // Paris misses Moscow in round one, then hits the target in round two.
@@ -208,9 +208,18 @@ test('block replay shows +0 for an earlier wrong-country guess', async ({ page }
     await expect(preview).toBeHidden({ timeout: 8_000 });
     await guess(page);
     const replay = page.getByRole('region', { name: 'Разбор блока' });
+    const capped = replay.getByRole('table', { name: 'Результаты раунда 2', exact: true });
+    const bonus = capped.getByRole('cell').nth(2).locator('.bonus-zero.compact');
+    const reason = 'Страна угадана, но достигнут лимит очков для бонуса.';
+    await expect(bonus).toHaveAttribute('title', reason);
+    await expect(bonus).toContainText(reason);
+    await expect(bonus.getByText('+0 за страну', { exact: true })).toBeAttached();
     await replay.getByRole('button', { name: /^Раунд 1 ·/ }).click();
     const table = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
-    await expect(table.getByRole('cell').nth(2)).toHaveText('+0');
+    const miss = table.getByRole('cell').nth(2);
+    await expect(miss).toHaveText('—');
+    await expect(miss).not.toHaveAttribute('title');
+    await expect(miss.locator('.bonus, .bonus-zero, [title]')).toHaveCount(0);
   } finally {
     await server.stop();
   }

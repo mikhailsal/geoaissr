@@ -262,7 +262,11 @@ Players still guessing can move their pins until the round screen changes, even 
 
 The host can turn on **Множитель за угаданную страну** and adjust the multiplier and score cap. The same rule applies to human and AI guesses inside the target country. Earlier games keep the bonuses actually awarded. It starts off by default with a multiplier of 1.3 and a cap of 4000 points. A higher base score is preserved. When the multiplier awards extra points, the round results and replay show a **+N за страну** badge. Those points are already included in the round score.
 
-Round results, the final score table and replays show **+0** beside the flag when a guess qualified for the multiplier but earned no extra points. The multiplier must be on and greater than 1, and the base score before round growth must be above zero and below the cap. Past games show **+0** only if the archive recorded both the rule and a zero bonus.
+With the multiplier on and greater than 1, the bonus flag means the server confirmed that an eligible player’s final pin landed in the target country. A green flag shows the extra points earned. A grey **+0** flag explains in its tooltip why the correct guess earned nothing: either the base score was already at or above the cap, or multiplication and rounding added no points (including for a zero base). A miss or a skipped round gets no bonus flag. The target country’s flag and the round score still appear.
+
+The cap comparison uses the base score **before round growth**. At ×1.2 with a 4500-point cap, a correct guess worth 4499 earns 1 extra point before growth. A correct guess worth 4500 or 4501 shows **+0** because of the cap. A 1-point hit also shows **+0**, but because of rounding.
+
+In **Статистика → Прошлые игры**, a **+0** requires a saved active multiplier, an eligible player, a final pin, a confirmed country hit and an explicit zero award. For bots, only the complete country bonus rule saved since v0.7.0 establishes eligibility. Neither distance nor a saved zero alone proves a hit. Older games still show positive bonuses as before.
 
 Near a border, the final panorama can be in a different country from the starting search point. On both land and place maps, the game uses the panorama’s country whenever the detailed boundaries used for the country bonus identify a single country on land. The selected region and country restrictions still apply.
 
