@@ -3,7 +3,7 @@ import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { capture } from './results-screens';
 import { seedFlagHistory } from './flag-history';
-import { expectScrollDismissal, measureFlagScroll } from './flag-scroll';
+import { expectScrollDismissal, measureFlagScroll, startSwipe } from './flag-scroll';
 
 test.afterEach(async ({ page }, info) => {
   if (info.status !== info.expectedStatus && !page.isClosed()) {
@@ -98,16 +98,7 @@ async function swipeList(list: Locator, flag: Locator) {
       if (!box) throw new Error('Region list not found');
       return { x: box.left + box.width / 2, y: el.getBoundingClientRect().top };
     });
-    await expectScrollDismissal(list, async () => {
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: [{ x, y }],
-      });
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [{ x, y: y - 56 }],
-      });
-    });
+    await expectScrollDismissal(list, () => startSwipe(session, x, y));
     // Cancel after the first real movement so inertia cannot scroll the next preview away.
     await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
   } finally {
@@ -166,8 +157,68 @@ async function scrollOption(page: Page) {
   await expectPreview(flag);
   expect(await flag.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(before);
   await capture(page, 'flag-preview-picker-edge');
-  await expectScrollDismissal(list, () => list.evaluate((el) => el.scrollBy(0, 50)));
+  await expectScrollDismissal(list, () =>
+    list.evaluate((el) => {
+      el.scrollBy(0, 50);
+    }),
+  );
 }
+
+async function scrollDuringPress(list: Locator, flag: Locator, release: 'padding' | 'image') {
+  const { mouse } = list.page();
+  const point = await flag.evaluate((img, release) => {
+    const rect = img.getBoundingClientRect();
+    const x = Math.floor(rect.left + rect.width / 2);
+    const y = Math.floor(release === 'padding' ? rect.bottom - 1 : rect.top + rect.height / 2);
+    if (document.elementFromPoint(x, y) !== img) throw new Error('Expected an exposed flag');
+    return { x, y };
+  }, release);
+  await mouse.move(point.x, point.y);
+  await mouse.down();
+  // Leave the mouse stationary: scrolling alone can retarget the release to the option.
+  await expectScrollDismissal(list, () =>
+    list.evaluate((el) => {
+      el.scrollBy(0, 3);
+    }),
+  );
+  const target = await flag.evaluate((img, { x, y }) => {
+    const hit = document.elementFromPoint(x, y);
+    if (hit === img) return 'image';
+    return hit === img.closest('[role="option"]') ? 'padding' : 'unexpected';
+  }, point);
+  expect(target).toBe(release);
+  await mouse.up();
+}
+
+// A press reserved for switching flags must not turn into an option click or a fresh
+// preview when the list scrolls under the pointer. The next independent click still works.
+test('scrolling during a flag press cancels only that press', async ({ page }) => {
+  const app = await startIsolatedFakeServer();
+  try {
+    await join(page, app.hostUrl);
+    const settings = await chooseJapan(page);
+    const trigger = settings.getByTestId('region-select');
+    await trigger.press('ArrowDown');
+    const list = settings.getByTestId('region-options');
+    const option = list.getByRole('option', { name: 'Германия', exact: true });
+    const flag = option.locator('img');
+    await flag.evaluate((img) => {
+      img.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    for (const release of ['padding', 'image'] as const) {
+      await trigger.locator('img').click();
+      await expectPreview(trigger.locator('img'));
+      await scrollDuringPress(list, flag, release);
+      await expect(page.getByTestId('flag-preview')).toHaveCount(0);
+      await expect(trigger).toHaveAttribute('data-value', 'country:JPN');
+      await expect(settings.getByTestId('region-search')).toBeFocused();
+    }
+    await option.click();
+    await expect(trigger).toHaveAttribute('data-value', 'country:DEU');
+  } finally {
+    await app.stop();
+  }
+});
 
 // Value: protects=immediate dismissal, uninterrupted scrolling and the next input;
 // fails_when=the preview lingers, reappears or adds per-frame layouts; why_new=paired frame
@@ -273,6 +324,58 @@ async function switchToJapanTrigger(trigger: Locator, search: Locator) {
   await expect(search).toBeFocused();
 }
 
+// The enlarged image is outside the panel's scroll chain. Observe the swipe before
+// lifting the finger so neither a tap nor a deferred outro can satisfy this test.
+test.describe('Touch on the enlarged flag', () => {
+  test.use({ hasTouch: true });
+
+  test('one swipe on the preview dismisses it without blocking the gesture', async ({ page }) => {
+    const app = await startIsolatedFakeServer();
+    try {
+      await join(page, app.hostUrl);
+      const settings = await chooseJapan(page);
+      const trigger = settings.getByTestId('region-select');
+      const flag = trigger.locator('img');
+      await flag.tap();
+      await expectPreview(flag);
+      const preview = page.getByTestId('flag-preview');
+      const sample = await preview.evaluateHandle((img) => {
+        const rect = img.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const result = { x, y, dismissed: false, prevented: true };
+        img.addEventListener(
+          'touchmove',
+          (event) => {
+            result.dismissed = !img.isConnected;
+            result.prevented = event.defaultPrevented;
+          },
+          { once: true, passive: true },
+        );
+        return result;
+      });
+      const session = await page.context().newCDPSession(page);
+      try {
+        const { x, y } = await sample.jsonValue();
+        await startSwipe(session, x, y);
+        await expect
+          .poll(() => sample.jsonValue())
+          .toMatchObject({ dismissed: true, prevented: false });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } finally {
+        await session.detach();
+        await sample.dispose();
+      }
+      await expect(preview).toHaveCount(0);
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await trigger.tap();
+      await expect(settings.getByTestId('region-search')).toBeFocused();
+    } finally {
+      await app.stop();
+    }
+  });
+});
+
 test.describe('Touch input', () => {
   test.use({ hasTouch: true, reducedMotion: 'reduce' });
 
@@ -361,15 +464,22 @@ async function holdPanorama(page: Page) {
       });
     },
   );
-  return async () => {
-    await expect.poll(() => !!ready).toBe(true);
-    ready?.();
+  return {
+    waitForLoad: () => expect.poll(() => !!ready).toBe(true),
+    release: () => {
+      if (!ready) throw new Error('Missing panorama readiness message');
+      ready();
+    },
   };
 }
 
-async function shutterHandoff(page: Page, release: () => Promise<void>) {
+async function shutterHandoff(page: Page, release: () => void) {
   const shutter = page.locator('.loading-veil');
   const flag = shutter.locator('.rules img');
+  // Test the exit from a settled shutter, not the transition into the round.
+  await shutter.locator('.title-block').evaluate(async (title) => {
+    await Promise.all(title.getAnimations().map((animation) => animation.finished));
+  });
   await flag.click();
   await expectPreview(flag);
   // Observe the exact handoff in the page, before a 150ms closing animation could mask a bug.
@@ -393,7 +503,7 @@ async function shutterHandoff(page: Page, release: () => Promise<void>) {
     });
     observer.observe(veil, { attributeFilter: ['class'] });
   });
-  await release();
+  release();
   const canvas = page.locator('.fake-pano-canvas');
   await expect(canvas).toHaveAttribute('data-handoff', 'clear', { timeout: 12_000 });
   const center = await page.evaluate(() => ({ x: innerWidth / 2, y: innerHeight / 2 }));
@@ -446,7 +556,9 @@ async function matrixLayout(page: Page, flag: Locator, width: number) {
     await flag.click();
     await expectPreview(flag);
     await expectScrollDismissal(page.locator('html'), () =>
-      page.evaluate(() => window.scrollBy(0, -2)),
+      page.evaluate(() => {
+        window.scrollBy(0, -2);
+      }),
     );
     await expect(flag).toBeInViewport({ ratio: 1 });
   }
@@ -535,11 +647,12 @@ async function finalFlags(page: Page) {
 test('flags release panorama input on shutter exit and keep replay opt-in', async ({ page }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
   try {
-    const release = await holdPanorama(page);
+    const panorama = await holdPanorama(page);
     await join(page, app.hostUrl);
     await closeLobbyDialog(await chooseJapan(page));
     await page.getByRole('button', { name: 'Начать', exact: true }).click();
-    await shutterHandoff(page, release);
+    await panorama.waitForLoad();
+    await shutterHandoff(page, panorama.release);
     const canvas = page.getByTestId('fake-guess-map').locator('canvas');
     await canvas.click({ position: { x: 80, y: 80 } });
     await page.getByRole('button', { name: 'Угадать', exact: true }).click();
@@ -572,7 +685,11 @@ async function archiveMatrix(dialog: Locator) {
   await flag.click();
   await expectPreview(flag);
   const scrollport = matrix.locator('.table-scroll');
-  await expectScrollDismissal(scrollport, () => scrollport.evaluate((el) => el.scrollBy(2, 0)));
+  await expectScrollDismissal(scrollport, () =>
+    scrollport.evaluate((el) => {
+      el.scrollBy(2, 0);
+    }),
+  );
   await expect(flag).toBeInViewport({ ratio: 1 });
   await flag.click();
   await expectPreview(flag);

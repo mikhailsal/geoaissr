@@ -2,6 +2,8 @@ import { flagPreviewBounds } from './flag-geometry';
 import { prefersReducedMotion } from './keys';
 import '../styles/flag-preview.css';
 
+const TAP_DRIFT = 4;
+
 let current:
   { source: HTMLImageElement; closing: boolean; dismiss(): void; remove(): void } | undefined;
 let pending:
@@ -43,7 +45,7 @@ function release(event: PointerEvent): void {
     const { clientX: x, clientY: y } = event;
     // Touch capture can keep targeting the image even after the pointer leaves it.
     if (
-      Math.hypot(x - pending.x, y - pending.y) > 4 &&
+      Math.hypot(x - pending.x, y - pending.y) > TAP_DRIFT &&
       document.elementFromPoint(x, y) !== pending.source
     ) {
       // Still consume the click, which may land on an ancestor of both options.
@@ -95,10 +97,48 @@ export function installFlagPreviews(): void {
   window.addEventListener('click', activate, true);
 }
 
-/** Scrolling and shutter handoff release input immediately, even during an outro. */
+/** Shutter handoff releases input immediately, even during an outro. */
 export function removeFlagPreview(): void {
   pending = undefined;
   current?.remove();
+}
+
+function dismissForScroll(): void {
+  // A release after scrolling must neither reopen the flag nor click its parent.
+  if (pending) pending.source = undefined;
+  current?.remove();
+}
+
+// Gestures on the top-layer image may never scroll the panel underneath it.
+function watchPreviewScroll(preview: HTMLImageElement, signal: AbortSignal): void {
+  const options = { passive: true, signal };
+  preview.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey && (event.deltaX !== 0 || event.deltaY !== 0)) dismissForScroll();
+    },
+    options,
+  );
+  let start: Touch | null = null;
+  preview.addEventListener(
+    'touchstart',
+    ({ touches }) => {
+      start = touches.length === 1 ? touches.item(0) : null;
+    },
+    options,
+  );
+  preview.addEventListener(
+    'touchmove',
+    ({ touches }) => {
+      if (touches.length !== 1) start = null;
+      const touch = touches.item(0);
+      if (!start || !touch || touch.identifier !== start.identifier) return;
+      if (Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) > TAP_DRIFT) {
+        dismissForScroll();
+      }
+    },
+    options,
+  );
 }
 
 function openFlag(source: HTMLImageElement): void {
@@ -156,14 +196,7 @@ function openFlag(source: HTMLImageElement): void {
     placement = next;
   }
   watchSource(source, position, remove, signal);
-  // The top-layer image sits outside the panel, so a wheel here may never scroll it.
-  preview.addEventListener(
-    'wheel',
-    (event) => {
-      if (!event.ctrlKey && (event.deltaX !== 0 || event.deltaY !== 0)) removeFlagPreview();
-    },
-    { passive: true, signal },
-  );
+  watchPreviewScroll(preview, signal);
   window.addEventListener(
     'keydown',
     (event) => {
@@ -241,7 +274,7 @@ function watchSource(
   function onScroll(event: Event): void {
     // scrollIntoView can queue a scroll before the click that opens this preview.
     if (event.timeStamp < openedAt) return;
-    removeFlagPreview();
+    dismissForScroll();
   }
   let frame: number | undefined;
   function schedule(): void {

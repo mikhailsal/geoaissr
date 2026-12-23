@@ -1,5 +1,16 @@
 import { expect, type CDPSession, type Locator } from '@playwright/test';
 
+export async function startSwipe(session: CDPSession, x: number, y: number) {
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x, y }],
+  });
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x, y: y - 56 }],
+  });
+}
+
 async function counters(session: CDPSession) {
   const { metrics } = await session.send('Performance.getMetrics');
   const value = (name: string) => metrics.find((metric) => metric.name === name)?.value ?? NaN;

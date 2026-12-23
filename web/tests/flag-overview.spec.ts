@@ -100,6 +100,13 @@ async function expectEnlarged(preview: Locator, flag: Locator) {
   await expect(preview).toBeInViewport({ ratio: 1 });
 }
 
+async function expectOnlyPreview(preview: Locator, src: string) {
+  // Do not retry past a stale preview's outro or a delayed second opening.
+  expect(await preview.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src')))).toEqual([
+    src,
+  ]);
+}
+
 async function switchCountry(dialog: Locator, first: Locator, second: Locator) {
   const panel = dialog.locator('.body');
   const page = dialog.page();
@@ -114,10 +121,7 @@ async function switchCountry(dialog: Locator, first: Locator, second: Locator) {
   await expect(preview).toHaveAttribute('src', firstSrc);
   await expectEnlarged(preview, first);
   await second.click();
-  // Do not retry past a stale preview's outro or a delayed second opening.
-  expect(await preview.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src')))).toEqual([
-    secondSrc,
-  ]);
+  await expectOnlyPreview(preview, secondSrc);
   expect(await panel.evaluate((el) => el.scrollTop)).toBe(top);
   expect(page.url()).toBe(url);
   await expect(dialog.getByRole('button', { name: 'Обзор', exact: true })).toHaveAttribute(
@@ -128,6 +132,39 @@ async function switchCountry(dialog: Locator, first: Locator, second: Locator) {
     'aria-pressed',
     'true',
   );
+}
+
+async function switchMidZoom(dialog: Locator, first: Locator, second: Locator) {
+  const preview = dialog.page().getByTestId('flag-preview');
+  const secondSrc = await second.evaluate((img: HTMLImageElement) => img.src);
+  // Pause before the first paint so the clicks need not beat the 150 ms zoom on CI.
+  await dialog.evaluate((root) => {
+    const observer = new MutationObserver(() => {
+      const zoom = root.querySelector('[data-testid="flag-preview"]')?.getAnimations()[0];
+      if (!zoom) return;
+      observer.disconnect();
+      zoom.pause();
+      zoom.currentTime = 75;
+    });
+    observer.observe(root, { childList: true });
+  });
+  await first.click();
+  const previous = await preview.evaluateHandle((img) => {
+    const [zoom] = img.getAnimations();
+    if (zoom?.playState !== 'paused') throw new Error('Expected a paused opening zoom');
+    return { img, zoom };
+  });
+  try {
+    await second.click();
+    await expectOnlyPreview(preview, secondSrc);
+    expect(await previous.evaluate(({ img, zoom }) => [img.isConnected, zoom.playState])).toEqual([
+      false,
+      'idle',
+    ]);
+    await expectEnlarged(preview, second);
+  } finally {
+    await previous.dispose();
+  }
 }
 
 async function wheelPreview(preview: Locator) {
@@ -173,7 +210,9 @@ test('scrolling the statistics overview immediately dismisses a country score fl
       .filter({ has: page.getByRole('heading', { name: 'Лучшие страны' }) });
     const row = leaders.locator('.country').filter({ hasText: 'Канада' });
     const flag = row.locator('img[data-country-flag]');
-    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await row.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' });
+    });
     await expect(flag).toBeInViewport({ ratio: 1 });
     const japan = leaders
       .locator('.country')
@@ -197,7 +236,7 @@ test('scrolling the statistics overview immediately dismisses a country score fl
       'true',
     );
     await capture(page, 'flag-overview-after-scroll');
-    await flag.click();
+    await switchMidZoom(dialog, japan, flag);
     await expect(preview).toBeVisible();
     await wheelPreview(preview);
   } finally {
