@@ -802,3 +802,50 @@ test('a copied bot cannot publish the source seat ID, but a distinct public labe
     ).toEqual(['Scout', 'Бот']);
   }
 });
+
+test('a later lower-ID namesake cannot take the first character label in either table', () => {
+  const first = apiMatch('guest', 'host', '21', 'Atlas', 'private/first');
+  const later = apiMatch('guest', 'host', '22', 'Atlas', 'private/later');
+  later.participants.pop();
+  const [viewer, bot] = later.participants;
+  const telemetry = later.rounds[0]?.bots[0];
+  if (!viewer || !bot || !telemetry) throw new Error('Missing namesake');
+  bot.id = 'a-later';
+  telemetry.botId = 'a-later';
+  bot.rank = 1;
+  viewer.rank = 2;
+  const original = { name: 'Atlas', isAi: true, wins: 0, games: 1 };
+  const { characters, charactersWithOthers } = standings([first, later]).winBreakdown;
+  expect(characters.filter((row) => row.isAi)).toEqual([
+    { name: 'Atlas №2', isAi: true, wins: 1, games: 1 },
+    original,
+  ]);
+  expect(charactersWithOthers.filter((row) => row.isAi)).toEqual([original]);
+});
+
+test('all standings hide truncated private copies without hiding short public aliases', () => {
+  const route = 'private/abcdefghijklmnop';
+  const internal = 'internalabcdefghijklmnop';
+  const source = apiMatch('guest', 'host', '21', 'Scout', 'private/source');
+  const bot = source.participants[1];
+  const telemetry = source.rounds[0]?.bots[0];
+  if (!bot || !telemetry) throw new Error('Missing source bot');
+  bot.id = internal;
+  telemetry.botId = internal;
+  for (const [model, alias, expected] of [
+    [route, 'private/abcdefghijklmn 2', 'Бот'],
+    [route, 'private/abcdefghijklm 10', 'Бот'],
+    [route, 'internalabcdefghijklmn 2', 'Бот'],
+    ['private/abcdefghijkl', 'private/abcdefghijkl 1 2', 'Бот'],
+    [route, 'private 2', 'private 2'],
+  ] as const) {
+    const copy = apiMatch('guest', 'host', '22', alias, model);
+    const { winTable, winBreakdown } = standings([source, copy]);
+    for (const table of [winTable, ...Object.values(winBreakdown)]) {
+      const names = table?.filter((row) => row.isAi).map((row) => row.name);
+      expect(names).toHaveLength(2);
+      expect(names).toContain('Scout');
+      expect(names).toContain(expected);
+    }
+  }
+});

@@ -1,3 +1,5 @@
+import { BOT_NAME_MAX_LEN } from '../../shared/bot-tools.ts';
+import { MAX_SAVED_BOTS } from '../../shared/participant-limits.ts';
 import type { WinTableRow } from '../../shared/statistics.ts';
 import type { HarnessId, MatchRecord } from '../../shared/storage-schemas.ts';
 import { exactId } from '../bots/api-catalog/config.ts';
@@ -59,16 +61,34 @@ function compareRows(a: WinTableRow, b: WinTableRow) {
   );
 }
 
-// Manual lobby copies append " 2", " 3", etc. A copy can itself be copied
-// and has a different seat ID, so check each stem against all shared bot IDs.
-function safeAlias(name: string, privateModels: Set<string>, botIds: Set<string>) {
-  let stem = name;
-  while (true) {
-    if (sensitiveName.test(stem) || botIds.has(stem) || privateModels.has(stem)) return false;
-    const suffix = / (?:[2-9]|[1-9]\d+)$/.exec(stem);
-    if (!suffix) return true;
-    stem = stem.slice(0, suffix.index);
+// Mirror lobby copyName's code-point truncation once per private ID and suffix width.
+function aliasFilter(privateModels: Set<string>, botIds: Set<string>) {
+  const ids = new Set([...privateModels, ...botIds]);
+  const copyStems = new Set<string>();
+  for (const id of ids) {
+    for (let digits = 1; digits <= String(MAX_SAVED_BOTS).length; digits++) {
+      const limit = BOT_NAME_MAX_LEN - 1 - digits;
+      if (id.length <= limit) continue;
+      let stem = '';
+      for (const character of id) {
+        if (stem.length + character.length > limit) break;
+        stem += character;
+      }
+      copyStems.add(stem.trimEnd());
+    }
   }
+  return function safeAlias(name: string) {
+    let stem = name;
+    for (;;) {
+      if (sensitiveName.test(stem) || ids.has(stem)) return false;
+      // Copying a copy can cut a previous " 10" down to " 1".
+      const clipped = stem !== name && stem.length >= BOT_NAME_MAX_LEN - 3;
+      const suffix = (clipped ? / [1-9]\d*$/ : / (?:[2-9]|[1-9]\d+)$/).exec(stem);
+      if (!suffix) return true;
+      stem = stem.slice(0, suffix.index);
+      if (copyStems.has(stem)) return false;
+    }
+  };
 }
 
 // Resolve labels only once, using privacy evidence and names from the full shared
@@ -78,7 +98,7 @@ function publicRows(
   tallies: Map<string, Tally>,
   names: Map<string, string[]>,
   privateModels: Set<string>,
-  botIds: Set<string>,
+  safeAlias: (name: string) => boolean,
 ) {
   const used = new Set<string>();
   if (grouping === 'models') used.add('Неизвестная модель');
@@ -92,7 +112,7 @@ function publicRows(
       if (!model) return 'Неизвестная модель';
       if (!privateModels.has(model)) return model;
     }
-    const base = names.get(key)?.find((name) => safeAlias(name, privateModels, botIds)) ?? 'Бот';
+    const base = names.get(key)?.find(safeAlias) ?? 'Бот';
     let label = base;
     let n = nextSuffix.get(base) ?? 2;
     while (used.has(label)) label = `${base} №${n++}`;
@@ -147,7 +167,8 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
   const botIds = new Set<string>();
   const byModel = new Map<string, Tally>();
   const byCharacter = new Map<string, Tally>();
-  for (const { record, self } of games) {
+  const firstAppearance = new Map<string, number>();
+  for (const [index, { record, self }] of games.entries()) {
     const { participants } = record;
     const competitive = record.playedRounds === record.plannedRounds && participants.length >= 2;
     const withOthers = participants.some((p) => !p.isAi && p.profileId !== self.profileId);
@@ -185,15 +206,21 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
       }
       if (!competitive) continue;
       count(byModel, modelKey, model, result, seen);
+      firstAppearance.set(characterKey, index);
       count(byCharacter, characterKey, undefined, result, seen);
     }
   }
-  const models = publicRows('models', byModel, names, privateModels, botIds);
-  // Allocate namesake suffixes by competitive seat key, not the latest finish order.
+  const safeAlias = aliasFilter(privateModels, botIds);
+  const models = publicRows('models', byModel, names, privateModels, safeAlias);
+  // Larger archive indices are older. Break same-game ties by ID, never finish order.
   const stableCharacters = new Map(
-    [...byCharacter].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    [...byCharacter].sort(
+      ([a], [b]) =>
+        (firstAppearance.get(b) ?? -1) - (firstAppearance.get(a) ?? -1) ||
+        (a < b ? -1 : a > b ? 1 : 0),
+    ),
   );
-  const characters = publicRows('characters', stableCharacters, names, privateModels, botIds);
+  const characters = publicRows('characters', stableCharacters, names, privateModels, safeAlias);
   return {
     winTable: models.all,
     winBreakdown: {
