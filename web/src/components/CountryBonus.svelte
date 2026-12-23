@@ -1,11 +1,17 @@
 <script lang="ts">
+  import type { CountryBonusDisplay } from '../lib/country-bonus';
   import { Flag } from '@lucide/svelte';
   import { formatNumberRu } from '../i18n/format';
 
-  let { points, compact = false }: { points?: number; compact?: boolean } = $props();
+  let { entry, compact = false }: { entry?: CountryBonusDisplay; compact?: boolean } = $props();
+  const points = $derived(entry?.countryBonusPoints);
   const earned = $derived(points !== undefined && points > 0);
   const title = $derived(
-    earned ? 'Бонус за страну включён в очки за раунд' : 'Бонус за страну не начислен',
+    earned
+      ? 'Бонус за страну включён в очки за раунд'
+      : entry?.countryBonusZeroReason === 'capped'
+        ? 'Страна угадана, но достигнут лимит очков для бонуса.'
+        : 'Страна угадана, но бонус не добавил очков',
   );
 </script>
 

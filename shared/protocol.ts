@@ -252,6 +252,8 @@ export interface RoundResultEntryView extends BotReasoning, BotAccounting {
   lng: number | null;
   distanceKm: number | null;
   roundScore: number;
+  /** Country verdict for the final pin, independent of whether it earned bonus points. */
+  correctCountry?: boolean;
   countryBonusPoints?: number;
   /** Points the round's growth added (`roundGrowth*` settings); absent when it added none. */
   growthPoints?: number;

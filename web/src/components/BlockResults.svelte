@@ -1,10 +1,12 @@
 <script lang="ts">
+  import type { DisplayRound } from '../lib/country-bonus';
   import type { RoundBlockView } from '$shared/round-pacing';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { Snippet } from 'svelte';
   import { attachGlobalKeys } from '../lib/keys';
   import type { RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
+  import CountryBonus from './CountryBonus.svelte';
   import FinalBotCard from './FinalBotCard.svelte';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import ReadyMark from './ReadyMark.svelte';
@@ -17,7 +19,9 @@
     footer,
     loadBotCard,
   }: {
-    block: RoundBlockView;
+    block: Omit<RoundBlockView, 'rounds'> & {
+      rounds: DisplayRound<RoundBlockView['rounds'][number]>[];
+    };
     growth: RoundGrowthSettings;
     readyIds: readonly string[];
     footer: Snippet;
@@ -136,11 +140,11 @@
                 </th>
                 <td>{formatNumberRu(entry.roundScore)}</td>
                 <td>{entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}</td>
-                <td
-                  >{entry.countryBonusPoints !== undefined
-                    ? `+${formatNumberRu(entry.countryBonusPoints)}`
-                    : '—'}</td
-                >
+                <td>
+                  {#if entry.countryBonusPoints !== undefined}
+                    <CountryBonus compact {entry} />
+                  {:else}—{/if}
+                </td>
               </tr>
             {/each}
           </tbody>

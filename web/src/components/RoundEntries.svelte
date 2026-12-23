@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CountryBonusDisplay } from '../lib/country-bonus';
   import type { RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import Avatar from './Avatar.svelte';
@@ -16,7 +17,7 @@
     onClose,
     onInspect,
   }: {
-    entries: RoundResultEntryView[];
+    entries: (RoundResultEntryView & CountryBonusDisplay)[];
     readyIds: string[];
     roundNumber: number;
     selectedId: string | null;
@@ -83,7 +84,7 @@
                     selectedId = entry.id;
                   }}>{entry.name}</button
                 >
-                <CountryBonus points={entry.countryBonusPoints} />
+                <CountryBonus {entry} />
               </span>
               {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
             </div>

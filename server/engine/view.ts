@@ -303,6 +303,7 @@ function projectArchivedRounds(
         lng: entry.lng,
         distanceKm: entry.distanceKm,
         roundScore: entry.roundScore,
+        correctCountry: entry.correctCountry,
         countryBonusPoints: entry.countryBonusPoints,
         guessTrail: entry.isAi
           ? botGuessTrail(entry.journal, entry)

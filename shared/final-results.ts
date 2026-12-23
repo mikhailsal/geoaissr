@@ -31,6 +31,7 @@ export type FinalRoundEntryView = Pick<
   | 'lng'
   | 'distanceKm'
   | 'roundScore'
+  | 'correctCountry'
   | 'countryBonusPoints'
   | 'wins6h'
 > &

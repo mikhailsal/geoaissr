@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DisplayRound } from '../lib/country-bonus';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
   import CountryBonus from './CountryBonus.svelte';
   import PinFeedback from './PinFeedback.svelte';
@@ -13,7 +14,7 @@
     result,
   }: {
     view: ClientViewState;
-    result: NonNullable<ClientViewState['results']>;
+    result: DisplayRound<NonNullable<ClientViewState['results']>>;
   } = $props();
   const mine = $derived(result.entries.find((e) => e.id === view.viewerId));
 </script>
@@ -41,7 +42,7 @@
             <span>{RU.results.noHumanAnswer}</span>
           {/if}
         </div>
-        <CountryBonus points={mine.countryBonusPoints} />
+        <CountryBonus entry={mine} />
         {#if result.myPinFeedback && result.myPinFeedback.bestEarlierGain > 0}
           <PinFeedback gain={result.myPinFeedback.bestEarlierGain} />
         {/if}
