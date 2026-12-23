@@ -72,11 +72,11 @@
   const description = $derived(
     [status, member.note, ready && RU.results.readyMark].filter(Boolean).join('. '),
   );
-  // Fill mirrored pairs from the front. An unpaired last seat crowns the back row.
-  const centered = $derived(
-    position === 0 || (count >= 4 && count % 2 === 0 && position === count - 1),
-  );
-  const side = $derived(centered ? 0 : count === 2 || position % 2 === 0 ? 1 : -1);
+  // Even groups leave one seat empty in the next odd layout. Only the viewer is centered.
+  const layout = $derived(count % 2 === 0 ? count + 1 : count);
+  const side = $derived(position === 0 ? 0 : count === 2 || position % 2 === 0 ? 1 : -1);
+  // With six, spread the right rear seat outward opposite the leftmost seat.
+  const outer = $derived(position >= 5 || (count === 6 && position === 4));
   const facingYaw = $derived(-side * (position >= 3 && position <= 4 ? 0.17 : 0.36));
   const caption = $derived(
     member.slotLabel ??
@@ -86,13 +86,12 @@
 
 <article
   aria-label={name}
-  class="performer group-{count}"
+  class="performer group-{layout}"
   class:lead={position === 0}
-  class:centered
   class:wing={position === 1 || position === 2}
   class:rear={position >= 3}
-  class:outer={position >= 5 && !centered}
-  class:staggered={count === 5 || count === 7}
+  class:outer
+  class:back={position >= 5}
   class:crowded={count >= 4}
   class:away
   class:viewing-final={member.viewingFinal}
@@ -193,12 +192,8 @@
     height: 85%;
     bottom: 6%;
   }
-  .group-1,
-  .group-2.lead {
+  .group-1 {
     --seat: 36%;
-  }
-  .group-2.wing {
-    --distance: 34%;
   }
   /* Don't pay for a canvas as wide as the nameplate on roomy stages. */
   @container (min-width: 600px) {
@@ -230,11 +225,8 @@
   }
   .rear {
     --frame: 25cqh;
-    --distance: 32%;
     height: 46%;
     bottom: 54%;
-  }
-  .staggered.rear {
     --seat: 42%;
     --distance: 23%;
   }
@@ -261,7 +253,8 @@
       height: 31%;
       bottom: 37%;
     }
-    .group-7.outer {
+    /* Fill the middle pair first; only the last one or two move to the back. */
+    .group-7.back {
       --distance: 22%;
       --frame: 16cqh;
       height: 30%;
@@ -274,45 +267,19 @@
     .crowded {
       --seat: 24%;
       --turn-target-width: min(100%, 13cqw);
-      /* Share the center column without a gap. Reserve a turn target, trophy
-         and nameplate for the back seat even on short landscape stages. */
-      --back-height: max(39%, var(--control-h) * 2 + var(--trophy-space));
-      --frame: 34cqh;
-      height: calc(100% - var(--back-height));
     }
-    .crowded.wing {
-      --distance: 34%;
-      --frame: 31cqh;
-      height: 56%;
-      bottom: 10%;
-    }
-    .rear {
-      --distance: 17%;
-      --seat: 16%;
-      --frame: 26cqh;
-      height: 49%;
-      bottom: 40%;
-    }
-    .rear.centered {
-      --frame: 21cqh;
-      height: var(--back-height);
-      bottom: calc(100% - var(--back-height));
-    }
-    .group-4.wing {
-      --distance: 28%;
-    }
-    .staggered.lead {
+    .crowded.lead {
       --frame: 56cqh;
       height: 96%;
       bottom: 1%;
     }
-    .staggered.wing {
+    .crowded.wing {
       --distance: 28%;
       --frame: 49cqh;
       height: 84%;
       bottom: 7%;
     }
-    .staggered.rear {
+    .crowded.rear {
       --seat: 15%;
       --distance: 14%;
       --frame: 37cqh;
