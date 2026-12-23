@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ServerMessage } from '../../shared/protocol';
+import { compass, hudPosition, nextFrame, readCompass, withBlinkRound } from './blink-camera';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 import { capture } from './results-screens';
@@ -207,6 +208,37 @@ test('only the Blink round in an NMPZ → Blink cycle hides the shared frame', a
     await guest.close();
     await server.stop();
   }
+});
+
+// protects=the shared non-zero NMPZ bearing; fails_when=removing the frame resets the tape or the image returns; no_claim=live imagery.
+test('Blink NMPZ keeps the shared south-east direction after the still leaves the snapshot', async ({
+  page: host,
+  browser,
+}) => {
+  await withBlinkRound(host, browser, 'NMPZ', async (guest, wire) => {
+    const still = guest.getByRole('img', { name: 'Общий кадр панорамы NMPZ' });
+    await expect(still).toBeVisible();
+    await expect(compass(guest)).toHaveAccessibleName('Направление: SE, 135°');
+    await nextFrame(guest);
+    const position = await hudPosition(guest);
+    const fixed = await readCompass(guest);
+    await guest.keyboard.press('ArrowRight');
+    expect(await readCompass(guest)).toEqual(fixed);
+    wire.expire();
+    await expect(guest.getByText('Время вышло, дальше по памяти')).toBeVisible();
+    await expect(still).toHaveCount(0);
+    expect(await readCompass(guest)).toEqual(fixed);
+    expect(await hudPosition(guest)).toEqual(position);
+    await guest.getByTestId('fake-guess-map').locator('canvas').click();
+    await expect.poll(() => wire.pins.length).toBe(1);
+    wire.replayCamera();
+    await guest.keyboard.press('ArrowLeft');
+    await nextFrame(guest);
+    await expect(guest.getByText('Время вышло, дальше по памяти')).toBeVisible();
+    expect(await readCompass(guest)).toEqual(fixed);
+    await expect(still).toHaveCount(0);
+    await expect(guest.locator('.pano-root')).toHaveCount(0);
+  });
 });
 
 // Hold both snapshots and acknowledgements in wire order, only on the host socket.

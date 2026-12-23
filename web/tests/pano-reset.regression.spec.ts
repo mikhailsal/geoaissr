@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import { compass, hudPosition, readCompass } from './blink-camera';
 import type { ClientViewState, QuotaMetricView } from '../../shared/protocol';
 
 const metric: QuotaMetricView = {
@@ -154,6 +155,14 @@ const camera = window.camera = { pano: params.has('cached') ? 'first' : '', head
 let status = 'OK';
 window.turns = [];
 const listeners = new Map();
+window.captureTurn = () => {
+  const queued = [...listeners.get('pov_changed')];
+  window.deliverTurn = (heading) => {
+    camera.heading = heading;
+    queued.forEach(callback => callback());
+  };
+  return queued.length;
+};
 function emit(event) { listeners.get(event)?.forEach(callback => callback()); }
 window.delayStatus = () => { status = null; };
 window.panoReady = () => { status ??= 'OK'; emit('status_changed'); };
@@ -287,6 +296,8 @@ interface Camera {
 }
 
 interface MockPanoWindow {
+  captureTurn: () => number;
+  deliverTurn: (heading: number) => void;
   camera: Camera;
   turns: number[];
   reports: [number, boolean][];
@@ -647,6 +658,46 @@ test('one-second Blink opens immediately and removes only the camera at the dead
   await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
   await expect(page.getByTestId('street-view-control')).toHaveCount(0);
   await expect(map).toBeVisible();
+});
+
+// protects=real north at cutoff; fails_when=zero disappears or an unpainted or queued turn moves the tape; no_claim=live provider timing.
+test('Blink freezes a visible 0° instead of the latest callback and ignores a detached listener', async ({
+  page,
+}) => {
+  await mountRound(page, true);
+  await emitReady(page);
+  await page.evaluate(() => (window as unknown as MockPanoWindow).activateRound());
+  await page.clock.runFor(20);
+  const captured = await page.evaluate(() => (window as unknown as MockPanoWindow).captureTurn());
+  expect(captured).toBe(1);
+  const turn = async (heading: number) =>
+    page.evaluate((degrees) => {
+      (window as unknown as MockPanoWindow).deliverTurn(degrees);
+    }, heading);
+  await turn(90);
+  await page.clock.runFor(20);
+  await expect(compass(page)).toHaveAccessibleName('Направление: E, 90°');
+  const east = await readCompass(page);
+  await turn(0);
+  await page.clock.runFor(959);
+  await expect(compass(page)).toHaveAccessibleName('Направление: N, 0°');
+  const north = await readCompass(page);
+  expect(north.transform).not.toBe(east.transform);
+  const position = await hudPosition(page);
+  // At 999 ms the next animation frame falls after the 1000 ms Blink deadline.
+  await turn(1);
+  await page.clock.runFor(1);
+  await expect(page.getByText('Время вышло, дальше по памяти')).toBeVisible();
+  await expect(page.getByTestId('street-view-control')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as MockPanoWindow).listenerCounts())).toEqual(
+    { status: 0, pov: 0 },
+  );
+  expect(await readCompass(page)).toEqual(north);
+  expect(await hudPosition(page)).toEqual(position);
+  await turn(225);
+  await page.clock.runFor(32);
+  expect((await cameraState(page)).heading).toBe(225);
+  expect(await readCompass(page)).toEqual(north);
 });
 
 // Value: protects=usage accounting across Blink expiry; fails_when=an outstanding load is lost or counted twice; why_new=earlier tests delivered status before expiry; seam=none; no_claim=real provider billing.
