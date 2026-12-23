@@ -39,6 +39,7 @@
     botError,
     onOpenStatistics,
     starting,
+    startError,
     onStart,
     onReady,
     readyAction,
@@ -58,6 +59,7 @@
     botError: string | null;
     onOpenStatistics: (() => void) | undefined;
     starting: boolean;
+    startError: string | null;
     onStart: (confirmed?: ConfirmedReaders) => void;
     onReady: () => void;
     readyAction: 'idle' | 'pending' | 'failed';
@@ -225,6 +227,8 @@
   <footer class="deck" inert={covered}>
     {#if view.viewerIsHost && blocked}
       <p class="start-blocked" role="status">{blocked}</p>
+    {:else if view.viewerIsHost && startError}
+      <p class="start-blocked" role="alert">{startError}</p>
     {/if}
     {#if view.viewerIsHost}
       <div class="stage-tools">

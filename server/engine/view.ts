@@ -395,11 +395,15 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     tunnel: state.tunnel,
     quota: state.quotaSummary,
     players: projectPlayers(state, colors.humans),
-    bots: settings.bots.map((b) => ({
-      ...b,
-      color: colors.bots.get(b.id) ?? b.color,
-      wins6h: state.wins6h.byBotId[b.id] ?? 0,
-    })),
+    bots: settings.bots.map((b) => {
+      const color = colors.bots.get(b.id) ?? b.color;
+      return {
+        ...b,
+        color,
+        ...(color !== b.color ? { preferredColor: b.color } : {}),
+        wins6h: state.wins6h.byBotId[b.id] ?? 0,
+      };
+    }),
     availableHarnesses: state.availableHarnesses,
     loading: projectLoading(state, viewerId),
     active: projectActive(state, viewerId, now),

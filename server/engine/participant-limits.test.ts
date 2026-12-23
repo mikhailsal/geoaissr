@@ -127,8 +127,20 @@ test('human and bot preferences survive collisions, toggling, and the return of 
   expect(projectView(guest, 'h').bots[1]?.color).toBe('p-3');
   const off = toggle(guest, 0, false).state;
   expect(projectView(off, 'h').bots[0]?.color).toBe('p-2');
+  expect(projectView(off, 'h').bots[0]?.preferredColor).toBeUndefined();
   const on = toggle(off, 0, true).state;
   expect(projectView(on, 'h').bots[0]?.color).toBe('p-4');
+  const bot = projectView(on, 'h').bots[0];
+  if (!bot) throw new Error('missing bot');
+  expect(bot.preferredColor).toBe('p-2');
+  const saved = reduce(on, {
+    type: 'update_bot',
+    playerId: 'h',
+    botId: bot.id,
+    patch: { color: bot.color },
+  }).state;
+  expect(saved.settings.bots[0]?.color).toBe('p-4');
+  expect(projectView(saved, 'h').bots[0]?.preferredColor).toBeUndefined();
   const left = reduce(on, {
     type: 'player_disconnect',
     playerId: 'guest',

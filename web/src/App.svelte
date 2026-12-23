@@ -300,6 +300,7 @@
         store.resetBotWins(id);
       }}
       starting={store.startMatchPending}
+      startError={store.startMatchError}
       profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
       checkingVisionBotIds={store.checkingVisionBotIds}
       visionToastByBot={store.visionToastByBot}

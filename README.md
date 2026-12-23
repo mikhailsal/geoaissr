@@ -100,7 +100,16 @@ The [bot tool and accounting reference](docs/bot-tools.md) describes the step jo
 
 The server can run up to 11 opponents across all rooms combined. If another room has claimed the remaining capacity, choose fewer opponents or wait for that match to end. Eleven Intuits launch 11 CLI processes per round and eleven Detectives launch 22. Both roles use the host’s subscriptions. Start small and watch CPU, memory and provider limits before adding more.
 
-At the 11-opponent limit, [one GitHub Actions run](https://github.com/mikhailsal/geoaissr/actions/runs/51165447246/job/158021392872) measured tool discovery in 533 ms for Intuits (11 MCP bridges, 590 MiB summed RSS) and 1,021 ms for Detectives (22 bridges, 1,176 MiB summed RSS). The synthetic benchmark (`scripts/measure-bot-load.ts`) runs only on Linux in GitHub Actions, not locally. It starts real bridges but simulates the CLI roles. Summing resident memory across concurrent bridges counts shared pages more than once. These figures exclude AI CLIs, gameplay and image processing, so they do not predict total host load or subscription usage.
+At the 11-opponent limit, [a GitHub Actions run on December 22, 2026](https://github.com/mikhailsal/geoaissr/actions/runs/51165447246/job/158021392872) measured tool discovery in 533 ms for Intuits (11 MCP bridges, 590 MiB summed RSS) and 1,021 ms for Detectives (22 bridges, 1,176 MiB summed RSS). The synthetic benchmark starts real bridges but simulates the CLI roles. Summing resident memory across concurrent bridges counts shared pages more than once. These figures exclude AI CLIs, gameplay and image processing, so they do not predict total host load or subscription usage.
+
+The benchmark runs only on Linux in GitHub Actions. It does not run by default and needs no live tokens. To reproduce it on a PR branch, temporarily add this step after **Run unit and integration tests** in the `unit` job of `.github/workflows/ci.yml`:
+
+```yaml
+- name: Measure bot load
+  run: bun scripts/measure-bot-load.ts
+```
+
+Push the change, read **Measure bot load** in the PR’s Actions log, then remove the step before merging.
 
 For panorama rounds with AI, the [pre-match quota calculation](server/storage/quota.ts) budgets 12 shared Static Street View requests per round plus `4 × (move limit + 3)` per opponent. With four moves each, five rounds need at most `5 × (12 + 28 × opponents)` requests out of the default 8,000 per month.
 

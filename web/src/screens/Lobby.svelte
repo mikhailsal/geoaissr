@@ -30,6 +30,7 @@
     profile: Snippet<[() => void]>;
     onResetBotWins: (id: string) => void;
     starting: boolean;
+    startError: string | null;
     checkingVisionBotIds: ReadonlyMap<string, unknown>;
     visionToastByBot: Record<string, VisionToast | undefined>;
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
@@ -59,6 +60,7 @@
     profile,
     onResetBotWins,
     starting,
+    startError,
     checkingVisionBotIds,
     visionToastByBot,
     onUpdateLobby,
@@ -181,6 +183,7 @@
     {connected}
     {returning}
     {starting}
+    {startError}
     onEdit={openWardrobe}
     onStart={onStartMatch}
     {onReady}

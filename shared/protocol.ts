@@ -308,7 +308,11 @@ export interface TunnelStatusView {
   changedSinceStart: boolean;
 }
 
-export type BotSlotLobbyView = BotSlotConfig & { wins6h: number };
+export type BotSlotLobbyView = BotSlotConfig & {
+  wins6h: number;
+  /** Saved choice when the playing color is a temporary substitute. */
+  preferredColor?: BotSlotConfig['color'];
+};
 
 type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIndex?: number };
 

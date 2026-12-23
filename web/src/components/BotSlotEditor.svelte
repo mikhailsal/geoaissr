@@ -1,20 +1,19 @@
 <script lang="ts">
   import { hasTerminalControlCharacters } from '$shared/display-name';
-  import type { ParticipantColorId } from '$shared/colors';
+  import { getParticipantColor, type ParticipantColorId } from '$shared/colors';
   import { slotHarnesses } from '$shared/play-style';
   import { currentVisionCheck } from './bot-list-vision';
   import BotPlayStyle from './BotPlayStyle.svelte';
   import BotSlotAdvanced from './BotSlotAdvanced.svelte';
   import ParticipantColorPicker from './ParticipantColorPicker.svelte';
   import type { DifficultyPreset } from '$shared/bot-tools';
-  import type { HarnessCatalogEntry } from '$shared/protocol';
-  import type { BotSlotConfig } from '$shared/storage-schemas';
+  import type { BotSlotLobbyView, HarnessCatalogEntry } from '$shared/protocol';
   import type { VisionToast } from '../lib/game-store.svelte';
   import { formatSecondsOnly } from '../i18n/format';
   import { EFFORT_LABELS, PRESET_LABELS, RU } from '../i18n/ru';
 
   interface Props {
-    config: BotSlotConfig;
+    config: BotSlotLobbyView;
     availableHarnesses: readonly HarnessCatalogEntry[];
     usedColors: readonly ParticipantColorId[];
     enableBlocked: string | null;
@@ -140,6 +139,13 @@
 
   {#if !slot.enabled}
     <small>Если цвет занят, для партии подберём другой. Выбранный цвет сохранится.</small>
+  {:else if slot.preferredColor}
+    <small role="status">
+      Сохранённый цвет ({getParticipantColor(slot.preferredColor).labelRu}) занят. В этой партии у
+      бота
+      {getParticipantColor(slot.color).labelRu} цвет.
+      {#if isHost}Чтобы сохранить его, нажмите на цвет с галочкой.{/if}
+    </small>
   {/if}
 
   <div class="slot-row">
