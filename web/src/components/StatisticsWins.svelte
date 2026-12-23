@@ -1,8 +1,29 @@
 <script lang="ts">
-  import type { WinTableRow } from '$shared/statistics';
+  import type { StatisticsOverview, WinTableRow } from '$shared/statistics';
   import { formatNumberRu, formatScorePercentRu } from '../i18n/format';
+  import SegmentedControl from './SegmentedControl.svelte';
 
-  let { rows }: { rows: WinTableRow[] } = $props();
+  let {
+    models,
+    breakdown,
+    byModel = $bindable(),
+    withOthers = $bindable(),
+  }: {
+    models: WinTableRow[];
+    breakdown: StatisticsOverview['winBreakdown'];
+    byModel: boolean;
+    withOthers: boolean;
+  } = $props();
+
+  const groups = [
+    { label: 'По персонажам', value: false },
+    { label: 'По моделям', value: true },
+  ];
+  const rows = $derived.by(() => {
+    if (!breakdown) return models;
+    if (byModel) return withOthers ? breakdown.modelsWithOthers : models;
+    return withOthers ? breakdown.charactersWithOthers : breakdown.characters;
+  });
   const titleId = $props.id();
 </script>
 
@@ -10,12 +31,27 @@
   <header>
     <h2 id={titleId}>Таблица побед</h2>
     <p>Ваши сохранённые партии за всё время.</p>
+    {#if breakdown}
+      <div class="controls">
+        <SegmentedControl label="Группировка ИИ" options={groups} bind:value={byModel} />
+        <label>
+          <input type="checkbox" bind:checked={withOthers} aria-describedby={`${titleId}-filter`} />
+          Только с другими людьми
+        </label>
+        <p id={`${titleId}-filter`}>
+          Фильтр оставляет партии, где кроме вас играл хотя бы один человек. ИИ тоже идут в зачёт.
+        </p>
+      </div>
+    {/if}
+    {#if breakdown && !byModel}
+      <p>Каждый бот учитывается отдельно, даже если у нескольких ботов одна модель.</p>
+    {:else}
+      <p>Если несколько ботов играли на одной модели ИИ, для неё это одна партия.</p>
+    {/if}
     <p>
-      Учитываем завершённые партии с двумя и более участниками. За первое место — одна победа
-      независимо от числа соперников.
+      Считаем завершённые партии с двумя и более участниками. Если первое место разделили, партия
+      идёт в зачёт, но победу не получает никто.
     </p>
-    <p>Если первое место разделили, партия идёт в зачёт, но победу не получает никто.</p>
-    <p>Если несколько ботов играли на одной модели ИИ, для неё это одна партия.</p>
   </header>
   {#if rows.length}
     <table class="panel" aria-labelledby={titleId}>
@@ -44,7 +80,11 @@
       </tbody>
     </table>
   {:else}
-    <p class="panel empty">Пока нет завершённых партий с соперниками.</p>
+    <p class="panel empty" role="status">
+      {breakdown && withOthers
+        ? 'Пока нет завершённых партий с другими людьми.'
+        : 'Пока нет завершённых партий с соперниками.'}
+    </p>
   {/if}
 </section>
 
@@ -64,8 +104,36 @@
     color: var(--paper-dim);
     line-height: 1.45;
   }
-  p:first-of-type {
+  header > p:first-of-type {
     color: var(--paper);
+  }
+  .controls {
+    margin-top: var(--sp-3);
+  }
+  .controls :global(.segmented) {
+    width: fit-content;
+    max-width: 100%;
+  }
+  .controls :global(.segmented > button) {
+    flex: auto;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--control-h);
+    font-weight: 600;
+  }
+  input {
+    width: 1rem;
+    height: 1rem;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--paint);
+  }
+  .controls p {
+    margin: 0;
+    font-size: var(--text-xs);
   }
   .empty {
     margin: 0;

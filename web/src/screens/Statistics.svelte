@@ -47,6 +47,8 @@
   let replayFocus: HTMLDivElement | undefined = $state();
   let playerId = $state('self');
   let tab = $state<Tab>('overview');
+  let winsByModel = $state(false);
+  let winsWithOthers = $state(false);
   let overview = $state<Overview | null>(null);
   const sections = $derived.by(() => {
     const options: { label: string; value: Tab }[] = [{ label: 'Обзор', value: 'overview' }];
@@ -232,7 +234,12 @@
 
     <div class="body" bind:this={body}>
       {#if tab === 'wins' && overview?.winTable}
-        <StatisticsWins rows={overview.winTable} />
+        <StatisticsWins
+          models={overview.winTable}
+          breakdown={overview.winBreakdown}
+          bind:byModel={winsByModel}
+          bind:withOthers={winsWithOthers}
+        />
       {:else if loading}
         <InlineState variant="loading" message="Загружаем статистику…" />
       {:else if overviewError}

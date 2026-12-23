@@ -18,6 +18,7 @@ import {
   type MatchRecord,
 } from '../../shared/storage-schemas';
 import { assertAxeClean, startIsolatedFakeServer, type StartedFakeApp } from './helpers';
+import { seedCharacterWins } from './statistics-wins';
 import { clickArchivedPin } from './statistics-map';
 
 const bot = { id: 'history-bot', name: 'Архивный ИИ', color: 'p-4', isAi: true } as const;
@@ -881,6 +882,7 @@ test('win table spans the archive and preserves the selected player in history',
     await page.goto(server.hostUrl);
     await open.click();
     await wins.click();
+    await dialog.getByRole('button', { name: 'По моделям', exact: true }).click();
     const table = dialog.getByRole('table', { name: 'Таблица побед' });
     const headers = [/^Наблюдатель\s*Вы$/, /^meridian\/compass-v2\s*ИИ$/, /^atlas-mini\s*ИИ$/];
     await expect(table.getByRole('rowheader')).toHaveText(headers);
@@ -900,12 +902,14 @@ test('win table spans the archive and preserves the selected player in history',
     const error = dialog.getByRole('alert');
     await expect(error).toContainText('Не удалось загрузить статистику.');
     await wins.click();
+    await dialog.getByRole('button', { name: 'По моделям', exact: true }).click();
     await expect(table.getByRole('cell')).toHaveText(totals);
     await expect(error).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Обзор', exact: true }).click();
     await dialog.getByRole('button', { name: 'Повторить', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Атлас', exact: true })).toBeVisible();
     await wins.click();
+    await dialog.getByRole('button', { name: 'По моделям', exact: true }).click();
     await expect(table.getByRole('cell')).toHaveText(totals);
     await expect(table.getByRole('rowheader')).toHaveText(headers);
     await page.setViewportSize({ width: 320, height: 700 });
@@ -918,6 +922,57 @@ test('win table spans the archive and preserves the selected player in history',
     await expect(dialog.getByRole('button', { name: /Стандартная.*с перемещением/ })).toHaveCount(
       3,
     );
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: protects=viewer-relative match filtering across grouping changes;
+// fails_when=AI seats collapse by default or a silent human is ignored;
+// why_new=model-only totals cannot distinguish copied bots; seam=synthetic match records.
+test('character standings filter whole games and keep that filter in model view', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await joinHost(page, server.hostUrl);
+    await page.goto('about:blank');
+    seedCharacterWins(server.dataDir, seedLegacyMatch(server).match);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
+    const title = { name: 'Таблица побед', exact: true };
+    await dialog.getByRole('button', title).click();
+    await expect(dialog.getByRole('heading', title)).toBeVisible();
+    const table = dialog.getByRole('table', title);
+    const cells = (name: string) => table.getByRole('row', { name }).getByRole('cell');
+    const filter = dialog.getByRole('checkbox', { name: 'Только с другими людьми', exact: true });
+    const characters = dialog.getByRole('button', { name: 'По персонажам', exact: true });
+    await expect(filter).not.toBeChecked();
+    await expect(characters).toBeVisible();
+    await expect(table.getByRole('rowheader')).toHaveCount(4);
+    await expect(cells('Атлас')).toHaveText(['1', '3', '33,3%']);
+    await expect(cells('Компас')).toHaveText(['1', '3', '33,3%']);
+    await assertAxeClean(page, 'Character standings');
+    await capture(page, 'wins-characters');
+
+    await filter.check();
+    await expect(cells('Атлас')).toHaveText(['1', '2', '50%']);
+    await expect(cells('Компас')).toHaveText(['0', '2', '0%']);
+    await expect(cells('Лена')).toHaveText(['0', '2', '0%']);
+    await dialog.getByRole('button', { name: 'По моделям', exact: true }).click();
+    await expect(filter).toBeChecked();
+    await expect(table.getByRole('rowheader')).toHaveCount(3);
+    await expect(cells('atlas-mini')).toHaveText(['1', '2', '50%']);
+    await expect(cells('Наблюдатель')).toHaveText(['1', '2', '50%']);
+    await assertAxeClean(page, 'Filtered model standings');
+    await capture(page, 'wins-filtered-models');
+
+    await filter.uncheck();
+    await expect(cells('atlas-mini')).toHaveText(['2', '3', '66,7%']);
+    await characters.click();
+    await expect(cells('Компас')).toHaveText(['1', '3', '33,3%']);
   } finally {
     await server.stop();
   }
