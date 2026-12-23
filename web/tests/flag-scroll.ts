@@ -59,6 +59,7 @@ export async function measureFlagScroll(flag: Locator, start: number) {
       recalcs: after.recalcs - before.recalcs,
     };
     expect(Object.values(result).every(Number.isFinite)).toBe(true);
+    expect(sample.frames).toBe(50);
     expect(sample.listShift).toBeCloseTo(0, 1);
     expect(sample.flagShift).toBeCloseTo(-40, 1);
     await expect(flag).toBeInViewport({ ratio: 1 });

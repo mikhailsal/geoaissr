@@ -181,6 +181,7 @@ async function inspectPage(
   page: Page,
   count: number,
   current: number,
+  screenshotLabel = String(count),
 ): Promise<Map<number, Seat[]>> {
   const layouts = new Map<number, Seat[]>();
   const names = [
@@ -205,7 +206,7 @@ async function inspectPage(
       await actors.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
     ).toEqual(names);
     await expect(actors.locator('.wins-plate:visible')).toHaveText(names.map(() => '0'));
-    await capture(page, `lobby-stage-${count}-p${current}-${width}x${height}`);
+    await capture(page, `lobby-stage-${screenshotLabel}-p${current}-${width}x${height}`);
     await expectClearTargets(page);
     const seats = await readSeats(page);
     expectArrangement(seats, width);
@@ -233,7 +234,7 @@ async function inspectWithOneFewer(
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Escape');
-  const even = await inspectPage(page, count - 1, 1);
+  const even = await inspectPage(page, count - 1, 1, count === 7 ? '7-to-6' : undefined);
   for (const [width, seats] of even) {
     const reference = odd.get(width);
     if (!reference) throw new Error(`Missing odd layout at ${width}px`);
@@ -241,8 +242,8 @@ async function inspectWithOneFewer(
   }
 }
 
-for (const count of [1, 3, 5, 7, 8]) {
-  const paired = count > 1 && count < 8;
+for (const count of [1, 3, 5, 6, 7, 8]) {
+  const paired = [3, 5, 7].includes(count);
   const counts = paired ? `${count} and ${count - 1}` : String(count);
   test(`stage preserves identity and reachable controls across layouts with ${counts} characters`, async ({
     page,

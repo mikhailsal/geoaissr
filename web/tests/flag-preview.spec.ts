@@ -121,7 +121,7 @@ async function previewPosition(page: Page) {
 }
 
 // Value: protects=tracking without layout movement through sustained scrolling and reversals;
-// fails_when=the preview disappears or stays at its original position; why_new=paired frame
+// fails_when=the preview disappears, freezes on reversal or lays out every frame; why_new=paired frame
 // measurements on the same long list; seam=fake lobby; no_claim=hardware FPS or timing budget.
 test('region flag tracks repeated scrolling with a stationary viewport', async ({ page }) => {
   test.skip(!process.env.CI, 'Compare headless Chromium samples on Actions runners only');
@@ -153,6 +153,19 @@ test('region flag tracks repeated scrolling with a stationary viewport', async (
     const after = await previewPosition(page);
     expect(after.layout).toEqual(before.layout);
     expect(after.visualTop - before.visualTop).toBeCloseTo(open.flagShift, 1);
+    // Allow incidental lobby layouts, but not one extra layout per scroll frame.
+    expect(open.layouts).toBeLessThan(closed.layouts + 10);
+
+    // Reverse from +40 and back outside the sample so geometry reads cannot skew the counters.
+    for (const offset of [-40, 40]) {
+      await list.evaluate((el, top) => {
+        el.scrollTop = top;
+      }, start + offset);
+      await expectPreview(flag);
+      const turn = await previewPosition(page);
+      expect(turn.layout).toEqual(before.layout);
+      expect(turn.visualTop - before.visualTop).toBeCloseTo(-offset, 1);
+    }
   } finally {
     await app.stop();
   }
