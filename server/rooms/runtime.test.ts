@@ -347,10 +347,15 @@ async function openOwnerSocket(api: ReturnType<typeof roomRequests>) {
   const response = await api.request('rooms/create', cookie, { name: 'Game' });
   expect(response.status).toBe(200);
   const { roomId } = (await response.json()) as { roomId: string };
-  return openAccountSocket(api, cookie, roomId);
+  return openAccountSocket(api, cookie, roomId, 'owner');
 }
 
-function openAccountSocket(api: ReturnType<typeof roomRequests>, cookie: string, roomId: string) {
+function openAccountSocket(
+  api: ReturnType<typeof roomRequests>,
+  cookie: string,
+  roomId: string,
+  connId: string,
+) {
   const url = new URL(`http://localhost/ws?room=${roomId}`);
   const req = new Request(url, { headers: { origin: url.origin, cookie } });
   const ip = '127.0.0.1';
@@ -359,7 +364,7 @@ function openAccountSocket(api: ReturnType<typeof roomRequests>, cookie: string,
   const data: WsClientData = {
     accountRoom,
     ip,
-    connId: accountRoom.profileId,
+    connId,
     authenticated: false,
     role: null,
     playerId: null,
@@ -769,7 +774,7 @@ test('a host cannot start over an admitted guest between HTTP join and socket op
       activeRoomId: roomId,
       rooms: [{ phase: 'LOBBY', players: 2 }],
     });
-    const guest = openAccountSocket(api, cookie, roomId);
+    const guest = openAccountSocket(api, cookie, roomId, 'guest');
     expect(guest.data.playerId).toBeTruthy();
   } finally {
     await api.transport.stop();

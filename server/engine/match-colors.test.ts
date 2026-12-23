@@ -65,8 +65,8 @@ function advance(state: RoomState) {
   ).state;
 }
 
-function leave(state: RoomState) {
-  return reduce(state, { type: 'player_disconnect', playerId: 'guest', explicitLeave: true }).state;
+function leave(state: RoomState, playerId = 'guest') {
+  return reduce(state, { type: 'player_disconnect', playerId, explicitLeave: true }).state;
 }
 
 function colors(entries: readonly { id: string; color: ParticipantColorId }[]) {
@@ -89,13 +89,13 @@ test('a collision, late spectators and a scored departure keep one palette throu
 
   const first = join(leave(score(watching)), 'replacement', 'p-2');
   const results = projectView(first, 'h');
-  const original = { h: 'p-1', guest: 'p-2', [bot.id]: 'p-3' };
-  const expected = { ...original, late: 'p-4', replacement: 'p-5' };
+  const original = { h: 'p-1', guest: 'p-2', [bot.id]: 'p-3' } as const;
+  const expected = { ...original, late: 'p-4', replacement: 'p-5' } as const;
   expect(colors(results.results?.entries ?? [])).toEqual(original);
   expect(colors([...results.players, ...results.bots])).toEqual(expected);
 
   const second = score(startRound(advance(first)));
-  const current = { h: 'p-1', [bot.id]: 'p-3', late: 'p-4', replacement: 'p-5' };
+  const current = { h: 'p-1', [bot.id]: 'p-3', late: 'p-4', replacement: 'p-5' } as const;
   expect(colors(second.results?.entries ?? [])).toEqual(current);
   const finished = advance(second);
   const view = projectView(finished, 'h');
@@ -139,4 +139,48 @@ test('ending before a newcomer scores keeps the same color in the record and fin
   expect(colors(buildMatchRecord(archive.match, archive.endedAt).participants)).toEqual(
     standingColors,
   );
+
+  const watching = join(ended.state, 'spectator', 'p-4');
+  const final = projectView(watching, 'spectator');
+  expect(final.viewerIsSpectator).toBe(true);
+  expect(colors(final.players).spectator).toBe('p-5');
+  expect(colors(final.final?.standings ?? [])).toEqual(standingColors);
+
+  const lobby = reduce(watching, { type: 'play_again', playerId: 'h', gen: watching.gen }).state;
+  expect(colors(projectView(lobby, 'h').players).spectator).toBe('p-4');
+  expect(colors(projectView(lobby, 'late').final?.standings ?? [])).toEqual(standingColors);
+
+  const updated = reduce(watching, {
+    type: 'update_profile',
+    playerId: 'late',
+    nick: 'late',
+    color: 'p-6',
+  }).state;
+  expect(updated.players.late?.color).toBe('p-6');
+  expect(colors(projectView(updated, 'late').final?.standings ?? [])).toEqual(standingColors);
+  const reopened = reduce(updated, { type: 'play_again', playerId: 'h', gen: updated.gen }).state;
+  expect(colors(projectView(reopened, 'h').players).late).toBe('p-6');
+  expect(colors(projectView(reopened, 'late').final?.standings ?? [])).toEqual(standingColors);
+});
+
+test('a newcomer who leaves before scoring retains the assigned color in every final', () => {
+  const loading = advance(join(score(firstRound(1)), 'late', 'p-3'));
+  const departed = leave(loading, 'late');
+  const before = projectView(departed, 'h');
+  const expected = colors([...before.players, ...before.bots]);
+  expect(expected.late).toBe('p-4');
+  const ended = reduce(departed, { type: 'end_match', playerId: 'h' }, 213_000);
+  const archive = ended.effects.find((effect) => effect.type === 'append_match_record');
+  if (!archive) throw new Error('missing match record');
+  expect(colors(buildMatchRecord(archive.match, archive.endedAt).participants)).toEqual(expected);
+  expect(ended.state.players.late?.color).toBe('p-3');
+  expect(colors(projectView(ended.state, 'h').final?.standings ?? [])).toEqual(expected);
+
+  const watching = join(ended.state, 'spectator', 'p-4');
+  const final = projectView(watching, 'spectator');
+  expect(colors(final.players).spectator).toBe('p-5');
+  expect(colors(final.final?.standings ?? [])).toEqual(expected);
+  const lobby = reduce(watching, { type: 'play_again', playerId: 'h', gen: watching.gen }).state;
+  expect(lobby.players.late).toBeUndefined();
+  expect(colors(projectView(lobby, 'guest').final?.standings ?? [])).toEqual(expected);
 });

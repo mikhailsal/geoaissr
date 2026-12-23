@@ -88,7 +88,9 @@ export function createBotRunner(opts: {
     ...createRoundRunner({
       activeHandles: ctx.activeHandles,
       isClosed: () => closed,
-      launch: (round, slot) => launchSlot(ctx, round, slot),
+      launch: (round, slot) => {
+        launchSlot(ctx, round, slot);
+      },
       stop: (handle, reason) => stopBotHandle(ctx, handle, reason),
     }),
     runVisionCheck: (slot) => (closed ? closedVisionCheck() : startVisionCheck(ctx, slot)),

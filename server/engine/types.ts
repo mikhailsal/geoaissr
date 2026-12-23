@@ -43,6 +43,8 @@ export interface PlayerState {
   secret: string;
   name: string;
   color: BotSlotConfig['color'];
+  /** Playing color preserved when the host ends a round before scoring. */
+  finalColor?: BotSlotConfig['color'];
   isHost: boolean;
   connected: boolean;
   /** Epoch ms of the latest disconnect; only lobby guests are eligible for expiry. */

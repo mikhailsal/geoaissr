@@ -317,8 +317,8 @@ test('Blink publishes before launch and releases a late bot for guessing only', 
 
 function controlledShutdown() {
   const activeHandles = new Map<string, ActiveBotHandle>();
-  const first = Promise.withResolvers<void>();
-  const second = Promise.withResolvers<void>();
+  const first = Promise.withResolvers<undefined>();
+  const second = Promise.withResolvers<undefined>();
   const launched: string[] = [];
   const releases: (number | undefined)[] = [];
   const starts: number[] = [];
@@ -366,10 +366,10 @@ test('the next round waits for all stops and retains its original release and sh
   runner.stopBot('m1', 2, 'b2', 'budget');
   runner.releaseObserve('m1', 1, 1);
   runner.setRoundDeadline('m1', 1, 1, before);
-  second.resolve();
+  second.resolve(undefined);
   await second.promise;
   expect(launched).toEqual(['1:b1', '1:b2']);
-  first.resolve();
+  first.resolve(undefined);
   await stopped;
   expect(launched).toEqual(['1:b1', '1:b2', '2:b1']);
   expect(releases).toEqual([before + 1000]);
@@ -387,7 +387,7 @@ test('a retry drains the old generation even without stopAll and only the latest
   runner.releaseObserve('m1', 2, 1);
   runner.startRoundBots({ ...round, gen: 3 });
   expect(launched).toEqual(['1:b1']);
-  first.resolve();
+  first.resolve(undefined);
   await first.promise;
   expect(launched).toEqual(['1:b1', '3:b1']);
   expect(releases).toEqual([]);

@@ -937,10 +937,9 @@ test('a pending invitation enrollment holds its seat against a full bot lineup',
     guest.send({ type: 'join', seq: 1, nick: 'Guest', color: 'p-2' });
     await started.promise;
     host.c.send({ type: 'start_match', seq: 2 });
-    expect(await host.c.next('ack')).toMatchObject({
-      result: 'invalid',
-      message: expect.stringContaining('входит игрок'),
-    });
+    const ack = await host.c.next('ack');
+    expect(ack.result).toBe('invalid');
+    expect(ack.message).toContain('входит игрок');
     expect(f.shell.getState().phase).toBe('LOBBY');
     gate.resolve(undefined);
     await guest.next('join_ok');

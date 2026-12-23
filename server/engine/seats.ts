@@ -59,7 +59,7 @@ function assignColors(choices: ColorChoice[], assigned: Assignments, palette: Pa
 
 /** Never write temporary playing colors to a saved profile or bot preset. */
 export function playingColors(
-  state: FinalMatchState & Partial<Pick<RoomState, 'loadingOrActive'>>,
+  state: FinalMatchState & Partial<Pick<RoomState, 'loadingOrActive' | 'phase'>>,
 ) {
   const humans: Assignments = new Map();
   const bots: Assignments = new Map();
@@ -69,6 +69,8 @@ export function playingColors(
       assigned.set(entry.id, entry.color);
     }
   }
+  // A previousFinal snapshot has no phase. Only unfinished matches can promote spectators.
+  const final = state.phase === 'FINAL' || state.phase === undefined;
   const active = state.loadingOrActive;
   const used: ParticipantColorId[] = [];
   for (const bot of active ? Object.values(active.bots) : []) {
@@ -80,8 +82,12 @@ export function playingColors(
   for (const id of state.playerOrder) {
     const player = state.players[id];
     if (!player) continue;
+    if (player.finalColor) humans.set(id, player.finalColor);
     // A departed human's recorded guess still needs a result color until scoring.
-    if (active ? active.humanGuesses[id] && !player.isSpectator : !player.leftRoom) {
+    const playing = active
+      ? active.humanGuesses[id] && !player.isSpectator
+      : !player.leftRoom && !(final && player.isSpectator);
+    if (playing) {
       players.push(player);
     } else if (!player.leftRoom) spectators.push(player);
   }
