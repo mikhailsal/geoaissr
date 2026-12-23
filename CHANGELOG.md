@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.32] - 2026-12-23
+
+### Changed
+
+- **Flag previews** Enlarged flags now close immediately when you scroll, including in the country scores on the Statistics overview. One click or tap on another flag now switches the preview, even if both flags represent the same country.
+
 ## [0.7.31] - 2026-12-23
 
 ### Fixed

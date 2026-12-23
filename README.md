@@ -304,7 +304,7 @@ The server reserves the exact tile count for all participating humans at round s
 
 ### Match options and results
 
-Click or tap a country or territory flag anywhere in the game to see it at four times its width and height. The next click, tap or Escape closes only the preview. In the final score table, select the round number instead of the flag to open the replay.
+Click or tap a country or territory flag anywhere in the game to see it at four times its width and height. Click or tap another flag to switch the preview in one step, even if it shows the same country. To close only the preview, click or tap the original flag, the preview itself or anywhere outside the flags, or press Escape. Scrolling closes the preview immediately. In the final score table, select the round number instead of the flag to open the replay.
 
 The trophy beside each avatar counts wins from the last six hours. Only complete matches with exactly one first-place finisher count; ties and early finishes do not. Human wins follow the profile UUID, and AI wins follow the bot slot even after a rename. The host can reset an individual bot's count in the lobby or final results. Matches and reset timestamps persist on the server; a storage error is reported in the room.
 

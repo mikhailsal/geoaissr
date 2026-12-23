@@ -2,7 +2,10 @@ import { flagPreviewBounds } from './flag-geometry';
 import { prefersReducedMotion } from './keys';
 import '../styles/flag-preview.css';
 
-let current: { closing: boolean; dismiss(): void; remove(): void } | undefined;
+const TAP_DRIFT = 4;
+
+let current:
+  { source: HTMLImageElement; closing: boolean; dismiss(): void; remove(): void } | undefined;
 let pending:
   { pointerId: number; x: number; y: number; source: HTMLImageElement | undefined } | undefined;
 
@@ -21,9 +24,8 @@ function flagTarget(event: MouseEvent): HTMLImageElement | undefined {
 function press(event: PointerEvent): void {
   if (event.button !== 0) return;
   if (event.isPrimary) pending = undefined;
-  const dismissing = current && !current.closing;
   const source = flagTarget(event);
-  if (!dismissing && !source) return;
+  if (!source && (!current || current.closing)) return;
   // A small drift can retarget the click to the enclosing button. Wait for the click
   // rather than opening here: a touch scroll cancels the pointer instead.
   if (event.isPrimary) {
@@ -31,7 +33,7 @@ function press(event: PointerEvent): void {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      source: dismissing ? undefined : source,
+      source,
     };
   }
   consume(event);
@@ -43,7 +45,7 @@ function release(event: PointerEvent): void {
     const { clientX: x, clientY: y } = event;
     // Touch capture can keep targeting the image even after the pointer leaves it.
     if (
-      Math.hypot(x - pending.x, y - pending.y) > 4 &&
+      Math.hypot(x - pending.x, y - pending.y) > TAP_DRIFT &&
       document.elementFromPoint(x, y) !== pending.source
     ) {
       // Still consume the click, which may land on an ancestor of both options.
@@ -63,11 +65,12 @@ function activate(event: MouseEvent): void {
   if (pointer) pending = undefined;
   const source = origin ? origin.source : flagTarget(event);
   if (origin || source || (pointer && current && !current.closing)) consume(event);
-  if (current && !current.closing) {
-    current.dismiss();
-  } else if (source?.isConnected) {
+  // Two rows can show the same country. Only the original image toggles its preview.
+  if (source?.isConnected && (current?.closing || current?.source !== source)) {
     current?.remove();
     openFlag(source);
+  } else {
+    current?.dismiss();
   }
 }
 
@@ -94,10 +97,48 @@ export function installFlagPreviews(): void {
   window.addEventListener('click', activate, true);
 }
 
-/** The shutter hands off input before its leaves are unmounted. Skip even a pending outro. */
+/** Shutter handoff releases input immediately, even during an outro. */
 export function removeFlagPreview(): void {
   pending = undefined;
   current?.remove();
+}
+
+function dismissForScroll(): void {
+  // A release after scrolling must neither reopen the flag nor click its parent.
+  if (pending) pending.source = undefined;
+  current?.remove();
+}
+
+// Gestures on the top-layer image may never scroll the panel underneath it.
+function watchPreviewScroll(preview: HTMLImageElement, signal: AbortSignal): void {
+  const options = { passive: true, signal };
+  preview.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey && (event.deltaX !== 0 || event.deltaY !== 0)) dismissForScroll();
+    },
+    options,
+  );
+  let start: Touch | null = null;
+  preview.addEventListener(
+    'touchstart',
+    ({ touches }) => {
+      start = touches.length === 1 ? touches.item(0) : null;
+    },
+    options,
+  );
+  preview.addEventListener(
+    'touchmove',
+    ({ touches }) => {
+      if (touches.length !== 1) start = null;
+      const touch = touches.item(0);
+      if (!start || !touch || touch.identifier !== start.identifier) return;
+      if (Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) > TAP_DRIFT) {
+        dismissForScroll();
+      }
+    },
+    options,
+  );
 }
 
 function openFlag(source: HTMLImageElement): void {
@@ -122,6 +163,7 @@ function openFlag(source: HTMLImageElement): void {
   function remove(): void {
     if (signal.aborted) return;
     lifetime.abort();
+    motion?.cancel();
     preview.remove();
     current = undefined;
   }
@@ -138,7 +180,7 @@ function openFlag(source: HTMLImageElement): void {
     motion.reverse();
   }
 
-  current = { closing: false, dismiss, remove };
+  current = { source, closing: false, dismiss, remove };
   const motion = prefersReducedMotion() ? null : zoomFlag(preview, initial.collapsed);
   function position(): void {
     const next = measureFlag(source, participant);
@@ -146,7 +188,7 @@ function openFlag(source: HTMLImageElement): void {
       remove();
       return;
     }
-    // Only an active zoom needs a new endpoint when clamping changes during scroll.
+    // Only an active zoom needs a new endpoint when the source moves or resizes.
     if (next.collapsed !== placement.collapsed && motion?.playState === 'running') {
       preview.style.setProperty('--collapsed', next.collapsed);
     }
@@ -154,6 +196,7 @@ function openFlag(source: HTMLImageElement): void {
     placement = next;
   }
   watchSource(source, position, remove, signal);
+  watchPreviewScroll(preview, signal);
   window.addEventListener(
     'keydown',
     (event) => {
@@ -227,6 +270,12 @@ function watchSource(
   remove: () => void,
   signal: AbortSignal,
 ): void {
+  const openedAt = performance.now();
+  function onScroll(event: Event): void {
+    // scrollIntoView can queue a scroll before the click that opens this preview.
+    if (event.timeStamp < openedAt) return;
+    dismissForScroll();
+  }
   let frame: number | undefined;
   function schedule(): void {
     if (signal.aborted || frame !== undefined) return;
@@ -259,8 +308,8 @@ function watchSource(
     size.disconnect();
     changes.disconnect();
   });
-  window.addEventListener('scroll', schedule, { capture: true, passive: true, signal });
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true, signal });
   window.addEventListener('resize', schedule, { signal });
-  window.visualViewport?.addEventListener('scroll', schedule, { passive: true, signal });
+  window.visualViewport?.addEventListener('scroll', onScroll, { passive: true, signal });
   window.visualViewport?.addEventListener('resize', schedule, { signal });
 }
