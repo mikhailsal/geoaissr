@@ -19,6 +19,23 @@ async function expectStageHits(page: Page): Promise<void> {
     const scene = page.getByRole('region', { name: 'Сцена лобби' });
     await expect(scene).toHaveCSS('min-height', `${height}px`);
     await expect(page.getByText('Загружаем персонажей', { exact: true })).toHaveCount(0);
+    // The viewport unit updates before the resized header and seats have painted.
+    // Wait for matching geometry across frames, never for a successful hit test.
+    await scene.evaluate(async (stage) => {
+      await document.fonts.ready;
+      const layout = async () => {
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+        return JSON.stringify(
+          Array.from(stage.querySelectorAll('button'), (button) => button.getBoundingClientRect()),
+        );
+      };
+      let previous = await layout();
+      let current = await layout();
+      while (previous !== current) {
+        previous = current;
+        current = await layout();
+      }
+    });
     const cue = page.getByRole('button', { name: /^Показать на сцене:/u });
     await expect(cue).toBeInViewport({ ratio: 1 });
     if (width === 320) {
@@ -31,16 +48,17 @@ async function expectStageHits(page: Page): Promise<void> {
     const actors = page.getByRole('article').getByRole('button');
     await expect(actors).toHaveCount(14);
     const blocked = await actors.evaluateAll((buttons) =>
-      buttons
-        .filter((button) => {
-          const rect = button.getBoundingClientRect();
-          const hit = document.elementFromPoint(
-            rect.left + rect.width / 2,
-            rect.top + rect.height / 2,
-          );
-          return !button.contains(hit);
-        })
-        .map((button) => button.getAttribute('aria-label')),
+      buttons.flatMap((button) => {
+        const rect = button.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (button.contains(hit)) return [];
+        const target = button.getAttribute('aria-label');
+        const blocker =
+          hit?.getAttribute('aria-label') ?? hit?.getAttribute('class') ?? hit?.tagName;
+        return [{ target, x, y, blocker: blocker ?? 'outside viewport' }];
+      }),
     );
     expect(blocked, `Covered actor controls at ${width}×${height}`).toEqual([]);
   }
