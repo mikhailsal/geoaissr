@@ -28,6 +28,8 @@ export async function seedFlagHistory(app: StartedFakeApp) {
     privatePinFeedback: { pointsChange: 300, bestEarlierGain: 0 },
   };
   const rival = { id: 'guest', lat: 34, lng: 136, roundScore: 2000, distanceKm: 380 };
+  // The fourth round exercises the Intl-only territory lookup, outside the polygon dataset.
+  const rounds = [1, 2, 3, 4];
   const match: MatchRecord = {
     version: MATCH_RECORD_VERSION,
     matchId: 'flag-history',
@@ -35,8 +37,8 @@ export async function seedFlagHistory(app: StartedFakeApp) {
     endedAt: new Date(now - 60_000).toISOString(),
     map: 'standard',
     region: 'country:JPN',
-    plannedRounds: 3,
-    playedRounds: 3,
+    plannedRounds: rounds.length,
+    playedRounds: rounds.length,
     moveEnabled: true,
     participants: [
       {
@@ -46,9 +48,9 @@ export async function seedFlagHistory(app: StartedFakeApp) {
         color: host.color,
         isAi: false,
         rank: 1,
-        totalScore: 13800,
-        answeredRounds: 3,
-        totalDistanceKm: 15,
+        totalScore: mine.roundScore * rounds.length,
+        answeredRounds: rounds.length,
+        totalDistanceKm: mine.distanceKm * rounds.length,
       },
       {
         id: rival.id,
@@ -56,15 +58,19 @@ export async function seedFlagHistory(app: StartedFakeApp) {
         color: 'p-4',
         isAi: false,
         rank: 2,
-        totalScore: 6000,
-        answeredRounds: 3,
-        totalDistanceKm: 1140,
+        totalScore: rival.roundScore * rounds.length,
+        answeredRounds: rounds.length,
+        totalDistanceKm: rival.distanceKm * rounds.length,
       },
     ],
-    humanVsAi: { visible: false, humansTotal: 19800, aiTotal: 0 },
-    rounds: [1, 2, 3].map((roundNumber) => ({
+    humanVsAi: {
+      visible: false,
+      humansTotal: (mine.roundScore + rival.roundScore) * rounds.length,
+      aiTotal: 0,
+    },
+    rounds: rounds.map((roundNumber) => ({
       roundNumber,
-      countryNameRu: 'Япония',
+      countryNameRu: roundNumber === 4 ? 'Гуам' : 'Япония',
       targetLat: 35.676,
       targetLng: 139.65,
       humanWaitMs: null,

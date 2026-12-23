@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { defaultAvatar } from '../../shared/avatar';
 import type { ServerMessage } from '../../shared/protocol';
 import { roomBots } from './full-room';
@@ -30,6 +30,7 @@ async function enter(page: Page, url: string, eligible: number) {
   await expect(stage).toContainText(`Игроки 1/8 · ИИ ${eligible - 1}`);
   await expect(page.getByText('Загружаем персонажей', { exact: true })).toHaveCount(0);
   const actors = stage.getByRole('article');
+  await expect(actors).toHaveCount(Math.min(eligible, 7));
   const visible = await actors.count();
   expect(visible).toBeGreaterThanOrEqual(6);
   expect(visible).toBeLessThanOrEqual(eligible);
@@ -38,13 +39,16 @@ async function enter(page: Page, url: string, eligible: number) {
   for (const canvas of await actors.locator('canvas').all()) {
     await expect(canvas).toBeInViewport();
   }
+  return { stage, visible };
+}
+
+async function warmUp(page: Page, stage: Locator) {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
   // Discard a full meter interval after every actor has presented a frame.
   await stage.getByTitle('Версия игры').click();
   await expect(stage.getByTitle(/^Кадров в секунду/u)).toHaveText(/фигуры\s*\d+/u);
-  return visible;
 }
 
 async function inventory(page: Page) {
@@ -77,9 +81,29 @@ async function sample(page: Page, active: boolean) {
     // Start a fresh meter window so gesture readings exclude idle time.
     version.click();
     await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-    version.click();
     const next = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
-    const start = await next();
+    // Equal consecutive readings need not mutate the DOM. Observe only the interval
+    // registered while switching the meter on, without changing its cadence.
+    const timers: Window = window;
+    const schedule = timers.setInterval;
+    let publications = 0;
+    timers.setInterval = (handler, delay, ...args: unknown[]) => {
+      if (delay !== 1000 || typeof handler !== 'function' || args.length) {
+        return schedule(handler, delay, ...args);
+      }
+      const tick = handler as () => void;
+      return schedule(() => {
+        tick();
+        publications++;
+      }, delay);
+    };
+    let start: number;
+    try {
+      version.click();
+      start = await next();
+    } finally {
+      timers.setInterval = schedule;
+    }
     let previous = start;
     const readings = [];
     for (let i = 1; i <= 3; i++) {
@@ -89,7 +113,8 @@ async function sample(page: Page, active: boolean) {
         const now = await next();
         gaps.push(now - previous);
         previous = now;
-      } while (previous - start < i * 1000 + 100);
+      } while (previous - start < i * 1000 + 100 || publications < i);
+      if (publications !== i) throw new Error(`Missed meter publication ${i}`);
       const text = document.querySelector('[title^="Кадров в секунду"]')?.textContent;
       const match = text?.match(/фигуры\s*(\d+)/u);
       if (!match) throw new Error(`No moving figures: ${text ?? 'meter missing'}`);
@@ -118,7 +143,8 @@ for (const [width, height, eligible] of [
     const room = await startIsolatedFakeServer({ bots: roomBots().slice(0, eligible - 1) });
     try {
       await page.setViewportSize({ width, height });
-      const visible = await enter(page, room.hostUrl, eligible);
+      const { stage, visible } = await enter(page, room.hostUrl, eligible);
+      await warmUp(page, stage);
       const display = await inventory(page);
       expect(display.avatarCanvases).toBe(visible);
       expect(display.avatarPixels).toBeGreaterThan(0);
@@ -129,9 +155,24 @@ for (const [width, height, eligible] of [
       console.log(`LOBBY_PERF ${JSON.stringify(result)}`);
       for (const reading of [...idle, ...wave]) {
         expect(Object.values(reading).every(Number.isFinite)).toBe(true);
+        expect(reading.pageFps).toBeGreaterThan(0);
+        expect(reading.slowestAvatarFps).toBeGreaterThan(0);
       }
     } finally {
       await room.stop();
     }
   });
 }
+
+// Exercise overflow without another warmup or timed series.
+test('an eighth eligible player allocates no off-page avatar canvas', async ({ page }) => {
+  const room = await startIsolatedFakeServer({ bots: roomBots().slice(0, 7) });
+  try {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const { stage } = await enter(page, room.hostUrl, 8);
+    await expect(stage.getByRole('article').filter({ hasText: 'Поиск 6' })).toHaveCount(0);
+    expect((await inventory(page)).avatarCanvases).toBe(7);
+  } finally {
+    await room.stop();
+  }
+});

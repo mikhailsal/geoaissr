@@ -3,6 +3,7 @@ import { prefersReducedMotion } from './keys';
 import '../styles/flag-preview.css';
 
 let current: { closing: boolean; dismiss(): void; remove(): void } | undefined;
+let pending: { pointerId: number; source: HTMLImageElement | undefined } | undefined;
 
 function consume(event: Event): void {
   event.preventDefault();
@@ -16,33 +17,68 @@ function flagTarget(event: MouseEvent): HTMLImageElement | undefined {
     : undefined;
 }
 
+function press(event: PointerEvent): void {
+  if (event.button !== 0) return;
+  if (event.isPrimary) pending = undefined;
+  const dismissing = current && !current.closing;
+  const source = flagTarget(event);
+  if (!dismissing && !source) return;
+  // A small drift can retarget the click to the enclosing button. Wait for the click
+  // rather than opening here: a touch scroll cancels the pointer instead.
+  if (event.isPrimary) {
+    pending = { pointerId: event.pointerId, source: dismissing ? undefined : source };
+  }
+  consume(event);
+}
+
+function release(event: PointerEvent): void {
+  if (!pending || pending.pointerId !== event.pointerId || pending.source) return;
+  // Disabled controls can suppress click entirely. Keep the press reserved in case
+  // a child still generates a compatibility click after the preview disappears.
+  if (event.target instanceof Element && event.target.closest(':disabled')) current?.dismiss();
+}
+
+function activate(event: MouseEvent): void {
+  // Keyboard activation of a host has no click count and must reach the host.
+  const pointer = event.detail !== 0;
+  const origin = pointer ? pending : undefined;
+  if (pointer) pending = undefined;
+  const source = origin ? origin.source : flagTarget(event);
+  if (origin || source || (pointer && current && !current.closing)) consume(event);
+  if (current && !current.closing) {
+    current.dismiss();
+  } else if (source?.isConnected) {
+    current?.remove();
+    openFlag(source);
+  }
+}
+
 /** Delegate once, ahead of picker focus changes, button activation and outside-click handlers. */
 export function installFlagPreviews(): void {
-  function press(event: MouseEvent): void {
-    if (event.button === 0 && (flagTarget(event) || (current && !current.closing))) consume(event);
-  }
   window.addEventListener('pointerdown', press, true);
-  window.addEventListener('mousedown', press, true);
+  window.addEventListener('pointerup', release, true);
   window.addEventListener(
-    'click',
+    'pointercancel',
     (event) => {
-      const source = flagTarget(event);
-      if (current && !current.closing) {
-        // Preserve keyboard activation of the host, which never targets the decorative image.
-        if (event.detail !== 0 || source) consume(event);
-        current.dismiss();
-      } else if (source) {
+      if (pending?.pointerId === event.pointerId) pending = undefined;
+    },
+    true,
+  );
+  window.addEventListener(
+    'mousedown',
+    (event) => {
+      if (event.button === 0 && (pending || flagTarget(event) || (current && !current.closing))) {
         consume(event);
-        current?.remove();
-        openFlag(source);
       }
     },
     true,
   );
+  window.addEventListener('click', activate, true);
 }
 
 /** The shutter hands off input before its leaves are unmounted. Skip even a pending outro. */
 export function removeFlagPreview(): void {
+  pending = undefined;
   current?.remove();
 }
 
@@ -79,8 +115,9 @@ function openFlag(source: HTMLImageElement): void {
   }
 
   current = { closing: false, dismiss, remove };
+  const participant = source.closest('.rounds-matrix thead tr')?.querySelector('.sticky-col');
   function position(): void {
-    positionFlag(source, preview, remove);
+    positionFlag(source, preview, remove, participant);
   }
   position();
   if (signal.aborted) return;
@@ -110,6 +147,7 @@ function positionFlag(
   source: HTMLImageElement,
   preview: HTMLImageElement,
   remove: () => void,
+  participant: Element | null | undefined,
 ): void {
   const flag = source.getBoundingClientRect();
   const visual = window.visualViewport;
@@ -122,6 +160,8 @@ function positionFlag(
   if (
     !flag.width ||
     !flag.height ||
+    // IntersectionObserver cannot see the opaque sticky cell covering its own row.
+    (participant && flag.right <= participant.getBoundingClientRect().right) ||
     flag.right <= viewport.left ||
     flag.bottom <= viewport.top ||
     flag.left >= viewport.left + viewport.width ||
@@ -157,14 +197,20 @@ function watchSource(
     { threshold: [0, Number.EPSILON] },
   );
   const size = new ResizeObserver(position);
-  const replacement = new MutationObserver(remove);
+  const changes = new MutationObserver((records) => {
+    if (records.some((record) => record.type === 'attributes')) remove();
+    else position();
+  });
   visibility.observe(source);
   size.observe(source);
-  replacement.observe(source, { attributeFilter: ['src'] });
+  changes.observe(source, { attributeFilter: ['src'] });
+  // Filtering can move a retained keyed option without scrolling or resizing it.
+  const list = source.closest('[role="listbox"]');
+  if (list) changes.observe(list, { childList: true });
   signal.addEventListener('abort', () => {
     visibility.disconnect();
     size.disconnect();
-    replacement.disconnect();
+    changes.disconnect();
   });
   window.addEventListener('scroll', position, { capture: true, signal });
   window.addEventListener('resize', position, { signal });

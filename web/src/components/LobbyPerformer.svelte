@@ -69,11 +69,14 @@
         ? RU.lobby.viewingFinal
         : undefined,
   );
+  const description = $derived(
+    [status, member.note, ready && RU.results.readyMark].filter(Boolean).join('. '),
+  );
   // Fill mirrored pairs from the front. An unpaired last seat crowns the back row.
   const centered = $derived(
     position === 0 || (count >= 4 && count % 2 === 0 && position === count - 1),
   );
-  const side = $derived(centered ? 0 : position % 2 === 1 ? -1 : 1);
+  const side = $derived(centered ? 0 : count === 2 || position % 2 === 0 ? 1 : -1);
   const facingYaw = $derived(-side * (position >= 3 && position <= 4 ? 0.17 : 0.36));
   const caption = $derived(
     member.slotLabel ??
@@ -115,8 +118,9 @@
   <button
     type="button"
     class="nameplate edit"
+    class:ready
     aria-label={action}
-    aria-describedby={status || member.note ? noteId : undefined}
+    aria-describedby={description ? noteId : undefined}
     title={[action, status, member.note].filter(Boolean).join(' · ')}
     aria-haspopup="dialog"
     onclick={onEdit}
@@ -129,8 +133,8 @@
     <span>{caption}</span>
     {#if ready}<ReadyMark />{/if}
   </button>
-  {#if status || member.note}
-    <span id={noteId} class="sr-only">{[status, member.note].filter(Boolean).join('. ')}</span>
+  {#if description}
+    <span id={noteId} class="sr-only">{description}</span>
   {/if}
   <div class="wins-plate" role="img" aria-label={`Побед за 6 часов: ${member.wins6h} — ${name}`}>
     <Trophy size={14} aria-hidden="true" /><span aria-hidden="true">{member.wins6h}</span>
@@ -375,11 +379,24 @@
     .nameplate {
       padding-inline: var(--sp-1);
     }
-    .edit :global(.ready-mark) {
-      max-width: 20px;
-      overflow: hidden;
+    /* Give the name a full line even in a four-seat row. */
+    .edit.ready {
+      min-width: var(--control-h);
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
+      padding-block: 0;
+      line-height: 1.2;
+    }
+    .edit.ready :global(svg) {
+      display: none;
+    }
+    .edit.ready span {
+      max-width: 100%;
+    }
+    .edit.ready :global(.ready-mark) {
       margin-left: 0;
-      flex-shrink: 0;
+      padding-inline: 2px;
     }
   }
   /* With less than two full rows of height, dock trophies beside the plinth. */

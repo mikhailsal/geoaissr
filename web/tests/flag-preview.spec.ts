@@ -4,6 +4,12 @@ import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { capture } from './results-screens';
 import { seedFlagHistory } from './flag-history';
 
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus && !page.isClosed()) {
+    await page.screenshot({ path: `test-results/room-screens/flag-failure-${info.testId}.png` });
+  }
+});
+
 async function join(page: Page, url: string) {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill('Оля');
@@ -75,7 +81,9 @@ async function chooseJapan(page: Page) {
 async function scrollOption(page: Page) {
   const list = page.getByTestId('region-options');
   const flag = list.getByRole('option', { name: 'Германия', exact: true }).locator('img');
-  await flag.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await flag.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+  });
   await flag.click();
   await expectPreview(flag);
   const before = await flag.evaluate((el) => el.getBoundingClientRect().top);
@@ -88,8 +96,28 @@ async function scrollOption(page: Page) {
   await expectPreview(flag);
   expect(await flag.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(before);
   await capture(page, 'flag-preview-picker');
-  await list.evaluate((el) => el.scrollBy(0, 50));
+  await list.evaluate((el) => {
+    el.scrollBy(0, 50);
+  });
   await expect(page.getByTestId('flag-preview')).toHaveCount(0);
+}
+
+async function filterRetainedOption(search: Locator) {
+  const page = search.page();
+  const options = page.getByTestId('region-options').getByRole('option');
+  await search.fill('Австр');
+  await expect(options).toHaveText(['Австралия', 'Австрия']);
+  const flag = options.filter({ hasText: 'Австрия' }).locator('img');
+  await flag.tap();
+  await expectPreview(flag);
+  await expect(search).toBeFocused();
+  const top = await flag.evaluate((el) => el.getBoundingClientRect().top);
+  await page.keyboard.insertText('и');
+  await expect(options).toHaveText(['Австрия']);
+  expect(await flag.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(top);
+  await expectPreview(flag);
+  await dismiss(page);
+  await expect(search).toBeFocused();
 }
 
 test.describe('Touch input', () => {
@@ -117,6 +145,7 @@ test.describe('Touch input', () => {
       await scrollOption(page);
       const search = settings.getByTestId('region-search');
       await expect(search).toBeFocused();
+      await filterRetainedOption(search);
       await search.fill('Германия');
       const option = settings.getByRole('option', { name: 'Германия', exact: true });
       const flag = option.locator('img');
@@ -165,8 +194,11 @@ async function holdPanorama(page: Page) {
       const server = socket.connectToServer();
       socket.onMessage((message) => {
         const command = JSON.parse(message.toString()) as { type: string };
-        if (command.type === 'pano_loaded') ready = () => server.send(message);
-        else server.send(message);
+        if (command.type === 'pano_loaded') {
+          ready = () => {
+            server.send(message);
+          };
+        } else server.send(message);
       });
     },
   );
@@ -194,7 +226,9 @@ async function shutterHandoff(page: Page, release: () => Promise<void>) {
       canvas.setAttribute('data-handoff', clear ? 'clear' : 'blocked');
       canvas.addEventListener(
         'pointerdown',
-        () => canvas.setAttribute('data-first-input', 'received'),
+        () => {
+          canvas.setAttribute('data-first-input', 'received');
+        },
         { once: true },
       );
     });
@@ -242,6 +276,8 @@ async function matrixLayout(page: Page, flag: Locator, width: number) {
   await flag.click();
   await expectPreview(flag);
   expect(before.label.width).toBeGreaterThan(0);
+  expect(before.label.x).toBeGreaterThanOrEqual(before.flag.x + before.flag.width);
+  expect(before.flag.y).toBeGreaterThanOrEqual(0);
   expect(before.flag.y).toBeLessThan(1.5 * before.flag.height);
   await expect(page.getByTestId('flag-preview')).toHaveCSS('top', '0px');
   expect(await layout(flag)).toEqual(before);
@@ -249,12 +285,56 @@ async function matrixLayout(page: Page, flag: Locator, width: number) {
   expect(await layout(flag)).toEqual(before);
 }
 
+// A native click can retarget to the host when the pointer crosses the image edge.
+async function releaseInGap(flag: Locator, replay: Locator) {
+  const { mouse } = flag.page();
+  const { x, y } = await flag.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const x = Math.floor(rect.right);
+    const y = rect.top + rect.height / 2;
+    if (
+      document.elementFromPoint(x - 1, y) !== el ||
+      document.elementFromPoint(x + 2, y) !== el.closest('button')
+    ) {
+      throw new Error('Expected an exposed flag and replay button gap');
+    }
+    return { x, y };
+  });
+  await mouse.move(x - 1, y);
+  await mouse.down();
+  await mouse.move(x + 2, y);
+  await mouse.up();
+  await expect(replay).not.toBeFocused();
+  await expectPreview(flag);
+  await dismiss(flag.page());
+}
+
+async function dismissOnDisabled(replay: Locator) {
+  const page = replay.page();
+  const toggle = replay.getByRole('button', { name: 'Показать ход догадок' });
+  await expect(toggle).toBeDisabled();
+  const flag = replay.locator('.countries strong:not(.hidden) img');
+  await flag.click();
+  await expectPreview(flag);
+  const { x, y } = await toggle.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const x = rect.left + 5;
+    const y = rect.top + rect.height / 2;
+    if (document.elementFromPoint(x, y) !== el) throw new Error('Expected disabled button padding');
+    return { x, y };
+  });
+  await page.mouse.click(x, y);
+  await expect(page.getByTestId('flag-preview')).toHaveCount(0);
+}
+
 async function finalFlags(page: Page) {
   const round = page.getByRole('button', { name: /Открыть разбор.*Р1/ });
   const replay = page.getByRole('region', { name: 'Разбор партии', exact: true });
   const flag = round.locator('img');
   await expect(flag).toBeVisible();
-  await flag.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await flag.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+  });
   await flag.click();
   await expectPreview(flag);
   await expect(replay).not.toBeFocused();
@@ -265,6 +345,7 @@ async function finalFlags(page: Page) {
   await expect(page.getByTestId('flag-preview')).toHaveCount(0);
   await expect(replay).not.toBeFocused();
   for (const width of [320, 1280]) await matrixLayout(page, flag, width);
+  await releaseInGap(flag, replay);
   // Aim at the number, not at the centre of a button that also contains an image.
   const point = await round.evaluate((button) => {
     const rect = button.getBoundingClientRect();
@@ -273,6 +354,7 @@ async function finalFlags(page: Page) {
   await round.click({ position: point });
   await expect(replay).toBeFocused();
   await inspect(replay.locator('.countries strong:not(.hidden) img'));
+  await dismissOnDisabled(replay);
   await round.focus();
   await page.keyboard.press('Enter');
   await expect(replay).toBeFocused();
@@ -299,6 +381,45 @@ test('flags release panorama input on shutter exit and keep replay opt-in', asyn
     await app.stop();
   }
 });
+
+async function archiveMatrix(dialog: Locator) {
+  const page = dialog.page();
+  const matrix = dialog.getByRole('region', { name: 'Очки по раундам' });
+  const territory = matrix.getByRole('button', { name: /Гуам · Р4/ }).locator('img');
+  await expect(territory).toHaveAttribute('src', /\/gu(?:-[\w-]+)?\.svg$/);
+  const first = dialog.getByRole('button', { name: 'Раунд 1 · Япония', exact: true });
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await inspect(territory);
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  const flag = matrix.getByRole('button', { name: /Япония · Р1/ }).locator('img');
+  await flag.evaluate((el) => {
+    const scroll = el.closest('.table-scroll');
+    if (!scroll) throw new Error('Missing matrix scrollport');
+    scroll.scrollLeft = 0;
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  });
+  await flag.click();
+  await expectPreview(flag);
+  // Keep the image inside the scrollport, entirely under the pinned participant header.
+  const covered = await flag.evaluate((el) => {
+    const scroll = el.closest('.table-scroll');
+    const sticky = scroll?.querySelector('th.sticky-col');
+    if (!scroll || !sticky) throw new Error('Missing sticky matrix header');
+    const header = sticky.getBoundingClientRect();
+    scroll.scrollLeft += Math.ceil(el.getBoundingClientRect().right - header.right) + 2;
+    const rect = el.getBoundingClientRect();
+    return (
+      rect.left >= header.left &&
+      rect.right <= header.right &&
+      rect.top >= header.top &&
+      rect.bottom <= header.bottom
+    );
+  });
+  expect(covered).toBe(true);
+  await expect(page.getByTestId('flag-preview')).toHaveCount(0);
+}
 
 // Value: protects=the six statistics placements and their dialog and replay actions;
 // fails_when=flag hits navigate or Escape closes statistics; why_new=uses a country-specific
@@ -337,6 +458,7 @@ test('statistics flags keep the archive open and leave entries actionable', asyn
     await expect(region('Разбор партии')).toHaveCount(0);
     await entry.press('Enter');
     await expect(region('Разбор партии')).toBeVisible();
+    await archiveMatrix(dialog);
   } finally {
     await app.stop();
   }
