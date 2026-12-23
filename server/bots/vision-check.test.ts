@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import { createServerLogger } from '../log.ts';
+import { ClientFailure } from './api-client/transport.ts';
+import { visionExitCode, visionFailureMessage } from './api-client/vision-errors.ts';
 import { getHarnessAdapter } from './adapters/index.ts';
 import { createBotToolApiServer } from './api.ts';
 import sharp from 'sharp';
@@ -238,6 +240,9 @@ test('API vision requires JPEG observation, valid native final, matching code pr
       expect(result.passed).toBe(false);
       expect(result.message).not.toContain('private fixture diagnostic');
       expect(result.message).not.toContain('1234');
+      if ('fail' in invalid) expect(result.message).toContain('аварийно');
+      else if (trial.summary === '9999 или 1234') expect(result.message).toContain('неверный код');
+      else expect(result.message).toContain('final_guess');
     }
     assertInterruptedProbe(logs.mock.calls.at(-1), slot);
     trial = good;
@@ -254,6 +259,77 @@ test('API vision requires JPEG observation, valid native final, matching code pr
     logs.mockRestore();
     launch.mockRestore();
     random.mockRestore();
+    api.close();
+    rmSync(runDir, { recursive: true, force: true });
+  }
+});
+
+test('API vision exit codes carry only known failures, not arbitrary exception text', () => {
+  for (const [reason, status, fragment] of [
+    ['launch', 40, 'запустить'],
+    ['provider', 41, 'отклонил запрос'],
+    ['timeout', 42, 'не ответил вовремя'],
+    ['limited', 43, '429'],
+    ['relay', 44, 'подтверждение от игры'],
+    ['frame', 45, 'JPEG'],
+    ['context', 46, 'контекста'],
+    ['calls', 47, 'вызовы инструментов'],
+    ['end', 48, 'лимит времени или шагов'],
+  ] as const) {
+    const failure = new ClientFailure(reason);
+    expect(visionExitCode(failure)).toBe(status);
+    expect(visionFailureMessage(status)).toContain(fragment);
+    expect(visionExitCode(new Error(failure.message))).toBe(1);
+  }
+  expect(visionFailureMessage(null)).toContain('аварийно');
+  expect(visionFailureMessage(99)).toBe(visionFailureMessage(1));
+});
+
+test('API vision reports a rejected loopback request without exposing provider diagnostics', async () => {
+  const runDir = mkdtempSync(path.join(tmpdir(), 'geo-vision-rejected-'));
+  const api = createBotToolApiServer();
+  const provider = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response('private fixture diagnostic', { status: 403 }),
+  });
+  const launch = spyOn(getHarnessAdapter('api'), 'buildLaunchSpec').mockImplementation((opts) => ({
+    cwd: opts.workDir,
+    deliveryMode: 'mcp',
+    cmd: [process.execPath, '--no-env-file', `${import.meta.dir}/api-client/main.ts`],
+    stdinText: JSON.stringify({
+      baseUrl: provider.url.href,
+      key: 'fixture',
+      model: 'fixture',
+      apiUrl: opts.apiUrl,
+      botToken: opts.botToken,
+      prompt: opts.prompt,
+      moveEnabled: false,
+      nmpz: false,
+      vision: true,
+    }),
+  }));
+  try {
+    const result = await runVisionCheck({
+      runDir,
+      childrenFile: path.join(runDir, 'children.json'),
+      fakeMode: false,
+      api,
+      slot: {
+        id: 'api-bot',
+        harness: 'api',
+        model: 'fixture',
+        effort: 'low',
+        imageSize: 256,
+      } as BotSlotConfig,
+    });
+    expect(result.passed).toBe(false);
+    expect(result.message).toBe(
+      'Сервис ИИ недоступен, отклонил запрос или вернул некорректный ответ.',
+    );
+  } finally {
+    launch.mockRestore();
+    await provider.stop(true);
     api.close();
     rmSync(runDir, { recursive: true, force: true });
   }

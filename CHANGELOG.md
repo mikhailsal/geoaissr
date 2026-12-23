@@ -2,6 +2,13 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.25] - 2026-12-23
+
+### Fixed
+
+- **API opponents** Vision checks and gameplay now accept room-specific game URLs. Previously, the API client rejected these URLs before sending a request to the AI provider.
+- **Vision checks** «Проверить зрение» now distinguishes game connection and image problems from provider errors and missing model tool calls without exposing raw responses. Retry later after a rate limit, or choose a model that supports tool calls if it skips `observe` or `final_guess`.
+
 ## [0.7.24] - 2026-12-23
 
 ### Added
