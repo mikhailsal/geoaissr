@@ -5,6 +5,7 @@
   import type { ReplayStandings } from '../lib/replay-standings';
   import { countryFlag } from '../lib/country-flags';
   import { formatNumberRu } from '../i18n/format';
+  import { formatRoundCamera } from '../i18n/ru';
   import Avatar from './Avatar.svelte';
   import ReplayPlace from './ReplayPlace.svelte';
   import ReplayScore from './ReplayScore.svelte';
@@ -50,7 +51,8 @@
           {#each roundNums as rn (rn)}
             {@const round = rounds.get(rn)}
             {@const flag = round && countryFlag(round.countryNameRu)}
-            <th scope="col" aria-label={`Раунд ${rn}`}>
+            {@const camera = round?.camera && formatRoundCamera(round.camera)}
+            <th scope="col" aria-label={camera ? `Раунд ${rn} · ${camera}` : `Раунд ${rn}`}>
               {#if round}
                 <button
                   class="round-link"
@@ -63,6 +65,7 @@
                   {#if flag}<img src={flag} alt="" width="20" height="15" />{/if}
                   Р{rn}
                 </button>
+                {#if camera}<div class="camera">{camera}</div>{/if}
               {:else}Р{rn}{/if}
               <div class="growth">
                 <RoundGrowthTag compact roundNumber={rn} settings={growth} />
@@ -274,6 +277,11 @@
   }
   .round-link img {
     border-radius: 2px;
+  }
+  .camera {
+    text-wrap: balance;
+    line-height: 1.3;
+    padding-block: var(--sp-1);
   }
   .growth {
     font-size: var(--text-xs);

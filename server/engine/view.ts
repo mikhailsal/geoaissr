@@ -1,4 +1,5 @@
-import { cameraView } from './camera.ts';
+import { archivedCamera, cameraView } from './camera.ts';
+import { playedCamera } from '../../shared/camera.ts';
 import { playingColors, playingHumansInRound, remainingBotSeats } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
@@ -279,12 +280,15 @@ function projectFinal(
 }
 
 function projectArchivedRounds(
-  state: Pick<FinalMatchState, 'playedRounds' | 'players'>,
+  state: FinalMatchState,
   viewerId: string,
   wins6h: RoomState['wins6h'],
+  rounds = state.playedRounds,
 ) {
-  return state.playedRounds.map((round) => ({
+  const camera = archivedCamera(state);
+  return rounds.map((round) => ({
     roundNumber: round.roundNumber,
+    camera: playedCamera(camera, round.roundNumber),
     targetLat: round.target.lat,
     targetLng: round.target.lng,
     countryNameRu: round.target.countryNameRu,
@@ -328,7 +332,7 @@ function projectBlock(
 ): NonNullable<ClientViewState['results']>['block'] {
   const playedRounds = blockReplayRounds(state, state.gen);
   if (!playedRounds) return undefined;
-  const rounds = projectArchivedRounds({ ...state, playedRounds }, viewerId, state.wins6h);
+  const rounds = projectArchivedRounds(state, viewerId, state.wins6h, playedRounds);
   if (!state.settings.showMatchStandings) return { rounds };
   const ranks = (rounds: typeof playedRounds) =>
     computeFinalRankings({ ...state, playerOrder: [], playedRounds: rounds });

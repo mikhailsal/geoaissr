@@ -2,6 +2,7 @@ import { statisticsModeKey } from '../../shared/statistics.ts';
 import { createHash } from 'node:crypto';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { getRegionDiagonalKm, isKnownRegion } from '../../shared/regions.ts';
+import { playedCamera } from '../../shared/camera.ts';
 import { calculateRoundScore } from '../../shared/score.ts';
 import type {
   AnswerAccuracy,
@@ -432,6 +433,7 @@ export function getStatisticsMatch(
       );
       return {
         roundNumber: round.roundNumber,
+        camera: playedCamera(record, round.roundNumber),
         targetLat: round.targetLat,
         targetLng: round.targetLng,
         countryNameRu: round.countryNameRu,
