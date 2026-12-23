@@ -61,12 +61,13 @@ export function migrateSavedBotSlot(stored: BotSlotConfig): BotSlotConfig {
 
 /** Full model id for a saved alias ("haiku" -> "claude-haiku-5-5"); other names pass through. */
 export function resolveModelAlias(harness: HarnessId, model: string): string {
+  if (harness === 'api') return model;
   const aliases = getHarnessMeta(harness).modelAliases;
   // Own keys only: a saved model named like an object method ("constructor") stays a string.
   return aliases && Object.hasOwn(aliases, model) ? (aliases[model] ?? model) : model;
 }
 
-export function getHarnessMeta(id: HarnessId): HarnessMetaEntry {
+export function getHarnessMeta(id: Exclude<HarnessId, 'api'>): HarnessMetaEntry {
   const found = (harnessesMeta.harnesses as HarnessMetaEntry[]).find((h) => h.id === id);
   if (!found) {
     throw new Error(`Missing harness metadata for ${id}`);
@@ -84,14 +85,21 @@ export const defaultCommandProbe: CommandProbe = (binary, args, timeoutMs = 4000
       stderr: `Бинарник «${binary}» не найден в PATH`,
     };
   }
+  const env = buildSanitizedChildEnv();
   const res =
     args[0] === '--version'
       ? spawnSync(
           process.execPath,
-          [path.join(import.meta.dir, 'version-probe.ts'), String(timeoutMs), binPath, ...args],
-          { encoding: 'utf8' },
+          [
+            '--no-env-file',
+            path.join(import.meta.dir, 'version-probe.ts'),
+            String(timeoutMs),
+            binPath,
+            ...args,
+          ],
+          { encoding: 'utf8', env },
         )
-      : spawnSync(binPath, args, { encoding: 'utf8', timeout: timeoutMs });
+      : spawnSync(binPath, args, { encoding: 'utf8', timeout: timeoutMs, env });
   return {
     found: true,
     status: res.error ? null : res.status,
@@ -173,7 +181,8 @@ export function buildSanitizedChildEnv(
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(baseEnv)) {
-    if (v !== undefined && !BLOCKED_CHILD_ENV_KEYS.has(k)) {
+    const key = k.toUpperCase();
+    if (v !== undefined && !BLOCKED_CHILD_ENV_KEYS.has(key) && !key.startsWith('GEOAISSR_AI_')) {
       out[k] = v;
     }
   }

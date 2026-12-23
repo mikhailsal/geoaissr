@@ -97,12 +97,14 @@ test('a vision check of a Detective follows its eyes: a brain edit keeps it, an 
   }
 });
 
-function visionLobby(file: string, writes: SettingsFile[]) {
-  const settings = makeSettings({ bots: [DETECTIVE] });
-  const initial = makeRoom({ settings });
+function visionLobby(
+  file: string | undefined,
+  writes: SettingsFile[],
+  initial = makeRoom({ settings: makeSettings({ bots: [DETECTIVE] }) }),
+) {
   const shell = createRoomShell(initial, {
     saveSettings: (next) => {
-      saveSettings(file, next);
+      if (file) saveSettings(file, next);
       writes.push(next);
     },
     confirmQuotaReset: () => Promise.resolve(initial.quotaSummary),
@@ -200,3 +202,85 @@ for (const mode of ['standalone', 'pooled'] as const) {
     }
   });
 }
+
+const apiSubject: BotSlotConfig = {
+  ...DETECTIVE,
+  harness: 'api',
+  playStyle: 'intuit',
+  eyes: undefined,
+  model: 'sample:free',
+};
+
+function apiVisionLobby(slot: BotSlotConfig = apiSubject) {
+  const model = { id: apiSubject.model, source: 'free' as const, checkId: 'route-A' };
+  const settings = makeSettings({ bots: [slot] });
+  const state = makeRoom({ settings });
+  state.availableHarnesses.push({
+    id: 'api',
+    available: true,
+    readsOwnerFiles: false,
+    models: [model.id],
+    apiModels: [model],
+  });
+  const writes: SettingsFile[] = [];
+  const shell = visionLobby(undefined, writes, state);
+  const request = (botRunner: BotRunner) =>
+    new Promise<VisionResult | string>((resolve) => {
+      handleVisionCheckMsg({
+        shell,
+        botRunner,
+        inflightVisionChecks: new Set(),
+        playerId: 'host',
+        msg: { type: 'check_bot_vision', botId: slot.id, seq: 1 },
+        sendAck: (status) => {
+          if (status !== 'ok') resolve(status);
+        },
+        onVisionResult: resolve,
+      });
+    });
+  return { model, writes, request };
+}
+
+test('API vision writes the server route ID only for an unchanged subject and route', async () => {
+  const lobby = apiVisionLobby();
+  expect(await lobby.request(visionRunner(() => 7))).toMatchObject({ passed: true });
+  expect(lobby.writes.at(-1)?.bots[0]?.lastVisionCheck).toMatchObject({
+    model: apiSubject.model,
+    passed: true,
+    apiCheckId: 'route-A',
+  });
+  const changed = apiVisionLobby();
+  const result = await changed.request(
+    visionRunner(() => {
+      changed.model.checkId = 'route-B';
+      return 7;
+    }),
+  );
+  expect(result).toMatchObject({ passed: false });
+  expect(changed.writes).toHaveLength(0);
+});
+
+test('the socket refuses unlisted API models and either Detective role before any request', async () => {
+  let launches = 0;
+  for (const slot of [
+    { ...apiSubject, model: 'not-allowed' },
+    { ...apiSubject, playStyle: 'detective' as const },
+    { ...DETECTIVE, eyes: { harness: 'api' as const, model: apiSubject.model } },
+  ]) {
+    const { request } = apiVisionLobby(slot);
+    expect(await request(visionRunner(() => ++launches))).toBe('invalid');
+  }
+  expect(launches).toBe(0);
+});
+
+test('API launch errors never leak into a socket response or saved vision result', async () => {
+  const { request, writes } = apiVisionLobby();
+  const result = await request(
+    visionRunner(() => {
+      throw new Error('private launch diagnostic');
+    }),
+  );
+  expect(result).toMatchObject({ passed: false });
+  expect(writes.at(-1)?.bots[0]?.lastVisionCheck?.passed).toBe(false);
+  expect(JSON.stringify({ writes, result })).not.toContain('private launch diagnostic');
+});

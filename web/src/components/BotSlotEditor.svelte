@@ -3,6 +3,7 @@
   import { getParticipantColor, type ParticipantColorId } from '$shared/colors';
   import { slotHarnesses } from '$shared/play-style';
   import { currentVisionCheck } from './bot-list-vision';
+  import ApiBotPanel from './ApiBotPanel.svelte';
   import BotPlayStyle from './BotPlayStyle.svelte';
   import BotSlotAdvanced from './BotSlotAdvanced.svelte';
   import ParticipantColorPicker from './ParticipantColorPicker.svelte';
@@ -56,7 +57,16 @@
   const selectedHarness = $derived(availableHarnesses.find((h) => h.id === slot.harness));
   const modelChoices = $derived(selectedHarness?.models ?? []);
   const isDetective = $derived(slot.playStyle === 'detective');
-  const check = $derived(currentVisionCheck(slot));
+  const isApi = $derived(slot.harness === 'api');
+  const api = $derived(availableHarnesses.find((entry) => entry.id === 'api'));
+  const apiModels = $derived(
+    api?.available
+      ? (api.apiModels?.filter((model) => model.checkId && api.models.includes(model.id)) ?? [])
+      : [],
+  );
+  const showApi = $derived(isApi || (!isDetective && apiModels.length > 0));
+  const unavailableApi = $derived(isApi && !apiModels.some((model) => model.id === slot.model));
+  const check = $derived(currentVisionCheck(slot, availableHarnesses));
   const visionSlowWarning = $derived(check && check.elapsedMs > slot.budgetSec * 500);
 
   $effect(() => {
@@ -111,7 +121,7 @@
         class="btn"
         aria-pressed={slot.enabled}
         aria-describedby={!slot.enabled && enableBlocked ? seatId : undefined}
-        disabled={!isHost || (!slot.enabled && enableBlocked !== null)}
+        disabled={!isHost || (!slot.enabled && (enableBlocked !== null || unavailableApi))}
         onclick={() => {
           onUpdate({ enabled: !slot.enabled });
         }}
@@ -150,76 +160,101 @@
 
   <div class="slot-row">
     <label class="slot-field">
-      <span class="slot-label">{isDetective ? RU.playStyle.brainHarness : 'CLI-харнесс'}</span>
+      <span class="slot-label"
+        >{isDetective
+          ? RU.playStyle.brainHarness
+          : showApi
+            ? 'Харнесс (CLI или API)'
+            : 'CLI-харнесс'}</span
+      >
       <select
         class="field-select"
-        disabled={!isHost}
+        disabled={!isHost || (isApi && isCheckingVision)}
         value={slot.harness}
         onchange={(e) => {
           onUpdate({ harness: e.currentTarget.value });
         }}
       >
-        {#each availableHarnesses as h (h.id)}
+        {#each availableHarnesses.filter((entry) => entry.id !== 'api') as h (h.id)}
           <option value={h.id} disabled={!h.available}>
             {h.id}{h.available ? '' : ` — недоступен (${h.reason ?? 'нет CLI'})`}
           </option>
         {/each}
+        {#if showApi}
+          <option value="api" disabled={!apiModels.length || isDetective}>
+            {apiModels.length ? 'API' : 'API — недоступен'}
+          </option>
+        {/if}
       </select>
     </label>
 
-    <div class="slot-field">
-      <label class="slot-label" for="model-{slot.id}"
-        >{isDetective ? RU.playStyle.brainModel : 'Модель'}</label
-      >
-      {#if modelChoices.length > 0 && !customModelMode}
-        <select
-          id="model-{slot.id}"
-          class="field-select"
-          disabled={!isHost}
-          value={slot.model}
-          onchange={(e) => {
-            if (e.currentTarget.value === '__custom__') {
-              customModelMode = true;
-            } else {
-              onUpdate({ model: e.currentTarget.value });
-            }
-          }}
+    {#if !isApi}
+      <div class="slot-field">
+        <label class="slot-label" for="model-{slot.id}"
+          >{isDetective ? RU.playStyle.brainModel : 'Модель'}</label
         >
-          {#each modelChoices as m (m)}
-            <option value={m}>{m}</option>
-          {/each}
-          <option value="__custom__">Другая модель…</option>
-        </select>
-      {:else}
-        <div class="custom-model-row">
-          <input
+        {#if modelChoices.length > 0 && !customModelMode}
+          <select
             id="model-{slot.id}"
-            type="text"
-            class="field-input"
+            class="field-select"
             disabled={!isHost}
-            bind:value={draftModel}
-            onblur={commitModel}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') commitModel();
+            value={slot.model}
+            onchange={(e) => {
+              if (e.currentTarget.value === '__custom__') {
+                customModelMode = true;
+              } else {
+                onUpdate({ model: e.currentTarget.value });
+              }
             }}
-          />
-          {#if modelChoices.length > 0}
-            <button
-              type="button"
-              class="btn"
+          >
+            {#each modelChoices as m (m)}
+              <option value={m}>{m}</option>
+            {/each}
+            <option value="__custom__">Другая модель…</option>
+          </select>
+        {:else}
+          <div class="custom-model-row">
+            <input
+              id="model-{slot.id}"
+              type="text"
+              class="field-input"
               disabled={!isHost}
-              onclick={() => {
-                customModelMode = false;
-                if (modelChoices[0]) onUpdate({ model: modelChoices[0] });
+              bind:value={draftModel}
+              onblur={commitModel}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') commitModel();
               }}
-            >
-              Список
-            </button>
-          {/if}
-        </div>
-      {/if}
-    </div>
+            />
+            {#if modelChoices.length > 0}
+              <button
+                type="button"
+                class="btn"
+                disabled={!isHost}
+                onclick={() => {
+                  customModelMode = false;
+                  if (modelChoices[0]) onUpdate({ model: modelChoices[0] });
+                }}
+              >
+                Список
+              </button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
+
+  {#if isApi}
+    <ApiBotPanel
+      {slot}
+      {availableHarnesses}
+      models={apiModels}
+      {isHost}
+      {isCheckingVision}
+      {onUpdate}
+      {onCheckVision}
+    />
+  {/if}
 
   {#if slotHarnesses(slot).includes('agy')}
     <p class="slot-warn" role="note">{RU.lobby.agyPrivacyWarning}</p>
@@ -286,29 +321,30 @@
   <BotSlotAdvanced config={slot} {isHost} {onUpdate} />
 
   <div class="vision-row">
-    <button
-      type="button"
-      class="btn"
-      disabled={!isHost || isCheckingVision}
-      onclick={onCheckVision}
-    >
-      {isCheckingVision ? RU.lobby.visionRunning : RU.lobby.visionBtn}
-    </button>
+    {#if !isApi}
+      <button
+        type="button"
+        class="btn"
+        disabled={!isHost || isCheckingVision}
+        onclick={onCheckVision}
+      >
+        {isCheckingVision ? RU.lobby.visionRunning : RU.lobby.visionBtn}
+      </button>
 
-    <span class="vision-status" style:visibility={isCheckingVision ? 'hidden' : null}>
-      {#if visionToast}
-        {visionToast.passed
-          ? `ОК за ${formatSecondsOnly(visionToast.elapsedMs / 1000)}`
-          : visionToast.message}
-      {:else if !check}
-        {RU.lobby.visionNotChecked}
-      {:else if check.passed}
-        Проверено: {formatSecondsOnly(check.elapsedMs / 1000)}
-      {:else}
-        {check.error ?? RU.lobby.visionNotChecked}
-      {/if}
-    </span>
-
+      <span class="vision-status" style:visibility={isCheckingVision ? 'hidden' : null}>
+        {#if visionToast}
+          {visionToast.passed
+            ? `ОК за ${formatSecondsOnly(visionToast.elapsedMs / 1000)}`
+            : visionToast.message}
+        {:else if !check}
+          {RU.lobby.visionNotChecked}
+        {:else if check.passed}
+          Проверено: {formatSecondsOnly(check.elapsedMs / 1000)}
+        {:else}
+          {check.error ?? RU.lobby.visionNotChecked}
+        {/if}
+      </span>
+    {/if}
     {#if onResetWins}<button
         type="button"
         class="btn"

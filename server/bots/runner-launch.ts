@@ -1,6 +1,8 @@
 import { mkdirSync } from 'node:fs';
+import { apiStartProblem } from '../../shared/api-opponents.ts';
 import { joinUnder } from '../paths.ts';
 import { getHarnessAdapter } from './adapters/index.ts';
+import { apiCatalogEntry } from './api-catalog/index.ts';
 import { launchDetectiveBot } from './detective/launch.ts';
 import { logBotDiagnostic } from './diagnostics.ts';
 import { startMonitoredFakeBot } from './fake-bot.ts';
@@ -45,6 +47,12 @@ function startBotExecution(
     });
     return;
   }
+  // The daily catalog can change between match start and a later round.
+  if (slot.harness === 'api' && !ctx.buildCustomLaunchSpec) {
+    const entry = apiCatalogEntry();
+    const problem = apiStartProblem(slot, entry ? [entry] : []);
+    if (problem) throw new Error(problem);
+  }
   const adapter = getHarnessAdapter(slot.harness);
   const prompt = buildBotRoundPrompt({
     botName: slot.name,
@@ -56,6 +64,7 @@ function startBotExecution(
     personalityPreset: slot.personalityPreset,
     personalityText: slot.personalityText,
     deliveryMode: adapter.deliveryMode,
+    apiDelivery: slot.harness === 'api',
   });
   spawnAndMonitorBotProcess({
     childrenFile: ctx.childrenFile,

@@ -221,3 +221,97 @@ test('pickDoctorExitCode returns 2 for env/config missing and 3 for external dep
 test('doctor rejects a public address containing credentials before writing diagnostics', () => {
   expect(() => parseDoctorArgs(['--public-url', 'https://user@play.example'])).toThrow();
 });
+
+test('doctor verifies direct OpenRouter key and catalog without inference or CLI version requests for API', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-api-doc-'));
+  try {
+    const urls: string[] = [];
+    const bins: string[] = [];
+    const base = 'https://openrouter.ai/api/v1';
+    const key = 'test-credential';
+    const result = await runDoctorChecks(parseDoctorArgs(['--no-tunnel']), {
+      env: {
+        HOME: dir,
+        GEOAISSR_CONFIG_DIR: dir,
+        GEOAISSR_DATA_DIR: dir,
+        GOOGLE_MAPS_BROWSER_KEY: 'fake-browser',
+        GOOGLE_MAPS_SERVER_KEY: 'fake-server',
+        GEOAISSR_AI_BASE_URL: base,
+        GEOAISSR_AI_KEY: key,
+      },
+      probe: (bin) => {
+        bins.push(bin);
+        return { found: false, status: 1, stdout: '', stderr: '' };
+      },
+      which: () => null,
+      bunVersion: '1.4.2',
+      fetchImpl: (url, init) => {
+        if (!url.startsWith(base)) return Promise.resolve(Response.json({ status: 'OK' }));
+        urls.push(url);
+        expect(init?.method).toBe('GET');
+        expect(init?.headers).toEqual({ Authorization: `Bearer ${key}` });
+        return Promise.resolve(
+          Response.json({
+            data: url.endsWith('/key')
+              ? { label: key }
+              : [
+                  {
+                    id: 'test/model:free',
+                    pricing: { prompt: '0', completion: '0' },
+                    architecture: { input_modalities: ['image'] },
+                    supported_parameters: ['tools'],
+                  },
+                ],
+          }),
+        );
+      },
+    });
+    expect(urls).toEqual([`${base}/key`, `${base}/models`]);
+    expect(bins).not.toContain('api');
+    expect(result.checks.find((c) => c.code === 'API_CATALOG')).toMatchObject({
+      ok: true,
+      context: 'models=1',
+    });
+    expect(result.checks.find((c) => c.code === 'GEO_HARNESS_NOT_LOGGED_IN')?.ok).toBe(true);
+    expect(JSON.stringify(result)).not.toContain(key);
+    expect(JSON.stringify(result)).not.toContain(base);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('doctor fails configured API diagnostics on rejected keys without exposing private responses', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-api-doc-'));
+  try {
+    const base = 'http://127.0.0.1:9900/v1';
+    const key = 'test-rejected-key';
+    const result = await runDoctorChecks(parseDoctorArgs(['--no-tunnel']), {
+      env: {
+        HOME: dir,
+        GEOAISSR_CONFIG_DIR: dir,
+        GEOAISSR_DATA_DIR: dir,
+        GOOGLE_MAPS_BROWSER_KEY: 'fake-browser',
+        GOOGLE_MAPS_SERVER_KEY: 'fake-server',
+        GEOAISSR_AI_BASE_URL: base,
+        GEOAISSR_AI_KEY: key,
+      },
+      fetchImpl: (url) =>
+        Promise.resolve(
+          url.startsWith(base)
+            ? new Response(`${base} ${key}`, { status: 401 })
+            : Response.json({ status: 'OK' }),
+        ),
+      probe: makeOkProbe(),
+      which: () => null,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.checks.find((c) => c.code === 'API_CATALOG')).toMatchObject({
+      ok: false,
+      level: 'required',
+    });
+    expect(JSON.stringify(result)).not.toContain(key);
+    expect(JSON.stringify(result)).not.toContain(base);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

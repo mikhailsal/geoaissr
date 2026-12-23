@@ -106,6 +106,9 @@ function renderShipped(): string[] {
   for (const deliveryMode of ['mcp', 'file'] as const) {
     out.push(buildBotRoundPrompt({ ...INTUIT, nmpz: true, moveEnabled: false, deliveryMode }));
   }
+  const api = { ...INTUIT, deliveryMode: 'mcp', apiDelivery: true } as const;
+  for (const moveEnabled of [true, false]) out.push(buildBotRoundPrompt({ ...api, moveEnabled }));
+  out.push(buildBotRoundPrompt({ ...api, nmpz: true, moveEnabled: false }));
   for (const [moveLimit, canMove] of [
     [4, true],
     [4, false],
@@ -226,4 +229,17 @@ test('the prompt names the map of the match, except the standard one', () => {
     regionLabelRu: describePlayAreaRu({ map: 'north', region: 'world' }),
   });
   expect(brain).toContain('регион партии: Весь мир; карта «Север»: только севернее 60°');
+});
+
+test('API prompts place frames after tool results and keep paid-call instructions out of NMPZ', () => {
+  const opts = { ...INTUIT, deliveryMode: 'mcp', apiDelivery: true, moveEnabled: false } as const;
+  const normal = buildBotRoundPrompt(opts);
+  const nmpz = buildBotRoundPrompt({ ...opts, nmpz: true });
+  for (const prompt of [normal, nmpz]) {
+    expect(prompt).toContain('в сообщении пользователя сразу после ответа инструмента');
+    expect(prompt).not.toContain('MCP');
+    expect(prompt).not.toContain('read_file');
+  }
+  expect(normal).toContain('operation_id');
+  expect(nmpz).not.toContain('operation_id');
 });

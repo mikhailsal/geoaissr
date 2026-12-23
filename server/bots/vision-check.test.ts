@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { IMAGE_SIZES } from '../../shared/bot-tools.ts';
 import { renderVisionDigitsImage, runVisionCheck } from './vision-check.ts';
 
-// Widest and narrowest digit strings the check can draw (randomInt(1000, 9999)).
+// Widest and narrowest digit strings the check can draw (randomInt(1000, 10000)).
 const SAMPLE_DIGITS = ['1000', '8888', '9999'] as const;
 
 test('the vision check image has the slot image size, so it tests what real rounds send', async () => {
@@ -127,5 +127,100 @@ test('the vision check of a Detective runs on the eyes, not on the brain', async
     eyesLaunch.mockRestore();
     api.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+interface NativeTrial {
+  observe: boolean;
+  summary: string;
+  checkpoint?: boolean;
+  retry?: boolean;
+  fail?: boolean;
+}
+
+/** A loopback-only native tool caller. No model request or provider credentials. */
+function nativeScript(trial: NativeTrial): string {
+  return `
+    const { apiUrl, botToken } = JSON.parse(await Bun.stdin.text());
+    async function call(tool, args) {
+      const res = await fetch(apiUrl + '/tool/' + tool, {
+        method: 'POST', headers: { authorization: 'Bearer ' + botToken, 'content-type': 'application/json' },
+        body: JSON.stringify(args),
+      });
+      return res.json();
+    }
+    const trial = ${JSON.stringify(trial)};
+    if (trial.observe) {
+      const view = await call('observe', {});
+      if (view.images?.[0]?.mimeType !== 'image/jpeg' || !view.images[0].base64) process.exit(2);
+    }
+    const final = {lat: 0, lng: 0, summary: trial.summary};
+    if (!trial.checkpoint) final.finding = 'Код на изображении';
+    await call('final_guess', final);
+    if (trial.retry) await call('final_guess', final);
+    if (trial.fail) {
+      console.error('private fixture diagnostic');
+      process.exit(1);
+    }
+  `;
+}
+
+test('API vision requires JPEG observation, valid native final, matching code prefix and clean exit', async () => {
+  const runDir = mkdtempSync(path.join(tmpdir(), 'geo-vision-native-'));
+  const api = createBotToolApiServer();
+  const random = spyOn(
+    crypto as unknown as { randomInt: (min: number, max: number) => number },
+    'randomInt',
+  ).mockReturnValue(1234);
+  const good = { observe: true, summary: '1234 — код' };
+  let trial: NativeTrial = good;
+  const launch = spyOn(getHarnessAdapter('api'), 'buildLaunchSpec').mockImplementation((opts) => {
+    expect(opts.vision).toBe(true);
+    expect(opts.prompt).not.toContain('1234');
+    return {
+      cwd: opts.workDir,
+      deliveryMode: 'mcp',
+      cmd: [process.execPath, '--no-env-file', '-e', nativeScript(trial)],
+      stdinText: JSON.stringify({ apiUrl: opts.apiUrl, botToken: opts.botToken }),
+    };
+  });
+  const slot = {
+    id: 'api-bot',
+    harness: 'api',
+    model: 'fixture',
+    effort: 'low',
+    imageSize: 256,
+  } as BotSlotConfig;
+  const opts = {
+    slot,
+    api,
+    runDir,
+    childrenFile: path.join(runDir, 'children.json'),
+    fakeMode: false,
+  };
+  try {
+    expect((await runVisionCheck({ ...opts, fakeMode: true })).passed).toBe(false);
+    expect(launch).not.toHaveBeenCalled();
+    for (const invalid of [
+      { ...good, observe: false },
+      { ...good, checkpoint: true },
+      { ...good, checkpoint: true, retry: true },
+      { ...good, summary: '9999 или 1234' },
+      { ...good, summary: '12345' },
+      { ...good, fail: true },
+    ]) {
+      trial = invalid;
+      const result = await runVisionCheck(opts);
+      expect(result.passed).toBe(false);
+      expect(result.message).not.toContain('private fixture diagnostic');
+      expect(result.message).not.toContain('1234');
+    }
+    trial = good;
+    expect((await runVisionCheck(opts)).passed).toBe(true);
+  } finally {
+    launch.mockRestore();
+    random.mockRestore();
+    api.close();
+    rmSync(runDir, { recursive: true, force: true });
   }
 });

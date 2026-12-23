@@ -3,7 +3,7 @@ import { playingColors, playingHumansInRound, remainingBotSeats } from './seats.
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
-import { roundHarnessProblem } from '../../shared/play-style.ts';
+import { botStartProblem } from './bot-eligibility.ts';
 import {
   COUNTDOWN_MS,
   MAX_PARTICIPANTS,
@@ -36,13 +36,13 @@ export function computeStartBlockedReasons(state: RoomState): string[] {
     reasons.push(`Карта у хоста не загрузилась: ${hostPlayer.mapsError}`);
   }
 
-  // The same check as the round start: a Detective needs the harness of its eyes as well.
-  const duration = state.settings.roundDurationSec;
-  const unavailableBot = state.settings.bots.find(
-    (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) !== undefined,
-  );
-  if (unavailableBot) {
-    reasons.push(`ИИ-бот «${unavailableBot.name}» недоступен в текущей среде`);
+  for (const bot of state.settings.bots) {
+    if (!bot.enabled) continue;
+    const problem = botStartProblem(bot, state);
+    if (problem) {
+      reasons.push(problem);
+      break;
+    }
   }
   const { map, region } = state.settings;
   const emptyReason = emptyMapRegionReason(map, region, getRegionLabelRu(region));

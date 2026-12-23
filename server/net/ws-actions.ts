@@ -8,7 +8,8 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from '../../shared/protocol.ts';
-import { visionSubject } from '../../shared/play-style.ts';
+import { apiModelCheckId } from '../engine/bot-eligibility.ts';
+import { apiRoleProblem, visionSubject } from '../../shared/play-style.ts';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import type { BotRunner, VisionCheckOutcome } from '../bots/runner-types.ts';
 import type { RoomShell } from '../engine/shell.ts';
@@ -155,6 +156,21 @@ function sameVisionSubject(tested: BotSlotConfig, live: BotSlotConfig): boolean 
   );
 }
 
+async function visionOutcome(runner: BotRunner, slot: BotSlotConfig): Promise<VisionCheckOutcome> {
+  try {
+    return await runner.runVisionCheck(slot);
+  } catch (err) {
+    // An API launch exception can contain private configuration. Do not persist or echo it.
+    const message =
+      slot.harness === 'api'
+        ? 'Не удалось запустить проверку зрения модели API.'
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    return { passed: false, elapsedMs: 0, message };
+  }
+}
+
 /** Validate host authority, deduplicate in-flight checks per slot, and launch async vision check. */
 export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
   const { shell, botRunner, inflightVisionChecks, playerId, msg, sendAck, onVisionResult } = deps;
@@ -168,6 +184,11 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
     sendAck('invalid');
     return;
   }
+  const apiCheckId = apiModelCheckId(slot, st.availableHarnesses);
+  if (apiRoleProblem(slot) || (slot.harness === 'api' && (!apiCheckId || st.fakeMode))) {
+    sendAck('invalid');
+    return;
+  }
   if (inflightVisionChecks.has(slot.id)) {
     sendAck('ok');
     return;
@@ -177,22 +198,19 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
   inflightVisionChecks.add(snap.id);
   sendAck('ok');
   void (async () => {
-    let outcome: VisionCheckOutcome;
-    try {
-      outcome = await botRunner.runVisionCheck(snap);
-    } catch (err) {
-      outcome = {
-        passed: false,
-        elapsedMs: 0,
-        message: err instanceof Error ? err.message : String(err),
-      };
-    } finally {
-      inflightVisionChecks.delete(snap.id);
-    }
+    const outcome = await visionOutcome(botRunner, snap);
+    inflightVisionChecks.delete(snap.id);
     const cur = shell.getState();
     const live = cur.settings.bots.find((b) => b.id === snap.id);
     const tested = visionSubject(snap);
-    if (outcome.skipped || cur.phase !== 'LOBBY' || !live || !sameVisionSubject(snap, live)) {
+    if (
+      outcome.skipped ||
+      cur.phase !== 'LOBBY' ||
+      !live ||
+      !sameVisionSubject(snap, live) ||
+      apiRoleProblem(live) ||
+      apiModelCheckId(live, cur.availableHarnesses) !== apiCheckId
+    ) {
       onVisionResult?.({
         type: 'vision_check_result',
         serverNow: Date.now(),
@@ -212,6 +230,7 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
         model: tested.model,
         effort: tested.effort,
         imageSize: snap.imageSize,
+        ...(apiCheckId ? { apiCheckId } : {}),
         error: outcome.passed ? undefined : outcome.message,
         checkedAt: new Date().toISOString(),
       },

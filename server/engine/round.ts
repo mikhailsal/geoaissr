@@ -3,7 +3,8 @@ import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts
 import { playingColors, playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
-import { resolvePlayStyle, roundHarnessProblem } from '../../shared/play-style.ts';
+import { botStartProblem } from './bot-eligibility.ts';
+import { resolvePlayStyle } from '../../shared/play-style.ts';
 import { COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS, ROUND_INTRO_MS } from '../../shared/protocol.ts';
 import { finishActiveRoundToResults } from './results.ts';
 import type {
@@ -26,10 +27,7 @@ function buildInitialBotsForRound(
   enabledCount: number;
 } {
   const duration = state.settings.roundDurationSec;
-  // A bot plays only when every harness of the style it plays is ready: a Detective may need two.
-  const enabledBots = state.settings.bots.filter(
-    (b) => b.enabled && roundHarnessProblem(b, duration, state.availableHarnesses) === undefined,
-  );
+  const enabledBots = state.settings.bots.filter((b) => b.enabled && !botStartProblem(b, state));
   const colors = playingColors(state).bots;
   const bots: Record<string, BotRoundState> = {};
   for (const bot of enabledBots) {

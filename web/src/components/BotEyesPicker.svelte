@@ -18,7 +18,7 @@
   const SAME_AS_BRAIN = '__brain__';
   const harnessValue = $derived(slot.eyes?.harness ?? SAME_AS_BRAIN);
   const catalogModels = $derived(
-    availableHarnesses.find((h) => h.id === slot.eyes?.harness)?.models ?? [],
+    availableHarnesses.find((h) => h.id !== 'api' && h.id === slot.eyes?.harness)?.models ?? [],
   );
   // A model the catalog no longer lists stays selectable while the eyes still use it.
   const modelChoices = $derived(
@@ -45,7 +45,7 @@
         <option value={SAME_AS_BRAIN}
           >{RU.playStyle.eyesSameAsBrain(slot.harness, slot.model)}</option
         >
-        {#each availableHarnesses as h (h.id)}
+        {#each availableHarnesses.filter((entry) => entry.id !== 'api') as h (h.id)}
           <option value={h.id} disabled={!h.available}>
             {h.id}{h.available ? '' : ` — недоступен (${h.reason ?? 'нет CLI'})`}
           </option>
@@ -53,7 +53,7 @@
       </select>
     </label>
 
-    {#if slot.eyes}
+    {#if slot.eyes && slot.eyes.harness !== 'api'}
       {@const eyes = slot.eyes}
       <label class="slot-field">
         <span class="slot-label">{RU.playStyle.eyesModel}</span>

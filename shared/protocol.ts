@@ -44,10 +44,11 @@ import {
   type RoundGrowthSettings,
   botSlotConfigSchema,
   type BotSlotConfig,
-  type HarnessId,
   type RegionId,
 } from './storage-schemas.ts';
 import { nmpzViewportSchema, type NmpzFrameView } from './nmpz.ts';
+import type { HarnessCatalogEntry } from './harness-catalog.ts';
+export type { ApiModelInfo, HarnessCatalogEntry } from './harness-catalog.ts';
 import type { MapId } from './maps.ts';
 import { updateLobbyMessageSchema } from './lobby-messages.ts';
 export {
@@ -187,16 +188,6 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
-
-export interface HarnessCatalogEntry {
-  id: HarnessId;
-  available: boolean;
-  reason?: string;
-  fixCommand?: string;
-  readsOwnerFiles: boolean;
-  versionWarning?: string;
-  models: string[];
-}
 
 export interface LobbySummary {
   humans: string[];

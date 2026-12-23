@@ -1,0 +1,529 @@
+import { expect, test } from 'bun:test';
+import sharp from 'sharp';
+import { createBotToolApiServer, type BotToolEndpoint } from '../api.ts';
+import { createBotToolQueue, type ToolResponsePayload } from '../queue.ts';
+import { runClient } from './loop.ts';
+import type { Launch } from './transport.ts';
+
+const point = { lat: 39, lng: 12 };
+const step = {
+  operation_id: 'turn-1',
+  heading: 90,
+  finding: 'Кириллица',
+  current_guess: point,
+  hypothesis: 'Проверю указатель',
+};
+const final = { ...point, summary: 'Я узнал город', finding: 'Увидел название' };
+
+function call(id: string, name: string, args: unknown = {}) {
+  return { id, type: 'function', function: { name, arguments: JSON.stringify(args) } };
+}
+
+function answer(...calls: ReturnType<typeof call>[]) {
+  return Response.json({ choices: [{ message: { role: 'assistant', tool_calls: calls } }] });
+}
+
+function observe() {
+  return answer(call('first', 'observe'));
+}
+function finish() {
+  return answer(call('last', 'final_guess', final));
+}
+
+async function frame(r: number) {
+  const buf = await sharp({
+    create: { width: 8, height: 8, channels: 3, background: { r, g: 0, b: 0 } },
+  })
+    .jpeg()
+    .toBuffer();
+  return { name: 'host-only.jpg', mimeType: 'image/jpeg', base64: buf.toString('base64') };
+}
+
+interface Body {
+  messages: { role: string; content: unknown }[];
+  tools: { function: { name: string } }[];
+  model: string;
+}
+interface Fixture {
+  requests: { path: string; auth: string | null; body: Body }[];
+  config: Launch;
+  calls: string[];
+  rows: unknown[];
+  run: (options?: Parameters<typeof runClient>[2]) => Promise<void>;
+}
+
+async function scripted(
+  script: (Response | (() => Promise<Response>))[],
+  action: (fixture: Fixture) => Promise<void>,
+  endpoint?: BotToolEndpoint,
+) {
+  const image = await frame(30);
+  const api = createBotToolApiServer();
+  const calls: string[] = [];
+  const botToken = api.registerBot({
+    dispatch(name, args) {
+      calls.push(name);
+      if (endpoint) return endpoint.dispatch(name, args);
+      return Promise.resolve({ text: 'Принято', images: name === 'final_guess' ? [] : [image] });
+    },
+  });
+  const requests: Fixture['requests'] = [];
+  const provider = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const body = (await request.json()) as Body;
+      requests.push({
+        auth: request.headers.get('authorization'),
+        path: new URL(request.url).pathname,
+        body,
+      });
+      const entry = script.shift();
+      return typeof entry === 'function' ? entry() : (entry ?? new Response(null, { status: 500 }));
+    },
+  });
+  const config = {
+    baseUrl: `http://127.0.0.1:${provider.port ?? 0}/v1`,
+    key: 'provider-only',
+    model: 'vision+arena',
+    apiUrl: api.baseUrl,
+    botToken,
+    prompt: 'Открой панораму',
+    moveEnabled: true,
+    nmpz: false,
+    vision: false,
+  };
+  const rows: unknown[] = [];
+  try {
+    await action({
+      requests,
+      config,
+      calls,
+      rows,
+      run: (options) => runClient(config, (row) => rows.push(row), options),
+    });
+  } finally {
+    api.close();
+    await provider.stop(true);
+  }
+}
+
+function queue(opening: ToolResponsePayload, next: ToolResponsePayload) {
+  const guesses: boolean[] = [];
+  const session = createBotToolQueue({
+    moveLimit: 12,
+    moveEnabled: true,
+    requireCompleteReasoning: true,
+    handlers: {
+      waitObserveRelease: () => Promise.resolve(),
+      executeObserve: () => Promise.resolve(opening),
+      executeLook: () => Promise.resolve(next),
+      executeMove: () => Promise.resolve(next),
+      onGuess: (_, finalized) => guesses.push(finalized),
+      onTurnsChanged: () => undefined,
+      getRemainingTimeSec: () => 60,
+    },
+  });
+  return { guesses, session };
+}
+
+function imagesMessage(images: { base64: string }[]) {
+  return {
+    role: 'user',
+    content: images.map(({ base64 }) => ({
+      type: 'image_url',
+      image_url: { url: `data:image/jpeg;base64,${base64}` },
+    })),
+  };
+}
+
+test('mixed frame history keeps the finding and replaces all four stale pixels with the latest JPEG', async () => {
+  const opening = await Promise.all([0, 40, 80, 120].map(frame));
+  const next = [await frame(200)];
+  const { guesses, session } = queue(
+    { text: 'Начало', images: opening },
+    { text: 'Указатель', images: next },
+  );
+  const look = call('look-1', 'look', step);
+  const script = [
+    observe(),
+    answer(look),
+    answer(call('checkpoint', 'final_guess', point)),
+    finish(),
+    finish(),
+  ];
+  await scripted(
+    script,
+    async ({ run, calls, config, requests }) => {
+      await run();
+      expect(calls).toEqual(['observe', 'look', 'final_guess', 'final_guess']);
+      expect(guesses).toEqual([false, false, true]);
+      expect(session.getTurnsUsed()).toBe(1);
+      expect(requests).toHaveLength(4);
+      for (const { body, auth, path } of requests) {
+        expect(path).toBe('/v1/chat/completions');
+        expect(auth).toBe('Bearer provider-only');
+        expect(body.model).toBe('vision+arena');
+        expect(body.tools.map((t) => t.function.name)).toEqual([
+          'observe',
+          'look',
+          'move',
+          'final_guess',
+        ]);
+        const json = JSON.stringify(body);
+        for (const secret of [
+          config.botToken,
+          config.key,
+          config.apiUrl,
+          config.baseUrl,
+          'host-only.jpg',
+        ]) {
+          expect(json).not.toContain(secret);
+        }
+      }
+      expect(requests[0]?.body.messages).toEqual([{ role: 'user', content: config.prompt }]);
+      expect(requests[1]?.body.messages.slice(1)).toEqual([
+        { role: 'assistant', content: null, tool_calls: [call('first', 'observe')] },
+        { role: 'tool', tool_call_id: 'first', content: 'Начало\nОсталось времени: 60 с.' },
+        imagesMessage(opening),
+      ]);
+      expect(requests[2]?.body.messages.slice(-3)).toEqual([
+        { role: 'assistant', content: null, tool_calls: [look] },
+        { role: 'tool', tool_call_id: 'look-1', content: 'Указатель\nОсталось времени: 60 с.' },
+        imagesMessage(next),
+      ]);
+      for (const { body } of requests.slice(2)) {
+        expect(JSON.stringify(body)).toContain(step.finding);
+        for (const image of opening) expect(JSON.stringify(body)).not.toContain(image.base64);
+      }
+      expect(requests[3]?.body.messages.at(-1)?.content).toContain('GEO_BOT_JOURNAL_FIELD_MISSING');
+    },
+    session,
+  );
+});
+
+test('invalid calls recover without executing a batch, a blind final, unknown names or bad paid IDs', async () => {
+  const badJson = call('broken', 'look');
+  badJson.function.arguments = '{';
+  const script = [
+    answer(call('blind', 'final_guess', final)),
+    answer(call('a', 'observe'), call('b', 'observe')),
+    observe(),
+    answer(call('first', 'final_guess', final)),
+    answer(badJson),
+    answer(call('valid', 'look', step)),
+    answer(call('wrong', '../move')),
+    answer(call('missing', 'move', { heading: 90 })),
+    finish(),
+  ];
+  await scripted(script, async ({ run, requests, calls }) => {
+    await run();
+    expect(calls).toEqual(['observe', 'look', 'final_guess']);
+    expect(requests.at(-1)?.body.messages.at(-1)?.content).toContain('operation_id');
+  });
+});
+
+test('vision exposes only observe and final_guess; assistant prose and empty completions cannot submit', async () => {
+  const prose = { role: 'assistant', content: JSON.stringify(call('fake', 'final_guess', final)) };
+  await scripted(
+    [
+      observe(),
+      Response.json({ choices: [{ message: prose }] }),
+      Response.json({ choices: [] }),
+      answer(call('look', 'look', step)),
+      finish(),
+    ],
+    async ({ config, run, calls, requests }) => {
+      config.vision = true;
+      expect(await failure(run())).toContain('инструмент');
+      expect(calls).toEqual(['observe']);
+      expect(requests).toHaveLength(4);
+      expect(requests[1]?.body.tools.map((t) => t.function.name)).toEqual([
+        'observe',
+        'final_guess',
+      ]);
+      expect(JSON.stringify(requests)).not.toContain(prose.content);
+    },
+  );
+});
+
+async function failure(promise: Promise<void>) {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof Error) return error.message;
+    throw error;
+  }
+  throw new Error('Expected the API client to fail');
+}
+
+test('NMPZ does not relay a movement call and honors the configured free wire model verbatim', async () => {
+  await scripted(
+    [observe(), answer(call('wrong', 'move', step)), finish()],
+    async ({ config, run, calls, requests }) => {
+      config.nmpz = true;
+      config.model = 'sample/test:free';
+      await run();
+      expect(calls).toEqual(['observe', 'final_guess']);
+      expect(requests[0]?.body.model).toBe(config.model);
+      expect(requests[0]?.body.tools.map((t) => t.function.name)).toEqual([
+        'observe',
+        'final_guess',
+      ]);
+    },
+  );
+});
+
+test('history trims only complete exchanges and never accumulates images', async () => {
+  const turns = Array.from({ length: 10 }, (_, i) =>
+    answer(call(`id-${i}`, 'look', { ...step, operation_id: `op-${i}` })),
+  );
+  await scripted([observe(), ...turns, finish()], async ({ run, requests }) => {
+    await run();
+    expect(requests).toHaveLength(12);
+    for (const { body } of requests.slice(1)) {
+      const history = body.messages.slice(1, -1);
+      expect(history.length).toBeLessThanOrEqual(12);
+      expect(history.map((m) => m.role)).toEqual(
+        Array.from({ length: history.length / 2 }, () => ['assistant', 'tool']).flat(),
+      );
+      expect(JSON.stringify(body).match(/data:image\/jpeg;base64,/g)).toHaveLength(1);
+      expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(128 * 1024);
+    }
+    expect(JSON.stringify(requests.at(-1)?.body)).not.toContain('id-0');
+  });
+});
+
+test('limits cap malformed and valid exchanges and reject oversized context before transmission', async () => {
+  await scripted(
+    [observe(), answer(call('paid', 'move', step)), finish()],
+    async ({ config, requests, calls, run }) => {
+      const prompt = config.prompt;
+      config.prompt = 'ы'.repeat(100000);
+      expect(await failure(run())).toContain('контекста');
+      expect(requests).toHaveLength(0);
+      config.prompt = prompt;
+      expect(await failure(run({ turns: 2 }))).toContain('лимит');
+      expect(requests).toHaveLength(2);
+      expect(calls).toEqual(['observe']);
+    },
+  );
+});
+
+function limited(wait = '0') {
+  return new Response('not for logs', { status: 429, headers: { 'Retry-After': wait } });
+}
+
+test('429 retries once; provider counters are sanitized even on a malformed call and explicit zero cost survives', async () => {
+  const usage = {
+    prompt_tokens: 15,
+    completion_tokens: 6,
+    prompt_tokens_details: { cached_tokens: 8 },
+    cost: 0,
+    secret: 'private',
+  };
+  const malformed = Response.json({ choices: [], usage });
+  const ok = Response.json({
+    choices: [{ message: { role: 'assistant', tool_calls: [call('o', 'observe')] } }],
+    usage: { ...usage, cost: 0.01 },
+  });
+  await scripted([limited(), malformed, ok, finish()], async ({ run, requests, rows }) => {
+    await run();
+    expect(requests[0]).toEqual(requests[1]);
+    const row = { type: 'api_usage', inputTokens: 15, outputTokens: 6, cachedInputTokens: 8 };
+    expect(rows).toEqual([
+      { ...row, costUsd: 0 },
+      { ...row, costUsd: 0.01 },
+      { type: 'api_usage', inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 },
+    ]);
+  });
+});
+
+test('persistent 429 and long Retry-After are terminal, without forwarding response bodies', async () => {
+  for (const failures of [[limited('9999')], [limited(), limited()]]) {
+    const count = failures.length;
+    await scripted([...failures, observe()], async ({ run, requests }) => {
+      const message = await failure(run());
+      expect(message).toContain('429');
+      expect(message).not.toContain('not for logs');
+      expect(requests).toHaveLength(count);
+    });
+  }
+});
+
+test('provider timeout aborts without a replay', async () => {
+  await scripted(
+    [
+      async () => {
+        await Bun.sleep(200);
+        return observe();
+      },
+    ],
+    async ({ run, requests, calls }) => {
+      expect(await failure(run({ requestMs: 20 }))).toContain('вовремя');
+      expect(requests.length).toBeLessThanOrEqual(1);
+      expect(calls).toEqual([]);
+    },
+  );
+});
+
+test('a timeout on a paid action does not trigger another action or another model request', async () => {
+  const image = await frame(50);
+  await scripted(
+    [observe(), answer(call('paid', 'look', step)), finish()],
+    async ({ run, requests, calls }) => {
+      expect(await failure(run({ toolMs: 150 }))).toContain('GEO_BOT_BRIDGE_UNREACHABLE');
+      expect(calls).toEqual(['observe', 'look']);
+      expect(requests).toHaveLength(2);
+    },
+    {
+      async dispatch(name) {
+        if (name === 'look') await Bun.sleep(500);
+        return { text: 'Кадр', images: [image] };
+      },
+    },
+  );
+});
+
+test('a checkpoint remains saved after an upstream failure, and provider diagnostics stay private', async () => {
+  const { session, guesses } = queue({ text: 'Старт', images: [await frame(0)] }, { text: '' });
+  await scripted(
+    [
+      observe(),
+      answer(call('checkpoint', 'final_guess', point)),
+      new Response('secret-provider-error', { status: 500 }),
+    ],
+    async ({ run }) => {
+      expect(await failure(run())).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
+      expect(guesses).toEqual([false]);
+    },
+    session,
+  );
+});
+
+test('invalid JPEG or remote image never reaches the provider', async () => {
+  for (const base64 of ['https://invalid.example/private', 'YWJj', '']) {
+    await scripted(
+      [observe(), finish()],
+      async ({ run, requests }) => {
+        expect(await failure(run())).toContain('JPEG');
+        expect(requests).toHaveLength(1);
+      },
+      {
+        dispatch: () =>
+          Promise.resolve({
+            text: 'Кадр',
+            images: [{ name: 'ignored.jpg', base64, mimeType: 'image/jpeg' }],
+          }),
+      },
+    );
+  }
+});
+
+test('reject non-loopback tool origins before requesting anything, and do not follow provider redirects', async () => {
+  const trap = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch() {
+      hits++;
+      return observe();
+    },
+  });
+  let hits = 0;
+  try {
+    await scripted(
+      [Response.redirect(`http://127.0.0.1:${trap.port ?? 0}/capture`)],
+      async ({ run, config, requests }) => {
+        const url = config.apiUrl;
+        config.apiUrl = 'http://127.0.0.1:1234@invalid.example';
+        await failure(run());
+        expect(requests).toHaveLength(0);
+        config.apiUrl = url;
+        expect(await failure(run())).toContain('Сервис ИИ');
+        expect(requests).toHaveLength(1);
+      },
+    );
+    expect(hits).toBe(0);
+  } finally {
+    await trap.stop(true);
+  }
+});
+
+test('urgent queue time notice rejects a paid action while leaving the final guess available', async () => {
+  const image = await frame(45);
+  await scripted(
+    [observe(), answer(call('paid', 'look', step)), finish()],
+    async ({ run, requests, calls }) => {
+      await run();
+      expect(calls).toEqual(['observe', 'final_guess']);
+      expect(requests[1]?.body.messages.at(-1)?.content).toContain('final_guess');
+    },
+    {
+      dispatch: (name) =>
+        Promise.resolve(
+          name === 'observe'
+            ? { text: 'Кадр\nОсталось времени: 15 с. Сразу отправь ответ.', images: [image] }
+            : { text: 'Принято' },
+        ),
+    },
+  );
+});
+
+test('local tool redirects cannot forward the bot token or the provider key', async () => {
+  let hits = 0;
+  const bridge = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request) {
+      hits++;
+      return Response.redirect(new URL('/capture', request.url).href, 307);
+    },
+  });
+  try {
+    await scripted([observe()], async ({ run, config, requests }) => {
+      config.apiUrl = `http://127.0.0.1:${bridge.port ?? 0}`;
+      expect(await failure(run())).toContain('GEO_BOT_BRIDGE_UNREACHABLE');
+      expect(hits).toBe(1);
+      expect(requests).toHaveLength(1);
+    });
+  } finally {
+    await bridge.stop(true);
+  }
+});
+
+test('child stdin is private; stdout contains only usage JSONL and stderr only a fixed failure', async () => {
+  const first = Response.json({
+    choices: [
+      { message: { role: 'assistant', tool_calls: [call('o', 'observe')], content: 'private' } },
+    ],
+    usage: { prompt_tokens: 7, completion_tokens: 4, cost: 0 },
+  });
+  await scripted(
+    [first, new Response('provider diagnostics', { status: 403 })],
+    async ({ config, calls }) => {
+      const child = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/main.ts`], {
+        env: {},
+        stdin: new TextEncoder().encode(JSON.stringify(config)),
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      expect(code).toBe(1);
+      expect(calls).toEqual(['observe']);
+      expect(stdout.trim()).toBe(
+        JSON.stringify({
+          type: 'api_usage',
+          inputTokens: 7,
+          outputTokens: 4,
+          cachedInputTokens: 0,
+          costUsd: 0,
+        }),
+      );
+      expect(stderr.trim()).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
+    },
+  );
+});

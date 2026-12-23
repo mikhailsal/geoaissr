@@ -96,13 +96,26 @@ function createRoomServices(opts: RoomRuntimeOptions, manager: QuotaManager, sig
 }
 
 function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaManager) {
+  // A room host can run CLI opponents, but only the installation owner can use its API key.
+  const isOwner = opts.profiles
+    .accountRecords()
+    .some((a) => a.profileId === opts.ownerId && a.isOwner);
+  const availableHarnesses = isOwner
+    ? opts.availableHarnesses
+    : opts.availableHarnesses.filter((entry) => entry.id !== 'api');
   const { settings, settingsNotice, settingsOutcomeStatus } = buildInitialSettings({
     settingsFile: paths.settingsFile,
     fallbackSettingsFile: opts.paths.settingsFile,
     cli: opts.cli,
-    availableHarnesses: opts.availableHarnesses,
+    availableHarnesses,
     fakeMode: opts.cli.fake,
   });
+  // The fallback is the installation's settings. Even disabled slots disclose configured routes.
+  if (!isOwner) {
+    settings.bots = settings.bots.filter(
+      (slot) => slot.harness !== 'api' && slot.eyes?.harness !== 'api',
+    );
+  }
   const initialState = createInitialRoomState({
     matchId: randomBytes(6).toString('hex'),
     fakeMode: opts.cli.fake,
@@ -110,7 +123,7 @@ function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaMa
     settingsNotice,
     quotaSummary: buildQuotaSummaryForState(manager),
     tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
-    availableHarnesses: opts.availableHarnesses,
+    availableHarnesses,
     timing: opts.deps.timing,
   });
   return { initialState, settingsOutcomeStatus };

@@ -88,7 +88,7 @@ export function lastRoundGrowthStart(rounds: number): number {
   return Math.max(ROUND_GROWTH_START_MIN, rounds);
 }
 
-export const HARNESS_IDS = ['codex', 'claude', 'agy'] as const;
+export const HARNESS_IDS = ['codex', 'claude', 'agy', 'api'] as const;
 export type HarnessId = (typeof HARNESS_IDS)[number];
 
 export const visionCheckRecordSchema = z.object({
@@ -99,6 +99,8 @@ export const visionCheckRecordSchema = z.object({
   imageSize: z.union([z.literal(256), z.literal(400), z.literal(640)]),
   error: z.string().optional(),
   checkedAt: z.string(),
+  /** Opaque route identity, absent on CLI and legacy checks. */
+  apiCheckId: z.string().min(1).max(256).optional(),
 });
 
 export const botModelSchema = z.string().trim().min(1).max(120);
@@ -373,6 +375,7 @@ export const harnessVerifiedFileSchema = z.object({
       codex: harnessVerifiedEntrySchema,
       claude: harnessVerifiedEntrySchema,
       agy: harnessVerifiedEntrySchema,
+      api: harnessVerifiedEntrySchema,
     })
     .partial(),
 });

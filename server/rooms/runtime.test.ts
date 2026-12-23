@@ -3,6 +3,8 @@ import { describe, test, expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { AccountStore } from '../accounts/store.ts';
+import { saveSettings } from '../storage/settings.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { parseStartArgs } from '../cli/preflight.ts';
 import { createServerLogger } from '../log.ts';
@@ -797,6 +799,67 @@ test('start counts only live, unseated reservations beyond available human seats
     members.set('another', Date.now() + 30000);
     expect(startDisplacesJoin(state, 0, members)).toBe(true);
   } finally {
+    await f.close();
+  }
+});
+
+test('only the installation owner inherits the API catalog and saved API opponents', async () => {
+  const f = fixture();
+  const rooms: ReturnType<typeof createRoomRuntime>[] = [];
+  try {
+    const bootstrap = 'fixture-owner-proof';
+    const accounts = new AccountStore(f.profiles, bootstrap);
+    const password = 'fixture-password';
+    const owner = await accounts.enroll({ login: 'Operator', password, bootstrap });
+    const invite = await accounts.createInvite(owner.profileId);
+    const host = await accounts.enroll({ login: 'Host', password, invite });
+    await accounts.setHost(owner.profileId, host.profileId, true);
+    expect(accounts.get(host.profileId)?.canHost).toBe(true);
+
+    expect(f.a.shell.dispatch({ type: 'add_bot', playerId: 'alice' })).toBe('ok');
+    const { settings } = f.a.shell.getState();
+    const [cli] = settings.bots;
+    if (!cli) throw new Error('Expected a CLI opponent');
+    const model = 'operator/model';
+    saveSettings(f.base.paths.settingsFile, {
+      ...settings,
+      bots: [
+        cli,
+        { ...cli, id: 'api-bot', color: 'p-3', harness: 'api', model },
+        {
+          ...cli,
+          id: 'mixed',
+          color: 'p-4',
+          playStyle: 'detective',
+          eyes: { harness: 'api', model },
+        },
+      ],
+    });
+    const availableHarnesses = [
+      ...FAKE_HARNESS_CATALOG,
+      { id: 'api' as const, available: true, readsOwnerFiles: false, models: [model] },
+    ];
+    function open(ownerId: string) {
+      const room = createRoomRuntime({
+        ...f.base,
+        id: ownerId,
+        ownerId,
+        name: 'room',
+        availableHarnesses,
+      });
+      rooms.push(room);
+      return room.shell.getState();
+    }
+    for (const id of [host.profileId, 'unknown']) {
+      const state = open(id);
+      expect(state.availableHarnesses).toEqual(FAKE_HARNESS_CATALOG);
+      expect(state.settings.bots.map((slot) => slot.id)).toEqual([cli.id]);
+    }
+    const privileged = open(owner.profileId);
+    expect(privileged.availableHarnesses).toEqual(availableHarnesses);
+    expect(privileged.settings.bots.some((slot) => slot.model === model)).toBe(true);
+  } finally {
+    await Promise.all(rooms.map((room) => room.dispose()));
     await f.close();
   }
 });

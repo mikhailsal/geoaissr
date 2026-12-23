@@ -14,6 +14,8 @@ import {
   type LobbySettingsPatch,
 } from '../../shared/protocol.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
+import { apiRoleProblem } from '../../shared/play-style.ts';
+import { apiModelCheckId } from './bot-eligibility.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
 import {
   cameraSelectionFields,
@@ -44,7 +46,7 @@ function pickHarnessDefaults(availableHarnesses: readonly HarnessCatalogEntry[])
           : usable.id === 'codex'
             ? 'gpt-6-luna'
             : 'gemini-3.8-flash-low'),
-      enabled: true,
+      enabled: usable.id !== 'api',
     };
   }
   const first = availableHarnesses[0];
@@ -93,6 +95,7 @@ export function handleUpdateLobby(
   const player = state.players[playerId];
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
 
+  if ('bots' in patch) return { state, effects: [], ack: 'invalid' };
   const hasEnabledBot = state.settings.bots.some((b) => b.enabled);
   let requestedDuration = patch.roundDurationSec ?? state.settings.roundDurationSec;
   // One patch can be corrected twice; the host reads about both.
@@ -249,6 +252,8 @@ export function handleUpdateBot(
   }
   const idx = state.settings.bots.findIndex((b) => b.id === botId);
   const existingBot = idx >= 0 ? state.settings.bots[idx] : undefined;
+  if ('lastVisionCheck' in patch || 'apiCheckId' in patch)
+    return { state, effects: [], ack: 'invalid' };
   if (!existingBot) return { state, effects: [], ack: 'invalid' };
   const appearance =
     patch.avatar === undefined ? undefined : avatarAppearanceSchema.safeParse(patch.avatar);
@@ -257,6 +262,15 @@ export function handleUpdateBot(
     return { state, effects: [], ack: 'invalid' };
   }
   const updated = mergeBotSlotPatch(existingBot, patch, state.availableHarnesses);
+  if (apiRoleProblem(updated)) return { state, effects: [], ack: 'invalid' };
+  // A stale saved model can still be disabled or replaced, never selected or enabled.
+  if (
+    updated.harness === 'api' &&
+    (patch.harness !== undefined || patch.model !== undefined || patch.enabled === true) &&
+    !apiModelCheckId(updated, state.availableHarnesses)
+  ) {
+    return { state, effects: [], ack: 'invalid' };
+  }
   if (!existingBot.enabled && updated.enabled && remainingBotSeats(state) <= 0) {
     return { state, effects: [], ack: 'invalid' };
   }

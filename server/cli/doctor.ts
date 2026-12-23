@@ -4,6 +4,8 @@ import { loadHarnessVerified } from '../storage/harness-verified.ts';
 import { buildQuotaSummaryForRoom, QUOTA_FREE_MONTHLY } from '../storage/quota.ts';
 import { createConfiguredQuotaManager, formatQuotaUsageLine } from './quota.ts';
 import { loadSettings } from '../storage/settings.ts';
+import { takeApiEnv } from '../bots/api-catalog/index.ts';
+import { loadCatalog } from '../bots/api-catalog/load.ts';
 import { detectAllHarnesses } from '../bots/adapters/index.ts';
 import type { CommandProbe } from '../bots/adapters/types.ts';
 import { resolveAppPaths } from '../paths.ts';
@@ -267,14 +269,15 @@ function checkHarnesses(
             .filter((h) => h.available)
             .map((h) => h.id)
             .join(', ')}`
-        : 'Ни один ИИ-харнесс не установлен и не вошёл в подписку',
+        : 'Нет доступных ИИ-харнессов',
       fix: anyOk
         ? ''
-        : 'Установите и войдите хотя бы в один CLI: `claude auth login`, `codex login` или `agy`',
-      context: `available=${harnesses.filter((h) => h.available).length}/3`,
+        : 'Настройте API или войдите хотя бы в один CLI: `claude auth login`, `codex login` или `agy`',
+      context: `available=${harnesses.filter((h) => h.available).length}/${harnesses.length}`,
     },
   ];
   for (const h of harnesses) {
+    if (h.id === 'api') continue;
     const curVer = h.available ? readHarnessVersion(probe, h.id) : null;
     const prevVer = verified[h.id]?.cliVersion;
     const mismatch = Boolean(curVer && prevVer && curVer !== prevVer);
@@ -424,6 +427,23 @@ export async function runDoctorChecks(
   checks.push(...checkStorageAndDevTools(env, which, flags));
 
   const harnesses = detectAllHarnesses(deps.probe);
+  const api = await loadCatalog({ env, fetchImpl }, true);
+  if (api) {
+    const { entry } = api;
+    harnesses.push(entry);
+    checks.push({
+      code: 'API_CATALOG',
+      level: 'required',
+      ok: entry.available,
+      what: entry.available
+        ? `API: каталог получен, доступно моделей: ${entry.models.length}. Доступ к генерации не проверен.`
+        : `API: ${entry.reason ?? 'каталог недоступен'}`,
+      fix: entry.available
+        ? 'Перед игрой нажмите «Проверить зрение» для выбранной модели.'
+        : 'Проверьте локальные настройки API и права ключа.',
+      context: `models=${entry.models.length}`,
+    });
+  }
   checks.push(...checkHarnesses(harnesses, paths.harnessVerifiedFile, deps.probe));
 
   const ok = checks.every((c) => c.level !== 'required' || c.ok);
@@ -449,7 +469,9 @@ async function main(): Promise<void> {
     console.error(err instanceof Error ? err.message : String(err));
     process.exit(1);
   }
-  const result = await runDoctorChecks(flags);
+  const env = { ...process.env };
+  takeApiEnv(process.env);
+  const result = await runDoctorChecks(flags, { env });
   if (flags.json) {
     console.log(JSON.stringify(result.checks, null, 2));
   } else {

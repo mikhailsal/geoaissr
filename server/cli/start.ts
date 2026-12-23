@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import type { BotCostEstimate, BotTokenUsage } from '../../shared/bot-results.ts';
 import { createPricingService } from '../bots/pricing.ts';
 import { cacheVersionProbes, type CommandProbe } from '../bots/adapters/shared.ts';
+import * as catalog from '../bots/api-catalog/index.ts';
 import { detectAllHarnesses } from '../bots/adapters/index.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { createBotRunner, type BotRunner, type CustomBotLaunchBuilder } from '../bots/runner.ts';
@@ -127,6 +128,7 @@ function startupSettings({ cli, deps, paths }: PipelineBuildOpts) {
     cli.fake,
     probe,
   );
+  if (!cli.fake) catalog.attachApiCatalog(availableHarnesses);
   const { settings, settingsOutcomeStatus, settingsNotice } = buildInitialSettings({
     settingsFile: paths.settingsFile,
     cli,
@@ -416,8 +418,8 @@ export async function startGeoServer(
         'Для аккаунтов укажите постоянный адрес --public-url или локальный режим --no-tunnel.',
     });
   const tStart = Date.now();
-  const env = process.env;
-  const { browserKey, serverKey } = resolveGoogleEnvKeys(cli.fake, env);
+  const apiEnv = catalog.takeApiEnv(process.env);
+  const { browserKey, serverKey } = resolveGoogleEnvKeys(cli.fake, process.env);
   const whichCf = deps.whichCloudflared ?? (() => Bun.which('cloudflared'));
   if (!cli.fake && !cli.noTunnel && !cli.publicUrl && !whichCf()) {
     throw new GeoError({
@@ -426,18 +428,18 @@ export async function startGeoServer(
     });
   }
 
-  const paths = storagePaths(resolveAppPaths(env), cli.backupRoot);
+  const paths = storagePaths(resolveAppPaths(process.env), cli.backupRoot);
   const dataLock = openStorage(paths, cli, deps.rehearsal);
-  const pipelineRef: { current: ReturnType<typeof createServerPipeline> | null } = {
-    current: null,
-  };
+  let pipeline: ReturnType<typeof createServerPipeline> | null = null;
   const tunnelRef: { mgr: TunnelManager | null } = { mgr: null };
   let stopped = false;
+  const isStopped = () => stopped;
   let stopPromise: Promise<void> | null = null;
   const shutdown = (): Promise<void> => {
+    if (!stopped && !cli.fake) catalog.resetApiCatalog();
     stopped = true;
     stopPromise ??= runShutdownSequence({
-      pipeline: pipelineRef.current,
+      pipeline,
       tunnel: tunnelRef.mgr,
       releaseLock: () => {
         dataLock.release();
@@ -449,6 +451,9 @@ export async function startGeoServer(
 
   try {
     await assertPortAvailable(cli.port);
+    if (!cli.fake && !isStopped())
+      await catalog.refreshApiCatalog({ env: apiEnv, fetchImpl: deps.fetchImpl });
+    if (isStopped()) throw new Error('Запуск сервера отменён.');
     return await initializeAndLaunchServer({
       cli,
       deps,
@@ -460,10 +465,10 @@ export async function startGeoServer(
       dataLock,
       tunnelRef,
       setPipeline: (p) => {
-        pipelineRef.current = p;
+        pipeline = p;
       },
       stop: shutdown,
-      isStopped: () => stopped,
+      isStopped,
     });
   } catch (err) {
     await shutdown();

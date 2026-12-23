@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.24] - 2026-12-23
+
+### Added
+
+- **API opponents** Hosts can [connect OpenRouter or ai-proxy2](README.md#api-opponents) and play against an «Интуит» without installing an AI CLI. The default list offers free OpenRouter models and explicit Arena routes. Other models require operator approval. Choose a model in «Список ИИ» and run «Проверить зрение» to confirm it can read an image and call game tools before it plays.
+
 ## [0.7.23] - 2026-12-23
 
 ### Changed

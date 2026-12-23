@@ -15,20 +15,23 @@ function counter(value: unknown, optional = false): number | undefined {
 function normalize(harness: HarnessId, raw: unknown): BotTokenUsage | undefined {
   const u = object(raw);
   if (!u) return undefined;
-  const input = counter(u.input_tokens);
-  const output = counter(u.output_tokens);
-  const cached = counter(
-    harness === 'claude'
-      ? u.cache_read_input_tokens
-      : harness === 'codex'
-        ? u.cached_input_tokens
-        : u.cache_read_tokens,
-    true,
-  );
+  const input = counter(harness === 'api' ? u.inputTokens : u.input_tokens);
+  const output = counter(harness === 'api' ? u.outputTokens : u.output_tokens);
+  const cached =
+    harness === 'api'
+      ? counter(u.cachedInputTokens)
+      : counter(
+          harness === 'claude'
+            ? u.cache_read_input_tokens
+            : harness === 'codex'
+              ? u.cached_input_tokens
+              : u.cache_read_tokens,
+          true,
+        );
   const created = harness === 'claude' ? counter(u.cache_creation_input_tokens, true) : 0;
   if (input === undefined || output === undefined || cached === undefined || created === undefined)
     return undefined;
-  let normalized = harness === 'codex' ? input : input + cached + created;
+  let normalized = harness === 'codex' || harness === 'api' ? input : input + cached + created;
   if (harness === 'agy') {
     const reported = counter(u.total_tokens, cached === 0);
     if (reported === undefined) return undefined;
@@ -95,20 +98,38 @@ function metadata(raw: ObjectValue): UsageDiagnostics['metadata'] {
 
 interface ParserState {
   usage: BotTokenUsage | undefined;
+  costUsd: number | undefined;
   invalidTurn: boolean;
   truncated: boolean;
   diagnostics: UsageDiagnostics;
 }
-const terminalPrefix = (line: string): boolean =>
-  /"type"\s*:\s*"turn\.completed"/.test(line.slice(0, 4096));
-function codexConsumer(state: ParserState): (line: string, incomplete?: boolean) => void {
+function terminalPrefix(harness: HarnessId, line: string): boolean {
+  // API stdout is exclusively usage JSONL. Even a partial first field is a lost turn.
+  return harness === 'api' || /"type"\s*:\s*"turn\.completed"/.test(line.slice(0, 4096));
+}
+
+/** Never show a partial invoice as a round cost. An explicit zero is a known amount. */
+function addCost(sum: number | undefined, value: unknown): number | undefined {
+  if (sum === undefined || typeof value !== 'number' || value < 0) return undefined;
+  const total = sum + value;
+  return Number.isFinite(total) ? total : undefined;
+}
+
+function turnConsumer(harness: HarnessId, state: ParserState) {
+  const api = harness === 'api';
   return (line: string, incomplete = false): void => {
+    if (!line.trim()) return;
     try {
       const item = object(JSON.parse(line) as unknown);
-      if (!item || item.type !== 'turn.completed') return;
+      if (!item || item.type !== (api ? 'api_usage' : 'turn.completed')) {
+        if (api) state.invalidTurn = true;
+        return;
+      }
       state.diagnostics.terminalRecordCount++;
-      state.diagnostics.rawCounters = rawCounters(item.usage);
-      const turn = normalize('codex', item.usage);
+      const raw = api ? item : item.usage;
+      const turn = normalize(harness, raw);
+      state.diagnostics.rawCounters = api ? (turn ? { ...turn } : {}) : rawCounters(raw);
+      if (api) state.costUsd = addCost(state.costUsd, item.costUsd);
       if (!turn) {
         state.invalidTurn = true;
         return;
@@ -123,7 +144,7 @@ function codexConsumer(state: ParserState): (line: string, incomplete?: boolean)
         : turn;
       if (!Number.isSafeInteger(state.usage.totalTokens)) state.invalidTurn = true;
     } catch {
-      if (terminalPrefix(line)) {
+      if (terminalPrefix(harness, line)) {
         state.diagnostics.terminalRecordCount++;
         state.diagnostics.rawCounters = {};
         if (incomplete && !line.trimEnd().endsWith('}')) state.truncated = true;
@@ -133,13 +154,34 @@ function codexConsumer(state: ParserState): (line: string, incomplete?: boolean)
   };
 }
 
-function createState(): ParserState {
+function createState(harness: HarnessId): ParserState {
   return {
     usage: undefined,
+    costUsd: harness === 'api' ? 0 : undefined,
     invalidTurn: false,
     truncated: false,
     diagnostics: { status: 'missing', rawCounters: {}, terminalRecordCount: 0, metadata: {} },
   };
+}
+
+function consumeSingleResult(harness: HarnessId, state: ParserState, buffer: string): void {
+  try {
+    const item = object(JSON.parse(buffer) as unknown);
+    if (!item) {
+      state.invalidTurn = true;
+      return;
+    }
+    state.diagnostics.metadata = metadata(item);
+    state.diagnostics.rawCounters = rawCounters(item.usage);
+    if (item.usage !== undefined) {
+      state.diagnostics.terminalRecordCount = 1;
+      state.usage = normalize(harness, item.usage);
+      if (!state.usage) state.invalidTurn = true;
+    }
+  } catch {
+    if (!buffer.trimEnd().endsWith('}')) state.truncated = true;
+    else state.invalidTurn = true;
+  }
 }
 
 /** Bounded framing keeps a large unrelated NDJSON item from hiding later completion events. */
@@ -147,15 +189,17 @@ export function createUsageParser(harness: HarnessId): {
   push: (chunk: string) => void;
   finish: () => BotTokenUsage | undefined;
   getDiagnostics: () => UsageDiagnostics;
+  getCostUsd: () => number | undefined;
 } {
   let buffer = '';
   let skipping = false;
   let finished = false;
-  const state = createState();
+  const state = createState(harness);
+  const ndjson = harness === 'codex' || harness === 'api';
   const diagnostics = state.diagnostics;
-  const consume = codexConsumer(state);
+  const consume = turnConsumer(harness, state);
   const push = (chunk: string): void => {
-    if (harness !== 'codex') {
+    if (!ndjson) {
       if (!skipping && buffer.length + chunk.length <= LIMIT) buffer += chunk;
       else {
         skipping = true;
@@ -168,7 +212,7 @@ export function createUsageParser(harness: HarnessId): {
       const ends = part.endsWith('\n');
       if (!skipping && buffer.length + part.length <= LIMIT) buffer += part;
       else {
-        if (!skipping && terminalPrefix(buffer + part.slice(0, 4096))) {
+        if (!skipping && terminalPrefix(harness, buffer + part.slice(0, 4096))) {
           state.truncated = true;
           diagnostics.terminalRecordCount++;
           diagnostics.rawCounters = {};
@@ -186,25 +230,10 @@ export function createUsageParser(harness: HarnessId): {
   const finish = (): BotTokenUsage | undefined => {
     if (finished) return state.invalidTurn || state.truncated ? undefined : state.usage;
     finished = true;
-    if (harness === 'codex') {
+    if (ndjson) {
       if (!skipping && buffer) consume(buffer, true);
     } else if (!skipping && buffer.trim()) {
-      try {
-        const item = object(JSON.parse(buffer) as unknown);
-        if (!item) state.invalidTurn = true;
-        else {
-          diagnostics.metadata = metadata(item);
-          diagnostics.rawCounters = rawCounters(item.usage);
-          if (item.usage !== undefined) {
-            diagnostics.terminalRecordCount = 1;
-            state.usage = normalize(harness, item.usage);
-            if (!state.usage) state.invalidTurn = true;
-          }
-        }
-      } catch {
-        if (!buffer.trimEnd().endsWith('}')) state.truncated = true;
-        else state.invalidTurn = true;
-      }
+      consumeSingleResult(harness, state, buffer);
     }
     diagnostics.status = state.truncated
       ? 'truncated'
@@ -215,5 +244,10 @@ export function createUsageParser(harness: HarnessId): {
           : 'missing';
     return state.invalidTurn || state.truncated ? undefined : state.usage;
   };
-  return { push, finish, getDiagnostics: () => structuredClone(diagnostics) };
+  return {
+    push,
+    finish,
+    getDiagnostics: () => structuredClone(diagnostics),
+    getCostUsd: () => (diagnostics.status === 'reported' ? state.costUsd : undefined),
+  };
 }

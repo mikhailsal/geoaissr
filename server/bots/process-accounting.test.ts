@@ -167,3 +167,72 @@ test('retains stopped usage and finishes despite optional accounting errors', as
     }
   }
 });
+
+test('a failed API bot keeps the provider bill before finish without consulting CLI prices', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-api-accounting-'));
+  const events: EngineEvent[] = [];
+  let estimated = false;
+  const handle: ActiveBotHandle = {
+    matchId: 'match',
+    gen: 2,
+    roundNumber: 3,
+    slotId: 'bot',
+    workDir: path.join(dir, 'bot'),
+    token: 'secret',
+    abortQueue: () => {},
+    stopped: false,
+    releaseObserve: () => {},
+    setStartedAt: () => {},
+  };
+  const turn = {
+    type: 'api_usage',
+    inputTokens: 12,
+    outputTokens: 2,
+    cachedInputTokens: 4,
+    costUsd: 0.125,
+  };
+  try {
+    spawnAndMonitorBotProcess({
+      childrenFile: path.join(dir, 'children.json'),
+      api: { baseUrl: '', unregisterBot: () => {} } as unknown as BotToolApiServer,
+      activeHandles: new Map([[handle.slotId, handle]]),
+      handle,
+      slot: { id: 'bot', harness: 'api', model: 'test:free' } as BotSlotConfig,
+      target: {} as RoundTarget,
+      roundNumber: 3,
+      moveEnabled: false,
+      prompt: '',
+      didSubmitGuess: () => false,
+      dispatch: (event) => {
+        events.push(event);
+      },
+      estimateCost: () => {
+        estimated = true;
+        return Promise.resolve({ costUsd: 10 });
+      },
+      buildCustomLaunchSpec: ({ workDir }) => ({
+        cmd: [
+          process.execPath,
+          '--no-env-file',
+          '-e',
+          `console.log(JSON.stringify(${JSON.stringify(turn)})); process.exitCode = 1`,
+        ],
+        cwd: workDir,
+      }),
+    });
+    await handle.proc?.exited;
+    await handle.proc?.drained;
+    const deadline = Date.now() + 3000;
+    while (!events.some((event) => event.type === 'bot_finished') && Date.now() < deadline)
+      await Bun.sleep(10);
+    expect(events.map((event) => event.type)).toEqual(['bot_accounting', 'bot_finished']);
+    expect(events[0]).toMatchObject({
+      accounting: { costUsd: 0.125, tokenUsage: { totalTokens: 14, cachedInputTokens: 4 } },
+    });
+    expect(events[1]).toMatchObject({ aborted: true });
+    expect(estimated).toBe(false);
+  } finally {
+    await handle.proc?.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

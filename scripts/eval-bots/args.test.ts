@@ -151,3 +151,9 @@ test('--nmpz defaults to zero paid looks and rejects a positive limit', () => {
   expect(parseEvalArgs(['--nmpz', '--move-limit=0']).moveLimit).toBe(0);
   expect(problem(['--nmpz', '--move-limit=1'])).toContain('--nmpz requires --move-limit 0');
 });
+
+test('eval:bots excludes API models before launching any rounds', () => {
+  expect(problem(['--harness', 'api'])).toContain('allowed: codex, claude, agy');
+  expect(problem(['--dry', '--harness=api'])).toContain('GEO_INVALID_ARGS');
+  expect(evalHelpText()).toContain('codex | claude | agy (default: claude)');
+});

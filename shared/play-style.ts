@@ -74,6 +74,18 @@ export function slotHarnesses(slot: RoleSlot): HarnessId[] {
   return eyes === slot.harness ? [slot.harness] : [slot.harness, eyes];
 }
 
+/** API opponents cannot fill either Detective role, even on a short round. */
+export function apiRoleProblem(slot: {
+  playStyle?: PlayStyle;
+  harness?: HarnessId;
+  eyes?: Pick<RoleModel, 'harness'> | null;
+}): string | undefined {
+  if (slot.eyes?.harness === 'api' || (slot.harness === 'api' && slot.playStyle === 'detective')) {
+    return 'Для моделей API доступен только стиль «Интуит».';
+  }
+  return undefined;
+}
+
 /**
  * Why the slot cannot launch: the first of its harnesses that is missing on this computer, in
  * words. Undefined when every harness it needs is ready.
@@ -82,6 +94,8 @@ export function harnessProblem(
   slot: RoleSlot,
   catalog: readonly Pick<HarnessCatalogEntry, 'id' | 'available' | 'reason'>[],
 ): string | undefined {
+  const problem = apiRoleProblem(slot);
+  if (problem) return problem;
   for (const id of slotHarnesses(slot)) {
     const entry = catalog.find((h) => h.id === id);
     if (entry?.available) continue;
@@ -134,6 +148,8 @@ export function roundHarnessProblem(
   roundDurationSec: number,
   catalog: readonly Pick<HarnessCatalogEntry, 'id' | 'available' | 'reason'>[],
 ): string | undefined {
+  const problem = apiRoleProblem(slot);
+  if (problem) return problem;
   const { style } = resolvePlayStyle(slot, roundDurationSec);
   return harnessProblem({ ...slot, playStyle: style }, catalog);
 }
