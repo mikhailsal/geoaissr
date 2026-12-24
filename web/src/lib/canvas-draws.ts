@@ -64,18 +64,54 @@ function discardsBuffer(canvas: HTMLCanvasElement): boolean {
   }
 }
 
+function observeCanvas(
+  canvas: HTMLCanvasElement,
+  painted: (source: HTMLCanvasElement | HTMLVideoElement) => boolean,
+  lost: () => void,
+) {
+  const { width, height } = canvas;
+  const sameSize = () => canvas.width === width && canvas.height === height;
+  let ready = false;
+  const accept = (source: HTMLCanvasElement | HTMLVideoElement): boolean => {
+    if (!sameSize()) return false;
+    if (
+      source instanceof HTMLVideoElement &&
+      (source.videoWidth !== width || source.videoHeight !== height)
+    )
+      return false;
+    if (!painted(source)) return false;
+    ready = true;
+    return true;
+  };
+  const stop = accept(canvas) ? undefined : watchDraw(canvas, accept);
+  canvas.addEventListener('webglcontextlost', lost);
+  return {
+    sample: () => {
+      if (!ready && accept(canvas)) stop?.();
+    },
+    remember: () => {
+      if (ready || !sameSize()) return;
+      ready = true;
+      stop?.();
+    },
+    has: () => ready && sameSize() && discardsBuffer(canvas),
+    stop: () => {
+      stop?.();
+      canvas.removeEventListener('webglcontextlost', lost);
+    },
+  };
+}
+
 // Observe before setPano, including the SDK adding a canvas and drawing in the
 // same task. A positive result belongs only to this canvas, size and request.
 export function watchCanvasDraws(
   host: HTMLElement,
   painted: (source: HTMLCanvasElement | HTMLVideoElement) => boolean,
 ) {
-  const ready = new WeakSet<HTMLCanvasElement>();
-  const watched = new Map<HTMLCanvasElement, () => void>();
+  const watched = new Map<HTMLCanvasElement, ReturnType<typeof observeCanvas>>();
   const forget = (canvas: HTMLCanvasElement): void => {
-    watched.get(canvas)?.();
+    watched.get(canvas)?.stop();
     watched.delete(canvas);
-    ready.delete(canvas);
   };
   const refresh = (): void => {
     for (const canvas of watched.keys()) {
@@ -83,20 +119,10 @@ export function watchCanvasDraws(
     }
     for (const canvas of host.querySelectorAll('canvas')) {
       if (watched.has(canvas) || canvas.width < 128 || canvas.height < 128) continue;
-      const accept = (source: HTMLCanvasElement | HTMLVideoElement): boolean => {
-        if (!painted(source)) return false;
-        ready.add(canvas);
-        return true;
-      };
-      const stop = accept(canvas) ? undefined : watchDraw(canvas, accept);
       const lost = (): void => {
         forget(canvas);
       };
-      canvas.addEventListener('webglcontextlost', lost);
-      watched.set(canvas, () => {
-        stop?.();
-        canvas.removeEventListener('webglcontextlost', lost);
-      });
+      watched.set(canvas, observeCanvas(canvas, painted, lost));
     }
   };
   const observer = new MutationObserver((changes) => {
@@ -109,7 +135,15 @@ export function watchCanvasDraws(
   observer.observe(host, { childList: true, subtree: true, attributeFilter: ['width', 'height'] });
   refresh();
   return {
-    has: (canvas: HTMLCanvasElement) => ready.has(canvas) && discardsBuffer(canvas),
+    sample: () => {
+      for (const [canvas, draw] of watched) {
+        if (host.contains(canvas)) draw.sample();
+      }
+    },
+    remember: (canvas: HTMLCanvasElement) => {
+      watched.get(canvas)?.remember();
+    },
+    has: (canvas: HTMLCanvasElement) => watched.get(canvas)?.has() === true,
     stop: () => {
       observer.disconnect();
       for (const canvas of watched.keys()) forget(canvas);

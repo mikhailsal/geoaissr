@@ -98,6 +98,13 @@ export function streetViewImagery(host: HTMLElement, opening: () => boolean, rep
     const id = pixelStamp(source);
     return id != null && !previous.has(id);
   });
+  // The SDK can fire OK and then draw synchronously on an existing canvas.
+  // Sample once after that stack, before presentation can clear the buffer.
+  const sampleAfterStatus = (current: () => boolean): void => {
+    queueMicrotask(() => {
+      if (current()) draws.sample();
+    });
+  };
   const ready = (): boolean => {
     const box = host.getBoundingClientRect();
     const left = Math.max(0, box.left);
@@ -113,7 +120,12 @@ export function streetViewImagery(host: HTMLElement, opening: () => boolean, rep
       const id = stamp(surface);
       if (id === undefined) {
         if (!(surface instanceof HTMLCanvasElement && draws.has(surface))) continue;
-      } else if (id === null || previous.has(id)) continue;
+      } else {
+        if (id === null || previous.has(id)) continue;
+        // The SDK's RAF may run between our draw observer and this visibility
+        // check. Preserve that direct sample for the other side of the paint.
+        if (surface instanceof HTMLCanvasElement) draws.remember(surface);
+      }
       for (let i = 0; i < 9; i++) {
         const x = left + (width * (1 + (i % 3))) / 4;
         const y = top + (height * (1 + Math.floor(i / 3))) / 4;
@@ -123,7 +135,7 @@ export function streetViewImagery(host: HTMLElement, opening: () => boolean, rep
     }
     return false;
   };
-  return { opening, ready, stop: draws.stop };
+  return { opening, ready, sampleAfterStatus, stop: draws.stop };
 }
 
 export type StreetViewImagery = ReturnType<typeof streetViewImagery>;

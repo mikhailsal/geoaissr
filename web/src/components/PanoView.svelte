@@ -209,6 +209,7 @@
       loadedRounds.add(loadKey);
       onPanoLoaded(requestedRound, true);
     }
+    imagery?.sampleAfterStatus(current);
     onFrame?.({
       element,
       current: () => current() && (!opening || atOpening(pano, opening)),
