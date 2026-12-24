@@ -4,11 +4,11 @@
   import DamageResult from './DamageResult.svelte';
   import GoalOutcome from './GoalOutcome.svelte';
   import type { Snippet } from 'svelte';
-  import { attachGlobalKeys } from '../lib/keys';
+  import { roundJournalOrigin } from '../lib/round-journal';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import CountryBonus from './CountryBonus.svelte';
-  import FinalBotCard from './FinalBotCard.svelte';
+  import JournalReader from './JournalReader.svelte';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import ReadyMark from './ReadyMark.svelte';
   import ReplayMap from './ReplayMap.svelte';
@@ -34,28 +34,13 @@
     block.rounds.find((item) => item.roundNumber === selectedRound) ?? block.rounds.at(-1),
   );
   const titleId = $props.id();
-  let openBotId = $state<string | null>(null);
-  let cardTrigger: HTMLButtonElement | null = null;
-  const openBot = $derived(round?.entries.find((entry) => entry.id === openBotId && entry.isAi));
+  let journal = $state.raw<ReturnType<typeof roundJournalOrigin> | null>(null);
 
-  function openBotCard(event: MouseEvent, id: string): void {
-    if (!(event.currentTarget instanceof HTMLButtonElement)) return;
-    if (openBotId === id) {
-      closeBotCard();
-      return;
-    }
-    cardTrigger = event.currentTarget;
+  function selectEntry(id: string, button?: HTMLButtonElement): void {
     selectedEntryId = id;
-    openBotId = id;
+    const entry = round?.entries.find((item) => item.id === id);
+    if (entry?.isAi) journal = roundJournalOrigin(entry, button);
   }
-
-  function closeBotCard(): void {
-    openBotId = null;
-    cardTrigger?.focus();
-    cardTrigger = null;
-  }
-
-  $effect(() => attachGlobalKeys(() => ({ onEscape: openBotId ? closeBotCard : undefined })));
 
   function rankLabel(rank: number, previous: number | undefined): string {
     if (previous === undefined) return `${rank} (первый блок или новый участник)`;
@@ -127,12 +112,9 @@
       onSelectRound={(number: number) => {
         selectedRound = number;
         selectedEntryId = null;
-        openBotId = null;
-        cardTrigger = null;
+        journal = null;
       }}
-      onSelectEntry={(id: string | null) => {
-        selectedEntryId = id;
-      }}
+      onSelectEntry={selectEntry}
     />
     {#if round}
       <div class="scroll">
@@ -152,9 +134,11 @@
                     <button
                       type="button"
                       class="btn"
-                      aria-expanded={openBotId === entry.id}
+                      aria-haspopup="dialog"
+                      data-journal-for={entry.id}
+                      aria-expanded={journal?.initialId === entry.id}
                       onclick={(event) => {
-                        openBotCard(event, entry.id);
+                        selectEntry(entry.id, event.currentTarget);
                       }}>{RU.results.whyBtn}</button
                     >
                   {/if}
@@ -171,15 +155,17 @@
           </tbody>
         </table>
       </div>
-      {#if openBot}
-        <div class="card-details">
-          <FinalBotCard
-            entry={openBot}
-            roundNumber={round.roundNumber}
-            {loadBotCard}
-            onClose={closeBotCard}
-          />
-        </div>
+      {#if journal}
+        <JournalReader
+          {...journal}
+          roundNumber={round.roundNumber}
+          country={round.countryNameRu}
+          bots={round.entries
+            .filter((entry) => entry.isAi)
+            .map((entry) => ({ kind: 'live' as const, entry }))}
+          {loadBotCard}
+          onClose={() => (journal = null)}
+        />
       {/if}
     {/if}
   </section>
@@ -200,10 +186,6 @@
   }
   .replay {
     overflow: hidden;
-  }
-  .card-details {
-    container-type: inline-size;
-    padding: var(--sp-3);
   }
   .scroll {
     overflow-x: auto;

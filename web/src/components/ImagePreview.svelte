@@ -1,5 +1,6 @@
 <script lang="ts">
   import { X } from '@lucide/svelte';
+  import { wrapJournalFocus } from '../lib/journal-modal';
 
   interface Props {
     /** null when neither the full image nor the thumbnail loaded. */
@@ -24,6 +25,7 @@
   bind:this={dialog}
   onclose={onClose}
   onkeydown={(event) => {
+    wrapJournalFocus(event);
     if (event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();

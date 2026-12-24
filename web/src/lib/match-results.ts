@@ -6,9 +6,8 @@ import { compareRoundEntries } from '../../../shared/score';
 import { archivedBonusDisplay, type CountryBonusDisplay } from './country-bonus';
 
 // Six-hour win counts only describe the live game.
-export type ResultStanding = Omit<FinalEntryView, 'wins6h' | 'perRound'> & {
+export type ResultStanding = Omit<FinalEntryView, 'wins6h'> & {
   wins6h?: number;
-  perRound: (FinalEntryView['perRound'][number] & { inspectable?: boolean })[];
 };
 
 export type RoundLabel = Pick<StatisticsRound, 'roundNumber' | 'countryNameRu' | 'camera'>;
@@ -70,7 +69,6 @@ export function archivedResults(match: StatisticsMatchDetail) {
           played: answer?.distanceKm != null,
           score: answer?.roundScore ?? null,
           distanceKm: answer?.distanceKm ?? null,
-          inspectable: Boolean(answer?.bot || answer?.explanation),
         };
       }),
     }));

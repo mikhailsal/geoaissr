@@ -90,11 +90,11 @@ Each AI slot has a play style (**«Стиль игры»** in the slot settings)
 
 The bots' start prompts are plain text files in `server/bots/prompts/`. Edit a file and the change applies from the next round, with no restart ([syntax and rules](server/bots/prompts/README.md)).
 
-After a round, open an AI's **«почему?»** card to inspect its step journal: the reason before each action, the finding after it, which region versions were excluded or weakened, and a first-person summary. A **«Черновик»** badge means the latest saved checkpoint (`current_guess`) was scored because the bot ended without a final submission.
+In round or block results, select **«почему?»** or a bot’s map pin to open **«Рассуждения ИИ»**. Read the bot’s summary, then expand **«Ход за ходом»** to see why it took each action, what it found and which regions it ruled out or considered less likely. To compare bots, select another tab or use **←** and **→** on the tabs. Each tab remembers your scroll position and whether you expanded the steps until you close the dialog. Reading does not pause the game. A **«Черновик»** badge means the latest saved checkpoint (`current_guess`) was scored because the bot ended without a final submission.
 
 For CLI opponents, the token badge shows CLI-reported usage when available. Its tooltip separates input, output and cached input and identifies the matched OpenRouter model. The dollar value shows three decimal places with **«API-цена для справки»**, using OpenRouter reference prices rather than the host's subscription bill; approximate model matches are labelled. Missing usage, prices or a suitable match appear as **«н/д»**. The model-price list is cached for 24 hours in `openrouter-models-cache.json` in the data directory; failed refreshes use the last readable cache.
 
-For a Detective the card shows the eyes' report, every exchange between the brain and the eyes, and the token split by process.
+For a Detective the journal shows the eyes' report, every exchange between the brain and the eyes, and the token split by process.
 
 The [bot tool and accounting reference](docs/bot-tools.md) describes the step journal fields, checkpoints and final submissions, camera parameters, the Detective play style and token normalization. The dry evaluation exercises the runtime and scoring pipeline with fake bots; a live `bun run eval:bots` run measures one real bot configuration on the licensed photo set ([details](docs/evals/README.md)), and neither guarantees how well a model follows the prompt.
 
@@ -302,7 +302,7 @@ The results map shows **«Панорама»**, **«Google Earth»**, **«Топ
 
 After each round, open **Рейтинг за игру** to see the cumulative standings. The host can turn off **Показывать рейтинг между раундами** under **Настройки партии** to reveal the standings only at the end.
 
-On the final screen and in match history, **«Очки по раундам»** highlights the points earned each round and shows the running total, place and rank changes below. In **«Разбор партии»**, select a round to see the players ordered by match standing at the end of that round. In **«Последний выживший»**, the highest total need not lead the standings. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
+On the final screen and in match history, **«Очки по раундам»** highlights the points earned each round and shows the running total, place and rank changes below. Select a bot’s round score to open its journal without changing the replay round. Closing the journal returns focus to that score. In **«Разбор партии»**, select a round to see the players ordered by match standing at the end of that round. In **«Последний выживший»**, the highest total need not lead the standings. The + number is the score earned in the selected round, and arrows show how many places each player moved since the previous round. Select a human player to highlight their pin or an AI player to open its journal.
 
 In **«Настройки партии»**, the host opens **«Режим панорамы»** and selects one or more of **«С движением»**, **«Без движения»** (turning and zooming still work), **NMPZ** or **Blink**. To switch modes, check the new one before clearing the old one. With several selected, **«По очереди»** repeats them in the order shown. **«В случайном порядке»** shuffles the selected modes for each cycle. Each mode appears once per full cycle and never in consecutive rounds. The game can end partway through the final cycle.
 
@@ -379,7 +379,7 @@ Browser storage remains origin-specific. In account rooms, sign in with your log
 - **Enter** in an active round — submit the placed marker («Угадать», "Guess").
 - **M** — expand or collapse the minimap. Below 900 px, **M** or **«Карта»** opens the full-screen map and moves keyboard focus into it. **Esc** closes the map first and returns focus to the previous control if it is still available.
 - **Space** on the round results screen — instantly show all arcs and pins without waiting for the animation.
-- **Esc** — close an open dialog (it takes the key before any screen shortcut), the profile editor, an open AI bot «почему?» ("why?") card, or the host dropdown menu, returning focus to its button.
+- **Esc** — close an open dialog (it takes the key before any screen shortcut), the profile editor or the host dropdown menu, returning focus to the opener. In an AI journal, **Esc** dismisses a frame preview or tooltip first.
 - The interface supports `prefers-reduced-motion: reduce`, `Tab` navigation, `aria-live` announcements of timer/status changes, text contrast >= 4.5:1 and distinct avatar shapes (a circle for humans, a square with a processor icon for AI).
 
 Detailed CLI error codes are described in [docs/errors.md](docs/errors.md).

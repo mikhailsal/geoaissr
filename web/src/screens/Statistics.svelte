@@ -133,7 +133,16 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={titleId} onclose={onClose}>
+<dialog
+  bind:this={dialog}
+  aria-labelledby={titleId}
+  oncancel={(event) => {
+    if (event.target === dialog && dialog.querySelector('dialog[open]')) event.preventDefault();
+  }}
+  onclose={(event) => {
+    if (event.target === dialog) onClose();
+  }}
+>
   <AppHeader>
     <button
       class="btn back"

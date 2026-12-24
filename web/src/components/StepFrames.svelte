@@ -63,13 +63,13 @@
     flex-wrap: wrap;
   }
   .row .frame-btn {
-    width: 128px;
+    width: min(100%, 160px);
   }
   .frame-btn {
     position: relative;
     display: block;
     width: 100%;
-    max-width: 128px;
+    max-width: 240px;
     aspect-ratio: 1 / 1;
     padding: 0;
     border: 1px solid var(--line);

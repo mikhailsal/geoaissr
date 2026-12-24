@@ -19,7 +19,6 @@
     type ClientViewState,
     type ConfirmedReaders,
     type LobbySettingsPatch,
-    type RoundResultEntryView,
   } from '$shared/protocol';
   import { useAccount } from './accounts/context';
   import Settings from './accounts/Settings.svelte';
@@ -158,14 +157,6 @@
   };
   const handleRetryRound = (gen: number): void => {
     store.retryRound(gen);
-  };
-  const handleSelectBotCard = (rn: number, entry: RoundResultEntryView): void => {
-    audioPlayer.cue('click');
-    store.openBotCard(rn, entry);
-  };
-  const handleCloseBotCard = (): void => {
-    audioPlayer.cue('click');
-    store.closeBotCard();
   };
   const handleNextRound = (rn: number, force: boolean): void => {
     store.nextRound(rn, force);
@@ -385,10 +376,8 @@
       actionState={store.resultsAction}
       onEditProfile={openProfile}
       browserMapsKey={store.browserMapsKey}
-      activeBotCard={store.activeBotCard}
       loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
-      onSelectBotCard={handleSelectBotCard}
-      onCloseBotCard={handleCloseBotCard}
+      onJournalToggle={() => audioPlayer.cue('click')}
       onNextRound={handleNextRound}
       onReady={handleReadyNext}
       onEndMatch={handleEndMatch}

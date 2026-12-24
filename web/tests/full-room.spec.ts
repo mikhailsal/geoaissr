@@ -99,8 +99,16 @@ async function inspectReplay(page: Page, scope: Page | Locator, label: string): 
   await expectEveryone(replay.locator('.answer .who strong'));
   const bot = replay.getByRole('button', { name: /^Поиск 10.*ИИ/u });
   await bot.click();
-  await expect(bot).toHaveAttribute('aria-pressed', 'true');
-  await expect(replay.getByText(/^Я увидел/u)).toBeVisible();
+  const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+  await expect(page.locator('.replay .answer').filter({ hasText: 'Поиск 10' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(reader.getByRole('tab', { name: 'Поиск 10', selected: true })).toBeVisible();
+  await expect(reader.getByText(/^Я увидел/u)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+  await expect(bot).toBeFocused();
 }
 
 // Exercise the real protocol and persisted statistics with only the fake map and bot harness.

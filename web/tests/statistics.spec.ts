@@ -219,13 +219,22 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
   page.on('request', (request) => {
     if (request.url().includes('/frames/')) requests.push(request.url());
   });
-  const journal = replay.getByRole('article', { name: 'Мысли Клод' });
+  const botAnswer = replay.getByRole('button', { name: /Клод.*ИИ/ });
+  await botAnswer.click();
+  const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+  await expect(page.locator('.replay .answer').filter({ hasText: 'Клод' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const journal = reader.getByRole('article', { name: 'Мысли Клод' });
+  await expect(journal.getByText(/^Я увидел/)).toBeVisible();
   await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
   await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
   await expect(journal.getByText('Вывод:', { exact: true }).first()).toBeVisible();
   expect(requests).toHaveLength(0);
 
   const frame = journal.getByRole('button', { name: /^Кадр шага 0:/ }).first();
+  await expect(frame).toContainText('Открыть снимок');
   await frame.click();
   const preview = page.getByRole('dialog', { name: 'Снимок бота' });
   const image = preview.getByRole('img');
@@ -238,6 +247,13 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
   await page.keyboard.press('Escape');
   await expect(preview).toHaveCount(0);
   await expect(frame).toBeFocused();
+  await expect(reader).toBeVisible();
+  await assertAxeClean(page, 'Statistics journal reader');
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+  await expect(botAnswer).toBeFocused();
+  await expect(page.getByRole('dialog', { name: 'Статистика', exact: true })).toBeVisible();
+  expect(requests).toHaveLength(1);
 }
 
 async function showOwnTrail(replay: Locator, screen: string): Promise<void> {
@@ -329,10 +345,6 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');
     await expect(replay.locator('.explanation')).toHaveCount(0);
     await expect(humanAnswer.getByText(/за страну/)).toHaveCount(0);
-    const botAnswer = replay.getByRole('button', { name: /Клод.*ИИ/ });
-    await botAnswer.click();
-    await expect(botAnswer).toHaveAttribute('aria-pressed', 'true');
-    await expect(replay.getByText(/^Я увидел/)).toBeVisible();
     await inspectArchiveJournal(host, replay);
     await assertAxeClean(host, 'Statistics replay');
     await host.setViewportSize({ width: 320, height: 700 });

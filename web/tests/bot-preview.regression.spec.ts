@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ServerMessage } from '../../shared/protocol';
+import { openResults } from './bot-journal-fixture';
 import { startIsolatedFakeServer } from './helpers';
 
 async function openBotCard(page: Page, url: string, journal = false): Promise<void> {
@@ -24,16 +25,7 @@ async function openBotCard(page: Page, url: string, journal = false): Promise<vo
       socket.send(JSON.stringify(state));
     });
   });
-  await page.goto(url);
-  await page.getByLabel('Ваше имя').fill('Оля');
-  await page.getByTestId('diagnostics-consent').check();
-  await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await page.getByRole('button', { name: 'Начать' }).click();
-  const map = page.getByTestId('fake-guess-map').locator('canvas');
-  await expect(map).toBeVisible({ timeout: 12_000 });
-  await map.click({ position: { x: 100, y: 100 } });
-  await page.getByRole('button', { name: 'Угадать' }).click();
-  await expect(page.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 15_000 });
+  await openResults(page, url);
   await page.getByRole('button', { name: 'почему?' }).first().click();
 }
 
@@ -95,6 +87,7 @@ for (const fail of [false, true]) {
       } else await expect(image).toHaveAttribute('src', '/slow-full');
       await page.keyboard.press('Escape');
       await expect(image).toHaveCount(0);
+      await expect(first).toBeFocused();
     } finally {
       release();
       await server.stop();
@@ -134,6 +127,8 @@ test('journal preview shows the thumbnail while the full frame loads', async ({ 
     await expect(image).toHaveAttribute('src', '/slow-full');
     await page.keyboard.press('Escape');
     await expect(image).toHaveCount(0);
+    await expect(frame).toBeFocused();
+    await expect(page.getByRole('dialog', { name: 'Рассуждения ИИ' })).toBeVisible();
   } finally {
     release();
     await server.stop();

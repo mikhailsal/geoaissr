@@ -1,10 +1,11 @@
 <script lang="ts">
   import { liveRound } from '../lib/country-bonus';
-  import { tick, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
   import { lobbyAppearance } from '$shared/avatar';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import Avatar from '../components/Avatar.svelte';
-  import FinalBotCard from '../components/FinalBotCard.svelte';
+  import JournalReader from '../components/JournalReader.svelte';
+  import { ReplayInspection } from '../lib/replay-inspection.svelte';
   import FinalReplay from '../components/FinalReplay.svelte';
   import FinalSummary from '../components/FinalSummary.svelte';
   import ResultsHeader from '../components/ResultsHeader.svelte';
@@ -13,11 +14,10 @@
   import FinalMatrix from '../components/FinalMatrix.svelte';
   import { House } from '@lucide/svelte';
   import ResultsActions from '../components/ResultsActions.svelte';
-  import { attachGlobalKeys } from '../lib/keys';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
   import { matchWinners } from '../lib/match-results';
-  import { buildReplayStandings } from '../lib/replay-standings';
+  import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
 
   interface Props {
     profileToken?: string;
@@ -43,10 +43,8 @@
     loadBotCard,
   }: Props = $props();
 
-  let inspectedCard = $state<{ roundNumber: number; botId: string } | null>(null);
-  let journal: HTMLElement | undefined = $state();
-  let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
-
+  const titleId = $props.id();
+  const inspection = new ReplayInspection(titleId);
   let replay: { openRound: (n: number) => void } | undefined = $state();
 
   const fin = $derived.by(() => {
@@ -54,10 +52,8 @@
     return final && { ...final, rounds: final.rounds.map((round) => liveRound(round, view)) };
   });
   const pending = $derived(actionState === 'pending');
-  const inspectedEntry = $derived(
-    fin?.rounds
-      .find((round) => round.roundNumber === inspectedCard?.roundNumber)
-      ?.entries.find((entry) => entry.id === inspectedCard?.botId),
+  const inspectedRound = $derived(
+    fin?.rounds.find((r) => r.roundNumber === inspection.opening?.roundNumber),
   );
   const me = $derived(view.players.find((p) => p.id === view.viewerId));
   const topWinners = $derived(fin ? matchWinners(fin) : []);
@@ -81,20 +77,18 @@
     buildReplayStandings(fin?.rounds ?? [], fin?.standings.map(({ id }) => id) ?? [], fin),
   );
 
-  function closeInspect(): void {
-    audioPlayer.cue('click');
-    inspectedCard = null;
-    lastTriggerBtn?.focus();
-    lastTriggerBtn = null;
-  }
-
-  $effect(() => {
-    return attachGlobalKeys(() => ({
-      onEscape: () => {
-        if (inspectedCard) closeInspect();
-      },
-    }));
-  });
+  const bots = $derived(
+    inspectedRound && fin
+      ? inspection.bots(
+          inspectedRound.entries,
+          fin.standings,
+          orderReplayEntries(
+            inspectedRound.entries,
+            replayStandings.get(inspectedRound.roundNumber),
+          ),
+        )
+      : [],
+  );
 </script>
 
 {#if fin}
@@ -119,28 +113,22 @@
           replay?.openRound(rn);
         }}
         onInspect={(button: HTMLButtonElement, roundNumber: number, botId: string) => {
-          lastTriggerBtn = button;
           audioPlayer.cue('click');
-          inspectedCard = { roundNumber, botId };
-          void tick().then(() => {
-            if (inspectedCard?.botId === botId) journal?.focus();
-          });
+          inspection.inspectCell(button, roundNumber, botId);
         }}
       />
     {/if}
-    {#if inspectedCard && inspectedEntry}
-      <section
-        tabindex="-1"
-        bind:this={journal}
-        aria-label={`Мысли бота в раунде ${inspectedCard.roundNumber}`}
-      >
-        <FinalBotCard
-          entry={inspectedEntry}
-          roundNumber={inspectedCard.roundNumber}
-          {loadBotCard}
-          onClose={closeInspect}
-        />
-      </section>
+    {#if inspection.opening && inspectedRound && bots.length}
+      <JournalReader
+        {...inspection.opening}
+        country={inspectedRound.countryNameRu}
+        bots={bots.map((entry) => ({ kind: 'live' as const, entry }))}
+        {loadBotCard}
+        onClose={() => {
+          if (inspection.opening?.source === 'matrix') audioPlayer.cue('click');
+          inspection.close();
+        }}
+      />
     {/if}
     {#if fin.rounds.length > 0}
       <FinalReplay
@@ -148,7 +136,7 @@
         rounds={fin.rounds}
         standings={replayStandings}
         growth={view}
-        {loadBotCard}
+        {inspection}
       />
     {/if}
 

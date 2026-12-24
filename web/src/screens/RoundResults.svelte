@@ -5,6 +5,8 @@
   import ResultsHeader from '../components/ResultsHeader.svelte';
   import RoundScoreBars from '../components/RoundScoreBars.svelte';
   import RoundEntries from '../components/RoundEntries.svelte';
+  import JournalReader from '../components/JournalReader.svelte';
+  import { roundJournalOrigin } from '../lib/round-journal';
   import BlockResults from '../components/BlockResults.svelte';
   import { untrack, type Snippet } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -26,9 +28,7 @@
     connected: boolean;
     actionState: 'idle' | 'pending' | 'failed';
     browserMapsKey: string | null;
-    activeBotCard: { roundNumber: number; entry: RoundResultEntryView } | null;
-    onSelectBotCard: (roundNumber: number, entry: RoundResultEntryView) => void;
-    onCloseBotCard: () => void;
+    onJournalToggle: () => void;
     loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
     onNextRound: (roundNumber: number, force: boolean) => void;
     onReady: (roundNumber: number, matchId: string) => void;
@@ -45,9 +45,7 @@
     connected,
     actionState,
     browserMapsKey,
-    activeBotCard,
-    onSelectBotCard,
-    onCloseBotCard,
+    onJournalToggle,
     loadBotCard,
     onNextRound,
     onReady,
@@ -59,7 +57,7 @@
   let selectedId = $state<string | null>(null);
   let activeTab = $state<'round' | 'standings'>('round');
   let revealCount = $state(0);
-  let lastTriggerBtn = $state<HTMLButtonElement | null>(null);
+  let journal = $state.raw<ReturnType<typeof roundJournalOrigin> | null>(null);
   const res = $derived.by(() => {
     const result = view.results;
     if (!result) return result;
@@ -88,6 +86,7 @@
   $effect(() => {
     if (!roundKey) return;
     const count = untrack(() => res?.entries.length ?? 0);
+    journal = null;
     selectedId = null;
     activeTab = 'round';
     if (count === 0 || untrack(() => view.winCondition === 'damage') || prefersReducedMotion()) {
@@ -107,22 +106,25 @@
     };
   });
 
-  function closeAndRestoreFocus(): void {
-    onCloseBotCard();
-    lastTriggerBtn?.focus();
-    lastTriggerBtn = null;
+  function inspect(entry: RoundResultEntryView, button?: HTMLButtonElement): void {
+    journal = roundJournalOrigin(entry, button);
+    onJournalToggle();
+  }
+
+  function closeJournal(): void {
+    journal = null;
+    onJournalToggle();
   }
 
   function selectTab(tab: typeof activeTab): void {
     activeTab = tab;
-    if (tab === 'standings') onCloseBotCard();
+    if (tab === 'standings') journal = null;
   }
   $effect(() => {
     return attachGlobalKeys(() => ({
       onSpace: () => {
         if (res) revealCount = res.entries.length;
       },
-      onEscape: activeBotCard ? closeAndRestoreFocus : undefined,
     }));
   });
 </script>
@@ -164,7 +166,9 @@
   >
     <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
     {#if res.block}
-      <BlockResults block={res.block} {view} {readyIds} footer={readyFooter} {loadBotCard} />
+      {#key roundKey}
+        <BlockResults block={res.block} {view} {readyIds} footer={readyFooter} {loadBotCard} />
+      {/key}
     {:else}
       <div class="results-layout">
         <div class="map-pane">
@@ -186,7 +190,7 @@
                 if (!entry) return;
                 selectedId = id;
                 activeTab = 'round';
-                if (entry.isAi) onSelectBotCard(view.roundNumber, entry);
+                if (entry.isAi) inspect(entry);
               }}
               {onMapLoaded}
               {onClientError}
@@ -224,12 +228,8 @@
                   {readyIds}
                   roundNumber={view.roundNumber}
                   bind:selectedId
-                  activeId={activeBotCard?.entry.id}
-                  onClose={closeAndRestoreFocus}
-                  onInspect={(button: HTMLButtonElement, entry: RoundResultEntryView) => {
-                    lastTriggerBtn = button;
-                    onSelectBotCard(view.roundNumber, entry);
-                  }}
+                  activeId={journal?.initialId}
+                  onInspect={inspect}
                 />
                 <RoundScoreBars {view} {revealCount} cumulative={false} />
               </section>
@@ -259,6 +259,17 @@
           {/if}
         </ResultsActions>
       </div>
+      {#if journal}
+        <JournalReader
+          {...journal}
+          roundNumber={view.roundNumber}
+          country={res.countryNameRu}
+          bots={res.entries
+            .filter((entry) => entry.isAi)
+            .map((entry) => ({ kind: 'ready' as const, entry }))}
+          onClose={closeJournal}
+        />
+      {/if}
     {/if}
   </section>{/if}
 

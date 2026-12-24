@@ -132,10 +132,11 @@
                 <CountryBonus compact entry={result} />
               {/snippet}
               <td class:best={result?.rank === 1}>
-                {#if row.isAi && cell?.played && cell.score !== null && cell.inspectable !== false}
+                {#if row.isAi && result && cell?.score != null}
                   <button
                     type="button"
                     class="cell-btn"
+                    aria-haspopup="dialog"
                     title="Открыть мысли бота в этом раунде"
                     onclick={(e) => {
                       onInspect(e.currentTarget, rn, row.id);

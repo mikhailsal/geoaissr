@@ -164,6 +164,28 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
   );
 }
 
+async function inspectRecoveredPin(page: Page, dialog: Locator, replay: Locator): Promise<void> {
+  await clickArchivedPin(dialog.getByTestId('offline-results-map').locator('canvas'), bot.color);
+  const botAnswer = replay.getByRole('button', { name: /Архивный ИИ.*ИИ/ });
+  const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+  await expect(page.locator('.replay .answer').filter({ hasText: bot.name })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(reader.getByRole('article', { name: `Мысли ${bot.name}` })).toBeVisible();
+  await expect(reader.getByText(explanation, { exact: true })).toBeVisible();
+  await expect(reader.getByText(/Журнал восстановлен/)).toBeVisible();
+  await reader.getByRole('button', { name: /^Ход за ходом/ }).click();
+  await expect(reader.getByText(/На втором кадре видны дорожные знаки/)).toBeVisible();
+  const evidenceDir = process.env.GEOAISSR_QA_EVIDENCE_DIR;
+  if (evidenceDir) await page.screenshot({ path: path.join(evidenceDir, 'issue-001-after.jpg') });
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+  await expect(botAnswer).toBeFocused();
+  await expect(botAnswer).toHaveAccessibleName(/Счёт после раунда 3\s200 За раунд \+3\s200/);
+  await expect(botAnswer).not.toHaveAccessibleName(/Место \d+/);
+}
+
 // Regression: ISSUE-001 — a legacy replay hid players and dropped a recoverable bot pin.
 // Found by /qa on 2026-11-29.
 // Value: protects=legacy replay data survive the first upgrade's log cleanup; fails_when=startup deletes logs before saving recovered pins and journals; why_new=recent logs do not exercise cleanup order; seam=none.
@@ -211,21 +233,12 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     });
     await expect(missingAnswer).toBeDisabled();
     await expect(missingAnswer).toHaveAccessibleName(/Накопленный счёт недоступен/);
-    await clickArchivedPin(dialog.getByTestId('offline-results-map').locator('canvas'), bot.color);
-    const botAnswer = replay.getByRole('button', { name: /Архивный ИИ.*ИИ/ });
-    await expect(botAnswer).toHaveAttribute('aria-pressed', 'true');
-    await expect(botAnswer).toHaveAccessibleName(/Счёт после раунда 3\s200 За раунд \+3\s200/);
-    await expect(botAnswer).not.toHaveAccessibleName(/Место \d+/);
-    await expect(replay.getByText(explanation, { exact: true })).toBeVisible();
-    await expect(replay.getByText(/Журнал восстановлен/)).toBeVisible();
-    await replay.getByRole('button', { name: /^Ход за ходом/ }).click();
-    await expect(replay.getByText(/На втором кадре видны дорожные знаки/)).toBeVisible();
-    const evidenceDir = process.env.GEOAISSR_QA_EVIDENCE_DIR;
-    if (evidenceDir) await page.screenshot({ path: path.join(evidenceDir, 'issue-001-after.jpg') });
+    await inspectRecoveredPin(page, dialog, replay);
     await assertAxeClean(page, 'Legacy replay');
     await replay.getByRole('button', { name: /^Раунд 2/ }).click();
     await expect(replay.getByText('Германия', { exact: true })).toBeVisible();
     await expect(replay.getByText(explanation, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(explanation, { exact: true })).toHaveCount(0);
   } finally {
     await server.stop();
   }

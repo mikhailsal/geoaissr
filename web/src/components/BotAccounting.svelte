@@ -10,6 +10,15 @@
   const roleLine = $derived(roleTokensLine(entry));
   let root: HTMLDivElement;
   const popover = createPopoverInteraction(() => root);
+
+  // Short stories leave room below the button. Long ones place it at the scrollport's foot.
+  function positionDetails(node: HTMLElement): void {
+    const viewport = root.closest('.journal-scroll');
+    if (!viewport) return;
+    const space = viewport.getBoundingClientRect().bottom - root.getBoundingClientRect().bottom;
+    if (space < node.offsetHeight) node.style.bottom = '100%';
+    else node.style.top = '100%';
+  }
 </script>
 
 <svelte:document onpointerdown={popover.pointerDown} onkeydown={popover.keyDown} />
@@ -38,6 +47,7 @@
   </button>
   {#if popover.open}
     <div
+      use:positionDetails
       id="bot-accounting-details"
       class="details"
       role="region"
@@ -86,7 +96,6 @@
   .details {
     position: absolute;
     z-index: 5;
-    top: 100%;
     left: 0;
     width: max-content;
     max-width: min(260px, 75vw);

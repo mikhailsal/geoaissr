@@ -2,18 +2,35 @@ import { expect, test, type Page } from '@playwright/test';
 import type { ServerMessage } from '../../shared/protocol';
 import { startIsolatedFakeServer } from './helpers';
 import { reachResults, submitAt } from './results-fixture';
+import { roomBots } from './full-room';
 import { capture } from './results-screens';
 
 async function scrollRound(page: Page): Promise<void> {
   await page.setViewportSize({ width: 375, height: 812 });
-  // Expand the real journal so even a three-player round has room for the audit offset.
-  await page.getByRole('button', { name: 'почему?' }).click();
+  // The modal must not supply any of the page height needed for the audit offset.
+  const why = page.getByRole('button', { name: 'почему?' }).first();
+  await why.click();
   await page.getByRole('button', { name: 'Ход за ходом (3 шага)' }).click();
   await page.getByRole('heading', { name: 'Первый взгляд' }).waitFor();
+  await page.keyboard.press('Escape');
+  await expect(why).toBeFocused();
   await page.evaluate(async () => {
     await document.fonts.ready;
     window.scrollTo(0, 530);
   });
+}
+
+async function openGuestPreview(page: Page): Promise<void> {
+  const why = page.getByRole('button', { name: 'почему?' }).first();
+  await why.evaluate((button) => {
+    if (!(button instanceof HTMLButtonElement)) throw new Error('Missing journal button');
+    button.focus({ preventScroll: true });
+  });
+  await page.keyboard.press('Enter');
+  const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+  await reader.getByRole('button', { name: 'Ход за ходом (3 шага)' }).click();
+  await reader.getByRole('button', { name: /^Кадр шага 1:/ }).click();
+  await expect(page.locator('.zoomed-preview img')).toBeVisible();
 }
 
 function scrollY(page: Page) {
@@ -33,7 +50,7 @@ function hostReturned({ payload }: { payload: string | Buffer }): boolean {
 test('scrolled round results open at the winner for both the host and the waiting guest', async ({
   browser,
 }) => {
-  const app = await startIsolatedFakeServer({ rounds: 1, seedBot: true });
+  const app = await startIsolatedFakeServer({ rounds: 1, bots: roomBots().slice(0, 10) });
   const host = await browser.newPage({ reducedMotion: 'reduce' });
   const guest = await browser.newPage({ reducedMotion: 'reduce' });
   try {
@@ -45,12 +62,14 @@ test('scrolled round results open at the winner for both the host and the waitin
     await host.getByText('Готовы: 1 из 1', { exact: true }).waitFor();
     await Promise.all([scrollRound(host), scrollRound(guest)]);
     await capture(host, 'entry-round');
+    await openGuestPreview(guest);
     const offsets = await Promise.all([scrollY(host), scrollY(guest)]);
     await host.getByRole('button', { name: 'К итогам', exact: true }).click();
     await host.getByRole('heading', { name: 'Итоги матча' }).waitFor();
     await capture(host, 'entry-final');
 
     expect(offsets).toEqual([530, 530]);
+    await expect(guest.locator('.journal-reader, .zoomed-preview')).toHaveCount(0);
     for (const page of [host, guest]) {
       const winner = page.getByRole('heading', { name: 'Победил: Оля', exact: true });
       await expect(winner).toBeInViewport({ ratio: 1 });

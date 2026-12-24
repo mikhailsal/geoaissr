@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.38] - 2026-12-24
+
+### Changed
+
+- **AI journals (#172)** Compare bots’ explanations for the same round without leaving the results table. Switch tabs in **«Рассуждения ИИ»** and each bot keeps its reading position and expanded steps until you close the dialog. On the final screen and in past games, select a bot’s round score to read its journal without jumping to the replay.
+
 ## [0.7.37] - 2026-12-24
 
 ### Fixed

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
 import { longName, openRoundRoster } from './round-roster';
 
@@ -33,6 +33,38 @@ test('the «почему?» trigger stays on screen on a 320 px results table', 
     await server.stop();
   }
 });
+
+async function openFromPin(page: Page): Promise<void> {
+  // Three equally spaced pins: the middle guess is at the fitted fake map's centre.
+  const map = page.getByTestId('offline-results-map').locator('canvas');
+  await map.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await map.click();
+  const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+  await expect(reader.getByRole('article', { name: `Мысли ${longName}` })).toBeVisible();
+  await expect(reader).toContainText('Португалия');
+  await expect(reader).toContainText('Раунд 2');
+  await expect(page.locator('.select-player').filter({ hasText: longName })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const widths = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll('.table-scroll')].map(
+      (el) => el.scrollWidth - el.clientWidth,
+    ),
+  );
+  expect(widths).toEqual([0, 0]);
+  await expect(reader.getByRole('tab')).toHaveText([longName, 'Мира', 'Ника']);
+  const noPin = reader.getByRole('tab', { name: 'Ника' });
+  await noPin.click();
+  await expect(noPin).toHaveAttribute('aria-selected', 'true');
+  await expect(reader.getByRole('article', { name: 'Мысли Ника' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+  const origin = page.getByRole('row').filter({ hasText: longName });
+  await expect(origin.getByRole('button', { name: 'почему?' })).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+}
 
 test('320 px HP results: reach the keyboard and map actions with long names and absent guesses', async ({
   page,
@@ -70,27 +102,23 @@ test('320 px HP results: reach the keyboard and map actions with long names and 
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'свернуть' }).click();
     await expect(card).toHaveCount(0);
+    await expect(trigger).toBeFocused();
     await table.getByRole('button', { name: 'Оля' }).click();
     await expect(name).toHaveAttribute('aria-pressed', 'false');
     await trigger.hover();
     await expect(hint).toBeVisible();
     await trigger.click();
     await expect(card).toBeVisible();
-    await expect(name).toHaveAttribute('aria-pressed', 'true');
-    await trigger.click();
+    await expect(page.locator('.select-player').filter({ hasText: longName })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
+    await expect(trigger).toBeFocused();
     await row('Мира').getByText('246 км').click();
     await expect(name).toHaveAttribute('aria-pressed', 'false');
-    // Three equally spaced pins: the middle guess is at the fitted fake map's centre.
-    await page.getByTestId('offline-results-map').locator('canvas').click();
-    await expect(card).toBeVisible();
-    await expect(name).toHaveAttribute('aria-pressed', 'true');
-    const widths = await page.evaluate(() =>
-      [document.documentElement, ...document.querySelectorAll('.table-scroll')].map(
-        (el) => el.scrollWidth - el.clientWidth,
-      ),
-    );
-    expect(widths).toEqual([0, 0]);
+    await openFromPin(page);
   } finally {
     await server.stop();
   }
