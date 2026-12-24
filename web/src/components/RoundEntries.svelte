@@ -168,7 +168,8 @@
     flex: 1;
     overflow: auto;
     min-height: 0;
-    scroll-padding-top: 2rem;
+    /* The sticky headings occupy two lines in the narrow grid. */
+    scroll-padding-top: 3.5rem;
     padding-bottom: 2px;
   }
   .results-table,
@@ -187,7 +188,7 @@
   }
   tr {
     display: grid;
-    grid-template-columns: 1.75rem minmax(0, 1fr) 6rem 9.5rem 44px;
+    grid-template-columns: 1.75rem minmax(0, 1fr) 6rem 9.5rem 4rem;
     align-items: center;
     gap: var(--sp-1) var(--sp-2);
     padding: var(--sp-2) var(--sp-1);
@@ -286,8 +287,9 @@
     font-weight: 500;
   }
   .why-btn {
-    position: relative;
-    width: 44px;
+    width: 100%;
+    flex-direction: column;
+    gap: 0;
     padding: 0;
     background: transparent;
     border-color: transparent;
@@ -299,15 +301,10 @@
   }
   [role='tooltip'] {
     display: none;
-    position: absolute;
-    right: calc(100% + var(--sp-2));
-    pointer-events: none;
-    background: var(--asphalt-900);
-    color: var(--paper);
+    width: max-content;
+    max-width: 100%;
     font-size: var(--text-xs);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: var(--sp-1) var(--sp-2);
+    line-height: 1.2;
   }
   .why-btn:is(:hover, :focus) [role='tooltip'] {
     display: block;
@@ -322,6 +319,8 @@
   @media (min-width: 900px) and (min-height: 581px) {
     .table-scroll {
       container-type: size;
+      /* Keep a full participant below the sticky two-line heading. */
+      min-height: 180px;
     }
     /* Keep space for the sticky heading and four complete hits on short screens. */
     .damage tbody tr {
@@ -338,7 +337,7 @@
   }
   @container (max-width: 490px) {
     tr {
-      grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr) 44px;
+      grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr) 4rem;
       column-gap: var(--sp-1);
     }
     .player-cell,

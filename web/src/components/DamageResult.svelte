@@ -31,6 +31,7 @@
   let result = $state<HTMLDivElement>();
   let roundProgress = $state(0);
   let skipped = $state(false);
+  let paused = $state(false);
   const hit = $derived(animated && !!seat?.damage && !prefersReducedMotion.current && !skipped);
   const progress = $derived(hit ? (round ? roundProgress : blockDrain.current) : 1);
   const struck = $derived(round && hit && progress > 0);
@@ -53,8 +54,51 @@
     return playVisibleHit(id, result);
   });
 
+  function watchBar(row: HTMLDivElement, change: (visible: boolean) => void) {
+    // A knockout can wrap onto another line. Watch the actual track, not the label.
+    const track = row.querySelector('.health-bar') ?? row;
+    const table = row.closest('table');
+    const heading = table?.tHead;
+    const footer = row.closest('.results-layout')?.querySelector(':scope > .actions');
+    const threshold = 0.5;
+    let intersecting = false;
+
+    // IntersectionObserver handles clipping but not sticky elements painted over the bar.
+    function update() {
+      if (!intersecting || document.hidden) {
+        change(false);
+        return;
+      }
+      const box = track.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const top = heading?.getBoundingClientRect().bottom ?? 0;
+      const bottom = footer?.getBoundingClientRect().top ?? window.innerHeight;
+      change(middle >= top && middle < bottom);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        intersecting = (entries.at(-1)?.intersectionRatio ?? 0) >= threshold;
+        update();
+      },
+      { threshold },
+    );
+    observer.observe(track);
+    const resize = new ResizeObserver(update);
+    for (const element of [table, heading, footer]) if (element) resize.observe(element);
+    document.addEventListener('scroll', update, true);
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      resize.disconnect();
+      document.removeEventListener('scroll', update, true);
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('resize', update);
+    };
+  }
+
   function playVisibleHit(id: string, row: HTMLDivElement) {
-    let visible = false;
     let elapsed = 0;
     let previous = 0;
     let frame = 0;
@@ -68,35 +112,32 @@
       elapsed += delta;
       if (elapsed > hold) roundProgress = quadInOut(Math.min(1, (elapsed - hold) / duration));
       if (elapsed < hold + duration) frame = requestAnimationFrame(advance);
-      else stop();
+      else unwatch();
     }
 
-    function schedule() {
+    const unwatch = watchBar(row, (visible) => {
+      if (visible === !!frame) return;
+      paused = !visible;
       cancelAnimationFrame(frame);
       previous = 0;
-      if (visible && !document.hidden) frame = requestAnimationFrame(advance);
-    }
+      frame = visible ? requestAnimationFrame(advance) : 0;
+    });
 
-    const threshold = 0.8;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        visible = (entry?.intersectionRatio ?? 0) >= threshold;
-        schedule();
-      },
-      { threshold },
-    );
-    observer.observe(row);
-    document.addEventListener('visibilitychange', schedule);
-    function stop() {
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', schedule);
+    return () => {
+      unwatch();
       cancelAnimationFrame(frame);
-    }
-    return stop;
+    };
   }
 </script>
 
-<div bind:this={result} class="damage-result" class:round class:struck data-testid="damage-result">
+<div
+  bind:this={result}
+  class="damage-result"
+  class:round
+  class:struck
+  class:paused
+  data-testid="damage-result"
+>
   {#if seat}
     <HealthBar
       health={seat.health}
@@ -119,7 +160,10 @@
       {/if}
     </div>
     {#if seat.eliminatedRound}
-      <span class="out" class:knockout={hit && !seat.forfeitedRound && (!round || progress === 1)}
+      <span
+        class="out"
+        class:pending={round && !seat.forfeitedRound && progress < 1}
+        class:knockout={hit && !seat.forfeitedRound && (!round || progress === 1)}
         >{seat.forfeitedRound ? 'Выход' : 'Нокаут'} · Р{seat.eliminatedRound}</span
       >
       {#if total !== undefined && contestScore !== undefined && total !== contestScore}
@@ -160,6 +204,9 @@
   }
   .hp::before {
     content: attr(data-start);
+  }
+  .hp::before,
+  .pending {
     visibility: hidden;
   }
   b,
@@ -199,9 +246,13 @@
     background: var(--signal);
   }
   @media (prefers-reduced-motion: no-preference) {
+    .paused {
+      --strike-state: paused;
+    }
     .struck b {
       transform-origin: right;
       animation: strike 600ms var(--ease);
+      animation-play-state: var(--strike-state, running);
     }
     @keyframes strike {
       from {

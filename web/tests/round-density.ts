@@ -94,7 +94,12 @@ async function expectHealthLines(page: Page, count: number) {
           const bounds = el.closest('.table-scroll')?.getBoundingClientRect();
           const rect = el.getBoundingClientRect();
           if (bounds && rect.bottom > bounds.bottom) return true;
-          return !el.querySelector('.draining') && !el.getAnimations({ subtree: true }).length;
+          return (
+            !el.querySelector('.draining') &&
+            el
+              .getAnimations({ subtree: true })
+              .every((animation) => animation.playState === 'finished')
+          );
         }),
       ),
     )

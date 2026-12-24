@@ -92,11 +92,10 @@ function bot({ id, name, color }: RoundResultEntryView): BotSlotLobbyView {
     personalityPreset: 'neutral',
     personalityText: '',
     wins6h: 0,
-    harnessAvailable: true,
   };
 }
 
-type Scenario = 'rounds' | 'damage' | 'mixed' | 'edge';
+type Scenario = 'rounds' | 'damage' | 'mixed' | 'edge' | 'chip' | 'short';
 export const longName = 'СамыйДлинныйПортугальскийНик';
 const names = [
   'Оля',
@@ -118,6 +117,7 @@ function roster(count: 4 | 12, scenario: Scenario): RoundResultEntryView[] {
     scenario === 'mixed'
       ? [5500, 4400, 3344, 1]
       : [5000, 4000, 3000, 1000, 937, 800, 700, 600, 500, 400, 300, 200];
+  if (scenario === 'chip') scores[1] = 4999;
   return scores.slice(0, count).map((score, i) => {
     const missing = scenario === 'edge' && i === 3;
     const roundScore = missing ? 0 : score;
@@ -129,10 +129,11 @@ function roster(count: 4 | 12, scenario: Scenario): RoundResultEntryView[] {
       color,
       id: i ? `bot-${i}` : host.id,
       wins6h: 0,
+      thumbs: [],
       isAi: i > 0,
       rank: i + 1,
-      lat: missing ? null : 38.72 + i,
-      lng: missing ? null : -9.14 + i,
+      lat: missing ? null : 38.72 + i * (scenario === 'edge' ? 3 : 1),
+      lng: missing ? null : -9.14 + i * (scenario === 'edge' ? 3 : 1),
       distanceKm: missing ? null : 123 * i,
       correctCountry: i < 2 || (scenario === 'mixed' && i === 3),
       countryBonusPoints: i === 1 ? 800 : undefined,
@@ -149,7 +150,8 @@ function roundView(count: 4 | 12, scenario: Scenario): ClientViewState {
   const humansRound = scenario === 'mixed' ? 5500 : 5000;
   const bots = entries.slice(1);
   const aiRound = Math.round(bots.reduce((sum, e) => sum + e.roundScore, 0) / bots.length);
-  const hp = scenario === 'damage' || scenario === 'edge';
+  const short = scenario === 'short';
+  const hp = short || scenario === 'damage' || scenario === 'edge' || scenario === 'chip';
   const damage: NonNullable<ClientViewState['damage']> = entries.map(({ id, rank, roundScore }) => {
     const knockedOut = scenario === 'edge' && rank === 3;
     const loss = humansRound - roundScore;
@@ -184,7 +186,8 @@ function roundView(count: 4 | 12, scenario: Scenario): ClientViewState {
     results: {
       targetLat: 38.72,
       targetLng: -9.14,
-      countryNameRu: 'Португалия',
+      countryNameRu: short ? 'Демократическая Республика Конго' : 'Португалия',
+      myPinFeedback: short ? { pointsChange: -100, bestEarlierGain: 100 } : undefined,
       entries,
       matchStandings: entries.map(({ id, name, rank, totalScore }) => ({
         id,
@@ -239,7 +242,7 @@ export async function openRoundRoster(
     },
   );
   await page.goto(url);
-  await expect(page.getByRole('columnheader', { name: 'Участник' })).toBeVisible();
+  await expect(page.getByRole('table')).toBeVisible();
   return async () => {
     if (!view.results) throw new Error('No round results');
     view.results.readyIds = [host.id];

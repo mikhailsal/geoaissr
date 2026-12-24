@@ -7,6 +7,8 @@ interface Frame {
   loss: string;
   width: number;
   fill: number;
+  barColor: string;
+  badgeColor: string;
   trail: number;
   ready: boolean;
 }
@@ -19,7 +21,7 @@ declare global {
 
 // Record before navigation paints the first results. Playwright polling by itself can
 // miss a replay on ready or the entire drain while a screenshot is being encoded.
-function watchHit() {
+function watchHit(index = 3) {
   window.hpFrames = [];
   function visible(element: Element) {
     const box = element.getBoundingClientRect();
@@ -35,7 +37,9 @@ function watchHit() {
   }
   function sample() {
     requestAnimationFrame(sample);
-    const hit = document.querySelectorAll('[data-testid="damage-result"]')[3];
+    const hit = document.querySelectorAll('#round-results-panel [data-testid="damage-result"]')[
+      index
+    ];
     const track = hit?.querySelector('.health-bar');
     const fill = track?.querySelector('.fill');
     const trail = track?.querySelector('.trail');
@@ -45,6 +49,8 @@ function watchHit() {
     const width = track.getBoundingClientRect().width;
     window.hpFrames.push({
       width,
+      barColor: getComputedStyle(fill).backgroundColor,
+      badgeColor: loss ? getComputedStyle(loss).backgroundColor : '',
       fill: visible(fill) ? fill.getBoundingClientRect().width : 0,
       trail: trail && visible(trail) ? trail.getBoundingClientRect().width : 0,
       hp: visible(digits) ? Number(digits.textContent.replace(/\D/g, '')) : 0,
@@ -130,3 +136,98 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     }
   });
 }
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`a one-point hit strikes both bar and badge (${reducedMotion})`, async ({ page }) => {
+    const app = await startIsolatedFakeServer({ rounds: 2 });
+    try {
+      await page.emulateMedia({ reducedMotion });
+      await page.addInitScript(watchHit, 1);
+      await openRoundRoster(page, app.hostUrl, 4, 'chip');
+      await page.waitForFunction(
+        () => window.hpFrames.length >= 3 && window.hpFrames.at(-1)?.hp === 9999,
+      );
+      const frames = await page.evaluate(() => window.hpFrames);
+      expect(frames.every(({ loss }) => loss === '−1HP')).toBe(true);
+      const motion = reducedMotion === 'no-preference';
+      expect(frames[0]?.hp).toBe(motion ? 10000 : 9999);
+      expect(frames.every(({ fill, width }) => Math.abs(width - fill) < 1)).toBe(true);
+      for (const key of ['barColor', 'badgeColor'] as const) {
+        expect(frames.at(-1)?.[key]).toBe(frames[0]?.[key]);
+        expect(frames.some((f) => f[key] !== frames[0]?.[key])).toBe(motion);
+      }
+    } finally {
+      await app.stop();
+    }
+  });
+}
+
+test('ready preserves a running drain and returning from standings does not replay it', async ({
+  page,
+}) => {
+  const app = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    await page.addInitScript(watchHit);
+    const ready = await openRoundRoster(page, app.hostUrl, 4);
+    await page.waitForFunction(() => window.hpFrames.some(({ hp }) => hp < 9900));
+    await ready();
+    await page.waitForFunction(() => window.hpFrames.at(-1)?.hp === 6000);
+    const frames = await page.evaluate(() => window.hpFrames);
+    expect(frames.some(({ ready, hp }) => ready && hp > 6000 && hp < 9900)).toBe(true);
+    const health = frames.map(({ hp }) => hp);
+    expect(health).toEqual([...health].sort((a, b) => b - a));
+
+    await page.getByRole('tab', { name: 'Рейтинг за игру' }).click();
+    await expect(page.locator('#round-results-panel')).toHaveCount(0);
+    await page.evaluate(() => {
+      window.hpFrames = [];
+    });
+    await page.getByRole('tab', { name: 'Раунд' }).click();
+    await page.waitForFunction(() => window.hpFrames.length >= 3);
+    expectSettled(await page.evaluate(() => window.hpFrames));
+  } finally {
+    await app.stop();
+  }
+});
+
+test('a mobile hit waits behind the sticky actions until uncovered', async ({ page }) => {
+  const app = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(watchHit);
+    await openRoundRoster(page, app.hostUrl, 12);
+    const hits = page.getByTestId('damage-result');
+    const track = hits.nth(3).locator('.health-bar');
+    await track.evaluate(async (bar) => {
+      await document.fonts.ready;
+      const footer = document.querySelector('.results-layout > .actions');
+      if (!footer) throw new Error('Missing sticky actions');
+      const top = footer.getBoundingClientRect().top;
+      window.scrollBy({ top: bar.getBoundingClientRect().top - top - 4, behavior: 'instant' });
+    });
+    // The preceding hit is our clock. The fourth is in the viewport but painted over.
+    await expect(hits.nth(2).locator('.hp > span')).toHaveText(/8\s*000 HP/);
+    await expect(track).toBeInViewport({ ratio: 1 });
+    expect(
+      await track.evaluate((bar) => {
+        const box = bar.getBoundingClientRect();
+        return (
+          document
+            .elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+            ?.closest('.actions') != null
+        );
+      }),
+    ).toBe(true);
+    await expect(hits.nth(3).locator('.hp > span')).toHaveText(/10\s*000 HP/);
+    await track.evaluate((bar) => {
+      bar.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    await page.waitForFunction(() => window.hpFrames.at(-1)?.hp === 6000);
+    const frames = await page.evaluate(() => window.hpFrames);
+    expect(frames.some(({ hp, fill, trail }) => hp > 6000 && hp < 10000 && trail > fill)).toBe(
+      true,
+    );
+  } finally {
+    await app.stop();
+  }
+});

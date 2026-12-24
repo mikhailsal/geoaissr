@@ -120,6 +120,7 @@
   @media (prefers-reduced-motion: no-preference) {
     .struck .fill {
       animation: strike 680ms ease-out;
+      animation-play-state: var(--strike-state, running);
     }
 
     .struck:not(.draining) .trail {

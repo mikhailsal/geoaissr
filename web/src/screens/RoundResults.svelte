@@ -356,8 +356,13 @@
     flex: 1;
   }
   @media (min-width: 900px) and (min-height: 581px) {
-    .tab-panel {
+    #match-standings-panel {
       min-height: 140px;
+    }
+    /* Grow with the roster minimum plus the actual (possibly wrapped) summary. */
+    #round-results-panel,
+    .round-scores {
+      min-height: auto;
     }
   }
 

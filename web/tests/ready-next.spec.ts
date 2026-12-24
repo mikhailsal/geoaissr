@@ -327,6 +327,7 @@ test('mixed results keep round percentages, country verdicts and only the two ag
   const summary = page.getByRole('region', { name: 'Сводка за раунд' });
   await expect(summary.getByText('Все вместе')).toBeVisible();
   const table = page.getByRole('table');
+  await expect(table.getByRole('row').filter({ hasText: 'Оля' })).toHaveClass(/leader/);
   const entries = [
     ['Оля', '0 м', '5 500', '100%', /достигнут лимит/],
     ['Клод', '123 км', '4 400', '80%', /Бонус за страну включён/],

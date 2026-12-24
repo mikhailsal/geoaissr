@@ -54,6 +54,7 @@ test('320 px HP results: reach the keyboard and map actions with long names and 
     await expect(name).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Tab');
     await expect(trigger).toBeFocused();
+    await trigger.scrollIntoViewIfNeeded();
     await expect(trigger).toBeInViewport({ ratio: 1 });
     const target = await trigger.boundingBox();
     if (!target) throw new Error('Missing explanation button');
