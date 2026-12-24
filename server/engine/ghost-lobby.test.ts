@@ -15,6 +15,8 @@ import { dispatchEngineClientMessage } from '../net/ws-actions.ts';
 import { roomHumanCapacity, startDisplacesJoin } from '../rooms/activity.ts';
 import { quotaOptions } from '../rooms/runtime-quota.ts';
 import { refreshDejavuCount } from './dejavu-match.ts';
+import { matchProgress } from './goals.ts';
+import { makeTarget } from './reduce-test-fixtures.ts';
 import { computeStartBlockedReasons } from './start-match.ts';
 import { makeQuotaSummary } from './quota-test-fixture.ts';
 import { reduce } from './reduce.ts';
@@ -135,6 +137,60 @@ function add(state: RoomState, name: string, playerId = 'A', archive = records) 
   expect(out.ack).toBe('ok');
   return out.state;
 }
+
+function beginGhostRound(state: RoomState) {
+  const { matchId, gen, roundNumber, ghostDraw } = state;
+  if (!ghostDraw) throw new Error('Missing ghost draw');
+  const target = { ...makeTarget(), panoId: ghostDraw.candidate.panoId };
+  const prepared = act(state, { type: 'round_prepared', matchId, gen, roundNumber, target });
+  return act(prepared.state, { type: 'countdown_done', matchId, gen }).state;
+}
+
+// Value: protects=HP forfeiture between ghost rounds; fails_when=empty ordinary pool hides the next draw;
+// why_new=ghost plans reserve their own views; seam=leave and rejoin; no_claim=transport
+test('leaving ghost results forfeits health and prevents a push after rejoining', () => {
+  const second = game(['A', 'B', 'Offline']);
+  second.matchId = 'second';
+  const opening = second.rounds[0]?.privateOpening;
+  if (!opening) throw new Error('Missing opening fixture');
+  opening.panoId = 'fake-second';
+  const archive = [...records, second];
+  const joined = join(lobby(archive), 'B', archive).state;
+  const configured = act(
+    joined,
+    {
+      type: 'update_lobby',
+      playerId: 'A',
+      patch: { winCondition: 'damage', startingHealth: 50000, pushEnabled: true, pushSeconds: 15 },
+    },
+    archive,
+  );
+  const selected = add(configured.state, 'Offline', 'A', archive);
+  const first = beginGhostRound(act(selected, launch, archive).state);
+  const guess = { type: 'submit_guess', lat: 1, lng: 2, roundNumber: 1 } as const;
+  const host = act(first, { ...guess, playerId: 'A' });
+  const results = act(host.state, { ...guess, playerId: 'B' }).state;
+  expect(results.phase).toBe('ROUND_RESULTS');
+  expect(matchProgress(results).damage?.find((row) => row.id === 'B')?.health).toBeGreaterThan(0);
+  const left = act(results, { type: 'player_disconnect', playerId: 'B', explicitLeave: true });
+  const returned = act(left.state, {
+    type: 'player_reconnect',
+    playerId: 'B',
+    profileId: 'private-B',
+    isHost: false,
+  });
+  expect(matchProgress(returned.state).damage?.find((row) => row.id === 'B')?.health).toBe(0);
+  const next = act(returned.state, {
+    type: 'next_round',
+    playerId: 'A',
+    roundNumber: 1,
+    force: true,
+  });
+  const active = beginGhostRound(next.state);
+  const guest = act(active, { ...guess, roundNumber: 2, playerId: 'B' });
+  expect(guest.ack).toBe('ok');
+  expect(guest.state.loadingOrActive?.endsAt).toBe(now + 90000);
+});
 
 // Value: protects=pending archive guard; fails_when=ghost eligibility masks a pending write;
 // why_new=separate ghost start branch; seam=lobby reasons; no_claim=disk timing

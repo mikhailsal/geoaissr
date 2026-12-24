@@ -256,6 +256,7 @@ export function handleCountdownDone(
     event.matchId !== state.matchId ||
     event.gen !== state.gen ||
     state.phase !== 'ROUND_LOADING' ||
+    state.loadingOrActive?.prepError ||
     (state.loadingOrActive?.revisitCheck && state.loadingOrActive.revisitCheck !== 'done') ||
     !state.loadingOrActive
   ) {

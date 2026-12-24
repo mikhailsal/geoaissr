@@ -1,3 +1,4 @@
+import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { requiresLockedViewer } from '../engine/dejavu-match.ts';
 import type { AckResult, ClientMessage } from '../../shared/protocol.ts';
 import type { RoomState } from '../engine/types.ts';
@@ -18,11 +19,17 @@ export function lockedReplay(state: RoomState): boolean {
   );
 }
 
-// The preflight covers an initial constructor and one remount per human. A retry
-// generation invalidates old requests but must not replenish this round's budget.
+interface Seat {
+  panoId: string;
+  mounts: Set<string>;
+  covered: number;
+}
+
+// Only a server-confirmed replacement changes the panorama within a round.
+// Retrying the same view changes gen, never its constructor or remount limit.
 export class LockedMounts {
   private round?: string;
-  private readonly seats = new Map<string, Set<string>>();
+  private readonly seats = new Map<string, Seat>();
 
   reserve(ctx: Context, playerId: string, msg: Request): AckResult {
     const state = ctx.shell.getState();
@@ -44,7 +51,7 @@ export class LockedMounts {
       (active.blinkEndsAt !== undefined && Date.now() >= active.blinkEndsAt)
     )
       return 'round_over';
-    if (!lockedReplay(state)) return 'invalid';
+    if (!active.target || !lockedReplay(state) || active.prepError) return 'invalid';
     if (ctx.fakeMode) return 'ok';
 
     const round = `${state.matchId}:${state.matchStartedAt ?? 'unstarted'}:${state.roundNumber}`;
@@ -52,12 +59,43 @@ export class LockedMounts {
       this.round = round;
       this.seats.clear();
     }
-    const mounts = this.seats.get(playerId) ?? new Set<string>();
+    const { panoId } = active.target;
+    const last = this.seats.get(playerId);
+    const seat: Seat =
+      last?.panoId === panoId ? last : { panoId, mounts: new Set(), covered: last?.covered ?? 0 };
     const key = `${msg.gen}:${msg.mountId}`;
-    if (mounts.has(key)) return 'ok';
-    if (mounts.size >= 2 || !reserveLockedLoad(ctx.quotaManager)) return 'invalid';
-    mounts.add(key);
-    this.seats.set(playerId, mounts);
+    if (seat.mounts.has(key)) return 'ok';
+    const extra = seat.covered >= 2 ? { keepForMatch: this.unspent(state) } : undefined;
+    if (seat.mounts.size >= 2 || !reserveLockedLoad(ctx.quotaManager, extra)) {
+      if (state.phase === 'ROUND_LOADING') {
+        const { matchId, gen, roundNumber } = state;
+        ctx.shell.dispatch({
+          type: 'round_prep_failed',
+          matchId,
+          gen,
+          roundNumber,
+          reason:
+            seat.mounts.size >= 2
+              ? 'Исчерпан лимит загрузок этой панорамы.'
+              : 'Не удалось зарезервировать квоту Google API для панорамы.',
+        });
+      }
+      return 'invalid';
+    }
+    if (!extra) seat.covered++;
+    seat.mounts.add(key);
+    this.seats.set(playerId, seat);
     return 'ok';
+  }
+
+  // Standalone rooms have no lease. Protect the other seats and future fixed rounds.
+  private unspent(state: RoomState): number {
+    const seats = Object.keys(state.dejavu?.profiles ?? state.players).length;
+    const rounds = isDynamicGoal(state.settings)
+      ? 1
+      : state.settings.rounds - state.roundNumber + 1;
+    let remaining = 2 * seats * rounds;
+    for (const seat of this.seats.values()) remaining -= seat.covered;
+    return Math.max(0, remaining);
   }
 }

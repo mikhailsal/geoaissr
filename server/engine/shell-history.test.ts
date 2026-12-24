@@ -42,7 +42,7 @@ function room(
   });
   return {
     shell,
-    advance() {
+    advance: () => {
       time += 1000;
     },
   };
@@ -89,7 +89,7 @@ function expectPending(shell: RoomShell) {
 // Value: protects=immediate rematch; fails_when=the old pin freezes before the append even begins;
 // why_new=existing history tests flush before returning; seam=shell; no_claim=filesystem timing.
 test('a quick Déjà Vu rematch waits for the latest attempt even when the count stays equal', async () => {
-  const write = Promise.withResolvers<void>();
+  const write = Promise.withResolvers<undefined>();
   const game = room('rematch', 20_000, await seed(), () => write.promise);
   const { shell } = game;
   try {
@@ -97,13 +97,13 @@ test('a quick Déjà Vu rematch waits for the latest attempt even when the count
     finish(shell);
     expect(shell.dispatch({ type: 'play_again', playerId, gen: shell.getState().gen })).toBe('ok');
     expectPending(shell);
-    write.resolve();
+    write.resolve(undefined);
     await shell.flushMatchWrites();
     expect(shell.getView(playerId).dejavuCount).toBe(1);
     expect(shell.dispatch(start)).toBe('ok');
     expect(shell.getState().dejavu?.pending?.previousByProfile[profileId]?.pin?.lat).toBe(20);
   } finally {
-    write.resolve();
+    write.resolve(undefined);
     shell.dispose();
     await shell.flushMatchWrites();
   }
@@ -114,12 +114,12 @@ test('a quick Déjà Vu rematch waits for the latest attempt even when the count
 test('a shared lobby waits for every relevant write, including a failed peer append', async () => {
   const records = await seed();
   const { shell } = room('lobby', 40_000, records, () => Promise.resolve());
-  const write = Promise.withResolvers<void>();
+  const write = Promise.withResolvers<undefined>();
   const peer = room('peer', 30_000, records, async (record) => {
     await write.promise;
     shell.dispatch({ type: 'match_write_result', ok: true, record });
   });
-  const fail = Promise.withResolvers<void>();
+  const fail = Promise.withResolvers<undefined>();
   const other = room('other', 20_000, records, async () => {
     await fail.promise;
     throw new Error('disk full');
@@ -132,11 +132,11 @@ test('a shared lobby waits for every relevant write, including a failed peer app
     finish(other.shell);
     expect(shell.getVersion()).toBeGreaterThan(version);
     expectPending(shell);
-    write.resolve();
+    write.resolve(undefined);
     await peer.shell.flushMatchWrites();
     expectPending(shell);
     const pendingVersion = shell.getVersion();
-    fail.resolve();
+    fail.resolve(undefined);
     await other.shell.flushMatchWrites();
     expect(other.shell.getState().matchWriteError).toBe('disk full');
     expect(shell.getVersion()).toBeGreaterThan(pendingVersion);
@@ -144,8 +144,8 @@ test('a shared lobby waits for every relevant write, including a failed peer app
     expect(shell.dispatch(start)).toBe('ok');
     expect(shell.getState().dejavu?.pending?.previousByProfile[profileId]?.pin?.lat).toBe(30);
   } finally {
-    write.resolve();
-    fail.resolve();
+    write.resolve(undefined);
+    fail.resolve(undefined);
     shell.dispose();
     peer.shell.dispose();
     other.shell.dispose();

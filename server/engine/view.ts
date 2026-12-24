@@ -421,9 +421,10 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
     viewerId,
     viewerIsHost,
     viewerIsSpectator: Boolean(viewer?.isSpectator),
-    ...(viewer?.isSpectator && !onStartingRoster(state, viewer) && {
-      viewerSpectatesUntilMatchEnd: true,
-    }),
+    ...(viewer?.isSpectator &&
+      !onStartingRoster(state, viewer) && {
+        viewerSpectatesUntilMatchEnd: true,
+      }),
     hostConnected,
     fakeMode: state.fakeMode,
     roundNumber: match.roundNumber,

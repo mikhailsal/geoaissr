@@ -1,3 +1,4 @@
+import { exhausted } from './dejavu-match.ts';
 import { forfeitDamage, isLastRound } from './goals.ts';
 import { planMixedCamera } from './camera.ts';
 import { playingColors } from './seats.ts';
@@ -18,10 +19,18 @@ export function applyForfeit(
 ): ReduceOutput | undefined {
   if (state.settings.winCondition !== 'damage') return;
   // With no next draw, scoring has already decided completion or exhaustion.
-  if (state.phase === 'ROUND_RESULTS' && state.dejavu?.remaining.length === 0) return;
+  if (state.phase === 'ROUND_RESULTS' && exhausted(state, state.roundNumber + 1)) return;
   forfeitDamage(state, playerId);
-  // Do not award a loading forfeit before we know whether this round exists.
-  if (state.dejavu && state.phase === 'ROUND_LOADING' && !state.loadingOrActive?.target) return;
+  return finishForfeitIfDecided(state, now);
+}
+
+/** A prepared target can still vanish while the server checks a browser miss. */
+export function finishForfeitIfDecided(state: RoomState, now: number): ReduceOutput | undefined {
+  if (state.settings.winCondition !== 'damage') return;
+  if (state.dejavu && state.phase === 'ROUND_LOADING') {
+    const active = state.loadingOrActive;
+    if (!active?.target || (active.revisitCheck && active.revisitCheck !== 'done')) return;
+  }
   const waiting = state.phase === 'ROUND_RESULTS' && state.results?.awaitingPlayers;
   if ((state.phase === 'ROUND_LOADING' || waiting) && isLastRound(state)) {
     return finishMatch(state, now, [
