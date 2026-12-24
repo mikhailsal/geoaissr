@@ -1,7 +1,7 @@
 import { defaultAvatar } from '../../shared/avatar';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { expect, test, type Page } from '@playwright/test';
-import { startRooms } from './account-rooms-helpers';
+import { startRooms, submitLegacyClaim } from './account-rooms-helpers';
 
 const guest = {
   profileId: 'synthetic-legacy-guest',
@@ -66,7 +66,7 @@ test('a legacy guest can claim by code and sign back into the same guest profile
     await claim.username.fill(login);
     await claim.secret.fill(password);
     await code.fill(guest.profileToken);
-    await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+    await submitLegacyClaim(page);
     await expectGuestSession(page);
 
     await page.getByRole('button', { name: /^Аккаунт ·/ }).click();
@@ -105,7 +105,7 @@ test('the directory shows the saved lobby portrait and clears it for an unknown 
     await claim.username.fill(login);
     await claim.secret.fill(password);
     await page.getByLabel('Код профиля', { exact: true }).fill(profile.profileToken);
-    await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+    await submitLegacyClaim(page);
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Статистика' });
     const portrait = dialog.getByRole('region', { name: 'Сводка' }).locator('[data-avatar-base]');

@@ -1,7 +1,9 @@
 import { getContext, setContext } from 'svelte';
 import type { Account, Directory } from './api';
+import type { EndSession } from './session';
 
 interface AccountContext {
+  endSession: EndSession;
   readonly account: Account | null;
   readonly directory: Directory | null;
   readonly onReturn?: (event: MouseEvent) => void;

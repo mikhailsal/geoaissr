@@ -8,6 +8,7 @@ async function joinLobby(page: Page, hostUrl: string, viewport: { width: number;
   await page.goto(hostUrl);
   await page.getByRole('button', { name: 'Всё равно войти' }).tap();
   await page.getByLabel('Ваше имя').fill('Луна');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).tap();
   await expect(page.getByRole('article', { name: 'Луна' })).toBeVisible();
   const notice = page.getByRole('button', { name: 'Понятно' });

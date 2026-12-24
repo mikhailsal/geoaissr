@@ -5,6 +5,7 @@ import { startIsolatedFakeServer } from './helpers';
 async function join(page: Page, url: string, name: string) {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(name);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }

@@ -42,6 +42,7 @@ test('same-tab invitations survive a late login success', async ({ page }) => {
     });
     await page.getByRole('button', { name: 'Войти' }).click();
     const create = page.getByRole('button', { name: 'Создать аккаунт' });
+    await page.getByTestId('diagnostics-consent').check();
     await expect(create).toBeEnabled();
     await page.getByLabel('Логин').fill('previous');
     await page.evaluate((hash) => {
@@ -57,6 +58,7 @@ test('same-tab invitations survive a late login success', async ({ page }) => {
         });
       });
     });
+    await page.getByTestId('diagnostics-consent').check();
     await expect(create).toBeEnabled();
     await expect(page.getByLabel('Логин')).toHaveValue('player');
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -89,6 +91,7 @@ test('a delayed login cookie cannot replace the invited session', async ({ page,
     }, invite.hash);
     await page.getByLabel('Новый пароль').fill('test-only-password-2026');
     await page.getByLabel('Логин').fill('player');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Создать аккаунт' }).click();
     await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
 

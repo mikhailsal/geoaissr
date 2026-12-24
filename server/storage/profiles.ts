@@ -227,6 +227,24 @@ export class ProfileStore {
       this.reservedTokens.delete(profileToken);
     });
   }
+  acceptDiagnostics(
+    profileId: string,
+    canCommit: () => boolean = () => true,
+  ): Promise<StoredProfile> {
+    return this.queueWrite(profileId, async () => {
+      const current = this.getById(profileId);
+      if (!current || !canCommit()) throw new Error(PROFILE_STORE_ERROR);
+      if (current.diagnosticsAccepted) return current;
+      await this.commit(
+        [...this.byId.values()].map((p) =>
+          p.profileId === profileId ? { ...p, diagnosticsAccepted: true } : p,
+        ),
+      );
+      const saved = this.getById(profileId);
+      if (!saved) throw new Error(PROFILE_STORE_ERROR);
+      return saved;
+    });
+  }
   edit(
     profileId: string,
     nick: string,

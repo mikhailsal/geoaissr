@@ -4,6 +4,7 @@ import type { ServerWebSocket } from 'bun';
 import type { WsClientData } from '../net/ws.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
 import type { RateLimiter } from '../net/rate-limit.ts';
+import type { SessionFile } from '../accounts/session-file.ts';
 import { AccountStore } from '../accounts/store.ts';
 import { createAccountHttp } from '../accounts/http.ts';
 import { HttpError, readObject, reply, text } from '../accounts/http-request.ts';
@@ -19,11 +20,17 @@ type Factory = (id: string, ownerId: string, name: string) => ReturnType<typeof 
 interface Options {
   quotaManager: QuotaManager;
   profiles: ProfileStore;
+  sessionFile?: SessionFile;
   bootstrap: string;
   publicOrigin: string | null;
   rateLimiter: RateLimiter;
   factory: Factory;
   archive: ReturnType<typeof createProfileArchive>;
+}
+
+function signedOut(s: Socket) {
+  s.data.authenticated = false;
+  s.close(4009, 'signed_out');
 }
 
 function broadcastApiCatalog(directory: Directory) {
@@ -56,8 +63,7 @@ export function createRoomTransport(opts: Options) {
     onRevoke(id) {
       for (const s of sockets)
         if (s.data.accountRoom?.sessionId === id) {
-          s.data.authenticated = false;
-          s.close(4009, 'signed_out');
+          signedOut(s);
         }
     },
     onHostRevoked(id) {
@@ -70,21 +76,12 @@ export function createRoomTransport(opts: Options) {
     activity: () =>
       roomActivity(Array.from(directory.rooms.values(), (r) => r.runtime.shell.getState())),
     handle: service.handle.bind(service),
-    upgrade(req: Request, url: URL, ip: string) {
-      const actor = auth.identify(req);
-      if (!actor || !auth.allowedOrigin(req)) return reply({ error: 'Требуется вход.' }, 403);
-      const room = directory.current(actor.account.profileId);
-      if (!room || url.searchParams.get('room') !== room.id)
-        return reply({ error: 'Сначала войдите в комнату.' }, 403);
-      const gate = room.runtime.wsCoordinator.canAcceptUpgrade(ip);
-      if (!gate.ok) return reply({ error: gate.message }, gate.status);
-      return { roomId: room.id, profileId: actor.account.profileId, sessionId: actor.sessionId };
-    },
+    upgrade: service.upgrade.bind(service),
     open(s: Socket) {
       const tag = s.data.accountRoom;
       const room = tag && directory.current(tag.profileId);
-      if (!tag || !auth.valid(tag.sessionId) || room?.id !== tag.roomId) {
-        s.close(4009, 'signed_out');
+      if (!tag || !auth.valid(tag.sessionId, tag.profileId) || room?.id !== tag.roomId) {
+        signedOut(s);
         return;
       }
       sockets.add(s);
@@ -97,10 +94,10 @@ export function createRoomTransport(opts: Options) {
       if (
         !tag ||
         !r?.members.has(tag.profileId) ||
-        !auth.valid(tag.sessionId) ||
+        !auth.valid(tag.sessionId, tag.profileId) ||
         !s.data.authenticated
       ) {
-        s.close(4009, 'signed_out');
+        signedOut(s);
         return;
       }
       r.runtime.wsCoordinator.handleRawMessage(s, data);
@@ -110,7 +107,10 @@ export function createRoomTransport(opts: Options) {
       const tag = s.data.accountRoom;
       if (tag) directory.rooms.get(tag.roomId)?.runtime.wsCoordinator.closeSocket(s);
     },
-    stop: () => directory.stop(),
+    stop() {
+      auth.stop();
+      return directory.stop();
+    },
   };
 }
 export type RoomTransport = ReturnType<typeof createRoomTransport>;
@@ -165,6 +165,16 @@ class RoomHttp {
     private auth: ReturnType<typeof createAccountHttp>,
     private directory: Directory,
   ) {}
+  upgrade(req: Request, url: URL, ip: string) {
+    const actor = this.auth.identify(req);
+    if (!actor || !this.auth.allowedOrigin(req)) return reply({ error: 'Требуется вход.' }, 403);
+    const room = this.directory.current(actor.account.profileId);
+    if (!room || url.searchParams.get('room') !== room.id)
+      return reply({ error: 'Сначала войдите в комнату.' }, 403);
+    const gate = room.runtime.wsCoordinator.canAcceptUpgrade(ip);
+    if (!gate.ok) return reply({ error: gate.message }, gate.status);
+    return { roomId: room.id, profileId: actor.account.profileId, sessionId: actor.sessionId };
+  }
   handle(req: Request, url: URL, ip?: string) {
     const account = this.auth.handle(req, url, ip);
     if (account) return account;

@@ -3,14 +3,10 @@ import {
   telemetryMessageSchema,
   type TelemetryReport,
   type TelemetryScreen,
-} from '$shared/telemetry';
-import { cleanTelemetryText } from '$shared/telemetry-sanitize';
+} from '../../../shared/telemetry';
+import { cleanTelemetryText } from '../../../shared/telemetry-sanitize';
 import { avatarSnapshot, readRenderer, subscribeOrbitTelemetry } from './orbit/telemetry';
 import { ErrorBucket, osLabel, RefreshSample, ScreenFrames } from './telemetry-samples';
-
-const preference = 'geoaissr.telemetry';
-const observers = new Set<() => void>();
-let override: boolean | undefined;
 
 function attempt<T>(read: () => T, fallback: T): T {
   try {
@@ -18,24 +14,6 @@ function attempt<T>(read: () => T, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-export function telemetryEnabled(): boolean {
-  return (
-    override ??
-    attempt(() => {
-      const value = localStorage.getItem(preference);
-      return value === null || value === 'on';
-    }, false)
-  );
-}
-
-export function setTelemetryEnabled(value: boolean): void {
-  override = attempt<boolean | undefined>(() => {
-    localStorage.setItem(preference, value ? 'on' : 'off');
-    return undefined;
-  }, value);
-  for (const refresh of observers) refresh();
 }
 
 function browserLabel(agent: string): string {
@@ -254,61 +232,22 @@ class Collector {
 
 export class ConnectionTelemetry {
   private collector?: Collector;
-  private screen?: TelemetryScreen;
+  private viewer?: string;
   private setupSent = false;
 
   constructor(private readonly send: Sender) {}
 
+  // Only admitted room state starts collection. Never carry samples across identities.
   state(view: { viewerId: string; phase: GamePhase }): void {
-    if (view.viewerId === '__unjoined__') {
-      this.leave();
-      return;
-    }
-    if (!this.screen) {
-      observers.add(this.refresh);
-      attempt(() => {
-        window.addEventListener('storage', this.storage);
-      }, undefined);
-    }
-    const next = screenOf(view.phase);
-    if (next === this.screen) return;
-    this.screen = next;
-    this.refresh();
-  }
-
-  disconnect(): void {
-    this.leave();
-    this.setupSent = false;
-  }
-
-  private leave(): void {
-    this.screen = undefined;
-    observers.delete(this.refresh);
-    attempt(() => {
-      window.removeEventListener('storage', this.storage);
-    }, undefined);
-    this.stop();
-  }
-
-  private stop(): void {
-    const collector = this.collector;
-    this.collector = undefined;
-    attempt(() => collector?.stop(), undefined);
-  }
-
-  private readonly storage = (event: StorageEvent): void => {
-    if (event.key !== preference && event.key !== null) return;
-    override = undefined;
-    this.refresh();
-  };
-
-  private readonly refresh = (): void => {
+    if (this.viewer !== view.viewerId) this.disconnect();
+    if (view.viewerId === '__unjoined__') return;
+    this.viewer = view.viewerId;
+    const screen = screenOf(view.phase);
     try {
-      if (!this.screen || !telemetryEnabled()) this.stop();
-      else if (this.collector) this.collector.change(this.screen);
+      if (this.collector) this.collector.change(screen);
       else {
         const current: Collector = new Collector(
-          this.screen,
+          screen,
           this.setupSent,
           (report): boolean =>
             this.collector === current && attempt(() => this.transmit(report), false),
@@ -319,7 +258,19 @@ export class ConnectionTelemetry {
     } catch {
       this.stop();
     }
-  };
+  }
+
+  disconnect(): void {
+    this.stop();
+    this.viewer = undefined;
+    this.setupSent = false;
+  }
+
+  private stop(): void {
+    const collector = this.collector;
+    this.collector = undefined;
+    attempt(() => collector?.stop(), undefined);
+  }
 
   private transmit(report: TelemetryReport): boolean {
     const version = cleanTelemetryText(import.meta.env.APP_VERSION, 40);

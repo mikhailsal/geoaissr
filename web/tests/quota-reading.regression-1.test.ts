@@ -18,6 +18,7 @@ test('quotas show usage meters and keep details accessible', async ({ page }) =>
     await page.getByLabel('Ваше имя').or(continueButton).first().waitFor();
     if (await continueButton.isVisible()) await continueButton.click();
     await page.getByLabel('Ваше имя').fill('Оля');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await openLobbyDialog(page, 'Настройки партии');
     await expect(page.getByRole('meter')).toHaveCount(3);

@@ -23,6 +23,7 @@ async function join(page: Page, url: string, phone = false): Promise<void> {
   await page.goto(url);
   if (phone) await page.getByRole('button', { name: 'Всё равно войти' }).tap();
   await page.getByLabel('Ваше имя').fill('Полина');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
   await expect(page.locator('article canvas[data-avatar-renderer]').first()).toBeVisible();

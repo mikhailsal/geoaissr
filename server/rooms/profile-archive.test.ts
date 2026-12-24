@@ -90,6 +90,7 @@ test('cookie-authenticated directory archive follows durable results without ope
           login: 'archive-guest',
           password: 'synthetic-only-password',
           code: profile.profileToken,
+          diagnosticsAccepted: true,
         }),
       }),
       enroll,

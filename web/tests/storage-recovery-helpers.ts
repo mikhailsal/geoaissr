@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { expect, type Page } from '@playwright/test';
 import { historicalWin } from '../../test/fixtures/returning-profile';
-import { enroll } from './account-rooms-helpers';
+import { enroll, submitLegacyClaim } from './account-rooms-helpers';
 
 export const legacy = {
   profileId: 'recovery-legacy-player',
@@ -103,7 +103,7 @@ async function prepareAccounts(owner: Page, player: Page, url: string) {
   await player.getByLabel('Логин').fill('returner');
   await player.getByLabel('Новый пароль').fill(oldPassword);
   await player.getByLabel('Код профиля', { exact: true }).fill(legacy.profileToken);
-  await player.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await submitLegacyClaim(player);
   await expect(player.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
   const response = await player.request.get(origin + '/api/statistics');
   await expect(response).toBeOK();

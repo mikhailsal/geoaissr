@@ -5,6 +5,7 @@ import { startIsolatedFakeServer } from './helpers';
 async function enter(page: Page, invitation: string, name: string): Promise<void> {
   await page.goto(invitation);
   await page.getByLabel('Ваше имя').fill(name);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }

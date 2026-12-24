@@ -32,6 +32,7 @@ test('idle rigs move on stage and in the wardrobe, pause offscreen and respect r
   try {
     await page.goto(server.hostUrl);
     await page.getByLabel('Ваше имя').fill('Полина');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await page.getByRole('button', { name: 'Понятно', exact: true }).click();
     const human = page
@@ -82,6 +83,7 @@ test('reduced motion shows a gesture that waited for another to finish', async (
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(server.hostUrl);
     await page.getByLabel('Ваше имя').fill('Полина');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await page.getByRole('button', { name: 'Понятно', exact: true }).click();
     const figure = page

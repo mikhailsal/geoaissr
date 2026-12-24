@@ -1,3 +1,4 @@
+import { invitation, acceptedJoin } from './ws-test-entry.ts';
 import { expect, test } from 'bun:test';
 import { createDefaultSettings } from '../../shared/storage-schemas.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -154,9 +155,9 @@ async function joinPinTestPeer(
   color: 'p-1' | 'p-2',
 ): Promise<Awaited<ReturnType<typeof connectWsAndCollect>>> {
   const client = await connectWsAndCollect(url);
-  client.ws.send(JSON.stringify({ type: 'hello', token }));
+  client.ws.send(JSON.stringify(invitation(token)));
   expect((await client.nextMsg()).type).toBe('hello_ok');
-  client.ws.send(JSON.stringify({ type: 'join', seq: 1, nick, color }));
+  client.ws.send(JSON.stringify(acceptedJoin(1, nick, color)));
   await waitForRoomMessage(client, (message) => message.type === 'join_ok');
   return client;
 }
@@ -355,15 +356,14 @@ test('WS auth rejects bad tokens, supports host join and healthz', async () => {
     expect(hzJson.playersOnline).toBe(0);
 
     const badClient = await connectWsAndCollect(srv.baseUrl.replace('http://', 'ws://') + '/ws');
-    badClient.ws.send(JSON.stringify({ type: 'hello', token: 'wrong-token' }));
+    badClient.ws.send(JSON.stringify(invitation('wrong-token')));
     expect((await badClient.nextMsg()).type).toBe('hello_error');
 
     const hostClient = await connectWsAndCollect(srv.baseUrl.replace('http://', 'ws://') + '/ws');
-    hostClient.ws.send(JSON.stringify({ type: 'hello', token: 'host-secret-tok' }));
-    expect((await hostClient.nextMsg()).type).toBe('hello_ok');
-    expect((await hostClient.nextMsg()).type).toBe('state');
+    hostClient.ws.send(JSON.stringify(invitation('host-secret-tok')));
+    expect(await hostClient.nextMsg()).toMatchObject({ type: 'hello_ok', lobbySummary: null });
 
-    hostClient.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Тасс', color: 'p-1' }));
+    hostClient.ws.send(JSON.stringify(acceptedJoin(1, 'Тасс', 'p-1')));
     expect((await hostClient.nextMsg()).type).toBe('join_ok');
     const joined = await fetch(`${srv.baseUrl}/healthz`);
     expect(await joined.json()).toMatchObject({ playersOnline: 1 });
@@ -382,10 +382,9 @@ test('long synchronous sessions do not consume the asynchronous write queue', as
   const { shell, srv } = setupTestServer(dir);
   try {
     const client = await connectWsAndCollect(srv.baseUrl.replace('http://', 'ws://') + '/ws');
-    client.ws.send(JSON.stringify({ type: 'hello', token: 'host-secret-tok' }));
+    client.ws.send(JSON.stringify(invitation('host-secret-tok')));
     await client.nextMsg();
-    await client.nextMsg();
-    client.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Host', color: 'p-1' }));
+    client.ws.send(JSON.stringify(acceptedJoin(1, 'Host', 'p-1')));
     await client.nextMsg();
     await client.nextMsg();
     for (let seq = 2; seq < 30; seq += 1) {

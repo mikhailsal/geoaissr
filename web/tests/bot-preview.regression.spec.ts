@@ -26,6 +26,7 @@ async function openBotCard(page: Page, url: string, journal = false): Promise<vo
   });
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill('Оля');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Начать' }).click();
   const map = page.getByTestId('fake-guess-map').locator('canvas');

@@ -1,3 +1,13 @@
+import {
+  allowEntry,
+  finishAuthentication,
+  STORE_UNAVAILABLE,
+  ownerProfile,
+  replaceTab,
+  requestDiagnostics,
+  sendJson,
+  verifiedEntry,
+} from './ws-entry.ts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ServerWebSocket } from 'bun';
 import { MAX_NICK_LEN, type ClientMessage, type ServerMessage } from '../../shared/protocol.ts';
@@ -5,7 +15,6 @@ import type { StoredProfile } from '../../shared/storage-schemas.ts';
 import { roomHumanCapacity } from '../rooms/activity.ts';
 import type { RoomState } from '../engine/types.ts';
 import { computeLobbySummary, occupiedSeats } from '../engine/seats.ts';
-import { handleProfileAction } from '../engine/profile.ts';
 import type { CoordCtx, WsClientData } from './ws.ts';
 
 function safeTokenMatch(presented: string, expected: string): boolean {
@@ -15,59 +24,26 @@ function safeTokenMatch(presented: string, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-export function sendJson(ws: ServerWebSocket<WsClientData>, msg: ServerMessage): void {
-  try {
-    ws.send(JSON.stringify(msg));
-  } catch {
-    // Socket closed mid-send.
-  }
-}
-
+export { sendJson, STORE_UNAVAILABLE, handleProfileEdit } from './ws-entry.ts';
 function closePreviousTabForPlayer(
   ctx: CoordCtx,
   playerId: string,
   current: ServerWebSocket<WsClientData>,
 ): void {
   for (const s of ctx.sockets) {
-    if (s !== current && s.data.playerId === playerId) {
-      sendJson(s, {
-        type: 'hello_error',
-        serverNow: Date.now(),
-        code: 'replaced_by_new_tab',
-        message: 'Открыта новая вкладка с вашим профилем.',
-      });
-      s.data.playerId = null;
-      s.data.authenticated = false;
-      s.data.profileId = null;
-      s.data.role = null;
-      s.close(4002, 'replaced_by_new_tab');
-    }
+    if (s !== current && s.data.playerId === playerId) replaceTab(s);
   }
 }
 
-export const STORE_UNAVAILABLE = 'Профили временно недоступны. Попробуйте позже.';
-function finishAuthentication(
-  ctx: CoordCtx,
-  ws: ServerWebSocket<WsClientData>,
-  profile?: StoredProfile,
-): void {
-  if (ws.data.authTimer) clearTimeout(ws.data.authTimer);
-  ws.data.authTimer = null;
-  ws.data.authenticated = true;
-  ws.data.authenticatedAt = Date.now();
-  if (profile) {
-    ws.data.profileId = profile.profileId;
-    ws.data.role = profile.role;
-  }
-}
 function sendState(ctx: CoordCtx, ws: ServerWebSocket<WsClientData>): void {
+  if (!ws.data.authenticated || !ws.data.playerId) return;
   sendJson(ws, {
     type: 'state',
     serverNow: Date.now(),
     version: ++ctx.versionRef.value,
-    view: ctx.shell.getView(ws.data.playerId ?? '__unjoined__'),
+    view: ctx.shell.getView(ws.data.playerId),
   });
-  if (ws.data.playerId && ctx.shell.getState().phase === 'LOBBY') {
+  if (ctx.shell.getState().phase === 'LOBBY') {
     for (const [participantId, yaw] of ctx.avatarTurns)
       sendJson(ws, { type: 'avatar_turn', serverNow: Date.now(), participantId, yaw });
   }
@@ -83,14 +59,14 @@ function sendHelloOk(
     type: 'hello_ok',
     serverNow: Date.now(),
     role,
-    profile,
+    profile: profile && ownerProfile(profile),
     browserMapsKey: ctx.browserMapsKey,
     fakeMode: ctx.fakeMode,
     restoredPlayerId: restoredId,
     restoredProfileId: profile?.profileId,
-    lobbySummary: computeLobbySummary(ctx.shell.getState()),
+    lobbySummary: restoredId ? computeLobbySummary(ctx.shell.getState()) : null,
   });
-  sendState(ctx, ws);
+  if (restoredId) sendState(ctx, ws);
 }
 export function profileError(
   ws: ServerWebSocket<WsClientData>,
@@ -135,10 +111,7 @@ export function handleProfileLogin(
   ws: ServerWebSocket<WsClientData>,
   msg: Extract<ClientMessage, { type: 'profile_login' }>,
 ): void {
-  if (ws.data.authenticated || ws.data.pendingProfileEnrollment) {
-    ws.close(4004, 'already_authenticated');
-    return;
-  }
+  if (!allowEntry(ws, msg)) return;
   if (!ctx.profiles.isAvailable()) {
     profileError(ws, 'profile_store_unavailable');
     return;
@@ -154,7 +127,20 @@ export function handleProfileLogin(
     return;
   }
   if (rejectRoleMismatch(ws, msg.expectedRole, profile.role)) return;
-  seatProfile(ctx, ws, profile);
+  verifiedEntry(ctx, ws, msg.browserId);
+  if (profile.diagnosticsAccepted) seatProfile(ctx, ws, profile);
+  else
+    requestDiagnostics(
+      ws,
+      profile.nick,
+      (current) =>
+        ctx.profiles.acceptDiagnostics(
+          profile.profileId,
+          () =>
+            current() && ctx.profiles.getByToken(msg.profileToken)?.profileId === profile.profileId,
+        ),
+      (saved) => seatProfile(ctx, ws, saved),
+    );
 }
 
 /** Room mode trusts only the identity pinned at the HTTP upgrade, never a client message. */
@@ -164,7 +150,7 @@ export function enterAccountRoom(
   owner: string,
 ): void {
   const stored = ctx.profiles.getById(ws.data.accountRoom?.profileId ?? '');
-  if (!stored) {
+  if (!stored?.diagnosticsAccepted) {
     profileError(ws, 'profile_store_unavailable');
     return;
   }
@@ -219,7 +205,7 @@ function seatProfile(
       avatar: profile.avatar,
       isHost: profile.role === 'host',
     });
-  finishAuthentication(ctx, ws, profile);
+  finishAuthentication(ws, profile);
   if (ws.data.accountRoom) {
     sendHelloOk(ctx, ws, profile.role, profile, playerId);
     return;
@@ -227,7 +213,7 @@ function seatProfile(
   sendJson(ws, {
     type: 'profile_login_ok',
     serverNow: Date.now(),
-    profile,
+    profile: ownerProfile(profile),
     playerId,
     playerSecret,
     resumedSeat: Boolean(seat),
@@ -275,79 +261,95 @@ function canRestoreSeat(
   return true;
 }
 
-export async function handleHelloMsg(
+type Seat = RoomState['players'][string];
+
+function sameSeat(ctx: CoordCtx, seat: Seat): boolean {
+  const latest = ctx.shell.getState().players[seat.id];
+  return latest?.secret === seat.secret && latest.profileId === seat.profileId;
+}
+
+function restoreSeat(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  existing: Seat,
+  profile: StoredProfile,
+): void {
+  if (!sameSeat(ctx, existing)) {
+    profileError(ws, 'profile_store_unavailable');
+    return;
+  }
+  if (!canRestoreSeat(ctx, ws, existing, profile.role)) return;
+  ws.data.playerId = existing.id;
+  closePreviousTabForPlayer(ctx, existing.id, ws);
+  ctx.shell.dispatch({
+    type: 'player_reconnect',
+    viewport: ws.data.viewport,
+    avatar: profile.avatar,
+    playerId: existing.id,
+    isHost: profile.role === 'host',
+    profileId: profile.profileId,
+  });
+  finishAuthentication(ws, profile);
+  sendHelloOk(ctx, ws, profile.role, profile, existing.id);
+}
+
+export function handleHelloMsg(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
   msg: Extract<ClientMessage, { type: 'hello' }>,
-): Promise<void> {
-  if (ws.data.authenticated || ws.data.pendingProfileEnrollment) {
-    ws.close(4004, 'already_authenticated');
+): void {
+  if (!allowEntry(ws, msg) || !validInvitation(ctx, ws, msg.token)) return;
+  const role = safeTokenMatch(msg.token, ctx.hostToken) ? 'host' : 'guest';
+  const players = ctx.shell.getState().players;
+  const existing = msg.playerId ? players[msg.playerId] : undefined;
+  if (!existing || !msg.playerSecret || !safeTokenMatch(msg.playerSecret, existing.secret)) {
+    if (rejectRoleMismatch(ws, msg.expectedRole, role)) return;
+    verifiedEntry(ctx, ws, msg.browserId);
+    ws.data.role = role;
+    sendHelloOk(ctx, ws, role, undefined, undefined);
     return;
   }
-  const isHostTok = safeTokenMatch(msg.token, ctx.hostToken);
-  if (!validInvitation(ctx, ws, msg.token)) return;
-  ws.data.role = isHostTok ? 'host' : 'guest';
-  const existing = msg.playerId ? ctx.shell.getState().players[msg.playerId] : undefined;
-  let profile: StoredProfile | undefined;
-  let restoredId: string | undefined;
-  if (existing && msg.playerSecret && safeTokenMatch(msg.playerSecret, existing.secret)) {
-    if (!ctx.profiles.isAvailable()) {
-      profileError(ws, 'profile_store_unavailable');
-      return;
-    }
-    const authoritativeId = existing.profileId ?? msg.profileId;
-    if (!existing.profileId && msg.profileId && ctx.profiles.getById(msg.profileId)) {
-      profileError(ws, 'profile_store_unavailable');
-      return;
-    }
-    profile = authoritativeId ? ctx.profiles.getById(authoritativeId) : undefined;
-    if (rejectRoleMismatch(ws, msg.expectedRole, profile?.role ?? ws.data.role)) return;
-    if (existing.isHost && (profile?.role ?? ws.data.role) !== 'host') {
-      profileError(ws, 'profile_store_unavailable');
-      return;
-    }
-    if (
-      authoritativeId &&
-      Object.values(ctx.shell.getState().players).filter((p) => p.profileId === authoritativeId)
-        .length > 1
-    ) {
-      profileError(ws, 'profile_store_unavailable');
-      return;
-    }
-    if (!profile) {
-      ws.data.pendingProfileEnrollment = true;
-      try {
-        profile = await ctx.profiles.create({
-          profileId: authoritativeId,
+  const profileId = existing.profileId ?? msg.profileId;
+  const profile = profileId ? ctx.profiles.getById(profileId) : undefined;
+  if (!ctx.profiles.isAvailable() || (!existing.profileId && profile)) {
+    profileError(ws, 'profile_store_unavailable');
+    return;
+  }
+  if (rejectRoleMismatch(ws, msg.expectedRole, profile?.role ?? role)) return;
+  if (
+    (existing.isHost && (profile?.role ?? role) !== 'host') ||
+    (profileId &&
+      Object.values(players).some((p) => p.id !== existing.id && p.profileId === profileId))
+  ) {
+    profileError(ws, 'profile_store_unavailable');
+    return;
+  }
+  verifiedEntry(ctx, ws, msg.browserId);
+  const resume = (saved: StoredProfile) => restoreSeat(ctx, ws, existing, saved);
+  if (profile?.diagnosticsAccepted) {
+    resume(profile);
+    return;
+  }
+  requestDiagnostics(
+    ws,
+    profile?.nick ?? existing.name,
+    (current) => {
+      const canCommit = () => current() && sameSeat(ctx, existing);
+      if (profile) return ctx.profiles.acceptDiagnostics(profile.profileId, canCommit);
+      return ctx.profiles.create(
+        {
+          profileId,
           nick: existing.name,
           color: existing.color,
           avatar: existing.avatar,
-          role: ws.data.role,
-        });
-      } catch {
-        profileError(ws, 'profile_store_unavailable');
-        return;
-      } finally {
-        delete ws.data.pendingProfileEnrollment;
-      }
-    }
-    if (!ctx.sockets.has(ws)) return;
-    if (!canRestoreSeat(ctx, ws, existing, profile.role)) return;
-    restoredId = existing.id;
-    ws.data.playerId = existing.id;
-    ws.data.role = profile.role;
-    closePreviousTabForPlayer(ctx, existing.id, ws);
-    ctx.shell.dispatch({
-      type: 'player_reconnect',
-      viewport: ws.data.viewport,
-      avatar: profile.avatar,
-      playerId: existing.id,
-      isHost: profile.role === 'host',
-      profileId: profile.profileId,
-    });
-  } else if (rejectRoleMismatch(ws, msg.expectedRole, ws.data.role)) return;
-  finishAuthentication(ctx, ws, profile);
-  sendHelloOk(ctx, ws, ws.data.role, profile, restoredId);
+          role,
+          diagnosticsAccepted: true,
+        },
+        canCommit,
+      );
+    },
+    resume,
+  );
 }
 function finishGuestEnrollment(
   ctx: CoordCtx,
@@ -355,12 +357,11 @@ function finishGuestEnrollment(
   profile: StoredProfile,
 ): void {
   // A durable write can finish after the socket closes. Only a live player may join the room.
-  if (!ctx.sockets.has(ws) || !ws.data.authenticated || ws.data.playerId) return;
+  if (ws.readyState !== 1 || !ctx.sockets.has(ws) || !ws.data.browserId || ws.data.playerId) return;
   const playerId = randomBytes(8).toString('hex');
   const secret = randomBytes(16).toString('hex');
   ws.data.playerId = playerId;
   ws.data.profileId = profile.profileId;
-  ws.data.authenticated = false;
   ctx.shell.dispatch({
     type: 'player_join',
     viewport: ws.data.viewport,
@@ -372,9 +373,31 @@ function finishGuestEnrollment(
     avatar: profile.avatar,
     isHost: profile.role === 'host',
   });
-  ws.data.authenticated = true;
-  sendJson(ws, { type: 'join_ok', serverNow: Date.now(), playerId, playerSecret: secret, profile });
+  finishAuthentication(ws, profile);
+  sendJson(ws, {
+    type: 'join_ok',
+    serverNow: Date.now(),
+    playerId,
+    playerSecret: secret,
+    profile: ownerProfile(profile),
+  });
   sendState(ctx, ws);
+}
+
+function joinError(
+  ws: ServerWebSocket<WsClientData>,
+  msg: Extract<ClientMessage, { type: 'join' }>,
+) {
+  return (code: Extract<ServerMessage, { type: 'join_error' }>['code'], message: string): void => {
+    sendJson(ws, {
+      type: 'join_error',
+      serverNow: Date.now(),
+      seq: msg.seq,
+      code,
+      message,
+      lobbySummary: null,
+    });
+  };
 }
 
 export async function handleJoinMsg(
@@ -382,21 +405,19 @@ export async function handleJoinMsg(
   ws: ServerWebSocket<WsClientData>,
   msg: Extract<ClientMessage, { type: 'join' }>,
 ): Promise<void> {
-  if (ws.data.playerId || ws.data.pendingProfileEnrollment) return;
-  const state = ctx.shell.getState();
-  const sendJoinErr = (
-    code: Extract<ServerMessage, { type: 'join_error' }>['code'],
-    message: string,
-  ): void => {
-    sendJson(ws, {
-      type: 'join_error',
-      serverNow: Date.now(),
-      seq: msg.seq,
-      code,
-      message,
-      lobbySummary: computeLobbySummary(state),
-    });
-  };
+  if (
+    !ws.data.browserId ||
+    !ws.data.role ||
+    ws.data.playerId ||
+    ws.data.pendingProfileEnrollment ||
+    ws.data.pendingDiagnostics
+  )
+    return;
+  const sendJoinErr = joinError(ws, msg);
+  if (!msg.diagnosticsAccepted) {
+    sendJoinErr('diagnostics_required', 'Для входа подтвердите отправку диагностики.');
+    return;
+  }
   if (!ctx.profiles.isAvailable()) {
     sendJoinErr('profile_store_unavailable', STORE_UNAVAILABLE);
     return;
@@ -413,7 +434,7 @@ export async function handleJoinMsg(
     sendJoinErr('bad_nick', 'Имя должно быть от 1 до 20 символов.');
     return;
   }
-  if (!checkNewJoinEligibility(state, ws.data.role, ctx.pendingJoinRoles.values())) {
+  if (!checkNewJoinEligibility(ctx.shell.getState(), ws.data.role, ctx.pendingJoinRoles.values())) {
     sendJoinErr('room_full', 'Комната заполнена. Попробуйте войти позже.');
     return;
   }
@@ -427,10 +448,14 @@ export async function handleJoinMsg(
         nick,
         color: msg.color,
         avatar: msg.avatar,
-        role: ws.data.role ?? 'guest',
+        role: ws.data.role,
+        diagnosticsAccepted: true,
       },
       () =>
-        ctx.sockets.has(ws) && ws.data.authenticated && ws.data.pendingProfileEnrollment === true,
+        ctx.sockets.has(ws) &&
+        ws.readyState === 1 &&
+        !!ws.data.browserId &&
+        ws.data.pendingProfileEnrollment === true,
     );
   } catch {
     sendJoinErr('profile_store_unavailable', STORE_UNAVAILABLE);
@@ -440,38 +465,4 @@ export async function handleJoinMsg(
     delete ws.data.pendingProfileEnrollment;
   }
   finishGuestEnrollment(ctx, ws, profile);
-}
-
-export async function handleProfileEdit(
-  ctx: CoordCtx,
-  ws: ServerWebSocket<WsClientData>,
-  msg: Extract<ClientMessage, { type: 'update_profile' }>,
-  playerId: string,
-): Promise<void> {
-  const profileId = ws.data.profileId ?? undefined;
-  const event = {
-    type: 'update_profile' as const,
-    playerId,
-    nick: msg.nick,
-    color: msg.color,
-    avatar: msg.avatar,
-    profileId,
-  };
-  let result = handleProfileAction(ctx.shell.getState(), event, Date.now()).ack ?? 'ok';
-  let message: string | undefined;
-  if (result === 'ok') {
-    try {
-      if (!profileId) throw new Error('Unavailable');
-      await ctx.profiles.edit(profileId, msg.nick.trim(), msg.color, msg.avatar, true);
-      ctx.shell.dispatch({ ...event, persisted: true });
-      result = 'ok';
-    } catch {
-      result = 'invalid';
-      message = STORE_UNAVAILABLE;
-    }
-  }
-  const previous = ws.data.lastSeqByPlayer.get(playerId);
-  if (!previous || msg.seq >= previous.seq)
-    ws.data.lastSeqByPlayer.set(playerId, { seq: msg.seq, result, commandType: msg.type });
-  sendJson(ws, { type: 'ack', serverNow: Date.now(), seq: msg.seq, result, message });
 }

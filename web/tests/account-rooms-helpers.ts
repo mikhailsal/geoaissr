@@ -13,38 +13,63 @@ import { parseStartArgs } from './server/cli/preflight.ts';
 import { startGeoServer } from './server/cli/start.ts';
 import { resolveAppPaths } from './server/paths.ts';
 import { initInstallation } from './server/storage/installation.ts';
-initInstallation(resolveAppPaths(), 'rehearsal');
+const port = Number(process.env.ROOM_TEST_PORT);
+if (!port) initInstallation(resolveAppPaths(), 'rehearsal');
 const options = parseStartArgs(['--rooms', '--fake', '--no-tunnel', '--no-open']);
-const server = await startGeoServer({...options, port: 0}, {skipClientBuild:true,installProcessHandlers:true,rehearsal:true});
+const server = await startGeoServer({...options, port}, {skipClientBuild:true,installProcessHandlers:true,rehearsal:true});
 console.log('ROOM_TEST_READY ' + server.hostUrl);
 `;
-export async function startRooms(legacyGuest?: StoredProfile, history: MatchRecord[] = []) {
+export async function startRooms(
+  legacyGuest?: StoredProfile,
+  history: MatchRecord[] = [],
+  seed?: (dataDir: string) => void,
+) {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-rooms-e2e-'));
+  const dataDir = path.join(dir, 'data');
+  if (legacyGuest || history.length || seed) mkdirSync(dataDir, { recursive: true });
   if (legacyGuest) {
-    const data = path.join(dir, 'data');
-    mkdirSync(data);
     writeFileSync(
-      path.join(data, 'profiles.json'),
+      path.join(dataDir, 'profiles.json'),
       JSON.stringify({ version: 1, profiles: [legacyGuest] }),
       { mode: 0o600 },
     );
   }
   if (history.length) {
-    const data = path.join(dir, 'data');
-    mkdirSync(data, { recursive: true });
     if (!legacyGuest) {
-      writeFileSync(path.join(data, 'profiles.json'), JSON.stringify({ version: 1, profiles: [] }));
+      writeFileSync(
+        path.join(dataDir, 'profiles.json'),
+        JSON.stringify({ version: 1, profiles: [] }),
+      );
     }
     writeFileSync(
-      path.join(data, 'matches.jsonl'),
+      path.join(dataDir, 'matches.jsonl'),
       history.map((record) => JSON.stringify(record)).join('\n') + '\n',
       { mode: 0o600 },
     );
   }
+  seed?.(dataDir);
+  let server = await launchRooms(dir, 0);
+  const { url } = server;
+  return {
+    url,
+    dataDir,
+    async restart() {
+      await server.close();
+      server = await launchRooms(dir, Number(new URL(url).port));
+      expect(new URL(server.url).origin).toBe(new URL(url).origin);
+    },
+    async stop() {
+      await server.close();
+      rmSync(dir, { force: true, recursive: true });
+    },
+  };
+}
+async function launchRooms(dir: string, port: number) {
   const child = spawn('bun', ['-e', launcher], {
     stdio: ['ignore', 'pipe', 'ignore'],
     env: {
       ...process.env,
+      ROOM_TEST_PORT: String(port),
       GEOAISSR_DATA_DIR: path.join(dir, 'data'),
       GEOAISSR_CONFIG_DIR: path.join(dir, 'config'),
     },
@@ -54,12 +79,11 @@ export async function startRooms(legacyGuest?: StoredProfile, history: MatchReco
       resolve();
     }),
   );
-  async function stop() {
+  async function close() {
     child.kill('SIGTERM');
     const timer = setTimeout(() => child.kill('SIGKILL'), 3000);
     await closed;
     clearTimeout(timer);
-    rmSync(dir, { force: true, recursive: true });
   }
   const lines = createInterface({ input: child.stdout });
   try {
@@ -79,9 +103,10 @@ export async function startRooms(legacyGuest?: StoredProfile, history: MatchReco
         reject(new Error('Account fixture stopped'));
       });
     });
-    return { url, stop };
+    return { url, close };
   } catch (e) {
-    await stop();
+    await close();
+    rmSync(dir, { force: true, recursive: true });
     throw e;
   }
 }
@@ -91,8 +116,18 @@ export async function enroll(page: Page, url: string, login: string) {
   expect(new URL(page.url()).hash).toBe('');
   await page.getByLabel('Новый пароль').fill('test-only-password-2026');
   await page.getByLabel('Имя в игре').fill(login);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
   await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+}
+
+export async function submitLegacyClaim(page: Page) {
+  const create = page.getByRole('button', { name: 'Создать аккаунт' });
+  await create.click();
+  const consent = page.getByTestId('diagnostics-consent');
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await create.click();
 }
 
 // Record insertions, even if the panel is removed again before the next paint.

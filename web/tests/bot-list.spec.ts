@@ -41,6 +41,7 @@ function button(scope: Page | Locator, name: string): Locator {
 async function enter(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(name);
+  await page.getByTestId('diagnostics-consent').check();
   await button(page, 'Войти').click();
   await button(page, 'Понятно').click();
 }

@@ -109,6 +109,7 @@ test('failed mandatory backup leaves the legacy registry untouched', async () =>
       const accounts = new AccountStore(profiles, 'bootstrap');
       const result = await accounts
         .enroll({
+          diagnosticsAccepted: true,
           bootstrap: 'bootstrap',
           login: 'host',
           code: profile.profileToken,

@@ -1,4 +1,3 @@
-import { hasTerminalControlCharacters } from '$shared/display-name';
 import type { ParticipantColorId } from '$shared/colors';
 import type { ClientViewState, ServerMessage } from '$shared/protocol';
 import { RU } from '../i18n/ru';
@@ -23,14 +22,23 @@ export class ProfileSession {
   error = $state<string | null>(null);
   canRegister = $state(false);
   pending = $state(false);
+  joinPending = $state(false);
+  joinError = $state<{ code: string; message: string } | null>(null);
+  challenge = $state<Extract<ServerMessage, { type: 'diagnostics_required' }> | null>(null);
   private pendingEdit: (SavedUserProfile & { seq: number }) | null = null;
-  private pendingJoin: SavedUserProfile | null = null;
   private restoredProfileId: string | null = null;
 
   constructor(private readonly client: GeoWsClient) {}
 
-  get registrationDraft(): SavedUserProfile | null {
-    return this.saved && !hasTerminalControlCharacters(this.saved.nick) ? this.saved : null;
+  confirm(challenge: string): void {
+    if (this.joinPending || this.challenge?.challenge !== challenge) return;
+    this.joinPending = true;
+    this.joinError = null;
+    if (
+      !this.client.sendRaw({ type: 'accept_diagnostics', challenge, diagnosticsAccepted: true })
+    ) {
+      this.joinFailed(RU.join.serverUnreachable);
+    }
   }
 
   registerNew(): void {
@@ -38,6 +46,8 @@ export class ProfileSession {
   }
 
   accept(profile: StoredProfile): void {
+    this.joinPending = false;
+    this.joinError = null;
     this.saved = {
       version: 2,
       profileId: profile.profileId,
@@ -46,7 +56,6 @@ export class ProfileSession {
       color: profile.color,
     };
     saveProfile(this.saved);
-    this.pendingJoin = null;
     this.restoredProfileId = null;
     bindAudioProfile(profile, (preferences) =>
       this.client.sendSequencedWithSeq('update_audio_preferences', { preferences }),
@@ -60,15 +69,19 @@ export class ProfileSession {
     this.error = null;
   }
 
-  join(nick: string, color: ParticipantColorId): boolean {
-    this.pendingJoin = { profileId: getOrCreateProfileId(), nick: nick.trim(), color };
-    if (this.client.sendJoin(nick, color, loadSavedProfile()?.profileId)) return true;
-    this.pendingJoin = null;
-    return false;
+  join(nick: string, color: ParticipantColorId): void {
+    if (this.joinPending || this.challenge) return;
+    this.joinPending = true;
+    this.joinError = null;
+    if (!this.client.sendJoin(nick, color, loadSavedProfile()?.profileId)) {
+      this.joinFailed(RU.join.serverUnreachable);
+    }
   }
 
-  cancelJoin(): void {
-    this.pendingJoin = null;
+  joinFailed(message: string, code = 'entry'): void {
+    this.joinPending = false;
+    this.joinError = { code, message };
+    if (code === 'profile_token_required') this.client.useCodeLogin();
   }
 
   restore(profileId: string): void {
@@ -78,11 +91,10 @@ export class ProfileSession {
   onState(view: ClientViewState): void {
     const me = view.players.find((p) => p.id === view.viewerId);
     if (!me) return;
-    const profileId = this.restoredProfileId ?? this.pendingJoin?.profileId;
+    const profileId = this.restoredProfileId;
     if (!profileId) return;
     this.saved = { ...this.saved, profileId, nick: me.name, color: me.preferredColor ?? me.color };
     saveProfile(this.saved);
-    this.pendingJoin = null;
     this.restoredProfileId = null;
   }
 
@@ -116,11 +128,12 @@ export class ProfileSession {
   }
 
   clearPending(): void {
+    this.joinPending = false;
+    this.challenge = null;
     disconnectAudioProfile();
     if (this.pending) this.error = RU.join.serverUnreachable;
     this.pending = false;
     this.pendingEdit = null;
-    this.pendingJoin = null;
     this.restoredProfileId = null;
   }
 }

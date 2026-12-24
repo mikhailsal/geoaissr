@@ -37,6 +37,7 @@ async function join(page: Page, url: string, nick: string): Promise<void> {
     await page.getByRole('button', { name: 'Всё равно войти', exact: true }).click();
   }
   await page.getByLabel('Ваше имя').fill(nick);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(card(page, nick)).toBeVisible();
   const notice = page.getByRole('button', { name: 'Понятно', exact: true });

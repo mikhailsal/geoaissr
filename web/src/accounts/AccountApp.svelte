@@ -4,7 +4,9 @@
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
   import { provideAccount } from './context';
+  import { createSessionActivity, listenForInput } from './session';
   import Auth from './Auth.svelte';
+  import PendingSignIn from './PendingSignIn.svelte';
   import MissingRoomNotice from './MissingRoomNotice.svelte';
   import Rooms from './Rooms.svelte';
   import { takeRoomDraft } from '../lib/room-name';
@@ -15,6 +17,7 @@
     describeError,
     RequestError,
     type Account,
+    type AccountSession,
     type Directory,
     type ExitRoom,
   } from './api';
@@ -26,6 +29,7 @@
     node.scrollIntoView({ block: 'nearest' });
   }
   let ticket = $state(captureTicket());
+  let pending = $state<{ account: Account; challenge: string } | null>(null);
   let account = $state<Account | null>(null),
     directory = $state<Directory | null>(null),
     archive = $state(false),
@@ -53,17 +57,44 @@
   // Polls supersede other directory reads, not the navigation awaiting a refresh.
   let directoryGeneration = 0;
   let navigation = $state(0);
+  const activity = createSessionActivity(() => {
+    void denied();
+  });
   function signedOut() {
+    activity.stop();
     navigation++;
     missingRoom = false;
     directoryGeneration++;
     loading = false;
     refreshError = '';
+    pending = null;
     account = null;
     archive = false;
     directory = null;
     retainedPano = null;
     playing = false;
+  }
+  function restrict({ account: player, diagnosticsChallenge }: AccountSession) {
+    // Invalidate the previous form, polls and renewals without touching ?room=.
+    signedOut();
+    error = '';
+    if (player && diagnosticsChallenge !== undefined)
+      pending = { account: player, challenge: diagnosticsChallenge };
+  }
+  async function denied() {
+    // A 401 on renewal or room entry may race a switch to a pending profile
+    // in another tab. Stop immediately, then recover only a verified challenge.
+    signedOut();
+    const nav = navigation;
+    loading = true;
+    try {
+      const session = await api<AccountSession>('account/me');
+      if (nav === navigation && session.diagnosticsChallenge !== undefined) restrict(session);
+    } catch {
+      // With an expired cookie /me also returns 401. Stay signed out.
+    } finally {
+      if (nav === navigation) loading = false;
+    }
   }
   function stale() {
     retainedPano = null;
@@ -73,23 +104,24 @@
       directory?.revokedRoom?.id === target ? '' : 'Комната закрыта или место больше не доступно.';
   }
   function failed(e: unknown) {
-    if (e instanceof RequestError && e.status === 401) signedOut();
+    if (e instanceof RequestError && e.status === 401) void denied();
     error = describeError(e);
   }
   const { refresh, poll: pollDirectory } = createDirectoryRefresh(async () => {
     if (!account) return;
     const seq = ++directoryGeneration;
     try {
-      const [data, session] = await Promise.all([
-        api<Directory>('rooms'),
-        api<{ account: Account | null }>('account/me'),
-      ]);
+      // A shared cookie can now refer to a pending session. Check it before
+      // loading rooms so a directory denial can't mask the new identity.
+      const session = await api<AccountSession>('account/me');
       if (seq !== directoryGeneration) return;
-      refreshError = '';
-      if (!session.account) {
-        signedOut();
+      if (!session.account || session.diagnosticsChallenge !== undefined) {
+        restrict(session);
         return;
       }
+      const data = await api<Directory>('rooms');
+      if (seq !== directoryGeneration) return;
+      refreshError = '';
       if (account.profileId !== session.account.profileId) {
         location.replace('/');
         return;
@@ -111,6 +143,7 @@
     }
   });
   provideAccount({
+    endSession: activity.endSession,
     get account() {
       return account;
     },
@@ -122,11 +155,19 @@
     },
     refresh,
   });
-  async function ready(a: Account) {
+  async function ready(session: AccountSession, restoreVisible = false) {
+    const { account: a } = session;
+    if (!a || session.diagnosticsChallenge !== undefined) {
+      restrict(session);
+      return;
+    }
+    error = '';
+    pending = null;
+    activity.start();
+    if (restoreVisible) void activity.renew();
     const nav = navigation;
     account = a;
     loading = true;
-    error = '';
     try {
       if (target && new URL(location.href).searchParams.get('room') === target) {
         const result = await api<{ ok: boolean }>('rooms/join', { roomId: target });
@@ -136,22 +177,25 @@
       }
     } catch (e) {
       if (nav !== navigation) return;
+      if (e instanceof RequestError && e.status === 401) {
+        failed(e);
+        return;
+      }
       history.replaceState(null, '', '/');
       if (e instanceof RequestError && e.status === 404) missingRoom = true;
-      else {
-        failed(e);
-        if (e instanceof RequestError && e.status === 401) return;
-      }
+      else failed(e);
     }
     await refresh();
     if (nav === navigation) loading = false;
   }
+  let visited = false;
   async function init() {
+    visited = !document.hidden;
     const nav = navigation;
     try {
       if (!ticket) {
-        const { account: a } = await api<{ account: Account | null }>('account/me');
-        if (nav === navigation && a) await ready(a);
+        const session = await api<AccountSession>('account/me');
+        if (nav === navigation) await ready(session, visited);
       }
     } catch (e) {
       if (nav !== navigation) return;
@@ -182,7 +226,15 @@
       if (account && !loading && !document.hidden) void pollDirectory();
     };
     const timer = setInterval(poll, 4000);
-    document.addEventListener('visibilitychange', poll);
+    const removeInput = listenForInput(activity.renew);
+    const visibility = () => {
+      if (document.hidden) return;
+      visited = true;
+      void activity.renew();
+      poll();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', activity.stop);
     const restore = (e: PageTransitionEvent) => {
       if (e.persisted) location.reload();
     };
@@ -198,7 +250,10 @@
     window.addEventListener('hashchange', readHash);
     return () => {
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', poll);
+      activity.stop();
+      removeInput();
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', activity.stop);
       window.removeEventListener('pageshow', restore);
       window.removeEventListener('hashchange', readHash);
     };
@@ -279,13 +334,21 @@
     {#if loading}<p role="status">Загрузка…</p>
     {:else if !account}
       {#key navigation}
-        <Auth
-          {ticket}
-          discard={() => {
-            ticket = null;
-          }}
-          done={ready}
-        />
+        {#if pending}
+          <PendingSignIn
+            account={pending.account}
+            challenge={pending.challenge}
+            done={(session) => ready(session, !document.hidden)}
+          />
+        {:else}
+          <Auth
+            {ticket}
+            discard={() => {
+              ticket = null;
+            }}
+            done={ready}
+          />
+        {/if}
       {/key}
     {:else}
       {#if archive}<Statistics

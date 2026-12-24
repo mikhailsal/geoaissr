@@ -51,6 +51,7 @@ async function claim(origin: string, profile: StoredProfile) {
     headers: { origin, 'content-type': 'application/json' },
     body: JSON.stringify({
       code: profile.profileToken,
+      diagnosticsAccepted: true,
       login: 'returning',
       password: 'fixture-password',
     }),

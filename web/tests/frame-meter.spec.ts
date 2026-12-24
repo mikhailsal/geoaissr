@@ -29,6 +29,7 @@ test('the version switches the frame meter, and the browser remembers the choice
   if (!server) throw new Error('E2E server was not initialized');
   await page.goto(server.hostUrl);
   await page.getByLabel('Ваше имя').fill('Хост');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await enterLobby(page);
   const stage = page.getByRole('region', { name: 'Сцена лобби' });
@@ -73,6 +74,7 @@ test('the page rate stays visible through a match and can be switched off at the
     const reading = /^\s*[1-9]\d*\s+к\/с\s*$/u;
     await expect(version).toBeVisible();
     await page.getByLabel('Ваше имя').fill('Хост');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await enterLobby(page);
     await version.click();
@@ -138,6 +140,7 @@ test('with reduced motion no figure is counted as moving', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(server.hostUrl);
   await page.getByLabel('Ваше имя').fill('Хост');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await enterLobby(page);
   const stage = page.getByRole('region', { name: 'Сцена лобби' });
@@ -174,6 +177,7 @@ test('a browser that refuses storage still shows the meter until the page reload
   });
   await page.goto(server.hostUrl);
   await page.getByLabel('Ваше имя').fill('Хост');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await enterLobby(page);
   const stage = page.getByRole('region', { name: 'Сцена лобби' });
@@ -219,6 +223,7 @@ test('the meter leaves the header controls of a lobby with two stage pages in pl
   const join = async (page: Page, invitation: string, name: string): Promise<void> => {
     await page.goto(invitation);
     await page.getByLabel('Ваше имя').fill(name);
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await enterLobby(page);
   };

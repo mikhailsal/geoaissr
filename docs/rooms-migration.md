@@ -40,6 +40,40 @@ absolute paths appropriate to your installation. Output roots must not overlap
 source or backup paths, including through symlinks. The storage command supports
 `--json` for machine-readable status without records or secrets.
 
+## Upgrading and rolling back player access
+
+Before deploying either launcher, review the [required diagnostics and
+player disclosure](../README.md#browser-diagnostics) against applicable privacy
+rules. Finish matches, stop the old server to close game connections and update
+server and client together. Refresh old tabs. Existing profiles without a saved
+acknowledgement must accept after verification, even on a restored session.
+The old browser switch neither grants nor overrides acknowledgement.
+
+In `--rooms`, expect one fresh sign-in when upgrading from memory-only sessions.
+After that, each browser session survives normal restarts on the same installation
+and origin until revoked or idle for 90 days. Live generations share a private
+`account-sessions.json` in the `controlRoot` named by the active data directory’s
+`storage-state.json`. This is normally beside `active.json` in the original
+`GEOAISSR_DATA_DIR` path with `.control` appended. The file holds token digests
+and session metadata, not reusable cookies. It is outside config and data
+snapshots. Never back it up or restore an older copy. Rehearsal uses its own
+data directory.
+
+**Before running a version that cannot honor persistent revocations, or before
+manual data recovery**, invalidate all sessions. Stop the server and all other
+writers, locate the active installation’s `controlRoot` as above and delete only
+`account-sessions.json` there. Leave the pointer and other metadata intact.
+If the session file is corrupt, use the same procedure. A missing file requires
+fresh sign-ins. Never put it back on a later upgrade, as that could revive
+revoked sessions.
+
+Follow the guarded return procedure below. Roll back the entry policy and UI
+together, leaving browser preferences intact. Verify that the return build can
+read and preserve profile acknowledgements, private statistics filters and
+excluded match IDs. Stop if it would discard them. No match records need to be
+rewritten. When comparing historical totals, account for the new completed-only
+default and private exclusions in [personal statistics](../README.md#profiles-and-recent-wins).
+
 ## Adopt and back up the stable installation
 
 1. Stop the old server. From the trusted guarded stable checkout, run

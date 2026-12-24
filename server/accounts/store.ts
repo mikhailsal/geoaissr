@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { starterAvatar } from '../../shared/avatar-starter.ts';
 import { storedProfileSchema, type StoredProfile } from '../../shared/storage-schemas.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
@@ -12,7 +12,10 @@ export type Account = {
   canHost: boolean;
   isOwner: boolean;
 };
+export class DiagnosticsRequired extends Error {}
+
 type Enrollment = {
+  diagnosticsAccepted?: boolean;
   login: string;
   password: string;
   code?: string;
@@ -84,6 +87,18 @@ export class AccountStore {
     const profile = this.profiles.getById(profileId);
     return cred && profile && account(cred, profile);
   }
+  hasAccepted(profileId: string) {
+    return this.profiles.getById(profileId)?.diagnosticsAccepted === true;
+  }
+  acceptDiagnostics(profileId: string, canCommit: () => boolean) {
+    return this.profiles.acceptDiagnostics(profileId, canCommit);
+  }
+  // Bind durable sessions to this exact password generation. Even a crash between
+  // committing a password change and deleting sessions cannot revive an old cookie.
+  sealSession(profileId: string, payload: string): string | undefined {
+    const record = this.profiles.accountRecords().find((a) => a.profileId === profileId);
+    return record && createHmac('sha256', record.hash).update(payload).digest('hex');
+  }
   list(): Account[] {
     return this.profiles
       .accountRecords()
@@ -126,11 +141,14 @@ export class AccountStore {
       if (registry.accounts.some((a) => a.login === login || (isOwner && a.isOwner))) denied();
       const legacy =
         input.code === undefined ? undefined : (this.profiles.getByToken(input.code) ?? denied());
-      if (input.invite !== undefined) {
-        const ticket = grant(registry, 'invites', input.invite);
-        if (!requireAccount(registry, ticket.profileId).canHost) denied();
-        registry.invites = registry.invites.filter((g) => g !== ticket);
-      }
+      const ticket =
+        input.invite === undefined ? undefined : grant(registry, 'invites', input.invite);
+      if (ticket && !requireAccount(registry, ticket.profileId).canHost) denied();
+      // Only a verified code can reuse an existing acknowledgement. Never rotate
+      // that code or consume an invite separately from saving the new account.
+      if (!legacy?.diagnosticsAccepted && input.diagnosticsAccepted !== true)
+        throw new DiagnosticsRequired();
+      if (ticket) registry.invites = registry.invites.filter((g) => g !== ticket);
       const profileId = legacy?.profileId ?? randomUUID();
       const nick = storedProfileSchema.shape.nick.safeParse(
         legacy?.nick ?? input.nick ?? login.slice(0, 20),
@@ -141,6 +159,7 @@ export class AccountStore {
         role: 'guest',
         avatar: starterAvatar(profileId),
         ...legacy,
+        diagnosticsAccepted: true,
         profileId,
         nick: nick.data,
         profileToken: this.newToken(16),

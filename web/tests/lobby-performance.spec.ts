@@ -24,6 +24,7 @@ async function enter(page: Page, url: string, eligible: number) {
   );
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill('Луна');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
   const stage = page.getByRole('region', { name: 'Сцена лобби' });

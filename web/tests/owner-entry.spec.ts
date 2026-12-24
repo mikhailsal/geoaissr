@@ -11,6 +11,7 @@ function ownerEntry(invite: string, origin: string): string {
 
 async function register(page: Page, name: string): Promise<void> {
   await page.getByLabel('Ваше имя').fill(name);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }

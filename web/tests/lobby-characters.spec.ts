@@ -5,6 +5,7 @@ import { startIsolatedFakeServer } from './helpers';
 async function join(page: Page, url: string, nick: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(nick);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }
@@ -42,6 +43,7 @@ test('the stage reveals its lineup only after all visible characters have a pain
     await pauseFirstFrames(page);
     await page.goto(server.hostUrl);
     await page.getByLabel('Ваше имя').fill('Луна');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     const stage = page.getByRole('region', { name: 'Сцена лобби' });
     const loading = page.getByText('Загружаем персонажей', { exact: true });
@@ -72,6 +74,7 @@ test('keyboard users can dismiss a stalled first frame and open the sound settin
     await pauseFirstFrames(page);
     await page.goto(server.hostUrl);
     await page.getByLabel('Ваше имя').fill('Луна');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     const bypass = page.getByRole('button', { name: 'Открыть лобби' });
     await expect(bypass).toBeVisible({ timeout: 15000 });

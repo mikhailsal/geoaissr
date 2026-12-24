@@ -1,3 +1,4 @@
+import { entry, invitation, acceptedJoin } from './ws-test-entry.ts';
 import { expect, spyOn, test } from 'bun:test';
 import type { ServerWebSocket } from 'bun';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -202,11 +203,11 @@ test('blocked WS closes silently on bad token and a blocked IP cannot reconnect'
     const url = srv.baseUrl.replace('http://', 'ws://') + '/ws';
     for (let i = 0; i < 10; i += 1) {
       const c = await connectWs(url);
-      c.ws.send(JSON.stringify({ type: 'hello', token: 'wrong' }));
+      c.ws.send(JSON.stringify(invitation('wrong')));
       expect((await c.nextMsg())?.type).toBe('hello_error');
     }
     const bannedBad = await connectWs(url);
-    bannedBad.ws.send(JSON.stringify({ type: 'hello', token: 'wrong' }));
+    bannedBad.ws.send(JSON.stringify(invitation('wrong')));
     expect(await bannedBad.nextMsg(400)).toBeNull();
     expect(await bannedBad.waitClose()).toBe(1008);
 
@@ -239,9 +240,9 @@ test('identical names and colors create independent guest and host seats', async
     const registrations = [];
     for (const token of ['host-tok', 'guest-tok', 'host-tok']) {
       const client = await connectWs(url);
-      client.ws.send(JSON.stringify({ type: 'hello', token }));
+      client.ws.send(JSON.stringify(invitation(token)));
       await messageOfType(client, 'hello_ok');
-      client.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Same', color: 'p-1' }));
+      client.ws.send(JSON.stringify(acceptedJoin(1, 'Same', 'p-1')));
       const joined = await messageOfType(client, 'join_ok');
       registrations.push(joined);
       expect(joined.profile.role).toBe(token === 'host-tok' ? 'host' : 'guest');
@@ -254,17 +255,9 @@ test('identical names and colors create independent guest and host seats', async
     const owner = registrations[0];
     if (!owner) throw new Error('owner missing');
     const thief = await connectWs(url);
-    thief.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+    thief.ws.send(JSON.stringify(invitation('guest-tok')));
     await messageOfType(thief, 'hello_ok');
-    thief.ws.send(
-      JSON.stringify({
-        type: 'join',
-        seq: 1,
-        nick: 'Same',
-        color: 'p-1',
-        profileId: owner.profile.profileId,
-      }),
-    );
+    thief.ws.send(JSON.stringify(acceptedJoin(1, 'Same', 'p-1', owner.profile.profileId)));
     expect((await messageOfType(thief, 'join_error')).code).toBe('profile_token_required');
     expect(shell.getState().players[owner.playerId]?.isHost).toBe(true);
     thief.ws.close();
@@ -296,10 +289,9 @@ test('corrupt quota sentinel persists across restarts and pano/map loads are val
   try {
     const url = srv.baseUrl.replace('http://', 'ws://') + '/ws';
     const host = await connectWs(url);
-    host.ws.send(JSON.stringify({ type: 'hello', token: 'host-tok' }));
+    host.ws.send(JSON.stringify(invitation('host-tok')));
     await host.nextMsg();
-    await host.nextMsg();
-    host.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Host', color: 'p-1' }));
+    host.ws.send(JSON.stringify(acceptedJoin(1, 'Host', 'p-1')));
     await host.nextMsg();
     await host.nextMsg();
 
@@ -453,9 +445,8 @@ test('extractClientIp ignores cf-connecting-ip from non-loopback socket and limi
     await new Promise((r) => setTimeout(r, 40));
 
     const valid = await connectWs(url);
-    valid.ws.send(JSON.stringify({ type: 'hello', token: 'host-tok' }));
-    expect((await valid.nextMsg())?.type).toBe('hello_ok');
-    expect((await valid.nextMsg())?.type).toBe('state');
+    valid.ws.send(JSON.stringify(invitation('host-tok')));
+    expect(await valid.nextMsg()).toMatchObject({ type: 'hello_ok', lobbySummary: null });
     valid.ws.close();
   } finally {
     srv.stop();
@@ -473,30 +464,26 @@ test('reserves 8th room seat for host and orders hello_ok before state on reconn
     const guests: WsHandle[] = [];
     for (let i = 0; i < 7; i += 1) {
       const g = await connectWs(url);
-      g.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+      g.ws.send(JSON.stringify(invitation('guest-tok')));
       expect((await g.nextMsg())?.type).toBe('hello_ok');
-      expect((await g.nextMsg())?.type).toBe('state');
-      g.ws.send(
-        JSON.stringify({ type: 'join', seq: i + 1, nick: `Guest${i + 1}`, color: colors[i] }),
-      );
+      g.ws.send(JSON.stringify(acceptedJoin(i + 1, `Guest${i + 1}`, colors[i])));
       expect((await g.nextMsg())?.type).toBe('join_ok');
+      expect((await g.nextMsg())?.type).toBe('state');
       guests.push(g);
     }
 
     const g8 = await connectWs(url);
-    g8.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+    g8.ws.send(JSON.stringify(invitation('guest-tok')));
     await g8.nextMsg();
-    await g8.nextMsg();
-    g8.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Guest8', color: 'p-8' }));
+    g8.ws.send(JSON.stringify(acceptedJoin(1, 'Guest8', 'p-8')));
     const err8 = await g8.nextMsg();
     expect(err8?.type === 'join_error' && err8.code === 'room_full').toBe(true);
     g8.ws.close();
 
     const host = await connectWs(url);
-    host.ws.send(JSON.stringify({ type: 'hello', token: 'host-tok' }));
+    host.ws.send(JSON.stringify(invitation('host-tok')));
     await host.nextMsg();
-    await host.nextMsg();
-    host.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Host', color: 'p-8' }));
+    host.ws.send(JSON.stringify(acceptedJoin(1, 'Host', 'p-8')));
     const hJoin = await host.nextMsg();
     expect(hJoin?.type).toBe('join_ok');
     if (hJoin?.type === 'join_ok') {
@@ -504,6 +491,7 @@ test('reserves 8th room seat for host and orders hello_ok before state on reconn
       hostRec.ws.send(
         JSON.stringify({
           type: 'hello',
+          ...entry(),
           token: 'host-tok',
           playerId: hJoin.playerId,
           playerSecret: hJoin.playerSecret,
@@ -550,10 +538,9 @@ test('check_bot_vision emits vision_check_result on completion and on mid-check 
   try {
     const url = srv.baseUrl.replace('http://', 'ws://') + '/ws';
     const host = await connectWs(url);
-    host.ws.send(JSON.stringify({ type: 'hello', token: 'host-tok' }));
+    host.ws.send(JSON.stringify(invitation('host-tok')));
     await host.nextMsg();
-    await host.nextMsg();
-    host.ws.send(JSON.stringify({ type: 'join', seq: 0, nick: 'Host', color: 'p-1' }));
+    host.ws.send(JSON.stringify(acceptedJoin(0, 'Host', 'p-1')));
     await host.nextMsg();
     host.ws.send(JSON.stringify({ type: 'add_bot', seq: 1 }));
     let botId = '';
@@ -674,12 +661,11 @@ test('second hello on an authenticated socket is rejected and cannot escalate to
   try {
     const url = srv.baseUrl.replace('http://', 'ws://') + '/ws';
     const g = await connectWs(url);
-    g.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+    g.ws.send(JSON.stringify(invitation('guest-tok')));
     expect((await g.nextMsg())?.type).toBe('hello_ok');
-    await g.nextMsg();
-    g.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Guest', color: 'p-2' }));
+    g.ws.send(JSON.stringify(acceptedJoin(1, 'Guest', 'p-2')));
     const joined = (await g.nextMsg()) as Extract<ServerMessage, { type: 'join_ok' }>;
-    g.ws.send(JSON.stringify({ type: 'hello', token: 'host-tok' }));
+    g.ws.send(JSON.stringify(invitation('host-tok')));
     expect(await g.waitClose()).toBe(4004);
     await Bun.sleep(40);
     expect(shell.getState().players[joined.playerId]?.connected).toBe(false);
@@ -699,15 +685,14 @@ test('authenticated sockets that never join are evicted oldest-first', async () 
     const idle: Awaited<ReturnType<typeof connectWs>>[] = [];
     for (let i = 0; i < MAX_UNJOINED_AUTHENTICATED; i += 1) {
       const c = await connectWs(url);
-      c.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
-      await c.nextMsg();
+      c.ws.send(JSON.stringify(invitation('guest-tok')));
       await c.nextMsg();
       idle.push(c);
       await Bun.sleep(2);
     }
     const late = await connectWs(url);
     expect(await idle[0]?.waitClose()).toBe(4001);
-    late.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+    late.ws.send(JSON.stringify(invitation('guest-tok')));
     expect((await late.nextMsg())?.type).toBe('hello_ok');
     for (const c of [...idle.slice(1), late]) c.ws.close();
   } finally {
@@ -725,11 +710,9 @@ test('profile ID does not reclaim a disconnected guest and profile updates broad
   const guest = await connectWs(url);
   const attacker = await connectWs(url);
   try {
-    guest.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+    guest.ws.send(JSON.stringify(invitation('guest-tok')));
     await guest.nextMsg();
-    guest.ws.send(
-      JSON.stringify({ type: 'join', seq: 1, nick: 'Guest', color: 'p-2', profileId: 'public-id' }),
-    );
+    guest.ws.send(JSON.stringify(acceptedJoin(1, 'Guest', 'p-2', 'public-id')));
     const joined = await messageOfType(guest, 'join_ok');
     expect(joined.type).toBe('join_ok');
     guest.ws.send(
@@ -742,17 +725,9 @@ test('profile ID does not reclaim a disconnected guest and profile updates broad
     expect(shell.getState().players[joined.playerId]?.profileId).toBe('public-id');
     guest.ws.close();
     await guest.waitClose();
-    attacker.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+    attacker.ws.send(JSON.stringify(invitation('guest-tok')));
     await attacker.nextMsg();
-    attacker.ws.send(
-      JSON.stringify({
-        type: 'join',
-        seq: 1,
-        nick: 'Renamed',
-        color: 'p-3',
-        profileId: 'public-id',
-      }),
-    );
+    attacker.ws.send(JSON.stringify(acceptedJoin(1, 'Renamed', 'p-3', 'public-id')));
     let rejected = await attacker.nextMsg();
     if (rejected?.type === 'state') rejected = await attacker.nextMsg();
     expect(rejected?.type === 'join_error' && rejected.code).toBe('profile_token_required');
@@ -786,11 +761,9 @@ test('host invitations create distinct seats even with the same nickname', async
     for (const profileId of ['first', 'second', undefined]) {
       const client = await connectWs(url);
       clients.push(client);
-      client.ws.send(JSON.stringify({ type: 'hello', token: 'host-tok' }));
+      client.ws.send(JSON.stringify(invitation('host-tok')));
       await messageOfType(client, 'hello_ok');
-      client.ws.send(
-        JSON.stringify({ type: 'join', seq: 1, nick: 'Host', color: 'p-1', profileId }),
-      );
+      client.ws.send(JSON.stringify(acceptedJoin(1, 'Host', 'p-1', profileId)));
       const joined = await messageOfType(client, 'join_ok');
       expect(shell.getState().players[joined.playerId]?.profileId).toBe(joined.profile.profileId);
       if (profileId) expect(joined.profile.profileId).toBe(profileId);
@@ -815,7 +788,7 @@ test('secret restore attaches legacy profile once and reports authoritative iden
   try {
     const first = await connectWs(url);
     clients.push(first);
-    first.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
+    first.ws.send(JSON.stringify(invitation('guest-tok')));
     await messageOfType(first, 'hello_ok');
     shell.dispatch({
       type: 'player_join',
@@ -837,12 +810,19 @@ test('secret restore attaches legacy profile once and reports authoritative iden
       client.ws.send(
         JSON.stringify({
           type: 'hello',
+          ...entry(),
           token: 'guest-tok',
           playerId: joined.playerId,
           playerSecret: joined.playerSecret,
           profileId: submitted,
         }),
       );
+      if (submitted === 'adopted') {
+        const { challenge } = await messageOfType(client, 'diagnostics_required');
+        client.ws.send(
+          JSON.stringify({ type: 'accept_diagnostics', challenge, diagnosticsAccepted: true }),
+        );
+      }
       const hello = await messageOfType(client, 'hello_ok');
       expect(hello.restoredPlayerId).toBe(joined.playerId);
       expect(hello.restoredProfileId).toBe(expected);
@@ -855,6 +835,7 @@ test('secret restore attaches legacy profile once and reports authoritative iden
     attacker.ws.send(
       JSON.stringify({
         type: 'hello',
+        ...entry(),
         token: 'guest-tok',
         playerId: joined.playerId,
         profileId: 'adopted',
@@ -886,11 +867,11 @@ test('simultaneous guest registrations share the last available guest place', as
     const url = `ws://127.0.0.1:${srv.port}/ws`;
     const guests = await Promise.all([connectWs(url), connectWs(url)]);
     for (const guest of guests) {
-      guest.ws.send(JSON.stringify({ type: 'hello', token: 'guest-tok' }));
-      await messageOfType(guest, 'state');
+      guest.ws.send(JSON.stringify(invitation('guest-tok')));
+      expect((await messageOfType(guest, 'hello_ok')).lobbySummary).toBeNull();
     }
     for (const [index, guest] of guests.entries()) {
-      guest.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: `Гость ${index}`, color: 'p-2' }));
+      guest.ws.send(JSON.stringify(acceptedJoin(1, `Гость ${index}`, 'p-2')));
     }
     const replies = await Promise.all(
       guests.map(async (guest) => {
@@ -915,9 +896,16 @@ test('a returning profile receives a retry delay while its save budget is exhaus
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-profile-save-'));
   const { shell, srv, profiles } = createSecServer(dir, 'local', true);
   try {
-    const profile = await profiles.create({ nick: 'Лиса', color: 'p-1', role: 'guest' });
+    const profile = await profiles.create({
+      diagnosticsAccepted: true,
+      nick: 'Лиса',
+      color: 'p-1',
+      role: 'guest',
+    });
     const client = await connectWs(`ws://127.0.0.1:${srv.port}/ws`);
-    client.ws.send(JSON.stringify({ type: 'profile_login', profileToken: profile.profileToken }));
+    client.ws.send(
+      JSON.stringify({ type: 'profile_login', ...entry(), profileToken: profile.profileToken }),
+    );
     await messageOfType(client, 'profile_login_ok');
     for (let i = 0; i < 8; i++) expect(profiles.admitWrite(profile.profileId)).toBe(true);
     client.ws.send(
@@ -947,7 +935,8 @@ test('profile enrollment completing after disconnect does not create a room seat
   const sockets = new Set<ServerWebSocket<WsClientData>>();
   const messages: string[] = [];
   const ws = {
-    data: { authenticated: true, role: 'guest', playerId: null },
+    readyState: 1,
+    data: { ...entry(), authenticated: false, role: 'guest', playerId: null },
     send: (data: string) => messages.push(data),
   } as unknown as ServerWebSocket<WsClientData>;
   sockets.add(ws);
@@ -978,7 +967,14 @@ test('profile enrollment completing after disconnect does not create a room seat
   });
   try {
     const profileId = crypto.randomUUID();
-    await handleJoinMsg(ctx, ws, { type: 'join', seq: 1, profileId, nick: 'Гость', color: 'p-1' });
+    await handleJoinMsg(ctx, ws, {
+      type: 'join',
+      diagnosticsAccepted: true,
+      seq: 1,
+      profileId,
+      nick: 'Гость',
+      color: 'p-1',
+    });
     expect(profiles.getById(profileId)?.nick).toBe('Гость');
     expect(shell.getState().playerOrder).toEqual([]);
     expect(messages).toEqual([]);

@@ -1,3 +1,4 @@
+import { handlePing, acceptDiagnostics, type PendingDiagnostics } from './ws-entry.ts';
 import { startDisplacesJoin } from '../rooms/activity.ts';
 import {
   sendJson,
@@ -48,7 +49,16 @@ type AckRecord = {
 };
 type AuthenticatedAction = Exclude<
   ClientMessage,
-  { type: 'telemetry' | 'ping' | 'join' | 'hello' | 'profile_login' | 'get_final_bot_card' }
+  {
+    type:
+      | 'telemetry'
+      | 'ping'
+      | 'join'
+      | 'hello'
+      | 'profile_login'
+      | 'accept_diagnostics'
+      | 'get_final_bot_card';
+  }
 >;
 
 export interface WsClientData {
@@ -65,11 +75,13 @@ export interface WsClientData {
   playerId: string | null;
   profileId?: string | null;
   authTimer: ReturnType<typeof setTimeout> | null;
-  /** When hello succeeded; used to evict sockets that authenticate but never join. */
+  /** Verified credentials; authenticated stays false until accepted entry. */
   authenticatedAt: number | null;
   pendingAction?: Promise<void>;
   pendingActionCount?: number;
   pendingProfileEnrollment?: boolean;
+  browserId?: string;
+  pendingDiagnostics?: PendingDiagnostics;
   lastSeqByPlayer: Map<string, AckRecord>;
   countedPanoRounds: Set<number>;
 }
@@ -288,20 +300,6 @@ function dispatchOrderedAction(
   void pending.then(clear, clear);
 }
 
-function handlePing(
-  ctx: CoordCtx,
-  ws: ServerWebSocket<WsClientData>,
-  msg: Extract<ClientMessage, { type: 'ping' }>,
-): void {
-  const now = Date.now();
-  const { playerId } = ws.data;
-  if (msg.viewport) {
-    ws.data.viewport = msg.viewport;
-    if (playerId) ctx.shell.dispatch({ type: 'player_viewport', playerId, viewport: msg.viewport });
-  }
-  sendJson(ws, { type: 'pong', serverNow: now, clientNow: msg.clientNow });
-}
-
 function routeRawWsMessage(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
@@ -325,7 +323,7 @@ function routeRawWsMessage(
       : undefined;
   // Apply the per-player budget before schema validation, outside the game action queue.
   if (type === 'telemetry') {
-    ctx.record?.(ctx, ws, { telemetry: parsedJson });
+    if (ws.data.authenticated) ctx.record?.(ctx, ws, { telemetry: parsedJson });
     return;
   }
   const parsed = clientMessageSchema.safeParse(parsedJson);
@@ -340,34 +338,40 @@ function routeRawWsMessage(
     return;
   }
 
-  const msg = parsed.data;
+  routeClientMessage(ctx, ws, parsed.data);
+}
+
+function routeClientMessage(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: ClientMessage,
+): void {
   if (
     ws.data.accountRoom &&
-    (msg.type === 'hello' || msg.type === 'profile_login' || msg.type === 'join')
+    (msg.type === 'hello' ||
+      msg.type === 'profile_login' ||
+      msg.type === 'join' ||
+      msg.type === 'accept_diagnostics')
   ) {
     ws.close(4004, 'account_room');
     return;
   }
-  if (msg.type === 'profile_login') {
-    handleProfileLogin(ctx, ws, msg);
-    return;
-  }
-  if (msg.type === 'hello') {
-    void handleHelloMsg(ctx, ws, msg);
-    return;
-  }
-  if (!ws.data.authenticated) {
+  if (msg.type === 'profile_login') return handleProfileLogin(ctx, ws, msg);
+  if (msg.type === 'hello') return handleHelloMsg(ctx, ws, msg);
+  if (!ws.data.authenticated && !ws.data.browserId) {
     ws.close(4001, 'unauthorized');
     return;
   }
-  if (msg.type === 'ping') {
-    handlePing(ctx, ws, msg);
+  if (msg.type === 'ping') return handlePing(ctx, ws, msg);
+  if (msg.type === 'accept_diagnostics') {
+    void acceptDiagnostics(ctx, ws, msg.challenge);
     return;
   }
   if (msg.type === 'join') {
     void handleJoinMsg(ctx, ws, msg);
     return;
   }
+  if (!ws.data.authenticated) return;
   const { playerId } = ws.data;
   if (!playerId || msg.type === 'telemetry') return;
   if (msg.type === 'get_final_bot_card') {

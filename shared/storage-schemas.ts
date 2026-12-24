@@ -383,6 +383,7 @@ export const harnessVerifiedFileSchema = z.object({
 export type HarnessVerifiedFile = z.infer<typeof harnessVerifiedFileSchema>;
 
 export const storedProfileSchema = z.object({
+  diagnosticsAccepted: z.literal(true).optional(),
   avatar: avatarAppearanceSchema.optional(),
   profileId: z.string().min(1).max(64),
   profileToken: z.string().regex(/^[0-9a-f]{32}$/),

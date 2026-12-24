@@ -1,3 +1,4 @@
+import { invitation, acceptedJoin } from '../server/net/ws-test-entry.ts';
 // Value: protects=CLI wiring publishes terminal usage and late pricing to both players; fails_when=startup omits pricing or results lose late accounting; no_claim=actual provider billing.
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -35,9 +36,9 @@ async function connect(baseUrl: string, token: string, nick: string): Promise<Te
     );
   });
   const client = { ws, messages };
-  ws.send(JSON.stringify({ type: 'hello', token }));
+  ws.send(JSON.stringify(invitation(token)));
   await waitFor(client, (m) => m.type === 'hello_ok');
-  ws.send(JSON.stringify({ type: 'join', seq: 1, nick, color: nick === 'Host' ? 'p-1' : 'p-2' }));
+  ws.send(JSON.stringify(acceptedJoin(1, nick, nick === 'Host' ? 'p-1' : 'p-2')));
   await waitFor(client, (m) => m.type === 'join_ok');
   return client;
 }

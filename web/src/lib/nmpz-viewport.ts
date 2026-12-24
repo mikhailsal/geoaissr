@@ -12,10 +12,12 @@ export function viewportInDevicePixels(): FrameSize {
 // The account-room upgrade can seat the player before the first WebSocket message.
 export function socketUrl(protocol: 'ws:' | 'wss:', room: string | null): URL {
   const url = new URL(`${protocol}//${window.location.host}/ws`);
+  // Standalone players send the viewport in a ping only after admission.
+  if (!room) return url;
   const { width, height } = viewportInDevicePixels();
   url.searchParams.set('vw', String(width));
   url.searchParams.set('vh', String(height));
-  if (room) url.searchParams.set('room', room);
+  url.searchParams.set('room', room);
   return url;
 }
 

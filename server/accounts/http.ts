@@ -1,7 +1,9 @@
+import { createHmac } from 'node:crypto';
 import { StorageError } from '../storage/identity.ts';
 import type { RateLimiter } from '../net/rate-limit.ts';
-import type { Account, AccountStore } from './store.ts';
+import { DiagnosticsRequired, type Account, type AccountStore } from './store.ts';
 import { HttpError, optionalText, readObject, reply, text, trustedOrigin } from './http-request.ts';
+import { sessionStorage, type SessionFile } from './session-file.ts';
 import { createSessions, readSession, sessionCookie } from './session.ts';
 
 type Accounts = AccountStore;
@@ -9,6 +11,8 @@ type Identity = { account: Account; sessionId: string };
 type Body = Record<string, unknown>;
 interface Options {
   accounts: Accounts;
+  sessionFile?: SessionFile;
+  now?: () => number;
   rateLimiter: RateLimiter;
   publicOrigin: string | null;
   onRevoke: (id: string) => void;
@@ -17,6 +21,7 @@ interface Options {
 
 const prefix = '/api/account/';
 const credentialRoutes = new Set(['login', 'enroll', 'password', 'reset']);
+const sessionRoutes = new Set(['activity', 'logout', 'logout-all', 'diagnostics']);
 const adminRoutes = new Set(['invite', 'revoke-invite', 'host', 'issue-reset']);
 const noLogin = () => new HttpError(401, 'Сначала войдите в аккаунт.');
 const denied = () => new HttpError(403, 'Недостаточно прав.');
@@ -39,6 +44,40 @@ async function administer(opts: Options, actor: Account, route: string, body: Bo
   await accounts.setHost(id, target, grant);
   if (!grant) opts.onHostRevoked(target);
   return reply({ ok: true });
+}
+
+// The challenge identifies the exact login, without exposing its bearer cookie.
+function challenge({ account, sessionId }: Identity) {
+  return createHmac('sha256', sessionId).update(`diagnostics:${account.profileId}`).digest('hex');
+}
+
+function sessionView(accounts: Accounts, actor: Identity) {
+  return accounts.hasAccepted(actor.account.profileId)
+    ? { account: actor.account }
+    : { account: actor.account, diagnosticsChallenge: challenge(actor) };
+}
+
+async function confirmDiagnostics(
+  accounts: Accounts,
+  sessions: ReturnType<typeof createSessions>,
+  body: Body,
+  actor?: Identity,
+) {
+  const stale = () => new HttpError(409, 'Сеанс изменился. Проверьте, в какой аккаунт вы вошли.');
+  if (!actor || body.challenge !== challenge(actor)) throw stale();
+  if (body.diagnosticsAccepted !== true) throw new DiagnosticsRequired();
+  const { profileId } = actor.account;
+  const current = () => sessions.lookup(actor.sessionId) === profileId;
+  try {
+    // Logout or a replacement login may run while this write is queued.
+    await accounts.acceptDiagnostics(profileId, current);
+  } catch (error) {
+    if (!current()) throw stale();
+    if (error instanceof StorageError) throw error;
+    throw new HttpError(503, 'Не удалось сохранить согласие. Попробуйте ещё раз.');
+  }
+  if (!current()) throw stale();
+  return reply({ account: accounts.get(profileId) });
 }
 
 async function credentials(
@@ -71,16 +110,44 @@ async function credentials(
       : await accounts.enroll({
           login,
           password,
+          diagnosticsAccepted: body.diagnosticsAccepted === true,
           bootstrap: optionalText(body, 'bootstrap'),
           code: optionalText(body, 'code'),
           invite: optionalText(body, 'invite'),
           nick: optionalText(body, 'nick'),
         });
-  if (actor) sessions.revoke(actor.sessionId);
-  return reply({ account }, 200, sessionCookie(sessions.issue(account.profileId), secure));
+  const token = sessions.issue(account.profileId, actor?.sessionId);
+  return reply(
+    sessionView(accounts, { account, sessionId: token }),
+    200,
+    sessionCookie(token, secure),
+  );
+}
+
+function sessionAction(
+  sessions: ReturnType<typeof createSessions>,
+  route: string,
+  actor: Identity,
+  secure: boolean,
+) {
+  if (route === 'activity') {
+    if (!sessions.renew(actor.sessionId)) throw noLogin();
+    return reply({ ok: true }, 200, sessionCookie(actor.sessionId, secure));
+  }
+  if (route === 'logout-all') sessions.revokeAll(actor.account.profileId);
+  else sessions.revoke(actor.sessionId);
+  return reply({ ok: true }, 200, sessionCookie('', secure));
 }
 
 function failure(route: string, error: unknown) {
+  if (error instanceof DiagnosticsRequired)
+    return reply(
+      {
+        error: 'Для входа требуется согласие на отправку диагностики.',
+        code: 'diagnostics_required',
+      },
+      428,
+    );
   if (error instanceof StorageError)
     return reply(
       {
@@ -99,38 +166,42 @@ function failure(route: string, error: unknown) {
   return reply({ error: 'Не удалось выполнить запрос.' }, 400);
 }
 
-export function createAccountHttp(opts: Options) {
-  const { accounts, rateLimiter, publicOrigin } = opts;
-  const sessions = createSessions(opts.onRevoke);
-  const allowedOrigin = (req: Request) => trustedOrigin(req, publicOrigin);
-  const secure = (req: Request) => publicOrigin !== null || new URL(req.url).protocol === 'https:';
+function createHandler(
+  opts: Options,
+  sessions: ReturnType<typeof createSessions>,
+  session: (req: Request) => Identity | undefined,
+  identify: (req: Request) => Identity | undefined,
+  secure: (req: Request) => boolean,
+  allowedOrigin: (req: Request) => boolean,
+) {
+  const { accounts, rateLimiter } = opts;
   // Serialize password operations so a login with an old password cannot race a reset.
   let hashing = false;
-  function identify(req: Request) {
-    const sessionId = readSession(req, secure(req));
-    if (!sessionId) return undefined;
-    const id = sessions.lookup(sessionId);
-    const account = id ? accounts.get(id) : undefined;
-    return account ? { account, sessionId } : undefined;
-  }
   async function dispatch(req: Request, route: string, socketIp?: string) {
     const ip = rateLimiter.extractClientIp(req, socketIp);
     try {
       if (route === 'me' || route === 'players') {
         if (req.method !== 'GET') throw new HttpError(405, 'Ожидается GET.');
-        const actor = identify(req);
+        const actor = route === 'me' ? session(req) : identify(req);
         if (!actor) throw noLogin();
-        if (route === 'me') return reply({ account: actor.account });
+        if (route === 'me') return reply(sessionView(accounts, actor));
         if (!actor.account.isOwner) throw denied();
         return reply({ players: accounts.list() });
       }
-      if (!credentialRoutes.has(route) && !adminRoutes.has(route) && route !== 'logout')
+      if (!credentialRoutes.has(route) && !adminRoutes.has(route) && !sessionRoutes.has(route))
         throw new HttpError(404, 'Адрес не найден.');
       if (req.method !== 'POST') throw new HttpError(405, 'Ожидается POST.');
       if (!allowedOrigin(req)) throw new HttpError(403, 'Запрос с этого адреса запрещён.');
-      if (route !== 'logout' && rateLimiter.isBlocked(ip)) throw busy();
+      if (!sessionRoutes.has(route) && rateLimiter.isBlocked(ip)) throw busy();
       const body = await readObject(req);
-      const actor = identify(req);
+      const actor = session(req);
+      if (route === 'diagnostics') return await confirmDiagnostics(accounts, sessions, body, actor);
+      if (
+        actor &&
+        !accounts.hasAccepted(actor.account.profileId) &&
+        !['login', 'enroll', 'reset', 'logout'].includes(route)
+      )
+        throw noLogin();
       if (credentialRoutes.has(route)) {
         if (hashing || rateLimiter.isBlocked(ip)) throw busy();
         hashing = true;
@@ -141,26 +212,57 @@ export function createAccountHttp(opts: Options) {
         }
       }
       if (!actor) throw noLogin();
-      if (route !== 'logout') return await administer(opts, actor.account, route, body);
-      sessions.revoke(actor.sessionId);
-      return reply({ ok: true }, 200, sessionCookie('', secure(req)));
+      if (sessionRoutes.has(route)) return sessionAction(sessions, route, actor, secure(req));
+      return await administer(opts, actor.account, route, body);
     } catch (err) {
       if (
         (credentialRoutes.has(route) || adminRoutes.has(route)) &&
+        !(err instanceof DiagnosticsRequired) &&
         !(err instanceof HttpError && [405, 403, 429].includes(err.status))
       )
         rateLimiter.recordAuthFailure(ip);
       return failure(route, err);
     }
   }
-  function handle(req: Request, url: URL, socketIp?: string) {
+  return function handle(req: Request, url: URL, socketIp?: string) {
     if (!url.pathname.startsWith(prefix)) return undefined;
     return dispatch(req, url.pathname.slice(prefix.length), socketIp);
+  };
+}
+
+export function createAccountHttp(opts: Options) {
+  const { accounts, publicOrigin } = opts;
+  const sessions = createSessions(opts.onRevoke, {
+    storage: opts.sessionFile && sessionStorage(opts.sessionFile, accounts),
+    now: opts.now,
+  });
+  const allowedOrigin = (req: Request) => trustedOrigin(req, publicOrigin);
+  const secure = (req: Request) => publicOrigin !== null || new URL(req.url).protocol === 'https:';
+  function session(req: Request) {
+    const sessionId = readSession(req, secure(req));
+    if (!sessionId) return undefined;
+    const id = sessions.lookup(sessionId);
+    const account = id ? accounts.get(id) : undefined;
+    return account ? { account, sessionId } : undefined;
+  }
+  function identify(req: Request) {
+    const actor = session(req);
+    return actor && accounts.hasAccepted(actor.account.profileId) ? actor : undefined;
   }
   return {
-    handle,
+    handle: createHandler(opts, sessions, session, identify, secure, allowedOrigin),
     identify,
-    valid: (id: string) => sessions.lookup(id) !== undefined,
+    valid(id: string, expectedProfile?: string) {
+      const profileId = sessions.lookup(id);
+      return (
+        profileId !== undefined &&
+        (expectedProfile === undefined || expectedProfile === profileId) &&
+        accounts.hasAccepted(profileId)
+      );
+    },
     allowedOrigin,
+    stop: () => {
+      sessions.stop();
+    },
   };
 }

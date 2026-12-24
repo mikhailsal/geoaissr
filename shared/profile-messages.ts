@@ -15,7 +15,22 @@ export const participantNameSchema = z
     'Имя не должно содержать управляющие символы',
   );
 
+// Parse old clients too so they receive an explicit upgrade error.
+const entryClient = {
+  diagnosticsVersion: z.number().int().optional(),
+  browserId: z.string().uuid().optional(),
+};
+
+export const acceptDiagnosticsMessageSchema = z
+  .object({
+    type: z.literal('accept_diagnostics'),
+    challenge: z.string().uuid(),
+    diagnosticsAccepted: z.literal(true),
+  })
+  .strict();
+
 export const helloMessageSchema = z.object({
+  ...entryClient,
   type: z.literal('hello'),
   expectedRole: z.literal('host').optional(),
   token: z.string().min(1).max(128),
@@ -26,6 +41,7 @@ export const helloMessageSchema = z.object({
 
 export const profileLoginMessageSchema = z
   .object({
+    ...entryClient,
     type: z.literal('profile_login'),
     profileToken: z.string().max(64),
     expectedRole: z.literal('host').optional(),
@@ -34,6 +50,7 @@ export const profileLoginMessageSchema = z
 
 export const joinMessageSchema = z.object({
   type: z.literal('join'),
+  diagnosticsAccepted: z.boolean().optional(),
   seq: z.number().int().nonnegative(),
   nick: participantNameSchema,
   avatar: avatarAppearanceSchema.optional(),
@@ -42,7 +59,7 @@ export const joinMessageSchema = z.object({
 });
 
 export const updateProfileMessageSchema = joinMessageSchema
-  .omit({ profileId: true })
+  .omit({ profileId: true, diagnosticsAccepted: true })
   .extend({ type: z.literal('update_profile') });
 
 /** A lobby-only host action to release a disconnected guest's room seat. */

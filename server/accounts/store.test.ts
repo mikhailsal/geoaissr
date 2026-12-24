@@ -29,7 +29,12 @@ async function refuses(pending: Promise<unknown>) {
 
 test('a repeated login claim keeps the losing legacy code usable; only the owner proof grants administration', async () => {
   const { accounts, profiles, file } = fixture();
-  const old = await profiles.create({ nick: 'Same', role: 'host', color: 'p-2' });
+  const old = await profiles.create({
+    diagnosticsAccepted: true,
+    nick: 'Same',
+    role: 'host',
+    color: 'p-2',
+  });
   const other = await profiles.create({ nick: 'Same', role: 'guest', color: 'p-3' });
   const host = await accounts.enroll({ login: 'Alpha', password, code: old.profileToken });
   expect(host).toEqual({
@@ -40,9 +45,18 @@ test('a repeated login claim keeps the losing legacy code usable; only the owner
     canHost: true,
     isOwner: false,
   });
-  await refuses(accounts.enroll({ login: 'ALPHA', password, bootstrap, code: other.profileToken }));
+  await refuses(
+    accounts.enroll({
+      diagnosticsAccepted: true,
+      login: 'ALPHA',
+      password,
+      bootstrap,
+      code: other.profileToken,
+    }),
+  );
   expect(profiles.getByToken(other.profileToken)).toEqual(other);
   const owner = await accounts.enroll({
+    diagnosticsAccepted: true,
     login: 'Beta',
     password,
     bootstrap,
@@ -50,7 +64,9 @@ test('a repeated login claim keeps the losing legacy code usable; only the owner
   });
   expect(owner.profileId).toBe(other.profileId);
   expect(owner.isOwner).toBe(true);
-  await refuses(accounts.enroll({ login: 'another', password, bootstrap }));
+  await refuses(
+    accounts.enroll({ diagnosticsAccepted: true, login: 'another', password, bootstrap }),
+  );
   const rotated = profiles.getById(old.profileId)?.profileToken;
   expect(rotated).toBeDefined();
   if (!rotated) throw new Error('Missing migrated profile token');
@@ -66,11 +82,16 @@ test('a repeated login claim keeps the losing legacy code usable; only the owner
 
 test('invite consumption races atomically with another redemption and an ordinary profile edit', async () => {
   const { accounts, profiles, file } = fixture();
-  const owner = await accounts.enroll({ login: 'owner', password, bootstrap });
+  const owner = await accounts.enroll({
+    diagnosticsAccepted: true,
+    login: 'owner',
+    password,
+    bootstrap,
+  });
   const token = await accounts.createInvite(owner.profileId);
   const outcomes = await Promise.allSettled([
-    accounts.enroll({ login: 'first', password, invite: token }),
-    accounts.enroll({ login: 'second', password, invite: token }),
+    accounts.enroll({ diagnosticsAccepted: true, login: 'first', password, invite: token }),
+    accounts.enroll({ diagnosticsAccepted: true, login: 'second', password, invite: token }),
     profiles.edit(owner.profileId, 'Updated', 'p-3'),
   ]);
   expect(outcomes.slice(0, 2).filter((r) => r.status === 'fulfilled')).toHaveLength(1);
@@ -86,19 +107,33 @@ test('invite consumption races atomically with another redemption and an ordinar
 
 test('revocation cancels issued invites permanently and password recovery requires a live one-use reset', async () => {
   const { accounts, file } = fixture();
-  const owner = await accounts.enroll({ login: 'owner', password, bootstrap });
+  const owner = await accounts.enroll({
+    diagnosticsAccepted: true,
+    login: 'owner',
+    password,
+    bootstrap,
+  });
   const invite = await accounts.createInvite(owner.profileId);
-  const guest = await accounts.enroll({ login: 'guest', password, invite });
+  const guest = await accounts.enroll({
+    diagnosticsAccepted: true,
+    login: 'guest',
+    password,
+    invite,
+  });
   await refuses(accounts.createInvite(guest.profileId));
   await refuses(accounts.setHost(guest.profileId, guest.profileId, true));
   await accounts.setHost(owner.profileId, guest.profileId, true);
   const cancelled = await accounts.createInvite(guest.profileId);
   await accounts.setHost(owner.profileId, guest.profileId, false);
   await accounts.setHost(owner.profileId, guest.profileId, true);
-  await refuses(accounts.enroll({ login: 'refused', password, invite: cancelled }));
+  await refuses(
+    accounts.enroll({ diagnosticsAccepted: true, login: 'refused', password, invite: cancelled }),
+  );
   const revoked = await accounts.createInvite(owner.profileId);
   await accounts.revokeInvite(owner.profileId, revoked);
-  await refuses(accounts.enroll({ login: 'refused', password, invite: revoked }));
+  await refuses(
+    accounts.enroll({ diagnosticsAccepted: true, login: 'refused', password, invite: revoked }),
+  );
   await refuses(accounts.issueReset(guest.profileId, owner.profileId));
   const reset = await accounts.issueReset(owner.profileId, guest.profileId);
   expect(readFileSync(file, 'utf8')).not.toContain(reset);
@@ -114,7 +149,7 @@ test('two claimants presenting the same code cannot bind different logins to one
   const { accounts, profiles, file } = fixture();
   const legacy = await profiles.create({ nick: 'Original', role: 'guest', color: 'p-1' });
   const requests = ['first', 'second'].map((login) =>
-    accounts.enroll({ login, password, code: legacy.profileToken }),
+    accounts.enroll({ diagnosticsAccepted: true, login, password, code: legacy.profileToken }),
   );
   const results = await Promise.allSettled(requests);
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);

@@ -133,3 +133,22 @@ function createUuidV4(): string {
 export function getOrCreateProfileId(): string {
   return loadSavedProfile()?.profileId ?? (temporaryId ??= createUuidV4());
 }
+
+// Stable across profile switches so the server can invalidate stale pending tabs.
+// This identifies a browser scope, not a credential or an acknowledgement.
+let temporaryBrowserId: string | undefined;
+export function standaloneHandshake() {
+  const key = `geoaissr:browser:${profileStorageScope()}`;
+  let browserId: string;
+  try {
+    const saved = window.localStorage.getItem(key);
+    if (saved && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(saved)) browserId = saved;
+    else {
+      browserId = createUuidV4();
+      window.localStorage.setItem(key, browserId);
+    }
+  } catch {
+    browserId = temporaryBrowserId ??= createUuidV4();
+  }
+  return { diagnosticsVersion: 1, browserId };
+}

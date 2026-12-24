@@ -1,4 +1,9 @@
-import { profileStorageScope } from './profile';
+import {
+  profileStorageScope,
+  getOrCreateProfileId,
+  standaloneHandshake,
+  isOwnerEntry,
+} from './profile';
 
 const TOKEN_PARAM_RE = /(?:^|&)t=([^&]+)/;
 export interface SavedPlayerCreds {
@@ -82,4 +87,20 @@ export function clearStoredSessionToken(): void {
 
 export function hasInviteFragment(): boolean {
   return TOKEN_PARAM_RE.test(window.location.hash.slice(1));
+}
+
+export function standaloneLogin(
+  token: string | null,
+  profileToken: string | null,
+  registeringNew: boolean,
+): string {
+  const handshake = { ...standaloneHandshake(), expectedRole: isOwnerEntry() ? 'host' : undefined };
+  if (profileToken) return JSON.stringify({ ...handshake, type: 'profile_login', profileToken });
+  return JSON.stringify({
+    ...handshake,
+    type: 'hello',
+    profileId: registeringNew ? undefined : getOrCreateProfileId(),
+    token,
+    ...(registeringNew ? null : loadSavedCreds()),
+  });
 }

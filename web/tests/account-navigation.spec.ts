@@ -97,6 +97,7 @@ test('a stale join cannot sign out the invited player or clear their loading sta
       joining = route;
     });
     await page.getByLabel('Новый пароль').fill('test-only-password-2026');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Создать аккаунт' }).click();
     await expect.poll(() => Boolean(joining)).toBe(true);
     if (!joining) throw new Error('No new join held');

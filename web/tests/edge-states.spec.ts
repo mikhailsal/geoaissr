@@ -45,6 +45,7 @@ test('mobile viewport, reconnect banner, and early end match work cleanly', asyn
     await page.getByRole('button', { name: 'Всё равно войти' }).click();
 
     await page.getByLabel('Ваше имя').fill('Саша');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await expectLobbyPlayers(page, 1);
     await assertNoHorizontalOverflow(page);

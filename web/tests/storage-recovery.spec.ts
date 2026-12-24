@@ -52,7 +52,12 @@ test('restored claimed account accepts only its current password', async ({ page
     const origin = new URL(fixture.url).origin;
     const retired = await player.request.post(`${origin}/api/account/enroll`, {
       headers: { origin },
-      data: { login: 'another', password: currentPassword, code: legacy.profileToken },
+      data: {
+        login: 'another',
+        password: currentPassword,
+        code: legacy.profileToken,
+        diagnosticsAccepted: true,
+      },
     });
     expect(retired.ok()).toBe(false);
     await signIn(player, fixture.url, oldPassword);

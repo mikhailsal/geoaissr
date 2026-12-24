@@ -16,6 +16,7 @@
   import BotSlotEditor from '../components/BotSlotEditor.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import LobbySettingsPanel from '../components/LobbySettingsPanel.svelte';
+  import DiagnosticsInfo from '../components/DiagnosticsInfo.svelte';
   import type { VisionToast } from '../lib/game-store.svelte';
   import Statistics from './Statistics.svelte';
 
@@ -225,6 +226,7 @@
     }}
   >
     <LobbySettingsPanel {view} {minDurationSec} {connected} {onUpdateLobby} {onConfirmQuotaReset} />
+    {#if !roomActions}<DiagnosticsInfo />{/if}
   </LobbyDialog>
 {:else if roomDialog === 'bots' && view.viewerIsHost}
   <BotList

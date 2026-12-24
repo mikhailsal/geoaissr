@@ -1,3 +1,4 @@
+import { invitation, acceptedJoin } from '../server/net/ws-test-entry.ts';
 // Value: protects=bot results thumbs include fullUrl and HTTP serves full image; fails_when=makeThumb drops fullUrl or thumbStore lacks fullId; why_new=thumbUrl was verified but fullUrl remained unasserted; seam=none; no_claim=none beyond protects
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -504,12 +505,12 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
   };
 
   try {
-    host.ws.send(JSON.stringify({ type: 'hello', token: srv.hostToken }));
-    guest.ws.send(JSON.stringify({ type: 'hello', token: srv.guestToken }));
+    host.ws.send(JSON.stringify(invitation(srv.hostToken)));
+    guest.ws.send(JSON.stringify(invitation(srv.guestToken)));
     await host.waitFor((m) => m.type === 'hello_ok');
     await guest.waitFor((m) => m.type === 'hello_ok');
-    host.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Хост', color: 'p-1' }));
-    guest.ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Гость', color: 'p-2' }));
+    host.ws.send(JSON.stringify(acceptedJoin(1, 'Хост', 'p-1')));
+    guest.ws.send(JSON.stringify(acceptedJoin(1, 'Гость', 'p-2')));
     await host.waitFor((m) => m.type === 'join_ok');
     await guest.waitFor((m) => m.type === 'join_ok');
     guest.ws.send(telemetry);

@@ -152,6 +152,7 @@ async function seed(paths: AppPaths): Promise<Result> {
   const legacy = await profiles.create({ nick: 'Historical host', color: 'p-2', role: 'host' });
   await appendMatchRecord(paths.matchesFile, fixture(legacy, 'exercise-historical'));
   const account = await new AccountStore(profiles, bootstrap).enroll({
+    diagnosticsAccepted: true,
     login: 'exercise-owner',
     password,
     code: legacy.profileToken,
@@ -179,6 +180,7 @@ async function play(paths: AppPaths, previous: Result): Promise<Result> {
     const invite = await accounts.createInvite(previous.ownerId);
     players.push(
       await accounts.enroll({
+        diagnosticsAccepted: true,
         login: `exercise-player-${i}`,
         password,
         invite,

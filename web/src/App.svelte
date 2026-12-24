@@ -111,7 +111,7 @@
     store.retryConnect();
   };
   const handleJoin = (nick: string, color: ParticipantColorId): void => {
-    store.join(nick, color);
+    if (!store.joined && store.authState === 'ready') store.profile.join(nick, color);
   };
   const handleUpdateLobby = (patch: LobbySettingsPatch): void => {
     if (patch.roundDurationSec !== undefined && patch.roundDurationSec !== view?.roundDurationSec) {
@@ -267,9 +267,10 @@
       authState={store.authState}
       authError={store.authError}
       fakeMode={store.fakeMode}
-      lobbySummary={store.lobbySummary}
-      joinPending={store.joinPending}
-      joinError={store.joinError}
+      challenge={store.profile.challenge}
+      onAccept={(challenge) => store.profile.confirm(challenge)}
+      joinPending={store.profile.joinPending}
+      joinError={store.profile.joinError}
       savedProfile={store.profile.saved}
       sessionActive={hasProfile}
       onLogout={profileLogout}

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import TelemetryPreference from './TelemetryPreference.svelte';
   import type { Snippet } from 'svelte';
   import { Check, Copy, Menu, MoreVertical } from '@lucide/svelte';
   import type { GamePhase } from '$shared/protocol';
@@ -262,7 +261,6 @@
               <VersionMeter />
             </div>
           {/if}
-          <TelemetryPreference />
           {#if canEndEarly}
             <div class="host-actions" role="menu" aria-label="Действия хоста">
               {@render endMatch()}

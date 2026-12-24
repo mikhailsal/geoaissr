@@ -37,11 +37,13 @@ export async function claimed(root: string) {
   const legacy = await profiles.create({ nick: 'Legacy host', color: 'p-2', role: 'host' });
   const accounts = new AccountStore(profiles, 'fixture-bootstrap-secret');
   const owner = await accounts.enroll({
+    diagnosticsAccepted: true,
     login: 'owner',
     password: 'owner-password',
     bootstrap: 'fixture-bootstrap-secret',
   });
   const host = await accounts.enroll({
+    diagnosticsAccepted: true,
     login: 'claimed',
     password: 'claimed-password',
     code: legacy.profileToken,
