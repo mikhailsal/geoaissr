@@ -18,7 +18,7 @@ export function playingHumansInRound(state: RoomState, active: ActiveRoundState)
 
 export function remainingBotSeats(state: RoomState): number {
   const enabled = state.settings.bots.filter((bot) => bot.enabled).length;
-  return botSeatLimit(occupiedSeats(state).length) - enabled;
+  return botSeatLimit(occupiedSeats(state).length) - enabled - (state.ghosts?.length ?? 0);
 }
 
 type ColorChoice = { id: string; color: ParticipantColorId };
@@ -66,6 +66,7 @@ export function playingColors(
   const bots: Assignments = new Map();
   for (const round of state.playedRounds) {
     for (const entry of Object.values(round.entriesByParticipant)) {
+      if (entry.isGhost) continue;
       const assigned = entry.isAi ? bots : humans;
       assigned.set(entry.id, entry.color);
     }
@@ -73,7 +74,7 @@ export function playingColors(
   // A previousFinal snapshot has no phase. Only unfinished matches can promote spectators.
   const final = state.phase === 'FINAL' || state.phase === undefined;
   const active = state.loadingOrActive;
-  const used: ParticipantColorId[] = [];
+  const used: ParticipantColorId[] = state.ghosts?.map((seat) => seat.color) ?? [];
   for (const bot of active ? Object.values(active.bots) : []) {
     bots.set(bot.slotId, bot.color);
     used.push(bot.color);
@@ -123,7 +124,9 @@ export function computeLobbySummary(state: RoomState): LobbySummary {
   const humans = players.filter((p) => p.connected).map((p) => p.name);
   const disconnected = players.filter((p) => !p.connected).map((p) => p.name);
   const aiCount = state.settings.bots.filter((b) => b.enabled).length;
-  const usedColors = playingColors(state).used;
+  const usedColors = playingColors(state).used.filter(
+    (color) => !state.ghosts?.some((seat) => seat.color === color),
+  );
   return {
     humans,
     aiCount,

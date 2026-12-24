@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ghostName } from '../lib/ghost';
   import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
   import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
   import {
@@ -40,7 +41,7 @@
   {#each matches as game (game.id)}
     {@const opponents = game.participants
       .filter((p) => p.id !== game.viewer?.id)
-      .map((p) => p.name)
+      .map(ghostName)
       .join(' · ')}
     {@const rounds = formatStatsRounds(game, 'sidebar')}
     <div class="card">

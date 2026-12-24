@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ghostName } from '../lib/ghost';
   import { getParticipantColor } from '$shared/colors';
   import type { FinalEntryView } from '$shared/protocol';
   import TeamScores from './TeamScores.svelte';
@@ -11,7 +12,7 @@
     compact = false,
     teams,
   }: {
-    players: Pick<FinalEntryView, 'id' | 'name' | 'color' | 'totalScore'>[];
+    players: Pick<FinalEntryView, 'id' | 'name' | 'color' | 'isGhost' | 'totalScore'>[];
     maximum: number;
     scope: 'round' | 'match' | 'archive';
     compact?: boolean;
@@ -40,7 +41,7 @@
     <div class="legend">
       {#each players as entry (entry.id)}
         <div style:--player={`var(${getParticipantColor(entry.color).cssVar})`}>
-          <span title={entry.name}>{entry.name}</span>
+          <span title={ghostName(entry)}>{ghostName(entry)}</span>
           {#if !teams}<b
               >{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b
             >{/if}
@@ -58,7 +59,7 @@
           class="track"
           style:background-color={`var(${getParticipantColor(entry.color).cssVar})`}
           style:width={`${(100 * entry.totalScore) / Number(capacity)}%`}
-          title={`${entry.name} · ${formatNumberRu(entry.totalScore)} · ${percentage(entry.totalScore, limit)}`}
+          title={`${ghostName(entry)} · ${formatNumberRu(entry.totalScore)} · ${percentage(entry.totalScore, limit)}`}
         ></i>
       {/each}
     </div>

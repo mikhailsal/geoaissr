@@ -167,10 +167,20 @@ function handleAuthenticatedAction(
   msg: AuthenticatedAction,
   playerId: string,
 ): void | Promise<void> {
-  if (msg.type === 'start_match') {
+  const reservesSeat =
+    msg.type === 'add_ghost' ||
+    ((msg.type === 'add_bot' ||
+      (msg.type === 'update_bot' &&
+        msg.patch.enabled &&
+        !ctx.shell.getState().settings.bots.find((b) => b.id === msg.botId)?.enabled)) &&
+      ctx.shell.getState().ghostMode);
+  if (msg.type === 'start_match' || reservesSeat) {
     const state = ctx.shell.getState();
     const pending = [...ctx.pendingJoinRoles.keys()].filter((s) => ctx.sockets.has(s)).length;
-    if (state.players[playerId]?.isHost && startDisplacesJoin(state, pending, ctx.accountMembers)) {
+    if (
+      (msg.type === 'add_ghost' || state.players[playerId]?.isHost) &&
+      startDisplacesJoin(state, pending, ctx.accountMembers, !!reservesSeat)
+    ) {
       const reason = 'В комнату входит игрок. Дождитесь входа и отключите лишних ИИ.';
       acknowledgeAction(ws, playerId, msg.seq, 'invalid', undefined, reason);
       return;

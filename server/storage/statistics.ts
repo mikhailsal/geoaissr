@@ -55,6 +55,7 @@ function publicParticipant(participant: Participant): StatisticsMatch['participa
     name: participant.name,
     color: participant.color,
     isAi: participant.isAi,
+    ...(participant.isGhost && { isGhost: participant.isGhost }),
   };
 }
 
@@ -62,6 +63,7 @@ function matchMode(record: MatchRecord): StatisticsMode {
   const blinkMoveEnabled = record.blinkNmpz ? false : record.blinkMoveEnabled;
   return {
     map: record.map,
+    ...(record.ghostMode && { ghostMode: record.ghostMode }),
     region: record.region,
     moveEnabled: record.moveEnabled,
     ...(record.nmpz && { nmpz: record.nmpz }),
@@ -287,7 +289,7 @@ function selectPlayers(
   const peers = new Map<string, StatisticsPlayer>();
   for (const game of games) {
     for (const participant of game.record.participants) {
-      if (participant === game.self) continue;
+      if (participant === game.self || participant.isGhost) continue;
       const id = subjectKey(participant);
       const peer = peers.get(id);
       if (peer) peer.games++;
@@ -342,7 +344,9 @@ export function getStatisticsOverview(
   let count = 0;
   for (const { record, self } of games) {
     const participant =
-      playerId === 'self' ? self : record.participants.find((p) => subjectKey(p) === playerId);
+      playerId === 'self'
+        ? self
+        : record.participants.find((p) => !p.isGhost && subjectKey(p) === playerId);
     if (!participant) continue;
     if (count === 0) selectedAvatar = options.avatarFor?.(participant);
     const result = matchTotals(record, participant, countries, opponents, accuracy);
@@ -401,6 +405,7 @@ function replayAnswerForViewer(
   recovered: ArchivedAnswer['bot'],
 ): StatisticsAnswer {
   const { privateGuessTrail, privatePinFeedback, previous } = answer;
+  const own = participant?.id === viewerId && !participant.isGhost && !participant.isAi;
   const bot = answer.bot?.journal || !recovered ? answer.bot : { ...answer.bot, ...recovered };
   return {
     id: answer.id,
@@ -413,12 +418,13 @@ function replayAnswerForViewer(
     correctCountry: answer.correctCountry,
     explanation: answer.explanation,
     usedDraft: answer.usedDraft,
-    ...(previous && participant && !participant.isAi && { previous }),
-    bot,
-    pinFeedback: participant?.id === viewerId && !participant.isAi ? privatePinFeedback : undefined,
+    ...(answer.ghost && participant?.isGhost && { ghost: answer.ghost }),
+    ...(previous && participant && !participant.isAi && !participant.isGhost && { previous }),
+    bot: participant?.isGhost ? undefined : bot,
+    pinFeedback: own ? privatePinFeedback : undefined,
     guessTrail: participant?.isAi
       ? botGuessTrail(bot?.journal, answer)
-      : participant?.id === viewerId
+      : own
         ? privateGuessTrail
         : undefined,
   };

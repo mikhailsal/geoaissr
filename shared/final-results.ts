@@ -8,6 +8,7 @@ export interface FinalEntryView {
   name: string;
   color: RoundResultEntryView['color'];
   isAi: boolean;
+  isGhost?: true;
   rank: number;
   totalScore: number;
   answeredRounds: number;
@@ -26,6 +27,8 @@ export type FinalRoundEntryView = Pick<
   | 'name'
   | 'color'
   | 'isAi'
+  | 'isGhost'
+  | 'ghost'
   | 'rank'
   | 'lat'
   | 'lng'

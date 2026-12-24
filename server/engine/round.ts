@@ -5,7 +5,7 @@ import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
 import { COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS, ROUND_INTRO_MS } from '../../shared/protocol.ts';
-import { isSurvivor, matchProgress } from './goals.ts';
+import { deadlineEffects, pushedDeadline, startGhostClock } from './ghost-clock.ts';
 import { finishActiveRoundToResults } from './results.ts';
 import type {
   ActiveRoundState,
@@ -250,8 +250,8 @@ export function handleCountdownDone(
     }
   }
 
-  return {
-    state: {
+  const clock = startGhostClock(
+    {
       ...state,
       phase: 'ROUND_ACTIVE',
       loadingOrActive: {
@@ -263,8 +263,14 @@ export function handleCountdownDone(
         bots: updatedBots,
       },
     },
-    effects,
-  };
+    now,
+  );
+  // A confirmation recorded at zero replaces the nominal timer before it is armed.
+  const initial =
+    clock.state.loadingOrActive?.endsAt === roundDeadlineAt
+      ? effects
+      : effects.filter((effect) => effect.type !== 'schedule_deadline' || effect.kind !== 'round');
+  return { state: clock.state, effects: [...initial, ...clock.effects] };
 }
 
 export function checkAllHumansConfirmedAndBotsState(
@@ -287,58 +293,46 @@ export function checkAllHumansConfirmedAndBotsState(
     playingHumans.length > 0 &&
     playingHumans.every((p) => active.humanGuesses[p.id]?.confirmed === true);
 
-  if (allConfirmed && !Object.values(active.bots).some((bot) => bot.status === 'thinking')) {
-    return finishActiveRoundToResults(state, now, 'все завершили');
-  }
-
   const currentEnd = active.endsAt ?? active.roundDeadlineAt;
   const canPush =
-    state.settings.pushEnabled &&
     confirmation &&
-    (confirmation.kind === 'human' || state.settings.allowBotPush) &&
-    (state.settings.winCondition !== 'damage' || isSurvivor(matchProgress(state), confirmation.id));
-  const pushedEnd = canPush
-    ? Math.min(currentEnd, now + state.settings.pushSeconds * 1000)
+    now < currentEnd &&
+    (confirmation.kind === 'human' || state.settings.allowBotPush);
+  const deadline = canPush
+    ? pushedDeadline(state, confirmation.id, now, active.roundDeadlineAt)
+    : active.roundDeadlineAt;
+  const finished =
+    allConfirmed && !Object.values(active.bots).some((bot) => bot.status === 'thinking');
+  const startBotWait = allConfirmed && !finished && active.allHumansConfirmedAt === null;
+  const waitingUntil = startBotWait
+    ? Math.max(now + state.settings.aiWaitWindowSec * 1000, active.roundStartedAt + 60_000)
     : currentEnd;
-  const startBotWait = allConfirmed && active.allHumansConfirmedAt === null;
-  if (!startBotWait && pushedEnd === currentEnd) return { state, effects: [] };
+  const endsAt = Math.min(currentEnd, deadline, waitingUntil);
 
-  // A push and the normal bot wait can start on the same answer. The earlier deadline wins.
-  const endsAt = startBotWait
-    ? Math.min(
-        pushedEnd,
-        Math.max(now + state.settings.aiWaitWindowSec * 1000, active.roundStartedAt + 60_000),
-      )
-    : pushedEnd;
-  if (endsAt <= now) {
-    return finishActiveRoundToResults(state, now, 'истекло окно ожидания ИИ');
+  // Snapshot the last push even when no real player remains to wait for it.
+  // The waiting window is not a cut to the round's original allowance.
+  const next =
+    !startBotWait && deadline === active.roundDeadlineAt
+      ? state
+      : {
+          ...state,
+          loadingOrActive: {
+            ...active,
+            allHumansConfirmedAt: startBotWait ? now : active.allHumansConfirmedAt,
+            roundDeadlineAt: deadline,
+            endsAt,
+          },
+        };
+  if (finished) {
+    return finishActiveRoundToResults(next, now, 'все завершили');
+  }
+  if (startBotWait && endsAt <= now) {
+    return finishActiveRoundToResults(next, now, 'истекло окно ожидания ИИ');
   }
   return {
-    state: {
-      ...state,
-      loadingOrActive: {
-        ...active,
-        allHumansConfirmedAt: startBotWait ? now : active.allHumansConfirmedAt,
-        roundDeadlineAt: pushedEnd < currentEnd ? pushedEnd : active.roundDeadlineAt,
-        endsAt,
-      },
-    },
-    effects: [
-      {
-        type: 'schedule_deadline',
-        matchId: state.matchId,
-        gen: state.gen,
-        kind: allConfirmed ? 'wait' : 'round',
-        atMs: endsAt,
-      },
-      {
-        type: 'set_bot_round_deadline',
-        matchId: state.matchId,
-        gen: state.gen,
-        roundNumber: state.roundNumber,
-        atMs: endsAt,
-      },
-    ],
+    state: next,
+    effects:
+      startBotWait || endsAt < currentEnd ? deadlineEffects(state, endsAt, allConfirmed) : [],
   };
 }
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import GhostAnswer from './GhostAnswer.svelte';
+  import GhostBadge from './GhostBadge.svelte';
   import PreviousAnswer from './PreviousAnswer.svelte';
   import type { DisplayRound } from '../lib/country-bonus';
   import type { RoundBlockView } from '$shared/round-pacing';
@@ -71,6 +73,7 @@
                 <td>{row.blockRank}</td>
                 <th scope="row"
                   >{row.name}
+                  {#if row.isGhost}<GhostBadge />{/if}
                   {#if readyIds.includes(row.id)}<ReadyMark />{/if}
                   {#if view.winCondition === 'damage'}
                     <DamageResult {seat} maximum={view.startingHealth} animated />
@@ -91,6 +94,7 @@
       {#each view.results?.entries ?? [] as entry (entry.id)}
         <div>
           {entry.name}
+          {#if entry.isGhost}<GhostBadge />{/if}
           <DamageResult
             seat={view.damage?.find(({ id }) => id === entry.id)}
             maximum={view.startingHealth}
@@ -131,6 +135,7 @@
               <tr>
                 <th scope="row">
                   {entry.name}
+                  {#if entry.isGhost}<GhostBadge />{/if}
                   {#if entry.isAi}
                     <button
                       type="button"
@@ -146,7 +151,11 @@
                 </th>
                 <td>{formatNumberRu(entry.roundScore)}</td>
                 <td>
-                  {#if entry.previous}
+                  {#if entry.ghost}
+                    {#if entry.distanceKm !== null}{formatDistanceRu(entry.distanceKm)} ·
+                    {/if}
+                    <GhostAnswer answer={entry.ghost} />
+                  {:else if entry.previous}
                     <PreviousAnswer previous={entry.previous} currentKm={entry.distanceKm} />
                   {:else}
                     {entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}

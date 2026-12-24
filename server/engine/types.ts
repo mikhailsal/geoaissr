@@ -1,3 +1,9 @@
+import type { HumanGuessState, BotGuessData, PlayerState } from './player-state.ts';
+export type { HumanGuessState, BotGuessData, PlayerState };
+import type { GhostSeat } from '../../shared/ghost.ts';
+import type { GhostConsent, GhostLobby } from './ghost-lobby.ts';
+import type { GhostDraw } from './ghost-pool.ts';
+import type { GhostPlan } from './ghost-schedule.ts';
 import type { Opening } from '../../shared/dejavu.ts';
 import type { DejavuMatch, Revisit } from './dejavu-match.ts';
 import type { PrivateOpening, ViewRendered } from '../../shared/opening-view.ts';
@@ -25,7 +31,6 @@ import type {
   JournalStepPatch,
   Shift,
 } from '../../shared/bot-journal.ts';
-import type { GuessConfidence } from '../../shared/detective-tools.ts';
 import type { MapId } from '../../shared/maps.ts';
 import type { FrameSize, NmpzFrameView } from '../../shared/nmpz.ts';
 import type { PlayStyle } from '../../shared/play-style.ts';
@@ -38,31 +43,6 @@ import type {
   SettingsFile,
 } from '../../shared/storage-schemas.ts';
 
-export interface PlayerState {
-  viewport?: FrameSize;
-  avatar?: AvatarAppearance;
-  profileId?: string;
-  id: string;
-  secret: string;
-  name: string;
-  color: BotSlotConfig['color'];
-  /** Playing color preserved when the host ends a round before scoring. */
-  finalColor?: BotSlotConfig['color'];
-  isHost: boolean;
-  connected: boolean;
-  /** Epoch ms of the latest disconnect; only lobby guests are eligible for expiry. */
-  disconnectedAt?: number;
-  /** Keep earned results, but do not reserve a seat when the lobby reopens. */
-  leftRoom?: boolean;
-  /** Participant ID in the previous match, whose final screen this seat still sees. */
-  finalViewerId?: string;
-  isSpectator: boolean;
-  mapsError?: string;
-  panoLoaded: boolean;
-  totalScore: number;
-  answeredRounds: number;
-  totalDistanceKm: number;
-}
 export interface RoundTarget {
   opening?: Opening;
   nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame; tiles?: TileAccess | null };
@@ -74,26 +54,6 @@ export interface RoundTarget {
   map: MapId;
   region: RegionId;
   fakeSceneIndex: number;
-}
-export interface HumanGuessState {
-  exposure?: { profileId: string; exposedAtMs: number };
-  clockShortened?: boolean;
-  pin: LatLng | null;
-  trail?: LatLng[];
-  confirmed: boolean;
-  confirmedAt: number | null;
-}
-export interface BotGuessData {
-  lat: number;
-  lng: number;
-  /** Mirrors `summary`; kept so older result views keep reading it. */
-  explanation: string;
-  /** First-person summary from `final_guess`; absent on checkpoints. */
-  summary?: string;
-  quip?: string;
-  /** Detective `final_guess` only: how sure the brain is and the clue that decided. */
-  confidence?: GuessConfidence;
-  clue?: string;
 }
 export interface BotRoundState extends BotAccounting {
   guessFinalized?: boolean;
@@ -122,6 +82,8 @@ export interface BotRoundState extends BotAccounting {
   finishedAt: number | null;
 }
 export interface ActiveRoundState {
+  ghostPushAt?: number;
+  ghostIndex?: number;
   roundNumber: number;
   startedLoadingAt: number;
   startImagesReady: boolean;
@@ -174,6 +136,12 @@ export interface RoundArchiveRecord {
 }
 
 export interface RoomState {
+  ghostMode?: true;
+  ghosts?: GhostSeat[];
+  ghostBindings?: GhostConsent[];
+  ghostLobby?: GhostLobby;
+  ghostDraw?: GhostDraw;
+  ghostPlan?: GhostPlan;
   dejavuCount?: number;
   dejavu?: DejavuMatch;
   stopReason?: string;
@@ -213,6 +181,8 @@ export interface RoomState {
 
 export type FinalMatchState = Pick<
   RoomState,
+  | 'ghostMode'
+  | 'ghosts'
   | 'gen'
   | 'settings'
   | 'cameraSchedule'
@@ -226,7 +196,16 @@ export type FinalMatchState = Pick<
   | 'humanVsAiTotal'
 >;
 
+interface GhostTimer {
+  matchId: string;
+  gen: number;
+  roundNumber: number;
+  index: number;
+}
 export type EngineEvent =
+  | (GhostTimer & { type: 'ghost_tick' })
+  | { type: 'add_ghost'; playerId: string; token: string }
+  | { type: 'remove_ghost'; playerId: string; ghostId: string }
   | {
       type: 'player_join';
       viewport?: FrameSize;
@@ -438,6 +417,7 @@ export interface PrepareRoundRequest {
 }
 
 export type EngineEffect =
+  | (GhostTimer & { type: 'schedule_ghost'; atMs: number })
   | { type: 'save_settings'; settings: SettingsFile }
   | { type: 'persist_bot_wins_reset'; botId: string; at: string }
   | { type: 'confirm_quota_reset' }

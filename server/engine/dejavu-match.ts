@@ -1,5 +1,7 @@
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
+import { refreshGhostLobby } from './ghost-lobby.ts';
+import { drawGhost } from './ghost-schedule.ts';
 import { occupiedSeats } from './seats.ts';
 import type { PlayerState, RoomState } from './types.ts';
 
@@ -36,7 +38,9 @@ export function refreshDejavuCount(
   if (state.phase !== 'LOBBY' || state.settings.map !== 'dejavu') {
     return state.dejavuCount === undefined ? state : { ...state, dejavuCount: undefined };
   }
+  if (state.ghostMode) return refreshGhostLobby(state, records, now, !previous);
   if (
+    !previous?.ghostMode &&
     previous?.dejavuCount !== undefined &&
     previous.settings.region === state.settings.region &&
     (previous.players === state.players ||
@@ -54,10 +58,30 @@ export function onStartingRoster(state: RoomState, player: PlayerState): boolean
   );
 }
 
+export function exhausted(state: RoomState, roundNumber: number) {
+  return state.ghostPlan
+    ? !drawGhost(state.ghostPlan, state, roundNumber)
+    : state.dejavu?.remaining.length === 0;
+}
+
 /** Reserve one panorama per round; a transient retry keeps the same reservation. */
-export function drawRevisit(state: RoomState, manualRetry: boolean): RoomState {
+export function drawRevisit(
+  state: RoomState,
+  manualRetry: boolean,
+  roundNumber = state.roundNumber,
+): RoomState {
   const pool = state.dejavu;
   if (!pool || manualRetry) return state;
+  if (state.ghostPlan) {
+    const reservation = drawGhost(state.ghostPlan, state, roundNumber);
+    if (!reservation) throw new Error('Cannot draw from an exhausted ghost schedule');
+    return {
+      ...state,
+      ghostPlan: reservation.plan,
+      ghostDraw: reservation.draw,
+      dejavu: { ...pool, pending: reservation.draw.candidate },
+    };
+  }
   const remaining = [...pool.remaining];
   const [pending] = remaining.splice(Math.floor(Math.random() * remaining.length), 1);
   if (!pending) throw new Error('Cannot draw from an exhausted Déjà Vu pool');

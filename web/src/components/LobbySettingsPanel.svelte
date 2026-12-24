@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
   import { isDynamicGoal } from '$shared/match-goals';
+  import { type GhostAction, ghostTitle, mapPatch } from '../lib/ghost';
+  import GhostLobby from './GhostLobby.svelte';
   import { dejavuShortage } from '$shared/dejavu';
   import { canSelectMapRegion } from '$shared/map-availability';
   import {
@@ -25,17 +27,19 @@
     view: ClientViewState;
     minDurationSec: number;
     connected: boolean;
+    onGhost: GhostAction;
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
     onConfirmQuotaReset: () => void;
   }
 
-  let { view, minDurationSec, connected, onUpdateLobby, onConfirmQuotaReset }: Props = $props();
+  let { view, minDurationSec, connected, onGhost, onUpdateLobby, onConfirmQuotaReset }: Props =
+    $props();
 
   const uid = $props.id();
   const canEdit = $derived(view.viewerIsHost && connected);
   const maxBlock = $derived(isDynamicGoal(view) ? MAX_MATCH_ROUNDS : view.totalRounds);
   const shortage = $derived(
-    view.map === 'dejavu' && view.dejavuCount !== undefined
+    !view.ghostMode && view.map === 'dejavu' && view.dejavuCount !== undefined
       ? dejavuShortage(view.dejavuCount, isDynamicGoal(view) ? 1 : view.totalRounds)
       : null,
   );
@@ -87,9 +91,9 @@
         class="field-select"
         data-testid="map-select"
         disabled={!canEdit}
-        value={view.map}
+        value={view.ghostMode ? 'ghost' : view.map}
         onchange={(e) => {
-          onUpdateLobby({ map: e.currentTarget.value as MapId });
+          onUpdateLobby(mapPatch(e.currentTarget.value as MapId | 'ghost'));
         }}
       >
         {#each MAP_IDS as id (id)}
@@ -100,8 +104,13 @@
               : `: ${available ? MAP_OPTION_NOTES_RU[id] : RU.lobby.mapEmptyInRegion}`}
           </option>
         {/each}
+        <option value="ghost">{ghostTitle}</option>
       </select>
-      <span class="hint" data-testid="map-description">{MAP_DESCRIPTIONS_RU[view.map]}</span>
+      <span class="hint" data-testid="map-description"
+        >{view.ghostMode
+          ? 'Сыграйте против записанных ответов на тех же панорамах с теми же правилами камеры и временем на раунд.'
+          : MAP_DESCRIPTIONS_RU[view.map]}</span
+      >
       {#if view.map === 'dejavu' && view.dejavuCount !== undefined}
         <span aria-live="polite">
           <span data-testid="dejavu-count">Общих панорам: {view.dejavuCount}</span>
@@ -112,6 +121,9 @@
       {/if}
     </label>
 
+    {#if view.ghostMode}
+      <div class="field full-span"><GhostLobby {view} {connected} {onGhost} /></div>
+    {/if}
     <div class="field full-span">
       <span class="lbl" id={`${uid}-region`}>{RU.lobby.regionLabel}</span>
       <RegionPicker

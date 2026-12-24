@@ -196,6 +196,17 @@ For example, replay an NMPZ view in **«Без движения»**. You start f
 
 At the round or block reveal, hover over or tap a translucent pin for that player’s previous date, distance, camera mode and confirmation time. A dotted line joins it to the current pin. **«Прошлые ответы»** starts on; switching it off hides the overlay, not the comparison rows. A change from 1,842 to 36 km shows −1,806 km: closer this time. **«Автозачёт»** means an unconfirmed pin. **«Без ответа»** means no pin, so there’s no marker for that attempt or distance change.
 
+### Play against past guesses
+
+Choose **Карта → «Призрачное дежавю» → «Добавить призрака»**. Choose **«Мой призрак»** to race yourself. Only you can add your own ghost while you’re playing. The host can also add former players who aren’t in the lineup. You need at least one ghost. Each takes one seat, at most one per profile. Bots can play too.
+
+The count beside a name shows how many distinct panoramas would work with that ghost and those already selected. Everyone playing live must have seen the opening view. Each ghost needs a real final pin with the same round time limit and camera rules, including Blink duration and movement. A clock cut before that answer rules it out, but the answer’s own push doesn’t. The server picks the latest eligible attempt at match start, not the highest score. With mixed cameras, even a high count may not cover every scheduled round. Try fewer rounds or a single camera mode.
+
+- **Push off:** Ghosts score without affecting the clock. An otherwise eligible pin with missing timing shows **«Время неизвестно»**.
+- **Push on:** Ghosts use recorded confirmations or verified timeout pins. In a 90-second round with a 15-second push, a ghost confirming at 17 seconds cuts the clock to 32 and triggers **«Призрак торопит вас!»**. If you confirm first at 10 seconds, a ghost at 24.999 seconds scores but one at 25 seconds misses. **«Автозачёт»** never pushes and counts only if the original deadline survives. Nobody waits for ghosts: finishing early or reaching the AI wait limit doesn’t by itself cut their time.
+
+At the round or block reveal, ghosts have their own rows instead of a previous-pin overlay. The current scoring rules apply. **«Не успел»** means zero points and no marker, including in replay. The whole match is **unranked**: even a live winner gets no win in **«Таблица побед»** or the six-hour trophy count.
+
 ---
 
 ## Commands
@@ -287,7 +298,7 @@ The default is **10,000 HP** with **5% growth from round 2**. Growth increases t
 
 ### Round rules and scoring
 
-In **Настройки партии**, the host can enable **Пуш: сократить время после ответа** and enter 1–60 seconds in **Оставить после пуша (с)**. The default is 15 seconds. A confirmed guess caps the remaining time for everyone. In **«Последний выживший»**, only contenders with HP left can shorten the clock. Eliminated players, late arrivals and players who return after forfeiting can still score points, but their guesses cannot trigger a push. Placing a pin or confirming when less time remains keeps the existing deadline. Players still guessing hear the usual warning in the final 15 seconds. Clear **Разрешить ИИ пушить** to let only humans trigger the shorter clock. Push is off by default.
+In **Настройки партии**, the host can enable **Пуш: сократить время после ответа** and enter 1–60 seconds in **Оставить после пуша (с)**. The default is 15 seconds. A confirmed guess caps the remaining time for everyone. In **«Последний выживший»**, only contenders with HP left can shorten the clock. Eliminated players, late arrivals and players who return after forfeiting can still score points, but their guesses cannot trigger a push. Placing a pin or confirming when less time remains keeps the existing deadline. Players still guessing hear the usual warning in the final 15 seconds. Clear **Разрешить ИИ пушить** to prevent bots from shortening the clock. Ghosts follow the human push rules. Push is off by default.
 
 Players still guessing can move their pins until the round screen changes, even after the timer shows 0:00. If a player stops responding during the switch, the server waits up to three seconds and scores the latest pin it received.
 
@@ -391,6 +402,8 @@ During a live round, your browser reports when it displays the uncovered opening
 The server keeps this information with the match, alongside the round’s camera rules, Blink duration if applicable and original time limit. For a manual confirmation it records elapsed time from round start, not from the display report, and whether the clock had already been shortened before that answer. Otherwise it distinguishes an unconfirmed pin from no pin and records whether the clock was shortened and whether time ran out. Older matches remain readable, but without evidence of the opening view they don’t count for «Дежавю».
 
 **«Дежавю» shares each player’s latest attempt at that view before match start** with everyone viewing the results, even if the original match was with other people. The replay keeps that comparison even after you play again. It doesn’t include the source match link, other past players or draft pins. Excluding a game from your statistics doesn’t remove it from the server’s history.
+
+**«Призрачное дежавю»** uses profiles, not nicknames. Solo, your ghost can use any eligible game of yours. With other people playing, each ghost’s answer must come from a game that included its owner and **all** current human players together. This also applies to your own ghost. The results and replay show the ghost’s name and accepted guess, not the source game link or drafts. The ghost adds no game, exposure or statistics to its owner’s profile. If you play against yourself, only your live seat counts toward your history.
 
 Browser storage remains origin-specific. In account rooms, sign in with your login and password. In single-room mode, on a new hostname, browser, or cleared site storage, enter your permanent profile code on the homepage to restore the same identity, music and effects volumes, and mute choices from the server profile. See [Permanent profile codes](#permanent-profile-codes) for login, logout, and recovery details.
 

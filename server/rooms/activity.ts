@@ -10,10 +10,12 @@ export function matchHumanCapacity(enabledBots: number) {
   return Math.min(MAX_HUMANS, MAX_PARTICIPANTS - enabledBots);
 }
 
-/** Late arrivals can play from the next round. Only active matches reserve seats for bots. */
+/** Late arrivals can play from the next round. Ghost lobbies also reserve their selected seats. */
 export function roomHumanCapacity(state: RoomState) {
-  return matchInProgress(state.phase)
-    ? matchHumanCapacity(state.settings.bots.filter((bot) => bot.enabled).length)
+  return matchInProgress(state.phase) || (state.phase === 'LOBBY' && state.ghosts?.length)
+    ? matchHumanCapacity(
+        state.settings.bots.filter((bot) => bot.enabled).length + (state.ghosts?.length ?? 0),
+      )
     : MAX_HUMANS;
 }
 
@@ -35,10 +37,16 @@ export function startDisplacesJoin(
   state: RoomState,
   pendingEnrollments: number,
   members?: ReadonlyMap<string, number>,
+  addingSeat = false,
 ) {
   if (state.phase !== 'LOBBY') return false;
   const seats = occupiedSeats(state);
-  const capacity = matchHumanCapacity(state.settings.bots.filter((bot) => bot.enabled).length);
+  const capacity = matchHumanCapacity(
+    state.settings.bots.filter((bot) => bot.enabled).length +
+      (state.ghosts?.length ?? 0) +
+      Number(addingSeat),
+  );
+  if (addingSeat && seats.length > capacity) return true;
   if (seats.length > capacity) return false; // Already overfull: let the engine explain why.
   const now = Date.now();
   let pending = pendingEnrollments;

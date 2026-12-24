@@ -89,7 +89,8 @@ function freezeRoundColors(state: RoomState): RoomState {
 }
 
 export function finishMatch(state: RoomState, now: number, effects: EngineEffect[]): ReduceOutput {
-  if (state.dejavu) state = { ...state, dejavu: undefined };
+  if (state.dejavu)
+    state = { ...state, dejavu: undefined, ghostPlan: undefined, ghostDraw: undefined };
   state = freezeRoundColors(state);
   if (state.playedRounds.length > 0) {
     effects.push({ type: 'append_match_record', match: state, endedAt: now });
@@ -178,7 +179,11 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
     state: {
       ...state,
       cameraSchedule: planMixedCamera(settings),
+      ghostMode: undefined,
+      ghosts: undefined,
       previousFinal: {
+        ghostMode: state.ghostMode,
+        ghosts: state.ghosts,
         stopReason: state.stopReason,
         cameraSchedule: state.cameraSchedule,
         damageIds: state.damageIds,

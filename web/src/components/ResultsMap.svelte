@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ghostName } from '../lib/ghost';
   import { getParticipantColor } from '$shared/colors';
   import type { RoundResultEntryView } from '$shared/protocol';
   import type { FakeMapArc, FakeMapMarker, FakeMapTrail } from '../lib/fake-canvas';
@@ -17,7 +18,7 @@
 
   type MapEntry = Pick<
     RoundResultEntryView,
-    'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'previous'
+    'id' | 'name' | 'color' | 'isAi' | 'isGhost' | 'lat' | 'lng' | 'previous'
   >;
 
   interface Props {
@@ -114,7 +115,7 @@
       const c = getParticipantColor(entry.color);
       return {
         id: entry.id,
-        label: entry.name,
+        label: ghostName(entry),
         lat: entry.lat,
         lng: entry.lng,
         fillHex: c.hex,
@@ -199,7 +200,7 @@
         lng: entry.lng,
         fillHex: color.hex,
         inkHex: color.inkHex,
-        label: entry.name,
+        label: ghostName(entry),
         isAi: entry.isAi,
         selected: selectedEntryId === entry.id,
         onClick: () => {

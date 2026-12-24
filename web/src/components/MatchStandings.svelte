@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GhostBadge from './GhostBadge.svelte';
   import type { ClientViewState } from '$shared/protocol';
   import { formatNumberRu } from '../i18n/format';
   import DamageResult from './DamageResult.svelte';
@@ -32,6 +33,7 @@
           <td class="rank-cell">{view.winCondition === 'damage' && !seat ? '—' : entry.rank}</td>
           <td>
             <span class="p-name">{entry.name}</span>
+            {#if entry.isGhost}<GhostBadge />{/if}
             {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
             {#if view.winCondition === 'damage'}
               <DamageResult

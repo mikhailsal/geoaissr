@@ -126,6 +126,10 @@ export abstract class GameCommands {
     return draft;
   }
 
+  changeGhost(choice: { token: string } | { ghostId: string }): void {
+    this.client.sendSequenced('token' in choice ? 'add_ghost' : 'remove_ghost', choice);
+  }
+
   updateLobby(patch: LobbySettingsPatch): void {
     const { sent, seq } = this.client.sendSequencedWithSeq('update_lobby', { patch });
     if (!sent) return;

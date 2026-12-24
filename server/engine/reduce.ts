@@ -1,4 +1,6 @@
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
+import { advanceGhosts, handleGhostTick } from './ghost-clock.ts';
+import { handleGhostSelection, refreshGhostLobby } from './ghost-lobby.ts';
 import { handleViewRendered } from './opening-view.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
@@ -380,8 +382,29 @@ export function reduce(
   refreshQuota?: (state: RoomState) => RoomState['quotaSummary'],
   records: readonly MatchRecord[] = [],
 ): ReduceOutput {
+  if (event.type === 'ghost_tick') return handleGhostTick(state, event, now);
+  const advanced =
+    state.phase === 'ROUND_ACTIVE' && state.ghostDraw
+      ? advanceGhosts(state, now, false)
+      : undefined;
+  const out = reduceEvent(advanced?.state ?? state, event, now, refreshQuota, records);
+  if (out.state.phase === 'LOBBY' && out.state.ghostMode)
+    out.state = refreshGhostLobby(out.state, records, now);
+  if (advanced && out.state.phase === 'ROUND_ACTIVE' && state.gen === out.state.gen)
+    out.effects.unshift(...advanced.effects);
+  return out;
+}
+
+function reduceEvent(
+  state: RoomState,
+  event: EngineEvent,
+  now = Date.now(),
+  refreshQuota?: (state: RoomState) => RoomState['quotaSummary'],
+  records: readonly MatchRecord[] = [],
+): ReduceOutput {
   const misc = handleMiscStateEvent(state, event) ?? reduceRoundPrepAndTimeout(state, event, now);
   if (misc) return misc;
+  if (event.type === 'player_viewport') return handleViewport(state, event);
 
   switch (event.type) {
     case 'update_profile':
@@ -391,25 +414,15 @@ export function reduce(
     case 'player_reconnect':
     case 'player_reclaim_nick':
       return handleArrival(state, event, now, refreshQuota);
-    case 'player_viewport': {
-      const p = state.players[event.playerId];
-      const { viewport } = event;
-      if (
-        !p?.connected ||
-        (p.viewport?.width === viewport.width && p.viewport.height === viewport.height)
-      )
-        return { state, effects: [] };
-      return {
-        state: { ...state, players: { ...state.players, [p.id]: { ...p, viewport } } },
-        effects: [],
-      };
-    }
     case 'player_disconnect':
       return handlePlayerDisconnect(state, event, now);
     case 'expire_disconnected_guest':
       return handleGuestSeatExpiry(state, event.playerId, now);
     case 'release_guest_seat':
       return handleReleaseGuestSeat(state, event.playerId, event.targetPlayerId);
+    case 'add_ghost':
+    case 'remove_ghost':
+      return handleGhostSelection(state, event, records, now);
     case 'update_lobby':
       return handleUpdateLobby(state, event.playerId, event.patch);
     case 'add_bot':
@@ -451,4 +464,21 @@ export function reduce(
     default:
       return { state, effects: [] };
   }
+}
+
+function handleViewport(
+  state: RoomState,
+  event: Extract<EngineEvent, { type: 'player_viewport' }>,
+): ReduceOutput {
+  const p = state.players[event.playerId];
+  const { viewport } = event;
+  if (
+    !p?.connected ||
+    (p.viewport?.width === viewport.width && p.viewport.height === viewport.height)
+  )
+    return { state, effects: [] };
+  return {
+    state: { ...state, players: { ...state.players, [p.id]: { ...p, viewport } } },
+    effects: [],
+  };
 }

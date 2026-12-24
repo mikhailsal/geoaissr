@@ -50,7 +50,7 @@ export function createLoadingStateForRound(
   now: number,
   manualRetry = false,
 ): { nextState: RoomState; effects: EngineEffect[] } {
-  state = drawRevisit(ensureRoundCamera(state, roundNumber), manualRetry);
+  state = drawRevisit(ensureRoundCamera(state, roundNumber), manualRetry, roundNumber);
   const humanGuesses: ActiveRoundState['humanGuesses'] = {};
   const nextPlayers: RoomState['players'] = {};
   for (const id of state.playerOrder) {
@@ -92,7 +92,11 @@ export function createLoadingStateForRound(
   };
 
   if (state.phase === 'LOBBY' && state.settings.winCondition === 'damage') {
-    nextState.damageIds = [...Object.keys(humanGuesses), ...Object.keys(bots)];
+    nextState.damageIds = [
+      ...Object.keys(humanGuesses),
+      ...Object.keys(bots),
+      ...(state.ghosts ?? []).map((g) => g.id),
+    ];
   }
   return {
     nextState,

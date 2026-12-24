@@ -22,6 +22,7 @@ export const lobbySettingsPatchSchema = z.object({
   nmpz: z.boolean().optional(),
   blink: z.boolean().optional(),
   blinkSeconds: blinkSecondsSchema.optional(),
+  ghostMode: z.boolean().optional(),
   map: z.enum(MAP_IDS).optional(),
   region: regionIdSchema.optional(),
   aiWaitWindowSec: z.number().int().min(0).max(120).optional(),
@@ -40,4 +41,15 @@ export const updateLobbyMessageSchema = z.object({
   type: z.literal('update_lobby'),
   seq: z.number().int().nonnegative(),
   patch: lobbySettingsPatchSchema,
+});
+
+export const addGhostMessageSchema = z.object({
+  type: z.literal('add_ghost'),
+  seq: z.number().int().nonnegative(),
+  token: z.string().min(1).max(100),
+});
+export const removeGhostMessageSchema = z.object({
+  type: z.literal('remove_ghost'),
+  seq: z.number().int().nonnegative(),
+  ghostId: z.string().min(1).max(100),
 });

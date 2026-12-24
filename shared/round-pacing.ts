@@ -18,6 +18,7 @@ export interface RoundBlockView {
   standings?: Array<{
     id: string;
     name: string;
+    isGhost?: true;
     blockRank: number;
     blockScore: number;
     overallRank: number;

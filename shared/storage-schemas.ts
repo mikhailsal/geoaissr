@@ -1,3 +1,5 @@
+import { validGhostRecord, matchParticipantSummarySchema } from './ghost-record.ts';
+import { ghostAnswerSchema } from './ghost.ts';
 import { previousSchema } from './dejavu.ts';
 import { MAX_SAVED_BOTS } from './participant-limits.ts';
 import { privateOpeningSchema } from './opening-view.ts';
@@ -315,6 +317,7 @@ const archivedAnswerSchema = z.object({
   usedDraft: z.boolean().optional(),
   bot: archivedBotDetailsSchema.optional(),
   previous: previousSchema.optional(),
+  ghost: ghostAnswerSchema.optional(),
   /** A human draft history; only this answer’s profile can read it through statistics. */
   privateGuessTrail: privateGuessTrailSchema.optional(),
   privatePinFeedback: pinPointFeedbackSchema.optional(),
@@ -335,17 +338,7 @@ export const matchRoundRecordSchema = z.object({
   answers: z.array(archivedAnswerSchema).optional(),
 });
 
-export const matchParticipantSummarySchema = z.object({
-  profileId: z.string().optional(),
-  id: z.string(),
-  name: z.string(),
-  isAi: z.boolean(),
-  color: z.enum(PARTICIPANT_COLOR_IDS),
-  totalScore: z.number().int().nonnegative(),
-  rank: z.number().int().positive(),
-  answeredRounds: z.number().int().nonnegative(),
-  totalDistanceKm: z.number().nonnegative(),
-});
+export { matchParticipantSummarySchema };
 
 /** Version of a line in `matches.jsonl`. Version 2 added the map. */
 export const MATCH_RECORD_VERSION = 2;
@@ -399,6 +392,7 @@ function validGoalResult(record: MatchRecord): boolean {
 }
 
 const currentMatchRecordSchema = z.object({
+  ghostMode: z.literal(true).optional(),
   ...matchGoalSettingsSchema.shape,
   stopReason: z.string().min(1).optional(),
   completed: z.boolean().optional(),
@@ -432,7 +426,7 @@ const currentMatchRecordSchema = z.object({
 /** Reads a line of any supported version and gives it back in the current one. */
 export const matchRecordSchema = z.preprocess(
   upgradeLegacyMatchRecord,
-  currentMatchRecordSchema.refine(validGoalResult),
+  currentMatchRecordSchema.refine(validGoalResult).refine(validGhostRecord),
 );
 
 export type MatchRecord = z.infer<typeof currentMatchRecordSchema>;

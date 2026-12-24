@@ -80,6 +80,16 @@ write new fields. Avoiding the map does not make a downgrade safe. If
 preflight rejects a write or return, use a compatible guarded build. Never
 strip fields to pass the guard.
 
+From 0.7.41, review [who can replay past guesses](../README.md#private-opening-views)
+with players. On the clone, restore a «Призрачное дежавю» match with a live
+winner, a ghost hit and a ghost miss. The target must preserve three optional
+version 2 fields through recovery and subsequent writes: `ghostMode: true`
+on the match, `isGhost: true` on a participant without `profileId`, and `ghost`
+on its answers. Older records need no backfill. Confirm that the hit retains
+its recorded context, the miss has no pin and the live win appears in neither
+the victory table nor the six-hour count. To roll back the feature, disable
+new ghost selections and starts but keep compatible readers and win exclusions.
+
 In `--rooms`, expect one fresh sign-in when upgrading from memory-only sessions.
 After that, each browser session survives normal restarts on the same installation
 and origin until revoked or idle for 90 days. Live generations share a private

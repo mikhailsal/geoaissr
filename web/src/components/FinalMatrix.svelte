@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GhostBadge from './GhostBadge.svelte';
   import { Flag } from '@lucide/svelte';
   import type { MatchResults } from '../lib/match-results';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
@@ -93,14 +94,15 @@
               <div class="who">
                 {#if !damageMode || seat}<span class="rk">#{row.rank}</span>{/if}
                 <Avatar
-                  wins6h={row.wins6h}
+                  dimmed={row.isGhost}
+                  wins6h={row.isGhost ? undefined : row.wins6h}
                   name={row.name}
                   colorId={row.color}
                   isAi={row.isAi}
                   size="sm"
                 />
                 <span class="participant-name" title={row.name}
-                  >{row.name}
+                  >{#if row.isGhost}<GhostBadge /><br />{/if}{row.name}
                   <b class="mobile-total">{formatNumberRu(row.totalScore)}</b></span
                 >
               </div>

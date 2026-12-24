@@ -6,9 +6,10 @@
     totalMs: number;
     subLabel?: string;
     danger?: boolean;
+    ghostPush?: boolean;
   }
 
-  let { remainingMs, totalMs, subLabel, danger = false }: Props = $props();
+  let { remainingMs, totalMs, subLabel, ghostPush = false, danger = false }: Props = $props();
 
   const RADIUS = 24;
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -42,6 +43,9 @@
   </svg>
   <div class="readout">
     <span class="digits">{clockText}</span>
+    {#if ghostPush}<span class="push" role="status" data-testid="ghost-push"
+        >Призрак торопит вас!</span
+      >{/if}
     {#if subLabel}
       <span class="sub">{subLabel}</span>
     {/if}
@@ -104,6 +108,11 @@
     line-height: 1.1;
   }
 
+  .push {
+    font-size: 14px;
+    max-width: 9rem;
+    line-height: 1.1;
+  }
   .sub {
     font-size: 0.78rem;
     color: var(--paper-dim);

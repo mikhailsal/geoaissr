@@ -84,7 +84,7 @@ function budget(state: RoomState, rounds?: number) {
     ...calculateWorstCaseMatchCost({
       ...options,
       rounds: rounds ?? options.rounds,
-      humanCount: matchHumanCapacity(bots),
+      humanCount: matchHumanCapacity(bots + (state.ghosts?.length ?? 0)),
     }),
     bots,
   };

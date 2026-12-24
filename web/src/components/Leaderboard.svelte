@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ghostName } from '../lib/ghost';
   import type { ResultStanding } from '../lib/match-results';
   import type { ReplayStandings } from '../lib/replay-standings';
   import { flip } from 'svelte/animate';
@@ -84,7 +85,7 @@
                 style:--line-color={`var(--${player.color})`}
                 style:left={`${x(i)}px`}
                 style:top={`${y(rank)}px`}
-                title={`${player.name} · раунд ${rounds[i]} · место ${rank}`}
+                title={`${ghostName(player)} · раунд ${rounds[i]} · место ${rank}`}
               ></span>
             {/if}
           {/each}
@@ -107,7 +108,7 @@
             selected = selected === row.id ? null : row.id;
           }}
         >
-          {row.name}<span class="sr-only">
+          {ghostName(row)}<span class="sr-only">
             · Место {row.rank}, {formatPointsRu(row.totalScore)}</span
           >
         </button>

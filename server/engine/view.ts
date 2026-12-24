@@ -1,6 +1,8 @@
+import { ghostView } from './ghost-lobby.ts';
+import { hideGhostResults, revealedEntries } from './ghost-reveal.ts';
 import { archivedCamera, cameraView } from './camera.ts';
 import { playedCamera } from '../../shared/camera.ts';
-import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
+import { projectRoundCamera } from './view-camera.ts';
 import { playingColors, playingHumansInRound } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
@@ -55,49 +57,6 @@ function projectPlayers(
   return players;
 }
 
-function projectRoundCamera(
-  state: RoomState,
-  viewerId: string,
-  target: NonNullable<RoomState['loadingOrActive']>['target'],
-) {
-  if (!target) return {};
-  const { opening, panoId, fakeSceneIndex } = target;
-  const visible = opening ? { opening } : {};
-  if (target.nmpzFrame) {
-    const { width, height, heading, url, displaySize, tiles } = target.nmpzFrame;
-    const player = state.players[viewerId];
-    const participating =
-      player?.connected &&
-      !player.leftRoom &&
-      !player.isSpectator &&
-      state.loadingOrActive?.humanGuesses[viewerId] !== undefined;
-    const tilePlan = state.fakeMode
-      ? target.nmpzFrame.tilePlan
-      : participating
-        ? tiles?.forViewer(viewerId, true)
-        : undefined;
-    return {
-      ...visible,
-      ...(opening &&
-        (opening.horizontalFov !== NMPZ_FOV || opening.pitch !== NMPZ_PITCH) && {
-          panoId,
-          fakeSceneIndex,
-        }),
-      nmpzFrame: {
-        width,
-        height,
-        heading,
-        url,
-        ...(displaySize && { displaySize }),
-        ...(tilePlan && { tilePlan }),
-        ...(!state.fakeMode && tiles === undefined && { panoramaId: target.panoId }),
-        ...(!state.fakeMode && tiles !== undefined && !tilePlan && { hdUnavailable: true }),
-      },
-    };
-  }
-  return { ...visible, panoId, fakeSceneIndex };
-}
-
 function projectLoading(state: RoomState, viewerId: string): ClientViewState['loading'] {
   const active = state.loadingOrActive;
   if (state.phase !== 'ROUND_LOADING' || !active) return undefined;
@@ -129,6 +88,7 @@ function projectActive(state: RoomState, viewerId: string, now: number): ClientV
     ...(active.blinkEndsAt === undefined || now < active.blinkEndsAt
       ? projectRoundCamera(state, viewerId, active.target)
       : {}),
+    ghostPushAt: active.ghostPushAt,
     blinkEndsAt: active.blinkEndsAt,
     endsAt: active.endsAt ?? active.roundDeadlineAt ?? 0,
     allHumansConfirmed: active.allHumansConfirmedAt !== null,
@@ -168,17 +128,19 @@ function projectResults(
 ): ClientViewState['results'] {
   const res = state.results;
   if (state.phase !== 'ROUND_RESULTS' || !res) return undefined;
-  const matchStandings = state.settings.showMatchStandings
-    ? computeFinalRankings(state, progress).map(({ rank, item }) => ({
-        id: item.id,
-        name: item.name,
-        rank,
-        totalScore: item.totalScore,
-        ...(progress.damage && {
-          contestScore: progress.damage.find((seat) => seat.id === item.id)?.score,
-        }),
-      }))
-    : undefined;
+  const matchStandings =
+    !hideGhostResults(state) && state.settings.showMatchStandings
+      ? computeFinalRankings(state, progress).map(({ rank, item }) => ({
+          id: item.id,
+          isGhost: item.isGhost,
+          name: item.name,
+          rank,
+          totalScore: item.totalScore,
+          ...(progress.damage && {
+            contestScore: progress.damage.find((seat) => seat.id === item.id)?.score,
+          }),
+        }))
+      : undefined;
   return {
     completion: res.completion,
     autoAdvance: res.autoAdvance,
@@ -190,7 +152,7 @@ function projectResults(
     targetLat: res.target.lat,
     targetLng: res.target.lng,
     countryNameRu: res.target.countryNameRu,
-    entries: res.entries.map((entry) => ({
+    entries: revealedEntries(state, res.entries).map((entry) => ({
       ...roundRevealEntry(state, forViewer(entry, viewerIsHost)),
       wins6h: entry.isAi
         ? (state.wins6h.byBotId[entry.id] ?? 0)
@@ -230,6 +192,7 @@ function projectFinal(
       ? (wins6h.byBotId[item.id] ?? 0)
       : (wins6h.byProfileId[state.players[item.id]?.profileId ?? ''] ?? 0),
     id: item.id,
+    isGhost: item.isGhost,
     name: item.name,
     color: item.color,
     isAi: item.isAi,
@@ -247,7 +210,7 @@ function projectFinal(
     }),
   }));
   const rounds = projectArchivedRounds(state, viewerId, wins6h);
-  const hasHuman = standings.some((s) => !s.isAi);
+  const hasHuman = standings.some((s) => !s.isAi && !s.isGhost);
   const hasAi = standings.some((s) => s.isAi);
   return {
     ...finalGoalFields(state, progress),
@@ -280,6 +243,8 @@ function projectArchivedRounds(
         name: entry.name,
         color: entry.color,
         isAi: entry.isAi,
+        isGhost: entry.isGhost,
+        ghost: entry.ghost,
         rank: entry.rank,
         lat: entry.lat,
         lng: entry.lng,
@@ -305,7 +270,13 @@ function projectArchivedRounds(
 }
 
 function blockReplayRounds(state: RoomState, gen: number): RoomState['playedRounds'] | undefined {
-  if (state.phase !== 'ROUND_RESULTS' || state.gen !== gen || !state.results) return;
+  if (
+    state.phase !== 'ROUND_RESULTS' ||
+    state.gen !== gen ||
+    !state.results ||
+    hideGhostResults(state)
+  )
+    return;
   const size = blockSizeAtResults(state.settings.pauseEveryRounds, state.roundNumber);
   if (size) return state.playedRounds.slice(-size);
 }
@@ -327,6 +298,7 @@ function projectBlock(
     rounds,
     standings: blockRankings(state, playedRounds).map(({ item, rank }) => ({
       id: item.id,
+      isGhost: item.isGhost,
       name: item.name,
       blockRank: rank,
       blockScore: item.totalScore,
@@ -392,6 +364,27 @@ function projectBots(
   });
 }
 
+function publicProgress(
+  state: RoomState,
+  final: FinalMatchState | undefined,
+  progress: GoalProgress,
+) {
+  const settings = (final ?? state).settings;
+  if (!final && hideGhostResults(state)) return { ...goalFields(settings) };
+  return {
+    ...goalFields(settings),
+    ...(isDynamicGoal(settings) && { goalReached: progress.complete }),
+    ...(progress.damage && {
+      damage: final ? progress.damage : projectDamage(state, progress.damage),
+    }),
+    settingsNotice:
+      final || state.phase === 'LOBBY' || !isDynamicGoal(settings)
+        ? state.settingsNotice
+        : scoreLimitNotice(state, progress),
+    quotaWarning: quotaWarning(state, progress),
+  };
+}
+
 export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
@@ -417,11 +410,8 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     fakeMode: state.fakeMode,
     roundNumber: match.roundNumber,
     totalRounds: settings.rounds,
-    ...goalFields(settings),
-    ...(isDynamicGoal(settings) && { goalReached: progress.complete }),
-    ...(progress.damage && {
-      damage: final ? progress.damage : projectDamage(state, progress.damage),
-    }),
+    ...publicProgress(state, final, progress),
+    ...ghostView(state, match, viewerId),
     roundDurationSec: settings.roundDurationSec,
     ...cameraView(match),
     map: settings.map,
@@ -430,7 +420,9 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     showMatchStandings: settings.showMatchStandings,
     pauseEveryRounds: settings.pauseEveryRounds,
     lobbyReadyIds: lobby ? state.lobbyReadyIds : undefined,
-    ...(lobby && settings.map === 'dejavu' && { dejavuCount: state.dejavuCount ?? 0 }),
+    ...(lobby &&
+      !state.ghostMode &&
+      settings.map === 'dejavu' && { dejavuCount: state.dejavuCount ?? 0 }),
     pushEnabled: settings.pushEnabled,
     pushSeconds: settings.pushSeconds,
     allowBotPush: settings.allowBotPush,
@@ -440,12 +432,10 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     roundGrowthEnabled: settings.roundGrowthEnabled,
     roundGrowthPercent: settings.roundGrowthPercent,
     roundGrowthStartRound: settings.roundGrowthStartRound,
-    startBlockedReasons: lobby ? computeStartBlockedReasons(state) : [],
-    settingsNotice:
-      final || state.phase === 'LOBBY' || !isDynamicGoal(settings)
-        ? state.settingsNotice
-        : scoreLimitNotice(state, progress),
-    quotaWarning: quotaWarning(state, progress),
+    startBlockedReasons:
+      lobby && (!state.ghostMode || state.ghostLobby?.options.has(viewerId))
+        ? computeStartBlockedReasons(state)
+        : [],
     matchWriteError: state.matchWriteError,
     winsWarning: state.winsWarning,
     tunnel: state.tunnel,

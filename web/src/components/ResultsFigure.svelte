@@ -8,7 +8,7 @@
     appearance,
     celebrate = false,
   }: {
-    player: { name: string; isAi: boolean; color: ParticipantColorId };
+    player: { name: string; isAi: boolean; isGhost?: true; color: ParticipantColorId };
     appearance?: AvatarAppearance;
     celebrate?: boolean;
   } = $props();
@@ -25,7 +25,13 @@
       label={player.name}
     />
   {:else}
-    <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="lg" />
+    <Avatar
+      dimmed={player.isGhost}
+      name={player.name}
+      colorId={player.color}
+      isAi={player.isAi}
+      size="lg"
+    />
   {/if}
 </div>
 

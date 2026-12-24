@@ -1,3 +1,4 @@
+import { scoreGhostsForRound } from './ghost-results.ts';
 import { scoredComparison } from './result-comparisons.ts';
 import { archiveOpening } from './opening-view.ts';
 import { playingColors } from './seats.ts';
@@ -120,7 +121,7 @@ function scoreHumansForRound(
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
       ...score,
-      ...scoredComparison(state, pid),
+      ...(!state.ghostMode && scoredComparison(state, pid)),
       totalScore,
       thumbs: [],
     });
@@ -212,10 +213,12 @@ function buildResultsState(
   humansTotal: number;
   aiTotal: number;
 } {
-  const hasHuman = entries.some((e) => !e.isAi);
+  const hasHuman = entries.some((e) => !e.isAi && !e.isGhost);
   const hasAi = entries.some((e) => e.isAi);
   const hvAiRound = computeHumanVsAiRound(
-    entries.map((e) => ({ isAi: e.isAi, playedRound: e.distanceKm !== null, score: e.roundScore })),
+    entries
+      .filter((e) => !e.isGhost)
+      .map((e) => ({ isAi: e.isAi, playedRound: e.distanceKm !== null, score: e.roundScore })),
   );
   const humansMean = hvAiRound.humansMean ?? 0;
   const aiMean = hvAiRound.aiMean ?? 0;
@@ -274,7 +277,7 @@ const IDLE_ROUNDS = 3;
 
 function hasHumanPin(round: RoundArchiveRecord): boolean {
   return Object.values(round.entriesByParticipant).some(
-    (entry) => !entry.isAi && entry.distanceKm !== null,
+    (entry) => !entry.isAi && !entry.isGhost && entry.distanceKm !== null,
   );
 }
 
@@ -314,7 +317,8 @@ export function finishActiveRoundToResults(
   const humanRes = scoreHumansForRound(state, active, scorePin);
   const botRes = scoreBotsForRound(state, active, finalizedBots, scorePin, now);
 
-  const entries = rankRoundEntries([...humanRes.rawEntries, ...botRes.rawEntries]);
+  const ghosts = scoreGhostsForRound(state, scorePin);
+  const entries = rankRoundEntries([...humanRes.rawEntries, ...botRes.rawEntries, ...ghosts]);
   const built = buildResultsState(state, active, entries, now);
   const humanWaitMs =
     active.allHumansConfirmedAt !== null && Object.keys(finalizedBots).length > 0
@@ -385,12 +389,14 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     lng: entry.lng,
     distanceKm: entry.distanceKm,
     roundScore: entry.roundScore,
-    countryBonusPoints: entry.countryBonusPoints ?? 0,
+    countryBonusPoints: entry.isGhost ? entry.countryBonusPoints : (entry.countryBonusPoints ?? 0),
     growthPoints: entry.growthPoints,
+    ...(entry.ghost && { ghost: entry.ghost }),
     ...(entry.previous && { previous: entry.previous }),
-    privateGuessTrail: entry.isAi ? undefined : round.humanGuessTrails?.[entry.id],
-    privatePinFeedback: entry.isAi ? undefined : round.humanPinFeedback?.[entry.id],
-    correctCountry: entry.correctCountry ?? false,
+    privateGuessTrail: entry.isAi || entry.isGhost ? undefined : round.humanGuessTrails?.[entry.id],
+    privatePinFeedback:
+      entry.isAi || entry.isGhost ? undefined : round.humanPinFeedback?.[entry.id],
+    correctCountry: entry.isGhost ? entry.correctCountry : (entry.correctCountry ?? false),
     explanation: entry.isAi ? entry.journal?.summary || entry.explanation : undefined,
     usedDraft: entry.isAi ? entry.usedDraft : undefined,
     bot: entry.isAi
@@ -415,9 +421,11 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
   const { countryBonusEnabled, countryMultiplier, countryScoreCap } = state.settings;
   const progress = matchProgress(state);
   const rankMap = computeFinalRankings(state, progress);
-  const participants = rankMap.map((r) => ({
+  const participants = rankMap.map((r): MatchRecord['participants'][number] => ({
     id: r.item.id,
-    profileId: r.item.isAi ? undefined : state.players[r.item.id]?.profileId,
+    ...(r.item.isGhost
+      ? { isGhost: r.item.isGhost }
+      : { profileId: r.item.isAi ? undefined : state.players[r.item.id]?.profileId }),
     name: r.item.name,
     isAi: r.item.isAi,
     color: r.item.color,
@@ -426,11 +434,12 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     answeredRounds: r.item.answeredRounds,
     totalDistanceKm: r.item.totalAnsweredDistanceKm,
   }));
-  const hasHuman = participants.some((p) => !p.isAi);
+  const hasHuman = participants.some((p) => !p.isAi && !p.isGhost);
   const hasAi = participants.some((p) => p.isAi);
 
   return {
     version: MATCH_RECORD_VERSION,
+    ...(state.ghostMode && { ghostMode: state.ghostMode }),
     matchId: state.matchId,
     startedAt: state.matchStartedAt ?? new Date(now).toISOString(),
     endedAt: new Date(now).toISOString(),

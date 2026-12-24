@@ -1,4 +1,6 @@
 <script lang="ts">
+  import GhostAnswer from './GhostAnswer.svelte';
+  import GhostBadge from './GhostBadge.svelte';
   import PreviousAnswer from './PreviousAnswer.svelte';
   import { MessageCircleQuestion } from '@lucide/svelte';
   import { roundScoreMaximum } from '$shared/score';
@@ -61,7 +63,8 @@
           <td class="participant">
             <div class="player-cell">
               <Avatar
-                wins6h={entry.wins6h}
+                dimmed={entry.isGhost}
+                wins6h={entry.isGhost ? undefined : entry.wins6h}
                 name={entry.name}
                 colorId={entry.color}
                 isAi={entry.isAi}
@@ -75,6 +78,7 @@
                   selectedId = entry.id;
                 }}>{entry.name}</button
               >
+              {#if entry.isGhost}<GhostBadge />{/if}
               {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
             </div>
             {#if view.winCondition === 'damage'}
@@ -90,7 +94,9 @@
                 {/key}
               </div>
             {/if}
-            {#if entry.previous}
+            {#if entry.ghost}
+              <div class="history"><GhostAnswer answer={entry.ghost} /></div>
+            {:else if entry.previous}
               <div class="history">
                 <PreviousAnswer previous={entry.previous} currentKm={entry.distanceKm} />
               </div>
@@ -99,7 +105,7 @@
           <td class="distance">
             {#if entry.distanceKm !== null}
               {formatDistanceRu(entry.distanceKm)}
-            {:else}
+            {:else if !entry.ghost}
               <span class="muted"
                 >{entry.isAi ? RU.results.noBotGuess : RU.results.noHumanAnswer}</span
               >

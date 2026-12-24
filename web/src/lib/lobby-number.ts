@@ -36,9 +36,9 @@ export function readGrowthStart(input: HTMLInputElement, stored: number): number
 
 export const addOffHint = 'Новый ИИ будет выключен.';
 
-export function lobbyCapacity(humans: number, bots: readonly { enabled: boolean }[]) {
+export function lobbyCapacity(humans: number, bots: readonly { enabled: boolean }[], ghosts = 0) {
   const playing = bots.filter((bot) => bot.enabled).length;
-  const excess = playing - botSeatLimit(humans);
+  const excess = playing - botSeatLimit(humans + ghosts);
   const overfull = excess > 0 ? `Не хватает мест: ${excess}. Выключите лишних ИИ в списке.` : null;
   const enableBlocked =
     overfull ??
@@ -47,7 +47,7 @@ export function lobbyCapacity(humans: number, bots: readonly { enabled: boolean 
       : null);
   return {
     playing,
-    seats: `Места в партии: ${humans + playing} из ${MAX_PARTICIPANTS}`,
+    seats: `Места в партии: ${humans + playing + ghosts} из ${MAX_PARTICIPANTS}`,
     savedFull: bots.length >= MAX_SAVED_BOTS,
     overfull,
     enableBlocked,
