@@ -431,6 +431,39 @@ testPanorama(
 );
 
 testPanorama(
+  'a WebGL draw before SDK status survives presentation without canvas capture support',
+  async ({ page, fixtureUrl }) => {
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(HTMLCanvasElement.prototype, 'captureStream');
+    });
+    await page.goto(`${fixtureUrl}?opening&webgl`);
+    const pano = page.getByTestId('google-panorama');
+    await expect(pano).toHaveAttribute('data-pano', 'requested');
+    const alpha = await pano.locator('canvas').evaluate(async (canvas: HTMLCanvasElement) => {
+      if (Reflect.has(canvas, 'captureStream')) throw new Error('Canvas capture still available');
+      const gl = canvas.getContext('webgl');
+      if (!gl) throw new Error('Missing WebGL context');
+      canvas.dispatchEvent(new Event('mock-paint', { bubbles: true }));
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      });
+      const pixel = new Uint8Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return pixel[3];
+    });
+    expect(alpha).toBe(0);
+    await pano.dispatchEvent('mock-status');
+    expect(await receipts(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await expect.poll(() => receipts(page)).toMatchObject([{ pano: 'requested', covered: false }]);
+  },
+);
+
+testPanorama(
   'imagery first painted after the player moves cannot certify the opening camera',
   async ({ page, fixtureUrl }) => {
     const pano = await mountOpening(page, fixtureUrl, '&blank');
