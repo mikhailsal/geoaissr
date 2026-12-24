@@ -71,6 +71,7 @@
   }
   .media {
     grid-area: media;
+    min-width: 0;
   }
   .text {
     grid-area: text;
@@ -117,11 +118,11 @@
   .effect.stronger {
     color: var(--ok);
   }
-  /* Wide cards: a single frame sits in a 128 px column beside the title and text. A Detective
+  /* Wide cards: a single frame sits in a square column beside the title and text. A Detective
      exchange may bring several frames, so it keeps the one-column order. */
   @container (min-width: 480px) {
     .step.has-media:not(.observe):not(.ask) {
-      grid-template-columns: 128px minmax(0, 1fr);
+      grid-template-columns: clamp(160px, 28%, 240px) minmax(0, 1fr);
       grid-template-rows: auto 1fr;
       grid-template-areas: 'media title' 'media text';
       column-gap: var(--sp-3);

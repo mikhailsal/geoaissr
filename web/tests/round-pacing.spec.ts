@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { formatNumberRu } from '../src/i18n/format';
 import { submitAt } from './results-fixture';
 import { startIsolatedFakeServer } from './helpers';
@@ -114,6 +114,121 @@ test('a connected guest can cancel the host start question by marking ready', as
   }
 });
 
+async function inspectAutomaticPreview(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'почему?' }).click();
+  const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+  await expect(reader.getByRole('article', { name: 'Мысли Клод' })).toBeVisible();
+}
+
+async function expectContained(child: Locator, parent: Locator): Promise<void> {
+  const [panelBox, cardBox] = await child.evaluate(
+    (card, panel) => {
+      const bounds = (node: Element) => {
+        const { x, width, height } = node.getBoundingClientRect();
+        if (!node.isConnected || !node.checkVisibility() || width <= 0 || height <= 0) return null;
+        return { x, width };
+      };
+      if (!panel.contains(card)) throw new Error('Content outside its panel');
+      return [bounds(panel), bounds(card)];
+    },
+    await parent.elementHandle(),
+  );
+  if (!panelBox || !cardBox) throw new Error('Missing panel or content');
+  expect(cardBox.x).toBeGreaterThanOrEqual(panelBox.x);
+  expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+}
+
+async function inspectBlockJournal(page: Page, replay: Locator): Promise<void> {
+  const results = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
+  const why = results.getByRole('button', { name: 'почему?', exact: true });
+  await why.scrollIntoViewIfNeeded();
+  await expectContained(results, replay);
+  const before = await results.boundingBox();
+  const panelBefore = await replay.boundingBox();
+  await why.click();
+  const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+  const journal = reader.getByRole('article', { name: 'Мысли Клод' });
+  await expect(journal).toContainText('Раунд 1 · Россия');
+  await expect(journal.locator('.bot-story')).toContainText('Россия');
+  await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
+  await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
+  const close = journal.getByRole('button', { name: 'свернуть', exact: true });
+  // The sticky button must stay fully visible as the journal thumbnails load.
+  await close.evaluate((button) => {
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  });
+  await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
+  await expectContained(journal, reader);
+  await expect(close).toBeInViewport({ ratio: 1 });
+  const background = page.locator('section.replay');
+  expect(await background.boundingBox()).toEqual(panelBefore);
+  expect(await background.locator('table').boundingBox()).toEqual(before);
+  await close.click();
+  await expect(journal).toHaveCount(0);
+  await expect(why).toBeFocused();
+  await why.click();
+  await expect(journal).toBeVisible();
+  await expect(journal.getByRole('button', { name: /^Ход за ходом/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await page.keyboard.press('Escape');
+  await expect(journal).toHaveCount(0);
+  await expect(why).toBeFocused();
+
+  // Claude's guess is halfway between the target and the human guess. Zoom to
+  // separate all three hit areas while keeping the bot at the canvas centre.
+  const zoom = replay.getByRole('button', { name: 'Приблизить карту' });
+  for (let i = 0; i < 6; i++) await zoom.click();
+  await replay.getByTestId('offline-results-map').locator('canvas').click();
+  await expect(journal).toContainText('Раунд 1 · Россия');
+  await expect(journal.locator('.bot-story')).toContainText('Россия');
+  await close.click();
+  await expect(journal).toHaveCount(0);
+  await expect(why).toBeFocused();
+  await expect(replay.getByRole('button', { name: /^Раунд 1 ·/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+}
+
+// Value: protects=standings scroll and focus during bot pin inspection;
+// fails_when=opening a journal replaces the standings or closing loses the reading position;
+// why_new=block replay has no standings tab; seam=constrain the two-player table to force overflow;
+// no_claim=offline pins only, not Google Maps.
+test('a bot pin keeps the scrolled standings open behind the journal', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ rounds: 2, seedBot: true });
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await submitAt(page, [{ lat: 55.7558 + 0.8, lng: 37.6173 + 0.8 }]);
+    await join(page, server.hostUrl, 'Оля');
+    await page.getByRole('button', { name: 'Начать', exact: true }).click();
+    await guess(page);
+    const standings = page.getByRole('tab', { name: 'Рейтинг за игру' });
+    await standings.click();
+    const scroll = page.locator('#match-standings-panel .table-scroll');
+    const offset = await scroll.evaluate((panel) => {
+      panel.style.maxHeight = '60px';
+      panel.scrollTop = panel.scrollHeight;
+      return panel.scrollTop;
+    });
+    expect(offset).toBeGreaterThan(0);
+    const zoom = page.getByRole('button', { name: 'Приблизить карту' });
+    for (let i = 0; i < 6; i++) await zoom.click();
+    await page.getByTestId('offline-results-map').locator('canvas').click();
+    const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+    await expect(reader.getByRole('article', { name: 'Мысли Клод' })).toBeVisible();
+    await expect(scroll).toHaveJSProperty('scrollTop', offset);
+    await page.keyboard.press('Escape');
+    await expect(reader).toHaveCount(0);
+    await expect(standings).toHaveAttribute('aria-selected', 'true');
+    await expect(standings).toBeFocused();
+    await expect(scroll).toHaveJSProperty('scrollTop', offset);
+  } finally {
+    await server.stop();
+  }
+});
+
 // Value: protects=block replays keep per-round bot explanations available without revealing hidden standings;
 // fails_when=aggregate scores appear mid-match, round one's bot journal cannot be opened, or closing loses focus;
 // why_new=the existing block fixture has no bot and keeps standings enabled; seam=none;
@@ -123,6 +238,7 @@ test('a block without standings still lets players read and close an earlier bot
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 2, seedBot: true });
   try {
+    await submitAt(page, [{ lat: 55.7558 + 0.8, lng: 37.6173 + 0.8 }]);
     await join(page, server.hostUrl, 'Оля');
     const settings = await openLobbyDialog(page, 'Настройки партии');
     await settings.getByLabel('Пауза между раундами').selectOption('2');
@@ -137,52 +253,19 @@ test('a block without standings still lets players read and close an earlier bot
     await guess(page);
     const preview = page.getByText('Скоро начнётся следующий раунд');
     await expect(preview).toBeVisible({ timeout: 12_000 });
-    await expect(preview).toBeHidden({ timeout: 8_000 });
+    // Start the same deadline before inspecting: reading must not buy extra time.
+    await Promise.all([
+      expect(preview).toBeHidden({ timeout: 8_000 }),
+      inspectAutomaticPreview(page),
+    ]);
+    await expect(page.locator('.journal-reader')).toHaveCount(0);
     await guess(page);
     const replay = page.getByRole('region', { name: 'Разбор блока' });
     await expect(replay).toBeVisible({ timeout: 12_000 });
     await expect(page.getByRole('table', { name: 'Места и очки за блок' })).toHaveCount(0);
     await page.setViewportSize({ width: 850, height: 800 });
     await replay.getByRole('button', { name: /^Раунд 1 ·/ }).click();
-    const results = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
-    const why = results.getByRole('button', { name: 'почему?', exact: true });
-    await why.click();
-    const journal = replay.getByRole('article', { name: 'Мысли Клод' });
-    await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
-    await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
-    const close = journal.getByRole('button', { name: 'свернуть', exact: true });
-    // Scroll the sticky button in the document, without carrying a remote element handle
-    // across layout changes as the journal thumbnails load. It must still be fully visible.
-    await close.evaluate((button) => {
-      button.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-    });
-    await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
-    // Measure the sticky card and its panel in one layout after scrolling.
-    const [panelBox, cardBox] = await journal.evaluate(
-      (card, panel) => {
-        const bounds = (node: Element) => {
-          const { x, width, height } = node.getBoundingClientRect();
-          if (!node.isConnected || !node.checkVisibility() || width <= 0 || height <= 0)
-            return null;
-          return { x, width };
-        };
-        if (!panel.contains(card)) throw new Error('Bot card outside replay');
-        return [bounds(panel), bounds(card)];
-      },
-      await replay.elementHandle(),
-    );
-    if (!panelBox || !cardBox) throw new Error('Missing replay or bot card');
-    expect(cardBox.x).toBeGreaterThanOrEqual(panelBox.x);
-    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
-    await expect(close).toBeInViewport({ ratio: 1 });
-    await close.click();
-    await expect(journal).toHaveCount(0);
-    await expect(why).toBeFocused();
-    await why.click();
-    await expect(journal).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(journal).toHaveCount(0);
-    await expect(why).toBeFocused();
+    await inspectBlockJournal(page, replay);
     await page.getByRole('button', { name: 'К итогам', exact: true }).click();
     await expect(page.locator('.rounds-matrix')).toBeVisible({ timeout: 12_000 });
   } finally {

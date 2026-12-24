@@ -1,12 +1,7 @@
 import { accountRoomId } from './account-room';
 import { LobbyAvatars } from './lobby-avatars.svelte';
 import { GameCommands } from './game-commands.svelte';
-import type {
-  ClientViewState,
-  ConfirmedReaders,
-  RoundResultEntryView,
-  ServerMessage,
-} from '$shared/protocol';
+import type { ClientViewState, ConfirmedReaders, ServerMessage } from '$shared/protocol';
 import { ServerClock } from './clock';
 import {
   clearProfile,
@@ -62,7 +57,6 @@ export class GameStore extends GameCommands {
   closingRoundGen = $state<number | null>(null);
   localPin = $state<{ roundNumber: number; lat: number; lng: number } | null>(null);
   visionToastByBot = $state<Record<string, VisionToast | undefined>>({});
-  activeBotCard = $state<{ roundNumber: number; entry: RoundResultEntryView } | null>(null);
   clockTick = $state(0);
   private readonly clock = new ServerClock();
   private readonly wsClient: GeoWsClient;
@@ -279,7 +273,6 @@ export class GameStore extends GameCommands {
     if (view.phase === 'LOBBY') this.avatars.syncBots(view.bots);
     else if (prevPhase === 'LOBBY') this.avatars.reset();
     if (prevRound !== view.roundNumber || prevPhase !== view.phase) {
-      if (view.phase !== 'ROUND_RESULTS') this.activeBotCard = null;
       this.closingRoundGen = null;
       this.pinDirty = false;
       if (view.phase !== 'ROUND_ACTIVE') {
@@ -373,7 +366,6 @@ export class GameStore extends GameCommands {
     this.localPin = null;
     this.unsentPanoLoaded = null;
     this.resendPinOnNextState = false;
-    this.activeBotCard = null;
     this.mapsJsFatalError = null;
     this.offlinePinWarning = false;
     this.visionToastByBot = {};
@@ -478,14 +470,5 @@ export class GameStore extends GameCommands {
       this.submitGuessSeq = null;
       this.offlinePinWarning = true;
     }
-  }
-
-  openBotCard(roundNumber: number, entry: RoundResultEntryView): void {
-    this.activeBotCard = { roundNumber, entry };
-  }
-
-  closeBotCard(): void {
-    if (!this.activeBotCard) return;
-    this.activeBotCard = null;
   }
 }

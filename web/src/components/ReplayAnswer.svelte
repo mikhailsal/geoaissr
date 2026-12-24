@@ -30,7 +30,7 @@
     outOfContest?: boolean;
     absent?: boolean;
     selected: boolean;
-    onclick: () => void;
+    onclick: (button: HTMLButtonElement) => void;
   } = $props();
 
   const canInspect = $derived(
@@ -38,7 +38,17 @@
   );
 </script>
 
-<button type="button" class="answer" {id} disabled={!canInspect} aria-pressed={selected} {onclick}>
+<button
+  type="button"
+  class="answer"
+  {id}
+  disabled={!canInspect}
+  aria-pressed={selected}
+  aria-haspopup={player.isAi && canInspect ? 'dialog' : undefined}
+  onclick={(event) => {
+    onclick(event.currentTarget);
+  }}
+>
   <span class="identity">
     <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="sm" />
     <span class="who">

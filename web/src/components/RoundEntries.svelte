@@ -6,7 +6,6 @@
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import Avatar from './Avatar.svelte';
-  import BotCard from './BotCard.svelte';
   import CountryBonus from './CountryBonus.svelte';
   import ReadyMark from './ReadyMark.svelte';
   import { formatDistanceRu, formatNumberRu, formatScorePercentRu } from '../i18n/format';
@@ -19,7 +18,6 @@
     played,
     selectedId = $bindable(),
     activeId,
-    onClose,
     onInspect,
   }: {
     view: ClientViewState;
@@ -29,8 +27,7 @@
     played?: Set<string>;
     selectedId: string | null;
     activeId?: string;
-    onClose: () => void;
-    onInspect: (button: HTMLButtonElement, entry: RoundResultEntryView) => void;
+    onInspect: (entry: RoundResultEntryView, button: HTMLButtonElement) => void;
   } = $props();
   const maximum = $derived(roundScoreMaximum(view));
 </script>
@@ -118,15 +115,13 @@
                 type="button"
                 class="btn why-btn"
                 aria-label={RU.results.whyBtn}
+                aria-haspopup="dialog"
+                data-journal-for={entry.id}
                 aria-expanded={cardOpen}
                 onclick={(e) => {
                   e.stopPropagation();
                   selectedId = entry.id;
-                  if (cardOpen) {
-                    onClose();
-                  } else {
-                    onInspect(e.currentTarget, entry);
-                  }
+                  onInspect(entry, e.currentTarget);
                 }}
               >
                 <MessageCircleQuestion size={22} aria-hidden="true" />
@@ -135,13 +130,6 @@
             {/if}
           </td>
         </tr>
-        {#if cardOpen}
-          <tr class="bot-card-row">
-            <td colspan={5}>
-              <BotCard {entry} {roundNumber} {onClose} />
-            </td>
-          </tr>
-        {/if}
       {/each}
       {#each view.damage ?? [] as seat (seat.id)}
         {#if !entries.some((entry) => entry.id === seat.id)}
@@ -206,10 +194,10 @@
   thead tr {
     padding-block: var(--sp-1);
   }
-  tbody tr:not(.bot-card-row, .absent) {
+  tbody tr:not(.absent) {
     cursor: pointer;
   }
-  tbody tr:not(.bot-card-row, .absent):hover,
+  tbody tr:not(.absent):hover,
   .selected-row {
     background: var(--asphalt-700);
   }
@@ -307,13 +295,6 @@
     line-height: 1.2;
   }
   .why-btn:is(:hover, :focus) [role='tooltip'] {
-    display: block;
-  }
-  .bot-card-row {
-    display: block;
-    padding-inline: 0;
-  }
-  .bot-card-row td {
     display: block;
   }
   @media (min-width: 900px) and (min-height: 581px) {

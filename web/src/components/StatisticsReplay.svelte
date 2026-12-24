@@ -16,7 +16,9 @@
     formatStatsMode,
     type StatisticsAccess,
   } from '../lib/statistics';
-  import BotCard from './BotCard.svelte';
+  import JournalReader from './JournalReader.svelte';
+  import type { ReaderBot } from '../lib/journal-reader';
+  import { ReplayInspection } from '../lib/replay-inspection.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
   import ReplayMap from './ReplayMap.svelte';
   import { RU } from '../i18n/ru';
@@ -32,7 +34,8 @@
   } = $props();
 
   let roundNumber = $derived(initialRound);
-  let selectedId = $state<string | null>(null);
+  const titleId = $props.id();
+  const inspection = new ReplayInspection(titleId);
   const fin = $derived(archivedResults(match));
   const roundNums = $derived(archiveRoundNumbers(match));
   const validCount = $derived(roundNums.length > 0 && roundNums.length === match.playedRounds);
@@ -47,11 +50,16 @@
     ),
   );
   const roundStandings = $derived(round ? standings.get(round.roundNumber) : undefined);
-  const pins = $derived(
-    (round?.entries ?? []).flatMap((answer) => {
+  type ArchiveRound = (typeof fin.rounds)[number];
+  function answers(source: ArchiveRound | undefined) {
+    return (source?.entries ?? []).flatMap((answer) => {
       const player = match.participants.find((p) => p.id === answer.id);
       return player ? [{ ...player, ...answer }] : [];
-    }),
+    });
+  }
+  const pins = $derived(answers(round));
+  const inspectedRound = $derived(
+    fin.rounds.find((r) => r.roundNumber === inspection.opening?.roundNumber),
   );
   const incomplete = $derived(
     !validCount ||
@@ -59,15 +67,11 @@
       fin.rounds.some((r) => !r.hasArchivedAnswers || r.missingScoreIds?.length),
   );
   let replay: HTMLElement;
-  function showRound(next: number, botId?: string) {
-    roundNumber = next;
-    selectedId = botId ?? null;
+  function showRound(next: number) {
+    selectRound(next);
     void tick().then(() => {
-      const target = botId
-        ? (document.getElementById(titleId + '-answer-' + botId) ?? replay)
-        : replay;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: 'start' });
+      replay.focus({ preventScroll: true });
+      replay.scrollIntoView({ block: 'start' });
     });
   }
   const entries = $derived.by(() => {
@@ -82,8 +86,18 @@
     });
   });
   const orderedEntries = $derived(orderReplayEntries(entries, roundStandings));
-  const selected = $derived(pins.find((entry) => entry.id === selectedId));
-  const titleId = $props.id();
+  const bots = $derived(
+    inspection
+      .bots(answers(inspectedRound), fin.standings, orderedEntries)
+      .map((answer): ReaderBot => {
+        if (!answer.bot) return { kind: 'legacy', entry: answer };
+        return {
+          kind: 'ready',
+          entry: { ...answer, ...answer.bot },
+          recovered: answer.bot.recovered,
+        };
+      }),
+  );
   const subtitle = $derived(
     [
       formatMatchDate(match.endedAt),
@@ -95,15 +109,7 @@
 
   function selectRound(next: number): void {
     roundNumber = next;
-    selectedId = null;
-  }
-
-  function closeBotCard(): void {
-    const id = selectedId;
-    selectedId = null;
-    void tick().then(() => {
-      if (!selectedId) document.getElementById(`${titleId}-answer-${id ?? ''}`)?.focus();
-    });
+    inspection.changeRound();
   }
 </script>
 
@@ -152,9 +158,7 @@
       replayStandings={standings}
       growth={match.roundGrowth}
       onReplay={showRound}
-      onInspect={(_button: HTMLButtonElement, n: number, id: string) => {
-        showRound(n, id);
-      }}
+      onInspect={inspection.inspectCell}
     />
   {/if}
 </section>
@@ -166,10 +170,11 @@
     rounds={match.rounds}
     growth={match.roundGrowth}
     entries={pins}
-    selectedEntryId={selectedId}
+    selectedEntryId={inspection.selectedId}
     onSelectRound={selectRound}
     onSelectEntry={(id: string) => {
-      selectedId = id;
+      const pin = pins.find((item) => item.id === id);
+      if (round && pin) inspection.selectEntry(round.roundNumber, pin, null);
     }}
   >
     {#if round}
@@ -178,51 +183,35 @@
       {/if}
       {#each orderedEntries as entry (entry.id)}
         <ReplayAnswer
-          id={`${titleId}-answer-${entry.id}`}
+          id={inspection.answerId(entry.id)}
           player={entry}
           answer={entry.answer}
           absent={entry.absent}
           outOfContest={entry.outOfContest}
           standing={roundStandings?.get(entry.id)}
-          selected={entry.id === selectedId}
-          onclick={() => {
-            selectedId = entry.id;
+          selected={entry.id === inspection.selectedId}
+          onclick={(button: HTMLButtonElement) => {
+            inspection.selectEntry(round.roundNumber, entry, button);
           }}
         />
       {/each}
     {/if}
   </ReplayMap>
-  {#if round}
-    {#if selected?.isAi && selected.bot}
-      {@const entry = { ...selected, ...selected.bot }}
-      {@const activeRound = round.roundNumber}
-      {#if selected.bot.recovered}
-        <p class="muted">Журнал восстановлен из записей этой партии. Снимки не сохранились.</p>
-      {/if}
-      <BotCard
-        {entry}
-        roundNumber={activeRound}
-        loadArchivedFrame={(url: string, signal: AbortSignal) =>
-          fetchArchivedFrame(match.id, activeRound, url, access, signal)}
-        onClose={closeBotCard}
-      />
-    {/if}
-    <div aria-live="polite">
-      {#if selected?.isAi && !selected.bot}
-        <div class="explanation">
-          <h3>Объяснение · {selected.name}</h3>
-          {#if selected.lat === null && selected.distanceKm !== null}
-            <p class="muted">Отметка не сохранилась</p>
-          {/if}
-          {#if selected.usedDraft}<p class="muted">Черновик</p>{/if}
-          <p>{selected.explanation || 'Объяснение не сохранилось.'}</p>
-        </div>
-      {/if}
-    </div>
-  {:else}
+  {#if !round}
     <p class="empty">Раунды этой партии не сохранились.</p>
   {/if}
 </section>
+{#if inspection.opening && inspectedRound && bots.length}
+  {@const activeRound = inspectedRound.roundNumber}
+  <JournalReader
+    {...inspection.opening}
+    country={inspectedRound.countryNameRu}
+    {bots}
+    loadArchivedFrame={(url: string, signal: AbortSignal) =>
+      fetchArchivedFrame(match.id, activeRound, url, access, signal)}
+    onClose={inspection.close}
+  />
+{/if}
 
 <style>
   .archive-summary {
@@ -257,16 +246,5 @@
   }
   .empty {
     padding: var(--sp-3) var(--sp-4);
-  }
-  .explanation {
-    padding: var(--sp-3) var(--sp-2) var(--sp-2);
-    overflow-wrap: anywhere;
-  }
-  .explanation h3 {
-    font-size: var(--text-base);
-    margin: 0;
-  }
-  .explanation p {
-    white-space: pre-wrap;
   }
 </style>

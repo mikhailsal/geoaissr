@@ -31,10 +31,12 @@
       {:else if failed[index]}
         <span class="fallback">Кадр недоступен</span>
       {:else}
+        <!-- The opening grid can push the first action below the reader's lazy-load boundary.
+             Warm just its first thumbnail when the steps expand, never the full frame. -->
         <img
           src={frame.thumbUrl}
           alt=""
-          loading="lazy"
+          loading={step.index === 1 && index === 0 ? 'eager' : 'lazy'}
           onload={() => (loaded[index] = true)}
           onerror={() => (failed[index] = true)}
         />
@@ -63,13 +65,13 @@
     flex-wrap: wrap;
   }
   .row .frame-btn {
-    width: 128px;
+    width: min(100%, 160px);
   }
   .frame-btn {
     position: relative;
     display: block;
     width: 100%;
-    max-width: 128px;
+    max-width: 240px;
     aspect-ratio: 1 / 1;
     padding: 0;
     border: 1px solid var(--line);

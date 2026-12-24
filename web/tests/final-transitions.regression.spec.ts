@@ -62,20 +62,28 @@ test('final navigation sends bot details on demand and opens lobby controls befo
       }
     }
 
-    await host.getByTitle('Открыть мысли бота в этом раунде').click();
-    const hostCard = host.getByRole('article', { name: 'Мысли Клод' });
+    const cell = host.getByTitle('Открыть мысли бота в этом раунде');
+    await cell.click();
+    const hostReader = host.getByRole('dialog', { name: 'Рассуждения ИИ' });
+    const hostCard = hostReader.getByRole('article', { name: 'Мысли Клод' });
     await expect(hostCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
     await hostCard.getByRole('button', { name: 'свернуть' }).click();
+    await expect(hostReader).toHaveCount(0);
+    await expect(cell).toBeFocused();
     await host.evaluate(() => window.dispatchEvent(new Event('hold-avatar-frames')));
     await back(host).click();
     await expect(host.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
 
     // A viewer who stays can still request journal details after someone else opens the lobby.
     const replay = guest.getByRole('region', { name: 'Разбор партии' });
-    await replay.getByRole('button', { name: /^Клод/ }).click();
-    const guestCard = guest.getByRole('article', { name: 'Мысли Клод' });
+    const answer = replay.getByRole('button', { name: /^Клод/ });
+    await answer.click();
+    const guestReader = guest.getByRole('dialog', { name: 'Рассуждения ИИ' });
+    const guestCard = guestReader.getByRole('article', { name: 'Мысли Клод' });
     await expect(guestCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
     await guestCard.getByRole('button', { name: 'свернуть' }).click();
+    await expect(guestReader).toHaveCount(0);
+    await expect(answer).toBeFocused();
     await guest.evaluate(() => window.dispatchEvent(new Event('hold-avatar-frames')));
     for (const { requests } of traffic) expect(requests).toHaveLength(1);
 

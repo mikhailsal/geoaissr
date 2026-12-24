@@ -14,16 +14,19 @@
 
   let {
     entry,
+    legacy,
+    open = $bindable(),
     loadArchivedFrame,
   }: {
     entry: Pick<RoundResultEntryView, 'journal' | 'explanation' | 'conclusion' | 'usedDraft'> & {
       thumbs?: RoundResultEntryView['thumbs'];
     };
+    legacy: boolean;
+    open: boolean;
     loadArchivedFrame?: LoadArchivedFrame;
   } = $props();
 
   const listId = `journal-steps-${Math.random().toString(36).slice(2, 9)}`;
-  let open = $state(false);
   interface PreviewState {
     frame: JournalFrame;
     /** The full image finished decoding; until then the cached thumbnail is shown. */
@@ -78,27 +81,23 @@
   async function closePreview(): Promise<void> {
     preview = null;
     await tick();
-    trigger?.focus();
+    trigger?.focus({ preventScroll: true });
   }
 </script>
 
 <section class="journal" aria-label="Рассказ бота">
-  {#if summary || journal}
-    <div class="summary-block">
-      <p class="caption">Рассказ бота</p>
-      <p class="summary" class:placeholder={!summary}>
-        {summary || NO_SUMMARY_TEXT}
-        {#if entry.usedDraft}<span class="draft">Черновик</span>{/if}
-      </p>
-      {#if confidence}<p class="verdict">{confidence}</p>{/if}
-      {#if journal?.clue}<p class="verdict">Решающий признак: {journal.clue}</p>{/if}
-      {#if journal?.style === 'detective'}<p class="verdict">
-          {journal.isolation === 'unconfirmed'
-            ? RU.playStyle.isolationUnconfirmed
-            : BRAIN_BLIND_NOTE}
-        </p>{/if}
-    </div>
-  {/if}
+  <div class="summary-block">
+    <p class="caption">Рассказ бота</p>
+    <p class="summary bot-story" class:placeholder={!summary}>
+      {summary || (legacy ? 'Объяснение не сохранилось.' : NO_SUMMARY_TEXT)}
+      {#if entry.usedDraft}<span class="draft">Черновик</span>{/if}
+    </p>
+    {#if confidence}<p class="verdict">{confidence}</p>{/if}
+    {#if journal?.clue}<p class="verdict">Решающий признак: {journal.clue}</p>{/if}
+    {#if journal?.style === 'detective'}<p class="verdict">
+        {journal.isolation === 'unconfirmed' ? RU.playStyle.isolationUnconfirmed : BRAIN_BLIND_NOTE}
+      </p>{/if}
+  </div>
 
   {#if journal?.steps.length}
     <button
@@ -126,7 +125,7 @@
         </ol>
       {/if}
     </div>
-  {:else if !journal && entry.thumbs?.length}
+  {:else if !loadArchivedFrame && !journal && entry.thumbs?.length}
     <BotTimeline thumbs={entry.thumbs} />
   {/if}
 </section>
@@ -160,6 +159,7 @@
   .summary {
     font-size: var(--text-base);
     white-space: pre-line;
+    line-height: 1.6;
   }
   .placeholder,
   .verdict {

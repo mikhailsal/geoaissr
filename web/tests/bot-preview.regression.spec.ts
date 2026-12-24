@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ServerMessage } from '../../shared/protocol';
+import { openResults } from './bot-journal-fixture';
 import { startIsolatedFakeServer } from './helpers';
 
 async function openBotCard(page: Page, url: string, journal = false): Promise<void> {
@@ -24,16 +25,7 @@ async function openBotCard(page: Page, url: string, journal = false): Promise<vo
       socket.send(JSON.stringify(state));
     });
   });
-  await page.goto(url);
-  await page.getByLabel('Ваше имя').fill('Оля');
-  await page.getByTestId('diagnostics-consent').check();
-  await page.getByRole('button', { name: 'Войти', exact: true }).click();
-  await page.getByRole('button', { name: 'Начать' }).click();
-  const map = page.getByTestId('fake-guess-map').locator('canvas');
-  await expect(map).toBeVisible({ timeout: 12_000 });
-  await map.click({ position: { x: 100, y: 100 } });
-  await page.getByRole('button', { name: 'Угадать' }).click();
-  await expect(page.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 15_000 });
+  await openResults(page, url);
   await page.getByRole('button', { name: 'почему?' }).first().click();
 }
 
@@ -95,6 +87,7 @@ for (const fail of [false, true]) {
       } else await expect(image).toHaveAttribute('src', '/slow-full');
       await page.keyboard.press('Escape');
       await expect(image).toHaveCount(0);
+      await expect(first).toBeFocused();
     } finally {
       release();
       await server.stop();
@@ -134,8 +127,53 @@ test('journal preview shows the thumbnail while the full frame loads', async ({ 
     await expect(image).toHaveAttribute('src', '/slow-full');
     await page.keyboard.press('Escape');
     await expect(image).toHaveCount(0);
+    await expect(frame).toBeFocused();
+    await expect(page.getByRole('dialog', { name: 'Рассуждения ИИ' })).toBeVisible();
   } finally {
     release();
+    await server.stop();
+  }
+});
+
+// Value: protects=Tab order from a clicked short story and nested preview isolation; fails_when=Tab leaves the reader or preview backdrop closes both; seam=hide step and cost controls to model a text-only archive; no_claim=archive loading.
+test('Tab stays in the active dialog from a short story and its preview', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ seedBot: true, rounds: 1 });
+  try {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openResults(page, server.hostUrl);
+    await page.getByRole('button', { name: 'почему?' }).first().click();
+    const reader = page.locator('.journal-reader');
+    const story = reader.locator('.bot-story');
+    const scroll = reader.locator('.journal-scroll');
+    const steps = reader.getByRole('button', { name: /^Ход за ходом/ });
+    await expect(scroll).toHaveAttribute('tabindex', '-1');
+    await story.click();
+    await expect(scroll).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(steps).toBeFocused();
+    await steps.click();
+    const frame = reader.getByRole('button', { name: /^Кадр шага 1:/ });
+    await frame.click();
+    const preview = page.getByRole('dialog', { name: 'Снимок бота' });
+    const close = preview.getByRole('button', { name: 'Закрыть снимок' });
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).toBeFocused();
+    await page.mouse.click(2, 2);
+    await expect(preview).toHaveCount(0);
+    await expect(frame).toBeFocused();
+    await steps.click();
+    await page.addStyleTag({
+      content: '.journal-reader .disclosure, .journal-reader .accounting { display: none }',
+    });
+    await expect(scroll).toHaveAttribute('tabindex', '-1');
+    await story.click();
+    await expect(scroll).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(reader.locator('.close-btn')).toBeFocused();
+  } finally {
     await server.stop();
   }
 });
