@@ -41,7 +41,7 @@
     countedLoad: boolean,
     element: HTMLElement,
     current?: () => boolean,
-    imagery?: () => boolean,
+    imagery?: ReadyFrame['imagery'],
   ): void {
     onPanoLoaded(opening.fields.roundNumber, countedLoad);
     onFrame({ element, current, imagery });

@@ -5,7 +5,7 @@
   import { renderFakePanoCanvas } from '../lib/fake-canvas';
   import { mountReusableStreetView } from '../lib/maps-loader';
   import { FAKE_OPENING, INTERACTIVE_OPENING } from '../lib/opening-view';
-  import { streetViewImagery } from '../lib/street-view-imagery';
+  import { matchesCamera, streetViewImagery } from '../lib/street-view-imagery';
   import type { ReadyFrame } from '../lib/visible-frame';
   import { RU } from '../i18n/ru';
 
@@ -54,7 +54,7 @@
   let panoErr = $state<string | null>(null);
   let resetForRound = -1;
   let hadPanoError = false;
-  let imagery: () => boolean = () => false;
+  let imagery: ReadyFrame['imagery'];
   let shownPanoKey = '';
   let pendingBlinkRound: number | null = null;
   let preloadedKey = '';
@@ -67,6 +67,7 @@
   // Switching from loading to active can reattach the listeners for the same panorama.
   // Only count an outstanding request when the camera itself goes away.
   onDestroy(() => {
+    imagery?.stop();
     if (pendingBlinkRound !== null) onPanoLoaded(pendingBlinkRound, true);
   });
 
@@ -156,6 +157,16 @@
     }
   });
 
+  function loadFailed(err: unknown): void {
+    pendingBlinkRound = null;
+    imagery?.stop();
+    onFrame?.(null);
+    const msg = err instanceof Error ? err.message : RU.round.panoError;
+    panoErr = RU.round.panoError;
+    hadPanoError = true;
+    onClientError('maps_js', 'street_view_load', msg);
+  }
+
   $effect(() => {
     const element = googleHost;
     if (fakeMode || !element || !panoId) return;
@@ -175,6 +186,7 @@
       .then((pano) => {
         if (cancelled || !pano) return;
         const current = () => !cancelled && pano.getPano() === id && pano.getStatus() === 'OK';
+        const opening = () => pano.getPano() === id && matchesCamera(pano, INTERACTIVE_OPENING, 0);
         const notifyStatus = (): void => {
           if (cancelled) return;
           const status = pano.getStatus();
@@ -192,6 +204,7 @@
             if (current()) onFrame?.({ element, current, imagery });
             preload(pano, id, loadKey);
           } else {
+            imagery?.stop();
             onFrame?.(null);
             stopPreload?.();
             panoErr = RU.round.panoError;
@@ -208,7 +221,8 @@
         if (shownPanoKey !== loadKey) {
           shownPanoKey = loadKey;
           pendingBlinkRound = blink ? requestedRound : null;
-          imagery = streetViewImagery(element, !alreadyLoaded);
+          imagery?.stop();
+          imagery = onFrame ? streetViewImagery(element, opening, !alreadyLoaded) : undefined;
           pano.setPano(id);
           resetCamera(pano);
         }
@@ -218,13 +232,7 @@
         }
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
-        pendingBlinkRound = null;
-        onFrame?.(null);
-        const msg = err instanceof Error ? err.message : RU.round.panoError;
-        panoErr = RU.round.panoError;
-        hadPanoError = true;
-        onClientError('maps_js', 'street_view_load', msg);
+        if (!cancelled) loadFailed(err);
       });
     return () => {
       cancelled = true;

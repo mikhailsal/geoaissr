@@ -6,7 +6,7 @@
   import { RU } from '../i18n/ru';
   import { subscribeMapsAuthFailure } from '../lib/maps-loader';
   import { mountNmpzPanorama } from '../lib/nmpz-panorama';
-  import { streetViewImagery } from '../lib/street-view-imagery';
+  import type { StreetViewImagery } from '../lib/street-view-imagery';
   import NmpzStill from './NmpzStill.svelte';
   import NmpzTiles from './NmpzTiles.svelte';
 
@@ -23,7 +23,7 @@
       countedLoad: boolean,
       element: HTMLElement,
       current?: () => boolean,
-      imagery?: () => boolean,
+      imagery?: StreetViewImagery,
     ) => void;
   } = $props();
   let host = $state<HTMLDivElement>();
@@ -47,7 +47,7 @@
       element,
       { panoramaId, heading },
       controller.signal,
-      (ok, current) => {
+      (ok, current, imagery) => {
         if (!ok) {
           fallback();
           return;
@@ -55,7 +55,7 @@
         window.clearTimeout(timeout);
         if (reported || failed || !current()) return;
         reported = true;
-        onReady(true, element, () => !failed && current(), streetViewImagery(element));
+        onReady(true, element, () => !failed && current(), imagery);
       },
     ).catch(fallback);
     return () => {

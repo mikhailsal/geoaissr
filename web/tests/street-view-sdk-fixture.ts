@@ -1,8 +1,30 @@
+function installWebGL(host: HTMLDivElement, canvas: HTMLCanvasElement): void {
+  const gl = canvas.getContext('webgl', { preserveDrawingBuffer: false });
+  if (!gl) throw new Error('Missing SDK fixture WebGL context');
+  host.replaceChildren(canvas);
+  host.addEventListener(
+    'mock-paint',
+    () => {
+      gl.clearColor(0, 1, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 180, 640, 180);
+      gl.clearColor(0, 0, 1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    },
+    { once: true },
+  );
+}
+
 function installImagery(host: HTMLDivElement): void {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 360;
   canvas.style.cssText = 'width:100%;height:100%;display:block';
+  if (new URLSearchParams(window.location.search).has('webgl')) {
+    installWebGL(host, canvas);
+    return;
+  }
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Missing SDK fixture canvas context');
   const paint = (): void => {

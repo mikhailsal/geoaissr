@@ -1,7 +1,9 @@
+import type { StreetViewImagery } from './street-view-imagery';
+
 export interface ReadyFrame {
   element: HTMLElement;
   current?: () => boolean;
-  imagery?: () => boolean;
+  imagery?: StreetViewImagery;
 }
 
 // The first callback runs *before* paint. Wait for a second animation frame,
@@ -31,7 +33,11 @@ export function watchFrame(
 ): () => void {
   let retry: number | undefined;
   const visible = (): boolean => {
-    if (document.hidden || !element.isConnected || (current && !current())) return false;
+    if (document.hidden || !element.isConnected) return false;
+    if ((current && !current()) || (imagery && !imagery.opening())) {
+      imagery?.stop();
+      return false;
+    }
     if (
       typeof element.checkVisibility === 'function' &&
       !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
@@ -39,7 +45,7 @@ export function watchFrame(
       return false;
     // A top-layer dialog makes the scene inert without changing its layout.
     // SDK draws and dialog removal need not fire status, resize or close events.
-    if (document.querySelector('dialog[open]') || (imagery && !imagery())) {
+    if (document.querySelector('dialog[open]') || (imagery && !imagery.ready())) {
       retry = window.setTimeout(schedule, 100);
       return false;
     }
@@ -58,7 +64,11 @@ export function watchFrame(
   const schedule = (): void => {
     window.clearTimeout(retry);
     cancel?.();
-    if (!document.hidden) cancel = afterPaint(visible, report);
+    if (!document.hidden)
+      cancel = afterPaint(visible, () => {
+        imagery?.stop();
+        report();
+      });
   };
   const observer = new ResizeObserver(schedule);
   observer.observe(element);
