@@ -1,4 +1,5 @@
 import { handlePing, acceptDiagnostics, type PendingDiagnostics } from './ws-entry.ts';
+import { newBotDefaults } from '../engine/lobby.ts';
 import { startDisplacesJoin } from '../rooms/activity.ts';
 import {
   sendJson,
@@ -167,15 +168,15 @@ function handleAuthenticatedAction(
   msg: AuthenticatedAction,
   playerId: string,
 ): void | Promise<void> {
+  const state = ctx.shell.getState();
   const reservesSeat =
     msg.type === 'add_ghost' ||
-    ((msg.type === 'add_bot' ||
-      (msg.type === 'update_bot' &&
-        msg.patch.enabled &&
-        !ctx.shell.getState().settings.bots.find((b) => b.id === msg.botId)?.enabled)) &&
-      ctx.shell.getState().ghostMode);
+    (state.ghostMode &&
+      ((msg.type === 'add_bot' && newBotDefaults(state).enabled) ||
+        (msg.type === 'update_bot' &&
+          msg.patch.enabled &&
+          !state.settings.bots.find((b) => b.id === msg.botId)?.enabled)));
   if (msg.type === 'start_match' || reservesSeat) {
-    const state = ctx.shell.getState();
     const pending = [...ctx.pendingJoinRoles.keys()].filter((s) => ctx.sockets.has(s)).length;
     if (
       (msg.type === 'add_ghost' || state.players[playerId]?.isHost) &&

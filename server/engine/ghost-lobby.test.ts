@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { clientMessageSchema } from '../../shared/protocol.ts';
+import { createWsRoomCoordinator } from '../net/ws.ts';
+import { clientMessageSchema, type ServerMessage } from '../../shared/protocol.ts';
 import {
   createDefaultSettings,
   MATCH_RECORD_VERSION,
@@ -127,9 +128,9 @@ function add(state: RoomState, name: string, playerId = 'A', archive = records) 
   return out.state;
 }
 
-test('authenticated socket actor, not payload playerId, owns self consent and removal', () => {
-  let state = join(lobby(), 'B').state;
-  const socket: RoomShell = {
+function lobbyShell(initial: RoomState): RoomShell {
+  let state = initial;
+  return {
     getState: () => state,
     getView: (id) => projectView(state, id),
     getVersion: () => 1,
@@ -143,6 +144,10 @@ test('authenticated socket actor, not payload playerId, owns self consent and re
       return out.ack;
     },
   };
+}
+
+test('authenticated socket actor, not payload playerId, owns self consent and removal', () => {
+  const socket = lobbyShell(join(lobby(), 'B').state);
   const choices = socket.getView('B').ghostChoices;
   expect(choices?.map((c) => c.name)).toEqual(['B']);
   expect(socket.getView('A').ghostChoices?.map((c) => c.name)).not.toContain('B');
@@ -267,4 +272,92 @@ test('a renamed guest keeps their own ghost under their current nickname', () =>
   const started = act(renamed.state, launch);
   expect(started.ack).toBe('ok');
   expect(started.state.ghosts).toEqual(expected);
+});
+
+function botLobby(enabled: number) {
+  let state = add(join(lobby(), 'B').state, 'Offline');
+  state.availableHarnesses = [
+    { id: 'claude', available: true, readsOwnerFiles: false, models: ['haiku'] },
+  ];
+  for (let i = 0; i < enabled; i++) state = act(state, { type: 'add_bot', playerId: 'A' }).state;
+  expect(state.settings.bots.filter((bot) => bot.enabled)).toHaveLength(enabled);
+  expect(state.ghosts).toHaveLength(1);
+  return lobbyShell(state);
+}
+
+// Use real message parsing, admission and dispatch with an already authenticated host.
+function hostCommands(shell: RoomShell, accountMembers = new Map<string, number>()) {
+  const coordinator = createWsRoomCoordinator({ shell, accountMembers } as Parameters<
+    typeof createWsRoomCoordinator
+  >[0]);
+  let seq = 0;
+  const replies: ServerMessage[] = [];
+  const ws = {
+    data: { authenticated: true, playerId: 'A', lastSeqByPlayer: new Map() },
+    send(raw: string) {
+      replies.push(JSON.parse(raw) as ServerMessage);
+    },
+  } as unknown as Parameters<typeof coordinator.openSocket>[0];
+  coordinator.openSocket(ws);
+  if (ws.data.authTimer) clearTimeout(ws.data.authTimer);
+  return (command: object) => {
+    coordinator.handleRawMessage(ws, JSON.stringify({ ...command, seq: ++seq }));
+    const reply = replies.shift();
+    if (reply?.type !== 'ack' || reply.seq !== seq) throw new Error('Missing command ack');
+    return reply.result;
+  };
+}
+
+// Value: protects=independent preset and playing caps; fails_when=a disabled bot needs a seat;
+// why_new=ghost reservation; seam=socket admission; no_claim=transport authentication
+test('full ghost lobby can add and copy disabled bots up to the saved preset limit', () => {
+  const shell = botLobby(9);
+  const send = hostCommands(shell);
+  const addBot = { type: 'add_bot' };
+  const copy = { type: 'copy_bot', botId: shell.getState().settings.bots[0]?.id };
+  expect(remainingBotSeats(shell.getState())).toBe(0);
+  expect(send(addBot)).toBe('ok');
+  expect(send(copy)).toBe('ok');
+  expect(send(addBot)).toBe('ok');
+  expect(
+    shell
+      .getState()
+      .settings.bots.slice(9)
+      .map((bot) => bot.enabled),
+  ).toEqual([false, false, false]);
+  expect(send(copy)).toBe('invalid');
+  expect(send(addBot)).toBe('invalid');
+  expect(shell.getState().settings.bots).toHaveLength(12);
+  expect(remainingBotSeats(shell.getState())).toBe(0);
+});
+
+// Value: protects=admitted guest; fails_when=auto-enable or manual enable takes the last seat;
+// why_new=disabled copies bypass admission; seam=account reservation; no_claim=network timing
+test('pending account join blocks active bots but not disabled presets in ghost mode', () => {
+  const shell = botLobby(8);
+  const members = new Map([['incoming', Number.POSITIVE_INFINITY]]);
+  const send = hostCommands(shell, members);
+  expect(send({ type: 'add_bot' })).toBe('invalid');
+  expect(send({ type: 'copy_bot', botId: shell.getState().settings.bots[0]?.id })).toBe('ok');
+  const enable = {
+    type: 'update_bot',
+    botId: shell.getState().settings.bots[8]?.id,
+    patch: { enabled: true },
+  };
+  expect(send(enable)).toBe('invalid');
+  expect(remainingBotSeats(shell.getState())).toBe(1);
+  members.clear();
+  expect(send(enable)).toBe('ok');
+  expect(remainingBotSeats(shell.getState())).toBe(0);
+});
+
+// Value: protects=disabled add during enrollment; fails_when=only free seats determine activation;
+// why_new=socket shares harness defaults; seam=account reservation; no_claim=provider availability
+test('a pending guest keeps the last seat when no harness can auto-enable a new bot', () => {
+  const shell = botLobby(8);
+  shell.getState().availableHarnesses = [];
+  const send = hostCommands(shell, new Map([['incoming', Number.POSITIVE_INFINITY]]));
+  expect(send({ type: 'add_bot' })).toBe('ok');
+  expect(shell.getState().settings.bots[8]?.enabled).toBe(false);
+  expect(remainingBotSeats(shell.getState())).toBe(1);
 });

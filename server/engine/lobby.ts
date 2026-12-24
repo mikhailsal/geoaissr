@@ -6,11 +6,7 @@ import { cameraPatch, planMixedCamera } from './camera.ts';
 import { BOT_NAME_MAX_LEN, PRESET_CONFIGS, type DifficultyPreset } from '../../shared/bot-tools.ts';
 import { avatarAppearanceSchema, type AvatarAppearance } from '../../shared/avatar.ts';
 import { occupiedSeats, remainingBotSeats, nextBotColor } from './seats.ts';
-import {
-  MAX_SAVED_BOTS,
-  type HarnessCatalogEntry,
-  type LobbySettingsPatch,
-} from '../../shared/protocol.ts';
+import { MAX_SAVED_BOTS, type LobbySettingsPatch } from '../../shared/protocol.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
 import { apiRoleProblem } from '../../shared/play-style.ts';
 import { apiModelCheckId } from './bot-eligibility.ts';
@@ -34,12 +30,13 @@ import type { PlayerState, ReduceOutput, RoomState } from './types.ts';
 
 let botSeqCounter = 0;
 
-function pickHarnessDefaults(availableHarnesses: readonly HarnessCatalogEntry[]): {
+export function newBotDefaults(state: RoomState): {
   harness: HarnessId;
   model: string;
   enabled: boolean;
   disabledReason?: string;
 } {
+  const { availableHarnesses } = state;
   const usable = availableHarnesses.find((h) => h.available);
   if (usable) {
     return {
@@ -51,7 +48,7 @@ function pickHarnessDefaults(availableHarnesses: readonly HarnessCatalogEntry[])
           : usable.id === 'codex'
             ? 'gpt-6-luna'
             : 'gemini-3.8-flash-low'),
-      enabled: usable.id !== 'api',
+      enabled: usable.id !== 'api' && remainingBotSeats(state) > 0,
     };
   }
   const first = availableHarnesses[0];
@@ -213,8 +210,6 @@ function copyName(source: BotSlotConfig, bots: BotSlotConfig[]): string {
 export function handleCopyBot(state: RoomState, playerId: string, botId: string): ReduceOutput {
   const rejected = rejectBotAppend(state, playerId);
   if (rejected) return rejected;
-  if (state.ghostMode && remainingBotSeats(state) <= 0)
-    return { state, effects: [], ack: 'invalid' };
   const source = state.settings.bots.find((bot) => bot.id === botId);
   if (!source) return { state, effects: [], ack: 'invalid' };
 
@@ -233,11 +228,11 @@ export function handleCopyBot(state: RoomState, playerId: string, botId: string)
 export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
   const rejected = rejectBotAppend(state, playerId);
   if (rejected) return rejected;
-  const def = pickHarnessDefaults(state.availableHarnesses);
+  const def = newBotDefaults(state);
   const preset = PRESET_CONFIGS.amateur;
   return appendBot(state, {
     name: defaultSlotName(def, state.settings.bots),
-    enabled: def.enabled && remainingBotSeats(state) > 0,
+    enabled: def.enabled,
     harness: def.harness,
     model: def.model,
     effort: preset.effort,

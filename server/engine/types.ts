@@ -125,6 +125,8 @@ export interface RoundArchiveRecord {
 
 export interface RoomState {
   ghostMode?: true;
+  /** Launch profiles only; retained finals must not need the private replay pool. */
+  ghostViewerProfiles?: readonly string[];
   ghosts?: GhostSeat[];
   ghostBindings?: GhostConsent[];
   ghostLobby?: GhostLobby;
@@ -170,6 +172,7 @@ export interface RoomState {
 export type FinalMatchState = Pick<
   RoomState,
   | 'ghostMode'
+  | 'ghostViewerProfiles'
   | 'ghosts'
   | 'gen'
   | 'settings'

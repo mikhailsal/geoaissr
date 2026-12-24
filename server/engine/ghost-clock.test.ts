@@ -13,7 +13,7 @@ import type { RoomState } from './types.ts';
 // fails_when=using callback arrival, rounded seconds, or the shorter wait to score;
 // seam=synthetic frozen draw and injected epoch; no_claim=pool eligibility or provider timing.
 const start = 123_456;
-const pin = { lat: 55.75, lng: 37.61 };
+const pin = { lat: 55.75, lng: 37.625 };
 const submit = { type: 'submit_guess', playerId: 'h', roundNumber: 1, ...pin } as const;
 type Times = Record<string, number | 'automatic' | 'unknown'>;
 
@@ -88,7 +88,7 @@ function damage(state: RoomState, ids: string[], eliminated: string[]): RoomStat
 test('the idle clock arms one event, drains simultaneous records in order and ignores stale callbacks', () => {
   const { state, effects } = begin(loading({ late: 40_000, b: 17_000, a: 17_000, c: 25_000 }));
   const event = tick(state);
-  const timer = { ...event, type: 'schedule_ghost', atMs: start + 17_000 };
+  const timer = { ...event, type: 'schedule_ghost', atMs: start + 17_000 } as const;
   expect(effects.filter((e) => e.type === 'schedule_ghost')).toEqual([timer]);
   expect(reduce(state, event, start + 16_999)).toEqual({ state, effects: [timer] });
   for (const stale of [{ matchId: 'old' }, { gen: 0 }, { roundNumber: 2 }, { index: 1 }]) {

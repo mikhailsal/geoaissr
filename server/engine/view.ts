@@ -1,5 +1,5 @@
 import { ghostView } from './ghost-lobby.ts';
-import { hideGhostResults, revealedEntries } from './ghost-reveal.ts';
+import { hideGhostResults, privateGhostMatch, revealedEntries } from './ghost-reveal.ts';
 import { archivedCamera, cameraView } from './camera.ts';
 import { playedCamera } from '../../shared/camera.ts';
 import { projectRoundCamera } from './view-camera.ts';
@@ -125,11 +125,12 @@ function projectResults(
   viewerId: string,
   viewerIsHost: boolean,
   progress: GoalProgress,
+  hidden: boolean,
 ): ClientViewState['results'] {
   const res = state.results;
   if (state.phase !== 'ROUND_RESULTS' || !res) return undefined;
   const matchStandings =
-    !hideGhostResults(state) && state.settings.showMatchStandings
+    !hidden && state.settings.showMatchStandings
       ? computeFinalRankings(state, progress).map(({ rank, item }) => ({
           id: item.id,
           isGhost: item.isGhost,
@@ -146,13 +147,13 @@ function projectResults(
     autoAdvance: res.autoAdvance,
     pausedForInactivity: res.pausedForInactivity,
     awaitingPlayers: res.awaitingPlayers,
-    block: projectBlock(state, viewerId, matchStandings),
+    block: hidden ? undefined : projectBlock(state, viewerId, matchStandings),
     myPinFeedback: state.playedRounds.at(-1)?.humanPinFeedback?.[viewerId],
     readyIds: res.readyIds,
     targetLat: res.target.lat,
     targetLng: res.target.lng,
     countryNameRu: res.target.countryNameRu,
-    entries: revealedEntries(state, res.entries).map((entry) => ({
+    entries: revealedEntries(hidden, res.entries).map((entry) => ({
       ...roundRevealEntry(state, forViewer(entry, viewerIsHost)),
       wins6h: entry.isAi
         ? (state.wins6h.byBotId[entry.id] ?? 0)
@@ -173,6 +174,7 @@ export function projectFinalBotCard(
   const viewer = state.players[viewerId];
   if (!viewer) return null;
   const final = finalForViewer(state, viewerId);
+  if (privateGhostMatch(state, final ?? state, viewerId)) return null;
   const rounds = final?.gen === gen ? final.playedRounds : blockReplayRounds(state, gen);
   const round = rounds?.find((r) => r.roundNumber === roundNumber);
   const entry = round?.entriesByParticipant[botId];
@@ -185,7 +187,16 @@ function projectFinal(
   viewerId: string,
   wins6h: RoomState['wins6h'],
   progress: GoalProgress,
+  restricted: boolean,
 ): ClientViewState['final'] {
+  // Do not promote a live player to winner by reranking without the hidden seats.
+  if (restricted)
+    return {
+      ...finalGoalFields(state, { complete: false }),
+      rounds: [],
+      standings: [],
+      humanVsAi: { visible: false, humansTotal: 0, aiTotal: 0 },
+    };
   const ranked = computeFinalRankings(state, progress);
   const standings = ranked.map(({ rank, item }) => ({
     wins6h: item.isAi
@@ -368,15 +379,16 @@ function publicProgress(
   state: RoomState,
   final: FinalMatchState | undefined,
   progress: GoalProgress,
+  hidden: boolean,
 ) {
   const settings = (final ?? state).settings;
-  if (!final && hideGhostResults(state)) return { ...goalFields(settings) };
   return {
     ...goalFields(settings),
-    ...(isDynamicGoal(settings) && { goalReached: progress.complete }),
-    ...(progress.damage && {
-      damage: final ? progress.damage : projectDamage(state, progress.damage),
-    }),
+    ...(!hidden && isDynamicGoal(settings) && { goalReached: progress.complete }),
+    ...(!hidden &&
+      progress.damage && {
+        damage: final ? progress.damage : projectDamage(state, progress.damage),
+      }),
     settingsNotice:
       final || state.phase === 'LOBBY' || !isDynamicGoal(settings)
         ? state.settingsNotice
@@ -385,12 +397,14 @@ function publicProgress(
   };
 }
 
-export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
+export function projectSnapshot(state: RoomState, viewerId: string, now: number): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
   const final = finalForViewer(state, viewerId);
   const lobby = !final && state.phase === 'LOBBY';
   const match = final ?? state;
+  const restricted = privateGhostMatch(state, match, viewerId);
+  const hidden = restricted || (!final && hideGhostResults(state));
   const settings = match.settings;
   const progress = matchProgress(match);
   const colors = playingColors(match);
@@ -410,8 +424,8 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     fakeMode: state.fakeMode,
     roundNumber: match.roundNumber,
     totalRounds: settings.rounds,
-    ...publicProgress(state, final, progress),
-    ...ghostView(state, match, viewerId),
+    ...publicProgress(state, final, progress, hidden),
+    ...(!restricted && ghostView(state, match, viewerId)),
     roundDurationSec: settings.roundDurationSec,
     ...cameraView(match),
     map: settings.map,
@@ -447,9 +461,16 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
       : state.availableHarnesses.filter((h) => h.id !== 'api'),
     loading: projectLoading(state, viewerId),
     active: projectActive(state, viewerId, now),
-    results: projectResults(state, viewerId, viewerIsHost, progress),
+    results: projectResults(state, viewerId, viewerIsHost, progress, hidden),
     final: final
-      ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h, progress)
+      ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h, progress, restricted)
       : undefined,
   };
+}
+
+/** Internal loading views include the roster for seat accounting. Sockets use projectSnapshot. */
+export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
+  const snapshot = projectSnapshot(state, viewerId, now);
+  if (state.phase !== 'ROUND_LOADING' || !state.ghostMode) return snapshot;
+  return { ...snapshot, ...ghostView(state, state, viewerId) };
 }

@@ -7,10 +7,14 @@ import {
   type SettingsFile,
 } from '../../shared/storage-schemas.ts';
 import { ensureRoundCamera } from './camera.ts';
-import { allGhostOptions, ghostOptions, planGhostRounds } from './ghost-pool.ts';
+import { revisitTarget } from './dejavu-match.ts';
+import { allGhostOptions, planGhostRounds, type GhostBinding } from './ghost-pool.ts';
 import { drawGhost } from './ghost-schedule.ts';
 import { makeQuotaSummary } from './quota-test-fixture.ts';
+import { reduce } from './reduce.ts';
+import { createLoadingStateForRound } from './round-loading.ts';
 import { createInitialRoomState, type RoomState } from './types.ts';
+import { projectView } from './view.ts';
 
 const now = 1000000;
 const moving = { mode: 'moving' } as const;
@@ -155,6 +159,16 @@ function game(profile: string, options: Past = {}): MatchRecord {
 
 function bindings(...ids: string[]) {
   return ids.map((profileId, index) => ({ profileId, id: `seat-${index}` }));
+}
+
+function ghostOptions(
+  records: readonly MatchRecord[],
+  state: RoomState,
+  viewerId: string,
+  at: number,
+  selected: readonly GhostBinding[] = [],
+) {
+  return allGhostOptions(records, state, at, selected).get(viewerId) ?? [];
 }
 
 function first(records: MatchRecord[], state = lobby(), source = 'a') {
@@ -419,6 +433,110 @@ test('an unavailable scene is consumed, then the same shuffled camera is rematch
   expect(retry.draw.bySeat.get('seat-0')?.camera).toEqual(locked);
   expect(drawGhost(retry.plan, state, 2)?.draw.candidate.panoId).toBe('road');
   expect(drawGhost(retry.plan, state, 1)).toBeUndefined();
+});
+
+function loading(state: RoomState, records: MatchRecord[]) {
+  const { plan } = planGhostRounds(records, state, now, bindings('a'));
+  if (!plan) throw new Error('Expected a full schedule');
+  return createLoadingStateForRound(
+    {
+      ...state,
+      ghostPlan: plan,
+      ghosts: [{ id: 'seat-0', name: 'Replay', color: 'p-2', isGhost: true }],
+      dejavu: { profiles: plan.profiles, remaining: [] },
+    },
+    1,
+    now,
+  ).nextState;
+}
+
+function unavailable(state: RoomState, at: number) {
+  const { matchId, gen, roundNumber } = state;
+  return reduce(state, { type: 'revisit_unavailable', matchId, gen, roundNumber }, at).state;
+}
+
+function playAndAdvance(state: RoomState, at: number) {
+  const { matchId, gen, roundNumber } = state;
+  const pending = state.dejavu?.pending;
+  if (!pending) throw new Error('Missing reservation');
+  const target = {
+    ...revisitTarget(pending),
+    map: state.settings.map,
+    region: state.settings.region,
+  };
+  const playerId = 'live-0';
+  state = reduce(state, { type: 'round_prepared', matchId, gen, roundNumber, target }, at).state;
+  state = reduce(state, { type: 'pano_loaded', playerId, roundNumber }, at + 1).state;
+  state = reduce(state, { type: 'countdown_done', matchId, gen }, at + 5000).state;
+  state = reduce(
+    state,
+    { type: 'submit_guess', playerId, roundNumber, lat: 1, lng: 2 },
+    at + 10000,
+  ).state;
+  const delayed = state.settings.pauseEveryRounds !== 1;
+  const entries = projectView(state, playerId).results?.entries;
+  expect(entries?.some((entry) => entry.isGhost)).toBe(!delayed);
+  return delayed
+    ? reduce(state, { type: 'deadline_tick', kind: 'results', matchId, gen: state.gen }, at + 15000)
+        .state
+    : reduce(state, { type: 'next_round', playerId, roundNumber }, at + 15000).state;
+}
+
+// Value: protects=partial fixed matches; fails_when=a miss drops playable rounds or leaks a preview;
+// why_new=full reservations at launch only; seam=provider miss and results events; no_claim=provider uptime
+for (const [pauseEveryRounds, lostRound] of [
+  [1, 1],
+  [5, 3],
+] as const) {
+  test(`missing round ${lostRound} of five still plays four views with pause ${pauseEveryRounds}`, () => {
+    const ids = ['a', 'b', 'c', 'd', 'e'];
+    const records = ids.map((panoId) => game('a', { panoId, matchId: panoId }));
+    const room = lobby(['a'], { rounds: 5, pauseEveryRounds });
+    expect(planGhostRounds(records.slice(1), room, now, bindings('a')).plan).toBeUndefined();
+    let state = loading(room, records);
+    const requested = new Set<string | undefined>();
+    for (let round = 1; round <= 4; round++) {
+      const at = now + round * 20000;
+      if (round === lostRound) {
+        requested.add(state.dejavu?.pending?.panoId);
+        state = unavailable(state, at);
+      }
+      expect(state.phase).toBe('ROUND_LOADING');
+      expect(state.roundNumber).toBe(round);
+      requested.add(state.dejavu?.pending?.panoId);
+      state = playAndAdvance(state, at + 1);
+    }
+    expect(requested).toEqual(new Set(ids));
+    expect(state.phase).toBe('FINAL');
+    const final = projectView(state, 'live-0').final;
+    expect(final?.completed).toBe(false);
+    expect(final?.rounds).toHaveLength(4);
+    expect(final?.rounds.every((round) => round.entries.some((entry) => entry.isGhost))).toBe(true);
+  });
+}
+
+// Value: protects=longest mixed prefix; fails_when=a retry strands a constrained slot or skips a camera;
+// why_new=shared panorama across modes; seam=loading retry; no_claim=shuffle distribution
+test('a lost moving view leaves three playable slots by reserving the shared view for moving', () => {
+  const room = lobby(['a'], { rounds: 4, cameraModes: ['moving', 'nmpz'] });
+  const state = loading(room, [
+    game('a', { panoId: 'x' }),
+    game('a', { panoId: 'y' }),
+    game('a', { panoId: 'shared' }),
+    game('a', { panoId: 'shared', camera: locked }),
+    game('a', { panoId: 'locked', camera: locked }),
+  ]);
+  const retry = unavailable(state, now + 1);
+  expect(retry.ghostDraw?.bySeat.get('seat-0')?.camera).toEqual(moving);
+  expect(retry.ghostPlan?.reserved[0]?.candidate.panoId).toBe('locked');
+  expect(retry.ghostPlan?.reserved.map((draw) => draw.bySeat.get('seat-0')?.camera)).toEqual([
+    locked,
+    moving,
+  ]);
+  const used = [state.ghostDraw, retry.ghostDraw, ...(retry.ghostPlan?.reserved ?? [])];
+  expect(new Set(used.map((draw) => draw?.candidate.panoId))).toEqual(
+    new Set(['x', 'y', 'shared', 'locked']),
+  );
 });
 
 // Value: protects=dynamic first-slot validation and exhaustion; fails_when=an unavailable mode repeats or silently switches;

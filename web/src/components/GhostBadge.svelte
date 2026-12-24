@@ -1,4 +1,8 @@
-<span data-testid="ghost-badge">Призрак</span>
+<script lang="ts">
+  const label = 'Призрак';
+</script>
+
+<span data-testid="ghost-badge">{label}</span>
 
 <style>
   span {

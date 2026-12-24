@@ -81,11 +81,11 @@
               {#if entry.isGhost}<GhostBadge />{/if}
               {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
             </div>
-            {#if view.winCondition === 'damage'}
+            {#if view.winCondition === 'damage' && view.damage}
               <div class="health">
                 {#key roundNumber}
                   <DamageResult
-                    seat={view.damage?.find(({ id }) => id === entry.id)}
+                    seat={view.damage.find(({ id }) => id === entry.id)}
                     maximum={view.startingHealth}
                     animated
                     round

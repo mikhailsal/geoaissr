@@ -49,3 +49,9 @@ test('live health distinguishes the viewer, a knockout, a late seat and a specta
   expect(liveGoalLabel({ ...view, viewerId: 'late' })).toContain('Вне зачёта');
   expect(liveGoalLabel({ ...view, viewerIsSpectator: true })).toBe('На выбывание');
 });
+
+test('withheld HP does not label the live viewer as outside the competition', () => {
+  expect(liveGoalLabel({ winCondition: 'damage', viewerId: 'me', viewerIsSpectator: false })).toBe(
+    'На выбывание',
+  );
+});

@@ -36,7 +36,9 @@
           data-testid="ghost-remove"
           disabled={!connected}
           aria-label={`Убрать призрака: ${seat.name}`}
-          onclick={() => onGhost({ ghostId: seat.id })}>Убрать</button
+          onclick={() => {
+            onGhost({ ghostId: seat.id });
+          }}>Убрать</button
         >
       {/if}
     </div>
@@ -58,7 +60,9 @@
           class="btn choice"
           data-testid="ghost-choice"
           disabled={!connected || full || !choice.count}
-          onclick={() => onGhost({ token: choice.token })}
+          onclick={() => {
+            onGhost({ token: choice.token });
+          }}
         >
           {choice.self ? 'Мой призрак' : choice.name} · Панорам: {choice.count}
         </button>

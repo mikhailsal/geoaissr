@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
+import { createWsRoomCoordinator } from '../net/ws.ts';
+import type { ServerMessage } from '../../shared/protocol.ts';
+import { createRoomShell } from './shell.ts';
 import type { GhostAttempt } from './ghost-pool.ts';
 import { computeFinalRankings } from './match-rankings.ts';
 import { matchProgress } from './goals.ts';
+import { advanceFromResults } from './pacing.ts';
 import { reduce } from './reduce.ts';
 import { makeSettings, makeTarget, startActiveBotRound } from './reduce-test-fixtures.ts';
 import { buildMatchRecord, finishActiveRoundToResults } from './results.ts';
@@ -190,4 +194,184 @@ test('ghost score completes a score goal but cannot prevent a human inactivity p
   const second = scored(next(state, first));
   const third = scored(next(state, second));
   expect(third.results?.pausedForInactivity).toBe(true);
+});
+
+test('a quota pause retains the retry reason without revealing the ghost competition', () => {
+  const state = active();
+  state.settings = { ...state.settings, winCondition: 'damage', startingHealth: 50000 };
+  const first = scored(state);
+  const exceedsMessage = 'Квоты недостаточно для следующего раунда';
+  first.quotaSummary = { ...first.quotaSummary, sufficient: false, exceedsMessage };
+  const paused = advanceFromResults(first, 41000).state;
+  const view = projectView(paused, 'h');
+  expect(view.results?.autoAdvance).toBe(false);
+  expect(view.quotaWarning).toBe(exceedsMessage);
+  expect(view.goalReached).toBeUndefined();
+  expect(view.damage).toBeUndefined();
+  expect(view.results?.matchStandings).toBeUndefined();
+  expect(view.results?.entries.some((row) => row.isGhost)).toBe(false);
+  const reveal = projectView(scored(next(state, paused)), 'h');
+  expect(reveal.damage?.find((row) => row.id === 'late')?.damage).toBeGreaterThan(0);
+});
+
+test('a delayed fixed-round block keeps the settings notice in previews and during play', () => {
+  const state = active();
+  state.settingsNotice = 'Рост очков начнётся с раунда 2';
+  const first = scored(state);
+  for (const stage of [first, next(state, first)]) {
+    const view = projectView(stage, 'h');
+    expect(view.settingsNotice).toBe(state.settingsNotice);
+    expect(view.results?.matchStandings).toBeUndefined();
+  }
+});
+
+/** Exercise the same shell projection and JSON serialization used by a real broadcast. */
+function snapshot(state: RoomState, playerId: string) {
+  const shell = createRoomShell(state, {
+    now: () => 18000,
+    saveSettings: () => {},
+    confirmQuotaReset: () => Promise.resolve(state.quotaSummary),
+    prepareRound: () => Promise.resolve(target),
+    startBotProcesses: () => {},
+    stopBotProcess: () => {},
+    stopAllBots: () => {},
+    releaseBotObserve: () => {},
+    clearRoundImages: () => {},
+    clearThumbs: () => {},
+    logRoundEnd: () => {},
+    appendMatchRecord: () => Promise.resolve(),
+  });
+  try {
+    const coordinator = createWsRoomCoordinator({ shell } as Parameters<
+      typeof createWsRoomCoordinator
+    >[0]);
+    let wire = '';
+    const socket = {
+      data: { authenticated: true, playerId },
+      send(raw: string) {
+        wire = raw;
+      },
+    } as unknown as Parameters<typeof coordinator.openSocket>[0];
+    coordinator.openSocket(socket);
+    if (socket.data.authTimer) clearTimeout(socket.data.authTimer);
+    coordinator.broadcastState();
+    const message = JSON.parse(wire) as ServerMessage;
+    if (message.type !== 'state') throw new Error('Missing state broadcast');
+    expect(wire).not.toMatch(
+      /current-human|private-watcher|secret-view|ghostViewerProfiles|bySeat|previousByProfile/,
+    );
+    return message.view;
+  } finally {
+    shell.dispose();
+  }
+}
+
+function withSpectator() {
+  const state = active();
+  state.settings = {
+    ...state.settings,
+    map: 'dejavu',
+    winCondition: 'damage',
+    startingHealth: 50000,
+  };
+  state.dejavu = { profiles: { h: 'current-human' }, remaining: [] };
+  return reduce(
+    state,
+    {
+      type: 'player_join',
+      playerId: 'watcher',
+      name: 'Watcher',
+      isHost: false,
+      profileId: 'private-watcher',
+      secret: 'watcher',
+      color: 'p-5',
+    },
+    11000,
+  ).state;
+}
+
+function expectPrivate(state: RoomState, viewer = 'watcher') {
+  const view = snapshot(state, viewer);
+  expect(JSON.stringify(view)).not.toMatch(
+    /Маша|"fast"|"late"|55\.803|11\.839|24999|"ghost|"isGhost|"damage"\s*:|"opening"|"panoId"/,
+  );
+  expect(view.goalReached).toBeUndefined();
+  expect(view.results?.matchStandings).toBeUndefined();
+  expect(view.results?.block).toBeUndefined();
+  if (view.phase === 'FINAL') {
+    expect(view.final?.rounds).toEqual([]);
+    expect(view.final?.standings).toEqual([]);
+  }
+}
+
+// Value: protects=all public projections, even after HP changes; fails_when=a hidden row
+// survives in another list; seam=serialized WS state; no_claim=authentication or browser rendering.
+test('late spectators never receive the frozen ghost roster, answers, block or HP', () => {
+  const state = withSpectator();
+  const first = scored(state);
+  const following = next(state, first);
+  const block = scored(following);
+  expectPrivate({ ...state, phase: 'ROUND_LOADING' });
+  for (const stage of [state, first, following, block]) expectPrivate(stage);
+  expect(snapshot(state, 'h').ghosts?.map((seat) => seat.id)).toEqual(['fast', 'late']);
+  const away = reduce(block, { type: 'player_disconnect', playerId: 'h' }, 36000).state;
+  const restored = reduce(
+    away,
+    {
+      type: 'player_reclaim_nick',
+      oldPlayerId: 'h',
+      playerId: 'restored',
+      newSecret: 'fresh',
+      profileId: 'current-human',
+    },
+    37000,
+  ).state;
+  expectPrivate(restored);
+  const live = snapshot(restored, 'restored');
+  expect(live.results?.block?.rounds[0]?.entries.find((e) => e.id === 'fast')).toMatchObject(hit);
+  expect(live.damage?.some((seat) => seat.id === 'fast')).toBe(true);
+  expect(live.results?.matchStandings?.some((seat) => seat.id === 'fast')).toBe(true);
+});
+
+// Value: protects=frozen profile access after lobby reset; fails_when=current spectator status
+// replaces the launch roster; seam=seat recovery and retained final; no_claim=archive access.
+test('only launch profiles keep the final and winner on reconnect and retained seat recovery', () => {
+  const state = withSpectator();
+  state.settings = { ...state.settings, winCondition: 'score', scoreTarget: 5000 };
+  const results = scored(state);
+  const final = reduce(results, { type: 'end_match', playerId: 'h' }, 41000).state;
+  expect(final.phase).toBe('FINAL');
+  expectPrivate(final);
+  const winner = snapshot(final, 'h').final;
+  expect(winner?.completed).toBe(true);
+  expect(winner?.standings[0]).toMatchObject({ id: 'fast', isGhost: true, rank: 1 });
+  const lobby = reduce(
+    final,
+    { type: 'play_again', playerId: 'watcher', gen: final.gen },
+    42000,
+  ).state;
+  expect(lobby.phase).toBe('LOBBY');
+  expect(snapshot(lobby, 'watcher').ghosts).toBeUndefined();
+  const recovered = reduce(
+    lobby,
+    {
+      type: 'player_reclaim_nick',
+      oldPlayerId: 'h',
+      playerId: 'new',
+      newSecret: 'fresh',
+      profileId: 'current-human',
+    },
+    43000,
+  ).state;
+  const retained = snapshot(recovered, 'new');
+  expect(retained.phase).toBe('FINAL');
+  expect(retained.final?.rounds[0]?.entries.find((e) => e.id === 'fast')).toMatchObject(hit);
+  const otherLobby = reduce(
+    final,
+    { type: 'play_again', playerId: 'h', gen: final.gen },
+    42000,
+  ).state;
+  expect(otherLobby.players.watcher?.isSpectator).toBe(false);
+  expect(snapshot(otherLobby, 'watcher').phase).toBe('FINAL');
+  expectPrivate(otherLobby);
 });

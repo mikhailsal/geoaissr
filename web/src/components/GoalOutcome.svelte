@@ -16,6 +16,7 @@
       return 'Три раунда без меток от игроков. Ведущий может продолжить игру.';
     }
     if (view.winCondition === 'damage') {
+      if (!view.damage) return '';
       if (view.goalReached && survivor) {
         const ghost = view.ghosts?.find(({ id }) => id === survivor.id);
         if (ghost) return `Победитель: ${ghostName(ghost)}`;
@@ -25,7 +26,7 @@
           view.bots.find(({ id }) => id === survivor.id)?.name;
         return name ? `Победитель: ${name}` : 'Остался один участник';
       }
-      return `В борьбе за победу: ${alive.length} из ${view.damage?.length ?? 0}`;
+      return `В борьбе за победу: ${alive.length} из ${view.damage.length}`;
     }
     if (view.winCondition !== 'score') return '';
     if (view.goalReached) {

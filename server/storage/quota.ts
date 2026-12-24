@@ -96,6 +96,7 @@ export interface QuotaManager {
   canStartMatch: (opts: {
     rounds: number;
     humanCount: number;
+    ghostCount?: number;
     botMoveLimits: readonly number[];
     nmpz?: boolean;
     nmpzRounds?: number;
@@ -220,6 +221,7 @@ export function buildQuotaSummaryForRoom(
   opts?: {
     rounds?: number;
     humanCount?: number;
+    ghostCount?: number;
     botMoveLimits?: readonly number[];
     nmpz?: boolean;
     nmpzRounds?: number;
@@ -232,6 +234,7 @@ export function buildQuotaSummaryForRoom(
   const check = quotaManager.canStartMatch({
     rounds: opts?.rounds ?? 5,
     humanCount: Math.max(1, opts?.humanCount ?? 1),
+    ghostCount: opts?.ghostCount,
     botMoveLimits: opts?.botMoveLimits ?? [],
     nmpz: opts?.nmpz,
     nmpzRounds: opts?.nmpzRounds,

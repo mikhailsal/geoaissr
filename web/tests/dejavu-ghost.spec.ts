@@ -85,14 +85,16 @@ function archive(mode: 'moving' | 'stationary', players: Past[]): MatchRecord {
           roundDurationSec: 60,
           attempts,
         },
-        answers: participants.map(({ id }, i) => ({
-          id,
-          lat: 54.123456,
-          lng: 36 + i,
-          distanceKm: 100,
-          roundScore: 100,
-          privateGuessTrail: [{ lat: 12.345678, lng: 12 }],
-        })),
+        answers: participants.map(({ id }, i) => {
+          const pin = { lat: 54.123456, lng: 36 + i };
+          return {
+            id,
+            ...pin,
+            distanceKm: 100,
+            roundScore: 100,
+            privateGuessTrail: [{ lat: 12.345678, lng: 12 }, pin],
+          };
+        }),
       },
     ],
   };

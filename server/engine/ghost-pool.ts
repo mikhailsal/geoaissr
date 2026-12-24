@@ -53,39 +53,40 @@ interface Pool {
   slots: readonly CameraMode[];
 }
 
-function matchesRules(state: RoomState, slots: readonly CameraMode[], camera?: PlayedCamera) {
-  if (!camera) return false;
+function matchingCamera(state: RoomState, slots: readonly CameraMode[], camera?: PlayedCamera) {
+  if (!camera) return;
   const slot = slots.indexOf(camera.mode);
-  if (slot < 0) return false;
-  if (camera.mode !== 'blink') return true;
+  if (slot < 0) return;
+  if (camera.mode !== 'blink') return camera;
   const { blinkSeconds, moveEnabled, nmpz } = roundCamera(state, slot + 1);
   const movement = nmpz ? 'nmpz' : moveEnabled ? 'moving' : 'stationary';
-  return camera.seconds === blinkSeconds && camera.movement === movement;
+  if (camera.seconds === blinkSeconds && camera.movement === movement) return camera;
 }
 
 /** clockShortened is sampled before this confirmation's own push, or through timeout. */
 function replay(
-  opening: PrivateOpening,
+  camera: PlayedCamera,
+  roundDurationSec: number,
   exposure: Exposure,
   pin: LatLng,
   push: boolean,
 ): GhostAttempt | undefined {
-  if (exposure.clockShortened !== false || exposure.outcome === 'no_pin') return;
+  if (!Object.is(exposure.clockShortened, false) || exposure.outcome === 'no_pin') return;
   if (!Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) return;
   if (Math.abs(pin.lat) > 90 || Math.abs(pin.lng) > 180) return;
-  const base = { pin, camera: { ...opening.camera } };
+  const base = { pin, camera: { ...camera } };
   if (exposure.outcome === 'confirmed') {
     const { elapsedMs } = exposure;
     if (
       elapsedMs !== undefined &&
       Number.isSafeInteger(elapsedMs) &&
       elapsedMs >= 0 &&
-      elapsedMs < opening.roundDurationSec * 1000
+      elapsedMs < roundDurationSec * 1000
     )
       return { ...base, outcome: 'confirmed', elapsedMs };
     if (!push) return { ...base, outcome: 'confirmed' };
   }
-  if (exposure.outcome === 'unconfirmed' && exposure.atTimeout === true) {
+  if (exposure.outcome === 'unconfirmed' && Object.is(exposure.atTimeout, true)) {
     return { ...base, outcome: 'automatic' };
   }
   return push ? undefined : base;
@@ -119,8 +120,9 @@ function collect(
 ) {
   const opening = round.privateOpening;
   if (!opening || opening.roundDurationSec !== state.settings.roundDurationSec) return;
-  if (!matchesRules(state, pool.slots, opening.camera)) return;
-  const mode = opening.camera.mode;
+  const camera = matchingCamera(state, pool.slots, opening.camera);
+  if (!camera) return;
+  const mode = camera.mode;
   for (const exposure of opening.attempts) {
     const { profileId, id, exposedAtMs: seen } = exposure;
     if (seen >= now || humans.get(profileId)?.id !== id) continue;
@@ -137,7 +139,13 @@ function collect(
     if (!view || !pool.views.has(view.key)) continue;
     const pin = view.previousByProfile[profileId]?.pin;
     if (!pin) continue;
-    const attempt = replay(opening, exposure, pin, state.settings.pushEnabled);
+    const attempt = replay(
+      camera,
+      opening.roundDurationSec,
+      exposure,
+      pin,
+      state.settings.pushEnabled,
+    );
     if (!attempt) continue;
     const entry = { attempt, seen, matchId: record.matchId, roundNumber: round.roundNumber };
     const entries = source.entries.get(mode) ?? new Map<string, Entry>();
@@ -233,16 +241,6 @@ export function allGhostOptions(
     options.set(viewer.id, choices);
   }
   return options;
-}
-
-export function ghostOptions(
-  records: readonly MatchRecord[],
-  state: RoomState,
-  viewerId: string,
-  now: number,
-  bindings: readonly GhostBinding[] = [],
-): GhostSource[] {
-  return allGhostOptions(records, state, now, bindings).get(viewerId) ?? [];
 }
 
 function drawFor(

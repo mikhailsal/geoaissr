@@ -35,7 +35,12 @@ function shuffled(draws: readonly GhostDraw[]): GhostDraw[] {
 }
 
 /** A shared panorama may need to move to a more constrained slot. Never relax its camera. */
-function assign(edges: Edges, slots: readonly CameraMode[], used: ReadonlySet<string>) {
+function assign(
+  edges: Edges,
+  slots: readonly CameraMode[],
+  used: ReadonlySet<string>,
+  allowPrefix = false,
+) {
   const owners = new Map<string, number>();
   const assignment: GhostDraw[] = [];
   function place(index: number, seen: Set<string>): boolean {
@@ -54,7 +59,8 @@ function assign(edges: Edges, slots: readonly CameraMode[], used: ReadonlySet<st
     return false;
   }
   for (let i = 0; i < slots.length; i++) {
-    if (!place(i, new Set())) return;
+    // A failed augmenting path leaves the longest playable prefix intact.
+    if (!place(i, new Set())) return allowPrefix ? assignment : undefined;
   }
   return assignment;
 }
@@ -85,7 +91,9 @@ export function drawGhost(
   if (roundNumber < 1 || (roundNumber !== nextRound && roundNumber !== nextRound - 1)) return;
   let reserved = plan.reserved;
   if (fixed && roundNumber !== nextRound) {
-    reserved = assign(edges, fixed.slice(roundNumber - 1), used) ?? [];
+    // Only a provider miss during loading can shorten a validated fixed schedule.
+    const allowPrefix = state.phase === 'ROUND_LOADING';
+    reserved = assign(edges, fixed.slice(roundNumber - 1), used, allowPrefix) ?? [];
   } else if (!fixed) {
     const slot = state.cameraSchedule
       ? state.cameraSchedule[roundNumber - 1]
