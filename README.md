@@ -276,7 +276,7 @@ The default is **10,000 HP** with **5% growth from round 2**. Growth increases t
 
 ### Round rules and scoring
 
-In **Настройки партии**, the host can enable **Пуш: сократить время после ответа** and enter 1–60 seconds in **Оставить после пуша (с)**. The default is 15 seconds. A confirmed guess caps the remaining time for everyone. Placing a pin or confirming when less time remains keeps the existing deadline. Players still guessing hear the usual warning in the final 15 seconds. Clear **Разрешить ИИ пушить** to let only humans trigger the shorter clock. Push is off by default.
+In **Настройки партии**, the host can enable **Пуш: сократить время после ответа** and enter 1–60 seconds in **Оставить после пуша (с)**. The default is 15 seconds. A confirmed guess caps the remaining time for everyone. In **«Последний выживший»**, only contenders with HP left can shorten the clock. Eliminated players, late arrivals and players who return after forfeiting can still score points, but their guesses cannot trigger a push. Placing a pin or confirming when less time remains keeps the existing deadline. Players still guessing hear the usual warning in the final 15 seconds. Clear **Разрешить ИИ пушить** to let only humans trigger the shorter clock. Push is off by default.
 
 Players still guessing can move their pins until the round screen changes, even after the timer shows 0:00. If a player stops responding during the switch, the server waits up to three seconds and scores the latest pin it received.
 

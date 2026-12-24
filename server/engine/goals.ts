@@ -94,6 +94,10 @@ export function isLastRound(state: FinalMatchState): boolean {
   return progress.complete || scoreLimitNotice(state, progress) !== undefined;
 }
 
+export function isSurvivor(progress: GoalProgress, id: string): boolean {
+  return progress.damage?.some((seat) => seat.id === id && seat.health > 0) ?? false;
+}
+
 /** Called on the reducer's fresh copy only for an explicit leave, not a disconnect. */
 export function forfeitDamage(state: RoomState, id: string): void {
   if (
@@ -104,7 +108,7 @@ export function forfeitDamage(state: RoomState, id: string): void {
     return;
   const progress = matchProgress(state);
   if (progress.complete || scoreLimitNotice(state, progress)) return;
-  if (!progress.damage?.some((seat) => seat.id === id && seat.health > 0)) return;
+  if (!isSurvivor(progress, id)) return;
   state.damageForfeits = {
     ...state.damageForfeits,
     [id]: { roundNumber: state.roundNumber, after: state.phase === 'ROUND_RESULTS' },

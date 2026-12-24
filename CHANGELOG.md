@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.37] - 2026-12-24
+
+### Fixed
+
+- **Round timer (#173)** In **«Последний выживший»**, only players and bots still competing for the win can shorten the timer by confirming a guess. If you join late, return after forfeiting or get knocked out, your guesses still earn points without cutting into the survivors’ time.
+
 ## [0.7.36] - 2026-12-24
 
 ### Changed

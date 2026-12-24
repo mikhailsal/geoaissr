@@ -7,7 +7,7 @@ import { makeRoom, makeSettings, makeTarget } from './reduce-test-fixtures.ts';
 import { reduce } from './reduce.ts';
 import { buildMatchRecord } from './results.ts';
 import { createRoomShell } from './shell.ts';
-import type { EngineEvent, RoomState } from './types.ts';
+import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
 import { projectView } from './view.ts';
 
 function join(state: RoomState, playerId: string): RoomState {
@@ -411,4 +411,183 @@ test('tied automatic play goes past R20 without redrawing the existing mixed-cam
   }
   expect(state.phase).toBe('ROUND_LOADING');
   expect(state.roundNumber).toBe(22);
+});
+
+const pushSettings = {
+  startingHealth: 5000,
+  pushEnabled: true,
+  pushSeconds: 15,
+  allowBotPush: true,
+};
+
+function practiceRound(seat: 'knockout' | 'late' | 'forfeit') {
+  const room = lobby(pushSettings);
+  const contenders = seat === 'late' ? room : join(room, 'third');
+  const exact = seat === 'forfeit' ? ['h', 'g', 'third'] : ['h', 'g'];
+  let results = play(start(contenders), exact);
+  if (seat === 'late') results = join(results, 'third');
+  if (seat === 'forfeit') {
+    results = reduce(
+      disconnect(results, 'third', true),
+      { type: 'player_reconnect', playerId: 'third', isHost: false },
+      13_000,
+    ).state;
+  }
+  const active = activate(next(results));
+  const standing = matchProgress(active).damage?.find((p) => p.id === 'third');
+  if (seat === 'late') expect(standing).toBeUndefined();
+  else expect(standing?.health).toBe(0);
+  return active;
+}
+
+function expectUnchangedClock(answer: ReduceOutput, deadline: number) {
+  expect(answer.state.phase).toBe('ROUND_ACTIVE');
+  expect(answer.state.loadingOrActive).toMatchObject({
+    roundDeadlineAt: deadline,
+    endsAt: deadline,
+  });
+  expect(answer.effects.some((e) => e.type === 'schedule_deadline')).toBe(false);
+  expect(answer.effects.some((e) => e.type === 'set_bot_round_deadline')).toBe(false);
+}
+
+function expectPracticePoints(results: RoomState, id: string) {
+  expect(results.phase).toBe('ROUND_RESULTS');
+  const entries = projectView(results, 'h').results?.entries;
+  expect(entries?.find((entry) => entry.id === id)).toMatchObject({ roundScore: 5000 });
+  expect(results.playedRounds[1]?.entriesByParticipant[id]?.roundScore).toBe(5000);
+}
+
+for (const seat of ['knockout', 'late', 'forfeit'] as const) {
+  test(`a points-only human (${seat}) scores without pushing before or after a survivor`, () => {
+    const active = practiceRound(seat);
+    const practice = reduce(active, guess(active, 'third'), 40_000);
+    expect(practice.ack).toBe('ok');
+    expect(practice.state.loadingOrActive?.humanGuesses.third?.confirmed).toBe(true);
+    expectUnchangedClock(practice, 100_000);
+    const pushed = reduce(practice.state, guess(active, 'g'), 41_000);
+    expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 56_000, endsAt: 56_000 });
+    expectPracticePoints(reduce(pushed.state, guess(active, 'h'), 42_000).state, 'third');
+
+    const first = reduce(active, guess(active, 'g'), 40_000);
+    const later = reduce(first.state, guess(active, 'third'), 41_000);
+    expect(later.ack).toBe('ok');
+    expectUnchangedClock(later, 55_000);
+  });
+}
+
+for (const winCondition of ['rounds', 'score'] as const) {
+  test(`a human can still push without HP standings in ${winCondition} mode`, () => {
+    const active = activate(start(lobby({ ...pushSettings, winCondition })));
+    const pushed = reduce(active, guess(active, 'g'), 40_000);
+    expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 55_000, endsAt: 55_000 });
+  });
+}
+
+test('a reconnected survivor can push on confirmation, not on a pin or with push disabled', () => {
+  const active = practiceRound('knockout');
+  const back = reduce(
+    disconnect(active, 'g'),
+    { type: 'player_reconnect', playerId: 'g', isHost: false },
+    13_000,
+  ).state;
+  const pin = reduce(
+    back,
+    { type: 'set_pin', playerId: 'g', roundNumber: 2, lat: 0, lng: 0 },
+    14_000,
+  );
+  expect(pin.ack).toBe('ok');
+  expectUnchangedClock(pin, 100_000);
+  const disabled = { ...pin.state, settings: { ...pin.state.settings, pushEnabled: false } };
+  expectUnchangedClock(reduce(disabled, guess(active, 'g'), 15_000), 100_000);
+  const pushed = reduce(pin.state, guess(active, 'g'), 15_000);
+  expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 30_000, endsAt: 30_000 });
+  const second = reduce(pushed.state, guess(active, 'h'), 16_000);
+  expectUnchangedClock(second, 30_000);
+  const last = reduce(second.state, guess(active, 'third'), 17_000);
+  expect(last.ack).toBe('ok');
+  expectPracticePoints(last.state, 'third');
+});
+
+function botRound(state: RoomState, botId: string) {
+  const { matchId, gen, roundNumber } = state;
+  return { matchId, gen, roundNumber, botId };
+}
+
+function exactBotGuess(state: RoomState, botId: string): EngineEvent {
+  const { lat, lng } = makeTarget(state.roundNumber);
+  return {
+    type: 'bot_guess_recorded',
+    ...botRound(state, botId),
+    guess: { lat, lng, explanation: 'Итог' },
+    finalized: true,
+  };
+}
+
+function finishBot(state: RoomState, botId: string, now: number) {
+  return reduce(
+    state,
+    { type: 'bot_finished', ...botRound(state, botId), aborted: false, reason: 'done' },
+    now,
+  ).state;
+}
+
+test('a knocked-out bot scores a final guess without pushing either survivor', () => {
+  const room = reduce(lobby(pushSettings), { type: 'add_bot', playerId: 'h' }, 20).state;
+  const botId = room.settings.bots[0]?.id ?? '';
+  const first = finishBot(activate(start(room)), botId, 11_000);
+  const host = reduce(first, guess(first, 'h'), 12_000).state;
+  const results = reduce(host, guess(first, 'g'), 13_000).state;
+  const active = activate(next(results));
+  expect(matchProgress(active).damage?.find((p) => p.id === botId)?.health).toBe(0);
+  expect(active.settings.allowBotPush).toBe(true);
+  const firstPush = reduce(active, guess(active, 'h'), 39_000);
+  const afterPush = reduce(firstPush.state, exactBotGuess(active, botId), 40_000);
+  expect(afterPush.state.loadingOrActive?.bots[botId]?.guessFinalized).toBe(true);
+  expectUnchangedClock(afterPush, 54_000);
+
+  const answer = reduce(active, exactBotGuess(active, botId), 40_000);
+  expect(answer.state.loadingOrActive?.bots[botId]?.guessFinalized).toBe(true);
+  expectUnchangedClock(answer, 100_000);
+  const done = finishBot(answer.state, botId, 41_000);
+  const pushed = reduce(done, guess(done, 'h'), 42_000);
+  expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 57_000, endsAt: 57_000 });
+  expectPracticePoints(reduce(pushed.state, guess(done, 'g'), 43_000).state, botId);
+});
+
+test('a knocked-out last human starts the ordinary AI wait instead of a push', () => {
+  let room = join(makeRoom({ settings: lobby(pushSettings).settings }), 'h');
+  for (const now of [20, 30]) room = reduce(room, { type: 'add_bot', playerId: 'h' }, now).state;
+  let first = activate(start(room));
+  for (const { id } of room.settings.bots) {
+    first = reduce(first, exactBotGuess(first, id), 11_000).state;
+    first = finishBot(first, id, 11_000);
+  }
+  const results = reduce(first, guess(first, 'h', false), 12_000).state;
+  const active = activate(next(results));
+  expect(matchProgress(active).damage?.find((p) => p.id === 'h')?.health).toBe(0);
+  const last = reduce(active, guess(active, 'h'), 15_000);
+  expect(last.ack).toBe('ok');
+  expect(last.state.phase).toBe('ROUND_ACTIVE');
+  expect(last.state.loadingOrActive).toMatchObject({
+    allHumansConfirmedAt: 15_000,
+    roundDeadlineAt: 100_000,
+    endsAt: 70_000,
+  });
+  const { matchId, gen, roundNumber } = active;
+  expect(last.effects).toContainEqual({
+    type: 'schedule_deadline',
+    matchId,
+    gen,
+    kind: 'wait',
+    atMs: 70_000,
+  });
+  expect(last.effects).toContainEqual({
+    type: 'set_bot_round_deadline',
+    matchId,
+    gen,
+    roundNumber,
+    atMs: 70_000,
+  });
+  const closed = reduce(last.state, { type: 'deadline_tick', matchId, gen, kind: 'wait' }, 70_000);
+  expectPracticePoints(closed.state, 'h');
 });

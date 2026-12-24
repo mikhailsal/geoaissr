@@ -239,7 +239,7 @@ function handleBotEvent(state: RoomState, event: EngineEvent, now: number): Redu
     return checkAllHumansConfirmedAndBotsState(nextState, now);
   }
   if (event.type === 'bot_guess_recorded' && event.finalized !== false) {
-    return checkAllHumansConfirmedAndBotsState(nextState, now, 'bot');
+    return checkAllHumansConfirmedAndBotsState(nextState, now, { kind: 'bot', id: event.botId });
   }
   return { state: nextState, effects: [] };
 }
