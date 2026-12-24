@@ -39,21 +39,13 @@ function revision(state: RoomState, records: readonly MatchRecord[]) {
     bots.filter((b) => b.enabled).map((b) => b.id),
     records.length,
     state.ghostBindings,
+    state.ghosts?.map(({ id, name }) => [id, name]),
   ]);
 }
 
 function currentBindings(state: RoomState) {
   const live = new Set(occupiedSeats(state).map((p) => p.profileId));
   return (state.ghostBindings ?? []).filter((b) => live.has(b.profileId) === b.self);
-}
-
-function restrict(state: RoomState, bindings: GhostConsent[]) {
-  const ids = new Set(bindings.map((b) => b.id));
-  return {
-    ...state,
-    ghostBindings: bindings,
-    ghosts: (state.ghosts ?? []).filter((g) => ids.has(g.id)),
-  };
 }
 
 export function clearGhostLobby(state: RoomState): RoomState {
@@ -78,10 +70,14 @@ export function refreshGhostLobby(
 ): RoomState {
   if (state.phase !== 'LOBBY' || !state.ghostMode) return state;
   if (!force && state.ghostLobby?.revision === revision(state, records)) return state;
-  let bindings = currentBindings(state);
-  const { count, plan } = planGhostRounds(records, state, now, bindings);
-  if (!count) bindings = [];
-  const next = restrict(state, bindings);
+  const current = currentBindings(state);
+  const { count, plan, seatNames } = planGhostRounds(records, state, now, current);
+  const bindings = count ? current : [];
+  const ghosts = (state.ghosts ?? []).flatMap((seat) => {
+    const name = seatNames.get(seat.id);
+    return count && name !== undefined ? [{ ...seat, name }] : [];
+  });
+  const next = { ...state, ghostBindings: bindings, ghosts };
   const options: GhostLobby['options'] = new Map();
   for (const [viewer, sources] of allGhostOptions(records, next, now, bindings)) {
     options.set(
@@ -146,10 +142,7 @@ export function handleGhostSelection(
   if (event.type === 'remove_ghost') {
     const seat = bindings.find((b) => b.id === event.ghostId);
     if (!seat || !canRemove(state, playerId, seat)) return { state, effects: [], ack: 'forbidden' };
-    const removed = restrict(
-      state,
-      bindings.filter((b) => b !== seat),
-    );
+    const removed = { ...state, ghostBindings: bindings.filter((b) => b !== seat) };
     return { state: refreshGhostLobby(removed, records, now), effects: [], ack: 'ok' };
   }
   return addGhost(state, playerId, event.token, records, now);
@@ -184,12 +177,15 @@ function addGhost(
 /** Launch revalidates the exact requested set; reconciliation is not a launch fallback. */
 export function snapshotGhosts(state: RoomState, records: readonly MatchRecord[], now: number) {
   const bindings = currentBindings(state);
+  const seats = state.ghosts ?? [];
   if (
     !bindings.length ||
     bindings.length !== state.ghostBindings?.length ||
-    bindings.length !== state.ghosts?.length ||
-    bindings.some((b) => !state.ghosts?.some((g) => g.id === b.id))
+    bindings.length !== seats.length ||
+    bindings.some((b) => !seats.some((g) => g.id === b.id))
   )
     return;
-  return planGhostRounds(records, state, now, bindings).plan;
+  const { plan, seatNames } = planGhostRounds(records, state, now, bindings);
+  if (seats.some((seat) => seatNames.get(seat.id) !== seat.name)) return;
+  return plan;
 }

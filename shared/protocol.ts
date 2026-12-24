@@ -2,6 +2,8 @@ import type { GhostView, GhostAnswer } from './ghost.ts';
 export type { GhostSeat, GhostChoice, GhostAnswer } from './ghost.ts';
 import { mapLoadedMessageSchema, clientErrorMessageSchema } from './client-map-messages.ts';
 export { mapLoadedMessageSchema, clientErrorMessageSchema };
+import type { QuotaSummaryView } from './quota-view.ts';
+export type { QuotaMetricView, QuotaSummaryView } from './quota-view.ts';
 import type { Opening, Previous } from './dejavu.ts';
 import type { CameraSelection as CameraOptions } from './camera.ts';
 import type { RoundBlockView } from './round-pacing.ts';
@@ -265,32 +267,6 @@ export interface RoundResultEntryView extends BotReasoning, BotAccounting {
   terminationReason?: string;
   diagnosticsTail?: string;
   thumbs: BotTurnThumbView[];
-}
-
-export interface QuotaMetricView {
-  used: number;
-  ceiling: number;
-  percent: number;
-  dailyAvg: number | null;
-  projectedMonth: number | null;
-  status: 'ok' | 'warn' | 'danger';
-}
-
-export interface QuotaSummaryView {
-  metrics: Record<'static' | 'pano' | 'map', QuotaMetricView> & { tiles?: QuotaMetricView };
-  staticUsed: number;
-  staticCeiling: number;
-  staticWorstCase: number;
-  panoUsed: number;
-  panoCeiling: number;
-  panoWorstCase: number;
-  mapUsed: number;
-  mapCeiling: number;
-  mapWorstCase: number;
-  needsResetConfirm: boolean;
-  resetReason?: string;
-  sufficient: boolean;
-  exceedsMessage?: string;
 }
 
 export interface TunnelStatusView {

@@ -4,11 +4,11 @@ import type { GhostSeat } from '../../shared/ghost.ts';
 import type { GhostConsent, GhostLobby } from './ghost-lobby.ts';
 import type { GhostDraw } from './ghost-pool.ts';
 import type { GhostPlan } from './ghost-schedule.ts';
-import type { Opening } from '../../shared/dejavu.ts';
+import type { RoundTarget } from './round-target.ts';
+export type { RoundTarget } from './round-target.ts';
 import type { DejavuMatch, Revisit } from './dejavu-match.ts';
-import type { PrivateOpening, ViewRendered } from '../../shared/opening-view.ts';
+import type { PrivateOpening, PrivateUnexposed, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
-import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
   BotTurnThumbView,
   ClientViewState,
@@ -32,9 +32,8 @@ import type {
   Shift,
 } from '../../shared/bot-journal.ts';
 import type { MapId } from '../../shared/maps.ts';
-import type { FrameSize, NmpzFrameView } from '../../shared/nmpz.ts';
+import type { FrameSize } from '../../shared/nmpz.ts';
 import type { PlayStyle } from '../../shared/play-style.ts';
-import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type {
   BotRoundTelemetry,
   BotSlotConfig,
@@ -43,18 +42,6 @@ import type {
   SettingsFile,
 } from '../../shared/storage-schemas.ts';
 
-export interface RoundTarget {
-  opening?: Opening;
-  nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame; tiles?: TileAccess | null };
-  panoId: string;
-  lat: number;
-  lng: number;
-  countryId: string;
-  countryNameRu: string;
-  map: MapId;
-  region: RegionId;
-  fakeSceneIndex: number;
-}
 export interface BotRoundState extends BotAccounting {
   guessFinalized?: boolean;
   /** The style this bot really plays in this round, after the fallback rules. */
@@ -122,6 +109,7 @@ export interface RoundResultsState {
 
 export interface RoundArchiveRecord {
   privateOpening?: PrivateOpening;
+  privateUnexposed?: PrivateUnexposed;
   gen?: number;
   roundNumber: number;
   target: RoundTarget;

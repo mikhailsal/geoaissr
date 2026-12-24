@@ -42,10 +42,15 @@
 
   let confirmOpen = $state(false);
 
+  // Only the starting roster can ready up between Déjà Vu rounds. Lobby readers still count.
+  const rosterOnly = $derived(view.phase === 'ROUND_RESULTS' && view.map === 'dejavu');
   // The host never marks themselves ready, and nobody waits for a player who has dropped off.
   const others = $derived(
     view.players.filter(
-      (p) => p.connected && (!p.isHost || (waitForFinalReaders && p.viewingFinal)),
+      (p) =>
+        p.connected &&
+        (!rosterOnly || !p.isSpectator) &&
+        (!p.isHost || (waitForFinalReaders && p.viewingFinal)),
     ),
   );
   const notReady = $derived(others.filter((p) => !readyIds.includes(p.id)));
@@ -92,7 +97,7 @@
     >
       {pending ? pendingLabel : goLabel}
     </button>
-  {:else}
+  {:else if !rosterOnly || !view.viewerIsSpectator}
     <button
       type="button"
       class="btn btn-primary"

@@ -1,9 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createServer } from 'vite';
 
 const fixture = `<script>
+  import RoundCamera from '../components/RoundCamera.svelte';
   import PanoView from '../components/PanoView.svelte';
   import NmpzView from '../components/NmpzView.svelte';
   const params = new URLSearchParams(window.location.search);
@@ -14,6 +15,22 @@ const fixture = `<script>
   let move = $state(new URLSearchParams(window.location.search).get('movement') !== 'off');
   let match = $state(1);
   const panoId = $derived(match === 1 ? String(round) : [match, round].join('-'));
+  let covered = $state(true);
+  let heading = $state(0);
+  const scene = $derived(params.has('locked')
+    ? { nmpzFrame: { panoramaId: 'requested', heading: 137, width: 640, height: 360, url: '/fallback.png' } }
+    : { panoId: round === 1 ? 'requested' : 'next' });
+  const view = $derived({
+    matchId: 'interactive', gen: 7, roundNumber: round + 1, viewerId: 'host', fakeMode: false, moveEnabled: true,
+    ...(covered ? { phase: 'ROUND_LOADING', loading: scene } : { phase: 'ROUND_ACTIVE', active: scene }),
+  });
+  const receipts = [];
+  function record(opening) {
+    const host = document.querySelector('[data-testid="google-panorama"]');
+    const { pano, pov, zoom } = host.dataset;
+    receipts.push({ opening, pano, pov: JSON.parse(pov), zoom: Number(zoom), covered: !!host.closest('[inert]') });
+    document.body.dataset.receipts = JSON.stringify(receipts);
+  }
 </script>
 <button style="position:relative;z-index:2" onclick={() => { round += 1; }}>Next round</button>
 <button onclick={() => { show = !show; }}>Toggle panorama</button>
@@ -21,7 +38,16 @@ const fixture = `<script>
 {#if !show}
   <button onclick={() => { match += 1; round = 1; show = true; }}>Start new match</button>
 {/if}
-{#if show && fixed}
+{#if params.has('opening')}
+  <button onclick={() => { covered = false; }}>Uncover</button>
+  <div style="width:640px;height:360px">
+    {#key round}
+      <RoundCamera {view} {covered} preloadAllowed={covered} bind:heading browserMapsKey="fixture"
+        onPanoLoaded={(_, counted) => { document.body.dataset.counted = String(counted); }}
+        onClientError={() => {}} onViewRendered={record} />
+    {/key}
+  </div>
+{:else if show && fixed}
   {#key round}
     <NmpzView frame={{ panoramaId: panoId, heading: 137, width: 640, height: 360, displaySize: { width: 1152, height: 648 }, url: '/fallback.png' }}
       browserMapsKey="fixture" covered={false} onReady={(counted) => { ready = counted ? 'HD' : 'JPEG'; }} />
@@ -249,5 +275,243 @@ testPanorama(
     } finally {
       await page.close();
     }
+  },
+);
+
+async function mountOpening(page: Page, fixtureUrl: string, options = '') {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await page.goto(`${fixtureUrl}?opening${options}`);
+  const pano = page.getByTestId('google-panorama');
+  await expect(pano).toHaveAttribute('data-pano', 'requested');
+  await pano.dispatchEvent('mock-status');
+  return pano;
+}
+
+async function receipts(page: Page): Promise<unknown> {
+  return page.evaluate((): unknown => JSON.parse(document.body.dataset.receipts ?? '[]'));
+}
+
+// Compare the view_rendered fields with the SDK camera at the instant RoundCamera reports it.
+testPanorama(
+  'interactive opening reports the restored camera once after uncover',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl);
+    await page.clock.runFor(300);
+    await pano.dispatchEvent('mock-zoom');
+    await expect(pano).toHaveAttribute('data-pov', '{"heading":60,"pitch":14}');
+    await expect(pano).toHaveAttribute('data-zoom', '3');
+    expect(await receipts(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await expect(pano).toHaveAttribute('data-pov', '{"heading":0,"pitch":0}');
+    await expect(pano).toHaveAttribute('data-zoom', '0');
+    expect(await receipts(page)).toEqual([]);
+    await page.clock.runFor(100);
+    const expected = [
+      {
+        opening: {
+          viewerId: 'host',
+          fields: {
+            matchId: 'interactive',
+            gen: 7,
+            roundNumber: 2,
+            heading: 0,
+            pitch: 0,
+            horizontalFov: 180,
+          },
+        },
+        pano: 'requested',
+        pov: { heading: 0, pitch: 0 },
+        zoom: 0,
+        covered: false,
+      },
+    ];
+    expect(await receipts(page)).toEqual(expected);
+    await pano.dispatchEvent('mock-status');
+    await page.clock.runFor(300);
+    expect(await receipts(page)).toEqual(expected);
+  },
+);
+
+testPanorama(
+  'a provider failure before paint cancels the interactive opening',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl);
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.evaluate(() => {
+      history.replaceState(null, '', '?opening&unavailable');
+    });
+    await pano.dispatchEvent('mock-status');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.clock.runFor(100);
+    expect(await receipts(page)).toEqual([]);
+  },
+);
+
+testPanorama(
+  'a late OK for another panorama cannot complete a pending opening',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl);
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.clock.runFor(16);
+    await pano.dispatchEvent('mock-stale');
+    await expect(pano).toHaveAttribute('data-pano', 'previous');
+    await page.clock.runFor(100);
+    expect(await receipts(page)).toEqual([]);
+  },
+);
+
+testPanorama(
+  'SDK status counts the load but a blank or uniform viewer waits for an actual canvas draw',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl, '&blank');
+    await expect(page.locator('body')).toHaveAttribute('data-counted', 'true');
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toEqual([]);
+    await pano.dispatchEvent('mock-empty');
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toEqual([]);
+    // No second status or resize event accompanies the draw.
+    await pano.dispatchEvent('mock-paint');
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toHaveLength(1);
+  },
+);
+
+testPanorama(
+  'a single non-preserved WebGL preload counts after its drawing buffer clears and the viewer opens',
+  async ({ page, fixtureUrl }) => {
+    // Leave the compositor and media callbacks on the real browser clock.
+    await page.goto(`${fixtureUrl}?opening&webgl`);
+    const pano = page.getByTestId('google-panorama');
+    await expect(pano).toHaveAttribute('data-pano', 'requested');
+    const samples = await pano.locator('canvas').evaluate(async (canvas: HTMLCanvasElement) => {
+      const gl = canvas.getContext('webgl');
+      const probe = document.createElement('canvas');
+      probe.width = 1;
+      probe.height = 2;
+      const context = probe.getContext('2d');
+      if (!gl || !context) throw new Error('Missing canvas context');
+      context.imageSmoothingEnabled = false;
+      const sample = () => {
+        context.clearRect(0, 0, 1, 2);
+        context.drawImage(canvas, 0, 0, 1, 2);
+        return Array.from(context.getImageData(0, 0, 1, 2).data);
+      };
+      const frame = () =>
+        new Promise<number>((resolve) => {
+          requestAnimationFrame(resolve);
+        });
+      canvas.dispatchEvent(new Event('mock-status', { bubbles: true }));
+      canvas.dispatchEvent(new Event('mock-paint', { bubbles: true }));
+      const painted = sample();
+      await frame();
+      await frame();
+      return {
+        preserved: gl.getContextAttributes()?.preserveDrawingBuffer,
+        painted,
+        later: sample(),
+      };
+    });
+    expect(samples).toEqual({
+      preserved: false,
+      painted: [0, 0, 255, 255, 0, 255, 0, 255],
+      later: [0, 0, 0, 0, 0, 0, 0, 0],
+    });
+    expect(await receipts(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await expect
+      .poll(() => receipts(page))
+      .toMatchObject([
+        { pano: 'requested', pov: { heading: 0, pitch: 0 }, zoom: 0, covered: false },
+      ]);
+  },
+);
+
+testPanorama(
+  'imagery first painted after the player moves cannot certify the opening camera',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl, '&blank');
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.clock.runFor(250);
+    await pano.dispatchEvent('mock-zoom');
+    await pano.dispatchEvent('mock-paint');
+    await page.clock.runFor(250);
+    await expect(pano.locator('canvas')).toBeVisible();
+    await expect(pano).toHaveAttribute('data-pov', '{"heading":0,"pitch":14}');
+    await expect(pano).toHaveAttribute('data-zoom', '3');
+    expect(await receipts(page)).toEqual([]);
+  },
+);
+
+testPanorama(
+  'locked SDK ignores hidden and control imagery, then accepts the loaded visible image',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl, '&locked&blank');
+    await expect(page.locator('body')).toHaveAttribute('data-counted', 'true');
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toEqual([]);
+    await pano.dispatchEvent('mock-image');
+    const image = pano.locator('img');
+    await image.evaluate(async (el: HTMLImageElement) => {
+      el.setAttribute('role', 'button');
+      await el.decode();
+    });
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toEqual([]);
+    await image.evaluate((el) => {
+      el.removeAttribute('role');
+      el.style.opacity = '0';
+    });
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toEqual([]);
+    await image.evaluate((el) => {
+      el.style.opacity = '1';
+    });
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toMatchObject([
+      { pano: 'requested', pov: { heading: 137 }, zoom: 1 },
+    ]);
+  },
+);
+
+testPanorama(
+  'a modal covering the viewer between frames defers the opening until dismissal',
+  async ({ page, fixtureUrl }) => {
+    await mountOpening(page, fixtureUrl);
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.clock.runFor(16);
+    await page.evaluate(() => {
+      const dialog = document.createElement('dialog');
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toEqual([]);
+    await page.evaluate(() => document.querySelector('dialog')?.close());
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toHaveLength(1);
+  },
+);
+
+testPanorama(
+  'a reused SDK canvas must change after selecting a different panorama',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl);
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.clock.runFor(100);
+    expect(await receipts(page)).toHaveLength(1);
+    await page.getByRole('button', { name: 'Next round' }).dispatchEvent('click');
+    await expect(pano).toHaveAttribute('data-pano', 'next');
+    await expect(pano).toHaveAttribute('data-instance', '1');
+    await pano.dispatchEvent('mock-status');
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toHaveLength(1);
+    await pano.dispatchEvent('mock-paint');
+    await page.clock.runFor(250);
+    expect(await receipts(page)).toMatchObject([{ pano: 'requested' }, { pano: 'next' }]);
   },
 );

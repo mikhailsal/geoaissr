@@ -268,6 +268,25 @@ function settingsQueue(
   });
 }
 
+function sameExcept<T extends object>(before: T, after: T, ...except: (keyof T)[]) {
+  const keys = Object.keys({ ...before, ...after }) as (keyof T)[];
+  return keys.every((key) => except.includes(key) || before[key] === after[key]);
+}
+
+// A late timer may be drained by an otherwise rejected command. Compare only
+// when the cursor moved: public updates sharing that dispatch must still go out.
+function privateClockAdvance(before: RoomState, after: RoomState) {
+  const prev = before.loadingOrActive;
+  const next = after.loadingOrActive;
+  return (
+    prev &&
+    next &&
+    prev.ghostIndex !== next.ghostIndex &&
+    sameExcept(prev, next, 'ghostIndex', 'roundDeadlineAt') &&
+    sameExcept(before, after, 'loadingOrActive')
+  );
+}
+
 function publishEffects(
   ctx: EffectContext,
   { prevState, nextState, out, historyChanged }: ReturnType<typeof applyShellEvent>,
@@ -280,7 +299,8 @@ function publishEffects(
   const privateUpdate =
     event.type === 'player_viewport' ||
     event.type === 'view_rendered' ||
-    event.type === 'ghost_tick';
+    event.type === 'ghost_tick' ||
+    privateClockAdvance(prevState, nextState);
   const changed =
     nextState !== prevState &&
     (!privateUpdate || prevState.loadingOrActive?.endsAt !== nextState.loadingOrActive?.endsAt);
@@ -339,7 +359,9 @@ export function createRoomShell(
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
     state = nextState;
     if (historyChanged) winsClock.refresh();
-    publishEffects(ctx, reduced, event, durable, () => notify(state, ++version));
+    publishEffects(ctx, reduced, event, durable, () => {
+      notify(state, ++version);
+    });
     return out.ack;
   }
 

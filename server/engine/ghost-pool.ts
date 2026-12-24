@@ -148,7 +148,7 @@ function collect(
 }
 
 function history(records: readonly MatchRecord[], state: RoomState, now: number): Pool | undefined {
-  if (state.settings.map !== 'dejavu' || !state.settings.ghostMode) return;
+  if (state.settings.map !== 'dejavu' || !state.ghostMode) return;
   const seats = occupiedSeats(state);
   const profiles: Record<string, string> = Object.fromEntries(
     seats.map((p) => [p.id, p.profileId ?? '']),
@@ -266,12 +266,20 @@ export function planGhostRounds(
   state: RoomState,
   now: number,
   bindings: readonly GhostBinding[],
-): { count: number; plan?: GhostPlan } {
+): { count: number; seatNames: ReadonlyMap<string, string>; plan?: GhostPlan } {
+  const seatNames = new Map<string, string>();
   const sources = bindings.map((b) => b.profileId);
-  if (!sources.length || new Set(sources).size !== sources.length) return { count: 0 };
-  if (new Set(bindings.map((b) => b.id)).size !== bindings.length) return { count: 0 };
+  if (!sources.length || new Set(sources).size !== sources.length) return { count: 0, seatNames };
+  if (new Set(bindings.map((b) => b.id)).size !== bindings.length) return { count: 0, seatNames };
   const pool = history(records, state, now);
-  if (!pool) return { count: 0 };
+  if (!pool) return { count: 0, seatNames };
+  // A previous lobby's alias may come from a game not shared with a newcomer.
+  const live = new Map(occupiedSeats(state).map((p) => [p.profileId, p.name]));
+  for (const { id, profileId } of bindings) {
+    const name = live.get(profileId) ?? pool.sources.get(profileId)?.name;
+    if (name === undefined) return { count: 0, seatNames: new Map() };
+    seatNames.set(id, name);
+  }
   const edges = new Map<CameraMode, GhostDraw[]>();
   const ids = new Set<string>();
   for (const mode of new Set(pool.slots)) {
@@ -282,5 +290,5 @@ export function planGhostRounds(
       views.map((view) => drawFor(pool, mode, view, bindings)),
     );
   }
-  return { count: ids.size, plan: reserveGhostRounds(pool.profiles, state, edges) };
+  return { count: ids.size, seatNames, plan: reserveGhostRounds(pool.profiles, state, edges) };
 }

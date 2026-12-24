@@ -219,3 +219,52 @@ test('ghost seats block overbooking, including a join pending account lookup', (
   const token = projectView(state, 'A').ghostChoices?.[0]?.token ?? '';
   expect(act(state, { type: 'add_ghost', playerId: 'A', token }, archive).ack).toBe('invalid');
 });
+
+// Value: protects=shared aliases after roster changes; fails_when=a private nickname reaches a newcomer;
+// why_new=selected ghosts outlive option tokens; seam=lobby and start; no_claim=archive serialization
+test('a joining guest sees only the selected offline alias shared with the full roster', () => {
+  const shared = game(['A', 'B', 'Offline']);
+  const recent = game(['A', 'Offline']);
+  recent.matchId = 'recent';
+  recent.endedAt = new Date(92000).toISOString();
+  const source = recent.participants.find((p) => p.profileId === 'private-Offline');
+  if (!source) throw new Error('Missing source');
+  source.name = 'Solo alias';
+  const archive = [shared, recent];
+  const selected = add(lobby(archive), 'Solo alias', 'A', archive);
+  const seat = selected.ghosts?.[0];
+  if (!seat) throw new Error('Missing seat');
+  expect(seat.name).toBe('Solo alias');
+  const next = join(selected, 'B', archive).state;
+  const expected = [{ ...seat, name: 'Offline' }];
+  expect(projectView(next, 'B').ghosts).toEqual(expected);
+  expect(JSON.stringify(projectView(next, 'B'))).not.toContain('Solo alias');
+  const stale = act({ ...next, ghosts: [seat] }, launch, archive);
+  expect(stale.ack).toBe('invalid');
+  expect(projectView(stale.state, 'B').ghosts).toEqual(expected);
+  const started = act(next, launch, archive);
+  expect(started.ack).toBe('ok');
+  expect(started.state.ghosts).toEqual(expected);
+});
+
+// Value: protects=self consent through renames; fails_when=the previous nickname persists on a ghost;
+// why_new=own ghost uses the live alias; seam=profile reducer; no_claim=account persistence
+test('a renamed guest keeps their own ghost under their current nickname', () => {
+  const selected = add(join(lobby(), 'B').state, 'B', 'B');
+  const seat = selected.ghosts?.[0];
+  if (!seat) throw new Error('Missing seat');
+  const renamed = act(selected, {
+    type: 'update_profile',
+    playerId: 'B',
+    profileId: 'private-B',
+    nick: 'New alias',
+    color: 'p-2',
+  });
+  expect(renamed.ack).toBe('ok');
+  const expected = [{ ...seat, name: 'New alias' }];
+  expect(projectView(renamed.state, 'A').ghosts).toEqual(expected);
+  expect(projectView(renamed.state, 'B').removableGhostIds).toEqual([seat.id]);
+  const started = act(renamed.state, launch);
+  expect(started.ack).toBe('ok');
+  expect(started.state.ghosts).toEqual(expected);
+});

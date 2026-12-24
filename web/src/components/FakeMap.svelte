@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { LatLng } from '$shared/score';
   import PreviousPins from './PreviousPins.svelte';
   import type { PreviousPin } from '../lib/previous-pins';
   import { Minus, Plus } from '@lucide/svelte';
@@ -243,7 +244,7 @@
         pins={previousPins}
         {markers}
         {selectedId}
-        project={({ lat, lng }) => projectToScreen(lat, lng, camera, width, height)}
+        project={({ lat, lng }: LatLng) => projectToScreen(lat, lng, camera, width, height)}
       />
     {/key}
   {/if}

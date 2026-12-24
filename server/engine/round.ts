@@ -1,11 +1,12 @@
 import { finishMatch } from './final.ts';
-import { manualConfirmation } from './opening-view.ts';
+import { clearCameraErrors, manualConfirmation, pinChangedAt } from './opening-view.ts';
 import { blinkDeadline, roundCamera } from './camera.ts';
 import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
 import { COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS, ROUND_INTRO_MS } from '../../shared/protocol.ts';
 import { deadlineEffects, pushedDeadline, startGhostClock } from './ghost-clock.ts';
+import { matchProgress } from './goals.ts';
 import { finishActiveRoundToResults } from './results.ts';
 import type {
   ActiveRoundState,
@@ -134,7 +135,7 @@ export function handlePanoLoadedInRound(
     (!state.loadingOrActive?.target || !state.loadingOrActive.humanGuesses[playerId])
   )
     return { state, effects: [], ack: 'not_in_round' };
-  const clearedPlayer = player.mapsError ? { ...player, mapsError: undefined } : player;
+  const clearedPlayer = state.roundNumber === roundNumber ? clearCameraErrors(player) : player;
   if (state.phase === 'ROUND_LOADING' && state.roundNumber === roundNumber) {
     const nextPlayers = {
       ...state.players,
@@ -190,28 +191,12 @@ export function resetAutomaticCountdownIfEmpty(state: RoomState, now: number): R
   };
 }
 
-export function handleCountdownDone(
+function activateBots(
   state: RoomState,
-  event: Extract<EngineEvent, { type: 'countdown_done' }>,
+  active: ActiveRoundState,
   now: number,
-): ReduceOutput {
-  if (
-    event.matchId !== state.matchId ||
-    event.gen !== state.gen ||
-    state.phase !== 'ROUND_LOADING' ||
-    !state.loadingOrActive
-  ) {
-    return { state, effects: [] };
-  }
-  const active = state.loadingOrActive;
-  if (
-    state.settings.pauseEveryRounds !== 1 &&
-    (active.countdownStartsAt === null || getPlayingConnected(state).length === 0)
-  ) {
-    return { state, effects: [] };
-  }
-  const roundDeadlineAt = now + state.settings.roundDurationSec * 1000;
-
+  roundDeadlineAt: number,
+) {
   const updatedBots: Record<string, BotRoundState> = {};
   const effects: EngineEffect[] = [
     ...(state.settings.pauseEveryRounds === 1 ? [] : startRoundBots(state, active)),
@@ -250,6 +235,32 @@ export function handleCountdownDone(
     }
   }
 
+  return { updatedBots, effects };
+}
+
+export function handleCountdownDone(
+  state: RoomState,
+  event: Extract<EngineEvent, { type: 'countdown_done' }>,
+  now: number,
+): ReduceOutput {
+  if (
+    event.matchId !== state.matchId ||
+    event.gen !== state.gen ||
+    state.phase !== 'ROUND_LOADING' ||
+    !state.loadingOrActive
+  ) {
+    return { state, effects: [] };
+  }
+  const active = state.loadingOrActive;
+  if (
+    state.settings.pauseEveryRounds !== 1 &&
+    (active.countdownStartsAt === null || getPlayingConnected(state).length === 0)
+  ) {
+    return { state, effects: [] };
+  }
+  const roundDeadlineAt = now + state.settings.roundDurationSec * 1000;
+
+  const { updatedBots, effects } = activateBots(state, active, now, roundDeadlineAt);
   const clock = startGhostClock(
     {
       ...state,
@@ -365,11 +376,11 @@ export function handleActivePinOrGuess(
   // The map remains editable while the round is closing. A late confirmation updates the pin
   // without cutting off the other players' last moves.
   const shownEnd = active.endsAt ?? active.roundDeadlineAt;
-  const afterShownEnd = shownEnd !== null && now >= shownEnd;
-  const asPin = event.type === 'set_pin' || afterShownEnd;
+  const asPin = event.type === 'set_pin' || (shownEnd !== null && now >= shownEnd);
   const nextGuess = {
     ...guess,
     pin: cleanCoords,
+    pinSince: pinChangedAt(guess, cleanCoords, now),
     trail: appendGuessPoint(guess.trail ?? [], cleanCoords),
     ...(!asPin && manualConfirmation(state, active, now)),
   };

@@ -2,7 +2,7 @@ import { validGhostRecord, matchParticipantSummarySchema } from './ghost-record.
 import { ghostAnswerSchema } from './ghost.ts';
 import { previousSchema } from './dejavu.ts';
 import { MAX_SAVED_BOTS } from './participant-limits.ts';
-import { privateOpeningSchema } from './opening-view.ts';
+import { privateOpeningSchema, privateUnexposedSchema } from './opening-view.ts';
 import { CAMERA_MODES } from './camera.ts';
 import { avatarAppearanceSchema } from './avatar.ts';
 import { z } from 'zod';
@@ -327,6 +327,7 @@ export type ArchivedAnswer = z.infer<typeof archivedAnswerSchema>;
 
 export const matchRoundRecordSchema = z.object({
   privateOpening: privateOpeningSchema.optional(),
+  privateUnexposed: privateUnexposedSchema.optional(),
   countryId: z.string().optional(),
   fakeSceneIndex: z.number().int().nonnegative().optional(),
   roundNumber: z.number().int().positive(),

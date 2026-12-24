@@ -24,15 +24,20 @@ export interface PlayerState {
   finalViewerId?: string;
   isSpectator: boolean;
   mapsError?: string;
+  /** Current camera request only; false identifies a map-only diagnostic. */
+  panoramaFailed?: boolean;
   panoLoaded: boolean;
   totalScore: number;
   answeredRounds: number;
   totalDistanceKm: number;
 }
+
 export interface HumanGuessState {
   exposure?: { profileId: string; exposedAtMs: number };
   clockShortened?: boolean;
   pin: LatLng | null;
+  /** Server time at which the currently selected coordinates last changed. */
+  pinSince?: number;
   trail?: LatLng[];
   confirmed: boolean;
   confirmedAt: number | null;

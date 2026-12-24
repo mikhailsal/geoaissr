@@ -312,15 +312,13 @@ test('only a surviving AI final with permission cuts the virtual window during r
   expect(answer(done, 'tie')?.ghost).toEqual({ status: 'miss' });
 });
 
-// Value: protects=idle wakeups and separate deadline timer; fails_when=ghost timer replaces
-// round collection or discloses a non-pushing action; seam=captured callbacks; no_claim=real delays.
-test('idle shell publishes one cut, preserves grace and socket collection, and retires old callbacks', () => {
-  const room = loading({ first: 17_000, second: 23_000 });
-  let now = start;
+function clockShell(room: RoomState, now: () => number) {
+  const versions: number[] = [];
   const deadlines: number[] = [];
   const collected: number[] = [];
   const shell = createRoomShell(room, {
-    now: () => now,
+    now,
+    onStateChange: (_state, version) => versions.push(version),
     saveSettings: () => undefined,
     confirmQuotaReset: () => Promise.resolve(room.quotaSummary),
     prepareRound: () => Promise.resolve(makeTarget()),
@@ -346,6 +344,15 @@ test('idle shell publishes one cut, preserves grace and socket collection, and r
     pending.set(delay, fire);
     return 10_000 + pending.size;
   }) as unknown as typeof setTimeout);
+  return { shell, pending, timer, deadlines, collected, versions };
+}
+
+// Value: protects=idle wakeups and separate deadline timer; fails_when=ghost timer replaces
+// round collection or discloses a non-pushing action; seam=captured callbacks; no_claim=real delays.
+test('idle shell publishes one cut, preserves grace and socket collection, and retires old callbacks', () => {
+  const room = loading({ first: 17_000, second: 23_000 });
+  let now = start;
+  const { shell, pending, timer, deadlines, collected } = clockShell(room, () => now);
   try {
     shell.dispatch(countdown(room));
     const version = shell.getVersion();
@@ -372,4 +379,129 @@ test('idle shell publishes one cut, preserves grace and socket collection, and r
     timer.mockRestore();
     shell.dispose();
   }
+});
+
+// Value: protects=private wakeups during unrelated events; fails_when=the cursor alone
+// changes a socket version; seam=late callback and rejected pin; no_claim=transport timing.
+test('a rejected command drains late ghosts silently unless the visible deadline changed', () => {
+  const room = loading({ first: 17_000, second: 23_000, third: 24_000 });
+  let now = start;
+  const { shell, pending, timer, versions } = clockShell(room, () => now);
+  const rejected = { ...submit, type: 'set_pin', roundNumber: 2 } as const;
+  try {
+    shell.dispatch(countdown(room));
+    now += 17_000;
+    expect(shell.dispatch(rejected)).toBe('round_over');
+    expect(shell.getView('h').active?.endsAt).toBe(start + 32_000);
+    const version = shell.getVersion();
+    const count = versions.length;
+    const late = pending.get(6_000);
+    expect(late).toBeDefined();
+    now += 6_000;
+    expect(shell.dispatch(rejected)).toBe('round_over');
+    expect(shell.getState().loadingOrActive?.ghostIndex).toBe(2);
+    late?.();
+    expect(shell.getState().loadingOrActive?.ghostIndex).toBe(2);
+    expect(shell.getVersion()).toBe(version);
+    expect(versions).toHaveLength(count);
+    now += 1_000;
+    expect(shell.dispatch({ ...submit, type: 'set_pin' })).toBe('ok');
+    expect(shell.getState().loadingOrActive?.ghostIndex).toBe(3);
+    expect(shell.getVersion()).toBe(version + 1);
+    expect(versions).toHaveLength(count + 1);
+  } finally {
+    timer.mockRestore();
+    shell.dispose();
+  }
+});
+
+function exposed(room: RoomState) {
+  const player = room.players.h;
+  if (!player) throw new Error('missing host');
+  const { state } = begin({ ...room, players: { h: { ...player, profileId: 'profile' } } });
+  return reduce(
+    state,
+    {
+      type: 'view_rendered',
+      matchId: state.matchId,
+      gen: state.gen,
+      roundNumber: 1,
+      playerId: 'h',
+      heading: 0,
+      pitch: 0,
+      horizontalFov: 180,
+    },
+    start + 1,
+  ).state;
+}
+
+// Value: protects=PR1 answer-time evidence across push, reclaim, grace and fresh rounds;
+// fails_when=own push disqualifies, prior cut vanishes or a grace edit proves an automatic pin;
+// seam=archive after reducer events; no_claim=real panorama exposure or network delivery.
+test('the last live push affects ghosts but not its own archived allowance', () => {
+  const state = exposed(loading({ early: 17_000, late: 40_000 }));
+  for (const [time, clockShortened] of [
+    [10_000, false],
+    [17_001, true],
+  ] as const) {
+    const scored = reduce(state, submit, start + time).state;
+    expect(answer(scored, 'late')?.ghost).toEqual({ status: 'miss' });
+    expect(scored.playedRounds[0]?.privateOpening?.attempts).toMatchObject([
+      { id: 'h', outcome: 'confirmed', elapsedMs: time, clockShortened },
+    ]);
+  }
+});
+
+test('reclaim keeps a ghost cut and original pin time; grace edits and new rounds reset evidence', () => {
+  const state = exposed(loading({ first: 17_000 }));
+  const pinned = reduce(state, { ...submit, type: 'set_pin' }, start + 2_000).state;
+  const reclaimed = reduce(
+    pinned,
+    {
+      type: 'player_reclaim_nick',
+      playerId: 'new',
+      oldPlayerId: 'h',
+      newSecret: 'new-secret',
+      profileId: 'profile',
+      isHost: true,
+    },
+    start + 18_000,
+  ).state;
+  expect(reclaimed.loadingOrActive).toMatchObject({ ghostIndex: 1, endsAt: start + 32_000 });
+  expect(reduce(reclaimed, tick(state), start + 19_000)).toEqual({ state: reclaimed, effects: [] });
+  for (const [lat, atTimeout] of [
+    [pin.lat, true],
+    [50, false],
+  ] as const) {
+    const late = reduce(reclaimed, { ...submit, playerId: 'new', lat }, start + 32_001).state;
+    const scored = reduce(late, finish(late), start + 32_000 + LATE_PIN_GRACE_MS).state;
+    expect(scored.playedRounds[0]?.privateOpening?.attempts).toMatchObject([
+      { id: 'new', outcome: 'unconfirmed', clockShortened: true, atTimeout },
+    ]);
+    const next = createLoadingStateForRound(scored, 2, start + 40_000).nextState;
+    expect(next.loadingOrActive?.humanGuesses.new).toEqual({
+      pin: null,
+      confirmed: false,
+      confirmedAt: null,
+    });
+    expect(next.loadingOrActive?.ghostIndex).toBeUndefined();
+    expect(next.loadingOrActive?.ghostPushAt).toBeUndefined();
+    expect(reduce(next, tick(state), start + 42_000)).toEqual({ state: next, effects: [] });
+  }
+});
+
+test('AI wait and later virtual pushes never rewrite a live confirmation snapshot', () => {
+  const room = loading({ slow: 74_999, auto: 'automatic' }, true);
+  const botId = room.settings.bots[0]?.id ?? '';
+  const state = exposed(damage(room, ['h', botId, 'slow', 'auto'], ['h']));
+  const waiting = reduce(state, submit, start + 10_000).state;
+  expect(waiting.loadingOrActive).toMatchObject({
+    endsAt: start + 60_000,
+    roundDeadlineAt: start + 90_000,
+  });
+  const scored = reduce(waiting, finish(waiting, 'wait'), start + 60_000).state;
+  expect(answer(scored, 'auto')?.ghost).toEqual({ status: 'miss' });
+  expect(scored.playedRounds[0]?.privateOpening?.attempts).toMatchObject([
+    { id: 'h', outcome: 'confirmed', elapsedMs: 10_000, clockShortened: false },
+  ]);
 });

@@ -29,20 +29,19 @@ const camera = z.union([
   z.object({ mode: movement }),
   z.object({ mode: z.literal('blink'), movement, seconds: z.number().int().positive() }),
 ]);
-const participant = {
+const participant = z.object({
   id: z.string().min(1),
   profileId: z.string().min(1),
   exposedAtMs: z.number().int().nonnegative(),
-  clockShortened: z.boolean(),
-};
-const attempt = z.discriminatedUnion('outcome', [
+});
+const outcome = z.discriminatedUnion('outcome', [
   z.object({
-    ...participant,
+    clockShortened: z.boolean(),
     outcome: z.literal('confirmed'),
     elapsedMs: z.number().int().nonnegative().optional(),
   }),
   z.object({
-    ...participant,
+    clockShortened: z.boolean(),
     outcome: z.enum(['unconfirmed', 'no_pin']),
     atTimeout: z.boolean(),
   }),
@@ -54,6 +53,16 @@ export const privateOpeningSchema = z.object({
   ...geometry,
   camera,
   roundDurationSec: z.number().int().positive(),
-  attempts: z.array(attempt).min(1),
+  attempts: z.array(participant.and(outcome)).min(1),
 });
 export type PrivateOpening = z.infer<typeof privateOpeningSchema>;
+
+/** Scored human answers without render evidence. Never a source of matching views. */
+export const privateUnexposedSchema = z.object({
+  camera,
+  roundDurationSec: z.number().int().positive(),
+  attempts: z
+    .array(participant.omit({ exposedAtMs: true }).partial({ profileId: true }).and(outcome))
+    .min(1),
+});
+export type PrivateUnexposed = z.infer<typeof privateUnexposedSchema>;

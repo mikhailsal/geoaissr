@@ -24,7 +24,6 @@ function lobby(profiles = ['a'], settings: Partial<SettingsFile> = {}): RoomStat
     settings: {
       ...createDefaultSettings(),
       map: 'dejavu',
-      ghostMode: true,
       rounds: 1,
       roundDurationSec: 90,
       pushEnabled: true,
@@ -34,6 +33,7 @@ function lobby(profiles = ['a'], settings: Partial<SettingsFile> = {}): RoomStat
     tunnel: { mode: 'local', status: 'local', inviteUrl: null, changedSinceStart: false },
     availableHarnesses: [],
   });
+  state.ghostMode = true;
   for (const [index, profileId] of profiles.entries()) {
     const id = `live-${index}`;
     state.playerOrder.push(id);
@@ -161,6 +161,20 @@ function first(records: MatchRecord[], state = lobby(), source = 'a') {
   const { plan } = planGhostRounds(records, state, now, bindings(source));
   return plan && drawGhost(plan, state, 1)?.draw.bySeat.get('seat-0');
 }
+
+// Value: protects=room-only opt-in; fails_when=saved settings authorize ghosts;
+// why_new=shared map identifier; seam=pool entry points; no_claim=settings serialization
+test('only the room flag enables ghost choices and draws on Déjà Vu', () => {
+  const state = lobby();
+  const records = [game('a')];
+  expect(state.settings).not.toHaveProperty('ghostMode');
+  expect(ghostOptions(records, state, 'live-0', now)[0]?.count).toBe(1);
+  expect(first(records, state)).toBeDefined();
+  const settings = { ...state.settings, ghostMode: true };
+  const ordinary = { ...state, settings, ghostMode: undefined };
+  expect(ghostOptions(records, ordinary, 'live-0', now)).toEqual([]);
+  expect(first(records, ordinary)).toBeUndefined();
+});
 
 // Value: protects=access to self and shared co-players; fails_when=pairwise games or the host authorize a live friend;
 // why_new=private ghost choices; seam=synthetic archive and roster; no_claim=token dispatch

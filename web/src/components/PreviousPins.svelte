@@ -25,7 +25,7 @@
 
 <svelte:window
   onpointerdown={() => (active = null)}
-  onkeydown={(event) => {
+  onkeydown={(event: KeyboardEvent) => {
     if (event.key === 'Escape') active = null;
   }}
 />
