@@ -1,0 +1,101 @@
+import type { Opening } from '../../shared/dejavu.ts';
+import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
+import type { MatchRecord } from '../../shared/storage-schemas.ts';
+import { commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
+import { occupiedSeats } from './seats.ts';
+import type { PlayerState, RoomState } from './types.ts';
+
+export type Revisit = Omit<Candidate, 'key' | 'previousByProfile'>;
+
+export interface DejavuMatch {
+  profiles: Record<string, string>;
+  remaining: readonly Candidate[];
+  pending?: Candidate;
+}
+
+function roster(state: RoomState): Record<string, string> {
+  return Object.fromEntries(occupiedSeats(state).map((p) => [p.id, p.profileId ?? '']));
+}
+
+/** Missing or duplicate profiles yield an empty intersection, never a smaller roster. */
+export function buildDejavu(
+  state: RoomState,
+  records: readonly MatchRecord[],
+  now: number,
+): DejavuMatch {
+  const profiles = roster(state);
+  const views = commonViews(
+    records,
+    Object.values(profiles),
+    state.settings.region,
+    now,
+    state.fakeMode,
+  );
+  return { profiles, remaining: distinctPanoramas(views) };
+}
+
+export function requiresLockedViewer(opening: Opening): boolean {
+  return opening.horizontalFov !== NMPZ_FOV || opening.pitch !== NMPZ_PITCH;
+}
+
+/** A mixed pool must still allow for drawing a JPEG-backed view in any fixed round. */
+export function skipsStaticFrames(state: RoomState): boolean {
+  return (
+    state.settings.map === 'dejavu' &&
+    !!state.dejavuLockedOnly &&
+    !state.settings.bots.some((bot) => bot.enabled)
+  );
+}
+
+export function withDejavuEstimate(state: RoomState, pool: DejavuMatch): RoomState {
+  const count = pool.remaining.length;
+  const locked = count > 0 && pool.remaining.every(({ opening }) => requiresLockedViewer(opening));
+  if (state.dejavuCount === count && state.dejavuLockedOnly === locked) return state;
+  return { ...state, dejavuCount: count, dejavuLockedOnly: locked };
+}
+
+/** Cache the public count and private cost hint, never the candidate list. */
+export function refreshDejavuCount(
+  state: RoomState,
+  records: readonly MatchRecord[],
+  now: number,
+  previous?: RoomState,
+): RoomState {
+  if (state.phase !== 'LOBBY' || state.settings.map !== 'dejavu') {
+    if (state.dejavu || (state.dejavuCount === undefined && state.dejavuLockedOnly === undefined))
+      return state;
+    return { ...state, dejavuCount: undefined, dejavuLockedOnly: undefined };
+  }
+  if (
+    previous?.dejavuCount !== undefined &&
+    previous.fakeMode === state.fakeMode &&
+    previous.settings.region === state.settings.region &&
+    (previous.players === state.players ||
+      JSON.stringify(roster(previous)) === JSON.stringify(roster(state)))
+  )
+    return state;
+  return withDejavuEstimate(state, buildDejavu(state, records, now));
+}
+
+/** Late arrivals in ordinary games still take a seat next round. */
+export function onStartingRoster(state: RoomState, player: PlayerState): boolean {
+  return (
+    !state.dejavu || (!!player.profileId && state.dejavu.profiles[player.id] === player.profileId)
+  );
+}
+
+/** Reserve one panorama per round; a transient retry keeps the same reservation. */
+export function drawRevisit(state: RoomState, manualRetry: boolean): RoomState {
+  const pool = state.dejavu;
+  if (!pool || manualRetry) return state;
+  const remaining = [...pool.remaining];
+  const [pending] = remaining.splice(Math.floor(Math.random() * remaining.length), 1);
+  if (!pending) throw new Error('Cannot draw from an exhausted Déjà Vu pool');
+  return { ...state, dejavu: { ...pool, remaining, pending } };
+}
+
+/** Preparation never gets a comparison, participant ID, or source record. */
+export function revisitTarget(candidate: Candidate): Revisit {
+  const { panoId, opening, lat, lng, countryId, countryNameRu, fakeSceneIndex } = candidate;
+  return { panoId, opening: { ...opening }, lat, lng, countryId, countryNameRu, fakeSceneIndex };
+}

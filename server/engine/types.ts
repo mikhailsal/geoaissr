@@ -1,6 +1,8 @@
+import type { RoundTarget } from './round-target.ts';
+export type { RoundTarget } from './round-target.ts';
+import type { DejavuMatch, Revisit } from './dejavu-match.ts';
 import type { PrivateOpening, PrivateUnexposed, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
-import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
   BotTurnThumbView,
   ClientViewState,
@@ -25,9 +27,8 @@ import type {
 } from '../../shared/bot-journal.ts';
 import type { GuessConfidence } from '../../shared/detective-tools.ts';
 import type { MapId } from '../../shared/maps.ts';
-import type { FrameSize, NmpzFrameView } from '../../shared/nmpz.ts';
+import type { FrameSize } from '../../shared/nmpz.ts';
 import type { PlayStyle } from '../../shared/play-style.ts';
-import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type {
   BotRoundTelemetry,
   BotSlotConfig,
@@ -63,17 +64,7 @@ export interface PlayerState {
   answeredRounds: number;
   totalDistanceKm: number;
 }
-export interface RoundTarget {
-  nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame; tiles?: TileAccess | null };
-  panoId: string;
-  lat: number;
-  lng: number;
-  countryId: string;
-  countryNameRu: string;
-  map: MapId;
-  region: RegionId;
-  fakeSceneIndex: number;
-}
+
 export interface HumanGuessState {
   exposure?: { profileId: string; exposedAtMs: number };
   clockShortened?: boolean;
@@ -127,6 +118,7 @@ export interface ActiveRoundState {
   startedLoadingAt: number;
   startImagesReady: boolean;
   startImagesReadyAt: number | null;
+  revisitCheck?: 'pending' | 'elapsed' | 'done';
   countdownStartsAt: number | null;
   prepError?: string;
   target: RoundTarget | null;
@@ -176,6 +168,10 @@ export interface RoundArchiveRecord {
 }
 
 export interface RoomState {
+  dejavuCount?: number;
+  dejavuLockedOnly?: boolean;
+  dejavu?: DejavuMatch;
+  stopReason?: string;
   /** Seats locked at launch, including bots. Later arrivals only play for points. */
   damageIds?: string[];
   /** Explicit leaves only. A leave on results follows that round's attacks. */
@@ -215,6 +211,7 @@ export type FinalMatchState = Pick<
   | 'gen'
   | 'settings'
   | 'cameraSchedule'
+  | 'stopReason'
   | 'damageIds'
   | 'damageForfeits'
   | 'players'
@@ -267,6 +264,7 @@ export type EngineEvent =
   | { type: 'reset_bot_wins'; playerId: string; botId: string }
   | {
       type: 'client_error';
+      gen?: number;
       playerId: string;
       source: 'maps_js' | 'pano' | 'map';
       code: string;
@@ -310,6 +308,8 @@ export type EngineEvent =
       roundNumber: number;
       target: RoundTarget;
     }
+  | { type: 'revisit_unavailable'; matchId: string; gen: number; roundNumber: number }
+  | { type: 'revisit_checked'; matchId: string; gen: number; roundNumber: number }
   | { type: 'round_prep_failed'; matchId: string; gen: number; roundNumber: number; reason: string }
   | { type: 'retry_round'; playerId: string; gen: number }
   | (ViewRendered & { playerId: string })
@@ -416,7 +416,11 @@ export type EngineEvent =
   | { type: 'match_write_result'; ok: true; record: MatchRecord }
   | { type: 'match_write_result'; ok: false; finalGen: number; error: string };
 
+export type { Revisit };
+export class RevisitUnavailable extends Error {}
+
 export interface PrepareRoundRequest {
+  revisit?: Revisit;
   matchId: string;
   gen: number;
   roundNumber: number;
@@ -435,6 +439,7 @@ export type EngineEffect =
   | { type: 'persist_bot_wins_reset'; botId: string; at: string }
   | { type: 'confirm_quota_reset' }
   | ({ type: 'prepare_round' } & PrepareRoundRequest)
+  | ({ type: 'verify_revisit' } & PrepareRoundRequest)
   | { type: 'schedule_pano_timeout'; matchId: string; gen: number; atMs: number }
   | { type: 'schedule_guest_seat_expiry'; playerId: string; atMs: number }
   | { type: 'cancel_guest_seat_expiry'; playerId: string }

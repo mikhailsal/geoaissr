@@ -1,6 +1,7 @@
 import { ASPHALT_900_HEX, PAPER_HEX } from '../../../shared/colors';
 import { REGION_COUNTRIES } from '../../../shared/regions';
 import type { LatLng } from '../../../shared/score';
+import type { Opening } from '$shared/dejavu';
 import { FAKE_OPENING } from './opening-view';
 
 export const MAP_COLORS = {
@@ -378,21 +379,21 @@ function drawBuildingStrip(
   ctx: CanvasRenderingContext2D,
   width: number,
   horizonY: number,
-  headingDeg: number,
+  { heading, horizontalFov: fov }: Opening,
   sceneIndex: number,
   stepOffset: number,
   theme: FakeSceneTheme,
 ): void {
-  const fov = FAKE_OPENING.horizontalFov;
+  const scale = FAKE_OPENING.horizontalFov / fov;
   for (let i = 0; i < 16; i += 1) {
     const az = i * 22.5;
-    let rel = wrapLng(az - headingDeg);
+    let rel = wrapLng(az - heading);
     if (rel > 180) rel -= 360;
     if (rel < -180) rel += 360;
     if (Math.abs(rel) > fov * 0.8) continue;
     const cx = width / 2 + (rel / fov) * width;
-    const h = 45 + ((i * 37 + sceneIndex * 19 + stepOffset * 13) % 7) * 18;
-    const w = 44 + ((i + sceneIndex) % 3) * 16;
+    const h = scale * (45 + ((i * 37 + sceneIndex * 19 + stepOffset * 13) % 7) * 18);
+    const w = scale * (44 + ((i + sceneIndex) % 3) * 16);
     ctx.fillStyle = i % 3 === 0 ? theme.accent : theme.silhouette;
     ctx.fillRect(cx - w / 2, horizonY - h, w, h);
   }
@@ -403,13 +404,14 @@ export function renderFakePanoCanvas(
   width: number,
   height: number,
   sceneIndex: number,
-  headingDeg: number,
+  camera: Opening,
   stepOffset: number,
 ): void {
   const theme =
     FAKE_SCENE_THEMES[Math.abs(sceneIndex) % FAKE_SCENE_THEMES.length] ?? FAKE_SCENE_THEMES[0];
   if (!theme) return;
-  const horizonY = Math.round(height * 0.54);
+  const { heading, pitch, horizontalFov: fov } = camera;
+  const horizonY = Math.round(height * 0.54 + (pitch / fov) * width);
 
   const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
   skyGrad.addColorStop(0, theme.skyTop);
@@ -417,7 +419,7 @@ export function renderFakePanoCanvas(
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, horizonY);
 
-  drawBuildingStrip(ctx, width, horizonY, headingDeg, sceneIndex, stepOffset, theme);
+  drawBuildingStrip(ctx, width, horizonY, camera, sceneIndex, stepOffset, theme);
 
   ctx.fillStyle = theme.ground;
   ctx.fillRect(0, horizonY, width, height - horizonY);
@@ -446,10 +448,10 @@ export function renderFakePanoCanvas(
     { deg: 180, label: 'Ю' },
     { deg: 270, label: 'З' },
   ];
-  let signRel = wrapLng(120 - headingDeg);
+  let signRel = wrapLng(120 - heading);
   if (signRel > 180) signRel -= 360;
-  if (Math.abs(signRel) <= 55) {
-    const sx = width / 2 + (signRel / FAKE_OPENING.horizontalFov) * width;
+  if (Math.abs(signRel) <= fov / 2 + 10) {
+    const sx = width / 2 + (signRel / fov) * width;
     const sy = horizonY + 12;
     ctx.fillStyle = ASPHALT_900_HEX;
     ctx.fillRect(sx - 68, sy - 22, 136, 26);
@@ -461,10 +463,10 @@ export function renderFakePanoCanvas(
   }
 
   for (const c of cardinals) {
-    let d = wrapLng(c.deg - headingDeg);
+    let d = wrapLng(c.deg - heading);
     if (d > 180) d -= 360;
-    if (Math.abs(d) > 60) continue;
-    const x = width / 2 + (d / FAKE_OPENING.horizontalFov) * width;
+    if (Math.abs(d) > fov / 2 + 15) continue;
+    const x = width / 2 + (d / fov) * width;
     ctx.fillStyle = PAPER_HEX;
     ctx.font = '700 13px sans-serif';
     ctx.textAlign = 'center';

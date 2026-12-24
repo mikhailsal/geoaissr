@@ -36,6 +36,7 @@ function remapSeat(state: RoomState, oldId: string, newId: string): RoomState {
   });
   return {
     ...state,
+    ...(state.dejavu && { dejavu: { ...state.dejavu, profiles: rekey(state.dejavu.profiles) } }),
     playerOrder: state.playerOrder.map(id),
     lobbyReadyIds: state.lobbyReadyIds?.map(id),
     loadingOrActive: active && { ...active, humanGuesses: rekey(active.humanGuesses) },

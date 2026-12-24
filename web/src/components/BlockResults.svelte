@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PreviousAnswer from './PreviousAnswer.svelte';
   import type { DisplayRound } from '../lib/country-bonus';
   import type { RoundBlockView } from '$shared/round-pacing';
   import DamageResult from './DamageResult.svelte';
@@ -144,7 +145,13 @@
                   {/if}
                 </th>
                 <td>{formatNumberRu(entry.roundScore)}</td>
-                <td>{entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}</td>
+                <td>
+                  {#if entry.previous}
+                    <PreviousAnswer previous={entry.previous} currentKm={entry.distanceKm} />
+                  {:else}
+                    {entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}
+                  {/if}
+                </td>
                 <td>
                   {#if entry.countryBonusPoints !== undefined}
                     <CountryBonus compact {entry} />

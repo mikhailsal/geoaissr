@@ -51,7 +51,8 @@ const outcome = z.discriminatedUnion('outcome', [
 export const privateOpeningSchema = z.object({
   panoId: z.string().min(1),
   ...geometry,
-  camera,
+  // Older exposures may prove the opening without identifying the controls.
+  camera: camera.optional(),
   roundDurationSec: z.number().int().positive(),
   attempts: z.array(participant.and(outcome)).min(1),
 });

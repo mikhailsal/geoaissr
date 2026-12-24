@@ -1,3 +1,6 @@
+import type { QuotaSummaryView } from './quota-view.ts';
+export type { QuotaMetricView, QuotaSummaryView } from './quota-view.ts';
+import type { Opening, Previous } from './dejavu.ts';
 import type { CameraSelection as CameraOptions } from './camera.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
@@ -114,6 +117,7 @@ export const mapLoadedMessageSchema = z.object({
 });
 export const clientErrorMessageSchema = z.object({
   type: z.literal('client_error'),
+  gen: z.number().int().nonnegative().optional(),
   seq: z.number().int().nonnegative(),
   source: z.enum(['maps_js', 'pano', 'map']),
   code: z.string().max(120),
@@ -171,6 +175,15 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   startMatchMessageSchema,
   lobbyReadyMessageSchema,
   panoLoadedMessageSchema,
+  z.object({
+    type: z.literal('reserve_locked_pano'),
+    seq: z.number().int().nonnegative(),
+    matchId: z.string().min(1).max(64),
+    gen: z.number().int().nonnegative(),
+    roundNumber: z.number().int().positive(),
+    viewerId: z.string().min(1).max(128),
+    mountId: z.string().regex(/^[0-9a-f]{32}$/),
+  }),
   viewRenderedMessageSchema,
   mapLoadedMessageSchema,
   clientErrorMessageSchema,
@@ -238,6 +251,7 @@ export interface BotRoundProgressView {
 }
 
 export interface RoundResultEntryView extends BotReasoning, BotAccounting {
+  previous?: Previous;
   journal?: BotJournal;
   usedDraft?: boolean;
   wins6h: number;
@@ -265,32 +279,6 @@ export interface RoundResultEntryView extends BotReasoning, BotAccounting {
   thumbs: BotTurnThumbView[];
 }
 
-export interface QuotaMetricView {
-  used: number;
-  ceiling: number;
-  percent: number;
-  dailyAvg: number | null;
-  projectedMonth: number | null;
-  status: 'ok' | 'warn' | 'danger';
-}
-
-export interface QuotaSummaryView {
-  metrics: Record<'static' | 'pano' | 'map', QuotaMetricView> & { tiles?: QuotaMetricView };
-  staticUsed: number;
-  staticCeiling: number;
-  staticWorstCase: number;
-  panoUsed: number;
-  panoCeiling: number;
-  panoWorstCase: number;
-  mapUsed: number;
-  mapCeiling: number;
-  mapWorstCase: number;
-  needsResetConfirm: boolean;
-  resetReason?: string;
-  sufficient: boolean;
-  exceedsMessage?: string;
-}
-
 export interface TunnelStatusView {
   mode: 'tunnel' | 'local' | 'public_url';
   status: 'checking' | 'ready' | 'error' | 'local';
@@ -309,6 +297,7 @@ type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIn
 export type DamageSeat = Omit<NonNullable<MatchGoalResult['damage']>[number], 'rank' | 'score'>;
 type ScoringRules = CountryBonusSettings & RoundGrowthSettings & MatchGoalSettings;
 export interface ClientViewState extends CameraOptions, ScoringRules {
+  dejavuCount?: number;
   goalReached?: boolean;
   damage?: DamageSeat[];
   matchId: string;
@@ -317,6 +306,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
   viewerId: string;
   viewerIsHost: boolean;
   viewerIsSpectator: boolean;
+  viewerSpectatesUntilMatchEnd?: boolean;
   hostConnected: boolean;
   fakeMode: boolean;
   roundNumber: number;
@@ -345,6 +335,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
   bots: BotSlotLobbyView[];
   availableHarnesses: HarnessCatalogEntry[];
   loading?: RoundCameraView & {
+    opening?: Opening;
     waitingFor: string[];
     /** Server timestamp at which round loading began. */
     startedLoadingAt: number;
@@ -354,6 +345,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
     prepError?: string;
   };
   active?: RoundCameraView & {
+    opening?: Opening;
     blinkEndsAt?: number;
     endsAt: number;
     allHumansConfirmed: boolean;

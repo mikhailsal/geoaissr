@@ -13,7 +13,7 @@
       if (response.ok) location.replace('/');
     });
   }
-  import { onDestroy, onMount, type Snippet } from 'svelte';
+  import { onDestroy, onMount, setContext, type Snippet } from 'svelte';
   import type { ParticipantColorId } from '$shared/colors';
   import {
     type ClientViewState,
@@ -29,7 +29,7 @@
   import GameAudio from './components/GameAudio.svelte';
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { trackFinalEntry } from './lib/final-entry.svelte';
-  import type { Opening } from './lib/opening-view';
+  import { lockedMountKey, type Opening } from './lib/opening-view';
   import { GameStore } from './lib/game-store.svelte';
   import { roundCount } from './lib/round-count.svelte';
   import type { MapSize } from './lib/round-map-size';
@@ -51,6 +51,7 @@
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
   });
+  setContext(lockedMountKey, store.lockedMount);
   const session = useAccount();
   let roundSettings = $state<{ show(): void; isOpen(): boolean }>();
   let hudHeight = $state(0);

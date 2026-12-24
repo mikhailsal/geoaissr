@@ -1,4 +1,4 @@
-import { isMapAvailable } from '../../../shared/map-availability';
+import { canSelectMapRegion } from '../../../shared/map-availability';
 import type { MapId } from '../../../shared/maps';
 import { AREA_REGION_IDS, type RegionId } from '../../../shared/region-ids';
 import { AREA_REGION_LABELS_RU, listCountryRegions } from '../../../shared/regions';
@@ -7,7 +7,7 @@ export interface RegionOption {
   region: RegionId;
   label: string;
   kind: 'area' | 'country';
-  /** Whether the map has places in the region; an option that has none cannot be picked. */
+  /** Static maps require places. History filters must remain editable even at zero. */
   available: boolean;
 }
 
@@ -24,13 +24,13 @@ export function listRegionOptions(map: MapId, current: RegionId): RegionOption[]
     region,
     label: AREA_REGION_LABELS_RU[region],
     kind: 'area',
-    available: isMapAvailable(map, region),
+    available: canSelectMapRegion(map, region),
   }));
   const countries = COUNTRY_REGIONS.map((country): RegionOption => ({
     region: country.region,
     label: country.nameRu,
     kind: 'country',
-    available: isMapAvailable(map, country.region),
+    available: canSelectMapRegion(map, country.region),
   })).filter((option) => option.available || option.region === current);
   return [...areas, ...countries];
 }

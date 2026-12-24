@@ -1,11 +1,7 @@
-import { NMPZ_PITCH, NMPZ_STREET_VIEW_ZOOM } from '$shared/nmpz';
+import type { Opening } from '$shared/dejavu';
+import { atOpening, fixedCameraLock, sdkCamera } from './camera-geometry';
 import { loadGoogleMapsLibraries } from './maps-loader';
-import {
-  matchesCamera,
-  matchesPov,
-  streetViewImagery,
-  type StreetViewImagery,
-} from './street-view-imagery';
+import { streetViewImagery, type StreetViewImagery } from './street-view-imagery';
 
 const CAMERA_INPUTS = [
   'pointerdown',
@@ -24,31 +20,37 @@ const CAMERA_INPUTS = [
   'dblclick',
   'keydown',
   'keyup',
+  'keypress',
 ] as const;
 
 function blockCameraInput(event: Event): void {
   // Leave Google's attribution and report links usable and allow focus to leave the viewer.
-  if (event.target instanceof Element && event.target.closest('a[href]')) return;
+  const link = event.target instanceof Element && event.target.closest('a[href]');
+  // Preserve the native link action without forwarding it to the SDK's handlers.
   event.stopImmediatePropagation();
-  if (!(event instanceof KeyboardEvent) || !['Tab', 'Escape'].includes(event.key)) {
-    event.preventDefault();
-  }
+  if (event instanceof KeyboardEvent) {
+    if (['Tab', 'Escape'].includes(event.key) || (link && event.key === 'Enter')) return;
+  } else if (link && event.type !== 'wheel') return;
+  event.preventDefault();
 }
 
 interface FixedCamera {
   panoramaId: string;
-  heading: number;
+  opening: Opening;
+  reserve?: (signal: AbortSignal) => Promise<boolean>;
 }
 
 /** Mount an independent viewer; do not reuse or preload the regular, interactive panorama. */
 export async function mountNmpzPanorama(
   apiKey: string,
   container: HTMLElement,
-  { panoramaId, heading }: FixedCamera,
+  { panoramaId, opening, reserve }: FixedCamera,
   signal: AbortSignal,
-  onStatus: (ready: boolean, current: () => boolean, imagery: StreetViewImagery) => void,
+  onStatus: (status: string, current: () => boolean, imagery: StreetViewImagery) => void,
 ): Promise<void> {
   const { streetViewLib, coreLib } = await loadGoogleMapsLibraries(apiKey);
+  if (reserve && !signal.aborted && !(await reserve(signal)))
+    throw new Error('Panorama quota unavailable');
   if (signal.aborted) return;
   const host = document.createElement('div');
   host.style.width = '100%';
@@ -57,11 +59,10 @@ export async function mountNmpzPanorama(
   for (const type of CAMERA_INPUTS) {
     container.addEventListener(type, blockCameraInput, { capture: true, passive: false, signal });
   }
-  const pov = { heading, pitch: NMPZ_PITCH };
+  const camera = sdkCamera(opening);
   const pano = new streetViewLib.StreetViewPanorama(host, {
     pano: panoramaId,
-    pov,
-    zoom: NMPZ_STREET_VIEW_ZOOM,
+    ...camera,
     disableDefaultUI: true,
     addressControl: false,
     showRoadLabels: false,
@@ -72,29 +73,17 @@ export async function mountNmpzPanorama(
     motionTracking: false,
     motionTrackingControl: false,
   });
-  const pinCamera = (): void => {
-    if (pano.getPano() !== panoramaId) {
-      if (pano.getStatus() === 'OK') pano.setPano(panoramaId);
-      return;
-    }
-    if (!matchesPov(pano.getPov(), pov)) pano.setPov(pov);
-    if (Math.abs(pano.getZoom() - NMPZ_STREET_VIEW_ZOOM) > 0.001)
-      pano.setZoom(NMPZ_STREET_VIEW_ZOOM);
-  };
-  const opening = () =>
-    pano.getPano() === panoramaId && matchesCamera(pano, pov, NMPZ_STREET_VIEW_ZOOM);
-  const imagery = streetViewImagery(host, opening);
-  const currentFrame = (): boolean =>
-    !signal.aborted && pano.getStatus() === 'OK' && pano.getPano() === panoramaId;
+  const pinCamera = fixedCameraLock(pano, panoramaId, opening);
+  const atStart = () => pano.getPano() === panoramaId && atOpening(pano, opening);
+  const imagery = streetViewImagery(host, atStart);
+  const current = () => !signal.aborted && pano.getStatus() === 'OK' && atStart();
   const status = (): void => {
     if (signal.aborted) return;
     pinCamera();
     const state = pano.getStatus();
-    if (currentFrame()) {
-      imagery.sampleAfterStatus(currentFrame);
-      onStatus(true, currentFrame, imagery);
-    } else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS')
-      onStatus(false, currentFrame, imagery);
+    if (current()) imagery.sampleAfterStatus(current);
+    else if (state !== 'UNKNOWN_ERROR' && state !== 'ZERO_RESULTS') return;
+    onStatus(state, current, imagery);
   };
   const listeners = ['pano_changed', 'pov_changed', 'zoom_changed'].map((name) =>
     pano.addListener(name, pinCamera),

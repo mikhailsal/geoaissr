@@ -1,4 +1,5 @@
 import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { lockedReplay } from './ws-locked-pano.ts';
 import { roundCamera } from '../engine/camera.ts';
 import { quotaOptions } from '../rooms/runtime-quota.ts';
 import type { ServerWebSocket } from 'bun';
@@ -90,10 +91,14 @@ export function handlePanoLoadedMsg(deps: {
   }
   // Spectators may be seated during automatic loading; account for their real load once.
   const mayPlay =
-    !player.isSpectator || (st.phase === 'ROUND_LOADING' && st.settings.pauseEveryRounds !== 1);
+    !player.isSpectator ||
+    (st.settings.map !== 'dejavu' &&
+      st.phase === 'ROUND_LOADING' &&
+      st.settings.pauseEveryRounds !== 1);
   const frame = st.loadingOrActive?.target?.nmpzFrame;
+  // Locked replays already paid before SDK construction. Readiness is not another purchase.
   const hasPanorama = !roundCamera(st).nmpz || (!!frame && frame.tiles === undefined);
-  const billable = msg.countedLoad && !fakeMode && hasPanorama && mayPlay;
+  const billable = msg.countedLoad && !fakeMode && hasPanorama && mayPlay && !lockedReplay(st);
   if (billable) {
     const matchKey = `${st.matchId}:${st.matchStartedAt ?? 'unstarted'}`;
     const panoKey = `${matchKey}:${msg.roundNumber}:${playerId}`;
@@ -384,19 +389,10 @@ export function dispatchEngineClientMessage(
     case 'start_match':
       return startMatchOverSocket(shell, playerId, msg);
     case 'view_rendered':
+    case 'client_error':
     case 'lobby_ready':
     case 'retry_round':
       return shell.dispatch({ ...msg, playerId }) ?? 'ok';
-    case 'client_error':
-      return (
-        shell.dispatch({
-          type: 'client_error',
-          playerId,
-          source: msg.source,
-          code: msg.code,
-          message: msg.message,
-        }) ?? 'ok'
-      );
     case 'set_pin':
     case 'submit_guess': {
       const { type, roundNumber, lat, lng } = msg;

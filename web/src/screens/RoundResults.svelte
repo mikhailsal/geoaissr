@@ -57,6 +57,7 @@
   let selectedId = $state<string | null>(null);
   let activeTab = $state<'round' | 'standings'>('round');
   let revealCount = $state(0);
+  let showPrevious = $state(true);
   let journal = $state.raw<ReturnType<typeof roundJournalOrigin> | null>(null);
   const res = $derived.by(() => {
     const result = view.results;
@@ -88,6 +89,7 @@
     const count = untrack(() => res?.entries.length ?? 0);
     journal = null;
     selectedId = null;
+    showPrevious = true;
     activeTab = 'round';
     if (count === 0 || untrack(() => view.winCondition === 'damage') || prefersReducedMotion()) {
       revealCount = count;
@@ -172,7 +174,7 @@
     {:else}
       <div class="results-layout">
         <div class="map-pane">
-          <RoundResultsMapToolbar {view} result={res} />
+          <RoundResultsMapToolbar {view} result={res} bind:showPrevious />
 
           <div class="map-frame">
             <ResultsMap
@@ -183,6 +185,7 @@
               targetLng={res.targetLng}
               countryNameRu={res.countryNameRu}
               entries={res.entries}
+              {showPrevious}
               selectedEntryId={selectedId}
               revealNowCount={revealCount}
               onSelectEntry={(id: string) => {

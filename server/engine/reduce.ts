@@ -1,5 +1,6 @@
-import { handleViewRendered, withClientError } from './opening-view.ts';
-import { planMixedCamera } from './camera.ts';
+import type { MatchRecord } from '../../shared/storage-schemas.ts';
+import { handleViewRendered } from './opening-view.ts';
+import { handleClientError, resumeRevisit } from './revisit-check.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
@@ -12,7 +13,12 @@ import {
   handleUpdateBot,
   handleUpdateLobby,
 } from './lobby.ts';
-import { handleArrival, handleNextRound, handleResultsDeadline } from './pacing.ts';
+import {
+  handleArrival,
+  handleNextRound,
+  handleResultsDeadline,
+  skipUnavailable,
+} from './pacing.ts';
 import { closeThinkingBot, finishActiveRoundToResults } from './results.ts';
 import {
   checkAllHumansConfirmedAndBotsState,
@@ -26,7 +32,7 @@ import {
 } from './round.ts';
 import { addFindingToJournal, addThumbToJournal, patchJournalStep } from './journal.ts';
 import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
-import { computeStartBlockedReasons } from './view.ts';
+import { handleStartMatch } from './start-match.ts';
 import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
 
 function removePlayer(state: RoomState, playerId: string): RoomState {
@@ -118,54 +124,6 @@ function handleReleaseGuestSeat(
     effects: [{ type: 'cancel_guest_seat_expiry', playerId: targetPlayerId }],
     ack: 'ok',
   });
-}
-
-function handleStartMatch(
-  state: RoomState,
-  { playerId, confirmedReaders, legacyLobby }: Extract<EngineEvent, { type: 'start_match' }>,
-  now: number,
-): ReduceOutput {
-  const host = state.players[playerId];
-  if (!host?.isHost) return { state, effects: [], ack: 'forbidden' };
-  if (state.phase !== 'LOBBY' || host.finalViewerId) return { state, effects: [], ack: 'invalid' };
-  if (computeStartBlockedReasons(state).length > 0) {
-    return { state, effects: [], ack: 'invalid' };
-  }
-  if (confirmedReaders && confirmedReaders.gen !== state.gen) {
-    return { state, effects: [], ack: 'invalid' };
-  }
-  const unconfirmed = Object.values(state.players).some(
-    (p) =>
-      p.connected &&
-      (p.finalViewerId || (!legacyLobby && !p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
-      !confirmedReaders?.playerIds.includes(p.id),
-  );
-  if (unconfirmed) {
-    return { state, effects: [], ack: 'forbidden' };
-  }
-  const freshState: RoomState = {
-    ...state,
-    previousFinal: undefined,
-    lobbyReadyIds: undefined,
-    players: state.previousFinal
-      ? Object.fromEntries(
-          Object.entries(state.players).map(([id, p]) => [id, { ...p, finalViewerId: undefined }]),
-        )
-      : state.players,
-    cameraSchedule: planMixedCamera(state.settings, state),
-    matchStartedAt: new Date(now).toISOString(),
-    usedCountryIds: [],
-    playedRounds: [],
-    humanVsAiTotal: { humans: 0, ai: 0 },
-    matchWriteError: undefined,
-    tunnel: { ...state.tunnel, changedSinceStart: false },
-  };
-  const next = createLoadingStateForRound(freshState, 1, now);
-  return {
-    state: next.nextState,
-    effects: state.previousFinal ? [{ type: 'clear_thumbs' }, ...next.effects] : next.effects,
-    ack: 'ok',
-  };
 }
 
 function handleBotEvent(state: RoomState, event: EngineEvent, now: number): ReduceOutput {
@@ -350,17 +308,8 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
         state: { ...state, matchWriteError: event.error },
         effects: [],
       };
-    case 'client_error': {
-      const p = state.players[event.playerId];
-      if (!p) return { state, effects: [] };
-      return {
-        state: {
-          ...state,
-          players: { ...state.players, [event.playerId]: withClientError(p, event) },
-        },
-        effects: [],
-      };
-    }
+    case 'client_error':
+      return handleClientError(state, event);
     default:
       return null;
   }
@@ -374,6 +323,10 @@ function reduceRoundPrepAndTimeout(
   switch (event.type) {
     case 'round_prepared':
       return handleRoundPrepared(state, event, now);
+    case 'revisit_unavailable':
+      return skipUnavailable(state, event, now);
+    case 'revisit_checked':
+      return resumeRevisit(state, event, now);
     case 'round_prep_failed':
       if (
         event.matchId !== state.matchId ||
@@ -384,8 +337,18 @@ function reduceRoundPrepAndTimeout(
         return { state, effects: [] };
       }
       return {
-        state: { ...state, loadingOrActive: { ...state.loadingOrActive, prepError: event.reason } },
-        effects: [],
+        state: {
+          ...state,
+          loadingOrActive: {
+            ...state.loadingOrActive,
+            countdownStartsAt: null,
+            prepError: event.reason,
+          },
+        },
+        // A locked mount can be denied after preparation already launched bots.
+        effects: state.loadingOrActive.target
+          ? [{ type: 'stop_all_bots', reason: event.reason }, { type: 'clear_round_images' }]
+          : [],
       };
     case 'retry_round': {
       if (!state.players[event.playerId]?.isHost) return { state, effects: [], ack: 'forbidden' };
@@ -418,6 +381,7 @@ export function reduce(
   event: EngineEvent,
   now = Date.now(),
   refreshQuota?: (state: RoomState) => RoomState['quotaSummary'],
+  records: readonly MatchRecord[] = [],
 ): ReduceOutput {
   const misc = handleMiscStateEvent(state, event) ?? reduceRoundPrepAndTimeout(state, event, now);
   if (misc) return misc;
@@ -464,7 +428,7 @@ export function reduce(
     case 'lobby_ready':
       return handleLobbyReady(state, event);
     case 'start_match':
-      return handleStartMatch(state, event, now);
+      return handleStartMatch(state, event, now, records, refreshQuota);
     case 'set_pin':
     case 'submit_guess':
       return handleActivePinOrGuess(state, event, now);

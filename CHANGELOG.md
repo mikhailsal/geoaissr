@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.40] - 2026-12-24
+
+### Added
+
+- **«Дежавю» (#176)** Revisit opening views you’ve seen before, solo or with players who saw them in other games. Try a different camera mode, then compare your latest previous pin with today’s at the reveal. The comparison stays with the replay. If the shared panoramas run out, the match ends without a winner.
+
 ## [0.7.39] - 2026-12-24
 
 ### Added

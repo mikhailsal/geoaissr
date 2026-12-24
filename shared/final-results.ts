@@ -29,6 +29,7 @@ export type FinalRoundEntryView = Pick<
   | 'rank'
   | 'lat'
   | 'lng'
+  | 'previous'
   | 'distanceKm'
   | 'roundScore'
   | 'correctCountry'

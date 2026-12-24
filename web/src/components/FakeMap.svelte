@@ -1,9 +1,13 @@
 <script lang="ts">
+  import type { LatLng } from '$shared/score';
+  import PreviousPins from './PreviousPins.svelte';
+  import type { PreviousPin } from '../lib/previous-pins';
   import { Minus, Plus } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import {
     clampLat,
     pixelsPerDeg,
+    projectToScreen,
     renderFakeMapCanvas,
     screenToLatLng,
     wrapLng,
@@ -19,6 +23,9 @@
     markers?: readonly FakeMapMarker[];
     arcs?: readonly FakeMapArc[];
     trails?: readonly FakeMapTrail[];
+    previousPins?: readonly PreviousPin[];
+    showPrevious?: boolean;
+    selectedId?: string | null;
     fitKey?: string;
     testId?: string;
     ariaLabel?: string;
@@ -32,6 +39,9 @@
     markers = [],
     arcs = [],
     trails = [],
+    previousPins = [],
+    showPrevious = false,
+    selectedId = null,
     fitKey = '',
     testId = 'fake-map',
     ariaLabel = 'Карта мира',
@@ -65,7 +75,7 @@
     lastFitKey = layoutKey;
     untrack(() => {
       const fitted = fitTrailCamera(
-        [...markers, ...trails.flatMap((t) => t.points)],
+        [...markers, ...previousPins, ...trails.flatMap((t) => t.points)],
         width,
         height,
       );
@@ -227,6 +237,17 @@
     <span class="center-crosshair" aria-hidden="true"></span>
   {/if}
 
+  {#if showPrevious && previousPins.length > 0}
+    {#key fitKey}
+      <PreviousPins
+        offline
+        pins={previousPins}
+        {markers}
+        {selectedId}
+        project={({ lat, lng }: LatLng) => projectToScreen(lat, lng, camera, width, height)}
+      />
+    {/key}
+  {/if}
   <div class="zoom-controls">
     <button
       type="button"

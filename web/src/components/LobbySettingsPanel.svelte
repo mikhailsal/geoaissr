@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
   import { isDynamicGoal } from '$shared/match-goals';
-  import { isMapAvailable } from '$shared/map-availability';
+  import { dejavuShortage } from '$shared/dejavu';
+  import { canSelectMapRegion } from '$shared/map-availability';
   import {
     MAP_DESCRIPTIONS_RU,
     MAP_IDS,
@@ -33,8 +34,15 @@
   const uid = $props.id();
   const canEdit = $derived(view.viewerIsHost && connected);
   const maxBlock = $derived(isDynamicGoal(view) ? MAX_MATCH_ROUNDS : view.totalRounds);
+  const shortage = $derived(
+    view.map === 'dejavu' && view.dejavuCount !== undefined
+      ? dejavuShortage(view.dejavuCount, isDynamicGoal(view) ? 1 : view.totalRounds)
+      : null,
+  );
   const blockedReasons = $derived(
-    view.startBlockedReasons.filter((reason) => reason !== view.quota.exceedsMessage),
+    view.startBlockedReasons.filter(
+      (reason) => reason !== view.quota.exceedsMessage && reason !== shortage,
+    ),
   );
 
   function commitNumber(
@@ -85,7 +93,7 @@
         }}
       >
         {#each MAP_IDS as id (id)}
-          {@const available = isMapAvailable(id, view.region)}
+          {@const available = canSelectMapRegion(id, view.region)}
           <option value={id} disabled={!available && id !== view.map}>
             {MAP_LABELS_RU[id]}{available && id === view.map
               ? ''
@@ -94,6 +102,14 @@
         {/each}
       </select>
       <span class="hint" data-testid="map-description">{MAP_DESCRIPTIONS_RU[view.map]}</span>
+      {#if view.map === 'dejavu' && view.dejavuCount !== undefined}
+        <span aria-live="polite">
+          <span data-testid="dejavu-count">Общих панорам: {view.dejavuCount}</span>
+          {#if shortage}
+            <span class="err-msg" data-testid="dejavu-shortage">{shortage}</span>
+          {/if}
+        </span>
+      {/if}
     </label>
 
     <div class="field full-span">
@@ -390,6 +406,7 @@
   }
 
   .err-msg {
+    display: block;
     margin: 0;
     color: var(--signal);
     font-size: 0.88rem;

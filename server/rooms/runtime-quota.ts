@@ -1,3 +1,4 @@
+import { skipsStaticFrames } from '../engine/dejavu-match.ts';
 import { nmpzRounds, roundCamera } from '../engine/camera.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { MAX_BOTS } from '../../shared/protocol.ts';
@@ -70,8 +71,14 @@ export function quotaOptions(state: RoomState) {
     rounds: dynamic ? 1 : state.settings.rounds,
     humanCount: state.playerOrder.length,
     botMoveLimits,
-    tileViewer: true,
-    nmpzRounds: dynamic ? Number(!!roundCamera(state, round).nmpz) : nmpzRounds(state),
+    // Before the draw any fixed replay might require a locked SDK panorama. Reserve
+    // those loads both in the lobby estimate and in the concurrent-room lease.
+    tileViewer: state.settings.map !== 'dejavu',
+    nmpzRounds: skipsStaticFrames(state)
+      ? 0
+      : dynamic
+        ? Number(!!roundCamera(state, round).nmpz)
+        : nmpzRounds(state),
   };
 }
 
@@ -90,12 +97,56 @@ function budget(state: RoomState, rounds?: number) {
 
 /** Reserve the scheduled rounds after this one, regardless of its retry generation. */
 export function futureStaticRequests(state: RoomState): number {
-  if (isDynamicGoal(state.settings)) return 0;
+  if (isDynamicGoal(state.settings) || skipsStaticFrames(state)) return 0;
   const played = Math.max(0, state.roundNumber);
   // Single-mode games keep their original frame-only protection.
   if (!state.cameraSchedule) return Math.max(0, nmpzRounds(state) - played) * STATIC_FRAME_ATTEMPTS;
   const future = state.cameraSchedule.slice(played);
   return budget({ ...state, cameraSchedule: future }, future.length).staticRequests;
+}
+
+// Ordinary loads are after-the-fact receipts. Locked replays can fail closed
+// before buying a panorama, including when another room holds the remaining quota.
+type MountManager = QuotaManager & {
+  allowsLockedMount?: () => boolean;
+  chargeExtraMount?: () => boolean;
+};
+
+export function reserveLockedLoad(
+  manager: MountManager,
+  extra?: { keepForMatch: number },
+): boolean {
+  if (manager.needsResetConfirm() || manager.hasWriteError()) return false;
+  if (manager.getState().panoLoads + (extra?.keepForMatch ?? 0) >= manager.getCeilings().panoLoads)
+    return false;
+  if (extra && manager.chargeExtraMount) {
+    if (!manager.chargeExtraMount()) return false;
+  } else {
+    if (manager.allowsLockedMount?.() === false) return false;
+    manager.recordPanoLoad();
+  }
+  return !manager.hasWriteError() && !manager.needsResetConfirm();
+}
+
+function lockedCharges(base: QuotaManager, pool: Set<Lease>, own: Lease, active: () => boolean) {
+  return {
+    allowsLockedMount: () =>
+      active() &&
+      pool.has(own) &&
+      own.panoLoads > 0 &&
+      base.getState().panoLoads + held(pool, own).panoLoads < base.getCeilings().panoLoads,
+    // A replacement beyond the preflight must leave this room's lease intact too.
+    chargeExtraMount() {
+      if (!active() || !pool.has(own)) return false;
+      const reserved = own.panoLoads + held(pool, own).panoLoads;
+      if (base.getState().panoLoads + reserved >= base.getCeilings().panoLoads) return false;
+      base.recordPanoLoad();
+      queueMicrotask(() => {
+        refreshRoomQuotas(base);
+      });
+      return true;
+    },
+  };
 }
 
 function roomManager(
@@ -104,7 +155,8 @@ function roomManager(
   own: Lease,
   active: () => boolean,
 ): QuotaManager {
-  const manager: QuotaManager = {
+  const manager: MountManager = {
+    ...lockedCharges(base, pool, own, active),
     ...base,
     confirmReset: () => {
       throw new Error('Сброс общей квоты доступен только оператору установки');
@@ -187,7 +239,7 @@ function launchManager(
 }
 
 function frameAllowance(state: RoomState) {
-  return roundCamera(state).nmpz
+  return !skipsStaticFrames(state) && roundCamera(state).nmpz
     ? { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS }
     : undefined;
 }

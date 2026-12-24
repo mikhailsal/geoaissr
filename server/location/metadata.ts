@@ -40,10 +40,10 @@ async function fetchMetadataWithRetry(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const res = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
-      if (res.status === 403) {
+      if (res.status === 401 || res.status === 403) {
         throw new GeoError({
           code: 'GEO_GOOGLE_KEY_DENIED',
-          causeDetail: 'Google Street View Metadata API returned HTTP 403',
+          causeDetail: `Google Street View Metadata API returned HTTP ${res.status}`,
         });
       }
       if (res.status === 429) {
@@ -145,7 +145,31 @@ async function findOfficialOutdoor(
   return validateMetadataPayload(official)?.panoId === streetFix.panoId ? streetFix : null;
 }
 
+/** By-ID lookups never search around the archived coordinates. Only an explicit miss can
+ * discard a candidate: a malformed response or broken connection must remain retryable. */
+async function exactPanorama(panoId: string, key: string, fetchImpl: FetchLike) {
+  const params = new URLSearchParams({ pano: panoId, key });
+  const url = `https://maps.googleapis.com/maps/api/streetview/metadata?${params.toString()}`;
+  const data = await fetchMetadataWithRetry(url, fetchImpl).catch((err: unknown) => {
+    if (err instanceof GeoError) throw err;
+    throw new GeoError({
+      code: 'GEO_GOOGLE_UNREACHABLE',
+      causeDetail: 'Street View metadata unavailable',
+    });
+  });
+  if (data.status === 'ZERO_RESULTS' || data.status === 'NOT_FOUND') return null;
+  const fix = validateMetadataPayload(data);
+  if (!fix) {
+    throw new GeoError({
+      code: 'GEO_GOOGLE_UNREACHABLE',
+      causeDetail: 'Invalid Street View panorama metadata',
+    });
+  }
+  return fix.panoId === panoId ? fix : null;
+}
+
 export interface MetadataClient {
+  byId: (panoId: string) => Promise<PanoFix | null>;
   /**
    * One raw lookup of any outdoor panorama, user uploads included (the bots walk the road with
    * it). Throws when Google could not be reached.
@@ -227,6 +251,7 @@ export function createMetadataClient(opts: {
 
   return {
     query,
+    byId: (panoId) => exactPanorama(panoId, opts.serverKey, fetchImpl),
     find: (pos, radiusM, onUnreached) => findOfficialOutdoor(lookup, pos, radiusM, onUnreached),
     lookupCount: () => requests,
   };

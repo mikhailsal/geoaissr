@@ -1,3 +1,4 @@
+import type { Project } from './previous-pins';
 import { Loader } from '@googlemaps/js-api-loader';
 import { ASPHALT_900_HEX, PAPER_HEX } from '../../../shared/colors';
 
@@ -241,7 +242,40 @@ export function buildStreetViewUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
 }
 
+function watchProjection(
+  libs: LoadedGoogleMaps,
+  map: google.maps.Map,
+  notify: (project: Project) => void,
+): () => void {
+  class ScreenProjection extends libs.mapsLib.OverlayView {
+    private listener?: google.maps.MapsEventListener;
+
+    override onAdd(): void {
+      this.listener = map.addListener('bounds_changed', () => {
+        this.draw();
+      });
+    }
+
+    override onRemove(): void {
+      this.listener?.remove();
+    }
+
+    override draw(): void {
+      const projection = this.getProjection();
+      notify(({ lat, lng }) =>
+        projection.fromLatLngToContainerPixel(new libs.coreLib.LatLng(lat, lng)),
+      );
+    }
+  }
+  const overlay = new ScreenProjection();
+  overlay.setMap(map);
+  return () => {
+    overlay.setMap(null);
+  };
+}
+
 export interface GoogleResultsMapController {
+  watchProjection: (notify: (project: Project) => void) => () => void;
   render: (
     target: { lat: number; lng: number; label: string },
     pins: readonly PinOverlaySpec[],
@@ -269,6 +303,7 @@ export async function mountReusableResultsMap(
   libs.coreLib.event.trigger(entry.map, 'resize');
 
   return {
+    watchProjection: (notify) => watchProjection(libs, entry.map, notify),
     render: (target, pins, selectedId, fitTo) => {
       for (const o of entry.overlays) o.setMap(null);
       entry.overlays = [];

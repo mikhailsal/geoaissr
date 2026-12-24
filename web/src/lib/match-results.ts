@@ -24,7 +24,8 @@ export interface MatchResults extends MatchGoalResult {
 export function matchWinners<T extends { rank: number; id: string }>(
   match: MatchGoalResult & { standings: T[]; playedRounds: number },
 ): T[] {
-  if (match.playedRounds === 0 || (isDynamicGoal(match) && !match.completed)) return [];
+  if (match.stopReason || match.playedRounds === 0 || (isDynamicGoal(match) && !match.completed))
+    return [];
   const leaders = match.standings.filter((row) => row.rank === 1);
   if (match.winCondition === 'score' && leaders.length !== 1) return [];
   if (match.winCondition !== 'damage') return leaders;
@@ -75,6 +76,7 @@ export function archivedResults(match: StatisticsMatchDetail) {
   return {
     ...goalFields(match),
     completed: match.completed,
+    stopReason: match.stopReason,
     damage: match.damage,
     playedRounds: match.playedRounds,
     plannedRounds: match.plannedRounds,

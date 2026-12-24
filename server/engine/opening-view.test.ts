@@ -329,6 +329,53 @@ test('the first exposure survives reconnect and seat rekey and stays private thr
   }
 });
 
+// Value: protects=the human request, not the AI crop or the controls from the earlier game.
+test('restored openings are validated and archived against the current round controls', () => {
+  const wide = { heading: 28.4, pitch: 5, horizontalFov: 180 };
+  const fixed = active(
+    { nmpz: true },
+    {
+      ...makeTarget(),
+      opening: wide,
+      nmpzFrame: {
+        heading: wide.heading,
+        width: 640,
+        height: 360,
+        url: '/thumb/a',
+        jpeg: Buffer.from([0]),
+      },
+    },
+  );
+  const wrong = { ...report(fixed), heading: wide.heading, horizontalFov: 90 };
+  expect(reduce(fixed, wrong, start + 1).state).toBe(fixed);
+  const seen = reduce(fixed, { ...report(fixed), ...wide }, start + 2).state;
+  expect(opening(expire(seen))).toMatchObject({ ...wide, camera: { mode: 'nmpz' } });
+
+  const narrow = { heading: 137, pitch: 0, horizontalFov: 90 };
+  const interactive = active({ moveEnabled: false }, { ...makeTarget(), opening: narrow });
+  expect(reduce(interactive, report(interactive), start + 1).state).toBe(interactive);
+  const turned = reduce(interactive, { ...report(interactive), ...narrow }, start + 2).state;
+  expect(opening(expire(turned))).toMatchObject({ ...narrow, camera: { mode: 'stationary' } });
+});
+
+test('a failed locked replay cannot count the bot still as a human opening', () => {
+  for (const geometry of [
+    { heading: 137, pitch: 0, horizontalFov: 180 },
+    { heading: 137, pitch: 5, horizontalFov: 90 },
+  ]) {
+    const state = active({ nmpz: true }, { ...stillTarget(), opening: geometry });
+    const failed = guessMapFailed(cameraStatus(state, 'pano', 'ZERO_RESULTS'));
+    const event = { ...report(state), ...geometry };
+    const rejected = reduce(failed, event, start + 1);
+    expect(rejected.ack).toBe('invalid');
+    const round = buildMatchRecord(expire(rejected.state), end + 1).rounds[0];
+    expect(round?.privateOpening).toBeUndefined();
+    expect(round?.privateUnexposed?.attempts[0]?.profileId).toBe('host-profile');
+    const recovered = cameraStatus(failed, 'pano', 'OK');
+    expect(reduce(recovered, event, start + 2).ack).toBe('ok');
+  }
+});
+
 test('a draft at the original deadline is a known automatic pin with no invented time', () => {
   const state = seenByBoth(active());
   const placed = reduce(

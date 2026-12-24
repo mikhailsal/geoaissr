@@ -70,6 +70,16 @@ round’s optional `privateOpening` field, including that attempt and its timing
 through recovery and subsequent writes. Stop if the field is dropped, even if
 scores and public replays still match.
 
+From 0.7.40, tell players that «Дежавю» reveals the last attempt at a shared
+view in the new match’s results. On the clone, also replay a «Дежавю» match that
+ran out of panoramas after a scored round. The target must accept `dejavu` in settings
+and preserve the optional version 2 fields: `countryId` and `fakeSceneIndex`
+on rounds, `previous` on answers and `stopReason` on the match. Confirm that
+the comparison is unchanged and no winner appears. Even ordinary rounds can
+write new fields. Avoiding the map does not make a downgrade safe. If
+preflight rejects a write or return, use a compatible guarded build. Never
+strip fields to pass the guard.
+
 In `--rooms`, expect one fresh sign-in when upgrading from memory-only sessions.
 After that, each browser session survives normal restarts on the same installation
 and origin until revoked or idle for 90 days. Live generations share a private

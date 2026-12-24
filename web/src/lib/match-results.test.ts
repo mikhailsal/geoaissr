@@ -46,3 +46,8 @@ test('only a completed points race celebrates a leader; legacy shared wins still
     matchWinners({ ...final, standings: sole, winCondition: 'score', completed: true }),
   ).toEqual(sole);
 });
+
+test('exhaustion leaves the fixed-round leader in the standings without a win', () => {
+  const final = { playedRounds: 1, standings, stopReason: 'Панорамы закончились' };
+  expect(matchWinners(final)).toEqual([]);
+});

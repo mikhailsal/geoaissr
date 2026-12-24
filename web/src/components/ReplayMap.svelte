@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PreviousToggle from './PreviousToggle.svelte';
   import type { Snippet } from 'svelte';
   import CountryName from './CountryName.svelte';
   import PinFeedback from './PinFeedback.svelte';
@@ -15,7 +16,7 @@
 
   type Entry = Pick<
     FinalRoundEntryView,
-    'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'guessTrail' | 'pinFeedback'
+    'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'guessTrail' | 'pinFeedback' | 'previous'
   >;
   type RoundLocation = RoundLabel & { targetLat: number; targetLng: number };
 
@@ -56,6 +57,7 @@
   const maxGrowth = $derived(
     growth ? roundGrowthFactor(Math.max(1, ...rounds.map((item) => item.roundNumber)), growth) : 1,
   );
+  let showPrevious = $state(true);
   let showTrails = $state(false);
   const availableTrails = $derived.by(() => {
     if (!round) return [];
@@ -102,6 +104,9 @@
               >
             {/each}
           </div>
+          {#if entries.some((entry) => entry.previous)}
+            <PreviousToggle bind:checked={showPrevious} />
+          {/if}
           <button
             type="button"
             class="btn trail-toggle"
@@ -153,6 +158,7 @@
         targetLng={round.targetLng}
         countryNameRu={round.countryNameRu}
         {entries}
+        {showPrevious}
         {selectedEntryId}
         {onSelectEntry}
         revealNowCount={entries.length}

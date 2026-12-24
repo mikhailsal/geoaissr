@@ -7,12 +7,19 @@ import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/
 import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
 import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
-import { refreshBeforeEvent, refreshAfterEvent } from './shell-quota.ts';
+import {
+  applyShellEvent,
+  historyPending,
+  historyView,
+  trackMatchWrite,
+  watchHistory,
+} from './shell-history.ts';
+import { refreshDejavuCount } from './dejavu-match.ts';
 import { startsBlink } from './camera.ts';
 import { createSettingsWrites } from './settings-writes.ts';
 import { buildMatchRecord } from './results.ts';
 import { createWinsClock } from './wins.ts';
-import { reduce } from './reduce.ts';
+import { RevisitUnavailable } from './types.ts';
 import type {
   EngineEffect,
   EngineEvent,
@@ -147,36 +154,34 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
       });
     return;
   }
-  if (effect.type === 'prepare_round') {
-    const { type: _, ...request } = effect;
+  if (effect.type === 'prepare_round' || effect.type === 'verify_revisit') {
+    const { type, ...request } = effect;
+    const { matchId, gen, roundNumber } = request;
+    const identity = { matchId, gen, roundNumber };
     void ctx.deps
       .prepareRound(request)
       .then((target) => {
-        if (!ctx.isDisposed()) {
-          ctx.dispatch({
-            type: 'round_prepared',
-            matchId: effect.matchId,
-            gen: effect.gen,
-            roundNumber: effect.roundNumber,
-            target,
-          });
-        }
+        if (ctx.isDisposed()) return;
+        if (type === 'verify_revisit') ctx.dispatch({ type: 'revisit_checked', ...identity });
+        else ctx.dispatch({ type: 'round_prepared', ...identity, target });
       })
       .catch((err: unknown) => {
-        if (!ctx.isDisposed()) {
-          const reason = err instanceof Error ? err.message : String(err);
-          ctx.dispatch({
-            type: 'round_prep_failed',
-            matchId: effect.matchId,
-            gen: effect.gen,
-            roundNumber: effect.roundNumber,
-            reason,
-          });
+        if (ctx.isDisposed()) return;
+        if (request.revisit && err instanceof RevisitUnavailable) {
+          ctx.dispatch({ type: 'revisit_unavailable', ...identity });
+          return;
         }
+        if (type === 'verify_revisit') {
+          ctx.dispatch({ type: 'revisit_checked', ...identity });
+          return;
+        }
+        const reason = err instanceof Error ? err.message : String(err);
+        ctx.dispatch({ type: 'round_prep_failed', ...identity, reason });
       });
     return;
   }
   if (effect.type === 'append_match_record') {
+    const release = trackMatchWrite(effect.match);
     ctx.matchWrites = ctx.matchWrites
       .then(async () => {
         await new Promise<void>((resolve) => setImmediate(resolve)); // Let the final state go out.
@@ -190,7 +195,8 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
         const finalGen = effect.match.gen + 1;
         const error = err instanceof Error ? err.message : String(err);
         ctx.dispatch({ type: 'match_write_result', ok: false, finalGen, error });
-      });
+      })
+      .finally(release);
   }
 }
 
@@ -383,23 +389,24 @@ function settingsQueue(
     isDisposed,
   });
 }
-function applyShellEvent(prevState: RoomState, event: EngineEvent, deps: ShellDeps, now: number) {
-  const state = refreshBeforeEvent(prevState, event, deps.recalculateQuotaSummary);
-  const out = reduce(state, event, now, deps.recalculateQuotaSummary);
-  const nextState = refreshAfterEvent(prevState, out.state, event, deps.recalculateQuotaSummary);
-  return { prevState, nextState, out };
-}
 
-function updateMatchHistory(
+function publishEffects(
+  ctx: EffectContext,
+  { prevState, nextState, out, historyChanged }: ReturnType<typeof applyShellEvent>,
   event: EngineEvent,
-  records: MatchRecord[],
-  winRecords: MatchRecord[],
-): boolean {
-  if (event.type === 'bot_wins_reset_result') return event.ok;
-  if (event.type !== 'match_write_result' || !event.ok) return false;
-  records.push(event.record);
-  winRecords.push(event.record);
-  return true;
+  durable: boolean,
+  notify: () => void,
+) {
+  // Save private viewport and exposure reports without broadcasting each one.
+  const changed =
+    nextState !== prevState && event.type !== 'player_viewport' && event.type !== 'view_rendered';
+  if (changed && prevState.gen !== nextState.gen) clearAllTimers(ctx.timers);
+  const published = startsBlink(prevState, nextState);
+  if (published) notify();
+  for (const effect of out.effects) {
+    if (!durable || effect.type !== 'save_settings') runSyncEffect(ctx, effect, nextState);
+  }
+  if (!published && (changed || historyChanged)) notify();
 }
 
 export function createRoomShell(
@@ -407,15 +414,18 @@ export function createRoomShell(
   { matchRecords, ...deps }: ShellDeps,
 ): RoomShell {
   const nowFn = deps.now ?? (() => Date.now());
-  let state = initialState;
+  const records = [...(matchRecords ?? [])];
+  let state =
+    initialState.settings.map === 'dejavu'
+      ? refreshDejavuCount(initialState, records, nowFn())
+      : initialState;
   let version = 1;
   const notify = deps.onStateChange ?? (() => {});
   let disposed = false;
-  const records = [...(matchRecords ?? [])];
   // The wins clock prunes its input. Statistics keep the full match archive.
-  const winRecords = [...records];
+  const history = { records, winRecords: [...records] };
   const winsClock = createWinsClock(
-    winRecords,
+    history.winRecords,
     nowFn,
     () => Object.fromEntries(state.settings.bots.map((b) => [b.id, b.winResetAt])),
     (wins6h, broadcast) => {
@@ -427,37 +437,32 @@ export function createRoomShell(
   const timers = createTimerRegistry();
 
   const getState = () => state;
-  const isDisposed = () => disposed;
-  const settingsWrites = settingsQueue(deps, getState, dispatch, isDisposed);
+  const broadcast = () => {
+    notify(state, ++version);
+  };
+  const unwatch = watchHistory(getState, broadcast, deps.onAsyncError);
   const ctx: EffectContext = {
-    settingsWrites,
+    settingsWrites: settingsQueue(deps, getState, dispatch, () => disposed),
     matchWrites: Promise.resolve(),
     deps,
     timers,
     nowFn,
-    isDisposed,
+    isDisposed: () => disposed,
     dispatch,
   };
 
   function dispatch(event: EngineEvent, durable = false): AckResult | undefined {
     if (disposed) return undefined;
-    const { prevState, nextState, out } = applyShellEvent(state, event, deps, nowFn());
+    if (event.type === 'start_match' && historyPending(state)) {
+      return state.players[event.playerId]?.isHost ? 'invalid' : 'forbidden';
+    }
+    const reduced = applyShellEvent(state, event, deps, nowFn(), history);
+    const { nextState, out, historyChanged } = reduced;
     // Persist and publish in the same JS turn, after all older settings writes finish.
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
-    // Save the latest private viewport for the next round without broadcasting every resize.
-    const changed =
-      nextState !== prevState && event.type !== 'player_viewport' && event.type !== 'view_rendered';
     state = nextState;
-    const historyChanged = updateMatchHistory(event, records, winRecords);
     if (historyChanged) winsClock.refresh();
-
-    if (changed && prevState.gen !== nextState.gen) clearAllTimers(timers);
-    const published = startsBlink(prevState, nextState);
-    if (published) notify(state, ++version);
-    for (const effect of out.effects) {
-      if (!durable || effect.type !== 'save_settings') runSyncEffect(ctx, effect, nextState);
-    }
-    if (!published && (changed || historyChanged)) notify(state, ++version);
+    publishEffects(ctx, reduced, event, durable, broadcast);
     return out.ack;
   }
 
@@ -465,16 +470,17 @@ export function createRoomShell(
     getState,
     getMatchRecords: () => records,
     getVersion: () => version,
-    getView: (viewerId) => projectView(state, viewerId, nowFn()),
+    getView: (viewerId) => historyView(state, projectView(state, viewerId, nowFn())),
     dispatch,
     saveBotAppearance: (event) =>
-      settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),
+      ctx.settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),
     flushMatchWrites: async () => {
       await ctx.matchWrites;
-      if (disposed) await settingsWrites.enqueue(() => undefined);
+      if (disposed) await ctx.settingsWrites.enqueue(() => undefined);
     },
     dispose: () => {
       disposed = true;
+      unwatch();
       winsClock.dispose();
       clearAllTimers(timers);
       deps.stopAllBots('room_disposed');

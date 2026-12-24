@@ -3,7 +3,7 @@ import type { MapId } from '../../shared/maps.ts';
 import type { RegionId } from '../../shared/region-ids.ts';
 import { getCountryOfRegion, polygonsInRegion, sampleWeightedItem } from '../../shared/regions.ts';
 import type { LatLng } from '../../shared/score.ts';
-import type { RoundTarget } from '../engine/types.ts';
+import { RevisitUnavailable, type Revisit, type RoundTarget } from '../engine/types.ts';
 import { countryForIso, isPlaceInRegion, isoCodesOfCountryIds } from '../maps/countries.ts';
 import { labelCountryIso } from '../maps/country-label.ts';
 import { getCoveredCountries, isCountryCovered } from '../maps/coverage.ts';
@@ -159,6 +159,29 @@ function coveredScene(
   return undefined;
 }
 
+/** Named scenes have fixed coordinates. Generated scenes keep the archived point and
+ * the original draw's palette, not the current fake service's round counter. */
+function matchesScene(view: Revisit, region: RegionId): boolean {
+  const named = FAKE_SCENES.find((scene) => scene.panoId === view.panoId);
+  if (named) {
+    return (
+      named.lat === view.lat &&
+      named.lng === view.lng &&
+      named.fakeSceneIndex === view.fakeSceneIndex &&
+      countryForIso(named.iso).id === view.countryId &&
+      isPlaceInRegion(named.iso, named, region)
+    );
+  }
+  const generated = /^fake-([a-z]{2})-(\d+)$/.exec(view.panoId);
+  const iso = generated?.[1]?.toUpperCase();
+  return (
+    !!iso &&
+    isoCodesOfCountryIds([view.countryId]).has(iso) &&
+    Number(generated?.[2]) % FAKE_SCENES.length === view.fakeSceneIndex &&
+    isPlaceInRegion(iso, view, region)
+  );
+}
+
 function toTarget(scene: FakeScene, map: MapId, region: RegionId): RoundTarget {
   const country = countryForIso(scene.iso);
   return {
@@ -182,6 +205,12 @@ export function createFakeLocationService(): LocationService {
   let round = 0;
   return {
     prepareRoundLocation(input) {
+      const { map, region, revisit } = input;
+      if (map === 'dejavu') {
+        if (!revisit) return Promise.reject(new EmptyMapRegionError(map, region));
+        if (!matchesScene(revisit, region)) return Promise.reject(new RevisitUnavailable());
+        return Promise.resolve({ ...revisit, map, region });
+      }
       const scene = pickScene(input, rng, round);
       round += 1;
       if (!scene) return Promise.reject(new EmptyMapRegionError(input.map, input.region));

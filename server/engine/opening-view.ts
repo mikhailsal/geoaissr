@@ -27,8 +27,11 @@ function opening(state: RoomState, active: ActiveRoundState) {
   const { target } = active;
   if (!target?.panoId) return;
   const base = { panoId: target.panoId, ...cameraContext(state) };
-  if (roundCamera(state).nmpz) {
-    if (!target.nmpzFrame) return;
+  const { nmpz } = roundCamera(state);
+  if (nmpz && !target.nmpzFrame) return;
+  // A replay's human camera can differ from the bot JPEG and from today's controls.
+  if (target.opening) return { ...base, ...target.opening };
+  if (nmpz && target.nmpzFrame) {
     return {
       ...base,
       heading: target.nmpzFrame.heading,
@@ -90,10 +93,14 @@ export function handleViewRendered(
     return { state, effects: [], ack: 'forbidden' };
   }
   const expected = opening(state, active);
+  // Only a matching still can survive a panorama failure. Locked replays need the SDK.
+  const hasStill =
+    roundCamera(state).nmpz &&
+    expected?.horizontalFov === NMPZ_FOV &&
+    expected.pitch === NMPZ_PITCH;
   if (
     !expected ||
-    // A rendered NMPZ fallback does not depend on Maps JS or the guess map.
-    ((player.panoramaFailed ?? player.mapsError) && !roundCamera(state).nmpz) ||
+    ((player.panoramaFailed ?? player.mapsError) && !hasStill) ||
     expected.heading !== event.heading ||
     expected.pitch !== event.pitch ||
     expected.horizontalFov !== event.horizontalFov

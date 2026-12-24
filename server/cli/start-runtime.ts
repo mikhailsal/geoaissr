@@ -198,7 +198,7 @@ export function computeInitialTunnelView(
   };
 }
 
-export function buildConfiguredShell(opts: {
+interface ConfiguredShellOptions {
   syntheticPanorama?: LevelPanorama;
   tileService?: ReturnType<typeof createStreetViewTiles>;
   initialState: RoomState;
@@ -213,7 +213,9 @@ export function buildConfiguredShell(opts: {
   onStateChanged: (state: RoomState) => void;
   appendRecord?: ShellDeps['appendMatchRecord'];
   collectRoundPins: NonNullable<ShellDeps['collectRoundPins']>;
-}): RoomShell {
+}
+
+export function buildConfiguredShell(opts: ConfiguredShellOptions): RoomShell {
   let shellRef: RoomShell | null = null;
   const history = loadWinsHistory(opts.paths.matchesFile, opts.logger);
   const initialState = { ...opts.initialState, winsWarning: history.warning };
@@ -240,7 +242,8 @@ export function buildConfiguredShell(opts: {
       syntheticPanorama: opts.syntheticPanorama,
       tileService: opts.tileService,
       locationService: opts.locationService,
-      prepareStartViews: (target) => opts.imageService.prepareStartViews(target),
+      prepareStartViews: (target, stillWanted) =>
+        opts.imageService.prepareStartViews(target, stillWanted),
       prepareNmpzFrame: opts.imageService.prepareNmpzFrame,
       getState: () => shellRef?.getState(),
     }),

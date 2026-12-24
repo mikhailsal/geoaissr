@@ -45,7 +45,8 @@
   const bestHuman = $derived(contestants.find((s) => !s.isAi));
   const survivor = $derived(fin.damage?.find((seat) => seat.id === champion?.id));
   const headline = $derived.by(() => {
-    if (isDynamicGoal(fin) && !fin.completed) return 'Матч прерван · без победителя';
+    if (fin.stopReason || (isDynamicGoal(fin) && !fin.completed))
+      return 'Матч прерван · без победителя';
     if (fin.playedRounds && !topWinners.length) return 'Матч завершён без победителя';
     if (fin.playedRounds === 0 || topWinners.length === 0) {
       return RU.final.emptyFinal;
@@ -138,6 +139,7 @@
       {#if topWinners.length === 1 && topWinners[0]?.isAi && bestHuman}
         <p class="sub-line">{RU.final.bestHuman(bestHuman.name)}</p>
       {/if}
+      {#if fin.stopReason}<p class="sub-line">{fin.stopReason}</p>{/if}
       {#if isDynamicGoal(fin)}
         <p class="sub-line">{goalLabel(fin)} · {formatRoundsRu(fin.playedRounds)}</p>
       {:else if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}

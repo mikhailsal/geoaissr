@@ -3,7 +3,7 @@ import type { MatchRecord } from '../../shared/storage-schemas.ts';
 
 /** Practice scores remain in the archive, but never enter competitive tallies. */
 export function matchOutcome(record: MatchRecord) {
-  const completed = isCompletedMatch(record);
+  const completed = !record.stopReason && isCompletedMatch(record);
   const damage = record.winCondition === 'damage' ? (record.damage ?? []) : undefined;
   const ids = damage && new Set(damage.map((seat) => seat.id));
   const contestants = new Set(record.participants.filter((p) => !ids || ids.has(p.id)));
@@ -19,6 +19,6 @@ export function matchOutcome(record: MatchRecord) {
     competitive: completed && contestants.size >= 2,
     winner: completed ? leader : undefined,
     // Legacy replays also display the leading player's avatar after an early stop.
-    replayLeader: completed || !isDynamicGoal(record) ? leader : undefined,
+    replayLeader: completed || (!record.stopReason && !isDynamicGoal(record)) ? leader : undefined,
   };
 }

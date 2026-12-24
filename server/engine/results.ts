@@ -1,3 +1,4 @@
+import { scoredComparison } from './result-comparisons.ts';
 import { archiveOpening } from './opening-view.ts';
 import { playingColors } from './seats.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
@@ -119,6 +120,7 @@ function scoreHumansForRound(
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
       ...score,
+      ...scoredComparison(state, pid),
       totalScore,
       thumbs: [],
     });
@@ -385,6 +387,7 @@ function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
     roundScore: entry.roundScore,
     countryBonusPoints: entry.countryBonusPoints ?? 0,
     growthPoints: entry.growthPoints,
+    ...(entry.previous && { previous: entry.previous }),
     privateGuessTrail: entry.isAi ? undefined : round.humanGuessTrails?.[entry.id],
     privatePinFeedback: entry.isAi ? undefined : round.humanPinFeedback?.[entry.id],
     correctCountry: entry.correctCountry ?? false,

@@ -72,6 +72,7 @@
   }: Props = $props();
 
   const cameraKey = $derived(`${view.matchId}:${view.gen}:${view.roundNumber}:${view.viewerId}`);
+  const replaySpectator = $derived(view.map === 'dejavu' && view.viewerIsSpectator);
   let camera = $state<{ key: string; heading: number }>();
   let lastVisible = $state<{ key: string; heading: number }>();
   let mobileMapOpen = $state(false);
@@ -121,7 +122,9 @@
   );
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
   const heading = $derived(camera?.key === cameraKey ? camera.heading : null);
-  const liveHeading = $derived(nmpzFrame?.heading ?? heading);
+  const liveHeading = $derived(
+    nmpzFrame ? (scene?.opening?.heading ?? nmpzFrame.heading) : heading,
+  );
   const compass = $derived(
     blinkEndsAt === undefined
       ? (liveHeading ?? 0)
@@ -181,10 +184,12 @@
 </script>
 
 <main class="round-stage" style:--hud-height={`${hudHeight}px`}>
-  {#if blinkExpired}
-    {#if !closing}
+  {#if replaySpectator || blinkExpired}
+    {#if playing && !closing}
       <div class="memory" role="status">
-        <p class="display-title">{RU.round.blinkExpired}</p>
+        <p class="display-title">
+          {replaySpectator ? spectatorLabel(view) : RU.round.blinkExpired}
+        </p>
       </div>
     {/if}
   {:else if nmpzFrame || panoId}
@@ -217,7 +222,7 @@
 
     <div class="hud-center" class:blink={blinkEndsAt !== undefined}>
       {#if playing}
-        {#if compass !== null}<CompassTape heading={compass} />{/if}
+        {#if !replaySpectator && compass !== null}<CompassTape heading={compass} />{/if}
         <TimerRing
           {remainingMs}
           totalMs={view.roundDurationSec * 1000}
@@ -266,7 +271,7 @@
 
   {#if closing}
     <p class="closing panel" role="status">{RU.round.loadingResults}</p>
-  {:else if view.phase === 'ROUND_ACTIVE' && view.active}
+  {:else if !replaySpectator && view.phase === 'ROUND_ACTIVE' && view.active}
     {@const active = view.active}
     <RoundMapDock
       bind:pinnedSize={pinnedMapSize}
@@ -401,7 +406,7 @@
   }
   @media (min-width: 900px) {
     /* Leave the same space as the dock, including when a player pins it open. */
-    .memory {
+    .round-stage:has(:global(.map-dock)) .memory {
       left: var(--sp-8);
       right: 340px;
     }

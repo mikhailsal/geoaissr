@@ -180,10 +180,21 @@ The host picks two things in **Настройки партии**: the **Карт
 | «Высокогорье»    | Cities of 100 thousand people or more above 2,000 m                                      |
 | «Север»          | North of 60° N                                                                           |
 | «Ретро»          | Panoramas shot before 2012, in the 28 countries where Google still serves enough of them |
+| «Дежавю»         | Opening views every human player has seen before                                         |
 
-Not every map has places everywhere: there are no cities above 2,000 m in Europe, and «Север» reaches eight countries. The lobby greys out a map that is empty in the chosen region and a region the chosen map does not reach. Scores are scaled to the region, so a guess 100 km off costs far more in a one-country match than in a world match.
+Not every map has places everywhere: there are no cities above 2,000 m in Europe, and «Север» reaches eight countries. Except for «Дежавю», the lobby greys out a map that is empty in the chosen region and a region the chosen map does not reach. Scores are scaled to the region, so a guess 100 km off costs far more in a one-country match than in a world match.
 
 The place lists are built from open data and committed to the repository; no Street View image is stored. Sources: country outlines from [Natural Earth](https://www.naturalearthdata.com/) (public domain); towns, capitals and elevations from [GeoNames](https://www.geonames.org/) (CC BY 4.0); city outlines from the [GHSL Urban Centre Database R2024A](https://human-settlement.emergency.copernicus.eu/) of the European Commission's Joint Research Centre (CC BY 4.0); airports from [OurAirports](https://ourairports.com/data/) (public domain).
+
+### Revisit familiar views
+
+Choose **Карта → «Дежавю»**. **«Общих панорам»** counts distinct panoramas in the selected region where everyone saw the same opening view, even in different games. Solo, you use your own profile’s history. Bots don’t affect the count. With two panoramas, choose at most two rounds or widen the region. A points or last-survivor goal needs at least one panorama to start.
+
+The server rechecks the count at start and freezes the roster and history. Players can reconnect; newcomers spectate until the next match. Each panorama comes up at most once. The game skips unavailable views without spending a round. If it runs out, the match ends without a winner and the final results include any played rounds from an unfinished block.
+
+For example, replay an NMPZ view in **«Без движения»**. You start facing the same direction at the same scale, but can now turn and zoom. In reverse, NMPZ locks the opening view, not where you last looked. The new round sets the controls, timer and Blink duration. Only the new guesses count toward the score.
+
+At the round or block reveal, hover over or tap a translucent pin for that player’s previous date, distance, camera mode and confirmation time. A dotted line joins it to the current pin. **«Прошлые ответы»** starts on; switching it off hides the overlay, not the comparison rows. A change from 1,842 to 36 km shows −1,806 km: closer this time. **«Автозачёт»** means an unconfirmed pin. **«Без ответа»** means no pin, so there’s no marker for that attempt or distance change.
 
 ---
 
@@ -320,7 +331,9 @@ Players can place, move and confirm a pin from the start. When the panorama disa
 
 ### NMPZ: one fixed view
 
-In an NMPZ round, all players see the same panorama, heading, pitch and 90° horizontal field of view in a 16:9 frame. Movement, turning and zoom are disabled. At round start the server chooses one 16:9 render resolution within every connected player's physical viewport, using device pixel ratios, and the panorama's native 90° span. Each browser renders the same Street View tiles at the same zoom and bearing into that fixed buffer. Each screen scales the finished frame up or down to fit without cropping. For example, a 1280 × 720 buffer fills 1600 × 900 pixels of a 1920 × 900 window. Resizing never adds detail or changes the source until the next round.
+On **«Дежавю»**, a wide opening such as 180° uses a locked Street View panorama for humans instead of a cropped still. This uses panorama quota. Bots still get a single 90° image for that opening.
+
+On other maps, all players see the same panorama, heading, pitch and 90° horizontal field of view in a 16:9 frame. Movement, turning and zoom are disabled. At round start the server chooses one 16:9 render resolution within every connected player's physical viewport, using device pixel ratios, and the panorama's native 90° span. Each browser renders the same Street View tiles at the same zoom and bearing into that fixed buffer. Each screen scales the finished frame up or down to fit without cropping. For example, a 1280 × 720 buffer fills 1600 × 900 pixels of a 1920 × 900 window. Resizing never adds detail or changes the source until the next round.
 
 AI opponents get one Static API JPEG of that view, at up to 640 × 360 pixels, with no `look` or `move`. The JPEG uses the smallest reported device-pixel viewport at round setup, with a 320 × 180 default for missing or unusably small reports. For display sizing, reported small windows still limit the view; only missing reports use the default. The game also uses it as a fallback if the browser cannot load its panorama. A Detective keeps both roles: the eyes describe the still and the brain guesses from the report and follow-up descriptions. The usual 90-second minimum still applies.
 
@@ -375,7 +388,9 @@ Select **«Открыть снимок»** on an available AI journal frame to r
 
 During a live round, your browser reports when it displays the uncovered opening view in a visible tab. Preloads, failed loads, spectators and bots do not count. For each human profile, the server timestamps the first accepted report, even if you never place a pin. It saves the panorama ID, starting heading, pitch and requested horizontal field of view, not an image or a record of where you turned.
 
-The server keeps this information with the match, alongside the round’s camera rules, Blink duration if applicable and original time limit. For a manual confirmation it records elapsed time from round start, not from the display report, and whether the clock had already been shortened before that answer. Otherwise it distinguishes an unconfirmed pin from no pin and records whether the clock was shortened and whether time ran out. Players cannot read these private records through results or replays. Older matches remain readable without them.
+The server keeps this information with the match, alongside the round’s camera rules, Blink duration if applicable and original time limit. For a manual confirmation it records elapsed time from round start, not from the display report, and whether the clock had already been shortened before that answer. Otherwise it distinguishes an unconfirmed pin from no pin and records whether the clock was shortened and whether time ran out. Older matches remain readable, but without evidence of the opening view they don’t count for «Дежавю».
+
+**«Дежавю» shares each player’s latest attempt at that view before match start** with everyone viewing the results, even if the original match was with other people. The replay keeps that comparison even after you play again. It doesn’t include the source match link, other past players or draft pins. Excluding a game from your statistics doesn’t remove it from the server’s history.
 
 Browser storage remains origin-specific. In account rooms, sign in with your login and password. In single-room mode, on a new hostname, browser, or cleared site storage, enter your permanent profile code on the homepage to restore the same identity, music and effects volumes, and mute choices from the server profile. See [Permanent profile codes](#permanent-profile-codes) for login, logout, and recovery details.
 

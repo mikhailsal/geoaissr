@@ -18,6 +18,8 @@ const dataset = rawData as MapAvailabilityDataset;
 
 /** Places the map has in the region; `Infinity` for a map that covers every region. */
 export function countMapPlaces(map: MapId, region: RegionId): number {
+  // No static places: only the server can intersect the seated humans’ history.
+  if (map === 'dejavu') return 0;
   const table = dataset.maps[map];
   if (!table) return Infinity;
   return table[region] ?? 0;
@@ -25,6 +27,11 @@ export function countMapPlaces(map: MapId, region: RegionId): number {
 
 export function isMapAvailable(map: MapId, region: RegionId): boolean {
   return countMapPlaces(map, region) > 0;
+}
+
+/** Keep history filters editable even when the selected roster has no common views. */
+export function canSelectMapRegion(map: MapId, region: RegionId): boolean {
+  return map === 'dejavu' || isMapAvailable(map, region);
 }
 
 /** Why a match cannot start with this map and region, or null when it can. Shown to the host. */

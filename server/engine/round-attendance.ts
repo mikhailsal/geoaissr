@@ -1,4 +1,5 @@
 import { MAX_HUMANS, MAX_PARTICIPANTS } from '../../shared/protocol.ts';
+import { onStartingRoster } from './dejavu-match.ts';
 import type { RoomState } from './types.ts';
 
 export function getPlayingConnected(state: RoomState): Array<RoomState['players'][string]> {
@@ -15,7 +16,9 @@ export function seatSpectatorsInEmptyLoadingRound(state: RoomState, now: number)
   if (getPlayingConnected(state).length > 0) return state;
   const arrivals = state.playerOrder.flatMap((id) => {
     const player = state.players[id];
-    return player?.connected && player.isSpectator ? [player] : [];
+    return player?.connected && player.isSpectator && onStartingRoster(state, player)
+      ? [player]
+      : [];
   });
   if (!arrivals.length) return state;
   const players = { ...state.players };
