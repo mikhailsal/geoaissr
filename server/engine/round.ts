@@ -1,3 +1,4 @@
+import { manualConfirmation } from './opening-view.ts';
 import { blinkDeadline, ensureRoundCamera, roundCamera } from './camera.ts';
 import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingColors, playingHumansInRound } from './seats.ts';
@@ -18,7 +19,7 @@ import type {
 } from './types.ts';
 import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-attendance.ts';
 
-export { COUNTDOWN_MS };
+export { COUNTDOWN_MS, maybeStartCountdown };
 
 function buildInitialBotsForRound(
   state: RoomState,
@@ -481,7 +482,7 @@ export function handleActivePinOrGuess(
     ...guess,
     pin: cleanCoords,
     trail: appendGuessPoint(guess.trail ?? [], cleanCoords),
-    ...(!asPin ? { confirmed: true, confirmedAt: now } : {}),
+    ...(!asPin && manualConfirmation(state, active, now)),
   };
 
   const updatedState: RoomState = {
@@ -495,5 +496,3 @@ export function handleActivePinOrGuess(
   const confirmation = { kind: 'human', id: event.playerId } as const;
   return { ...checkAllHumansConfirmedAndBotsState(updatedState, now, confirmation), ack: 'ok' };
 }
-
-export { maybeStartCountdown };

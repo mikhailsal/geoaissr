@@ -445,7 +445,8 @@ export function createRoomShell(
     // Persist and publish in the same JS turn, after all older settings writes finish.
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
     // Save the latest private viewport for the next round without broadcasting every resize.
-    const changed = nextState !== prevState && event.type !== 'player_viewport';
+    const changed =
+      nextState !== prevState && event.type !== 'player_viewport' && event.type !== 'view_rendered';
     state = nextState;
     const historyChanged = updateMatchHistory(event, records, winRecords);
     if (historyChanged) winsClock.refresh();

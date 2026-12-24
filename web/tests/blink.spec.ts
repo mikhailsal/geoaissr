@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { watchViewReports } from './view-reports';
 import {
   compass,
   hudPosition,
@@ -44,6 +45,7 @@ test('Blink accepts early guesses and keeps the other player’s pin editable af
   const server = await startIsolatedFakeServer({ rounds: 2, shortRoundIntro: true });
   const guest = await browser.newPage();
   try {
+    const reports = watchViewReports(guest);
     await join(host, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
     await configure(host, guest);
@@ -62,6 +64,8 @@ test('Blink accepts early guesses and keeps the other player’s pin editable af
     await expect(memory).toBeVisible({ timeout: 7000 });
     await expect(guest.locator('.pano-root')).toHaveCount(0);
     await expect(submit(guest)).toBeEnabled();
+    // An expired Blink reconnect must not generate a second exposure.
+    expect(reports).toEqual([{ phase: 'ROUND_ACTIVE', heading: 90, pitch: 0, horizontalFov: 90 }]);
     await guest.reload();
     await expect(memory).toBeVisible();
     await expect(guest.locator('.pano-root')).toHaveCount(0);
@@ -69,6 +73,7 @@ test('Blink accepts early guesses and keeps the other player’s pin editable af
     await map(guest).click({ position: { x: 100, y: 75 } });
     await submit(guest).click();
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 12000 });
+    expect(reports).toHaveLength(1);
     await guest.getByRole('button', { name: 'Готов', exact: true }).click();
     await host.getByRole('button', { name: 'Дальше', exact: true }).click();
     await roundMapReady(guest);

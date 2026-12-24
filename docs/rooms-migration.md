@@ -58,6 +58,18 @@ server and client together. Refresh old tabs. Existing profiles without a saved
 acknowledgement must accept after verification, even on a restored session.
 The old browser switch neither grants nor overrides acknowledgement.
 
+From 0.7.39, review the [private opening-view data](../README.md#private-opening-views)
+with players before rollout. Treat match archives, recovery files and their
+backups as private: opening views and answer times are linked to profile IDs.
+Old clients do not report views. Leave missing evidence absent, including in
+older matches. Do not infer it from seats, pins or coordinates.
+
+On a disposable clone, save a round with a human who saw the view but placed
+no pin. Before cutover or rollback, verify that the target build preserves the
+round’s optional `privateOpening` field, including that attempt and its timing,
+through recovery and subsequent writes. Stop if the field is dropped, even if
+scores and public replays still match.
+
 In `--rooms`, expect one fresh sign-in when upgrading from memory-only sessions.
 After that, each browser session survives normal restarts on the same installation
 and origin until revoked or idle for 90 days. Live generations share a private

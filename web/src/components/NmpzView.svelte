@@ -18,15 +18,17 @@
     frame: NmpzFrameView;
     browserMapsKey: string | null;
     covered: boolean;
-    onReady: (countedLoad: boolean) => void;
+    onReady: (countedLoad: boolean, element: HTMLElement) => void;
   } = $props();
   let host = $state<HTMLDivElement>();
   let failed = $state(false);
   const showPanorama = $derived(Boolean(frame.panoramaId && browserMapsKey && !failed));
 
+  const panoramaId = $derived(frame.panoramaId);
+  const heading = $derived(frame.heading);
   $effect(() => {
-    const { panoramaId, heading } = frame;
-    if (!panoramaId || !browserMapsKey || !host || failed) return;
+    const element = host;
+    if (!panoramaId || !browserMapsKey || !element || failed) return;
     const controller = new AbortController();
     const fallback = (): void => {
       if (!controller.signal.aborted) failed = true;
@@ -36,7 +38,7 @@
     const unsubscribe = subscribeMapsAuthFailure(fallback);
     void mountNmpzPanorama(
       browserMapsKey,
-      host,
+      element,
       { panoramaId, heading },
       controller.signal,
       (ok) => {
@@ -45,9 +47,9 @@
           return;
         }
         window.clearTimeout(timeout);
-        if (reported) return;
+        if (reported || controller.signal.aborted) return;
         reported = true;
-        onReady(true);
+        onReady(true, element);
       },
     ).catch(fallback);
     return () => {
@@ -83,8 +85,8 @@
   <NmpzStill
     {frame}
     {covered}
-    onload={() => {
-      onReady(false);
+    onload={(element) => {
+      onReady(false, element);
     }}
   />
   {#if (frame.panoramaId || frame.tilePlan || frame.hdUnavailable) && !covered}

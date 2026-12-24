@@ -1,6 +1,8 @@
 import type { CameraSelection as CameraOptions } from './camera.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
+import { panoLoadedMessageSchema, viewRenderedMessageSchema } from './opening-view.ts';
+export { panoLoadedMessageSchema, viewRenderedMessageSchema };
 import { telemetryMessageSchema } from './telemetry.ts';
 import { updateAudioPreferencesMessageSchema } from './audio-preferences.ts';
 import type { AvatarGesture, AvatarAppearance } from './avatar.ts';
@@ -105,13 +107,6 @@ export const simpleSeqMessageSchema = z.object({
   seq: z.number().int().nonnegative(),
 });
 
-export const panoLoadedMessageSchema = z.object({
-  type: z.literal('pano_loaded'),
-  seq: z.number().int().nonnegative(),
-  roundNumber: z.number().int().positive(),
-  countedLoad: z.boolean(),
-});
-
 export const mapLoadedMessageSchema = z.object({
   type: z.literal('map_loaded'),
   seq: z.number().int().nonnegative(),
@@ -176,6 +171,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   startMatchMessageSchema,
   lobbyReadyMessageSchema,
   panoLoadedMessageSchema,
+  viewRenderedMessageSchema,
   mapLoadedMessageSchema,
   clientErrorMessageSchema,
   telemetryMessageSchema,

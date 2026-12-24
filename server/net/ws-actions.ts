@@ -383,6 +383,7 @@ export function dispatchEngineClientMessage(
       return shell.dispatch({ type: 'confirm_quota_reset', playerId }) ?? 'ok';
     case 'start_match':
       return startMatchOverSocket(shell, playerId, msg);
+    case 'view_rendered':
     case 'lobby_ready':
     case 'retry_round':
       return shell.dispatch({ ...msg, playerId }) ?? 'ok';

@@ -1,3 +1,4 @@
+import { handleViewRendered } from './opening-view.ts';
 import { planMixedCamera } from './camera.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
@@ -399,6 +400,8 @@ function reduceRoundPrepAndTimeout(
       const next = createLoadingStateForRound(state, state.roundNumber, now, true);
       return { state: next.nextState, effects: next.effects, ack: 'ok' };
     }
+    case 'view_rendered':
+      return handleViewRendered(state, event, now);
     case 'pano_loaded':
       return handlePanoLoadedInRound(state, event.playerId, event.roundNumber, now);
     case 'pano_load_timeout':

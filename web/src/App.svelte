@@ -29,6 +29,7 @@
   import GameAudio from './components/GameAudio.svelte';
   import { audioPlayer } from './lib/audio-settings.svelte';
   import { trackFinalEntry } from './lib/final-entry.svelte';
+  import type { Opening } from './lib/opening-view';
   import { GameStore } from './lib/game-store.svelte';
   import { roundCount } from './lib/round-count.svelte';
   import type { MapSize } from './lib/round-map-size';
@@ -51,7 +52,7 @@
     audioPlayer.cue('locked');
   });
   const session = useAccount();
-  let roundSettings = $state<{ show(): void }>();
+  let roundSettings = $state<{ show(): void; isOpen(): boolean }>();
   let hudHeight = $state(0);
   let lobbyHeaderHeight = $state(0);
   let pinnedMapSize = $state<MapSize | null>(null);
@@ -129,6 +130,9 @@
   };
   const handleEndMatch = (): void => {
     store.endMatch();
+  };
+  const handleOpening = (opening: Opening): void => {
+    store.sendOpening(opening);
   };
   const handlePanoLoaded = (roundNumber: number, counted: boolean): void => {
     store.sendPanoLoaded(roundNumber, counted);
@@ -359,6 +363,9 @@
       countdownSeconds={count.numeral}
       shutterHeld={count.held}
       bind:pinnedMapSize
+      onViewRendered={retainedPano || profileDialog.editing || roundSettings?.isOpen()
+        ? undefined
+        : handleOpening}
       onPanoLoaded={handlePanoLoaded}
       onMapLoaded={handleGuessMapLoaded}
       onClientError={handleClientError}

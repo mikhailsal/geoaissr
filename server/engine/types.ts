@@ -1,3 +1,4 @@
+import type { PrivateOpening, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
 import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
@@ -72,6 +73,8 @@ export interface RoundTarget {
   fakeSceneIndex: number;
 }
 export interface HumanGuessState {
+  exposure?: { profileId: string; exposedAtMs: number };
+  clockShortened?: boolean;
   pin: LatLng | null;
   trail?: LatLng[];
   confirmed: boolean;
@@ -153,6 +156,7 @@ export interface RoundResultsState {
 }
 
 export interface RoundArchiveRecord {
+  privateOpening?: PrivateOpening;
   gen?: number;
   roundNumber: number;
   target: RoundTarget;
@@ -303,6 +307,7 @@ export type EngineEvent =
     }
   | { type: 'round_prep_failed'; matchId: string; gen: number; roundNumber: number; reason: string }
   | { type: 'retry_round'; playerId: string; gen: number }
+  | (ViewRendered & { playerId: string })
   | { type: 'pano_loaded'; playerId: string; roundNumber: number }
   | { type: 'pano_load_timeout'; matchId: string; gen: number }
   | { type: 'countdown_done'; matchId: string; gen: number }

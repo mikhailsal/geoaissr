@@ -4,6 +4,8 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { renderFakePanoCanvas } from '../lib/fake-canvas';
   import { mountReusableStreetView } from '../lib/maps-loader';
+  import { FAKE_OPENING, INTERACTIVE_OPENING } from '../lib/opening-view';
+  import type { ReadyFrame } from '../lib/visible-frame';
   import { RU } from '../i18n/ru';
 
   type StreetView = NonNullable<Awaited<ReturnType<typeof mountReusableStreetView>>>;
@@ -18,6 +20,7 @@
     covered: boolean;
     preloadAllowed: boolean;
     blink?: boolean;
+    onFrame?: (frame: ReadyFrame | null) => void;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onClientError: (source: 'maps_js' | 'pano', code: string, message: string) => void;
     /** Camera heading in degrees, for the compass tape. */
@@ -34,6 +37,7 @@
     covered,
     preloadAllowed,
     blink = false,
+    onFrame,
     onPanoLoaded,
     onClientError,
     heading = $bindable(0),
@@ -42,7 +46,7 @@
   let googleHost = $state<HTMLDivElement | null>(null);
   let fakeCanvas = $state<HTMLCanvasElement | null>(null);
   let fakeWrap = $state<HTMLDivElement | null>(null);
-  let fakeHeading = $state(90);
+  let fakeHeading = $state(FAKE_OPENING.heading);
   let fakeStep = $state(0);
   let canvasW = $state(1280);
   let canvasH = $state(720);
@@ -65,7 +69,8 @@
   });
 
   function resetCamera(pano: StreetView): void {
-    pano.setPov({ heading: 0, pitch: 0 });
+    const { heading: north, pitch } = INTERACTIVE_OPENING;
+    pano.setPov({ heading: north, pitch });
     pano.setZoom(0);
     heading = pano.getPov().heading;
   }
@@ -109,7 +114,7 @@
   $effect(() => {
     if (resetForRound !== roundNumber) {
       resetForRound = roundNumber;
-      fakeHeading = 90;
+      fakeHeading = FAKE_OPENING.heading;
       fakeStep = 0;
       panoErr = null;
     }
@@ -145,11 +150,13 @@
     if (!loadedRounds.has(`fake:${roundNumber}`)) {
       loadedRounds.add(`fake:${roundNumber}`);
       onPanoLoaded(roundNumber, true);
+      onFrame?.({ element: fakeCanvas });
     }
   });
 
   $effect(() => {
-    if (fakeMode || !googleHost || !panoId) return;
+    const element = googleHost;
+    if (fakeMode || !element || !panoId) return;
     if (!browserMapsKey) {
       panoErr = RU.round.mapsBlocked;
       hadPanoError = true;
@@ -161,10 +168,11 @@
     let povListener: { remove: () => void } | null = null;
     const id = panoId;
     const requestedRound = roundNumber;
-    const loadKey = `${roundNumber}:${id}`;
-    void mountReusableStreetView(browserMapsKey, googleHost, moveEnabled, () => !cancelled)
+    const loadKey = `${requestedRound}:${id}`;
+    void mountReusableStreetView(browserMapsKey, element, moveEnabled, () => !cancelled)
       .then((pano) => {
         if (cancelled || !pano) return;
+        const current = () => !cancelled && pano.getPano() === id && pano.getStatus() === 'OK';
         const notifyStatus = (): void => {
           if (cancelled) return;
           const status = pano.getStatus();
@@ -177,17 +185,19 @@
             }
             if (!loadedRounds.has(loadKey)) {
               loadedRounds.add(loadKey);
-              onPanoLoaded(roundNumber, true);
+              onPanoLoaded(requestedRound, true);
             }
+            if (current()) onFrame?.({ element, current });
             preload(pano, id, loadKey);
           } else {
+            onFrame?.(null);
             stopPreload?.();
             panoErr = RU.round.panoError;
             hadPanoError = true;
             onClientError('pano', status, `StreetView status: ${status}`);
           }
         };
-        const alreadyLoaded = pano.getPano() === id && pano.getStatus() === 'OK';
+        const alreadyLoaded = current();
         statusListener = pano.addListener('status_changed', notifyStatus);
         povListener = pano.addListener('pov_changed', () => {
           if (!cancelled) heading = pano.getPov().heading;
@@ -207,6 +217,7 @@
       .catch((err: unknown) => {
         if (cancelled) return;
         pendingBlinkRound = null;
+        onFrame?.(null);
         const msg = err instanceof Error ? err.message : RU.round.panoError;
         panoErr = RU.round.panoError;
         hadPanoError = true;
@@ -216,9 +227,7 @@
       cancelled = true;
       stopPreload?.();
       statusListener?.remove();
-      statusListener = null;
       povListener?.remove();
-      povListener = null;
     };
   });
 

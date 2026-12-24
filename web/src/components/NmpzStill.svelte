@@ -10,7 +10,7 @@
   }: {
     frame: NmpzFrameView;
     covered: boolean;
-    onload: () => void;
+    onload: (element: HTMLImageElement) => void;
   } = $props();
   let loadAttempt = $state(0);
   let failed = $state(false);
@@ -27,7 +27,9 @@
       src={frame.url}
       alt={RU.round.nmpzFrame}
       draggable="false"
-      {onload}
+      onload={(event) => {
+        onload(event.currentTarget);
+      }}
       onerror={() => {
         failed = true;
       }}

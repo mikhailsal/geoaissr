@@ -52,6 +52,9 @@
     }
   }
   let open = $state(false);
+  export function isOpen(): boolean {
+    return open;
+  }
   export function show() {
     open = true;
   }
