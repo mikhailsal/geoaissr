@@ -1,8 +1,12 @@
+import { watchCanvasDraws } from './canvas-draws';
+
 // Street View's OK is a metadata result, not a tile-ready event. Inspect only
 // surfaces the SDK already mounted. Never request tiles or mutate its contexts.
 type Surface = HTMLImageElement | HTMLCanvasElement;
 
-function pixelStamp(surface: Surface): number | null {
+// Only an all-zero RGB buffer can be the automatic WebGL clear. Distinguish
+// this from a flat loading colour or a read error, which must still fail.
+function pixelStamp(surface: Surface | HTMLVideoElement): number | null | undefined {
   try {
     const probe = document.createElement('canvas');
     probe.width = 8;
@@ -23,6 +27,7 @@ function pixelStamp(surface: Surface): number | null {
       lightness.push(2 * red + 3 * green + blue);
       stamp = (Math.imul(stamp, 31) + (red << 16) + (green << 8) + blue) | 0;
     }
+    if (lightness.every((value) => value === 0)) return undefined;
     if (lightness.length < 32) return null;
     lightness.sort((a, b) => a - b);
     // A small control painted on a flat background isn't enough.
@@ -33,7 +38,7 @@ function pixelStamp(surface: Surface): number | null {
   }
 }
 
-function stamp(surface: Surface): string | number | null {
+function stamp(surface: Surface): string | number | null | undefined {
   if (surface instanceof HTMLCanvasElement) {
     if (surface.width < 128 || surface.height < 128) return null;
     return pixelStamp(surface);
@@ -58,9 +63,31 @@ function visibleArea(surface: Surface): DOMRect | null {
   return rect;
 }
 
+export function matchesPov(
+  pov: google.maps.StreetViewPov,
+  expected: google.maps.StreetViewPov,
+): boolean {
+  return (
+    Math.abs(((pov.heading - expected.heading + 540) % 360) - 180) <= 0.001 &&
+    Math.abs(pov.pitch - expected.pitch) <= 0.001
+  );
+}
+
+export function matchesCamera(
+  pano: google.maps.StreetViewPanorama,
+  expected: google.maps.StreetViewPov,
+  zoom: number,
+): boolean {
+  return (
+    matchesPov(pano.getPov(), expected) &&
+    typeof pano.getZoom === 'function' &&
+    Math.abs(pano.getZoom() - zoom) <= 0.001
+  );
+}
+
 // The reusable viewer may still contain the previous panorama at setPano.
 // A locked viewer gets a fresh host and needs no previous-frame snapshot.
-export function streetViewImagery(host: HTMLElement, replaced = false): () => boolean {
+export function streetViewImagery(host: HTMLElement, opening: () => boolean, replaced = false) {
   const previous = new Set<string | number>();
   const surfaces = () => host.querySelectorAll<Surface>('img, canvas');
   if (replaced) {
@@ -71,10 +98,15 @@ export function streetViewImagery(host: HTMLElement, replaced = false): () => bo
         if (url && !/^(data|blob):/.test(url)) previous.add(url);
       }
       const id = stamp(surface);
-      if (id !== null) previous.add(id);
+      if (id != null) previous.add(id);
     }
   }
-  return () => {
+  const draws = watchCanvasDraws(host, (source) => {
+    if (!opening()) return false;
+    const id = pixelStamp(source);
+    return id != null && !previous.has(id);
+  });
+  const ready = (): boolean => {
     const box = host.getBoundingClientRect();
     const left = Math.max(0, box.left);
     const top = Math.max(0, box.top);
@@ -87,7 +119,9 @@ export function streetViewImagery(host: HTMLElement, replaced = false): () => bo
       const rect = visibleArea(surface);
       if (!rect) continue;
       const id = stamp(surface);
-      if (id === null || previous.has(id)) continue;
+      if (id === undefined) {
+        if (!(surface instanceof HTMLCanvasElement && draws.has(surface))) continue;
+      } else if (id === null || previous.has(id)) continue;
       for (let i = 0; i < 9; i++) {
         const x = left + (width * (1 + (i % 3))) / 4;
         const y = top + (height * (1 + Math.floor(i / 3))) / 4;
@@ -97,4 +131,7 @@ export function streetViewImagery(host: HTMLElement, replaced = false): () => bo
     }
     return false;
   };
+  return { opening, ready, stop: draws.stop };
 }
+
+export type StreetViewImagery = ReturnType<typeof streetViewImagery>;

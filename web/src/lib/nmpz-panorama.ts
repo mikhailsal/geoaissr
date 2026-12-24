@@ -1,6 +1,7 @@
 import type { Opening } from '$shared/dejavu';
 import { atOpening, fixedCameraLock, sdkCamera } from './camera-geometry';
 import { loadGoogleMapsLibraries } from './maps-loader';
+import { matchesCamera, streetViewImagery, type StreetViewImagery } from './street-view-imagery';
 
 const CAMERA_INPUTS = [
   'pointerdown',
@@ -44,7 +45,7 @@ export async function mountNmpzPanorama(
   container: HTMLElement,
   { panoramaId, opening }: FixedCamera,
   signal: AbortSignal,
-  onStatus: (ready: boolean, current: () => boolean) => void,
+  onStatus: (ready: boolean, current: () => boolean, imagery: StreetViewImagery) => void,
 ): Promise<void> {
   const { streetViewLib, coreLib } = await loadGoogleMapsLibraries(apiKey);
   if (signal.aborted) return;
@@ -55,9 +56,10 @@ export async function mountNmpzPanorama(
   for (const type of CAMERA_INPUTS) {
     container.addEventListener(type, blockCameraInput, { capture: true, passive: false, signal });
   }
+  const camera = sdkCamera(opening);
   const pano = new streetViewLib.StreetViewPanorama(host, {
     pano: panoramaId,
-    ...sdkCamera(opening),
+    ...camera,
     disableDefaultUI: true,
     addressControl: false,
     showRoadLabels: false,
@@ -69,6 +71,9 @@ export async function mountNmpzPanorama(
     motionTrackingControl: false,
   });
   const pinCamera = fixedCameraLock(pano, panoramaId, opening);
+  const atStart = () =>
+    pano.getPano() === panoramaId && matchesCamera(pano, camera.pov, camera.zoom);
+  const imagery = streetViewImagery(host, atStart);
   const current = () =>
     !signal.aborted &&
     pano.getStatus() === 'OK' &&
@@ -78,8 +83,9 @@ export async function mountNmpzPanorama(
     if (signal.aborted) return;
     pinCamera();
     const state = pano.getStatus();
-    if (current()) onStatus(true, current);
-    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS') onStatus(false, current);
+    if (current()) onStatus(true, current, imagery);
+    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS')
+      onStatus(false, current, imagery);
   };
   const listeners = ['pano_changed', 'pov_changed', 'zoom_changed'].map((name) =>
     pano.addListener(name, pinCamera),
@@ -93,6 +99,7 @@ export async function mountNmpzPanorama(
   signal.addEventListener(
     'abort',
     () => {
+      imagery.stop();
       resize.disconnect();
       for (const listener of listeners) listener.remove();
       pano.setVisible(false);

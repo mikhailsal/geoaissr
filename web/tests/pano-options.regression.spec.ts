@@ -339,7 +339,9 @@ testPanorama(
   async ({ page, fixtureUrl }) => {
     const pano = await mountOpening(page, fixtureUrl);
     await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
-    await page.evaluate(() => history.replaceState(null, '', '?opening&unavailable'));
+    await page.evaluate(() => {
+      history.replaceState(null, '', '?opening&unavailable');
+    });
     await pano.dispatchEvent('mock-status');
     await expect(page.getByRole('alert')).toBeVisible();
     await page.clock.runFor(100);
@@ -375,6 +377,72 @@ testPanorama(
     await pano.dispatchEvent('mock-paint');
     await page.clock.runFor(250);
     expect(await receipts(page)).toHaveLength(1);
+  },
+);
+
+testPanorama(
+  'a single non-preserved WebGL preload counts after its drawing buffer clears and the viewer opens',
+  async ({ page, fixtureUrl }) => {
+    // Leave the compositor and media callbacks on the real browser clock.
+    await page.goto(`${fixtureUrl}?opening&webgl`);
+    const pano = page.getByTestId('google-panorama');
+    await expect(pano).toHaveAttribute('data-pano', 'requested');
+    const samples = await pano.locator('canvas').evaluate(async (canvas: HTMLCanvasElement) => {
+      const gl = canvas.getContext('webgl');
+      const probe = document.createElement('canvas');
+      probe.width = 1;
+      probe.height = 2;
+      const context = probe.getContext('2d');
+      if (!gl || !context) throw new Error('Missing canvas context');
+      context.imageSmoothingEnabled = false;
+      const sample = () => {
+        context.clearRect(0, 0, 1, 2);
+        context.drawImage(canvas, 0, 0, 1, 2);
+        return Array.from(context.getImageData(0, 0, 1, 2).data);
+      };
+      const frame = () =>
+        new Promise<number>((resolve) => {
+          requestAnimationFrame(resolve);
+        });
+      canvas.dispatchEvent(new Event('mock-status', { bubbles: true }));
+      canvas.dispatchEvent(new Event('mock-paint', { bubbles: true }));
+      const painted = sample();
+      await frame();
+      await frame();
+      return {
+        preserved: gl.getContextAttributes()?.preserveDrawingBuffer,
+        painted,
+        later: sample(),
+      };
+    });
+    expect(samples).toEqual({
+      preserved: false,
+      painted: [0, 0, 255, 255, 0, 255, 0, 255],
+      later: [0, 0, 0, 0, 0, 0, 0, 0],
+    });
+    expect(await receipts(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await expect
+      .poll(() => receipts(page))
+      .toMatchObject([
+        { pano: 'requested', pov: { heading: 0, pitch: 0 }, zoom: 0, covered: false },
+      ]);
+  },
+);
+
+testPanorama(
+  'imagery first painted after the player moves cannot certify the opening camera',
+  async ({ page, fixtureUrl }) => {
+    const pano = await mountOpening(page, fixtureUrl, '&blank');
+    await page.getByRole('button', { name: 'Uncover' }).dispatchEvent('click');
+    await page.clock.runFor(250);
+    await pano.dispatchEvent('mock-zoom');
+    await pano.dispatchEvent('mock-paint');
+    await page.clock.runFor(250);
+    await expect(pano.locator('canvas')).toBeVisible();
+    await expect(pano).toHaveAttribute('data-pov', '{"heading":0,"pitch":14}');
+    await expect(pano).toHaveAttribute('data-zoom', '3');
+    expect(await receipts(page)).toEqual([]);
   },
 );
 
