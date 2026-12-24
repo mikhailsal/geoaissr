@@ -191,9 +191,8 @@ test('a held renewal cannot overwrite a new login after logout', async ({ page, 
     const pending = held.request();
     const response = await request.fetch(pending, {
       headers: {
-        ...pending.headers(),
+        ...(await pending.allHeaders()),
         origin: new URL(pending.url()).origin,
-        cookie: `geoaissr_account=${(await cookie(page)).value}`,
       },
     });
     await expect(response).toBeOK();
