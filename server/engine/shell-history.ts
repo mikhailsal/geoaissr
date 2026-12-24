@@ -99,6 +99,7 @@ export function historyView(state: RoomState, view: ClientViewState): ClientView
   return {
     ...view,
     dejavuCount: undefined,
+    ghostChoices: undefined,
     startBlockedReasons: computeStartBlockedReasons(state, true),
   };
 }

@@ -1,19 +1,12 @@
 <script lang="ts">
   import type { ClientViewState } from '$shared/protocol';
+  import { healthAtStake } from './leave-warning';
 
   let { phase, view }: { phase: string; view?: ClientViewState } = $props();
-  const viewerId = $derived(view?.viewerId);
-  const atStake = $derived(
-    !view ||
-      (view.winCondition === 'damage' &&
-        !view.goalReached &&
-        !view.viewerIsSpectator &&
-        view.damage?.some((seat) => seat.id === viewerId && seat.health > 0)),
-  );
 </script>
 
 <!-- The directory reports the phase but not the win condition or remaining health. -->
-{#if phase !== 'LOBBY' && phase !== 'FINAL' && atStake}
+{#if phase !== 'LOBBY' && phase !== 'FINAL' && (!view || healthAtStake(view))}
   <small>
     В режиме «Последний выживший» выход из комнаты до конца матча обнулит здоровье без возможности
     восстановления.

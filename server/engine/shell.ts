@@ -369,6 +369,7 @@ export function createRoomShell(
 
   function dispatch(event: EngineEvent, durable = false): AckResult | undefined {
     if (disposed) return undefined;
+    if (event.type === 'add_ghost' && state.ghostMode && historyPending(state)) return 'invalid';
     if (event.type === 'start_match' && historyPending(state)) {
       return state.players[event.playerId]?.isHost ? 'invalid' : 'forbidden';
     }

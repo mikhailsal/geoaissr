@@ -48,7 +48,7 @@ test('panorama errors preserve the loading generation without requiring it from 
     source: 'pano',
     code: 'ZERO_RESULTS',
     message: '',
-  };
+  } as const;
   expect(clientMessageSchema.parse(error)).toEqual(error);
   const current = { ...error, gen: 3 };
   expect(clientMessageSchema.parse(current)).toEqual(current);

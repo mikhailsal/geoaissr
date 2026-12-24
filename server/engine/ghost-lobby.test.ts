@@ -1,4 +1,9 @@
 import { expect, test } from 'bun:test';
+import { tmpdir } from 'node:os';
+import { join as joinPath } from 'node:path';
+import { ProfileStore } from '../storage/profiles.ts';
+import { createQuotaManager } from '../storage/quota.ts';
+import { createAuthRateLimiter } from '../net/rate-limit.ts';
 import { createWsRoomCoordinator } from '../net/ws.ts';
 import { clientMessageSchema, type ServerMessage } from '../../shared/protocol.ts';
 import {
@@ -327,9 +332,18 @@ function botLobby(enabled: number) {
 
 // Use real message parsing, admission and dispatch with an already authenticated host.
 function hostCommands(shell: RoomShell, accountMembers = new Map<string, number>()) {
-  const coordinator = createWsRoomCoordinator({ shell, accountMembers } as Parameters<
-    typeof createWsRoomCoordinator
-  >[0]);
+  const prefix = joinPath(tmpdir(), `ghost-lobby-${crypto.randomUUID()}`);
+  const coordinator = createWsRoomCoordinator({
+    shell,
+    accountMembers,
+    hostToken: 'host',
+    guestToken: 'guest',
+    browserMapsKey: null,
+    fakeMode: true,
+    rateLimiter: createAuthRateLimiter('local'),
+    profiles: new ProfileStore(`${prefix}-profiles.json`),
+    quotaManager: createQuotaManager(`${prefix}-quota.json`),
+  });
   let seq = 0;
   const replies: ServerMessage[] = [];
   const ws = {

@@ -50,19 +50,15 @@ type AckRecord = {
   message?: string;
   retryAfterMs?: number;
 };
-type AuthenticatedAction = Exclude<
-  ClientMessage,
-  {
-    type:
-      | 'telemetry'
-      | 'ping'
-      | 'join'
-      | 'hello'
-      | 'profile_login'
-      | 'accept_diagnostics'
-      | 'get_final_bot_card';
-  }
->;
+type NonAction =
+  | 'telemetry'
+  | 'ping'
+  | 'join'
+  | 'hello'
+  | 'profile_login'
+  | 'accept_diagnostics'
+  | 'get_final_bot_card';
+type AuthenticatedAction = Exclude<ClientMessage, { type: NonAction }>;
 
 export interface WsClientData {
   connId: string;
@@ -99,8 +95,7 @@ export interface WsRoomCoordinator {
   closeAll: () => void;
 }
 
-export interface CoordCtx {
-  record?: ReturnType<typeof createTelemetryRecorder>;
+interface RoomDependencies {
   profiles: ProfileStore;
   shell: RoomShell;
   hostToken: string;
@@ -110,6 +105,11 @@ export interface CoordCtx {
   quotaManager: QuotaManager;
   botRunner?: BotRunner;
   rateLimiter: RateLimiter;
+  accountMembers?: ReadonlyMap<string, number>;
+}
+
+export interface CoordCtx extends RoomDependencies {
+  record?: ReturnType<typeof createTelemetryRecorder>;
   sockets: Set<ServerWebSocket<WsClientData>>;
   avatarTurns: Map<string, number>;
   inflightVisionChecks: Set<string>;
@@ -117,7 +117,6 @@ export interface CoordCtx {
   countedPanoKeys: Set<string>;
   countedMapKindsByConnId: Map<string, Set<string>>;
   countedMapCountsByMatchPlayer: Map<string, number>;
-  accountMembers?: ReadonlyMap<string, number>;
   pendingJoinRoles: Map<ServerWebSocket<WsClientData>, 'host' | 'guest' | null>;
   versionRef: { value: number };
   broadcastState: () => void;
@@ -167,12 +166,7 @@ function durableActionType(msg: AuthenticatedAction): DurableAction | undefined 
   return msg.type === 'update_bot' && msg.patch.avatar !== undefined ? 'bot_appearance' : undefined;
 }
 
-function handleAuthenticatedAction(
-  ctx: CoordCtx,
-  ws: ServerWebSocket<WsClientData>,
-  msg: AuthenticatedAction,
-  playerId: string,
-): void | Promise<void> {
+function displacesPendingJoin(ctx: CoordCtx, msg: AuthenticatedAction, playerId: string): boolean {
   const state = ctx.shell.getState();
   const reservesSeat =
     msg.type === 'add_ghost' ||
@@ -181,16 +175,22 @@ function handleAuthenticatedAction(
         (msg.type === 'update_bot' &&
           msg.patch.enabled &&
           !state.settings.bots.find((b) => b.id === msg.botId)?.enabled)));
-  if (msg.type === 'start_match' || reservesSeat) {
-    const pending = [...ctx.pendingJoinRoles.keys()].filter((s) => ctx.sockets.has(s)).length;
-    if (
-      (msg.type === 'add_ghost' || state.players[playerId]?.isHost) &&
-      startDisplacesJoin(state, pending, ctx.accountMembers, !!reservesSeat)
-    ) {
-      const reason = 'В комнату входит игрок. Дождитесь входа и отключите лишних ИИ.';
-      acknowledgeAction(ws, playerId, msg.seq, 'invalid', undefined, reason);
-      return;
-    }
+  if (msg.type !== 'start_match' && !reservesSeat) return false;
+  if (msg.type !== 'add_ghost' && !state.players[playerId]?.isHost) return false;
+  const pending = [...ctx.pendingJoinRoles.keys()].filter((s) => ctx.sockets.has(s)).length;
+  return startDisplacesJoin(state, pending, ctx.accountMembers, !!reservesSeat);
+}
+
+function handleAuthenticatedAction(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: AuthenticatedAction,
+  playerId: string,
+): void | Promise<void> {
+  if (displacesPendingJoin(ctx, msg, playerId)) {
+    const reason = 'В комнату входит игрок. Дождитесь входа и отключите лишних ИИ.';
+    acknowledgeAction(ws, playerId, msg.seq, 'invalid', undefined, reason);
+    return;
   }
   if (ws.data.accountRoom && msg.type === 'confirm_quota_reset') {
     acknowledgeAction(ws, playerId, msg.seq, 'forbidden');
@@ -393,10 +393,9 @@ function routeClientMessage(
   dispatchOrderedAction(ctx, ws, msg, playerId);
 }
 
-interface WsRoomCoordinatorOptions {
+interface WsRoomCoordinatorOptions extends RoomDependencies {
   logger?: ServerLogger;
   accountRoomOwnerId?: string;
-  accountMembers?: ReadonlyMap<string, number>;
   shell: RoomShell;
   profiles: ProfileStore;
   hostToken: string;
@@ -427,10 +426,7 @@ function openRoomSocket(
 export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomCoordinator {
   const sockets = new Set<ServerWebSocket<WsClientData>>();
   const pendingSince = new Map<ServerWebSocket<WsClientData>, number>();
-  const inflightVisionChecks = new Set<string>();
   const countedMapKindsByConnId = new Map<string, Set<string>>();
-  const countedMapCountsByMatchPlayer = new Map<string, number>();
-  const pendingJoinRoles = new Map<ServerWebSocket<WsClientData>, 'host' | 'guest' | null>();
   const versionRef = { value: 1 };
   const avatarTurns = new Map<string, number>();
   const roundPins = createRoundPinCollection(opts.shell, sockets);
@@ -456,14 +452,13 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
   const ctx: CoordCtx = {
     ...opts,
     record: opts.logger && createTelemetryRecorder(opts.logger),
-    profiles: opts.profiles,
     sockets,
     avatarTurns,
-    inflightVisionChecks,
+    inflightVisionChecks: new Set<string>(),
     countedPanoKeys: new Set<string>(),
     countedMapKindsByConnId,
-    countedMapCountsByMatchPlayer,
-    pendingJoinRoles,
+    countedMapCountsByMatchPlayer: new Map<string, number>(),
+    pendingJoinRoles: new Map(),
     versionRef,
     broadcastState,
     onRoundPinsSent(socket, gen) {

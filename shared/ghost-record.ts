@@ -50,6 +50,7 @@ export function validGhostRecord(record: MatchRecord): boolean {
     return false;
   return record.rounds.every((round) => {
     if (round.privateOpening?.attempts.some((attempt) => ids.has(attempt.id))) return false;
+    if (round.privateUnexposed?.attempts.some((attempt) => ids.has(attempt.id))) return false;
     const missing = new Set(ids);
     for (const answer of round.answers ?? []) {
       if (ids.has(answer.id)) {
