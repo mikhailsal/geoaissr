@@ -14,7 +14,13 @@ import {
   type TimerRegistry,
 } from './shell-timers.ts';
 import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
-import { applyShellEvent } from './shell-history.ts';
+import {
+  applyShellEvent,
+  historyPending,
+  historyView,
+  trackMatchWrite,
+  watchHistory,
+} from './shell-history.ts';
 import { refreshDejavuCount } from './dejavu-match.ts';
 import { startsBlink } from './camera.ts';
 import { createSettingsWrites } from './settings-writes.ts';
@@ -115,19 +121,25 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
       });
     return;
   }
-  if (effect.type === 'prepare_round') {
-    const { type: _, ...request } = effect;
+  if (effect.type === 'prepare_round' || effect.type === 'verify_revisit') {
+    const { type, ...request } = effect;
     const { matchId, gen, roundNumber } = request;
     const identity = { matchId, gen, roundNumber };
     void ctx.deps
       .prepareRound(request)
       .then((target) => {
-        if (!ctx.isDisposed()) ctx.dispatch({ type: 'round_prepared', ...identity, target });
+        if (ctx.isDisposed()) return;
+        if (type === 'verify_revisit') ctx.dispatch({ type: 'revisit_checked', ...identity });
+        else ctx.dispatch({ type: 'round_prepared', ...identity, target });
       })
       .catch((err: unknown) => {
         if (ctx.isDisposed()) return;
         if (request.revisit && err instanceof RevisitUnavailable) {
           ctx.dispatch({ type: 'revisit_unavailable', ...identity });
+          return;
+        }
+        if (type === 'verify_revisit') {
+          ctx.dispatch({ type: 'revisit_checked', ...identity });
           return;
         }
         const reason = err instanceof Error ? err.message : String(err);
@@ -136,6 +148,7 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
     return;
   }
   if (effect.type === 'append_match_record') {
+    const release = trackMatchWrite(effect.match);
     ctx.matchWrites = ctx.matchWrites
       .then(async () => {
         await new Promise<void>((resolve) => setImmediate(resolve)); // Let the final state go out.
@@ -149,7 +162,8 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
         const finalGen = effect.match.gen + 1;
         const error = err instanceof Error ? err.message : String(err);
         ctx.dispatch({ type: 'match_write_result', ok: false, finalGen, error });
-      });
+      })
+      .finally(release);
   }
 }
 
@@ -341,6 +355,8 @@ export function createRoomShell(
   const timers = createTimerRegistry();
 
   const getState = () => state;
+  const broadcast = () => notify(state, ++version);
+  const unwatch = watchHistory(getState, broadcast, deps.onAsyncError);
   const ctx: EffectContext = {
     settingsWrites: settingsQueue(deps, getState, dispatch, () => disposed),
     matchWrites: Promise.resolve(),
@@ -353,15 +369,16 @@ export function createRoomShell(
 
   function dispatch(event: EngineEvent, durable = false): AckResult | undefined {
     if (disposed) return undefined;
+    if (event.type === 'start_match' && historyPending(state)) {
+      return state.players[event.playerId]?.isHost ? 'invalid' : 'forbidden';
+    }
     const reduced = applyShellEvent(state, event, deps, nowFn(), history);
     const { nextState, out, historyChanged } = reduced;
     // Persist and publish in the same JS turn, after all older settings writes finish.
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
     state = nextState;
     if (historyChanged) winsClock.refresh();
-    publishEffects(ctx, reduced, event, durable, () => {
-      notify(state, ++version);
-    });
+    publishEffects(ctx, reduced, event, durable, broadcast);
     return out.ack;
   }
 
@@ -369,7 +386,11 @@ export function createRoomShell(
     getState,
     getMatchRecords: () => records,
     getVersion: () => version,
-    getView: (viewerId) => projectSnapshot(state, viewerId, nowFn()),
+    getView: (viewerId) => {
+      const view = projectSnapshot(state, viewerId, nowFn());
+      // Pending history must not restore lobby details hidden from this viewer.
+      return state.ghostMode && !view.ghostMode ? view : historyView(state, view);
+    },
     dispatch,
     saveBotAppearance: (event) =>
       ctx.settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),
@@ -379,6 +400,7 @@ export function createRoomShell(
     },
     dispose: () => {
       disposed = true;
+      unwatch();
       winsClock.dispose();
       clearAllTimers(timers);
       deps.stopAllBots('room_disposed');

@@ -1,5 +1,5 @@
 import { NMPZ_FOV, NMPZ_PITCH } from '../../../shared/nmpz';
-import type { ClientViewState } from '$shared/protocol';
+import type { ClientMessage, ClientViewState } from '$shared/protocol';
 import type { ViewRendered } from '$shared/opening-view';
 
 // Requested geometry, not a sample of the live compass after preloading or turning.
@@ -78,5 +78,62 @@ export class OpeningOutbox {
   clear(): void {
     this.pending = undefined;
     this.seq = undefined;
+  }
+}
+
+export const lockedMountKey = Symbol('locked mount');
+type MountRequest = Omit<Extract<ClientMessage, { type: 'reserve_locked_pano' }>, 'type' | 'seq'>;
+type PendingMount = { request: MountRequest; seq?: number; finish: (allowed: boolean) => void };
+
+/** One constructor in flight. Socket retries repeat its nonce, page reloads do not. */
+export class LockedMount {
+  private pending?: PendingMount;
+
+  constructor(private readonly send: (request: MountRequest) => { sent: boolean; seq: number }) {}
+
+  reserve({ viewerId, fields }: Opening, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return Promise.resolve(false);
+    this.pending?.finish(false);
+    const { matchId, gen, roundNumber } = fields;
+    const mountId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+    return new Promise((resolve) => {
+      const abort = () => {
+        finish(false);
+      };
+      const finish = (allowed: boolean) => {
+        signal.removeEventListener('abort', abort);
+        this.pending = undefined;
+        resolve(allowed);
+      };
+      signal.addEventListener('abort', abort);
+      this.pending = { request: { matchId, gen, roundNumber, viewerId, mountId }, finish };
+      this.submit(this.pending);
+    });
+  }
+
+  private submit(pending: PendingMount): void {
+    const { sent, seq } = this.send(pending.request);
+    pending.seq = sent ? seq : undefined;
+  }
+
+  reconnect(view: Identity): void {
+    if (!this.pending) return;
+    const { request } = this.pending;
+    if (
+      view.matchId !== request.matchId ||
+      view.gen !== request.gen ||
+      view.roundNumber !== request.roundNumber ||
+      view.viewerId !== request.viewerId
+    ) {
+      this.pending.finish(false);
+      return;
+    }
+    this.submit(this.pending);
+  }
+
+  acknowledge(seq: number, allowed: boolean): void {
+    if (this.pending?.seq === seq) this.pending.finish(allowed);
   }
 }

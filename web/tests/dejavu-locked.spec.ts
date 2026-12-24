@@ -124,6 +124,7 @@ type Receipt = Extract<ClientMessage, { type: 'pano_loaded' | 'view_rendered' }>
 // instead of the fake canvas. countedLoad is the billing signal, not an actual provider charge.
 async function observe(page: Page) {
   const views: ClientViewState[] = [];
+  const diagnostics: Extract<ClientMessage, { type: 'client_error' }>[] = [];
   const accepted: Receipt[] = [];
   const sent: Receipt[] = [];
   await page.routeWebSocket('**/*', (socket) => {
@@ -131,6 +132,7 @@ async function observe(page: Page) {
     const pending = new Map<number, Receipt>();
     socket.onMessage((message) => {
       const cmd = JSON.parse(message.toString()) as ClientMessage;
+      if (cmd.type === 'client_error') diagnostics.push(cmd);
       if (cmd.type === 'pano_loaded' || cmd.type === 'view_rendered') {
         pending.set(cmd.seq, cmd);
         sent.push(cmd);
@@ -152,12 +154,12 @@ async function observe(page: Page) {
       } else socket.send(JSON.stringify(msg));
     });
   });
-  return { views, accepted, sent };
+  return { views, accepted, sent, diagnostics };
 }
 
 type Wire = Awaited<ReturnType<typeof observe>>;
 
-async function startReplay(page: Page, app: StartedFakeApp, blink: boolean) {
+async function startReplay(page: Page, app: StartedFakeApp, blink: boolean, missing = false) {
   await page.goto(app.hostUrl);
   await page.getByLabel('Ваше имя').fill('Оля');
   await page.getByTestId('diagnostics-consent').check();
@@ -171,6 +173,7 @@ async function startReplay(page: Page, app: StartedFakeApp, blink: boolean) {
   const url = new URL(app.hostUrl);
   url.searchParams.set('opening', '1');
   url.searchParams.set('fixed', '1');
+  if (missing) url.searchParams.set('unavailable', '1');
   await page.goto(url.href);
   const settings = await openLobbyDialog(page, 'Настройки партии');
   await settings.getByTestId('map-select').selectOption('dejavu');
@@ -292,6 +295,28 @@ test('Blink removes the locked SDK and reconnect cannot recover its opening afte
     expect(scene?.nmpzFrame).toBeUndefined();
     expect(wire.sent).toHaveLength(2);
     expect(requests).toEqual([]);
+    expectPrivate(wire);
+  } finally {
+    await app.stop();
+  }
+});
+
+// Value: protects=first-mount failure signal; fails_when=locked SDK only hides the missing view locally or sends readiness;
+// why_new=reload failures happen after play starts; seam=SDK fixture and authenticated socket; no_claim=provider metadata miss
+test('initial locked ZERO_RESULTS reports this loading generation before any readiness', async ({
+  page,
+}) => {
+  await page.setViewportSize(wide);
+  const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
+  try {
+    const { wire } = await startReplay(page, app, false, true);
+    await expect.poll(() => wire.diagnostics.some((d) => d.code === 'ZERO_RESULTS')).toBe(true);
+    const prepared = wire.views.find((view) => view.loading?.nmpzFrame);
+    expect(prepared?.loading?.panoId).toBe(panoId);
+    expect(wire.diagnostics).toContainEqual(
+      expect.objectContaining({ source: 'pano', code: 'ZERO_RESULTS', gen: prepared?.gen }),
+    );
+    expect(wire.sent).toEqual([]);
     expectPrivate(wire);
   } finally {
     await app.stop();

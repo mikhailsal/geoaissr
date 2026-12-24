@@ -21,7 +21,10 @@ export function goalLabel(goal: MatchGoalSettings): string {
 
 type RoundGoal = MatchGoalSettings & Pick<ClientViewState, 'roundNumber' | 'totalRounds'>;
 
-export function spectatorLabel(view: RoundGoal): string {
+export function spectatorLabel(
+  view: RoundGoal & Pick<ClientViewState, 'viewerSpectatesUntilMatchEnd'>,
+): string {
+  if (view.viewerSpectatesUntilMatchEnd) return RU.round.spectatorFinalRound;
   if (isDynamicGoal(view))
     return 'Вы зритель. Если игра продолжится, вступите со следующего раунда';
   return view.roundNumber >= view.totalRounds

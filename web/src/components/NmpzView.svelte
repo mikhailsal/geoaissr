@@ -14,16 +14,20 @@
   let {
     frame,
     locked,
+    reserve,
     panoId,
     browserMapsKey,
     covered,
+    onClientError,
     onReady,
   }: {
     frame: NmpzFrameView;
     locked?: Opening;
+    reserve?: (signal: AbortSignal) => Promise<boolean>;
     panoId?: string;
     browserMapsKey: string | null;
     covered: boolean;
+    onClientError?: (source: 'pano', code: string, message: string) => void;
     onReady: (
       countedLoad: boolean,
       element: HTMLElement,
@@ -49,10 +53,17 @@
     void mountNmpzPanorama(
       browserMapsKey,
       element,
-      { panoramaId, opening: locked ?? { heading, pitch: NMPZ_PITCH, horizontalFov: NMPZ_FOV } },
+      {
+        panoramaId,
+        reserve,
+        opening: locked ?? { heading, pitch: NMPZ_PITCH, horizontalFov: NMPZ_FOV },
+      },
       controller.signal,
-      (ok, current, imagery) => {
-        if (!ok) {
+      (status, current, imagery) => {
+        if (status !== 'OK') {
+          if (locked && !reported && !failed) {
+            onClientError?.('pano', status, `StreetView status: ${status}`);
+          }
           fallback();
           return;
         }

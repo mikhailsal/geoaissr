@@ -1,3 +1,4 @@
+import { atOpening } from './camera-geometry';
 import { watchCanvasDraws } from './canvas-draws';
 
 // Street View's OK is a metadata result, not a tile-ready event. Inspect only
@@ -63,25 +64,16 @@ function visibleArea(surface: Surface): DOMRect | null {
   return rect;
 }
 
-export function matchesPov(
-  pov: google.maps.StreetViewPov,
-  expected: google.maps.StreetViewPov,
-): boolean {
-  return (
-    Math.abs(((pov.heading - expected.heading + 540) % 360) - 180) <= 0.001 &&
-    Math.abs(pov.pitch - expected.pitch) <= 0.001
-  );
-}
-
+// The interactive viewer supplies the requested SDK camera. Compare angular
+// scale, since the same zoom error spans different degrees at different widths.
 export function matchesCamera(
-  pano: google.maps.StreetViewPanorama,
+  pano: Parameters<typeof atOpening>[0],
   expected: google.maps.StreetViewPov,
   zoom: number,
 ): boolean {
   return (
-    matchesPov(pano.getPov(), expected) &&
     typeof pano.getZoom === 'function' &&
-    Math.abs(pano.getZoom() - zoom) <= 0.001
+    atOpening(pano, { ...expected, horizontalFov: 180 / 2 ** zoom })
   );
 }
 
@@ -106,6 +98,13 @@ export function streetViewImagery(host: HTMLElement, opening: () => boolean, rep
     const id = pixelStamp(source);
     return id != null && !previous.has(id);
   });
+  // The SDK can fire OK and then draw synchronously on an existing canvas.
+  // Sample once after that stack, before presentation can clear the buffer.
+  const sampleAfterStatus = (current: () => boolean): void => {
+    queueMicrotask(() => {
+      if (current()) draws.sample();
+    });
+  };
   const ready = (): boolean => {
     const box = host.getBoundingClientRect();
     const left = Math.max(0, box.left);
@@ -121,7 +120,12 @@ export function streetViewImagery(host: HTMLElement, opening: () => boolean, rep
       const id = stamp(surface);
       if (id === undefined) {
         if (!(surface instanceof HTMLCanvasElement && draws.has(surface))) continue;
-      } else if (id === null || previous.has(id)) continue;
+      } else {
+        if (id === null || previous.has(id)) continue;
+        // The SDK's RAF may run between our draw observer and this visibility
+        // check. Preserve that direct sample for the other side of the paint.
+        if (surface instanceof HTMLCanvasElement) draws.remember(surface);
+      }
       for (let i = 0; i < 9; i++) {
         const x = left + (width * (1 + (i % 3))) / 4;
         const y = top + (height * (1 + Math.floor(i / 3))) / 4;
@@ -131,7 +135,7 @@ export function streetViewImagery(host: HTMLElement, opening: () => boolean, rep
     }
     return false;
   };
-  return { opening, ready, stop: draws.stop };
+  return { opening, ready, sampleAfterStatus, stop: draws.stop };
 }
 
 export type StreetViewImagery = ReturnType<typeof streetViewImagery>;

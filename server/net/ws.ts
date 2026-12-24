@@ -15,6 +15,7 @@ import type { ServerLogger } from '../log.ts';
 import { createTelemetryRecorder } from './ws-telemetry.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
 import { pruneAvatarTurns, relayAvatarGesture } from './avatar-gestures.ts';
+import { LockedMounts } from './ws-locked-pano.ts';
 import { handleAudioPreferences } from './ws-audio.ts';
 import { createRoundPinCollection } from './round-pins.ts';
 import {
@@ -37,9 +38,11 @@ import {
   recordMapsLoad,
   handleVisionCheckMsg,
   scheduleUnauthClose,
+  syncQuotaToShell,
 } from './ws-actions.ts';
 
-type DurableAction = 'update_profile' | 'update_audio_preferences' | 'bot_appearance';
+type DurableAction =
+  'update_profile' | 'update_audio_preferences' | 'bot_appearance' | `locked:${string}`;
 type AckRecord = {
   seq: number;
   result: AckResult;
@@ -110,6 +113,7 @@ export interface CoordCtx {
   sockets: Set<ServerWebSocket<WsClientData>>;
   avatarTurns: Map<string, number>;
   inflightVisionChecks: Set<string>;
+  lockedMounts?: LockedMounts;
   countedPanoKeys: Set<string>;
   countedMapKindsByConnId: Map<string, Set<string>>;
   countedMapCountsByMatchPlayer: Map<string, number>;
@@ -158,6 +162,7 @@ function replayAction(
 }
 
 function durableActionType(msg: AuthenticatedAction): DurableAction | undefined {
+  if (msg.type === 'reserve_locked_pano') return `locked:${msg.mountId}`;
   if (msg.type === 'update_profile' || msg.type === 'update_audio_preferences') return msg.type;
   return msg.type === 'update_bot' && msg.patch.avatar !== undefined ? 'bot_appearance' : undefined;
 }
@@ -221,6 +226,14 @@ function handleAuthenticatedAction(
     return;
   }
 
+  if (msg.type === 'reserve_locked_pano') {
+    const mounts = (ctx.lockedMounts ??= new LockedMounts());
+    const result = mounts.reserve(ctx, playerId, msg);
+    if (!ctx.fakeMode && (result === 'ok' || ctx.quotaManager.hasWriteError()))
+      syncQuotaToShell(ctx.shell, ctx.quotaManager);
+    acknowledgeAction(ws, playerId, msg.seq, result, durableActionType(msg));
+    return;
+  }
   if (msg.type === 'pano_loaded' || msg.type === 'map_loaded') {
     acknowledgeAction(ws, playerId, msg.seq, recordMapsLoad(ctx, ws, msg, playerId));
     return;
@@ -415,7 +428,6 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
   const sockets = new Set<ServerWebSocket<WsClientData>>();
   const pendingSince = new Map<ServerWebSocket<WsClientData>, number>();
   const inflightVisionChecks = new Set<string>();
-  const countedPanoKeys = new Set<string>();
   const countedMapKindsByConnId = new Map<string, Set<string>>();
   const countedMapCountsByMatchPlayer = new Map<string, number>();
   const pendingJoinRoles = new Map<ServerWebSocket<WsClientData>, 'host' | 'guest' | null>();
@@ -448,7 +460,7 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
     sockets,
     avatarTurns,
     inflightVisionChecks,
-    countedPanoKeys,
+    countedPanoKeys: new Set<string>(),
     countedMapKindsByConnId,
     countedMapCountsByMatchPlayer,
     pendingJoinRoles,

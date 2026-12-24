@@ -1,7 +1,9 @@
+import type { Opening } from '../../shared/dejavu.ts';
+import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
-import { refreshGhostLobby } from './ghost-lobby.ts';
-import { drawGhost } from './ghost-schedule.ts';
+import { refreshGhostLobby, snapshotGhosts } from './ghost-lobby.ts';
+import { drawGhost, type GhostPlan } from './ghost-schedule.ts';
 import { occupiedSeats } from './seats.ts';
 import type { PlayerState, RoomState } from './types.ts';
 
@@ -24,11 +26,47 @@ export function buildDejavu(
   now: number,
 ): DejavuMatch {
   const profiles = roster(state);
-  const views = commonViews(records, Object.values(profiles), state.settings.region, now);
+  const views = commonViews(
+    records,
+    Object.values(profiles),
+    state.settings.region,
+    now,
+    state.fakeMode,
+  );
   return { profiles, remaining: distinctPanoramas(views) };
 }
 
-/** Cache only the public count in the lobby; launch always builds a new snapshot. */
+export function requiresLockedViewer(opening: Opening): boolean {
+  return opening.horizontalFov !== NMPZ_FOV || opening.pitch !== NMPZ_PITCH;
+}
+
+/** A mixed pool must still allow for drawing a JPEG-backed view in any fixed round. */
+export function skipsStaticFrames(state: RoomState): boolean {
+  return (
+    state.settings.map === 'dejavu' &&
+    !!state.dejavuLockedOnly &&
+    !state.settings.bots.some((bot) => bot.enabled)
+  );
+}
+
+export function withDejavuEstimate(state: RoomState, pool: DejavuMatch): RoomState {
+  const count = pool.remaining.length;
+  const locked = count > 0 && pool.remaining.every(({ opening }) => requiresLockedViewer(opening));
+  if (state.dejavuCount === count && state.dejavuLockedOnly === locked) return state;
+  return { ...state, dejavuCount: count, dejavuLockedOnly: locked };
+}
+
+/** Check all compatible draws, including possible replacements for unavailable scenes. */
+export function withGhostEstimate(state: RoomState, plan?: GhostPlan): RoomState {
+  const locked =
+    !!plan &&
+    [...plan.edges.values()].every((draws) =>
+      draws.every(({ candidate }) => requiresLockedViewer(candidate.opening)),
+    );
+  return state.dejavuLockedOnly === locked ? state : { ...state, dejavuLockedOnly: locked };
+}
+
+/** Cache the public count and private cost hint, never the candidate list. */
 export function refreshDejavuCount(
   state: RoomState,
   records: readonly MatchRecord[],
@@ -36,19 +74,30 @@ export function refreshDejavuCount(
   previous?: RoomState,
 ): RoomState {
   if (state.phase !== 'LOBBY' || state.settings.map !== 'dejavu') {
-    return state.dejavuCount === undefined ? state : { ...state, dejavuCount: undefined };
+    if (state.dejavu || (state.dejavuCount === undefined && state.dejavuLockedOnly === undefined))
+      return state;
+    return { ...state, dejavuCount: undefined, dejavuLockedOnly: undefined };
   }
-  if (state.ghostMode) return refreshGhostLobby(state, records, now, !previous);
+  if (state.ghostMode) {
+    const next = refreshGhostLobby(
+      state,
+      records,
+      now,
+      !previous || previous.fakeMode !== state.fakeMode,
+    );
+    if (previous && previous.ghostLobby === next.ghostLobby) return next;
+    return withGhostEstimate(next, snapshotGhosts(next, records, now));
+  }
   if (
     !previous?.ghostMode &&
     previous?.dejavuCount !== undefined &&
+    previous.fakeMode === state.fakeMode &&
     previous.settings.region === state.settings.region &&
     (previous.players === state.players ||
       JSON.stringify(roster(previous)) === JSON.stringify(roster(state)))
   )
     return state;
-  const count = buildDejavu(state, records, now).remaining.length;
-  return state.dejavuCount === count ? state : { ...state, dejavuCount: count };
+  return withDejavuEstimate(state, buildDejavu(state, records, now));
 }
 
 /** Late arrivals in ordinary games still take a seat next round. */

@@ -2,7 +2,7 @@ import { accountRoomId } from './account-room';
 import { LobbyAvatars } from './lobby-avatars.svelte';
 import { GameCommands } from './game-commands.svelte';
 import type { ClientViewState, ConfirmedReaders, ServerMessage } from '$shared/protocol';
-import { OpeningOutbox, type Opening } from './opening-view';
+import { LockedMount, OpeningOutbox, type Opening } from './opening-view';
 import { ServerClock } from './clock';
 import {
   clearProfile,
@@ -61,6 +61,9 @@ export class GameStore extends GameCommands {
   clockTick = $state(0);
   private readonly clock = new ServerClock();
   private readonly wsClient: GeoWsClient;
+  readonly lockedMount = new LockedMount((fields) =>
+    this.wsClient.sendSequencedWithSeq('reserve_locked_pano', fields),
+  );
   private readonly openings = new OpeningOutbox((fields) =>
     this.wsClient.sendSequencedWithSeq('view_rendered', fields),
   );
@@ -100,6 +103,7 @@ export class GameStore extends GameCommands {
   private handleAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
     const { seq } = msg;
     this.openings.acknowledge(seq);
+    this.lockedMount.acknowledge(seq, msg.result === 'ok');
     this.pendingCamera.delete(seq);
     this.onBotAck(msg);
     this.avatars.onAck(msg);
@@ -301,6 +305,7 @@ export class GameStore extends GameCommands {
     if (this.resendPinOnNextState) {
       this.resendPinOnNextState = false;
       this.openings.reconnect(view, this.serverNow());
+      this.lockedMount.reconnect(view);
       this.resendDirtyPin(view);
       this.resendUnsentPanoLoaded(view);
     }
@@ -460,6 +465,7 @@ export class GameStore extends GameCommands {
     }
     this.wsClient.sendSequenced('client_error', {
       source,
+      gen: source === 'pano' ? this.view?.gen : undefined,
       code: code.slice(0, 120),
       message: message.slice(0, 400),
     });

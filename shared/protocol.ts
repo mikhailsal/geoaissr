@@ -1,7 +1,10 @@
 import type { GhostView, GhostAnswer } from './ghost.ts';
 export type { GhostSeat, GhostChoice, GhostAnswer } from './ghost.ts';
-import { mapLoadedMessageSchema, clientErrorMessageSchema } from './client-map-messages.ts';
-export { mapLoadedMessageSchema, clientErrorMessageSchema };
+import {
+  mapLoadedMessageSchema,
+  clientErrorMessageSchema as clientErrorBaseSchema,
+} from './client-map-messages.ts';
+export { mapLoadedMessageSchema };
 import type { QuotaSummaryView } from './quota-view.ts';
 export type { QuotaMetricView, QuotaSummaryView } from './quota-view.ts';
 import type { Opening, Previous } from './dejavu.ts';
@@ -118,6 +121,10 @@ export const simpleSeqMessageSchema = z.object({
   seq: z.number().int().nonnegative(),
 });
 
+export const clientErrorMessageSchema = clientErrorBaseSchema.extend({
+  gen: z.number().int().nonnegative().optional(),
+});
+
 export const setPinMessageSchema = z.object({
   type: z.literal('set_pin'),
   seq: z.number().int().nonnegative(),
@@ -172,6 +179,15 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   startMatchMessageSchema,
   lobbyReadyMessageSchema,
   panoLoadedMessageSchema,
+  z.object({
+    type: z.literal('reserve_locked_pano'),
+    seq: z.number().int().nonnegative(),
+    matchId: z.string().min(1).max(64),
+    gen: z.number().int().nonnegative(),
+    roundNumber: z.number().int().positive(),
+    viewerId: z.string().min(1).max(128),
+    mountId: z.string().regex(/^[0-9a-f]{32}$/),
+  }),
   viewRenderedMessageSchema,
   mapLoadedMessageSchema,
   clientErrorMessageSchema,
@@ -296,6 +312,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules, GhostView 
   viewerId: string;
   viewerIsHost: boolean;
   viewerIsSpectator: boolean;
+  viewerSpectatesUntilMatchEnd?: boolean;
   hostConnected: boolean;
   fakeMode: boolean;
   roundNumber: number;

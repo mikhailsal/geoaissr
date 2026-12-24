@@ -138,6 +138,23 @@ test('active and waiting previews hide comparisons until the block boundary', ()
   }
 });
 
+// Value: protects=automatic reveal; fails_when=five-second results defer comparisons to final; no_claim=timer scheduling.
+test('automatic results reveal comparisons immediately even when advancement pauses', () => {
+  const playing = active(0);
+  expectHidden(playing);
+  const scored = score(playing);
+  const { results } = scored;
+  if (!results) throw new Error('Expected automatic results');
+  expect(results.autoAdvance).toBe(true);
+  const paused = { ...results, autoAdvance: false, pausedForInactivity: true };
+  for (const state of [scored, { ...scored, results: paused }]) {
+    const view = projectView(state, 'g').results;
+    expect(view?.block).toBeUndefined();
+    expect(view?.entries.find((entry) => entry.id === 'h')?.previous).toEqual(prior);
+    expect(view?.entries.find((entry) => entry.id === 'g')?.previous).toEqual(missing);
+  }
+});
+
 // Value: protects=profile join and freeze; fails_when=wrong seat scores a comparison or a later write mutates it; no_claim=pool selection.
 test('ordinary reveal freezes only this playing profile’s public attempt without changing score', () => {
   const playing = active(1);

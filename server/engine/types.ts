@@ -75,6 +75,7 @@ export interface ActiveRoundState {
   startedLoadingAt: number;
   startImagesReady: boolean;
   startImagesReadyAt: number | null;
+  revisitCheck?: 'pending' | 'elapsed' | 'done';
   countdownStartsAt: number | null;
   prepError?: string;
   target: RoundTarget | null;
@@ -133,6 +134,7 @@ export interface RoomState {
   ghostDraw?: GhostDraw;
   ghostPlan?: GhostPlan;
   dejavuCount?: number;
+  dejavuLockedOnly?: boolean;
   dejavu?: DejavuMatch;
   stopReason?: string;
   /** Seats locked at launch, including bots. Later arrivals only play for points. */
@@ -239,6 +241,7 @@ export type EngineEvent =
   | { type: 'reset_bot_wins'; playerId: string; botId: string }
   | {
       type: 'client_error';
+      gen?: number;
       playerId: string;
       source: 'maps_js' | 'pano' | 'map';
       code: string;
@@ -283,6 +286,7 @@ export type EngineEvent =
       target: RoundTarget;
     }
   | { type: 'revisit_unavailable'; matchId: string; gen: number; roundNumber: number }
+  | { type: 'revisit_checked'; matchId: string; gen: number; roundNumber: number }
   | { type: 'round_prep_failed'; matchId: string; gen: number; roundNumber: number; reason: string }
   | { type: 'retry_round'; playerId: string; gen: number }
   | (ViewRendered & { playerId: string })
@@ -413,6 +417,7 @@ export type EngineEffect =
   | { type: 'persist_bot_wins_reset'; botId: string; at: string }
   | { type: 'confirm_quota_reset' }
   | ({ type: 'prepare_round' } & PrepareRoundRequest)
+  | ({ type: 'verify_revisit' } & PrepareRoundRequest)
   | { type: 'schedule_pano_timeout'; matchId: string; gen: number; atMs: number }
   | { type: 'schedule_guest_seat_expiry'; playerId: string; atMs: number }
   | { type: 'cancel_guest_seat_expiry'; playerId: string }

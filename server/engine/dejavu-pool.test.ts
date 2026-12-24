@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
+import { writeFileSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { PrivateOpening } from '../../shared/opening-view.ts';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
+import { readMatchRecords } from '../storage/matches.ts';
+import { getStatisticsMatch } from '../storage/statistics.ts';
+import { matchKey } from '../storage/statistics-sample.ts';
 import { commonViews, distinctPanoramas, priorCamera } from './dejavu-pool.ts';
 
 type Scene = Partial<PrivateOpening> & { countryId?: string; fakeSceneIndex?: number };
@@ -209,6 +215,7 @@ test('only explicitly unconfirmed pins are automatic; earlier answers are copied
   round.privateOpening.attempts = [{ ...attempt, outcome: 'unconfirmed', atTimeout: true }];
   const [automatic] = commonViews([game], ['a'], 'world', 10);
   answer.lat = 42;
+  if (!round.privateOpening.camera) throw new Error('missing camera fixture');
   round.privateOpening.camera.mode = 'moving';
   expect(automatic?.previousByProfile.a).toEqual({
     seenAtMs: 3,
@@ -219,4 +226,56 @@ test('only explicitly unconfirmed pins are automatic; earlier answers are copied
   });
   answer.id = 'different-seat';
   expect(commonViews([game], ['a'], 'world', 10)).toHaveLength(0);
+});
+
+function readArchive(record: MatchRecord): MatchRecord {
+  const file = path.join(tmpdir(), `dejavu-${crypto.randomUUID()}.jsonl`);
+  writeFileSync(file, `${JSON.stringify(record)}\n`, { flag: 'wx' });
+  try {
+    const [saved] = readMatchRecords(file).records;
+    if (!saved) throw new Error('archive reader discarded record');
+    return saved;
+  } finally {
+    unlinkSync(file);
+  }
+}
+
+// Value: protects=partial historical camera context; fails_when=missing controls discard a proven pin or invent a draw;
+// why_new=legacy exposure fallback; seam=JSONL reader, pool and replay; no_claim=browser rendering
+test('a proven opening without camera context survives storage, selection and replay', () => {
+  const source = match('a', 3);
+  const opening = source.rounds[0]?.privateOpening;
+  if (!opening) throw new Error('missing opening fixture');
+  delete opening.camera;
+  source.cameraModes = ['blink', 'moving'];
+  source.blinkSeconds = 3;
+  const previous = commonViews([readArchive(source)], ['a'], 'world', 10)[0]?.previousByProfile.a;
+  if (!previous) throw new Error('missing previous attempt');
+  expect(previous).toEqual({
+    seenAtMs: 3,
+    pin: { lat: 3, lng: 4 },
+    distanceKm: 1842,
+    outcome: 'confirmed',
+    elapsedMs: 16400,
+  });
+  const replay = match('a', 11);
+  replay.map = 'dejavu';
+  const answer = replay.rounds[0]?.answers?.[0];
+  if (!answer) throw new Error('missing replay answer');
+  answer.previous = previous;
+  const saved = readArchive(replay);
+  const detail = getStatisticsMatch([saved], 'a', matchKey(saved));
+  expect(detail?.rounds[0]?.answers[0]?.previous).toEqual(previous);
+
+  source.cameraSchedule = ['blink'];
+  const camera = () =>
+    commonViews([readArchive(source)], ['a'], 'world', 10)[0]?.previousByProfile.a?.camera;
+  expect(camera()).toEqual({ mode: 'blink', seconds: 3, movement: undefined });
+  source.blinkNmpz = true;
+  expect(camera()).toEqual({ mode: 'blink', seconds: 3, movement: 'nmpz' });
+  delete source.cameraModes;
+  source.cameraSchedule = [];
+  expect(camera()).toBeUndefined();
+  delete source.cameraSchedule;
+  expect(camera()).toEqual({ mode: 'blink', seconds: 3, movement: 'nmpz' });
 });

@@ -20,6 +20,7 @@ import { accountingFields } from './bot-accounting.ts';
 import { goalFields, isDynamicGoal, type GoalProgress } from '../../shared/match-goals.ts';
 import { matchProgress, scoreLimitNotice } from './goals.ts';
 import { blockRankings, computeFinalRankings, finalGoalFields } from './match-rankings.ts';
+import { onStartingRoster } from './dejavu-match.ts';
 import { finalForViewer } from './final.ts';
 import type { FinalMatchState, RoomState } from './types.ts';
 
@@ -420,6 +421,9 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
     viewerId,
     viewerIsHost,
     viewerIsSpectator: Boolean(viewer?.isSpectator),
+    ...(viewer?.isSpectator && !onStartingRoster(state, viewer) && {
+      viewerSpectatesUntilMatchEnd: true,
+    }),
     hostConnected,
     fakeMode: state.fakeMode,
     roundNumber: match.roundNumber,

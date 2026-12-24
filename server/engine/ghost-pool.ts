@@ -135,6 +135,7 @@ function collect(
       [profileId],
       state.settings.region,
       now,
+      state.fakeMode,
     );
     if (!view || !pool.views.has(view.key)) continue;
     const pin = view.previousByProfile[profileId]?.pin;
@@ -163,7 +164,7 @@ function history(records: readonly MatchRecord[], state: RoomState, now: number)
   );
   const live = Object.values(profiles);
   if (!live.length || live.includes('') || new Set(live).size !== seats.length) return;
-  const views = commonViews(records, live, state.settings.region, now);
+  const views = commonViews(records, live, state.settings.region, now, state.fakeMode);
   const pool: Pool = {
     profiles,
     views: new Map(views.map((view) => [view.key, view])),

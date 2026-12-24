@@ -342,6 +342,7 @@ function nmpzObserveView({
   heading,
   replay,
 }: NonNullable<RoundTarget['nmpzFrame']>): RenderedBotImage {
+  if (!jpeg.length) throw new Error('Нет кадра NMPZ для ИИ');
   const id = url.slice('/thumb/'.length);
   return {
     jpeg,

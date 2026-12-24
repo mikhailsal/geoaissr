@@ -24,7 +24,7 @@ const blink = { mode: 'blink', movement: 'stationary', seconds: 3 } as const;
 function lobby(profiles = ['a'], settings: Partial<SettingsFile> = {}): RoomState {
   const state = createInitialRoomState({
     matchId: 'new-match',
-    fakeMode: true,
+    fakeMode: false,
     settings: {
       ...createDefaultSettings(),
       map: 'dejavu',
@@ -175,6 +175,25 @@ function first(records: MatchRecord[], state = lobby(), source = 'a') {
   const { plan } = planGhostRounds(records, state, now, bindings(source));
   return plan && drawGhost(plan, state, 1)?.draw.bySeat.get('seat-0');
 }
+
+// Value: protects=provider-specific counts and draws; fails_when=scene indexes identify the provider;
+// why_new=mixed archives; seam=ghost selection; no_claim=provider availability
+test('ghost counts and frozen answers use only the active panorama provider', () => {
+  const real = game('a', { lat: 4 });
+  const synthetic = game('a', { panoId: 'fake-road', lat: 5 });
+  for (const record of [real, synthetic]) {
+    const round = record.rounds[0];
+    if (!round) throw new Error('Missing round fixture');
+    round.fakeSceneIndex = 0;
+  }
+  const records = [real, synthetic];
+  for (const fakeMode of [true, false]) {
+    const state = { ...lobby(), fakeMode };
+    expect(ghostOptions(records, state, 'live-0', now)[0]?.count).toBe(1);
+    expect(first(records, state)?.pin.lat).toBe(fakeMode ? 5 : 4);
+    expect(first([fakeMode ? real : synthetic], state)).toBeUndefined();
+  }
+});
 
 // Value: protects=room-only opt-in; fails_when=saved settings authorize ghosts;
 // why_new=shared map identifier; seam=pool entry points; no_claim=settings serialization
@@ -351,6 +370,7 @@ test('choose latest eligible, break ties by match ID and round, freeze no previo
   const { plan } = planGhostRounds(games, state, now, bindings('a'));
   if (!plan) throw new Error('Expected a reservation');
   answer.lat = 44;
+  if (!later.privateOpening.camera) throw new Error('Missing camera fixture');
   later.privateOpening.camera.mode = 'nmpz';
   const draw = drawGhost(plan, state, 1)?.draw;
   expect(draw?.candidate.previousByProfile).toEqual({});

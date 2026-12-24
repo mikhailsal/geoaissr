@@ -1,7 +1,8 @@
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { advanceGhosts, handleGhostTick } from './ghost-clock.ts';
 import { handleGhostSelection, refreshGhostLobby } from './ghost-lobby.ts';
-import { handleViewRendered, withClientError } from './opening-view.ts';
+import { handleViewRendered } from './opening-view.ts';
+import { handleClientError, resumeRevisit } from './revisit-check.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
@@ -309,17 +310,8 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
         state: { ...state, matchWriteError: event.error },
         effects: [],
       };
-    case 'client_error': {
-      const p = state.players[event.playerId];
-      if (!p) return { state, effects: [] };
-      return {
-        state: {
-          ...state,
-          players: { ...state.players, [event.playerId]: withClientError(p, event) },
-        },
-        effects: [],
-      };
-    }
+    case 'client_error':
+      return handleClientError(state, event);
     default:
       return null;
   }
@@ -335,6 +327,8 @@ function reduceRoundPrepAndTimeout(
       return handleRoundPrepared(state, event, now);
     case 'revisit_unavailable':
       return skipUnavailable(state, event, now);
+    case 'revisit_checked':
+      return resumeRevisit(state, event, now);
     case 'round_prep_failed':
       if (
         event.matchId !== state.matchId ||
@@ -437,7 +431,7 @@ function reduceEvent(
     case 'lobby_ready':
       return handleLobbyReady(state, event);
     case 'start_match':
-      return handleStartMatch(state, event, now, records);
+      return handleStartMatch(state, event, now, records, refreshQuota);
     case 'set_pin':
     case 'submit_guess':
       return handleActivePinOrGuess(state, event, now);

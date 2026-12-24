@@ -9,6 +9,8 @@ import {
 import { dispatchEngineClientMessage } from '../net/ws-actions.ts';
 import { roomHumanCapacity, startDisplacesJoin } from '../rooms/activity.ts';
 import { quotaOptions } from '../rooms/runtime-quota.ts';
+import { refreshDejavuCount } from './dejavu-match.ts';
+import { computeStartBlockedReasons } from './start-match.ts';
 import { makeQuotaSummary } from './quota-test-fixture.ts';
 import { reduce } from './reduce.ts';
 import { playingColors, remainingBotSeats } from './seats.ts';
@@ -51,8 +53,9 @@ function game(names: string[]): MatchRecord {
         targetLng: 37.62,
         humanWaitMs: null,
         bots: [],
+        fakeSceneIndex: 0,
         privateOpening: {
-          panoId: 'secret-pano',
+          panoId: 'fake-secret-pano',
           heading: 0,
           pitch: 0,
           horizontalFov: 90,
@@ -127,6 +130,43 @@ function add(state: RoomState, name: string, playerId = 'A', archive = records) 
   expect(out.ack).toBe('ok');
   return out.state;
 }
+
+// Value: protects=pending archive guard; fails_when=ghost eligibility masks a pending write;
+// why_new=separate ghost start branch; seam=lobby reasons; no_claim=disk timing
+test('ghost starts wait for the archive even with an eligible selection', () => {
+  const state = add(lobby(), 'Offline');
+  expect(computeStartBlockedReasons(state)).toEqual([]);
+  expect(computeStartBlockedReasons(state, true)).toEqual([
+    'Сохраняем результаты партии. Дождитесь обновления «Дежавю».',
+  ]);
+});
+
+// Value: protects=locked replay quota; fails_when=launch uses a stale cost hint;
+// why_new=ghost intersection differs from ordinary views; seam=start reducer; no_claim=billing
+test('ghost launch recalculates quota when a replacement view changes cost but not count', () => {
+  const locked = game(['A', 'B', 'Offline']);
+  const opening = locked.rounds[0]?.privateOpening;
+  if (!opening) throw new Error('Missing opening fixture');
+  opening.horizontalFov = 75;
+  const archive = [locked];
+  const selected = add(lobby(archive), 'Offline', 'A', archive);
+  const estimated = refreshDejavuCount(selected, archive, now);
+  expect(estimated.dejavuLockedOnly).toBe(true);
+  expect(estimated.dejavuCount).toBe(1);
+  const out = reduce(
+    estimated,
+    launch,
+    now,
+    (state) => ({
+      ...makeQuotaSummary(),
+      sufficient: !!state.dejavuLockedOnly,
+    }),
+    records,
+  );
+  expect(out.ack).toBe('invalid');
+  expect(out.state.dejavuLockedOnly).toBe(false);
+  expect(out.state.dejavuCount).toBe(1);
+});
 
 function lobbyShell(initial: RoomState): RoomShell {
   let state = initial;

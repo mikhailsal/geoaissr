@@ -55,3 +55,11 @@ test('withheld HP does not label the live viewer as outside the competition', ()
     'На выбывание',
   );
 });
+
+test('only match-long spectators are told they cannot join the next round', () => {
+  const second = { roundNumber: 2, totalRounds: 3 };
+  expect(spectatorLabel(second)).toBe('Вы зритель. Играете со следующего раунда');
+  expect(spectatorLabel({ ...second, viewerSpectatesUntilMatchEnd: true })).toBe(
+    'Вы зритель до конца партии',
+  );
+});

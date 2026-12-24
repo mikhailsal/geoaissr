@@ -1,6 +1,6 @@
 import { previousSchema } from '../../shared/dejavu.ts';
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
-import { autoAdvancesAtResults } from '../../shared/round-pacing.ts';
+import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import type { RoomState } from './types.ts';
 
 /** Snapshot just this human's public comparison, never the source record or candidate. */
@@ -20,9 +20,11 @@ export function roundRevealEntry(
   state: RoomState,
   entry: RoundResultEntryView,
 ): RoundResultEntryView {
+  const { pauseEveryRounds } = state.settings;
   if (
     !entry.previous ||
-    !autoAdvancesAtResults(state.settings.pauseEveryRounds, state.roundNumber)
+    pauseEveryRounds <= 1 ||
+    blockSizeAtResults(pauseEveryRounds, state.roundNumber)
   ) {
     return entry;
   }
