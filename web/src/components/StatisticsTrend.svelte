@@ -2,7 +2,13 @@
   import SegmentedControl from './SegmentedControl.svelte';
   import type { StatisticsMatch, CountryStatistics } from '$shared/statistics';
   import { formatNumberRu, formatDistanceRu, pluralizeRu, formatRoundsRu } from '../i18n/format';
-  import { formatMatchDate, formatStatsMode, type TrendRange } from '../lib/statistics';
+  import {
+    formatMatchDate,
+    formatStatsMode,
+    formatStatsPlace,
+    formatStatsRounds,
+    type TrendRange,
+  } from '../lib/statistics';
   import { getRegionLabelRu } from '$shared/regions';
   import CountryName from './CountryName.svelte';
 
@@ -190,13 +196,9 @@
           <strong
             >{formatStatsMode(game)} · <CountryName name={getRegionLabelRu(game.region)} /></strong
           >
+          <span>{formatStatsRounds(game)}</span>
           <span
-            >{formatRoundsRu(game.playedRounds)}{game.playedRounds < game.plannedRounds
-              ? ` из ${game.plannedRounds}`
-              : ''}</span
-          >
-          <span
-            ><b>{formatNumberRu(game.score)}</b> · {game.rank}-е место{game.roundGrowth
+            ><b>{formatNumberRu(game.score)}</b> · {formatStatsPlace(game, 'full')}{game.roundGrowth
               ? ' · с ростом очков'
               : ''}</span
           >

@@ -38,6 +38,7 @@
     inviteUrl={view.tunnel.inviteUrl}
     roundNumber={view.roundNumber}
     totalRounds={view.totalRounds}
+    goal={view}
     {onEndMatch}
   />
   {#if me}<HeaderProfile player={me} {onEditProfile} editable={view.phase === 'FINAL'} />{/if}

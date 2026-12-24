@@ -1,17 +1,19 @@
 <script lang="ts">
   import type { ClientViewState } from '$shared/protocol';
   import { formatNumberRu } from '../i18n/format';
+  import DamageResult from './DamageResult.svelte';
   import ReadyMark from './ReadyMark.svelte';
 
   type MatchStandings = NonNullable<NonNullable<ClientViewState['results']>['matchStandings']>;
 
   interface Props {
     standings: MatchStandings;
+    view: ClientViewState;
     /** Humans who pressed «Готов» on this results screen. */
     readyIds: readonly string[];
   }
 
-  let { standings, readyIds }: Props = $props();
+  let { standings, view, readyIds }: Props = $props();
 </script>
 
 <div class="table-scroll">
@@ -20,16 +22,25 @@
       <tr>
         <th aria-label="Место в партии">#</th>
         <th>Участник</th>
-        <th class="num-col">Всего</th>
+        <th class="num-col">{view.winCondition === 'damage' ? 'Очки' : 'Всего'}</th>
       </tr>
     </thead>
     <tbody>
       {#each standings as entry (entry.id)}
+        {@const seat = view.damage?.find(({ id }) => id === entry.id)}
         <tr class:ready-row={readyIds.includes(entry.id)}>
-          <td class="rank-cell">{entry.rank}</td>
+          <td class="rank-cell">{view.winCondition === 'damage' && !seat ? '—' : entry.rank}</td>
           <td>
             <span class="p-name">{entry.name}</span>
             {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
+            {#if view.winCondition === 'damage'}
+              <DamageResult
+                {seat}
+                maximum={view.startingHealth}
+                total={entry.totalScore}
+                contestScore={entry.contestScore}
+              />
+            {/if}
           </td>
           <td class="num-col"><strong>{formatNumberRu(entry.totalScore)}</strong></td>
         </tr>

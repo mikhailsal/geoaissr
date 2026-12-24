@@ -1,3 +1,5 @@
+import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { reclaimExistingPlayer } from './reclaim.ts';
 import { cameraPatch, planMixedCamera } from './camera.ts';
 import { BOT_NAME_MAX_LEN, PRESET_CONFIGS, type DifficultyPreset } from '../../shared/bot-tools.ts';
 import { avatarAppearanceSchema, type AvatarAppearance } from '../../shared/avatar.ts';
@@ -14,6 +16,7 @@ import { isKnownRegion } from '../../shared/regions.ts';
 import {
   cameraSelectionFields,
   lastRoundGrowthStart,
+  roundGrowthSettingsSchema,
   type BotSlotConfig,
   type HarnessId,
   type SettingsFile,
@@ -77,6 +80,7 @@ function enforceMinRoundWithBots(settings: SettingsFile): {
  * fewer rounds) moves to the last round, and the host reads about it when growth is on.
  */
 function clampRoundGrowthStart(settings: SettingsFile, notices: string[]): SettingsFile {
+  if (isDynamicGoal(settings)) return settings;
   const last = lastRoundGrowthStart(settings.rounds);
   if (settings.roundGrowthStartRound <= last) return settings;
   // With one round there is no round to grow; the lobby hint says so instead.
@@ -84,6 +88,32 @@ function clampRoundGrowthStart(settings: SettingsFile, notices: string[]): Setti
     notices.push(`Рост очков начнётся с раунда ${last}: это последний раунд партии`);
   }
   return { ...settings, roundGrowthStartRound: last };
+}
+
+/** Fixed rounds and score share one growth rule; damage remembers a separate one. */
+function growthForGoal(settings: SettingsFile, patch: LobbySettingsPatch): SettingsFile {
+  const damage = patch.winCondition === 'damage';
+  if (patch.winCondition === undefined || damage === (settings.winCondition === 'damage')) {
+    return settings;
+  }
+  const defaults = roundGrowthSettingsSchema.parse({});
+  const saved = roundGrowthSettingsSchema.parse(settings);
+  // A combined first switch can also supply the initial values for unused growth controls.
+  if (
+    damage &&
+    !settings.otherGoalGrowth &&
+    !saved.roundGrowthEnabled &&
+    saved.roundGrowthPercent === defaults.roundGrowthPercent &&
+    saved.roundGrowthStartRound === defaults.roundGrowthStartRound
+  ) {
+    saved.roundGrowthPercent = patch.roundGrowthPercent ?? saved.roundGrowthPercent;
+    saved.roundGrowthStartRound = patch.roundGrowthStartRound ?? saved.roundGrowthStartRound;
+  }
+  return {
+    ...settings,
+    ...(settings.otherGoalGrowth ?? { ...defaults, roundGrowthEnabled: damage }),
+    otherGoalGrowth: saved,
+  };
 }
 
 export function handleUpdateLobby(
@@ -111,11 +141,10 @@ export function handleUpdateLobby(
     if (isKnownRegion(patch.region)) region = patch.region;
     else notices.push('Такого региона нет в этой версии игры. Обновите страницу');
   }
-  const rounds = patch.rounds ?? state.settings.rounds;
-  const pauseEveryRounds = Math.min(
-    patch.pauseEveryRounds ?? state.settings.pauseEveryRounds,
-    rounds,
-  );
+  const goal = { ...state.settings, ...patch };
+  const pauseEveryRounds = isDynamicGoal(goal)
+    ? goal.pauseEveryRounds
+    : Math.min(goal.pauseEveryRounds, goal.rounds);
   if (patch.cameraModes !== undefined) {
     const modes = cameraSelectionFields.cameraModes.safeParse(patch.cameraModes);
     if (!modes.success) return { state, effects: [], ack: 'invalid' };
@@ -123,7 +152,13 @@ export function handleUpdateLobby(
   }
   patch = cameraPatch(patch, state.settings);
   const nextSettings = clampRoundGrowthStart(
-    { ...state.settings, ...patch, region, pauseEveryRounds, roundDurationSec: requestedDuration },
+    {
+      ...growthForGoal(state.settings, patch),
+      ...patch,
+      region,
+      pauseEveryRounds,
+      roundDurationSec: requestedDuration,
+    },
     notices,
   );
   return {
@@ -319,52 +354,6 @@ export function handleApplyBotPreset(
     state: { ...state, settings },
     effects: [{ type: 'save_settings', settings }],
     ack: 'ok',
-  };
-}
-
-function reclaimExistingPlayer(
-  state: RoomState,
-  opts: {
-    playerId: string;
-    oldPlayerId: string;
-    newSecret: string;
-    isHost?: boolean;
-    profileId?: string;
-  },
-): ReduceOutput {
-  const old = state.players[opts.oldPlayerId];
-  if (!old) return { state, effects: [] };
-  if (old.isHost && opts.isHost === false) return { state, effects: [] };
-  const restPlayers = Object.fromEntries(
-    Object.entries(state.players).filter(([id]) => id !== opts.oldPlayerId),
-  );
-  const migrated: PlayerState = {
-    ...old,
-    profileId: opts.profileId ?? old.profileId,
-    id: opts.playerId,
-    secret: opts.newSecret,
-    connected: true,
-    disconnectedAt: undefined,
-    leftRoom: undefined,
-    isHost: old.isHost || Boolean(opts.isHost),
-  };
-  const nextOrder = state.playerOrder.map((id) => (id === opts.oldPlayerId ? opts.playerId : id));
-  let nextActive = state.loadingOrActive;
-  const oldGuess = nextActive?.humanGuesses[opts.oldPlayerId];
-  if (nextActive && oldGuess && opts.oldPlayerId !== opts.playerId) {
-    const restGuesses = Object.fromEntries(
-      Object.entries(nextActive.humanGuesses).filter(([id]) => id !== opts.oldPlayerId),
-    );
-    nextActive = { ...nextActive, humanGuesses: { ...restGuesses, [opts.playerId]: oldGuess } };
-  }
-  return {
-    state: {
-      ...state,
-      players: { ...restPlayers, [opts.playerId]: migrated },
-      playerOrder: nextOrder,
-      loadingOrActive: nextActive,
-    },
-    effects: [],
   };
 }
 

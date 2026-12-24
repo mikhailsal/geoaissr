@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
+  import { isDynamicGoal } from '$shared/match-goals';
   import { isMapAvailable } from '$shared/map-availability';
   import {
     MAP_DESCRIPTIONS_RU,
@@ -15,6 +16,7 @@
   import { readLobbyNumber } from '../lib/lobby-number';
   import LobbyCameraRules from './LobbyCameraRules.svelte';
   import LobbyScoringRules from './LobbyScoringRules.svelte';
+  import LobbyWinCondition from './LobbyWinCondition.svelte';
   import QuotaMetric from './QuotaMetric.svelte';
   import RegionPicker from './RegionPicker.svelte';
 
@@ -30,13 +32,14 @@
 
   const uid = $props.id();
   const canEdit = $derived(view.viewerIsHost && connected);
+  const maxBlock = $derived(isDynamicGoal(view) ? MAX_MATCH_ROUNDS : view.totalRounds);
   const blockedReasons = $derived(
     view.startBlockedReasons.filter((reason) => reason !== view.quota.exceedsMessage),
   );
 
   function commitNumber(
     input: HTMLInputElement,
-    setting: 'rounds' | 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds' | 'pauseEveryRounds',
+    setting: 'roundDurationSec' | 'aiWaitWindowSec' | 'pushSeconds' | 'pauseEveryRounds',
     current: number,
   ): void {
     const accepted = readLobbyNumber(input, current, true);
@@ -106,20 +109,7 @@
       />
     </div>
 
-    <label class="field">
-      <span class="lbl">{RU.lobby.roundsLabel}</span>
-      <input
-        type="number"
-        class="field-input"
-        min={1}
-        max={MAX_MATCH_ROUNDS}
-        disabled={!canEdit}
-        value={view.totalRounds}
-        onchange={(e) => {
-          commitNumber(e.currentTarget, 'rounds', view.totalRounds);
-        }}
-      />
-    </label>
+    <LobbyWinCondition {view} {canEdit} {onUpdateLobby} />
 
     <label class="field">
       <span class="lbl">Пауза между раундами</span>
@@ -133,7 +123,7 @@
       >
         <option value={1}>До продолжения ведущим</option>
         <option value={0}>На 5 секунд</option>
-        <option value={2} disabled={view.totalRounds < 2}>После блока раундов</option>
+        <option value={2} disabled={maxBlock < 2}>После блока раундов</option>
       </select>
     </label>
     {#if view.pauseEveryRounds > 1}
@@ -143,7 +133,7 @@
           type="number"
           class="field-input"
           min={2}
-          max={view.totalRounds}
+          max={maxBlock}
           disabled={!canEdit}
           value={view.pauseEveryRounds}
           onchange={(e) => {

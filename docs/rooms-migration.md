@@ -25,6 +25,15 @@ already preserve them. The proof scenario writes both kinds of records and
 checks them again after a stable restart. A stable reader that discards the
 field cannot serve as a return target.
 
+The same rule applies to match goals. Proof saves both growth preferences
+(including `otherGoalGrowth`), a completed damage duel and an interrupted
+21-round score match. A guarded reader that drops settings or outcomes, or
+rejects the longer camera schedule, fails proof **before** live experimental
+play. Do not downgrade to a pre-goals build: it can count an interrupted game
+as complete or skip a long match. For a new stable release, use the offline
+`--promote-stable` procedure below on a fresh generation. It checks existing
+data, not whether the old build can read future writes.
+
 Set both `GEOAISSR_CONFIG_DIR` and `GEOAISSR_DATA_DIR` to the current pair.
 Choose a private backup directory outside both roots and **pass the same explicit
 `--backup-root` to every storage command and server start**, including after

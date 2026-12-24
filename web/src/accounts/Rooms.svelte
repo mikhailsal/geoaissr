@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import LeaveWarning from './LeaveWarning.svelte';
   import { ArrowRight, Crown, Earth, Plus, RotateCcw, UsersRound } from '@lucide/svelte';
   import Avatar from '../components/Avatar.svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
@@ -199,6 +200,9 @@
             >
             {@render occupancy(seated)}
           </div>
+          {#if seated.ownerId !== account.profileId}
+            <LeaveWarning phase={seated.phase} />
+          {/if}
           <div class="actions">
             <a class="btn btn-primary" onclick={onReturn} href={roomUrl(seated.id)}
               >Вернуться в комнату <ArrowRight size={20} aria-hidden="true" /></a
@@ -251,6 +255,7 @@
                 <p>
                   Чтобы создать новую комнату, {owned ? 'закройте' : 'покиньте'} «{seated.name}».
                 </p>
+                {#if !owned}<LeaveWarning phase={seated.phase} />{/if}
                 <button
                   class="btn"
                   class:btn-danger={owned}

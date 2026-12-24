@@ -1,4 +1,5 @@
 import { pickFirstFreeColor, type ParticipantColorId } from '../../shared/colors.ts';
+import { goalFields } from '../../shared/match-goals.ts';
 import { botSeatLimit, type LobbySummary } from '../../shared/protocol.ts';
 import type { ActiveRoundState, FinalMatchState, PlayerState, RoomState } from './types.ts';
 
@@ -130,6 +131,7 @@ export function computeLobbySummary(state: RoomState): LobbySummary {
     phase: state.phase,
     roundNumber: state.roundNumber,
     totalRounds: state.settings.rounds,
+    ...goalFields(state.settings),
     usedColors,
   };
 }

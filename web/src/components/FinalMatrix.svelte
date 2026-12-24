@@ -6,6 +6,7 @@
   import { countryFlag } from '../lib/country-flags';
   import { formatNumberRu } from '../i18n/format';
   import { formatRoundCamera } from '../i18n/ru';
+  import DamageResult from './DamageResult.svelte';
   import Avatar from './Avatar.svelte';
   import ReplayPlace from './ReplayPlace.svelte';
   import ReplayScore from './ReplayScore.svelte';
@@ -27,6 +28,11 @@
     onInspect: (trigger: HTMLButtonElement, roundNumber: number, id: string) => void;
     onReplay: (round: number) => void;
   } = $props();
+  function cellsByRound(row: MatchResults['standings'][number]) {
+    return new Map(row.perRound.map((cell) => [cell.roundNumber, cell]));
+  }
+
+  const damageMode = $derived(fin.winCondition === 'damage');
   const rounds = $derived(new Map(fin.rounds.map((round) => [round.roundNumber, round])));
   const hasBonus = $derived(
     fin.rounds.some((r) => r.entries.some((entry) => entry.countryBonusPoints !== undefined)),
@@ -36,6 +42,9 @@
 <section class="panel matrix-wrap" aria-label="Очки по раундам">
   <header>
     <h2>Очки по раундам</h2>
+    {#if damageMode}<span class="explanation"
+        >Места — по выживанию. Очки учитывают и раунды после выбытия.</span
+      >{/if}
     {#if hasBonus}<small><Flag size={14} aria-hidden="true" /> Бонус за страну</small>{/if}
   </header>
   <div class="table-scroll" class:dense={fin.standings.length > 6}>
@@ -77,10 +86,12 @@
       </thead>
       <tbody>
         {#each fin.standings as row (row.id)}
+          {@const seat = fin.damage?.find(({ id }) => id === row.id)}
+          {@const cells = cellsByRound(row)}
           <tr>
             <td class="sticky-col">
               <div class="who">
-                <span class="rk">#{row.rank}</span>
+                {#if !damageMode || seat}<span class="rk">#{row.rank}</span>{/if}
                 <Avatar
                   wins6h={row.wins6h}
                   name={row.name}
@@ -93,14 +104,31 @@
                   <b class="mobile-total">{formatNumberRu(row.totalScore)}</b></span
                 >
               </div>
+              {#if damageMode}
+                <DamageResult
+                  {seat}
+                  maximum={fin.startingHealth}
+                  total={row.totalScore}
+                  contestScore={seat?.score}
+                />
+              {/if}
             </td>
             {#each roundNums as rn (rn)}
-              {@const cell = row.perRound.find((pr) => pr.roundNumber === rn)}
+              {@const cell = cells.get(rn)}
               {@const standing = replayStandings.get(rn)?.get(row.id)}
               {@const result = rounds.get(rn)?.entries.find((e) => e.id === row.id)}
               {#snippet score()}
                 <ReplayScore total={standing?.totalScore} earned={cell?.score ?? undefined} />
-                <ReplayPlace {standing} />
+                {#if !damageMode || seat}<ReplayPlace {standing} />{/if}
+                {#if standing?.damage}
+                  {@const health = standing.damage}
+                  <span class="hp">{formatNumberRu(health.health)} HP</span>
+                  {#if health.damage}<span class="loss">−{formatNumberRu(health.damage)} HP</span
+                    >{/if}
+                  {#if health.eliminatedRound === rn}<span class="loss"
+                      >{health.forfeitedRound ? 'Выход' : 'Нокаут'}</span
+                    >{/if}
+                {/if}
                 <CountryBonus compact entry={result} />
               {/snippet}
               <td class:best={result?.rank === 1}>
@@ -153,6 +181,16 @@
     gap: var(--sp-1);
     color: var(--ok);
     font-size: var(--text-xs);
+  }
+  .explanation,
+  .hp,
+  .loss {
+    font-size: var(--text-xs);
+    color: var(--paper-dim);
+  }
+  .loss {
+    color: var(--signal);
+    white-space: nowrap;
   }
   .table-scroll {
     overflow-x: auto;

@@ -1,4 +1,5 @@
 import { nmpzRounds, roundCamera } from '../engine/camera.ts';
+import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { MAX_BOTS } from '../../shared/protocol.ts';
 import type { RoomState } from '../engine/types.ts';
 import { matchHumanCapacity, matchInProgress } from './activity.ts';
@@ -13,6 +14,7 @@ interface Lease extends WorstCaseCost {
   bots: number;
   extraSlots: number;
   nmpzRound?: { number: number; remaining: number };
+  dynamicRound?: number;
   futureStatic: number;
   notify: () => void;
 }
@@ -56,24 +58,39 @@ function preflight(
   return { ...check, allowed: !check.reasons.length };
 }
 
-function budget(state: RoomState, rounds = state.settings.rounds) {
+/** Dynamic games buy one round at a time. Results quote the next camera, not the last. */
+export function quotaOptions(state: RoomState) {
+  const dynamic = isDynamicGoal(state.settings);
+  const round =
+    state.phase === 'ROUND_RESULTS' ? state.roundNumber + 1 : Math.max(1, state.roundNumber);
   const botMoveLimits = state.settings.bots
     .filter((bot) => bot.enabled)
     .map((bot) => bot.moveLimit);
   return {
+    rounds: dynamic ? 1 : state.settings.rounds,
+    humanCount: state.playerOrder.length,
+    botMoveLimits,
+    tileViewer: true,
+    nmpzRounds: dynamic ? Number(!!roundCamera(state, round).nmpz) : nmpzRounds(state),
+  };
+}
+
+function budget(state: RoomState, rounds?: number) {
+  const options = quotaOptions(state);
+  const bots = options.botMoveLimits.length;
+  return {
     ...calculateWorstCaseMatchCost({
-      rounds,
-      humanCount: matchHumanCapacity(botMoveLimits.length),
-      botMoveLimits,
-      tileViewer: true,
-      nmpzRounds: nmpzRounds(state),
+      ...options,
+      rounds: rounds ?? options.rounds,
+      humanCount: matchHumanCapacity(bots),
     }),
-    bots: botMoveLimits.length,
+    bots,
   };
 }
 
 /** Reserve the scheduled rounds after this one, regardless of its retry generation. */
 export function futureStaticRequests(state: RoomState): number {
+  if (isDynamicGoal(state.settings)) return 0;
   const played = Math.max(0, state.roundNumber);
   // Single-mode games keep their original frame-only protection.
   if (!state.cameraSchedule) return Math.max(0, nmpzRounds(state) - played) * STATIC_FRAME_ATTEMPTS;
@@ -169,6 +186,44 @@ function launchManager(
     : roomManager(base, pool, own, active);
 }
 
+function frameAllowance(state: RoomState) {
+  return roundCamera(state).nmpz
+    ? { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS }
+    : undefined;
+}
+
+function updateFixedLease(own: Lease, state: RoomState, running: boolean, changed: () => void) {
+  own.futureStatic = running ? futureStaticRequests(state) : 0;
+  if (!running) {
+    own.dynamicRound = undefined;
+    own.nmpzRound = undefined;
+  } else if (own.nmpzRound?.number !== state.roundNumber) {
+    // A retry changes the generation, not the round number. Never reset its allowance.
+    // The match budget already includes the new round; only the old unused hold expires.
+    if (own.nmpzRound?.remaining) {
+      own.staticRequests -= own.nmpzRound.remaining;
+      changed();
+    }
+    own.nmpzRound = frameAllowance(state);
+  }
+}
+
+function updateDynamicLease(own: Lease, state: RoomState): boolean {
+  if (state.phase === 'ROUND_RESULTS') {
+    // Maps may still load on results. Return unused imagery to the pool immediately.
+    const released = own.staticRequests > 0 || own.panoLoads > 0;
+    own.staticRequests = 0;
+    own.panoLoads = 0;
+    own.nmpzRound = undefined;
+    return released;
+  }
+  if (own.dynamicRound === state.roundNumber) return false;
+  own.dynamicRound = state.roundNumber;
+  Object.assign(own, budget(state));
+  own.nmpzRound = frameAllowance(state);
+  return true;
+}
+
 // The engine verifies start and publishes its new phase in one synchronous dispatch. Reserve
 // for all seats, including mid-match arrivals. Debit the shared ledger only for actual usage.
 export function createRoomQuota(
@@ -196,19 +251,12 @@ export function createRoomQuota(
         }
         return;
       }
-      own.futureStatic = running ? futureStaticRequests(state) : 0;
-      if (!running) own.nmpzRound = undefined;
-      else if (own.nmpzRound?.number !== state.roundNumber) {
-        // A retry changes the generation, not the round number. Never reset its allowance.
-        // The match budget already includes the new round; only the old unused hold expires.
-        if (own.nmpzRound?.remaining) {
-          own.staticRequests -= own.nmpzRound.remaining;
-          changed();
-        }
-        own.nmpzRound = roundCamera(state).nmpz
-          ? { number: state.roundNumber, remaining: STATIC_FRAME_ATTEMPTS }
-          : undefined;
+      if (running && isDynamicGoal(state.settings)) {
+        active = true;
+        if (updateDynamicLease(own, state)) changed();
+        return;
       }
+      updateFixedLease(own, state, running, changed);
       if (running === active) return;
       active = running;
       Object.assign(own, running ? budget(state) : empty());

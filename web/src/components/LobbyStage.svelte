@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goalLabel } from '../lib/match-goal';
   import { lobbyCapacity } from '../lib/lobby-number';
   import StatisticsButton from './StatisticsButton.svelte';
   import CountryName from './CountryName.svelte';
@@ -122,7 +123,7 @@
   const readyIds = $derived(view.lobbyReadyIds ?? []);
   const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
   const gameFormat = $derived(
-    `${formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
+    `${goalLabel(view) || formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
   );
   const blocked = $derived(capacity.overfull ?? view.startBlockedReasons[0]);
   const formatId = $props.id();
@@ -273,7 +274,7 @@
             >{MAP_LABELS_RU[view.map]} · <CountryName
               name={getRegionLabelRu(view.region)}
             /></strong
-          ><small>{gameFormat}</small></span
+          ><small title={gameFormat}>{gameFormat}</small></span
         >
       </button>
       <LobbyReadyFooter

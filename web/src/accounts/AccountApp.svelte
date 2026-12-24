@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { ClientViewState } from '$shared/protocol';
+  import LeaveWarning from './LeaveWarning.svelte';
   import { createDirectoryRefresh, returnToDirectory } from '../lib/account-room';
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
@@ -315,13 +317,14 @@
       }}>К комнатам</a
     >
   {/snippet}
-  {#snippet roomActions(dismiss?: () => void)}
+  {#snippet roomActions(dismiss?: () => void, view?: ClientViewState | null)}
     <nav bind:this={roomNav} class="account-game-nav" aria-label="Навигация комнаты">
       {@render roomBack(dismiss)}
       {#if current && target && account}
-        {#if current.ownerId !== account.profileId}<button
-            class="btn btn-danger"
-            onclick={() => exit('leave', current.id)}>Покинуть комнату</button
+        {#if current.ownerId !== account.profileId}
+          {#if view}<LeaveWarning phase={view.phase} {view} />{/if}
+          <button class="btn btn-danger" onclick={() => exit('leave', current.id)}
+            >Покинуть комнату</button
           >{/if}
         {#if current.ownerId === account.profileId || account.isOwner}<button
             class="btn btn-danger"

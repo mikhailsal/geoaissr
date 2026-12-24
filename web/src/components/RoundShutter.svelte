@@ -9,6 +9,7 @@
   import { formatTimerClock } from '../i18n/format';
   import { removeFlagPreview } from '../lib/flag-preview';
   import { prefersReducedMotion } from '../lib/keys';
+  import { goalLabel, roundTitle } from '../lib/match-goal';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
 
   /**
@@ -69,13 +70,14 @@
   <div class="leaf upper" out:part={{ direction: -1 }}>
     <div class="title-block">
       <p class="round-title display-title">
-        {RU.round.roundTitle(view.roundNumber, view.totalRounds)}
+        {roundTitle(view)}
       </p>
       <p class="rules">
         <span>{MAP_LABELS_RU[view.map]} · <CountryName name={getRegionLabelRu(view.region)} /></span
         >
         <span>{formatTimerClock(view.roundDurationSec * 1000)}</span>
         <span class:mixed>{camera}</span>
+        {#if goalLabel(view)}<span>{goalLabel(view)}</span>{/if}
         <RoundGrowthTag roundNumber={view.roundNumber} settings={view} />
       </p>
     </div>

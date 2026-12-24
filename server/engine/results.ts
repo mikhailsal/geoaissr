@@ -1,4 +1,7 @@
 import { playingColors } from './seats.ts';
+import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { isLastRound, matchProgress } from './goals.ts';
+import { computeFinalRankings, finalGoalFields } from './match-rankings.ts';
 import { finishMatch } from './final.ts';
 import { archivedCamera } from './camera.ts';
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
@@ -6,7 +9,7 @@ import { autoAdvancesAtResults } from '../../shared/round-pacing.ts';
 import { createPinScorer, scorePinChanges } from './pin-scoring.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { finalizeJournal, hasFinalGuess } from './journal.ts';
-import { compareRoundEntries, computeHumanVsAiRound, rankStandings } from '../../shared/score.ts';
+import { compareRoundEntries, computeHumanVsAiRound } from '../../shared/score.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import {
   MATCH_RECORD_VERSION,
@@ -18,7 +21,6 @@ import {
 import type {
   ActiveRoundState,
   BotRoundState,
-  FinalMatchState,
   ReduceOutput,
   RoomState,
   RoundArchiveRecord,
@@ -265,6 +267,35 @@ function collectPinHistory(
   };
 }
 
+const IDLE_ROUNDS = 3;
+
+function hasHumanPin(round: RoundArchiveRecord): boolean {
+  return Object.values(round.entriesByParticipant).some(
+    (entry) => !entry.isAi && entry.distanceKm !== null,
+  );
+}
+
+function resultPacing(
+  state: RoomState,
+  playedRounds: RoundArchiveRecord[],
+  forcedEnd: boolean,
+): Pick<RoundResultsState, 'autoAdvance' | 'pausedForInactivity'> {
+  const { settings, roundNumber } = state;
+  if (forcedEnd || !autoAdvancesAtResults(settings.pauseEveryRounds, roundNumber)) {
+    return { autoAdvance: false };
+  }
+  if (
+    settings.pauseEveryRounds === 0 &&
+    isDynamicGoal(settings) &&
+    playedRounds.length >= IDLE_ROUNDS &&
+    !playedRounds.slice(-IDLE_ROUNDS).some(hasHumanPin) &&
+    !isLastRound({ ...state, playedRounds })
+  ) {
+    return { autoAdvance: false, pausedForInactivity: true };
+  }
+  return { autoAdvance: true };
+}
+
 export function finishActiveRoundToResults(
   state: RoomState,
   now: number,
@@ -300,9 +331,8 @@ export function finishActiveRoundToResults(
   };
 
   const nextGen = state.gen + 1;
-  const autoAdvance =
-    !active.endMatchAfterScoring &&
-    autoAdvancesAtResults(state.settings.pauseEveryRounds, state.roundNumber);
+  const playedRounds = [...state.playedRounds, archive];
+  const pacing = resultPacing(state, playedRounds, active.endMatchAfterScoring === true);
   const scored: ReduceOutput = {
     state: {
       ...state,
@@ -310,14 +340,14 @@ export function finishActiveRoundToResults(
       phase: 'ROUND_RESULTS',
       players: humanRes.nextPlayers,
       loadingOrActive: null,
-      results: { ...built.results, autoAdvance },
-      playedRounds: [...state.playedRounds, archive],
+      results: { ...built.results, ...pacing },
+      playedRounds,
       humanVsAiTotal: { humans: built.humansTotal, ai: built.aiTotal },
     },
     effects: [
       { type: 'stop_all_bots', reason: timeoutReason },
       { type: 'clear_round_images' },
-      ...(autoAdvance
+      ...(pacing.autoAdvance
         ? [{ type: 'schedule_results_advance' as const, matchId: state.matchId, gen: nextGen }]
         : []),
       {
@@ -342,55 +372,7 @@ export function finishActiveRoundToResults(
   return active.endMatchAfterScoring ? finishMatch(scored.state, now, scored.effects) : scored;
 }
 
-interface AggregatedParticipant {
-  id: string;
-  name: string;
-  color: RoomState['players'][string]['color'];
-  isAi: boolean;
-  totalScore: number;
-  answeredRounds: number;
-  totalAnsweredDistanceKm: number;
-}
-
-export function computeFinalRankings(state: FinalMatchState) {
-  // The host can end a round before a newly seated human has a scored entry.
-  const colors = playingColors(state).humans;
-  const agg = new Map<string, AggregatedParticipant>();
-  for (const id of state.playerOrder) {
-    const p = state.players[id];
-    if (!p || p.isSpectator) continue;
-    agg.set(p.id, {
-      id: p.id,
-      name: p.name,
-      color: colors.get(id) ?? p.color,
-      isAi: false,
-      totalScore: 0,
-      answeredRounds: 0,
-      totalAnsweredDistanceKm: 0,
-    });
-  }
-  for (const round of state.playedRounds) {
-    for (const [id, entry] of Object.entries(round.entriesByParticipant)) {
-      const cur = agg.get(id) ?? {
-        id,
-        name: entry.name,
-        color: entry.color,
-        isAi: entry.isAi,
-        totalScore: 0,
-        answeredRounds: 0,
-        totalAnsweredDistanceKm: 0,
-      };
-      agg.set(id, {
-        ...cur,
-        color: entry.color,
-        totalScore: cur.totalScore + entry.roundScore,
-        answeredRounds: cur.answeredRounds + (entry.distanceKm !== null ? 1 : 0),
-        totalAnsweredDistanceKm: cur.totalAnsweredDistanceKm + (entry.distanceKm ?? 0),
-      });
-    }
-  }
-  return rankStandings([...agg.values()]);
-}
+export { computeFinalRankings };
 
 function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
   return Object.values(round.entriesByParticipant).map((entry) => ({
@@ -426,7 +408,8 @@ function archivedRoundGrowth(settings: RoundGrowthSettings): RoundGrowthSettings
 
 export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
   const { countryBonusEnabled, countryMultiplier, countryScoreCap } = state.settings;
-  const rankMap = computeFinalRankings(state);
+  const progress = matchProgress(state);
+  const rankMap = computeFinalRankings(state, progress);
   const participants = rankMap.map((r) => ({
     id: r.item.id,
     profileId: r.item.isAi ? undefined : state.players[r.item.id]?.profileId,
@@ -448,8 +431,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     endedAt: new Date(now).toISOString(),
     map: state.settings.map,
     region: state.settings.region,
-    plannedRounds: state.settings.rounds,
-    playedRounds: state.playedRounds.length,
+    ...finalGoalFields(state, progress),
     ...archivedCamera(state),
     roundGrowth: archivedRoundGrowth(state.settings),
     countryBonus: { countryBonusEnabled, countryMultiplier, countryScoreCap },

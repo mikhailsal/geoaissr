@@ -16,6 +16,7 @@
   import { onDestroy, onMount, type Snippet } from 'svelte';
   import type { ParticipantColorId } from '$shared/colors';
   import {
+    type ClientViewState,
     type ConfirmedReaders,
     type LobbySettingsPatch,
     type RoundResultEntryView,
@@ -45,7 +46,7 @@
   }: {
     retainedPano?: string | null;
     roomBack?: Snippet;
-    roomActions?: Snippet<[dismiss?: () => void]>;
+    roomActions?: Snippet<[dismiss?: () => void, view?: ClientViewState | null]>;
   } = $props();
   const store = new GameStore(() => {
     audioPlayer.cue('locked');
@@ -177,6 +178,10 @@
   };
 </script>
 
+{#snippet gameActions(dismiss?: () => void)}
+  {@render roomActions?.(dismiss, view)}
+{/snippet}
+
 <GameAudio
   {view}
   now={store.serverNow()}
@@ -208,7 +213,7 @@
 {/snippet}
 
 {#if roomActions && !inGamePhase && !pending}
-  <div class="room-bar panel">{@render roomActions()}</div>
+  <div class="room-bar panel">{@render gameActions()}</div>
 {/if}
 
 <div class="app-shell">
@@ -280,7 +285,7 @@
     <Lobby
       bind:this={lobby}
       bind:headerHeight={lobbyHeaderHeight}
-      {roomActions}
+      roomActions={roomActions ? gameActions : undefined}
       view={store.lobbyView(view)}
       {profileNotice}
       avatars={store.avatars}
@@ -343,7 +348,7 @@
       />
     {/if}
     <Round
-      {roomActions}
+      roomActions={roomActions ? gameActions : undefined}
       bind:hudHeight
       {view}
       closing={view.phase === 'ROUND_ACTIVE' && store.closingRoundGen === view.gen}
@@ -374,7 +379,7 @@
   {:else if view.phase === 'ROUND_RESULTS'}
     <RoundResults
       profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
-      {roomActions}
+      roomActions={roomActions ? gameActions : undefined}
       {view}
       connected={store.connectionState === 'connected'}
       actionState={store.resultsAction}
@@ -393,7 +398,7 @@
   {:else}
     {#key view.gen}
       <Final
-        {roomActions}
+        roomActions={roomActions ? gameActions : undefined}
         profileToken={accountRoomId() ? 'session' : store.profile.saved?.profileToken}
         {view}
         connected={store.connectionState === 'connected'}

@@ -136,6 +136,7 @@ export interface ActiveRoundState {
 export interface RoundResultsState {
   completion: RoundCompletion;
   autoAdvance?: boolean;
+  pausedForInactivity?: boolean;
   awaitingPlayers?: boolean;
   /** Humans who pressed «Готов» on this results screen. */
   readyIds: string[];
@@ -166,6 +167,10 @@ export interface RoundArchiveRecord {
 }
 
 export interface RoomState {
+  /** Seats locked at launch, including bots. Later arrivals only play for points. */
+  damageIds?: string[];
+  /** Explicit leaves only. A leave on results follows that round's attacks. */
+  damageForfeits?: Record<string, { roundNumber: number; after?: boolean }>;
   cameraSchedule?: readonly CameraMode[];
   lobbyReadyIds?: string[];
   wins6h: { byProfileId: Record<string, number>; byBotId: Record<string, number> };
@@ -201,6 +206,8 @@ export type FinalMatchState = Pick<
   | 'gen'
   | 'settings'
   | 'cameraSchedule'
+  | 'damageIds'
+  | 'damageForfeits'
   | 'players'
   | 'playerOrder'
   | 'roundNumber'

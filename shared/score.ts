@@ -38,8 +38,8 @@ export function calculateRoundScore(distanceKm: number, diagonalKm: number): num
 }
 
 /**
- * How many times the round grows by the percent: 0 before the start round or with growth off. A
- * round number past the longest match (a damaged archive) grows no further, so the exponent stays small.
+ * How many times the round grows by the percent: 0 before the start round or with growth off. The
+ * multiplier stops growing at round 20, even if a score or damage game continues.
  */
 export function roundGrowthSteps(roundNumber: number, settings: RoundGrowthSettings): number {
   if (!settings.roundGrowthEnabled) return 0;
@@ -54,7 +54,7 @@ export function roundGrowthFactor(roundNumber: number, settings: RoundGrowthSett
 /**
  * Grows a round score by the percent once per step, rounding down once at the end: at 5 % the
  * 5000 maximum becomes 5250 in the first growing round and 5512 in the next. Integer arithmetic
- * keeps it exact; the cap keeps the sum of a whole match a safe integer.
+ * keeps it exact; the cap keeps a fixed-length match total safe.
  */
 export function applyRoundGrowth(
   score: number,

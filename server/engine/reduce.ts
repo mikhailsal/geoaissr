@@ -2,17 +2,16 @@ import { planMixedCamera } from './camera.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
-import { handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts';
+import { applyForfeit, handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts';
 import {
   handleAddBot,
   handleApplyBotPreset,
   handleCopyBot,
-  handlePlayerJoinOrReclaim,
   handleRemoveBot,
   handleUpdateBot,
   handleUpdateLobby,
 } from './lobby.ts';
-import { handleNextRound, handleResultsDeadline, resumeAutomaticResults } from './pacing.ts';
+import { handleArrival, handleNextRound, handleResultsDeadline } from './pacing.ts';
 import { closeThinkingBot, finishActiveRoundToResults } from './results.ts';
 import {
   checkAllHumansConfirmedAndBotsState,
@@ -68,6 +67,8 @@ function handlePlayerDisconnect(
       },
     },
   };
+  const finished = leftRoom && applyForfeit(nextState, playerId, now);
+  if (finished) return finished;
   if (nextState.phase === 'LOBBY' && !existing.isHost) {
     return {
       state: nextState,
@@ -289,12 +290,6 @@ function handleDeadlineTick(
   };
 }
 
-function wakeOnArrival(joined: ReduceOutput, now: number): ReduceOutput {
-  if (joined.state.phase !== 'ROUND_LOADING') return resumeAutomaticResults(joined, now);
-  const next = maybeStartCountdown(joined.state, now, false);
-  return { ...joined, state: next.state, effects: [...joined.effects, ...next.effects] };
-}
-
 function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutput | null {
   switch (event.type) {
     case 'update_bot_vision_check': {
@@ -416,7 +411,12 @@ function reduceRoundPrepAndTimeout(
   }
 }
 
-export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): ReduceOutput {
+export function reduce(
+  state: RoomState,
+  event: EngineEvent,
+  now = Date.now(),
+  refreshQuota?: (state: RoomState) => RoomState['quotaSummary'],
+): ReduceOutput {
   const misc = handleMiscStateEvent(state, event) ?? reduceRoundPrepAndTimeout(state, event, now);
   if (misc) return misc;
 
@@ -425,11 +425,9 @@ export function reduce(state: RoomState, event: EngineEvent, now = Date.now()): 
     case 'reset_bot_wins':
       return handleProfileAction(state, event, now);
     case 'player_join':
-      return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'join', ...event }), now);
     case 'player_reconnect':
-      return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'reconnect', ...event }), now);
     case 'player_reclaim_nick':
-      return wakeOnArrival(handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event }), now);
+      return handleArrival(state, event, now, refreshQuota);
     case 'player_viewport': {
       const p = state.players[event.playerId];
       const { viewport } = event;

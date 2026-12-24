@@ -13,6 +13,7 @@ import {
 } from './bot-tools.ts';
 import { PARTICIPANT_COLOR_IDS } from './colors.ts';
 import { pinPointFeedbackSchema, privateGuessTrailSchema } from './guess-trail.ts';
+import type { DamageStanding } from './match-goals.ts';
 import { MAP_IDS } from './maps.ts';
 import { PLAY_STYLES } from './play-style.ts';
 import { regionIdSchema } from './region-ids.ts';
@@ -40,6 +41,24 @@ export const PUSH_SECONDS_MIN = 1;
 export const PUSH_SECONDS_MAX = 60;
 const DEFAULT_PUSH_SECONDS = 15;
 export const pushSecondsSchema = z.number().int().min(PUSH_SECONDS_MIN).max(PUSH_SECONDS_MAX);
+
+export const DEFAULT_SCORE_TARGET = 25_000;
+export const DEFAULT_STARTING_HEALTH = 10_000;
+export const MAX_GOAL_VALUE = 1_000_000;
+const goalValue = z.number().int().min(1).max(MAX_GOAL_VALUE);
+/** An omitted condition means fixed rounds. Keep dormant values when switching goals. */
+export const matchGoalSettingsSchema = z.object({
+  winCondition: z.enum(['rounds', 'score', 'damage']).optional(),
+  scoreTarget: goalValue.optional(),
+  startingHealth: goalValue.optional(),
+});
+export type MatchGoalSettings = z.infer<typeof matchGoalSettingsSchema>;
+export type WinCondition = NonNullable<MatchGoalSettings['winCondition']>;
+
+export interface MatchGoalResult extends MatchGoalSettings {
+  completed?: boolean;
+  damage?: DamageStanding[];
+}
 
 export const MAX_MATCH_ROUNDS = 20;
 /** 0 advances automatically, 1 pauses every round, and 2+ pauses at block boundaries. */
@@ -147,6 +166,7 @@ export const SETTINGS_FILE_VERSION = 2;
 
 export const settingsFileSchema = z.object({
   version: z.literal(SETTINGS_FILE_VERSION),
+  ...matchGoalSettingsSchema.shape,
   rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS),
   roundDurationSec: z.number().int().min(30).max(600),
   ...cameraSelectionFields,
@@ -170,6 +190,8 @@ export const settingsFileSchema = z.object({
   allowBotPush: z.boolean().default(true),
   ...countryBonusSettingsSchema.shape,
   ...roundGrowthSettingsSchema.shape,
+  /** Private preference for the inactive rules: damage or rounds/score. */
+  otherGoalGrowth: roundGrowthSettingsSchema.optional(),
   bots: z.array(botSlotConfigSchema).max(MAX_SAVED_BOTS),
   quotaCeilings: z
     .object({
@@ -330,7 +352,49 @@ function upgradeLegacyMatchRecord(raw: unknown): unknown {
   return { ...legacy, ...splitLegacyRegion(legacy.region), version: MATCH_RECORD_VERSION };
 }
 
+const positiveRound = z.number().int().positive();
+const damageStandingSchema: z.ZodType<DamageStanding> = z
+  .object({
+    id: z.string().min(1),
+    health: z.number().int().min(0).max(MAX_GOAL_VALUE),
+    damage: z.number().int().min(0).max(MAX_GOAL_VALUE),
+    score: z.number().int().nonnegative(),
+    rank: z.number().int().positive(),
+    eliminatedRound: positiveRound.optional(),
+    forfeitedRound: positiveRound.optional(),
+    forfeitedAfter: z.boolean().optional(),
+  })
+  .refine(
+    (row) =>
+      (row.health === 0) === (row.eliminatedRound !== undefined) &&
+      (row.forfeitedRound === undefined
+        ? row.forfeitedAfter === undefined
+        : row.forfeitedRound === row.eliminatedRound),
+  );
+
+function validGoalResult(record: MatchRecord): boolean {
+  const { winCondition, damage, completed, playedRounds, participants } = record;
+  if (winCondition !== 'damage' && winCondition !== 'score') {
+    return !damage && (record.cameraSchedule?.length ?? 0) <= MAX_MATCH_ROUNDS;
+  }
+  if (completed === undefined || (completed && playedRounds === 0)) return false;
+  if (winCondition === 'score') return !damage;
+  if (!damage || damage.length < 2) return false;
+
+  // Late arrivals may have scores without being part of the starting HP roster.
+  const ids = new Set(participants.map((player) => player.id));
+  if (ids.size !== participants.length) return false;
+  const hp = record.startingHealth ?? DEFAULT_STARTING_HEALTH;
+  for (const row of damage) {
+    if (!ids.delete(row.id) || row.health + row.damage > hp) return false;
+  }
+  return !completed || damage.filter((row) => row.health > 0).length === 1;
+}
+
 const currentMatchRecordSchema = z.object({
+  ...matchGoalSettingsSchema.shape,
+  completed: z.boolean().optional(),
+  damage: z.array(damageStandingSchema).optional(),
   version: z.literal(MATCH_RECORD_VERSION),
   matchId: z.string(),
   startedAt: z.string(),
@@ -341,7 +405,7 @@ const currentMatchRecordSchema = z.object({
   playedRounds: z.number().int().nonnegative(),
   ...cameraSelectionFields,
   moveEnabled: z.boolean(),
-  cameraSchedule: z.array(cameraModeSchema).max(MAX_MATCH_ROUNDS).optional(),
+  cameraSchedule: z.array(cameraModeSchema).optional(),
   nmpz: z.literal(true).optional(),
   blinkSeconds: blinkSecondsSchema.optional(),
   /** Present only when later rounds grew; absent in matches without growth and older ones. */
@@ -358,7 +422,10 @@ const currentMatchRecordSchema = z.object({
 });
 
 /** Reads a line of any supported version and gives it back in the current one. */
-export const matchRecordSchema = z.preprocess(upgradeLegacyMatchRecord, currentMatchRecordSchema);
+export const matchRecordSchema = z.preprocess(
+  upgradeLegacyMatchRecord,
+  currentMatchRecordSchema.refine(validGoalResult),
+);
 
 export type MatchRecord = z.infer<typeof currentMatchRecordSchema>;
 

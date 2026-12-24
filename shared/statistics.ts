@@ -13,6 +13,7 @@ import type { LatLng } from './score.ts';
 import type {
   ArchivedAnswer,
   CountryBonusSettings,
+  MatchGoalResult,
   RoundGrowthSettings,
   StoredProfile,
 } from './storage-schemas.ts';
@@ -98,7 +99,7 @@ export interface ModeStatistics extends StatisticsMetrics, StatisticsMode {
   games: number;
 }
 
-export interface StatisticsMatch extends StatisticsMode {
+export interface StatisticsMatch extends StatisticsMode, MatchGoalResult {
   /** Overview only. Same scoring and sample rules as the full statistics. */
   metrics?: StatisticsMetrics;
   /** The viewer's seat in this match, even when filtering by another player. */
@@ -109,7 +110,7 @@ export interface StatisticsMatch extends StatisticsMode {
   playedRounds: number;
   /** The match's round growth; absent when its rounds did not grow. */
   roundGrowth?: RoundGrowthSettings;
-  /** The match total as played, growth included: the places were given by it. */
+  /** Classic total including growth, even after elimination in damage mode. */
   score: number;
   rank: number;
   participants: Pick<StatisticsPlayer, 'id' | 'name' | 'isAi' | 'color'>[];

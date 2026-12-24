@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CountryBonusDisplay } from '../lib/country-bonus';
-  import type { RoundResultEntryView } from '$shared/protocol';
+  import DamageResult from './DamageResult.svelte';
+  import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import Avatar from './Avatar.svelte';
   import BotCard from './BotCard.svelte';
@@ -10,6 +11,7 @@
 
   let {
     entries,
+    view,
     readyIds,
     roundNumber,
     selectedId = $bindable(),
@@ -17,6 +19,7 @@
     onClose,
     onInspect,
   }: {
+    view: ClientViewState;
     entries: (RoundResultEntryView & CountryBonusDisplay)[];
     readyIds: string[];
     roundNumber: number;
@@ -28,7 +31,7 @@
 </script>
 
 <div class="table-scroll">
-  <table class="results-table">
+  <table class="results-table" class:damage={view.winCondition === 'damage'}>
     <thead>
       <tr>
         <th aria-label="Место в раунде">#</th>
@@ -88,6 +91,15 @@
               </span>
               {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
             </div>
+            {#if view.winCondition === 'damage'}
+              {#key roundNumber}
+                <DamageResult
+                  seat={view.damage?.find(({ id }) => id === entry.id)}
+                  maximum={view.startingHealth}
+                  animated
+                />
+              {/key}
+            {/if}
             {#if entry.isAi}<div class="why-inline">{@render whyButton()}</div>{/if}
           </td>
           <td>
@@ -112,6 +124,17 @@
           <tr class="bot-card-row">
             <td colspan={5}>
               <BotCard {entry} {roundNumber} {onClose} />
+            </td>
+          </tr>
+        {/if}
+      {/each}
+      {#each view.damage ?? [] as seat (seat.id)}
+        {#if !entries.some((entry) => entry.id === seat.id)}
+          <tr class="absent">
+            <td>—</td>
+            <td colspan={4}>
+              {view.players.find((player) => player.id === seat.id)?.name ?? 'Выбывший участник'}
+              <DamageResult {seat} maximum={view.startingHealth} />
             </td>
           </tr>
         {/if}
@@ -144,10 +167,10 @@
   .leader .num-col {
     color: var(--paint);
   }
-  .results-table tbody tr:not(.bot-card-row) {
+  .results-table tbody tr:not(.bot-card-row, .absent) {
     cursor: pointer;
   }
-  .results-table tbody tr:not(.bot-card-row):hover {
+  .results-table tbody tr:not(.bot-card-row, .absent):hover {
     background: var(--asphalt-700);
   }
   .muted {
@@ -184,6 +207,17 @@
     padding: 0.55rem 0.5rem;
     border-bottom: 1px solid var(--line);
     vertical-align: middle;
+  }
+
+  /* Keep two HP rows, including a knockout, in view on short desktops. */
+  @media (min-width: 900px) and (max-height: 800px) {
+    .damage th,
+    .damage td {
+      padding-block: 2px;
+    }
+    .damage th {
+      line-height: 1.25;
+    }
   }
 
   .selected-row {

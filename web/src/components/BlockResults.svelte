@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { DisplayRound } from '../lib/country-bonus';
   import type { RoundBlockView } from '$shared/round-pacing';
-  import type { RoundGrowthSettings } from '$shared/storage-schemas';
+  import DamageResult from './DamageResult.svelte';
+  import GoalOutcome from './GoalOutcome.svelte';
   import type { Snippet } from 'svelte';
   import { attachGlobalKeys } from '../lib/keys';
-  import type { RoundResultEntryView } from '$shared/protocol';
+  import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import CountryBonus from './CountryBonus.svelte';
   import FinalBotCard from './FinalBotCard.svelte';
@@ -14,7 +15,7 @@
 
   let {
     block,
-    growth,
+    view,
     readyIds,
     footer,
     loadBotCard,
@@ -22,7 +23,7 @@
     block: Omit<RoundBlockView, 'rounds'> & {
       rounds: DisplayRound<RoundBlockView['rounds'][number]>[];
     };
-    growth: RoundGrowthSettings;
+    view: ClientViewState;
     readyIds: readonly string[];
     footer: Snippet;
     loadBotCard: (roundNumber: number, botId: string) => Promise<RoundResultEntryView | null>;
@@ -67,6 +68,7 @@
   <section class="panel summary">
     <h1 class="display-title">Итоги блока</h1>
     <p class="muted">Раунды {block.rounds[0]?.roundNumber}–{block.rounds.at(-1)?.roundNumber}</p>
+    <GoalOutcome {view} />
     {#if block.standings}
       <div class="scroll">
         <table aria-label="Места и очки за блок">
@@ -78,19 +80,38 @@
           </thead>
           <tbody>
             {#each block.standings as row (row.id)}
+              {@const seat = view.damage?.find(({ id }) => id === row.id)}
               <tr>
                 <td>{row.blockRank}</td>
                 <th scope="row"
                   >{row.name}
-                  {#if readyIds.includes(row.id)}<ReadyMark />{/if}</th
+                  {#if readyIds.includes(row.id)}<ReadyMark />{/if}
+                  {#if view.winCondition === 'damage'}
+                    <DamageResult {seat} maximum={view.startingHealth} animated />
+                  {/if}</th
                 >
                 <td>{formatNumberRu(row.blockScore)}</td>
-                <td>{rankLabel(row.overallRank, row.previousRank)}</td>
+                <td
+                  >{view.winCondition === 'damage' && !seat
+                    ? '—'
+                    : rankLabel(row.overallRank, row.previousRank)}</td
+                >
               </tr>
             {/each}
           </tbody>
         </table>
       </div>
+    {:else if view.winCondition === 'damage'}
+      {#each view.results?.entries ?? [] as entry (entry.id)}
+        <div>
+          {entry.name}
+          <DamageResult
+            seat={view.damage?.find(({ id }) => id === entry.id)}
+            maximum={view.startingHealth}
+            animated
+          />
+        </div>
+      {/each}
     {/if}
     {@render footer()}
   </section>
@@ -100,7 +121,7 @@
       title="Разбор блока"
       rounds={block.rounds}
       {round}
-      {growth}
+      growth={view}
       entries={round?.entries ?? []}
       {selectedEntryId}
       onSelectRound={(number: number) => {

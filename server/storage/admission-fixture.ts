@@ -14,13 +14,17 @@ import { pathsAt } from './recovery-fixture.ts';
 
 export type CandidateKind = 'reversible' | 'irreversible' | 'lossy';
 
-/** A distinct build with an immutable, registered migration, not a mocked adapter. */
-export function candidate(root: string, kind: CandidateKind): string {
-  const dir = join(root, `candidate-${kind}`);
+export function copyBuild(dir: string): void {
   mkdirSync(dir);
   for (const name of ['server', 'shared', 'package.json', 'bun.lock'])
     cpSync(join(process.cwd(), name), join(dir, name), { recursive: true });
   symlinkSync(join(process.cwd(), 'node_modules'), join(dir, 'node_modules'), 'dir');
+}
+
+/** A distinct build with an immutable, registered migration, not a mocked adapter. */
+export function candidate(root: string, kind: CandidateKind): string {
+  const dir = join(root, `candidate-${kind}`);
+  copyBuild(dir);
   // Exercise the persistent target projector, even though the proposed values are identical.
   const reader = join(dir, 'server/storage/preflight.ts');
   writeFileSync(reader, readFileSync(reader, 'utf8') + '\n// Independent reader build.\n');

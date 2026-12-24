@@ -2,10 +2,12 @@
   import confetti from 'canvas-confetti';
   import { prefersReducedMotion } from '../lib/keys';
   import type { AvatarAppearance } from '$shared/avatar';
-  import type { MatchResults } from '../lib/match-results';
+  import { isDynamicGoal } from '$shared/match-goals';
+  import { goalLabel } from '../lib/match-goal';
+  import { matchWinners, type MatchResults } from '../lib/match-results';
   import type { ReplayStandings } from '../lib/replay-standings';
   import { RU } from '../i18n/ru';
-  import { formatPointsRu } from '../i18n/format';
+  import { formatNumberRu, formatPointsRu, formatRoundsRu } from '../i18n/format';
   import ResultsFigure from './ResultsFigure.svelte';
   import Leaderboard from './Leaderboard.svelte';
 
@@ -25,18 +27,26 @@
     viewerWon?: boolean;
   } = $props();
 
+  const contestants = $derived(
+    fin.winCondition === 'damage'
+      ? fin.standings.filter(({ id }) => fin.damage?.some((seat) => seat.id === id))
+      : fin.standings,
+  );
   const showRace = $derived(
-    fin.standings.length > 1 &&
+    contestants.length > 1 &&
       roundNums.some((number) =>
-        fin.standings.some((player) => replayStandings.get(number)?.get(player.id)?.rank != null),
+        contestants.some((player) => replayStandings.get(number)?.get(player.id)?.rank != null),
       ),
   );
-  const topWinners = $derived(fin.standings.filter((s) => s.rank === 1));
+  const topWinners = $derived(matchWinners(fin));
   const champion = $derived(
     topWinners.length === 1 && fin.playedRounds ? topWinners[0] : undefined,
   );
-  const bestHuman = $derived(fin.standings.find((s) => !s.isAi));
+  const bestHuman = $derived(contestants.find((s) => !s.isAi));
+  const survivor = $derived(fin.damage?.find((seat) => seat.id === champion?.id));
   const headline = $derived.by(() => {
+    if (isDynamicGoal(fin) && !fin.completed) return 'Матч прерван · без победителя';
+    if (fin.playedRounds && !topWinners.length) return 'Матч завершён без победителя';
     if (fin.playedRounds === 0 || topWinners.length === 0) {
       return RU.final.emptyFinal;
     }
@@ -122,18 +132,21 @@
         <h2 class="display-title winner-line" tabindex="-1">{headline}</h2>
       {/if}
       {#if fin.playedRounds && topWinners[0]}<strong
-          >{formatPointsRu(topWinners[0].totalScore)}</strong
+          >{#if survivor}{formatNumberRu(survivor.health)} HP ·
+          {/if}{formatPointsRu(topWinners[0].totalScore)}</strong
         >{/if}
       {#if topWinners.length === 1 && topWinners[0]?.isAi && bestHuman}
         <p class="sub-line">{RU.final.bestHuman(bestHuman.name)}</p>
       {/if}
-      {#if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}
+      {#if isDynamicGoal(fin)}
+        <p class="sub-line">{goalLabel(fin)} · {formatRoundsRu(fin.playedRounds)}</p>
+      {:else if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}
         <p class="sub-line">{RU.final.earlyFinish(fin.playedRounds, fin.plannedRounds)}</p>
       {/if}
     </div>
   </section>
   {#if showRace}
-    <Leaderboard standings={fin.standings} rounds={roundNums} places={replayStandings} />
+    <Leaderboard standings={contestants} rounds={roundNums} places={replayStandings} />
   {/if}
 </div>
 

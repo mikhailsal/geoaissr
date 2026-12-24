@@ -6,6 +6,7 @@ import {
   blinkSecondsSchema,
   cameraSelectionFields,
   countryBonusSettingsSchema,
+  matchGoalSettingsSchema,
   pauseEveryRoundsSchema,
   pushSecondsSchema,
   roundGrowthSettingsSchema,
@@ -13,6 +14,7 @@ import {
 
 /** The lobby settings the host may change; each field is checked as the settings file checks it. */
 export const lobbySettingsPatchSchema = z.object({
+  ...matchGoalSettingsSchema.shape,
   rounds: z.number().int().min(1).max(MAX_MATCH_ROUNDS).optional(),
   roundDurationSec: z.number().int().min(30).max(600).optional(),
   ...cameraSelectionFields,

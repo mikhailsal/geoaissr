@@ -1,3 +1,4 @@
+import { isCompletedMatch, isDynamicGoal } from '../../../shared/match-goals';
 import { MAP_LABELS_RU } from '../../../shared/maps';
 import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
@@ -7,11 +8,18 @@ import {
   statisticsCameraModes,
   statisticsViewerHeader,
   type StatisticsMode,
+  type StatisticsMatch,
   type StatisticsMatchDetail,
   type StatisticsOverview,
   type StatisticsUpdate,
 } from '../../../shared/statistics';
-import type { ArchivedAnswer } from '../../../shared/storage-schemas';
+import {
+  MAX_MATCH_ROUNDS,
+  type ArchivedAnswer,
+  type MatchGoalSettings,
+} from '../../../shared/storage-schemas';
+import { formatRoundsRu } from '../i18n/format';
+import { goalLabel } from './match-goal';
 
 export interface TrendRange {
   limit: number;
@@ -27,7 +35,7 @@ export function formatMatchDate(iso: string): string {
   return Number.isFinite(date.getTime()) ? matchDate.format(date) : 'Дата неизвестна';
 }
 
-export function formatStatsMode(mode: StatisticsMode): string {
+export function formatStatsMode(mode: StatisticsMode & MatchGoalSettings): string {
   const cameras = statisticsCameraModes(mode);
   const moving = 'с перемещением';
   const stationary = 'без перемещения';
@@ -38,10 +46,55 @@ export function formatStatsMode(mode: StatisticsMode): string {
   const blink = unknownMovement ? `Blink${time}` : `Blink${time} · ${movement}`;
   const labels = { moving, stationary, nmpz: 'NMPZ', blink };
   const selection = cameras.map((camera) => labels[camera]).join(', ');
-  const map = MAP_LABELS_RU[mode.map];
+  const map = [goalLabel(mode), MAP_LABELS_RU[mode.map]].filter(Boolean).join(' · ');
   if (cameras.length === 1) return `${map} · ${selection}`;
   const order = mode.cameraShuffle ? 'в случайном порядке' : 'по очереди';
   return `${map} · ${order}: ${selection}`;
+}
+
+export function formatStatsRounds(
+  game: StatisticsMatch,
+  style: 'count' | 'full' | 'sidebar' = 'full',
+): string {
+  const { playedRounds, plannedRounds } = game;
+  const count = style === 'full' ? formatRoundsRu(playedRounds) : String(playedRounds);
+  if (isDynamicGoal(game)) {
+    const rounds = style === 'sidebar' ? formatRoundsRu(playedRounds) : count;
+    return isCompletedMatch(game) ? rounds : `${rounds} · Матч прерван`;
+  }
+  if (playedRounds < plannedRounds) return `${count} из ${plannedRounds}`;
+  return style === 'sidebar' ? '' : count;
+}
+
+export function formatStatsPlace(
+  game: StatisticsMatch,
+  style: 'short' | 'full' | 'viewer' = 'short',
+): string {
+  const viewer = style === 'viewer' ? game.viewer : undefined;
+  const rank = viewer?.rank ?? game.rank;
+  if (game.winCondition === 'damage' && game.damage) {
+    // The selected subject's public summary has no seat id. Practice ranks follow the field.
+    const competing = viewer
+      ? game.damage.some(({ id }) => id === viewer.id)
+      : rank <= game.damage.length;
+    if (!competing) return 'Вне зачёта';
+  }
+  return style === 'full' ? `${rank}-е место` : `#${rank}`;
+}
+
+export function archiveRoundNumbers(
+  match: MatchGoalSettings & { playedRounds: number; rounds: readonly { roundNumber: number }[] },
+): number[] {
+  const count = match.playedRounds;
+  if (!Number.isSafeInteger(count) || count <= 0) return [];
+  if (count > MAX_MATCH_ROUNDS) {
+    if (!isDynamicGoal(match)) return [];
+    // Avoid allocating from an unbounded declared length in a damaged archive.
+    if (match.rounds.length < count) {
+      return match.rounds.map(({ roundNumber }) => roundNumber);
+    }
+  }
+  return Array.from({ length: count }, (_, i) => i + 1);
 }
 
 export function archivedCountryBonusPoints(

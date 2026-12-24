@@ -16,6 +16,7 @@
   import { attachGlobalKeys } from '../lib/keys';
   import { RU } from '../i18n/ru';
   import { audioPlayer } from '../lib/audio-settings.svelte';
+  import { matchWinners } from '../lib/match-results';
   import { buildReplayStandings } from '../lib/replay-standings';
 
   interface Props {
@@ -59,7 +60,7 @@
       ?.entries.find((entry) => entry.id === inspectedCard?.botId),
   );
   const me = $derived(view.players.find((p) => p.id === view.viewerId));
-  const topWinners = $derived(fin ? fin.standings.filter((s) => s.rank === 1) : []);
+  const topWinners = $derived(fin ? matchWinners(fin) : []);
   const champion = $derived(
     topWinners.length === 1 && fin?.playedRounds ? topWinners[0] : undefined,
   );
@@ -77,7 +78,7 @@
     fin ? Array.from({ length: fin.playedRounds }, (_, idx) => idx + 1) : [],
   );
   const replayStandings = $derived(
-    buildReplayStandings(fin?.rounds ?? [], fin?.standings.map(({ id }) => id) ?? []),
+    buildReplayStandings(fin?.rounds ?? [], fin?.standings.map(({ id }) => id) ?? [], fin),
   );
 
   function closeInspect(): void {

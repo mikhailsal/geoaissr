@@ -7,6 +7,7 @@ import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/
 import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
 import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
 import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
+import { refreshBeforeEvent, refreshAfterEvent } from './shell-quota.ts';
 import { startsBlink } from './camera.ts';
 import { createSettingsWrites } from './settings-writes.ts';
 import { buildMatchRecord } from './results.ts';
@@ -363,18 +364,6 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
       runAsyncEffect(ctx, effect, currentState);
   }
 }
-function updateLobbyQuota(state: RoomState, event: EngineEvent, deps: ShellDeps): RoomState {
-  if (
-    deps.recalculateQuotaSummary &&
-    state.phase === 'LOBBY' &&
-    event.type !== 'player_viewport' &&
-    event.type !== 'quota_updated' &&
-    event.type !== 'confirm_quota_reset'
-  ) {
-    return { ...state, quotaSummary: deps.recalculateQuotaSummary(state) };
-  }
-  return state;
-}
 function settingsQueue(
   deps: ShellDeps,
   getState: () => RoomState,
@@ -394,13 +383,10 @@ function settingsQueue(
     isDisposed,
   });
 }
-function applyShellEvent(state: RoomState, event: EngineEvent, deps: ShellDeps, now: number) {
-  if (event.type === 'start_match' && deps.recalculateQuotaSummary && state.phase === 'LOBBY') {
-    state = { ...state, quotaSummary: deps.recalculateQuotaSummary(state) };
-  }
-  const prevState = state;
-  const out = reduce(state, event, now);
-  const nextState = updateLobbyQuota(out.state, event, deps);
+function applyShellEvent(prevState: RoomState, event: EngineEvent, deps: ShellDeps, now: number) {
+  const state = refreshBeforeEvent(prevState, event, deps.recalculateQuotaSummary);
+  const out = reduce(state, event, now, deps.recalculateQuotaSummary);
+  const nextState = refreshAfterEvent(prevState, out.state, event, deps.recalculateQuotaSummary);
   return { prevState, nextState, out };
 }
 

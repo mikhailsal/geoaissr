@@ -1,3 +1,5 @@
+import { goalFields, isCompletedMatch, isDynamicGoal } from '../../shared/match-goals.ts';
+import { matchOutcome } from './match-outcome.ts';
 import { statisticsModeKey } from '../../shared/statistics.ts';
 import {
   matchKey,
@@ -78,12 +80,21 @@ function matchSummary(
 ): StatisticsMatch {
   // The persisted compatibility sample must retain the original order of seats.
   const seats = viewer
-    ? [...record.participants].sort((a, b) => b.totalScore - a.totalScore || a.rank - b.rank)
+    ? [...record.participants].sort((a, b) =>
+        record.winCondition === 'damage'
+          ? a.rank - b.rank
+          : b.totalScore - a.totalScore || a.rank - b.rank,
+      )
     : record.participants;
   return {
     id: matchKey(record),
     endedAt: record.endedAt,
     ...matchMode(record),
+    ...(isDynamicGoal(record) && {
+      ...goalFields(record),
+      completed: isCompletedMatch(record),
+      ...(record.winCondition === 'damage' && { damage: record.damage }),
+    }),
     plannedRounds: record.plannedRounds,
     playedRounds: record.playedRounds,
     roundGrowth: record.roundGrowth,
@@ -415,8 +426,7 @@ export function getStatisticsMatch(
   );
   if (!match) return null;
   const { record, self } = match;
-  const winners = record.participants.filter((p) => p.rank === 1);
-  const winner = winners.length === 1 ? winners[0] : undefined;
+  const { replayLeader } = matchOutcome(record);
   const incompleteIds = incompleteReplayScores(record);
   const participants = new Map(record.participants.map((p) => [p.id, p]));
   return {
@@ -430,7 +440,7 @@ export function getStatisticsMatch(
       totalDistanceKm: p.totalDistanceKm,
     })),
     humanVsAi: record.humanVsAi,
-    winnerAvatar: winner && avatarFor?.(winner),
+    winnerAvatar: replayLeader && avatarFor?.(replayLeader),
     rounds: record.rounds.map((round) => {
       const answers = round.answers ?? legacyReplayAnswers(record, round, recoveredAnswers);
       const missingScoreIds = incompleteIds.filter(

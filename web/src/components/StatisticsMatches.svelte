@@ -1,7 +1,12 @@
 <script lang="ts">
   import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
   import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
-  import { formatMatchDate, formatStatsMode } from '../lib/statistics';
+  import {
+    formatMatchDate,
+    formatStatsMode,
+    formatStatsPlace,
+    formatStatsRounds,
+  } from '../lib/statistics';
   let {
     matches,
     excluded,
@@ -37,6 +42,7 @@
       .filter((p) => p.id !== game.viewer?.id)
       .map((p) => p.name)
       .join(' · ')}
+    {@const rounds = formatStatsRounds(game, 'sidebar')}
     <div class="card">
       <button
         class="match"
@@ -47,14 +53,11 @@
       >
         <span class="line"
           ><strong>{formatMatchDate(game.endedAt)}</strong>
-          <b><span class="sr-only">Моё место</span>#{game.viewer?.rank ?? game.rank}</b>
+          <b><span class="sr-only">Моё место</span>{formatStatsPlace(game, 'viewer')}</b>
         </span>
         <span class="opponents" title={opponents}>{opponents || 'Одиночная игра'}</span>
-        <small
-          >{game.playedRounds < game.plannedRounds
-            ? `${game.playedRounds} из ${game.plannedRounds} · `
-            : ''}{formatStatsMode(game)}{game.roundGrowth ? ' · с ростом очков' : ''}</small
-        >
+        {#if rounds}<small>{rounds}</small>{/if}
+        <small>{formatStatsMode(game)}{game.roundGrowth ? ' · с ростом очков' : ''}</small>
       </button>
       <StatisticsMatchMenu {game} {excluded} {disabled} {onUpdate} />
     </div>

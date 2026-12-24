@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DisplayRound } from '../lib/country-bonus';
+  import { goalLabel, roundTitle } from '../lib/match-goal';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
   import CountryBonus from './CountryBonus.svelte';
   import PinFeedback from './PinFeedback.svelte';
@@ -23,7 +24,9 @@
   <div class="summary">
     <div>
       <h1>
-        {RU.round.roundTitle(view.roundNumber, view.totalRounds)}
+        {roundTitle(view)}
+        {#if goalLabel(view)}
+          · {goalLabel(view)}{/if}
         <RoundGrowthTag roundNumber={view.roundNumber} settings={view} />
       </h1>
       <div class="location">

@@ -1,3 +1,4 @@
+import { matchOutcome } from './match-outcome.ts';
 import { BOT_NAME_MAX_LEN } from '../../shared/bot-tools.ts';
 import { MAX_SAVED_BOTS } from '../../shared/participant-limits.ts';
 import type { WinTableRow } from '../../shared/statistics.ts';
@@ -170,15 +171,13 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
   const firstAppearance = new Map<string, number>();
   for (const [index, { record, self }] of games.entries()) {
     const { participants } = record;
-    const competitive = record.playedRounds === record.plannedRounds && participants.length >= 2;
-    const withOthers = participants.some((p) => !p.isAi && p.profileId !== self.profileId);
-    // A tie is still a tie when both leaders ran the same model.
-    const leaders = participants.filter((p) => p.rank === 1);
-    const winner = leaders.length === 1 ? leaders[0] : undefined;
+    const { competitive, contestants, winner } = matchOutcome(record);
+    const withOthers = [...contestants].some((p) => !p.isAi && p.profileId !== self.profileId);
     const models = archivedModels(record, privateModels);
     const seen = new Set<string>();
     for (const participant of participants) {
       const { id, isAi } = participant;
+      const counts = competitive && contestants.has(participant);
       const name = participant === self ? viewerName : participant.name;
       const result = {
         isAi,
@@ -189,7 +188,7 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
       if (!isAi) {
         const key = humanKey(participant);
         if (name.trim() && !names.has(key)) names.set(key, [name]);
-        if (competitive) byCharacter.set(key, count(byModel, key, undefined, result, seen));
+        if (counts) byCharacter.set(key, count(byModel, key, undefined, result, seen));
         continue;
       }
       const model = models.get(id) ?? undefined;
@@ -204,7 +203,7 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
           else names.set(key, [alias]);
         }
       }
-      if (!competitive) continue;
+      if (!counts) continue;
       count(byModel, modelKey, model, result, seen);
       firstAppearance.set(characterKey, index);
       count(byCharacter, characterKey, undefined, result, seen);
