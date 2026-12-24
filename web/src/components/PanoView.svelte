@@ -201,7 +201,10 @@
               loadedRounds.add(loadKey);
               onPanoLoaded(requestedRound, true);
             }
-            if (current()) onFrame?.({ element, current, imagery });
+            if (current()) {
+              imagery?.sampleAfterStatus(current);
+              onFrame?.({ element, current, imagery });
+            }
             preload(pano, id, loadKey);
           } else {
             imagery?.stop();

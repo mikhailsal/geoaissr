@@ -585,8 +585,8 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     if (finalMsg.type !== 'state') throw new Error('Expected final view');
     expect(finalMsg.view.final?.playedRounds).toBe(2);
     const { gen } = finalMsg.view;
-
     await checkReplayThumbLifetime(host, guest, srv.baseUrl, gen, savedThumbUrl);
+    await srv.shell.flushMatchWrites();
     expectPrivateOpening(dataDir, host, guest);
 
     const logFiles = readdirSync(path.join(dataDir, 'logs')).filter((f) => f.endsWith('.jsonl'));

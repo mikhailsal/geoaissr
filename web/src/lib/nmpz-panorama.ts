@@ -90,8 +90,10 @@ export async function mountNmpzPanorama(
     if (signal.aborted) return;
     pinCamera();
     const state = pano.getStatus();
-    if (currentFrame()) onStatus(true, currentFrame, imagery);
-    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS')
+    if (currentFrame()) {
+      imagery.sampleAfterStatus(currentFrame);
+      onStatus(true, currentFrame, imagery);
+    } else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS')
       onStatus(false, currentFrame, imagery);
   };
   const listeners = ['pano_changed', 'pov_changed', 'zoom_changed'].map((name) =>
