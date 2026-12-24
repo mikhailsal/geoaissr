@@ -1,6 +1,7 @@
 import { ASPHALT_900_HEX, PAPER_HEX } from '../../../shared/colors';
 import { REGION_COUNTRIES } from '../../../shared/regions';
 import type { LatLng } from '../../../shared/score';
+import { FAKE_OPENING } from './opening-view';
 
 export const MAP_COLORS = {
   ocean: '#DCE8EF',
@@ -382,7 +383,7 @@ function drawBuildingStrip(
   stepOffset: number,
   theme: FakeSceneTheme,
 ): void {
-  const fov = 90;
+  const fov = FAKE_OPENING.horizontalFov;
   for (let i = 0; i < 16; i += 1) {
     const az = i * 22.5;
     let rel = wrapLng(az - headingDeg);
@@ -448,7 +449,7 @@ export function renderFakePanoCanvas(
   let signRel = wrapLng(120 - headingDeg);
   if (signRel > 180) signRel -= 360;
   if (Math.abs(signRel) <= 55) {
-    const sx = width / 2 + (signRel / 90) * width;
+    const sx = width / 2 + (signRel / FAKE_OPENING.horizontalFov) * width;
     const sy = horizonY + 12;
     ctx.fillStyle = ASPHALT_900_HEX;
     ctx.fillRect(sx - 68, sy - 22, 136, 26);
@@ -463,7 +464,7 @@ export function renderFakePanoCanvas(
     let d = wrapLng(c.deg - headingDeg);
     if (d > 180) d -= 360;
     if (Math.abs(d) > 60) continue;
-    const x = width / 2 + (d / 90) * width;
+    const x = width / 2 + (d / FAKE_OPENING.horizontalFov) * width;
     ctx.fillStyle = PAPER_HEX;
     ctx.font = '700 13px sans-serif';
     ctx.textAlign = 'center';

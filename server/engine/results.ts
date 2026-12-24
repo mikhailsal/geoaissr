@@ -1,3 +1,4 @@
+import { archiveOpening } from './opening-view.ts';
 import { playingColors } from './seats.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { isLastRound, matchProgress } from './goals.ts';
@@ -324,6 +325,7 @@ export function finishActiveRoundToResults(
     target,
     humanWaitMs,
     entriesByParticipant: Object.fromEntries(entries.map((e) => [e.id, e])),
+    ...archiveOpening(state, active, now, humanRes.rawEntries),
     ...collectPinHistory(active, humanRes.rawEntries, scorePin),
     botTelemetry: botRes.botTelemetry,
     humansMeanScore: built.humansMean,
@@ -449,6 +451,12 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
       humanWaitMs: r.humanWaitMs,
       bots: r.botTelemetry,
       answers: archiveAnswers(r),
+      ...(r.privateUnexposed && { privateUnexposed: r.privateUnexposed }),
+      ...(r.privateOpening && {
+        privateOpening: r.privateOpening,
+        countryId: r.target.countryId,
+        fakeSceneIndex: r.target.fakeSceneIndex,
+      }),
     })),
   };
 }

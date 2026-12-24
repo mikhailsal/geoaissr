@@ -5,8 +5,8 @@
   import GuessMap from '../components/GuessMap.svelte';
   import HostMenu from '../components/HostMenu.svelte';
   import CompassTape from '../components/CompassTape.svelte';
-  import NmpzView from '../components/NmpzView.svelte';
-  import PanoView from '../components/PanoView.svelte';
+  import type { Opening } from '../lib/opening-view';
+  import RoundCamera from '../components/RoundCamera.svelte';
   import PlayerList from '../components/PlayerList.svelte';
   import RoundChip from '../components/RoundChip.svelte';
   import RoundMapDock from '../components/RoundMapDock.svelte';
@@ -35,6 +35,7 @@
     /** The round is over and the results are on their way: the last frame stays, the map goes. */
     closing?: boolean;
     pinnedMapSize: MapSize | null;
+    onViewRendered?: (opening: Opening) => void;
     onPanoLoaded: (roundNumber: number, countedLoad: boolean) => void;
     onMapLoaded: () => void;
     onClientError: (source: 'maps_js' | 'pano' | 'map', code: string, message: string) => void;
@@ -60,6 +61,7 @@
     shutterHeld,
     closing = false,
     pinnedMapSize = $bindable(),
+    onViewRendered,
     onPanoLoaded,
     onMapLoaded,
     onClientError,
@@ -69,7 +71,7 @@
     onEndMatch,
   }: Props = $props();
 
-  const cameraKey = $derived(`${view.matchId}:${view.roundNumber}:${view.viewerId}`);
+  const cameraKey = $derived(`${view.matchId}:${view.gen}:${view.roundNumber}:${view.viewerId}`);
   let camera = $state<{ key: string; heading: number }>();
   let lastVisible = $state<{ key: string; heading: number }>();
   let mobileMapOpen = $state(false);
@@ -79,7 +81,7 @@
   const scene = $derived(view.active ?? view.loading);
   const nmpzFrame = $derived(scene?.nmpzFrame);
   const panoId = $derived(view.nmpz ? '' : (scene?.panoId ?? ''));
-  const fakeSceneIndex = $derived(scene?.fakeSceneIndex ?? view.roundNumber - 1);
+
   const currentPin = $derived(
     localPin && localPin.roundNumber === view.roundNumber
       ? { lat: localPin.lat, lng: localPin.lng }
@@ -164,6 +166,13 @@
     !!loading && !loading.prepError && (countdownSeconds === null || countdownSeconds > 1),
   );
 
+  const canRecord = $derived(
+    playing &&
+      !closing &&
+      !view.viewerIsSpectator &&
+      (view.fakeMode || !!nmpzFrame || !mapsJsFatalError),
+  );
+
   function submitCurrentPin(): void {
     if (view.phase !== 'ROUND_ACTIVE' || !view.active) return;
     if (view.viewerIsSpectator || view.active.myConfirmed || !currentPin || submittingGuess) return;
@@ -178,32 +187,19 @@
         <p class="display-title">{RU.round.blinkExpired}</p>
       </div>
     {/if}
-  {:else if nmpzFrame}
-    {#key `${view.matchId}:${view.roundNumber}:${nmpzFrame.url}`}
-      <NmpzView
-        frame={nmpzFrame}
+  {:else if nmpzFrame || panoId}
+    {#key `${cameraKey}:${nmpzFrame?.url ?? panoId}`}
+      <RoundCamera
+        {view}
         {browserMapsKey}
         covered={sceneCovered}
-        onReady={(countedLoad: boolean) => {
-          onPanoLoaded(view.roundNumber, countedLoad);
-        }}
+        {preloadAllowed}
+        {onPanoLoaded}
+        onViewRendered={canRecord ? onViewRendered : undefined}
+        bind:heading={() => heading, setHeading}
+        {onClientError}
       />
     {/key}
-  {:else if panoId}
-    <PanoView
-      fakeMode={view.fakeMode}
-      {browserMapsKey}
-      {panoId}
-      {fakeSceneIndex}
-      roundNumber={view.roundNumber}
-      moveEnabled={view.moveEnabled}
-      covered={sceneCovered}
-      {preloadAllowed}
-      blink={view.blinkSeconds !== undefined}
-      {onPanoLoaded}
-      bind:heading={() => heading, setHeading}
-      {onClientError}
-    />
   {/if}
 
   <!-- Before the round starts the shutter names the round; only the menu stays on top of it. -->

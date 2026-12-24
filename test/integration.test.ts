@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, spyOn, test } from 'bun:test';
 import { ROUND_INTRO_MS, type ClientViewState, type ServerMessage } from '../shared/protocol.ts';
-import { createDefaultSettings } from '../shared/storage-schemas.ts';
+import { createDefaultSettings, matchRecordSchema } from '../shared/storage-schemas.ts';
 import { parseStartArgs } from '../server/cli/preflight.ts';
 import { startGeoServer } from '../server/cli/start.ts';
 import { resolveAppPaths } from '../server/paths.ts';
@@ -247,6 +247,64 @@ async function submitHumanRoundGuesses(
   );
 }
 
+function reportOpening(host: WsHarnessClient, view: ClientViewState, seq: number): void {
+  const { matchId, gen, roundNumber } = view;
+  host.ws.send(
+    JSON.stringify({
+      type: 'view_rendered',
+      seq,
+      matchId,
+      gen,
+      roundNumber,
+      heading: 90,
+      pitch: 0,
+      horizontalFov: 90,
+    }),
+  );
+}
+
+// Both humans preload and answer twice, but only the host reports seeing round one.
+// This exercises the transport, storage and privacy boundary, not a browser renderer.
+function expectPrivateOpening(
+  dataDir: string,
+  host: WsHarnessClient,
+  guest: WsHarnessClient,
+): void {
+  const line = readFileSync(path.join(dataDir, 'matches.jsonl'), 'utf8');
+  const record = matchRecordSchema.parse(JSON.parse(line));
+  const first = host.msgs.find((m) => m.type === 'state' && m.view.phase === 'ROUND_ACTIVE');
+  if (first?.type !== 'state' || !first.view.active) throw new Error('Missing first active view');
+  const id = first.view.viewerId;
+  const profileId = record.participants.find((p) => p.id === id)?.profileId;
+  expect(profileId).toBeTruthy();
+  expect(record.rounds).toHaveLength(2);
+  expect(record.rounds[0]).toMatchObject({ countryId: 'RUS', fakeSceneIndex: 0 });
+  expect(record.rounds[1]?.countryId).toBeUndefined();
+  expect(record.rounds[1]?.fakeSceneIndex).toBeUndefined();
+  const opening = record.rounds[0]?.privateOpening;
+  expect(opening).toMatchObject({
+    panoId: first.view.active.panoId,
+    heading: 90,
+    pitch: 0,
+    horizontalFov: 90,
+    camera: { mode: 'moving' },
+    roundDurationSec: 60,
+  });
+  expect(opening?.attempts).toHaveLength(1);
+  expect(opening?.attempts[0]).toMatchObject({
+    id,
+    profileId,
+    outcome: 'confirmed',
+    clockShortened: false,
+  });
+  expect(record.rounds[1]?.privateOpening).toBeUndefined();
+  for (const client of [host, guest]) {
+    expect(JSON.stringify(client.msgs)).not.toMatch(
+      /"(?:privateOpening|clockShortened|exposedAtMs)"/,
+    );
+  }
+}
+
 async function driveMatchRound(
   host: WsHarnessClient,
   guest: WsHarnessClient,
@@ -284,6 +342,7 @@ async function driveMatchRound(
   expect(activeView?.results).toBeUndefined();
   expect(activeView?.active?.panoId).toBeTruthy();
 
+  if (round === 1 && activeView) reportOpening(host, activeView, baseSeq + 15);
   await submitHumanRoundGuesses(host, guest, round, baseSeq);
 
   const resMsg = await host.waitFor(
@@ -526,8 +585,9 @@ test('full 2-round fake match via WebSocket writes redacted logs, serves/clears 
     if (finalMsg.type !== 'state') throw new Error('Expected final view');
     expect(finalMsg.view.final?.playedRounds).toBe(2);
     const { gen } = finalMsg.view;
-
     await checkReplayThumbLifetime(host, guest, srv.baseUrl, gen, savedThumbUrl);
+    await srv.shell.flushMatchWrites();
+    expectPrivateOpening(dataDir, host, guest);
 
     const logFiles = readdirSync(path.join(dataDir, 'logs')).filter((f) => f.endsWith('.jsonl'));
     expect(logFiles.length).toBeGreaterThan(0);

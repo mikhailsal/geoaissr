@@ -1,3 +1,4 @@
+import { clearCameraErrors, manualConfirmation, pinChangedAt } from './opening-view.ts';
 import { blinkDeadline, ensureRoundCamera, roundCamera } from './camera.ts';
 import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingColors, playingHumansInRound } from './seats.ts';
@@ -18,7 +19,7 @@ import type {
 } from './types.ts';
 import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-attendance.ts';
 
-export { COUNTDOWN_MS };
+export { COUNTDOWN_MS, maybeStartCountdown };
 
 function buildInitialBotsForRound(
   state: RoomState,
@@ -68,7 +69,7 @@ export function createLoadingStateForRound(
   for (const id of state.playerOrder) {
     const p = state.players[id];
     if (!p) continue;
-    nextPlayers[id] = { ...p, isSpectator: Boolean(p.leftRoom), panoLoaded: false };
+    nextPlayers[id] = { ...clearCameraErrors(p), isSpectator: !!p.leftRoom, panoLoaded: false };
     if (p.leftRoom) continue;
     humanGuesses[id] = { pin: null, confirmed: false, confirmedAt: null };
   }
@@ -238,7 +239,7 @@ export function handlePanoLoadedInRound(
 ): ReduceOutput {
   const player = state.players[playerId];
   if (!player) return { state, effects: [], ack: 'forbidden' };
-  const clearedPlayer = player.mapsError ? { ...player, mapsError: undefined } : player;
+  const clearedPlayer = state.roundNumber === roundNumber ? clearCameraErrors(player) : player;
   if (state.phase === 'ROUND_LOADING' && state.roundNumber === roundNumber) {
     const nextPlayers = {
       ...state.players,
@@ -475,13 +476,13 @@ export function handleActivePinOrGuess(
   // The map remains editable while the round is closing. A late confirmation updates the pin
   // without cutting off the other players' last moves.
   const shownEnd = active.endsAt ?? active.roundDeadlineAt;
-  const afterShownEnd = shownEnd !== null && now >= shownEnd;
-  const asPin = event.type === 'set_pin' || afterShownEnd;
+  const asPin = event.type === 'set_pin' || (shownEnd !== null && now >= shownEnd);
   const nextGuess = {
     ...guess,
     pin: cleanCoords,
+    pinSince: pinChangedAt(guess, cleanCoords, now),
     trail: appendGuessPoint(guess.trail ?? [], cleanCoords),
-    ...(!asPin ? { confirmed: true, confirmedAt: now } : {}),
+    ...(!asPin && manualConfirmation(state, active, now)),
   };
 
   const updatedState: RoomState = {
@@ -495,5 +496,3 @@ export function handleActivePinOrGuess(
   const confirmation = { kind: 'human', id: event.playerId } as const;
   return { ...checkAllHumansConfirmedAndBotsState(updatedState, now, confirmation), ack: 'ok' };
 }
-
-export { maybeStartCountdown };

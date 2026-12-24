@@ -15,7 +15,7 @@
   }: {
     plan: NmpzTilePlan;
     frameUrl: string;
-    onReady: (countedLoad: boolean) => void;
+    onReady: (countedLoad: boolean, element: HTMLElement) => void;
     onFailure: () => void;
   } = $props();
   let canvas: HTMLCanvasElement;
@@ -35,7 +35,7 @@
       window.clearTimeout(timeout);
       if (signal.aborted) return;
       painted = true;
-      onReady(false);
+      onReady(false, canvas);
     }, fail);
     return () => {
       window.clearTimeout(timeout);

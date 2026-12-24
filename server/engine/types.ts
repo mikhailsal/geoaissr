@@ -1,3 +1,4 @@
+import type { PrivateOpening, PrivateUnexposed, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
 import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
@@ -55,6 +56,8 @@ export interface PlayerState {
   finalViewerId?: string;
   isSpectator: boolean;
   mapsError?: string;
+  /** Current camera request only; false identifies a map-only diagnostic. */
+  panoramaFailed?: boolean;
   panoLoaded: boolean;
   totalScore: number;
   answeredRounds: number;
@@ -72,7 +75,11 @@ export interface RoundTarget {
   fakeSceneIndex: number;
 }
 export interface HumanGuessState {
+  exposure?: { profileId: string; exposedAtMs: number };
+  clockShortened?: boolean;
   pin: LatLng | null;
+  /** Server time at which the currently selected coordinates last changed. */
+  pinSince?: number;
   trail?: LatLng[];
   confirmed: boolean;
   confirmedAt: number | null;
@@ -153,6 +160,8 @@ export interface RoundResultsState {
 }
 
 export interface RoundArchiveRecord {
+  privateOpening?: PrivateOpening;
+  privateUnexposed?: PrivateUnexposed;
   gen?: number;
   roundNumber: number;
   target: RoundTarget;
@@ -303,6 +312,7 @@ export type EngineEvent =
     }
   | { type: 'round_prep_failed'; matchId: string; gen: number; roundNumber: number; reason: string }
   | { type: 'retry_round'; playerId: string; gen: number }
+  | (ViewRendered & { playerId: string })
   | { type: 'pano_loaded'; playerId: string; roundNumber: number }
   | { type: 'pano_load_timeout'; matchId: string; gen: number }
   | { type: 'countdown_done'; matchId: string; gen: number }

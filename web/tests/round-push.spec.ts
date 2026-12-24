@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
+import { matchRecordSchema } from '../../shared/storage-schemas';
+import { showFinal } from './results-fixture';
 import { observeAudio, trace } from './audio-observer';
 import { closeRoundMenu, openRoundMenu, roundMapReady, startIsolatedFakeServer } from './helpers';
 import { readyInLobby, closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
@@ -12,6 +16,60 @@ async function join(page: Page, url: string, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }
 
+function watchHostClock(page: Page) {
+  const clock = { id: '', start: 0, confirmation: 0 };
+  page.on('websocket', (ws) => {
+    ws.on('framereceived', ({ payload }) => {
+      const message = JSON.parse(payload.toString()) as ServerMessage;
+      if (message.type !== 'state' || !message.view.active) return;
+      const { active, viewerId } = message.view;
+      clock.id = viewerId;
+      // Recover the two server timestamps independently from the original and pushed deadlines.
+      if (!clock.start) clock.start = active.endsAt - 120_000;
+      if (active.myConfirmed) clock.confirmation = active.endsAt - 11_000;
+    });
+  });
+  return clock;
+}
+
+// Value: protects=visible fake openings and pre-answer clock status in the live archive;
+// fails_when=a push cuts its own answer, timeout fabricates a time or loading counts as play;
+// no_claim=fake interactive geometry only, not Google imagery.
+async function expectPushArchive(dataDir: string, clock: ReturnType<typeof watchHostClock>) {
+  const file = path.join(dataDir, 'matches.jsonl');
+  await expect
+    .poll(() => {
+      try {
+        return readFileSync(file, 'utf8').endsWith('\n');
+      } catch {
+        return false;
+      }
+    })
+    .toBe(true);
+  const record = matchRecordSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  const opening = record.rounds[0]?.privateOpening;
+  expect(opening).toMatchObject({
+    heading: 90,
+    pitch: 0,
+    horizontalFov: 90,
+    camera: { mode: 'moving' },
+    roundDurationSec: 120,
+  });
+  expect(opening?.attempts).toHaveLength(2);
+  expect(clock.start).toBeGreaterThan(0);
+  expect(clock.confirmation).toBeGreaterThanOrEqual(clock.start);
+  const host = opening?.attempts.find((a) => a.id === clock.id);
+  const guest = opening?.attempts.find((a) => a.id !== clock.id);
+  expect(host).toMatchObject({
+    outcome: 'confirmed',
+    elapsedMs: clock.confirmation - clock.start,
+    clockShortened: false,
+  });
+  expect(host?.exposedAtMs).toBeGreaterThanOrEqual(clock.start);
+  expect(guest).toMatchObject({ outcome: 'no_pin', clockShortened: true, atTimeout: true });
+  expect(guest).not.toHaveProperty('elapsedMs');
+}
+
 test('a confirmed human push uses the configured cap on both clocks, cues the other player, and expires on the server', async ({
   page: host,
   browser,
@@ -19,6 +77,7 @@ test('a confirmed human push uses the configured cap on both clocks, cues the ot
   const server = await startIsolatedFakeServer({ rounds: 1, roundDurationSec: 120 });
   const guest = await browser.newPage();
   try {
+    const clock = watchHostClock(host);
     await observeAudio(guest);
     await Promise.all([join(host, server.hostUrl, 'Оля'), join(guest, server.guestUrl, 'Дима')]);
     const hostSettings = await openLobbyDialog(host, 'Настройки партии');
@@ -62,6 +121,8 @@ test('a confirmed human push uses the configured cap on both clocks, cues the ot
       .toBe(1);
     await expect(guest.getByText(/Правильный ответ:/)).toBeVisible({ timeout: 20_000 });
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible();
+    await showFinal(host, guest);
+    await expectPushArchive(server.dataDir, clock);
   } finally {
     await guest.close();
     await server.stop();

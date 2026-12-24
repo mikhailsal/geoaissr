@@ -2,6 +2,7 @@ import { accountRoomId } from './account-room';
 import { LobbyAvatars } from './lobby-avatars.svelte';
 import { GameCommands } from './game-commands.svelte';
 import type { ClientViewState, ConfirmedReaders, ServerMessage } from '$shared/protocol';
+import { OpeningOutbox, type Opening } from './opening-view';
 import { ServerClock } from './clock';
 import {
   clearProfile,
@@ -60,6 +61,9 @@ export class GameStore extends GameCommands {
   clockTick = $state(0);
   private readonly clock = new ServerClock();
   private readonly wsClient: GeoWsClient;
+  private readonly openings = new OpeningOutbox((fields) =>
+    this.wsClient.sendSequencedWithSeq('view_rendered', fields),
+  );
   readonly profile: ProfileSession;
   readonly avatars: LobbyAvatars;
   private backOnlineTimer: number | null = null;
@@ -95,6 +99,7 @@ export class GameStore extends GameCommands {
 
   private handleAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
     const { seq } = msg;
+    this.openings.acknowledge(seq);
     this.pendingCamera.delete(seq);
     this.onBotAck(msg);
     this.avatars.onAck(msg);
@@ -226,6 +231,7 @@ export class GameStore extends GameCommands {
   }
 
   private resetForHashToken(): void {
+    this.openings.clear();
     this.authState = 'checking';
     this.authError = null;
     this.connectionState = 'connecting';
@@ -294,6 +300,7 @@ export class GameStore extends GameCommands {
     }
     if (this.resendPinOnNextState) {
       this.resendPinOnNextState = false;
+      this.openings.reconnect(view, this.serverNow());
       this.resendDirtyPin(view);
       this.resendUnsentPanoLoaded(view);
     }
@@ -433,6 +440,12 @@ export class GameStore extends GameCommands {
       lobbyReady: true,
     });
     this.startMatchSeq = res.sent ? res.seq : null;
+  }
+
+  sendOpening(opening: Opening): void {
+    if (this.closingRoundGen !== opening.fields.gen) {
+      this.openings.record(opening, this.view, this.serverNow());
+    }
   }
 
   sendPanoLoaded(roundNumber: number, countedLoad: boolean): void {

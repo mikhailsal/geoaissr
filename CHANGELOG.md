@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.39] - 2026-12-24
+
+### Added
+
+- **Private match history** The server now records which human players’ browsers displayed the opening panorama, even when they placed no pin. It saves the starting view and answer timing as metadata, not images. This lays the groundwork for Déjà Vu (#176) and ghost opponents (#178). Neither is playable yet.
+
 ## [0.7.38] - 2026-12-24
 
 ### Changed

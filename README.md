@@ -371,6 +371,12 @@ In either the final or past-game replay, **«Показать ход догад�
 
 Select **«Открыть снимок»** on an available AI journal frame to request the Street View image. The server makes those requests only in the lobby and caps them at 10% of the configured monthly Static Street View ceiling. It also holds enough of the remaining quota for the next match under the current lobby settings (only the first round for a points target or last-survivor match).
 
+### Private opening views
+
+During a live round, your browser reports when it displays the uncovered opening view in a visible tab. Preloads, failed loads, spectators and bots do not count. For each human profile, the server timestamps the first accepted report, even if you never place a pin. It saves the panorama ID, starting heading, pitch and requested horizontal field of view, not an image or a record of where you turned.
+
+The server keeps this information with the match, alongside the round’s camera rules, Blink duration if applicable and original time limit. For a manual confirmation it records elapsed time from round start, not from the display report, and whether the clock had already been shortened before that answer. Otherwise it distinguishes an unconfirmed pin from no pin and records whether the clock was shortened and whether time ran out. Players cannot read these private records through results or replays. Older matches remain readable without them.
+
 Browser storage remains origin-specific. In account rooms, sign in with your login and password. In single-room mode, on a new hostname, browser, or cleared site storage, enter your permanent profile code on the homepage to restore the same identity, music and effects volumes, and mute choices from the server profile. See [Permanent profile codes](#permanent-profile-codes) for login, logout, and recovery details.
 
 ## Keyboard controls and accessibility

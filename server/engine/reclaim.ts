@@ -18,6 +18,18 @@ function remapSeat(state: RoomState, oldId: string, newId: string): RoomState {
         ...rekey(round.entriesByParticipant),
         [newId]: { ...entry, id: newId },
       },
+      ...(round.privateOpening && {
+        privateOpening: {
+          ...round.privateOpening,
+          attempts: round.privateOpening.attempts.map((a) => ({ ...a, id: id(a.id) })),
+        },
+      }),
+      ...(round.privateUnexposed && {
+        privateUnexposed: {
+          ...round.privateUnexposed,
+          attempts: round.privateUnexposed.attempts.map((a) => ({ ...a, id: id(a.id) })),
+        },
+      }),
       humanGuessTrails: round.humanGuessTrails && rekey(round.humanGuessTrails),
       humanPinFeedback: round.humanPinFeedback && rekey(round.humanPinFeedback),
     };

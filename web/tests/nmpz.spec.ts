@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { watchViewReports } from './view-reports';
 import type { ClientViewState, ServerMessage } from '../../shared/protocol';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { expectedTileRequests, readHdFrame, serveSyntheticTiles } from './nmpz-tiles';
@@ -70,6 +71,18 @@ async function startNmpz(host: Page, guest: Page): Promise<void> {
   const start = host.getByRole('button', { name: 'Начать', exact: true });
   await expect(start).toBeEnabled();
   await start.click();
+}
+
+// Simulate a background tab without suppressing the HD renderer's animation frames.
+async function simulateVisibility(page: Page, visible: boolean): Promise<void> {
+  await page.evaluate((shown) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: !shown });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: shown ? 'visible' : 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, visible);
 }
 
 function watchViews(page: Page): ClientViewState[] {
@@ -266,10 +279,13 @@ test('NMPZ projects identical synthetic HD tiles at 1x and 2x without reselectin
     await host.setViewportSize({ width: 1920, height: 900 });
     const hostViews = watchViews(host);
     const guestViews = watchViews(guest);
+    const reports = watchViewReports(host);
+    const hiddenReports = watchViewReports(guest);
     const hostRequests = await serveSyntheticTiles(host);
     const guestRequests = await serveSyntheticTiles(guest);
     await join(host, server.hostUrl, 'Оля', 'desktop');
     await join(guest, server.guestUrl, 'Дима');
+    await simulateVisibility(guest, false);
     await startNmpz(host, guest);
     const original = await readHdFrame(host, 1600);
     expect(await readHdFrame(guest, 640)).toBe(original);
@@ -286,6 +302,15 @@ test('NMPZ projects identical synthetic HD tiles at 1x and 2x without reselectin
     expect(await readHdFrame(host, 2080)).toBe(original);
     expect(guestRequests).toHaveLength(expected.length);
     expect(hostRequests).toHaveLength(expected.length);
+    // The synthetic HD projection above is the actual renderer, not a fake loading ack.
+    await expect
+      .poll(() => reports)
+      .toEqual([{ phase: 'ROUND_ACTIVE', heading: frame.heading, pitch: 0, horizontalFov: 90 }]);
+
+    // The guest also loaded and drew the HD tiles, but has not seen them yet.
+    expect(hiddenReports).toEqual([]);
+    await simulateVisibility(guest, true);
+    await expect.poll(() => hiddenReports).toEqual(reports);
 
     guestRequests.length = 0;
     await guest.reload();

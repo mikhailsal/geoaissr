@@ -6,6 +6,7 @@
   import { RU } from '../i18n/ru';
   import { subscribeMapsAuthFailure } from '../lib/maps-loader';
   import { mountNmpzPanorama } from '../lib/nmpz-panorama';
+  import type { StreetViewImagery } from '../lib/street-view-imagery';
   import NmpzStill from './NmpzStill.svelte';
   import NmpzTiles from './NmpzTiles.svelte';
 
@@ -18,15 +19,22 @@
     frame: NmpzFrameView;
     browserMapsKey: string | null;
     covered: boolean;
-    onReady: (countedLoad: boolean) => void;
+    onReady: (
+      countedLoad: boolean,
+      element: HTMLElement,
+      current?: () => boolean,
+      imagery?: StreetViewImagery,
+    ) => void;
   } = $props();
   let host = $state<HTMLDivElement>();
   let failed = $state(false);
   const showPanorama = $derived(Boolean(frame.panoramaId && browserMapsKey && !failed));
 
+  const panoramaId = $derived(frame.panoramaId);
+  const heading = $derived(frame.heading);
   $effect(() => {
-    const { panoramaId, heading } = frame;
-    if (!panoramaId || !browserMapsKey || !host || failed) return;
+    const element = host;
+    if (!panoramaId || !browserMapsKey || !element || failed) return;
     const controller = new AbortController();
     const fallback = (): void => {
       if (!controller.signal.aborted) failed = true;
@@ -36,18 +44,18 @@
     const unsubscribe = subscribeMapsAuthFailure(fallback);
     void mountNmpzPanorama(
       browserMapsKey,
-      host,
+      element,
       { panoramaId, heading },
       controller.signal,
-      (ok) => {
+      (ok, current, imagery) => {
         if (!ok) {
           fallback();
           return;
         }
         window.clearTimeout(timeout);
-        if (reported) return;
+        if (reported || failed || !current()) return;
         reported = true;
-        onReady(true);
+        onReady(true, element, () => !failed && current(), imagery);
       },
     ).catch(fallback);
     return () => {
@@ -83,8 +91,8 @@
   <NmpzStill
     {frame}
     {covered}
-    onload={() => {
-      onReady(false);
+    onload={(element: HTMLImageElement) => {
+      onReady(false, element);
     }}
   />
   {#if (frame.panoramaId || frame.tilePlan || frame.hdUnavailable) && !covered}
