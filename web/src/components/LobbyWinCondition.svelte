@@ -20,10 +20,15 @@
 
   const condition = $derived(view.winCondition ?? 'rounds');
   const fields = {
-    rounds: { key: 'rounds', label: RU.lobby.roundsLabel, id: 'rounds', max: MAX_MATCH_ROUNDS },
-    score: { key: 'scoreTarget', label: 'Цель (очки)', id: 'score-target', max: MAX_GOAL_VALUE },
+    rounds: { setting: 'rounds', label: RU.lobby.roundsLabel, id: 'rounds', max: MAX_MATCH_ROUNDS },
+    score: {
+      setting: 'scoreTarget',
+      label: 'Цель (очки)',
+      id: 'score-target',
+      max: MAX_GOAL_VALUE,
+    },
     damage: {
-      key: 'startingHealth',
+      setting: 'startingHealth',
       label: 'Начальное здоровье',
       id: 'starting-health',
       max: MAX_GOAL_VALUE,
@@ -84,7 +89,7 @@
       value={current}
       onchange={(e) => {
         const accepted = readLobbyNumber(e.currentTarget, current, true);
-        if (accepted !== null && canEdit) onUpdateLobby({ [field.key]: accepted });
+        if (accepted !== null && canEdit) onUpdateLobby({ [field.setting]: accepted });
       }}
     />
   </label>

@@ -27,7 +27,7 @@ function start(overrides: Partial<SettingsFile> = {}, ids = ['h', 'g']) {
       {
         type: 'player_join',
         playerId,
-        secret: `secret-${playerId}`,
+        secret: playerId,
         name: playerId,
         color: playerId === 'h' ? 'p-1' : playerId === 'g' ? 'p-2' : 'p-3',
         isHost: playerId === 'h',

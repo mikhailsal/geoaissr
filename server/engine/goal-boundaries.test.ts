@@ -26,7 +26,7 @@ function lobby() {
         playerId,
         isHost,
         name: playerId,
-        secret: `secret-${playerId}`,
+        secret: playerId,
         color: isHost ? 'p-1' : 'p-2',
       },
       10,
