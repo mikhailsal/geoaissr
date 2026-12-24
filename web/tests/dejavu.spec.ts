@@ -393,6 +393,7 @@ test('exhaustion in a partial block reveals only the played round in final and h
     await button(page, 'Статистика').click();
     const stats = page.getByRole('dialog', { name: 'Статистика', exact: true });
     await stats.getByRole('button', { name: 'Прошлые игры' }).click();
+    await stats.getByRole('button', { name: 'Незавершённые', exact: true }).click();
     await stats.getByRole('button', { name: /Дежавю/ }).click();
     await expect(stats.getByText(stopped)).toBeVisible();
     const replay = stats.getByRole('region', { name: 'Разбор партии' });
