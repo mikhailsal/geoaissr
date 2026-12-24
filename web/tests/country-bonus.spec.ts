@@ -95,6 +95,7 @@ function seedMatch(dataDir: string) {
 async function openArchive(page: Page, server: StartedFakeApp) {
   await page.goto(server.hostUrl);
   await page.getByLabel('Ваше имя').fill('Нина');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   const statsButton = page.getByRole('button', { name: 'Статистика', exact: true });
   await expect(statsButton).toBeVisible();

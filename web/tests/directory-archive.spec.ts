@@ -1,7 +1,7 @@
 import { capture } from './results-screens';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import { enroll, startRooms } from './account-rooms-helpers';
+import { enroll, startRooms, submitLegacyClaim } from './account-rooms-helpers';
 
 // /ship: Value: protects=opening and exiting statistics from an empty directory;
 // fails_when=statistics require a seat or closing the archive loses the directory;
@@ -137,7 +137,7 @@ async function claimArchive(page: Page, url: string) {
   await page.getByLabel('Логин', { exact: true }).fill('archive-player');
   await page.getByLabel('Новый пароль', { exact: true }).fill('synthetic-archive-password');
   await page.getByLabel('Код профиля', { exact: true }).fill(viewer.profileToken);
-  await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await submitLegacyClaim(page);
   await page.getByRole('button', { name: 'Статистика', exact: true }).click();
   return page.getByRole('dialog', { name: 'Статистика' });
 }
