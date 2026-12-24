@@ -17,7 +17,11 @@ export interface PreviousPin extends LatLng {
   current?: LatLng;
 }
 
-/** Keep coincident historical pins tappable without stealing current or target clicks. */
+function overlapsZoomControls({ x, y }: Point, height: number, offline: boolean): boolean {
+  return offline && x < 70 && y > height - 124;
+}
+
+/** Keep displaced pins tappable without stealing current or target clicks. */
 function place(
   point: Point,
   occupied: Point[],
@@ -26,7 +30,7 @@ function place(
   offline: boolean,
 ): Point {
   const clear = ({ x, y }: Point) =>
-    !(offline && x < 70 && y > height - 124) &&
+    !overlapsZoomControls({ x, y }, height, offline) &&
     occupied.every((p) => Math.hypot(p.x - x, p.y - y) >= 30);
   if (clear(point) || point.x < 0 || point.y < 0 || point.x > width || point.y > height) {
     return point;
@@ -60,4 +64,34 @@ export function layoutPreviousPins(
     occupied.push(position);
     return [{ pin, anchor, position, current: pin.current && project(pin.current) }];
   });
+}
+
+/** Only move revealed ghosts. Reserve all unobstructed anchors before displacing any. */
+export function layoutGhostPins<T extends LatLng & { isGhost?: boolean }>(
+  markers: readonly T[],
+  project: Project,
+  width: number,
+  height: number,
+  offline: boolean,
+) {
+  const occupied: Point[] = [];
+  const ghosts: { pin: T; anchor: Point; position: Point }[] = [];
+  for (const pin of markers) {
+    const anchor = project(pin);
+    if (!anchor) continue;
+    if (pin.isGhost) ghosts.push({ pin, anchor, position: anchor });
+    else occupied.push(anchor);
+  }
+  const blocked = ghosts.filter(({ anchor }) => {
+    if (overlapsZoomControls(anchor, height, offline)) return true;
+    // Include the selected radius and keep the hit area clear even before selection.
+    if (occupied.some((p) => Math.hypot(p.x - anchor.x, p.y - anchor.y) < 28)) return true;
+    occupied.push(anchor);
+    return false;
+  });
+  for (const ghost of blocked) {
+    ghost.position = place(ghost.anchor, occupied, width, height, offline);
+    occupied.push(ghost.position);
+  }
+  return ghosts;
 }

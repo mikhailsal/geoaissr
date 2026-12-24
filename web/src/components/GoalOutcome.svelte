@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ghostName } from '../lib/ghost';
   import { isDynamicGoal } from '$shared/match-goals';
   import type { ClientViewState } from '$shared/protocol';
   import { DEFAULT_SCORE_TARGET } from '$shared/storage-schemas';
@@ -15,19 +16,22 @@
       return 'Три раунда без меток от игроков. Ведущий может продолжить игру.';
     }
     if (view.winCondition === 'damage') {
+      if (!view.damage) return '';
       if (view.goalReached && survivor) {
+        const ghost = view.ghosts?.find(({ id }) => id === survivor.id);
+        if (ghost) return `Победитель: ${ghostName(ghost)}`;
         const name =
           view.results?.entries.find(({ id }) => id === survivor.id)?.name ??
           view.players.find(({ id }) => id === survivor.id)?.name ??
           view.bots.find(({ id }) => id === survivor.id)?.name;
         return name ? `Победитель: ${name}` : 'Остался один участник';
       }
-      return `В борьбе за победу: ${alive.length} из ${view.damage?.length ?? 0}`;
+      return `В борьбе за победу: ${alive.length} из ${view.damage.length}`;
     }
     if (view.winCondition !== 'score') return '';
     if (view.goalReached) {
       return leader
-        ? `Победитель: ${leader.name} · ${formatPointsRu(leader.totalScore)}`
+        ? `Победитель: ${ghostName(leader)} · ${formatPointsRu(leader.totalScore)}`
         : 'Цель достигнута';
     }
     if (leader && leader.totalScore >= (view.scoreTarget ?? DEFAULT_SCORE_TARGET)) {

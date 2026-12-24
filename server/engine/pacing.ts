@@ -1,6 +1,7 @@
 import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { ensureRoundCamera } from './camera.ts';
 import { isLastRound } from './goals.ts';
-import { onStartingRoster } from './dejavu-match.ts';
+import { exhausted, onStartingRoster } from './dejavu-match.ts';
 import { finishExhausted, finishMatch } from './final.ts';
 import { handlePlayerJoinOrReclaim } from './lobby.ts';
 import { createLoadingStateForRound, maybeStartCountdown } from './round.ts';
@@ -12,13 +13,15 @@ export function advanceFromResults(state: RoomState, now: number): ReduceOutput 
     return finishMatch(state, now, []);
   }
 
-  if (state.dejavu?.remaining.length === 0) return finishExhausted(state, now);
+  const currentResults = state.results;
+  if (state.ghostPlan) state = ensureRoundCamera(state, state.roundNumber + 1);
+  if (exhausted(state, state.roundNumber + 1)) return finishExhausted(state, now);
   if (
     isDynamicGoal(state.settings) &&
     (!state.quotaSummary.sufficient || state.quotaSummary.needsResetConfirm)
   ) {
     // Leave the preview open for a manual retry after quota becomes available.
-    const results = { ...state.results, autoAdvance: false, awaitingPlayers: false };
+    const results = { ...currentResults, autoAdvance: false, awaitingPlayers: false };
     return { state: { ...state, results }, effects: [] };
   }
   const next = createLoadingStateForRound(state, state.roundNumber + 1, now);
@@ -68,7 +71,9 @@ export function handleNextRound(
 export function handleResultsDeadline(state: RoomState, now: number): ReduceOutput {
   const { results } = state;
   if (state.phase !== 'ROUND_RESULTS' || !results?.autoAdvance) return { state, effects: [] };
-  if (isLastRound(state) || state.dejavu?.remaining.length === 0 || hasNextRoundPlayer(state)) {
+  if (state.ghostPlan && !isLastRound(state))
+    state = ensureRoundCamera(state, state.roundNumber + 1);
+  if (isLastRound(state) || exhausted(state, state.roundNumber + 1) || hasNextRoundPlayer(state)) {
     return advanceFromResults(state, now);
   }
   if (results.awaitingPlayers) return { state, effects: [] };
@@ -145,7 +150,7 @@ export function skipUnavailable(
     event.roundNumber !== state.roundNumber
   )
     return { state, effects: [] };
-  if (!state.dejavu.remaining.length) return finishExhausted(state, now);
+  if (exhausted(state, state.roundNumber)) return finishExhausted(state, now);
   const next = createLoadingStateForRound(state, state.roundNumber, now);
   return {
     state: next.nextState,

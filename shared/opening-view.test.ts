@@ -40,3 +40,17 @@ test('a client cannot attach a participant, scene or time to the render receipt'
     }),
   ).toEqual(report);
 });
+
+test('panorama errors preserve the loading generation without requiring it from older clients', () => {
+  const error = {
+    type: 'client_error',
+    seq: 2,
+    source: 'pano',
+    code: 'ZERO_RESULTS',
+    message: '',
+  } as const;
+  expect(clientMessageSchema.parse(error)).toEqual(error);
+  const current = { ...error, gen: 3 };
+  expect(clientMessageSchema.parse(current)).toEqual(current);
+  expect(clientMessageSchema.safeParse({ ...error, gen: -1 }).success).toBe(false);
+});

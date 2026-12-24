@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.41] - 2026-12-24
+
+### Added
+
+- **«Призрачное дежавю» (#178)** Race your past self or an offline friend against the same clock. Ghosts replay real guesses under matching camera rules. With push on, a ghost can hurry you, and you can make it miss. The match stays in history but never counts toward official wins.
+
 ## [0.7.40] - 2026-12-24
 
 ### Added

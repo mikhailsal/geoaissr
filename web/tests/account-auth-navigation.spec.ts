@@ -5,6 +5,8 @@ async function prepareLogin(page: Page, url: string) {
   await enroll(page, url, 'owner');
   await page.getByRole('button', { name: 'Пригласить игрока' }).click();
   const invite = new URL(await page.getByLabel('Одноразовая ссылка').inputValue());
+  // Unload the owner session so the same tab boots a fresh document without cookies.
+  await page.goto('about:blank');
   await page.context().clearCookies();
   await page.goto(new URL('/', url).href);
   await page.getByLabel('Логин').fill('owner');

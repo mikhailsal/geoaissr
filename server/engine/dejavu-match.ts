@@ -2,6 +2,8 @@ import type { Opening } from '../../shared/dejavu.ts';
 import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
+import { refreshGhostLobby, snapshotGhosts } from './ghost-lobby.ts';
+import { drawGhost, type GhostPlan } from './ghost-schedule.ts';
 import { occupiedSeats } from './seats.ts';
 import type { PlayerState, RoomState } from './types.ts';
 
@@ -54,6 +56,16 @@ export function withDejavuEstimate(state: RoomState, pool: DejavuMatch): RoomSta
   return { ...state, dejavuCount: count, dejavuLockedOnly: locked };
 }
 
+/** Check all compatible draws, including possible replacements for unavailable scenes. */
+export function withGhostEstimate(state: RoomState, plan?: GhostPlan): RoomState {
+  const locked =
+    !!plan &&
+    [...plan.edges.values()].every((draws) =>
+      draws.every(({ candidate }) => requiresLockedViewer(candidate.opening)),
+    );
+  return state.dejavuLockedOnly === locked ? state : { ...state, dejavuLockedOnly: locked };
+}
+
 /** Cache the public count and private cost hint, never the candidate list. */
 export function refreshDejavuCount(
   state: RoomState,
@@ -66,7 +78,18 @@ export function refreshDejavuCount(
       return state;
     return { ...state, dejavuCount: undefined, dejavuLockedOnly: undefined };
   }
+  if (state.ghostMode) {
+    const next = refreshGhostLobby(
+      state,
+      records,
+      now,
+      !previous || previous.fakeMode !== state.fakeMode,
+    );
+    if (previous && previous.ghostLobby === next.ghostLobby) return next;
+    return withGhostEstimate(next, snapshotGhosts(next, records, now));
+  }
   if (
+    !previous?.ghostMode &&
     previous?.dejavuCount !== undefined &&
     previous.fakeMode === state.fakeMode &&
     previous.settings.region === state.settings.region &&
@@ -84,10 +107,30 @@ export function onStartingRoster(state: RoomState, player: PlayerState): boolean
   );
 }
 
+export function exhausted(state: RoomState, roundNumber: number) {
+  return state.ghostPlan
+    ? !drawGhost(state.ghostPlan, state, roundNumber)
+    : state.dejavu?.remaining.length === 0;
+}
+
 /** Reserve one panorama per round; a transient retry keeps the same reservation. */
-export function drawRevisit(state: RoomState, manualRetry: boolean): RoomState {
+export function drawRevisit(
+  state: RoomState,
+  manualRetry: boolean,
+  roundNumber = state.roundNumber,
+): RoomState {
   const pool = state.dejavu;
   if (!pool || manualRetry) return state;
+  if (state.ghostPlan) {
+    const reservation = drawGhost(state.ghostPlan, state, roundNumber);
+    if (!reservation) throw new Error('Cannot draw from an exhausted ghost schedule');
+    return {
+      ...state,
+      ghostPlan: reservation.plan,
+      ghostDraw: reservation.draw,
+      dejavu: { ...pool, pending: reservation.draw.candidate },
+    };
+  }
   const remaining = [...pool.remaining];
   const [pending] = remaining.splice(Math.floor(Math.random() * remaining.length), 1);
   if (!pending) throw new Error('Cannot draw from an exhausted Déjà Vu pool');

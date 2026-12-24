@@ -1,5 +1,5 @@
 import { isCompletedMatch, isDynamicGoal } from '../../../shared/match-goals';
-import { MAP_LABELS_RU } from '../../../shared/maps';
+import { mapTitle } from './ghost';
 import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
 import { calculateRoundScore } from '../../../shared/score';
@@ -46,7 +46,7 @@ export function formatStatsMode(mode: StatisticsMode & MatchGoalSettings): strin
   const blink = unknownMovement ? `Blink${time}` : `Blink${time} · ${movement}`;
   const labels = { moving, stationary, nmpz: 'NMPZ', blink };
   const selection = cameras.map((camera) => labels[camera]).join(', ');
-  const map = [goalLabel(mode), MAP_LABELS_RU[mode.map]].filter(Boolean).join(' · ');
+  const map = [goalLabel(mode), mapTitle(mode)].filter(Boolean).join(' · ');
   if (cameras.length === 1) return `${map} · ${selection}`;
   const order = mode.cameraShuffle ? 'в случайном порядке' : 'по очереди';
   return `${map} · ${order}: ${selection}`;

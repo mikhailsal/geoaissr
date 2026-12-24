@@ -1,5 +1,8 @@
 <script lang="ts">
+  import GhostAnswer from './GhostAnswer.svelte';
+  import GhostBadge from './GhostBadge.svelte';
   import PreviousAnswer from './PreviousAnswer.svelte';
+  import type { GhostAnswer as GhostDetails } from '$shared/ghost';
   import type { Previous } from '$shared/dejavu';
   import type { CountryBonusDisplay } from '../lib/country-bonus';
   import type { ParticipantColorId } from '$shared/colors';
@@ -21,13 +24,14 @@
     onclick,
   }: {
     id: string;
-    player: { name: string; color: ParticipantColorId; isAi: boolean };
+    player: { name: string; color: ParticipantColorId; isAi: boolean; isGhost?: true };
     answer?: CountryBonusDisplay & {
       lat: number | null;
       lng: number | null;
       roundScore: number;
       distanceKm: number | null;
       previous?: Previous;
+      ghost?: GhostDetails;
     };
     standing?: ReplayStanding;
     outOfContest?: boolean;
@@ -54,16 +58,27 @@
   }}
 >
   <span class="identity">
-    <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="sm" />
+    <Avatar
+      dimmed={player.isGhost}
+      name={player.name}
+      colorId={player.color}
+      isAi={player.isAi}
+      size="sm"
+    />
     <span class="who">
       <strong>{player.name}</strong>
+      {#if player.isGhost}<GhostBadge />{/if}
       <small>
         {#if player.isAi}ИИ ·
-        {:else}<span class="sr-only">Игрок </span>{/if}
+        {:else if !player.isGhost}<span class="sr-only">Игрок </span>{/if}
         {#if absent}
           Не участвовал
         {:else if !answer}
           Данные раунда не сохранились
+        {:else if answer.ghost}
+          {#if answer.distanceKm !== null}{formatDistanceRu(answer.distanceKm)} ·
+          {/if}
+          <GhostAnswer answer={answer.ghost} />
         {:else if answer.distanceKm === null}
           Без ответа
         {:else}
@@ -89,7 +104,7 @@
   </span>
   <span class="place"><ReplayPlace {standing} /></span>
   <ReplayScore total={standing?.totalScore} earned={answer?.roundScore} />
-  {#if answer?.previous}
+  {#if answer?.previous && !player.isGhost}
     <span class="history"
       ><PreviousAnswer previous={answer.previous} currentKm={answer.distanceKm} /></span
     >

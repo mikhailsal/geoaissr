@@ -16,9 +16,10 @@
   const players = $derived.by(() => {
     if (!results) return [];
     if (!cumulative)
-      return results.entries.map(({ id, name, color, roundScore }) => ({
+      return results.entries.map(({ id, name, color, roundScore, isGhost }) => ({
         id,
         name,
+        isGhost,
         color,
         totalScore: roundScore,
       }));

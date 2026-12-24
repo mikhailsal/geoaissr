@@ -1,14 +1,12 @@
+import { roomHumanCapacity } from '../rooms/activity.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { clearGhostLobby } from './ghost-lobby.ts';
 import { reclaimExistingPlayer } from './reclaim.ts';
 import { cameraPatch, planMixedCamera } from './camera.ts';
 import { BOT_NAME_MAX_LEN, PRESET_CONFIGS, type DifficultyPreset } from '../../shared/bot-tools.ts';
 import { avatarAppearanceSchema, type AvatarAppearance } from '../../shared/avatar.ts';
-import { remainingBotSeats, nextBotColor } from './seats.ts';
-import {
-  MAX_SAVED_BOTS,
-  type HarnessCatalogEntry,
-  type LobbySettingsPatch,
-} from '../../shared/protocol.ts';
+import { occupiedSeats, remainingBotSeats, nextBotColor } from './seats.ts';
+import { MAX_SAVED_BOTS, type LobbySettingsPatch } from '../../shared/protocol.ts';
 import type { FrameSize } from '../../shared/nmpz.ts';
 import { apiRoleProblem } from '../../shared/play-style.ts';
 import { apiModelCheckId } from './bot-eligibility.ts';
@@ -32,12 +30,13 @@ import type { PlayerState, ReduceOutput, RoomState } from './types.ts';
 
 let botSeqCounter = 0;
 
-function pickHarnessDefaults(availableHarnesses: readonly HarnessCatalogEntry[]): {
+export function newBotDefaults(state: RoomState): {
   harness: HarnessId;
   model: string;
   enabled: boolean;
   disabledReason?: string;
 } {
+  const { availableHarnesses } = state;
   const usable = availableHarnesses.find((h) => h.available);
   if (usable) {
     return {
@@ -49,7 +48,7 @@ function pickHarnessDefaults(availableHarnesses: readonly HarnessCatalogEntry[])
           : usable.id === 'codex'
             ? 'gpt-6-luna'
             : 'gemini-3.8-flash-low'),
-      enabled: usable.id !== 'api',
+      enabled: usable.id !== 'api' && remainingBotSeats(state) > 0,
     };
   }
   const first = availableHarnesses[0];
@@ -126,6 +125,10 @@ export function handleUpdateLobby(
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
 
   if ('bots' in patch) return { state, effects: [], ack: 'invalid' };
+  const { ghostMode = state.ghostMode, ...saved } = patch;
+  if (patch.ghostMode && (patch.map ?? state.settings.map) !== 'dejavu')
+    return { state, effects: [], ack: 'invalid' };
+  patch = saved;
   const hasEnabledBot = state.settings.bots.some((b) => b.enabled);
   let requestedDuration = patch.roundDurationSec ?? state.settings.roundDurationSec;
   // One patch can be corrected twice; the host reads about both.
@@ -161,9 +164,12 @@ export function handleUpdateLobby(
     },
     notices,
   );
+  if (state.ghostMode && (!ghostMode || nextSettings.map !== 'dejavu'))
+    state = clearGhostLobby(state);
   return {
     state: {
       ...state,
+      ...(ghostMode && nextSettings.map === 'dejavu' && { ghostMode: true as const }),
       settings: nextSettings,
       cameraSchedule: planMixedCamera(nextSettings, state),
       settingsNotice: notices.join('. ') || undefined,
@@ -222,11 +228,11 @@ export function handleCopyBot(state: RoomState, playerId: string, botId: string)
 export function handleAddBot(state: RoomState, playerId: string): ReduceOutput {
   const rejected = rejectBotAppend(state, playerId);
   if (rejected) return rejected;
-  const def = pickHarnessDefaults(state.availableHarnesses);
+  const def = newBotDefaults(state);
   const preset = PRESET_CONFIGS.amateur;
   return appendBot(state, {
     name: defaultSlotName(def, state.settings.bots),
-    enabled: def.enabled && remainingBotSeats(state) > 0,
+    enabled: def.enabled,
     harness: def.harness,
     model: def.model,
     effort: preset.effort,
@@ -357,38 +363,51 @@ export function handleApplyBotPreset(
   };
 }
 
-export function handlePlayerJoinOrReclaim(
-  state: RoomState,
-  opts:
-    | {
-        kind: 'join';
-        viewport?: FrameSize;
-        profileId?: string;
-        playerId: string;
-        avatar?: AvatarAppearance;
-        secret: string;
-        name: string;
-        color: BotSlotConfig['color'];
-        isHost: boolean;
-      }
-    | {
-        kind: 'reconnect';
-        viewport?: FrameSize;
-        playerId: string;
-        isHost: boolean;
-        profileId?: string;
-        avatar?: AvatarAppearance;
-      }
-    | {
-        kind: 'reclaim';
-        profileId?: string;
-        playerId: string;
-        oldPlayerId: string;
-        newSecret: string;
-        isHost?: boolean;
-      },
-): ReduceOutput {
+type SeatAction =
+  | {
+      kind: 'join';
+      viewport?: FrameSize;
+      profileId?: string;
+      playerId: string;
+      avatar?: AvatarAppearance;
+      secret: string;
+      name: string;
+      color: BotSlotConfig['color'];
+      isHost: boolean;
+    }
+  | {
+      kind: 'reconnect';
+      viewport?: FrameSize;
+      playerId: string;
+      isHost: boolean;
+      profileId?: string;
+      avatar?: AvatarAppearance;
+    }
+  | {
+      kind: 'reclaim';
+      profileId?: string;
+      playerId: string;
+      oldPlayerId: string;
+      newSecret: string;
+      isHost?: boolean;
+    };
+export function handlePlayerJoinOrReclaim(state: RoomState, opts: SeatAction): ReduceOutput {
+  const player =
+    opts.kind === 'reclaim' ? state.players[opts.oldPlayerId] : state.players[opts.playerId];
+  if (
+    state.ghosts?.length &&
+    (opts.kind === 'join' || player?.leftRoom) &&
+    occupiedSeats(state).length >= roomHumanCapacity(state)
+  )
+    return { state, effects: [], ack: 'invalid' };
   if (opts.kind === 'reconnect') {
+    if (
+      state.ghostMode &&
+      player?.profileId &&
+      opts.profileId &&
+      player.profileId !== opts.profileId
+    )
+      return { state, effects: [], ack: 'forbidden' };
     const existing = state.players[opts.playerId];
     if (!existing) return { state, effects: [] };
     const updated: PlayerState = {

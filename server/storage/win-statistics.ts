@@ -170,12 +170,16 @@ export function getWinTables(games: readonly SharedGame[], viewerName: string) {
   const byCharacter = new Map<string, Tally>();
   const firstAppearance = new Map<string, number>();
   for (const [index, { record, self }] of games.entries()) {
+    if (record.ghostMode) continue;
     const { participants } = record;
     const { competitive, contestants, winner } = matchOutcome(record);
-    const withOthers = [...contestants].some((p) => !p.isAi && p.profileId !== self.profileId);
+    const withOthers = [...contestants].some(
+      (p) => !p.isAi && !p.isGhost && p.profileId !== self.profileId,
+    );
     const models = archivedModels(record, privateModels);
     const seen = new Set<string>();
     for (const participant of participants) {
+      if (participant.isGhost) continue;
       const { id, isAi } = participant;
       const counts = competitive && contestants.has(participant);
       const name = participant === self ? viewerName : participant.name;

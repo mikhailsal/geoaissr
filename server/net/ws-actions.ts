@@ -389,6 +389,8 @@ export function dispatchEngineClientMessage(
     case 'start_match':
       return startMatchOverSocket(shell, playerId, msg);
     case 'view_rendered':
+    case 'add_ghost':
+    case 'remove_ghost':
     case 'client_error':
     case 'lobby_ready':
     case 'retry_round':

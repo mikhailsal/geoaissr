@@ -40,7 +40,7 @@
   const limitId = $props.id();
   const questionId = `${limitId}-question`;
   const bots = $derived(view.bots);
-  const capacity = $derived(lobbyCapacity(view.players.length, bots));
+  const capacity = $derived(lobbyCapacity(view.players.length, bots, view.ghosts?.length));
   const full = $derived(capacity.savedFull);
   const seatId = `${limitId}-seats`;
   const addHintId = `${limitId}-add`;

@@ -14,12 +14,15 @@ interface AggregatedParticipant {
   name: string;
   color: RoomState['players'][string]['color'];
   isAi: boolean;
+  isGhost?: true;
   totalScore: number;
   answeredRounds: number;
   totalAnsweredDistanceKm: number;
 }
 
 function participants(state: FinalMatchState, damage?: GoalProgress['damage']) {
+  // The first result block has no previous standings, even for frozen replay seats.
+  if (!state.playerOrder.length && !state.playedRounds.length && !state.roundNumber) return [];
   // The host can end a round before a newly seated human has a scored entry.
   const colors = playingColors(state);
   const agg = new Map<string, AggregatedParticipant>();
@@ -31,6 +34,18 @@ function participants(state: FinalMatchState, damage?: GoalProgress['damage']) {
       name: p.name,
       color: colors.humans.get(id) ?? p.color,
       isAi: false,
+      totalScore: 0,
+      answeredRounds: 0,
+      totalAnsweredDistanceKm: 0,
+    });
+  }
+  for (const { id, name, color } of state.ghosts ?? []) {
+    agg.set(id, {
+      id,
+      name,
+      color,
+      isAi: false,
+      isGhost: true,
       totalScore: 0,
       answeredRounds: 0,
       totalAnsweredDistanceKm: 0,
@@ -56,6 +71,7 @@ function participants(state: FinalMatchState, damage?: GoalProgress['damage']) {
         name: entry.name,
         color: entry.color,
         isAi: entry.isAi,
+        ...(entry.isGhost && { isGhost: entry.isGhost }),
         totalScore: 0,
         answeredRounds: 0,
         totalAnsweredDistanceKm: 0,

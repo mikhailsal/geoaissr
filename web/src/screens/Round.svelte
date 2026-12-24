@@ -227,6 +227,7 @@
           {remainingMs}
           totalMs={view.roundDurationSec * 1000}
           subLabel={timerSubLabel}
+          ghostPush={view.active?.ghostPushAt !== undefined}
           danger={remainingMs <= 10_000}
         />
       {/if}

@@ -62,6 +62,7 @@ export interface OpponentComparison extends RoundComparison {
 }
 
 export interface StatisticsMode extends CameraSelection {
+  ghostMode?: true;
   map: MapId;
   region: RegionId;
   moveEnabled: boolean;
@@ -76,7 +77,7 @@ export function statisticsCameraModes(mode: StatisticsMode): CameraMode[] {
 
 export function statisticsModeKey(mode: StatisticsMode): string {
   const cameras = statisticsCameraModes(mode);
-  const prefix = `${mode.map}:${mode.region}:`;
+  const prefix = `${mode.ghostMode ? 'ghost:' : ''}${mode.map}:${mode.region}:`;
   // Keep the original single-mode keys. Blink movement is independent of moveEnabled.
   const duration = mode.blinkSeconds ?? 'unknown';
   const blink = mode.blinkNmpz
@@ -113,7 +114,7 @@ export interface StatisticsMatch extends StatisticsMode, MatchGoalResult {
   /** Classic total including growth, even after elimination in damage mode. */
   score: number;
   rank: number;
-  participants: Pick<StatisticsPlayer, 'id' | 'name' | 'isAi' | 'color'>[];
+  participants: (Pick<StatisticsPlayer, 'id' | 'name' | 'isAi' | 'color'> & { isGhost?: true })[];
 }
 
 export interface PinStatistics {

@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { layoutPreviousPins, type PreviousPin, type Project } from './previous-pins';
+import {
+  layoutGhostPins,
+  layoutPreviousPins,
+  type PreviousPin,
+  type Project,
+} from './previous-pins';
 
 const project: Project = ({ lat, lng }) => ({ x: lng, y: lat });
 const pin: PreviousPin = {
@@ -33,4 +38,14 @@ test('the offline zoom controls do not cover a previous pin', () => {
   const [point] = layoutPreviousPins([{ ...pin, lng: 40 }], [], project, 320, 160, true);
   expect(point?.anchor).toEqual({ x: 40, y: 50 });
   expect(point?.position.x).toBeGreaterThanOrEqual(70);
+});
+
+test('an isolated ghost clears the zoom controls only on the offline map', () => {
+  const ghost = { lat: 0, lng: 0, isGhost: true };
+  const corner = () => ({ x: 32, y: 210 });
+  const [offline] = layoutGhostPins([ghost], corner, 320, 240, true);
+  const [online] = layoutGhostPins([ghost], corner, 320, 240, false);
+  expect(offline?.anchor).toEqual(corner());
+  expect(offline?.position.x).toBeGreaterThanOrEqual(70);
+  expect(online?.position).toEqual(corner());
 });

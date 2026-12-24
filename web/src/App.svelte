@@ -296,6 +296,7 @@
       checkingVisionBotIds={store.checkingVisionBotIds}
       visionToastByBot={store.visionToastByBot}
       onUpdateLobby={handleUpdateLobby}
+      onGhost={store.changeGhost.bind(store)}
       onManageBot={store.manageBot.bind(store)}
       botPending={store.botActionPending}
       botError={store.botActionError}

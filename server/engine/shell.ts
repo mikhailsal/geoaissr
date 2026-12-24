@@ -5,7 +5,14 @@ import {
 } from '../../shared/play-style.ts';
 import type { AckResult, ClientViewState, QuotaSummaryView } from '../../shared/protocol.ts';
 import { RESULTS_PREVIEW_MS } from '../../shared/round-pacing.ts';
-import { LATE_PIN_GRACE_MS } from '../../shared/round-timing.ts';
+import {
+  createTimerRegistry,
+  clearTimer,
+  clearAllTimers,
+  cancelGuestSeatExpiry,
+  runScheduleEffect,
+  type TimerRegistry,
+} from './shell-timers.ts';
 import type { BotSlotConfig, MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
 import {
   applyShellEvent,
@@ -27,7 +34,7 @@ import type {
   RoomState,
   RoundTarget,
 } from './types.ts';
-import { projectView } from './view.ts';
+import { projectSnapshot } from './view.ts';
 export interface ShellDeps {
   now?: () => number;
   /** Test seam: how long a round stays open after its shown end (default LATE_PIN_GRACE_MS). */
@@ -78,14 +85,6 @@ export interface RoomShell {
   flushMatchWrites: () => Promise<void>;
   dispose: () => void;
 }
-interface TimerRegistry {
-  panoTimeout: ReturnType<typeof setTimeout> | null;
-  countdown: ReturnType<typeof setTimeout> | null;
-  deadline: ReturnType<typeof setTimeout> | null;
-  botBudgets: Map<string, ReturnType<typeof setTimeout>>;
-  guestSeatExpiries: Map<string, ReturnType<typeof setTimeout>>;
-}
-
 interface EffectContext {
   deps: ShellDeps;
   timers: TimerRegistry;
@@ -94,38 +93,6 @@ interface EffectContext {
   dispatch: (event: EngineEvent) => AckResult | undefined;
   settingsWrites: ReturnType<typeof createSettingsWrites>;
   matchWrites: Promise<void>;
-}
-function createTimerRegistry(): TimerRegistry {
-  return {
-    panoTimeout: null,
-    countdown: null,
-    deadline: null,
-    botBudgets: new Map(),
-    guestSeatExpiries: new Map(),
-  };
-}
-function clearTimer(t: ReturnType<typeof setTimeout> | null): null {
-  if (t !== null) clearTimeout(t);
-  return null;
-}
-function clearAllTimers(timers: TimerRegistry): void {
-  timers.panoTimeout = clearTimer(timers.panoTimeout);
-  timers.countdown = clearTimer(timers.countdown);
-  timers.deadline = clearTimer(timers.deadline);
-  for (const t of timers.botBudgets.values()) clearTimeout(t);
-  timers.botBudgets.clear();
-  for (const t of timers.guestSeatExpiries.values()) clearTimeout(t);
-  timers.guestSeatExpiries.clear();
-}
-function scheduleDelay(
-  ctx: EffectContext,
-  atMs: number,
-  fn: () => void,
-): ReturnType<typeof setTimeout> {
-  const delayMs = Math.max(0, atMs - ctx.nowFn());
-  return setTimeout(() => {
-    if (!ctx.isDisposed()) fn();
-  }, delayMs);
 }
 function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomState): void {
   if (effect.type === 'save_settings') {
@@ -200,83 +167,6 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
   }
 }
 
-type ScheduleEffect = Extract<
-  EngineEffect,
-  {
-    type:
-      | 'schedule_pano_timeout'
-      | 'schedule_countdown'
-      | 'schedule_deadline'
-      | 'schedule_guest_seat_expiry';
-  }
->;
-
-function cancelGuestSeatExpiry(timers: TimerRegistry, playerId: string): void {
-  const existing = timers.guestSeatExpiries.get(playerId);
-  if (existing) clearTimeout(existing);
-  timers.guestSeatExpiries.delete(playerId);
-}
-function runScheduleEffect(ctx: EffectContext, effect: ScheduleEffect): void {
-  const { timers } = ctx;
-  if (effect.type === 'schedule_guest_seat_expiry') {
-    cancelGuestSeatExpiry(timers, effect.playerId);
-    timers.guestSeatExpiries.set(
-      effect.playerId,
-      scheduleDelay(ctx, effect.atMs, () => {
-        timers.guestSeatExpiries.delete(effect.playerId);
-        ctx.dispatch({ type: 'expire_disconnected_guest', playerId: effect.playerId });
-      }),
-    );
-    return;
-  }
-  if (effect.type === 'schedule_pano_timeout') {
-    timers.countdown = clearTimer(timers.countdown);
-    timers.panoTimeout = clearTimer(timers.panoTimeout);
-    timers.panoTimeout = scheduleDelay(ctx, effect.atMs, () => {
-      ctx.dispatch({ type: 'pano_load_timeout', matchId: effect.matchId, gen: effect.gen });
-    });
-    return;
-  }
-  if (effect.type === 'schedule_countdown') {
-    timers.panoTimeout = clearTimer(timers.panoTimeout);
-    timers.countdown = clearTimer(timers.countdown);
-    timers.countdown = scheduleDelay(ctx, effect.atMs, () => {
-      ctx.dispatch({ type: 'countdown_done', matchId: effect.matchId, gen: effect.gen });
-    });
-    return;
-  }
-  // schedule_deadline
-  if (effect.kind === 'bot_budget' && effect.botId) {
-    const prev = timers.botBudgets.get(effect.botId);
-    if (prev) clearTimeout(prev);
-    const bId = effect.botId;
-    timers.botBudgets.set(
-      bId,
-      scheduleDelay(ctx, effect.atMs, () => {
-        ctx.dispatch({
-          type: 'deadline_tick',
-          matchId: effect.matchId,
-          gen: effect.gen,
-          kind: 'bot_budget',
-          botId: bId,
-        });
-      }),
-    );
-    return;
-  }
-  timers.deadline = clearTimer(timers.deadline);
-  const { matchId, gen, kind, atMs } = effect;
-  const fireAt = kind === 'round' ? atMs + (ctx.deps.latePinGraceMs ?? LATE_PIN_GRACE_MS) : atMs;
-  timers.deadline = scheduleDelay(ctx, fireAt, () => {
-    const finish = () => ctx.dispatch({ type: 'deadline_tick', matchId, gen, kind });
-    const collecting = kind === 'round' ? ctx.deps.collectRoundPins?.(gen) : undefined;
-    if (collecting) {
-      void collecting.then((shouldScore) => {
-        if (shouldScore) finish();
-      });
-    } else finish();
-  });
-}
 function startBotProcesses(
   deps: ShellDeps,
   effect: Extract<EngineEffect, { type: 'start_bot_processes' }>,
@@ -308,6 +198,7 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
       cancelGuestSeatExpiry(ctx.timers, effect.playerId);
       return;
     case 'schedule_guest_seat_expiry':
+    case 'schedule_ghost':
     case 'schedule_pano_timeout':
     case 'schedule_countdown':
     case 'schedule_deadline':
@@ -346,6 +237,7 @@ function runSyncEffect(ctx: EffectContext, effect: EngineEffect, currentState: R
       return;
     }
     case 'stop_all_bots':
+      ctx.timers.ghost = clearTimer(ctx.timers.ghost);
       ctx.timers.deadline = clearTimer(ctx.timers.deadline);
       for (const t of ctx.timers.botBudgets.values()) clearTimeout(t);
       ctx.timers.botBudgets.clear();
@@ -390,6 +282,25 @@ function settingsQueue(
   });
 }
 
+function sameExcept<T extends object>(before: T, after: T, ...except: (keyof T)[]) {
+  const keys = Object.keys({ ...before, ...after }) as (keyof T)[];
+  return keys.every((key) => except.includes(key) || before[key] === after[key]);
+}
+
+// A late timer may be drained by an otherwise rejected command. Compare only
+// when the cursor moved: public updates sharing that dispatch must still go out.
+function privateClockAdvance(before: RoomState, after: RoomState) {
+  const prev = before.loadingOrActive;
+  const next = after.loadingOrActive;
+  return (
+    prev &&
+    next &&
+    prev.ghostIndex !== next.ghostIndex &&
+    sameExcept(prev, next, 'ghostIndex', 'roundDeadlineAt') &&
+    sameExcept(before, after, 'loadingOrActive')
+  );
+}
+
 function publishEffects(
   ctx: EffectContext,
   { prevState, nextState, out, historyChanged }: ReturnType<typeof applyShellEvent>,
@@ -397,9 +308,16 @@ function publishEffects(
   durable: boolean,
   notify: () => void,
 ) {
-  // Save private viewport and exposure reports without broadcasting each one.
+  // Never signal a private confirmation via a version bump. A delayed cut can
+  // also be discovered while processing an otherwise private exposure report.
+  const privateUpdate =
+    event.type === 'player_viewport' ||
+    event.type === 'view_rendered' ||
+    event.type === 'ghost_tick' ||
+    privateClockAdvance(prevState, nextState);
   const changed =
-    nextState !== prevState && event.type !== 'player_viewport' && event.type !== 'view_rendered';
+    nextState !== prevState &&
+    (!privateUpdate || prevState.loadingOrActive?.endsAt !== nextState.loadingOrActive?.endsAt);
   if (changed && prevState.gen !== nextState.gen) clearAllTimers(ctx.timers);
   const published = startsBlink(prevState, nextState);
   if (published) notify();
@@ -407,6 +325,12 @@ function publishEffects(
     if (!durable || effect.type !== 'save_settings') runSyncEffect(ctx, effect, nextState);
   }
   if (!published && (changed || historyChanged)) notify();
+}
+
+function projectRoomView(state: RoomState, viewerId: string, now: number): ClientViewState {
+  const view = projectSnapshot(state, viewerId, now);
+  // Pending history must not restore lobby details hidden from this viewer.
+  return state.ghostMode && !view.ghostMode ? view : historyView(state, view);
 }
 
 export function createRoomShell(
@@ -453,6 +377,7 @@ export function createRoomShell(
 
   function dispatch(event: EngineEvent, durable = false): AckResult | undefined {
     if (disposed) return undefined;
+    if (event.type === 'add_ghost' && state.ghostMode && historyPending(state)) return 'invalid';
     if (event.type === 'start_match' && historyPending(state)) {
       return state.players[event.playerId]?.isHost ? 'invalid' : 'forbidden';
     }
@@ -470,7 +395,7 @@ export function createRoomShell(
     getState,
     getMatchRecords: () => records,
     getVersion: () => version,
-    getView: (viewerId) => historyView(state, projectView(state, viewerId, nowFn())),
+    getView: (viewerId) => projectRoomView(state, viewerId, nowFn()),
     dispatch,
     saveBotAppearance: (event) =>
       ctx.settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),

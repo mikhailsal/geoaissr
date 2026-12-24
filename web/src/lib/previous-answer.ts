@@ -1,3 +1,4 @@
+import type { GhostAnswer } from '../../../shared/ghost';
 import type { Previous } from '../../../shared/dejavu';
 import { formatRoundCamera, RU } from '../i18n/ru';
 
@@ -18,9 +19,15 @@ function mode(camera: Previous['camera']): string {
   return parts.join(' · ');
 }
 
-function context(previous: Previous): string {
+export function ghostContext(answer: GhostAnswer): string {
+  if (answer.status === 'miss') return 'Не успел';
+  if (!answer.outcome) return `${mode(answer.camera)} · Время неизвестно`;
+  return context(answer);
+}
+
+function context(previous: Previous | GhostAnswer): string {
   const camera = mode(previous.camera);
-  if (!previous.pin) return camera;
+  if ('pin' in previous && !previous.pin) return camera;
   if (previous.outcome === 'automatic') return `${camera} · Автозачёт`;
   if (previous.elapsedMs === undefined) return `${camera} · Время неизвестно`;
   const second = Math.max(1, Math.ceil(previous.elapsedMs / 1000));

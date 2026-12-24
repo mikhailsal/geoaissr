@@ -25,7 +25,9 @@ export function subjectKey(participant: Participant): string {
 
 export function sharedMatches(records: readonly MatchRecord[], profileId: string) {
   return records.flatMap((record) => {
-    const self = record.participants.find((p) => !p.isAi && p.profileId === profileId);
+    const self = record.participants.find(
+      (p) => !p.isAi && !p.isGhost && p.profileId === profileId,
+    );
     return self && record.playedRounds > 0 ? [{ record, self }] : [];
   });
 }

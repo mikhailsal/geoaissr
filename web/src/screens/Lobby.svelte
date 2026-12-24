@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { GhostAction } from '../lib/ghost';
   import RoomMenu from '../components/RoomMenu.svelte';
   import { tick, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarAppearance } from '$shared/avatar';
@@ -34,6 +35,7 @@
     startError: string | null;
     checkingVisionBotIds: ReadonlyMap<string, unknown>;
     visionToastByBot: Record<string, VisionToast | undefined>;
+    onGhost: GhostAction;
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
     onManageBot: (action: BotAction) => void;
     botPending: boolean;
@@ -64,6 +66,7 @@
     startError,
     checkingVisionBotIds,
     visionToastByBot,
+    onGhost,
     onUpdateLobby,
     onManageBot,
     botPending,
@@ -170,9 +173,10 @@
   });
   const usedColors = $derived<ParticipantColorId[]>([
     ...view.players.map((p) => p.color),
+    ...(view.ghosts ?? []).map((seat) => seat.color),
     ...view.bots.filter((b) => b.enabled).map((b) => b.color),
   ]);
-  const capacity = $derived(lobbyCapacity(view.players.length, view.bots));
+  const capacity = $derived(lobbyCapacity(view.players.length, view.bots, view.ghosts?.length));
   const minDurationSec = $derived(capacity.playing > 0 ? 60 : 30);
 </script>
 
@@ -225,7 +229,14 @@
       roomDialog = null;
     }}
   >
-    <LobbySettingsPanel {view} {minDurationSec} {connected} {onUpdateLobby} {onConfirmQuotaReset} />
+    <LobbySettingsPanel
+      {view}
+      {minDurationSec}
+      {connected}
+      {onGhost}
+      {onUpdateLobby}
+      {onConfirmQuotaReset}
+    />
     {#if !roomActions}<DiagnosticsInfo />{/if}
   </LobbyDialog>
 {:else if roomDialog === 'bots' && view.viewerIsHost}

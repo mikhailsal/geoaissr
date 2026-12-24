@@ -1,3 +1,4 @@
+import { exhausted } from './dejavu-match.ts';
 import { forfeitDamage, isLastRound } from './goals.ts';
 import { planMixedCamera } from './camera.ts';
 import { playingColors } from './seats.ts';
@@ -16,8 +17,9 @@ export function applyForfeit(
   playerId: string,
   now: number,
 ): ReduceOutput | undefined {
+  if (state.settings.winCondition !== 'damage') return;
   // With no next draw, scoring has already decided completion or exhaustion.
-  if (state.phase === 'ROUND_RESULTS' && state.dejavu?.remaining.length === 0) return;
+  if (state.phase === 'ROUND_RESULTS' && exhausted(state, state.roundNumber + 1)) return;
   forfeitDamage(state, playerId);
   return finishForfeitIfDecided(state, now);
 }
@@ -98,7 +100,14 @@ function freezeRoundColors(state: RoomState): RoomState {
 }
 
 export function finishMatch(state: RoomState, now: number, effects: EngineEffect[]): ReduceOutput {
-  if (state.dejavu) state = { ...state, dejavu: undefined };
+  if (state.dejavu)
+    state = {
+      ...state,
+      ghostViewerProfiles: state.ghostMode ? Object.values(state.dejavu.profiles) : undefined,
+      dejavu: undefined,
+      ghostPlan: undefined,
+      ghostDraw: undefined,
+    };
   state = freezeRoundColors(state);
   if (state.playedRounds.length > 0) {
     effects.push({ type: 'append_match_record', match: state, endedAt: now });
@@ -187,7 +196,13 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
     state: {
       ...state,
       cameraSchedule: planMixedCamera(settings),
+      ghostMode: undefined,
+      ghostViewerProfiles: undefined,
+      ghosts: undefined,
       previousFinal: {
+        ghostMode: state.ghostMode,
+        ghostViewerProfiles: state.ghostViewerProfiles,
+        ghosts: state.ghosts,
         stopReason: state.stopReason,
         cameraSchedule: state.cameraSchedule,
         damageIds: state.damageIds,

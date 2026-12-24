@@ -95,7 +95,7 @@ function bot({ id, name, color }: RoundResultEntryView): BotSlotLobbyView {
   };
 }
 
-type Scenario = 'rounds' | 'damage' | 'mixed' | 'edge' | 'chip' | 'short';
+type Scenario = 'ghost-preview' | 'rounds' | 'damage' | 'mixed' | 'edge' | 'chip' | 'short';
 export const longName = 'СамыйДлинныйПортугальскийНик';
 const names = [
   'Оля',
@@ -206,6 +206,20 @@ function roundView(count: 4 | 12, scenario: Scenario): ClientViewState {
   };
 }
 
+function ghostPreview(view: ClientViewState): ClientViewState {
+  if (!view.results) throw new Error('Missing preview results');
+  return {
+    ...view,
+    map: 'dejavu',
+    ghostMode: true,
+    ghosts: [{ id: 'ghost', name: 'Оля', color: 'p-5', isGhost: true }],
+    pauseEveryRounds: 2,
+    winCondition: 'damage',
+    damage: undefined,
+    results: { ...view.results, autoAdvance: true, matchStandings: undefined },
+  };
+}
+
 /** Replay protocol snapshots through the real client without launching eleven bots. */
 export async function openRoundRoster(
   page: Page,
@@ -213,7 +227,10 @@ export async function openRoundRoster(
   count: 4 | 12,
   scenario: Scenario = 'damage',
 ) {
-  const view = roundView(count, scenario);
+  const view =
+    scenario === 'ghost-preview'
+      ? ghostPreview(roundView(count, 'damage'))
+      : roundView(count, scenario);
   let socket: WebSocketRoute | undefined;
   function send(message: ServerMessage) {
     if (!socket) throw new Error('No round socket');

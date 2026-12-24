@@ -63,7 +63,7 @@ export function opponentStatistics(subjectKey: (participant: Participant) => str
     match(participants: Participant[], self: Participant, diagonal: number | null) {
       const peers = new Map(
         participants
-          .filter((p) => p !== self)
+          .filter((p) => p !== self && !p.isGhost)
           .map((p) => [p.id, { id: subjectKey(p), isAi: p.isAi }]),
       );
       return (country: string, mine: number, answers: ArchivedAnswer[]) => {

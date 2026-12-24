@@ -9,8 +9,8 @@ import { makeRoom, makeSettings, makeTarget } from '../engine/reduce-test-fixtur
 import { reduce } from '../engine/reduce.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
-import { createQuotaManager } from '../storage/quota.ts';
-import { createRoomQuota } from './runtime-quota.ts';
+import { buildQuotaSummaryForRoom, createQuotaManager } from '../storage/quota.ts';
+import { createRoomQuota, quotaOptions } from './runtime-quota.ts';
 
 // Value: protects=manual retry can reach a recovered provider without borrowing another room's quota;
 // fails_when=retry uses a dead lease, consumes peers' reservations, or records a replay debit; seam=image service to shared quota.
@@ -503,6 +503,60 @@ for (const mode of ['pooled', 'standalone'] as const) {
       expect(lease.manager.canStartMatch(opts).allowed).toBe(true);
     } finally {
       lease.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+// Value: protects=ghost seats reduce pooled viewer loads without consuming AI slots;
+// fails_when=the lobby or next round quotes more seats than the lease holds.
+for (const dynamic of [false, true]) {
+  test(`pooled ghost admission matches the ${dynamic ? 'next round' : 'fixed match'} lease`, () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'geo-ghost-quota-'));
+    const ledger = createQuotaManager(path.join(dir, 'quota.json'), Date.now, {
+      ceilings: { mapLoads: 18, panoLoads: 18 },
+    });
+    const room = createRoomQuota(ledger, () => undefined);
+    const peer = createRoomQuota(ledger, () => undefined);
+    try {
+      const [slot] = mixedLoading().settings.bots;
+      if (!slot) throw new Error('Missing bot');
+      const bots = Array.from({ length: 10 }, (_, i) => ({ ...slot, id: `bot-${i}` }));
+      const state = makeRoom({
+        phase: dynamic ? 'ROUND_RESULTS' : 'LOBBY',
+        roundNumber: dynamic ? 1 : 0,
+        playerOrder: ['host'],
+        ghostMode: true,
+        ghosts: [{ id: 'ghost', name: 'Призрак', color: 'p-2', isGhost: true }],
+        settings: makeSettings({
+          map: 'dejavu',
+          rounds: 1,
+          winCondition: dynamic ? 'score' : 'rounds',
+          bots,
+        }),
+      });
+      const other = makeRoom({
+        phase: 'ROUND_LOADING',
+        roundNumber: 1,
+        settings: makeSettings({ rounds: 1, bots: [slot] }),
+      });
+      peer.observe(other);
+      const opts = quotaOptions(state);
+      expect(buildQuotaSummaryForRoom(room.manager, opts)).toMatchObject({
+        sufficient: true,
+        mapWorstCase: 2,
+        panoWorstCase: 2,
+      });
+      expect(room.manager.canStartMatch({ ...opts, ghostCount: 0 }).allowed).toBe(false);
+      room.observe({ ...state, phase: 'ROUND_LOADING', roundNumber: state.roundNumber + 1 });
+      const peerOpts = quotaOptions(other);
+      expect(peer.manager.canStartMatch(peerOpts).allowed).toBe(true);
+      expect(peer.manager.canStartMatch({ ...peerOpts, botMoveLimits: [0, 0] }).allowed).toBe(
+        false,
+      );
+    } finally {
+      room.dispose();
+      peer.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   });

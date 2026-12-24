@@ -9,6 +9,7 @@ import {
 } from './lobby-navigation';
 import { showFinal, submitAt } from './results-fixture';
 import { capture } from './results-screens';
+import { openRoundRoster } from './round-roster';
 import { countRoundRows } from './round-density';
 
 const moscow = { lat: 55.7558, lng: 37.6173 };
@@ -245,6 +246,20 @@ test('Portugal at 1600×940 shows all four 10,000 HP results before scrolling', 
   try {
     await page.setViewportSize({ width: 1600, height: 940 });
     expect(await countRoundRows(page, app.hostUrl, 4, 'damage')).toBe(4);
+  } finally {
+    await app.stop();
+  }
+});
+
+test('a delayed ghost preview shows round scores without inventing HP or exclusions', async ({
+  page,
+}) => {
+  const app = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    await openRoundRoster(page, app.hostUrl, 4, 'ghost-preview');
+    await expect(page.getByRole('row').filter({ hasText: 'Оля' })).toBeVisible();
+    await expect(page.getByText(/В борьбе за победу|Вне зачёта/)).toHaveCount(0);
+    await expect(page.getByTestId('damage-result')).toHaveCount(0);
   } finally {
     await app.stop();
   }

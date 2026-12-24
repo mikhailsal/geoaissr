@@ -17,6 +17,7 @@ export interface PinOverlaySpec {
   label: string;
   isAi?: boolean;
   isTarget?: boolean;
+  isGhost?: boolean;
   selected?: boolean;
   onClick?: () => void;
 }
@@ -319,7 +320,9 @@ export async function mountReusableResultsMap(
           strokeOpacity: selectedId === pin.id ? 1 : 0.72,
           strokeWeight: selectedId === pin.id ? 4 : 2,
         });
-        entry.overlays.push(line, createPinOverlay(libs, entry.map, pin));
+        entry.overlays.push(line);
+        // GhostPins owns the button, but the score line still ends at the real guess.
+        if (!pin.isGhost) entry.overlays.push(createPinOverlay(libs, entry.map, pin));
       }
 
       entry.overlays.push(

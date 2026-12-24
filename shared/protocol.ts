@@ -1,3 +1,10 @@
+import type { GhostView, GhostAnswer } from './ghost.ts';
+export type { GhostSeat, GhostChoice, GhostAnswer } from './ghost.ts';
+import {
+  mapLoadedMessageSchema,
+  clientErrorMessageSchema as clientErrorBaseSchema,
+} from './client-map-messages.ts';
+export { mapLoadedMessageSchema };
 import type { QuotaSummaryView } from './quota-view.ts';
 export type { QuotaMetricView, QuotaSummaryView } from './quota-view.ts';
 import type { Opening, Previous } from './dejavu.ts';
@@ -60,7 +67,11 @@ import { nmpzViewportSchema, type NmpzFrameView } from './nmpz.ts';
 import type { HarnessCatalogEntry } from './harness-catalog.ts';
 export type { ApiModelInfo, HarnessCatalogEntry } from './harness-catalog.ts';
 import type { MapId } from './maps.ts';
-import { updateLobbyMessageSchema } from './lobby-messages.ts';
+import {
+  updateLobbyMessageSchema,
+  addGhostMessageSchema,
+  removeGhostMessageSchema,
+} from './lobby-messages.ts';
 export * from './lobby-messages.ts';
 import type { RoundCompletion } from './round-timing.ts';
 import type { PinPointFeedback } from './guess-trail.ts';
@@ -110,19 +121,10 @@ export const simpleSeqMessageSchema = z.object({
   seq: z.number().int().nonnegative(),
 });
 
-export const mapLoadedMessageSchema = z.object({
-  type: z.literal('map_loaded'),
-  seq: z.number().int().nonnegative(),
-  kind: z.enum(['guess', 'results']),
-});
-export const clientErrorMessageSchema = z.object({
-  type: z.literal('client_error'),
+export const clientErrorMessageSchema = clientErrorBaseSchema.extend({
   gen: z.number().int().nonnegative().optional(),
-  seq: z.number().int().nonnegative(),
-  source: z.enum(['maps_js', 'pano', 'map']),
-  code: z.string().max(120),
-  message: z.string().max(400),
 });
+
 export const setPinMessageSchema = z.object({
   type: z.literal('set_pin'),
   seq: z.number().int().nonnegative(),
@@ -165,6 +167,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   resetBotWinsMessageSchema,
   pingMessageSchema,
   updateLobbyMessageSchema,
+  addGhostMessageSchema,
+  removeGhostMessageSchema,
   addBotMessageSchema,
   copyBotMessageSchema,
   removeBotMessageSchema,
@@ -258,6 +262,8 @@ export interface RoundResultEntryView extends BotReasoning, BotAccounting {
   id: string;
   name: string;
   color: (typeof PARTICIPANT_COLOR_IDS)[number];
+  isGhost?: true;
+  ghost?: GhostAnswer;
   isAi: boolean;
   rank: number;
   lat: number | null;
@@ -296,7 +302,7 @@ export type BotSlotLobbyView = BotSlotConfig & {
 type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIndex?: number };
 export type DamageSeat = Omit<NonNullable<MatchGoalResult['damage']>[number], 'rank' | 'score'>;
 type ScoringRules = CountryBonusSettings & RoundGrowthSettings & MatchGoalSettings;
-export interface ClientViewState extends CameraOptions, ScoringRules {
+export interface ClientViewState extends CameraOptions, ScoringRules, GhostView {
   dejavuCount?: number;
   goalReached?: boolean;
   damage?: DamageSeat[];
@@ -347,6 +353,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
   active?: RoundCameraView & {
     opening?: Opening;
     blinkEndsAt?: number;
+    ghostPushAt?: number;
     endsAt: number;
     allHumansConfirmed: boolean;
     myPin: { lat: number; lng: number } | null;
@@ -369,6 +376,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
     countryNameRu: string;
     entries: RoundResultEntryView[];
     matchStandings?: {
+      isGhost?: true;
       id: string;
       name: string;
       rank: number;

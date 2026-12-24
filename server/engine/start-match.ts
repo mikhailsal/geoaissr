@@ -6,7 +6,8 @@ import { getRegionLabelRu } from '../../shared/regions.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { botStartProblem } from './bot-eligibility.ts';
 import { planMixedCamera } from './camera.ts';
-import { buildDejavu, withDejavuEstimate } from './dejavu-match.ts';
+import { buildDejavu, withDejavuEstimate, withGhostEstimate } from './dejavu-match.ts';
+import { snapshotGhosts } from './ghost-lobby.ts';
 import { createLoadingStateForRound } from './round-loading.ts';
 import { occupiedSeats, remainingBotSeats } from './seats.ts';
 import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
@@ -21,7 +22,7 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
   }
   if (state.settings.winCondition === 'damage') {
     const enabledBots = state.settings.bots.filter((bot) => bot.enabled).length;
-    if (occupiedSeats(state).length + enabledBots < 2) {
+    if (occupiedSeats(state).length + enabledBots + (state.ghosts?.length ?? 0) < 2) {
       reasons.push('Для игры на выбывание нужны хотя бы два участника. Можно добавить ИИ.');
     }
   }
@@ -49,6 +50,12 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
     reasons.push('Сохраняем результаты партии. Дождитесь обновления «Дежавю».');
     return reasons;
   }
+  if (state.ghostMode) {
+    if (!state.ghosts?.length) reasons.push('Добавьте призрака для игры в «Призрачное дежавю».');
+    else if (!state.ghostLobby?.fits)
+      reasons.push('Недостаточно общих панорам для выбранных раундов и режимов камеры.');
+    return reasons;
+  }
   const emptyReason =
     map === 'dejavu'
       ? dejavuShortage(
@@ -70,9 +77,18 @@ export function handleStartMatch(
   const host = state.players[playerId];
   if (!host?.isHost) return { state, effects: [], ack: 'forbidden' };
   if (state.phase !== 'LOBBY' || host.finalViewerId) return { state, effects: [], ack: 'invalid' };
-  const pool = state.settings.map === 'dejavu' ? buildDejavu(state, records, now) : undefined;
+  const ghostPlan = state.ghostMode ? snapshotGhosts(state, records, now) : undefined;
+  if (state.ghostMode && (!ghostPlan || !state.ghostLobby?.fits))
+    return { state, effects: [], ack: 'invalid' };
+  const pool = ghostPlan
+    ? { profiles: ghostPlan.profiles, remaining: [] }
+    : state.settings.map === 'dejavu'
+      ? buildDejavu(state, records, now)
+      : undefined;
   if (pool) {
-    const estimated = withDejavuEstimate(state, pool);
+    const estimated = ghostPlan
+      ? withGhostEstimate(state, ghostPlan)
+      : withDejavuEstimate(state, pool);
     // A fresh intersection can change the cost even when the count stays the same.
     state =
       refreshQuota && estimated.dejavuLockedOnly !== state.dejavuLockedOnly
@@ -97,6 +113,9 @@ export function handleStartMatch(
   const freshState: RoomState = {
     ...state,
     ...(pool && { dejavu: structuredClone(pool), dejavuCount: undefined }),
+    ghostLobby: undefined,
+    ghostBindings: undefined,
+    ghostPlan: ghostPlan && structuredClone(ghostPlan),
     previousFinal: undefined,
     lobbyReadyIds: undefined,
     players: state.previousFinal

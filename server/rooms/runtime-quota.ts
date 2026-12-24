@@ -70,6 +70,7 @@ export function quotaOptions(state: RoomState) {
   return {
     rounds: dynamic ? 1 : state.settings.rounds,
     humanCount: state.playerOrder.length,
+    ghostCount: state.ghosts?.length ?? 0,
     botMoveLimits,
     // Before the draw any fixed replay might require a locked SDK panorama. Reserve
     // those loads both in the lobby estimate and in the concurrent-room lease.
@@ -82,6 +83,10 @@ export function quotaOptions(state: RoomState) {
   };
 }
 
+function pooledHumanCapacity(opts: Parameters<QuotaManager['canStartMatch']>[0]) {
+  return matchHumanCapacity(opts.botMoveLimits.length + (opts.ghostCount ?? 0));
+}
+
 function budget(state: RoomState, rounds?: number) {
   const options = quotaOptions(state);
   const bots = options.botMoveLimits.length;
@@ -89,7 +94,7 @@ function budget(state: RoomState, rounds?: number) {
     ...calculateWorstCaseMatchCost({
       ...options,
       rounds: rounds ?? options.rounds,
-      humanCount: matchHumanCapacity(bots),
+      humanCount: pooledHumanCapacity(options),
     }),
     bots,
   };
@@ -164,7 +169,7 @@ function roomManager(
     canStartMatch: (opts) =>
       preflight(base, held(pool, own), {
         ...opts,
-        humanCount: matchHumanCapacity(opts.botMoveLimits.length),
+        humanCount: pooledHumanCapacity(opts),
       }),
     tryReservePanorama(count) {
       return !own.nmpzRound && manager.tryReserveStatic(count);

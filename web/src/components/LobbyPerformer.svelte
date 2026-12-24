@@ -12,6 +12,7 @@
   interface Member {
     name: string;
     wins6h: number;
+    isGhost?: true;
     color: ParticipantColorId;
     slotLabel: string | null;
     note?: string;
@@ -89,7 +90,8 @@
 </script>
 
 <article
-  aria-label={name}
+  aria-label={member.isGhost ? `Призрак: ${name}` : name}
+  data-testid={member.isGhost ? 'ghost-performer' : undefined}
   class="performer group-{layout}"
   class:lead={position === 0}
   class:wing={position === 1 || position === 2}
@@ -104,7 +106,7 @@
   style:--side={String(side)}
   style:--participant-color={'var(--' + member.color + ')'}
 >
-  <div class="figure">
+  <div class="figure" class:ghost={member.isGhost}>
     <TurnableAvatar
       appearance={member.appearance}
       {name}
@@ -114,34 +116,39 @@
       {manualYaw}
       {facingYaw}
       followPointer={self}
-      disabled={!canSpin}
+      disabled={!canSpin || member.isGhost}
       {paused}
     />
   </div>
-  <button
-    type="button"
-    class="nameplate edit"
-    class:ready
-    aria-label={action}
-    aria-describedby={description ? noteId : undefined}
-    title={[action, status, member.note].filter(Boolean).join(' · ')}
-    aria-haspopup="dialog"
-    onclick={onEdit}
-  >
-    {#if away}<WifiOff size={16} aria-hidden="true" />
-    {:else if member.viewingFinal}<Clock3 size={16} aria-hidden="true" />
-    {:else if member.ai}<Settings2 size={16} aria-hidden="true" />
-    {:else if editable}<Shirt size={16} aria-hidden="true" />
-    {:else}<Eye size={16} aria-hidden="true" />{/if}
-    <span>{caption}</span>
-    {#if ready}<ReadyMark />{/if}
-  </button>
-  {#if description}
-    <span id={noteId} class="sr-only">{description}</span>
+  {#if member.isGhost}
+    <span class="nameplate"><span>{name}</span></span>
+    <span class="wins-plate" data-testid="ghost-badge">Призрак</span>
+  {:else}
+    <button
+      type="button"
+      class="nameplate edit"
+      class:ready
+      aria-label={action}
+      aria-describedby={description ? noteId : undefined}
+      title={[action, status, member.note].filter(Boolean).join(' · ')}
+      aria-haspopup="dialog"
+      onclick={onEdit}
+    >
+      {#if away}<WifiOff size={16} aria-hidden="true" />
+      {:else if member.viewingFinal}<Clock3 size={16} aria-hidden="true" />
+      {:else if member.ai}<Settings2 size={16} aria-hidden="true" />
+      {:else if editable}<Shirt size={16} aria-hidden="true" />
+      {:else}<Eye size={16} aria-hidden="true" />{/if}
+      <span>{caption}</span>
+      {#if ready}<ReadyMark />{/if}
+    </button>
+    {#if description}
+      <span id={noteId} class="sr-only">{description}</span>
+    {/if}
+    <div class="wins-plate" role="img" aria-label={`Побед за 6 часов: ${member.wins6h} — ${name}`}>
+      <Trophy size={14} aria-hidden="true" /><span aria-hidden="true">{member.wins6h}</span>
+    </div>
   {/if}
-  <div class="wins-plate" role="img" aria-label={`Побед за 6 часов: ${member.wins6h} — ${name}`}>
-    <Trophy size={14} aria-hidden="true" /><span aria-hidden="true">{member.wins6h}</span>
-  </div>
   <div class="action-cue" role="status" aria-atomic="true">
     {#if gesture}
       <span class="sr-only">{name} — {gestureLabels[gesture.kind]}</span>
@@ -293,6 +300,9 @@
     .group-7.outer {
       --distance: 42%;
     }
+  }
+  .figure.ghost {
+    opacity: 0.55;
   }
   .away .figure {
     opacity: 0.65;

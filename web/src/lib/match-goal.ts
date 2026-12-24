@@ -42,8 +42,8 @@ export function liveGoalLabel(
   view: MatchGoalSettings & Pick<ClientViewState, 'damage' | 'viewerId' | 'viewerIsSpectator'>,
 ): string {
   if (view.winCondition !== 'damage') return goalLabel(view);
-  if (view.viewerIsSpectator) return 'На выбывание';
-  const me = view.damage?.find((entry) => entry.id === view.viewerId);
+  if (view.viewerIsSpectator || !view.damage) return 'На выбывание';
+  const me = view.damage.find((entry) => entry.id === view.viewerId);
   if (!me) return 'Вне зачёта · за очки';
   return me.health > 0 ? `${formatNumberRu(me.health)} HP` : 'Выбыли · за очки';
 }

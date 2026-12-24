@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ghostName, unranked } from '../lib/ghost';
   import confetti from 'canvas-confetti';
   import { prefersReducedMotion } from '../lib/keys';
   import type { AvatarAppearance } from '$shared/avatar';
@@ -42,7 +43,7 @@
   const champion = $derived(
     topWinners.length === 1 && fin.playedRounds ? topWinners[0] : undefined,
   );
-  const bestHuman = $derived(contestants.find((s) => !s.isAi));
+  const bestHuman = $derived(contestants.find((s) => !s.isAi && !s.isGhost));
   const survivor = $derived(fin.damage?.find((seat) => seat.id === champion?.id));
   const headline = $derived.by(() => {
     if (fin.stopReason || (isDynamicGoal(fin) && !fin.completed))
@@ -52,11 +53,11 @@
       return RU.final.emptyFinal;
     }
     if (topWinners.length > 1) {
-      return RU.final.tieHeading(topWinners.map((w) => w.name));
+      return RU.final.tieHeading(topWinners.map(ghostName));
     }
     const sole = topWinners[0];
     if (!sole) return RU.final.emptyFinal;
-    return sole.isAi ? RU.final.winnerAi(sole.name) : RU.final.winnerHuman(sole.name);
+    return sole.isAi ? RU.final.winnerAi(sole.name) : RU.final.winnerHuman(ghostName(sole));
   });
   let hero = $state<HTMLElement>();
   let figure: HTMLDivElement | undefined = $state();
@@ -131,6 +132,9 @@
         <h3 class="display-title winner-line">{headline}</h3>
       {:else}
         <h2 class="display-title winner-line" tabindex="-1">{headline}</h2>
+      {/if}
+      {#if fin.standings.some((row) => row.isGhost)}
+        <p class="sub-line" data-testid="ghost-unranked">{unranked}</p>
       {/if}
       {#if fin.playedRounds && topWinners[0]}<strong
           >{#if survivor}{formatNumberRu(survivor.health)} HP ·

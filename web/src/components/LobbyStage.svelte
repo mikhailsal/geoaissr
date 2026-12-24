@@ -8,7 +8,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarGesture } from '$shared/avatar';
   import { MAX_HUMANS, type ClientViewState, type ConfirmedReaders } from '$shared/protocol';
-  import { MAP_LABELS_RU } from '$shared/maps';
+  import { ghostPerformer, mapTitle as mapLabel } from '../lib/ghost';
   import { getRegionLabelRu } from '$shared/regions';
   import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
   import { fallbackNote, styleSuffix } from '../lib/play-style';
@@ -104,6 +104,7 @@
       ai: false,
       available: p.connected,
     })),
+    ...(view.ghosts ?? []).map(ghostPerformer),
     ...stageBots,
   ]);
   const me = $derived(members.find((p) => p.id === view.viewerId));
@@ -119,9 +120,9 @@
   const narrowSix = $derived(
     visible.length === 6 && seats !== undefined && seats.width <= 559 && seats.height >= 400,
   );
-  const capacity = $derived(lobbyCapacity(view.players.length, view.bots));
+  const capacity = $derived(lobbyCapacity(view.players.length, view.bots, view.ghosts?.length));
   const readyIds = $derived(view.lobbyReadyIds ?? []);
-  const mapTitle = $derived(`${MAP_LABELS_RU[view.map]} · ${getRegionLabelRu(view.region)}`);
+  const mapTitle = $derived(`${mapLabel(view)} · ${getRegionLabelRu(view.region)}`);
   const gameFormat = $derived(
     `${goalLabel(view) || formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
   );
@@ -271,9 +272,7 @@
         <Settings2 size={18} aria-hidden="true" />
         <span id={formatId}
           ><strong title={mapTitle}
-            >{MAP_LABELS_RU[view.map]} · <CountryName
-              name={getRegionLabelRu(view.region)}
-            /></strong
+            >{mapLabel(view)} · <CountryName name={getRegionLabelRu(view.region)} /></strong
           ><small title={gameFormat}>{gameFormat}</small></span
         >
       </button>
