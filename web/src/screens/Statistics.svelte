@@ -6,18 +6,15 @@
   import SegmentedControl from '../components/SegmentedControl.svelte';
   import { ArrowLeft } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
-  import type {
-    PinHighlight,
-    StatisticsMatchDetail,
-    StatisticsOverview as Overview,
-  } from '$shared/statistics';
+  import type { PinHighlight, StatisticsMatchDetail, StatisticsUpdate } from '$shared/statistics';
   import AppHeader from '../components/AppHeader.svelte';
-  import StatisticsPlayers from '../components/StatisticsPlayers.svelte';
+  import StatisticsFilters from '../components/StatisticsFilters.svelte';
   import InlineState from '../components/InlineState.svelte';
-  import StatisticsMatches from '../components/StatisticsMatches.svelte';
+  import StatisticsSidebar from '../components/StatisticsSidebar.svelte';
   import StatisticsOverview from '../components/StatisticsOverview.svelte';
   import StatisticsReplay from '../components/StatisticsReplay.svelte';
-  import { fetchStatisticsMatch, fetchStatisticsOverview } from '../lib/statistics';
+  import { StatisticsData } from '../lib/statistics-data.svelte';
+  import { fetchStatisticsMatch } from '../lib/statistics';
 
   let {
     profileToken,
@@ -38,78 +35,48 @@
   const titleId = $props.id();
   let dialog: HTMLDialogElement;
   let body: HTMLDivElement;
-  type Tab = 'overview' | 'history' | 'wins';
-  let previousTab: Tab = 'overview';
-  $effect(() => {
-    if (previousTab !== tab) body.scrollTop = 0;
-    previousTab = tab;
-  });
-  let replayFocus: HTMLDivElement | undefined = $state();
-  let playerId = $state('self');
+  type Tab = 'overview' | 'history' | 'wins' | 'excluded';
   let tab = $state<Tab>('overview');
+  let replayFocus: HTMLDivElement | undefined = $state();
   let winsByModel = $state(false);
   let winsWithOthers = $state(false);
-  let overview = $state<Overview | null>(null);
+  const data = new StatisticsData(() => profileToken, closeMatch);
+  const overview = $derived(data.overview);
+  const excluded = $derived(tab === 'excluded');
+  const history = $derived(tab === 'history' || excluded);
+  const matches = $derived((excluded ? overview?.excludedMatches : overview?.matches) ?? []);
   const sections = $derived.by(() => {
     const options: { label: string; value: Tab }[] = [{ label: 'Обзор', value: 'overview' }];
-    if (overview?.selectedPlayer.games) options.push({ label: 'Прошлые игры', value: 'history' });
+    if (overview) options.push({ label: 'Прошлые игры', value: 'history' });
     if (overview?.winTable) options.push({ label: 'Таблица побед', value: 'wins' });
     return options;
   });
   const me = $derived(overview?.players.find((p) => p.id === 'self'));
-  let overviewError = $state(false);
-  let loading = $state(true);
-  let loadingMore = $state(false);
-  const pageSize = 12;
-  let chartLimit = $state(pageSize);
-  let moreError = $state(false);
   let activeMatch = $state<string | null>(null);
   let matchDetail = $state<StatisticsMatchDetail | null>(null);
   let matchError = $state(false);
   let highlightRound = $state<number | undefined>();
 
-  let overviewRequest: AbortController | undefined;
   let matchRequest: AbortController | undefined;
 
   onMount(() => {
     dialog.showModal();
-    void loadOverview();
+    void data.load();
     return () => {
-      overviewRequest?.abort();
+      data.abort();
       matchRequest?.abort();
     };
   });
 
-  function selectRange(count: number) {
-    chartLimit = count;
-    moreError = false;
-    if (overview && count > overview.matches.length) void loadOverview(count);
+  function selectTab(next: Tab) {
+    if (tab === next) return;
+    if (excluded || next === 'excluded') closeMatch();
+    tab = next;
+    body.scrollTop = 0;
   }
 
-  async function loadOverview(limit?: number): Promise<void> {
-    overviewRequest?.abort();
-    const request = new AbortController();
-    overviewRequest = request;
-    // Reload the entire window so a new match cannot shift a game onto two pages.
-    const extending = limit !== undefined;
-    loading = !extending;
-    loadingMore = extending;
-    overviewError = false;
-    moreError = false;
-    try {
-      const next = await fetchStatisticsOverview(playerId, 0, profileToken, request.signal, limit);
-      if (request.signal.aborted) return;
-      overview = next;
-    } catch {
-      if (request.signal.aborted) return;
-      if (extending) moreError = true;
-      else overviewError = true;
-    } finally {
-      if (!request.signal.aborted) {
-        loading = false;
-        loadingMore = false;
-      }
-    }
+  function update(change: StatisticsUpdate) {
+    void data.save(change);
   }
 
   function closeMatch(): void {
@@ -120,14 +87,6 @@
     matchDetail = null;
     matchError = false;
     body.scrollTop = 0;
-  }
-
-  function selectPlayer(next: string): void {
-    if (next === playerId) return;
-    playerId = next;
-    chartLimit = pageSize;
-    closeMatch();
-    void loadOverview();
   }
 
   async function openMatch(id: string, round?: number): Promise<void> {
@@ -151,7 +110,7 @@
   }
 
   function focusReplay(request: AbortController): void {
-    if (!request.signal.aborted && matchRequest === request && tab === 'history' && dialog.open) {
+    if (!request.signal.aborted && matchRequest === request && history && dialog.open) {
       replayFocus?.focus({ preventScroll: true });
       const target =
         highlightRound === undefined ? undefined : replayFocus?.querySelector('.replay');
@@ -185,51 +144,68 @@
   <div class="section-bar">
     <h1 class="display-title" id={titleId}>Статистика</h1>
     {#if sections.length > 1}
-      <SegmentedControl label="Раздел статистики" options={sections} bind:value={tab} />
+      <SegmentedControl
+        label="Раздел статистики"
+        options={sections}
+        bind:value={() => tab, selectTab}
+      />
     {/if}
-    {#if tab === 'history' && activeMatch}
+    {#if overview && tab !== 'wins'}
+      <StatisticsFilters
+        filter={overview.filter ?? 'completed'}
+        disabled={data.saving || data.loading || data.error}
+        {excluded}
+        count={overview.excludedMatches?.length ?? 0}
+        onToggle={() => {
+          selectTab(excluded ? 'history' : 'excluded');
+        }}
+        onUpdate={update}
+      />
+    {/if}
+    {#if history && activeMatch}
       <button class="btn list-back" onclick={closeMatch}
         ><ArrowLeft size={16} aria-hidden="true" />К списку игр</button
       >
     {/if}
   </div>
-  <div class="layout" class:list={tab === 'history' && !activeMatch}>
-    {#if tab !== 'wins' && overview?.players.length}
-      <aside class="sidebar" aria-label={tab === 'history' ? 'Выбор партии' : 'Выбор игрока'}>
-        <h2 class="sr-only" id={`${titleId}-players`}>Чьи результаты</h2>
-        <select
-          class="player-select"
-          aria-labelledby={`${titleId}-players`}
-          value={playerId}
-          onchange={(event) => {
-            selectPlayer(event.currentTarget.value);
-          }}
-        >
-          {#each overview.players as player (player.id)}
-            <option value={player.id}>
-              {player.name} · {player.id === 'self' ? 'Вы' : player.isAi ? 'ИИ' : 'Игрок'}
-            </option>
-          {/each}
-        </select>
-        {#if tab === 'history' && !loading && !overviewError}<div class="match-list">
-            <StatisticsMatches
-              matches={overview.matches}
-              selectedId={activeMatch}
-              hasMore={overview.nextOffset !== null}
-              {loadingMore}
-              {moreError}
-              onOpen={(id: string) => {
-                void openMatch(id);
-              }}
-              onMore={() => {
-                if (overview)
-                  void loadOverview(Math.max(chartLimit, overview.matches.length + pageSize));
-              }}
-            />
-          </div>{:else}
-          <StatisticsPlayers players={overview.players} {playerId} {selectPlayer} />
-        {/if}
-      </aside>
+  {#if data.saving}
+    <span class="sr-only" role="status">Сохраняем изменения…</span>
+  {/if}
+  {#if data.failed && tab !== 'wins' && !data.error}
+    {@const change = data.failed}
+    <div class="save-error" role="alert">
+      Не удалось подтвердить изменения.
+      <button
+        class="btn"
+        disabled={data.loading}
+        onclick={() => {
+          void data.save(change, true);
+        }}>Повторить</button
+      >
+    </div>
+  {/if}
+  <div
+    class="layout"
+    class:list={history && !activeMatch && matches.length > 0 && !data.loading && !data.error}
+    aria-busy={data.saving}
+  >
+    {#if tab !== 'wins' && overview && (excluded ? matches.length : overview.players.length)}
+      {#key `${tab}-${data.revision}`}
+        <aside class="sidebar" aria-label={history ? 'Выбор партии' : 'Выбор игрока'}>
+          <StatisticsSidebar
+            {data}
+            {overview}
+            {matches}
+            {history}
+            {excluded}
+            {activeMatch}
+            onOpen={(id) => {
+              void openMatch(id);
+            }}
+            onUpdate={update}
+          />
+        </aside>
+      {/key}
     {/if}
 
     <div class="body" bind:this={body}>
@@ -240,19 +216,31 @@
           bind:byModel={winsByModel}
           bind:withOthers={winsWithOthers}
         />
-      {:else if loading}
+      {:else if data.loading}
         <InlineState variant="loading" message="Загружаем статистику…" />
-      {:else if overviewError}
+      {:else if data.error}
         <InlineState
           variant="error"
           message="Не удалось загрузить статистику."
           actionLabel="Повторить"
           onAction={() => {
-            void loadOverview();
+            void data.load();
           }}
         />
       {:else if overview}
-        {#if !overview.selectedPlayer.games}
+        {#if excluded && !matches.length}
+          <InlineState
+            message="Исключённых партий пока нет."
+            actionLabel="К прошлым играм"
+            onAction={() => {
+              selectTab('history');
+            }}
+          />
+        {:else if !excluded && !overview.selectedPlayer.games && overview.hasHistory}
+          <InlineState
+            message="Нет партий по этому фильтру. Смените фильтр или верните партии из раздела «Исключённые»."
+          />
+        {:else if !excluded && !overview.selectedPlayer.games}
           <InlineState
             message="Сыграйте первую партию, чтобы увидеть статистику и разобрать раунды."
             actionLabel={backLabel}
@@ -261,25 +249,29 @@
             }}
           />
         {:else}
-          {#if tab === 'history'}<h2 class="history-name">{overview.selectedPlayer.name}</h2>{/if}
+          {#if history}<h2 class="history-name">
+              {excluded ? 'Исключённые партии' : overview.selectedPlayer.name}
+            </h2>{/if}
           {#if tab === 'overview'}
-            <StatisticsOverview
-              {overview}
-              range={{
-                limit: chartLimit,
-                loading: loadingMore,
-                error: moreError,
-                select: selectRange,
-              }}
-              onOpen={(id: string) => {
-                tab = 'history';
-                void openMatch(id);
-              }}
-              onReplay={({ matchId, roundNumber }: PinHighlight) => {
-                tab = 'history';
-                void openMatch(matchId, roundNumber);
-              }}
-            />
+            {#key data.revision}
+              <StatisticsOverview
+                {overview}
+                range={{
+                  limit: data.chartLimit,
+                  loading: data.loadingMore || data.saving,
+                  error: data.moreError,
+                  select: data.selectRange,
+                }}
+                onOpen={(id: string) => {
+                  tab = 'history';
+                  void openMatch(id);
+                }}
+                onReplay={({ matchId, roundNumber }: PinHighlight) => {
+                  tab = 'history';
+                  void openMatch(matchId, roundNumber);
+                }}
+              />
+            {/key}
           {:else}
             <div class="history">
               {#if activeMatch}
@@ -308,7 +300,10 @@
                 </div>
               {:else}
                 <StatisticsHistory
-                  matches={overview.matches}
+                  {matches}
+                  {excluded}
+                  disabled={data.saving}
+                  onUpdate={update}
                   onOpen={(id: string) => {
                     void openMatch(id);
                   }}
@@ -382,8 +377,14 @@
     scrollbar-width: thin;
     padding: 2px var(--sp-2) var(--sp-6) 2px;
   }
-  .player-select {
-    display: none;
+  .save-error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-4) var(--sp-2);
+    color: var(--signal);
+    font-size: var(--text-xs);
   }
   .body:only-child {
     grid-column: 1/-1;
@@ -410,14 +411,6 @@
       padding: 2px;
     }
 
-    .player-select {
-      display: block;
-      width: 100%;
-      padding-inline: var(--sp-2);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-sm);
-      background: var(--asphalt-700);
-    }
     .list .sidebar {
       flex: 1;
     }
@@ -428,9 +421,6 @@
     }
     .list .history-name {
       margin: 0;
-    }
-    .list .player-select {
-      margin-bottom: var(--sp-3);
     }
     .section-bar {
       padding-block: var(--sp-3);

@@ -1,3 +1,7 @@
+import { appendFileSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { profilesFileSchema } from '../../shared/storage-schemas';
+import { historicalWin } from '../../test/fixtures/returning-profile';
 import { capture } from './results-screens';
 import { readyInLobby } from './lobby-navigation';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -472,3 +476,109 @@ async function expectCountryMiss(scope: Locator): Promise<void> {
   await expect(scope.locator('.bonus, .bonus-zero')).toHaveCount(0);
   await expect(scope.getByTitle(/стран/i)).toHaveCount(0);
 }
+
+function seedFilteredHistory(dataDir: string) {
+  const raw: unknown = JSON.parse(readFileSync(path.join(dataDir, 'profiles.json'), 'utf8'));
+  const host = profilesFileSchema.parse(raw).profiles[0];
+  if (!host) throw new Error('Missing viewer');
+  const scores = Array.from({ length: 26 }, (_, i) => 526 - i);
+  for (const score of scores.toReversed()) {
+    const record = historicalWin(host);
+    const date = new Date(Date.UTC(2025, 6, score - 500, 16));
+    record.matchId = `sample-${score}`;
+    record.endedAt = date.toISOString();
+    record.startedAt = new Date(date.getTime() - 60_000).toISOString();
+    record.plannedRounds = score % 2 ? 10 : 1;
+    const player = record.participants[0];
+    const round = record.rounds[0];
+    if (!player || !round) throw new Error('Missing historical round');
+    player.totalScore = score;
+    player.name = host.nick;
+    round.answers = [{ id: player.id, roundScore: score, lat: 55.1, lng: 37, distanceKm: 12 }];
+    if (score === 526) {
+      record.participants.push({
+        ...player,
+        profileId: 'other',
+        id: 'visitor',
+        name: 'Ирина',
+        color: 'p-5',
+        rank: 2,
+        totalScore: 300,
+      });
+    }
+    appendFileSync(path.join(dataDir, 'matches.jsonl'), JSON.stringify(record) + '\n');
+  }
+  return scores;
+}
+
+async function expectPages(dialog: Locator, scores: number[]) {
+  const rows = dialog.getByRole('region', { name: 'Результаты партий' }).locator('td strong');
+  const more = dialog.getByRole('button', { name: 'Показать ещё' });
+  for (let count = 12; count < scores.length; count += 12) {
+    await expect(rows).toHaveText(scores.slice(0, count).map(String));
+    await more.click();
+  }
+  await expect(rows).toHaveText(scores.map(String));
+  await expect(more).toHaveCount(0);
+}
+
+// Value: protects=one sample across chart, pagination and replay; fails_when=a page skips,
+// repeats or retains stale data; seam=real archive; no_claim=live game services.
+test('completion changes reset the selected replay, player, chart and history pages', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 1 });
+  try {
+    await page.setViewportSize({ width: 1536, height: 960 });
+    await join(page, server.hostUrl, 'Марина');
+    const scores = seedFilteredHistory(server.dataDir);
+    await server.restart();
+    await page.goto(server.hostUrl);
+    const dialog = await openStatistics(page);
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    const summary = dialog.getByRole('region', { name: 'Сводка' });
+    await expect(button('Завершённые')).toHaveAttribute('aria-pressed', 'true');
+    await expect(summary).toContainText('Все партии: 13');
+    const range = dialog.getByRole('combobox', { name: 'Количество игр на графике' });
+    await range.selectOption('5');
+    await button('Прошлые игры').click();
+    await expectPages(
+      dialog,
+      scores.filter((n) => n % 2 === 0),
+    );
+    await button('Незавершённые').click();
+    await expect(button('Незавершённые')).toHaveAttribute('aria-pressed', 'true');
+    await capture(page, 'statistics-filtered-history');
+    await expectPages(
+      dialog,
+      scores.filter((n) => n % 2 === 1),
+    );
+    await button('Обзор').click();
+    await expect(range).toHaveValue('12');
+    const points = dialog.getByRole('button', { name: /Открыть игру.*Очков за раунд/ });
+    await expect(points).toHaveCount(12);
+    await expect(points.last()).toHaveAccessibleName(/525$/);
+    await points.last().click();
+    const replay = dialog.getByRole('region', { name: 'Разбор партии' });
+    await expect(replay).toBeVisible();
+    await button('Все партии').click();
+    await expect(replay).toHaveCount(0);
+    await expectPages(dialog, scores);
+    await button('В лобби').click();
+    await openStatistics(page);
+    await expect(button('Все партии')).toHaveAttribute('aria-pressed', 'true');
+    await expect(summary).toContainText('Все партии: 26');
+    const players = dialog.getByRole('complementary', { name: 'Выбор игрока' });
+    await players.getByRole('button', { name: /Ирина/ }).click();
+    await expect(summary).toContainText('Совместные партии: 1');
+    await button('Незавершённые').click();
+    await expect(summary).toContainText('Все партии: 13');
+    await expect(players.getByRole('button', { name: /Марина/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(players.getByRole('button', { name: /Ирина/ })).toHaveCount(0);
+  } finally {
+    await server.stop();
+  }
+});

@@ -14,6 +14,7 @@ import type {
   ArchivedAnswer,
   CountryBonusSettings,
   RoundGrowthSettings,
+  StoredProfile,
 } from './storage-schemas.ts';
 
 export interface StatisticsPlayer {
@@ -148,7 +149,16 @@ export interface WinTableRow {
   games: number;
 }
 
+export type StatisticsFilter = NonNullable<StoredProfile['statisticsFilter']>;
+export type StatisticsUpdate =
+  { filter: StatisticsFilter } | { matchId: string; excluded: boolean };
+
 export interface StatisticsOverview {
+  /** Viewer only. Older servers and compatibility snapshots omit these fields. */
+  filter?: StatisticsFilter;
+  hasHistory?: boolean;
+  /** All exclusions, independent of filter, selected player and page. */
+  excludedMatches?: StatisticsMatch[];
   /** All completed competitive matches shared with the viewer, independent of selection and page. */
   winTable?: WinTableRow[];
   /** Alternate standings. WithOthers requires a human participant besides the viewer. */
