@@ -489,7 +489,7 @@ function sdkMiss(gen: number, playerId = 'h') {
 
 // Value: protects=HP outcome during revalidation; fails_when=a leave beats a confirmed miss or a real forfeit is lost;
 // seam=shell through metadata resolution and archive write; no_claim=live SDK timing.
-for (const check of ['pending', 'elapsed']) {
+for (const check of ['pending', 'elapsed'] as const) {
   for (const available of [true, false]) {
     test(`HP leave during ${check} revalidation: last panorama ${available ? 'available' : 'missing'}`, async () => {
       const failures: Error[] = [];
