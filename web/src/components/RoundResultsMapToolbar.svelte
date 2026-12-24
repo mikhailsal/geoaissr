@@ -111,6 +111,21 @@
   .score span {
     color: var(--paper);
   }
+  @media (min-width: 1200px) and (min-height: 581px) {
+    .round-header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.15fr);
+      align-items: center;
+      gap: var(--sp-3);
+    }
+    .summary {
+      display: contents;
+    }
+    .personal {
+      grid-column: 3;
+      grid-row: 1;
+    }
+  }
   @media (max-width: 899px) {
     .score {
       justify-content: flex-start;

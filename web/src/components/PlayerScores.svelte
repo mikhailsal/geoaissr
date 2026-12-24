@@ -34,19 +34,21 @@
 <section
   class:compact
   class:mixed={!!teams}
-  aria-label={scope === 'round' ? 'Очки за раунд' : 'Очки за партию'}
+  aria-label={scope === 'round' ? 'Сводка за раунд' : 'Очки за партию'}
 >
-  <div class="legend">
-    {#each players as entry (entry.id)}
-      <div style:--player={`var(${getParticipantColor(entry.color).cssVar})`}>
-        <span title={entry.name}>{entry.name}</span>
-        {#if !teams}<b
-            >{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b
-          >{/if}
-        <strong>{percentage(entry.totalScore, limit)}</strong>
-      </div>
-    {/each}
-  </div>
+  {#if scope !== 'round'}
+    <div class="legend">
+      {#each players as entry (entry.id)}
+        <div style:--player={`var(${getParticipantColor(entry.color).cssVar})`}>
+          <span title={entry.name}>{entry.name}</span>
+          {#if !teams}<b
+              >{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b
+            >{/if}
+          <strong>{percentage(entry.totalScore, limit)}</strong>
+        </div>
+      {/each}
+    </div>
+  {/if}
   {#if teams}
     <TeamScores {scope} maximum={limit} humans={teams.humans} ai={teams.ai} />
   {:else}

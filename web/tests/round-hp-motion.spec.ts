@@ -1,0 +1,132 @@
+import { expect, test, type Page } from '@playwright/test';
+import { startIsolatedFakeServer } from './helpers';
+import { openRoundRoster } from './round-roster';
+
+interface Frame {
+  hp: number;
+  loss: string;
+  width: number;
+  fill: number;
+  trail: number;
+  ready: boolean;
+}
+
+declare global {
+  interface Window {
+    hpFrames: Frame[];
+  }
+}
+
+// Record before navigation paints the first results. Playwright polling by itself can
+// miss a replay on ready or the entire drain while a screenshot is being encoded.
+function watchHit() {
+  window.hpFrames = [];
+  function visible(element: Element) {
+    const box = element.getBoundingClientRect();
+    return (
+      element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      box.width > 0 &&
+      box.height > 0 &&
+      box.left >= 0 &&
+      box.right <= innerWidth &&
+      box.top >= 0 &&
+      box.bottom <= innerHeight
+    );
+  }
+  function sample() {
+    requestAnimationFrame(sample);
+    const hit = document.querySelectorAll('[data-testid="damage-result"]')[3];
+    const track = hit?.querySelector('.health-bar');
+    const fill = track?.querySelector('.fill');
+    const trail = track?.querySelector('.trail');
+    const digits = hit?.querySelector('.hp > span');
+    const loss = hit?.querySelector('b');
+    if (!track || !fill || !digits || !visible(track)) return;
+    const width = track.getBoundingClientRect().width;
+    window.hpFrames.push({
+      width,
+      fill: visible(fill) ? fill.getBoundingClientRect().width : 0,
+      trail: trail && visible(trail) ? trail.getBoundingClientRect().width : 0,
+      hp: visible(digits) ? Number(digits.textContent.replace(/\D/g, '')) : 0,
+      loss: loss && visible(loss) ? loss.textContent.replace(/\s/g, '') : '',
+      ready: !!document.querySelector('.ready-mark'),
+    });
+  }
+  requestAnimationFrame(sample);
+}
+
+async function capture(page: Page, step: string) {
+  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return;
+  await page.screenshot({
+    path: `test-results/room-screens/hp-motion-${step}.png`,
+    clip: { x: 800, y: 0, width: 800, height: 940 },
+    animations: 'allow',
+  });
+}
+
+async function expectDrain(page: Page) {
+  await page.waitForFunction(() => window.hpFrames.length > 0);
+  await capture(page, '01');
+  await page.waitForFunction(() => window.hpFrames.some(({ hp }) => hp > 0 && hp < 9000));
+  await capture(page, '02');
+  await page.waitForFunction(() => {
+    const last = window.hpFrames.at(-1);
+    return last?.hp === 6000 && Math.abs(last.trail - last.fill) < 0.1;
+  });
+  await capture(page, '03');
+  const frames = await page.evaluate(() => window.hpFrames);
+  const start = frames[0];
+  if (!start) throw new Error('No visible HP frames');
+  expect(start.hp).toBe(10000);
+  expect(start.fill).toBeCloseTo(start.width, 1);
+  expect(start.width).toBeGreaterThan(100);
+  const middle = frames.filter(({ hp }) => hp < 9700 && hp > 6300);
+  expect(new Set(middle.map(({ hp }) => hp)).size).toBeGreaterThan(2);
+  let previous = 1;
+  for (const frame of middle) {
+    const { hp, fill, width, trail, loss } = frame;
+    expect(loss).toBe('−4000HP');
+    expect(trail).toBeGreaterThan(fill);
+    // Compare painted pixels, not target styles. Allow for integer HP rounding.
+    expect(Math.abs(fill - (width * hp) / 10000)).toBeLessThan(1);
+    expect(fill / width).toBeLessThanOrEqual(previous);
+    previous = fill / width;
+  }
+  expect(frames.some(({ hp, trail, fill }) => hp === 6000 && trail > fill + 1)).toBe(true);
+  expectSettled(frames.slice(-1));
+}
+
+function expectSettled(frames: Frame[]) {
+  expect(frames.length).toBeGreaterThan(0);
+  for (const { hp, width, fill, trail, loss } of frames) {
+    expect(hp).toBe(6000);
+    expect(loss).toBe('−4000HP');
+    expect(Math.abs(fill - width * 0.6)).toBeLessThan(1);
+    expect(trail).toBeLessThanOrEqual(fill + 1);
+  }
+}
+
+test.use({ viewport: { width: 1600, height: 940 } });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`round HP settles once and stays put on ready (${reducedMotion})`, async ({ page }) => {
+    const app = await startIsolatedFakeServer({ rounds: 2 });
+    try {
+      await page.emulateMedia({ reducedMotion });
+      await page.addInitScript(watchHit);
+      const ready = await openRoundRoster(page, app.hostUrl, 4);
+      if (reducedMotion === 'no-preference') await expectDrain(page);
+      else await page.waitForFunction(() => window.hpFrames.length >= 3);
+      const hits = page.getByTestId('damage-result');
+      await expect(hits).toHaveCount(4);
+      await expect(hits.last()).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.ready-mark')).toHaveCount(0);
+      await ready();
+      await page.waitForFunction(() => window.hpFrames.filter(({ ready }) => ready).length >= 5);
+      const frames = await page.evaluate(() => window.hpFrames);
+      expectSettled(reducedMotion === 'reduce' ? frames : frames.filter(({ ready }) => ready));
+    } finally {
+      await app.stop();
+    }
+  });
+}

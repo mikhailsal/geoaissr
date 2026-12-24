@@ -7,6 +7,7 @@
   import RoundEntries from '../components/RoundEntries.svelte';
   import BlockResults from '../components/BlockResults.svelte';
   import { untrack, type Snippet } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { ClientViewState, PlayerView, RoundResultEntryView } from '$shared/protocol';
   import ResultsTabs from '../components/ResultsTabs.svelte';
   import MatchStandings from '../components/MatchStandings.svelte';
@@ -69,6 +70,8 @@
     };
   });
   const roundKey = $derived(res ? `${view.matchId}:${view.roundNumber}` : '');
+  // Keep hit playback state when the standings tab unmounts the round list.
+  const played = $derived(roundKey ? new SvelteSet<string>() : undefined);
   const anyoneAnswered = $derived(res?.entries.some((e) => e.lat !== null) ?? false);
   const isFinalRound = $derived(
     isDynamicGoal(view)
@@ -193,12 +196,14 @@
 
         <section class="panel table-pane" aria-label="Результаты раунда">
           <header class="summary-head">
-            <h2 class="display-title">Результаты</h2>
+            <div class="title">
+              <h2 class="display-title">Результаты</h2>
+              {#if activeTab === 'round'}<GoalOutcome {view} />{/if}
+            </div>
             {#if matchStandings.length}
               <ResultsTabs {activeTab} {selectTab} />
             {/if}
           </header>
-          <GoalOutcome {view} />
           {#if activeTab === 'round'}
             <div
               id="round-results-panel"
@@ -211,21 +216,26 @@
                 <p class="muted" role="status">{RU.results.noAnswersAtAll}</p>
               {/if}
 
-              <RoundEntries
-                entries={res.entries}
-                {view}
-                {readyIds}
-                roundNumber={view.roundNumber}
-                bind:selectedId
-                activeId={activeBotCard?.entry.id}
-                onClose={closeAndRestoreFocus}
-                onInspect={(button: HTMLButtonElement, entry: RoundResultEntryView) => {
-                  lastTriggerBtn = button;
-                  onSelectBotCard(view.roundNumber, entry);
-                }}
-              />
+              <section class="round-scores" aria-label="Очки за раунд">
+                <RoundEntries
+                  {played}
+                  entries={res.entries}
+                  {view}
+                  {readyIds}
+                  roundNumber={view.roundNumber}
+                  bind:selectedId
+                  activeId={activeBotCard?.entry.id}
+                  onClose={closeAndRestoreFocus}
+                  onInspect={(button: HTMLButtonElement, entry: RoundResultEntryView) => {
+                    lastTriggerBtn = button;
+                    onSelectBotCard(view.roundNumber, entry);
+                  }}
+                />
+                <RoundScoreBars {view} {revealCount} cumulative={false} />
+              </section>
             </div>
           {:else}
+            <GoalOutcome {view} />
             <div
               id="match-standings-panel"
               role="tabpanel"
@@ -234,9 +244,8 @@
             >
               <MatchStandings standings={matchStandings} {view} {readyIds} />
             </div>
+            <RoundScoreBars {view} {revealCount} cumulative />
           {/if}
-
-          <RoundScoreBars {view} {revealCount} cumulative={activeTab === 'standings'} />
         </section>
         <ResultsActions>
           {#if res.awaitingPlayers}
@@ -297,15 +306,25 @@
   @media (min-width: 900px) and (min-height: 581px) {
     .results-page:not(.block) {
       height: 100dvh;
-      max-height: 886px;
     }
     .results-layout {
       flex: 1;
       min-height: 0;
+      width: min(1640px, 100% - var(--sp-8));
+      grid-template-columns: minmax(0, 1fr) minmax(422px, min(48vw, 700px));
+      gap: var(--sp-2) var(--sp-4);
     }
     .table-pane {
       overflow: auto;
+      gap: var(--sp-2);
+      padding: var(--sp-2) var(--sp-3);
     }
+  }
+  .title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-2);
   }
   .summary-head {
     display: flex;
@@ -314,9 +333,22 @@
     gap: var(--sp-2);
     flex-wrap: wrap;
   }
+  @media (min-width: 1200px) and (min-height: 581px) {
+    .summary-head,
+    .title {
+      flex-wrap: nowrap;
+    }
+    .summary-head :global(.results-tabs) {
+      flex: none;
+    }
+  }
   h2 {
     font-size: var(--text-lg);
   }
+  .round-scores {
+    gap: var(--sp-2);
+  }
+  .round-scores,
   .tab-panel {
     min-height: 0;
     display: flex;
