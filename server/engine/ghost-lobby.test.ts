@@ -252,11 +252,12 @@ test('authenticated socket actor, not payload playerId, owns self consent and re
   const choices = socket.getView('B').ghostChoices;
   expect(choices?.map((c) => c.name)).toEqual(['B']);
   expect(socket.getView('A').ghostChoices?.map((c) => c.name)).not.toContain('B');
+  const [choice] = choices ?? [];
   const forged = clientMessageSchema.parse({
     type: 'add_ghost',
     seq: 1,
     playerId: 'B',
-    token: choices?.[0]?.token,
+    token: choice?.token,
   });
   expect(dispatchEngineClientMessage(socket, 'A', forged)).toBe('forbidden');
   expect(dispatchEngineClientMessage(socket, 'B', forged)).toBe('ok');
