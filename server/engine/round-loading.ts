@@ -4,6 +4,7 @@ import { PANO_LOAD_TIMEOUT_MS } from '../../shared/protocol.ts';
 import { botStartProblem } from './bot-eligibility.ts';
 import { ensureRoundCamera, roundCamera } from './camera.ts';
 import { drawRevisit, onStartingRoster, revisitTarget } from './dejavu-match.ts';
+import { clearCameraErrors } from './opening-view.ts';
 import { getPlayingConnected } from './round-attendance.ts';
 import { playingColors } from './seats.ts';
 import type { ActiveRoundState, BotRoundState, EngineEffect, RoomState } from './types.ts';
@@ -57,7 +58,7 @@ export function createLoadingStateForRound(
     const p = state.players[id];
     if (!p) continue;
     const isSpectator = Boolean(p.leftRoom) || !onStartingRoster(state, p);
-    nextPlayers[id] = { ...p, isSpectator, panoLoaded: false };
+    nextPlayers[id] = { ...clearCameraErrors(p), isSpectator, panoLoaded: false };
     if (isSpectator) continue;
     humanGuesses[id] = { pin: null, confirmed: false, confirmedAt: null };
   }

@@ -1,5 +1,5 @@
 import { finishMatch } from './final.ts';
-import { manualConfirmation } from './opening-view.ts';
+import { clearCameraErrors, manualConfirmation, pinChangedAt } from './opening-view.ts';
 import { blinkDeadline, roundCamera } from './camera.ts';
 import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
@@ -134,7 +134,7 @@ export function handlePanoLoadedInRound(
     (!state.loadingOrActive?.target || !state.loadingOrActive.humanGuesses[playerId])
   )
     return { state, effects: [], ack: 'not_in_round' };
-  const clearedPlayer = player.mapsError ? { ...player, mapsError: undefined } : player;
+  const clearedPlayer = state.roundNumber === roundNumber ? clearCameraErrors(player) : player;
   if (state.phase === 'ROUND_LOADING' && state.roundNumber === roundNumber) {
     const nextPlayers = {
       ...state.players,
@@ -371,11 +371,11 @@ export function handleActivePinOrGuess(
   // The map remains editable while the round is closing. A late confirmation updates the pin
   // without cutting off the other players' last moves.
   const shownEnd = active.endsAt ?? active.roundDeadlineAt;
-  const afterShownEnd = shownEnd !== null && now >= shownEnd;
-  const asPin = event.type === 'set_pin' || afterShownEnd;
+  const asPin = event.type === 'set_pin' || (shownEnd !== null && now >= shownEnd);
   const nextGuess = {
     ...guess,
     pin: cleanCoords,
+    pinSince: pinChangedAt(guess, cleanCoords, now),
     trail: appendGuessPoint(guess.trail ?? [], cleanCoords),
     ...(!asPin && manualConfirmation(state, active, now)),
   };

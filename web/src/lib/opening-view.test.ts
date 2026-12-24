@@ -128,3 +128,23 @@ test('a frame must stay visible and current across paint, and unmount cancels re
   step();
   expect(reports).toBe(1);
 });
+
+test('a queued paint callback cannot report after the viewer has been replaced', () => {
+  const queue: FrameRequestCallback[] = [];
+  let reports = 0;
+  const cancel = afterPaint(
+    () => true,
+    () => {
+      reports++;
+    },
+    (callback) => queue.push(callback),
+    () => {
+      /* Already dispatched. */
+    },
+  );
+  queue.shift()?.(0);
+  expect(queue).toHaveLength(1);
+  cancel();
+  queue.shift()?.(0);
+  expect(reports).toBe(0);
+});

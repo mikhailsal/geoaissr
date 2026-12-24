@@ -278,6 +278,9 @@ function expectPrivateOpening(
   const profileId = record.participants.find((p) => p.id === id)?.profileId;
   expect(profileId).toBeTruthy();
   expect(record.rounds).toHaveLength(2);
+  expect(record.rounds[0]).toMatchObject({ countryId: 'RUS', fakeSceneIndex: 0 });
+  expect(record.rounds[1]?.countryId).toBeUndefined();
+  expect(record.rounds[1]?.fakeSceneIndex).toBeUndefined();
   const opening = record.rounds[0]?.privateOpening;
   expect(opening).toMatchObject({
     panoId: first.view.active.panoId,

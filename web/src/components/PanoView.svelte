@@ -7,6 +7,7 @@
   import { renderFakePanoCanvas } from '../lib/fake-canvas';
   import { mountReusableStreetView } from '../lib/maps-loader';
   import { FAKE_OPENING, INTERACTIVE_OPENING } from '../lib/opening-view';
+  import { streetViewImagery } from '../lib/street-view-imagery';
   import type { ReadyFrame } from '../lib/visible-frame';
   import { RU } from '../i18n/ru';
 
@@ -61,6 +62,7 @@
   let panoErr = $state<string | null>(null);
   let resetForRound = -1;
   let hadPanoError = false;
+  let imagery: () => boolean = () => false;
   let shownPanoKey = '';
   let pendingBlinkRound: number | null = null;
   let preloadedKey = '';
@@ -205,7 +207,11 @@
       loadedRounds.add(loadKey);
       onPanoLoaded(requestedRound, true);
     }
-    onFrame?.({ element, current: () => current() && (!opening || atOpening(pano, opening)) });
+    onFrame?.({
+      element,
+      current: () => current() && (!opening || atOpening(pano, opening)),
+      imagery,
+    });
     preload(pano, id, loadKey);
   }
 
@@ -241,6 +247,7 @@
         if (shownPanoKey !== loadKey) {
           shownPanoKey = loadKey;
           pendingBlinkRound = blink ? requestedRound : null;
+          imagery = streetViewImagery(element, !alreadyLoaded);
           pano.setPano(id);
           resetCamera(pano);
         }

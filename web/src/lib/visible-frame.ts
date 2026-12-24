@@ -1,6 +1,7 @@
 export interface ReadyFrame {
   element: HTMLElement;
   current?: () => boolean;
+  imagery?: () => boolean;
 }
 
 // The first callback runs *before* paint. Wait for a second animation frame,
@@ -11,18 +12,24 @@ export function afterPaint(
   request = requestAnimationFrame,
   cancel = cancelAnimationFrame,
 ): () => void {
+  let active = true;
   let id = request(() => {
-    if (!visible()) return;
+    if (!active || !visible()) return;
     id = request(() => {
-      if (visible()) report();
+      if (active && visible()) report();
     });
   });
   return () => {
+    active = false;
     cancel(id);
   };
 }
 
-export function watchFrame({ element, current }: ReadyFrame, report: () => void): () => void {
+export function watchFrame(
+  { element, current, imagery }: ReadyFrame,
+  report: () => void,
+): () => void {
+  let retry: number | undefined;
   const visible = (): boolean => {
     if (document.hidden || !element.isConnected || (current && !current())) return false;
     if (
@@ -30,6 +37,12 @@ export function watchFrame({ element, current }: ReadyFrame, report: () => void)
       !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
     )
       return false;
+    // A top-layer dialog makes the scene inert without changing its layout.
+    // SDK draws and dialog removal need not fire status, resize or close events.
+    if (document.querySelector('dialog[open]') || (imagery && !imagery())) {
+      retry = window.setTimeout(schedule, 100);
+      return false;
+    }
     const rect = element.getBoundingClientRect();
     return (
       rect.width > 0 &&
@@ -43,15 +56,20 @@ export function watchFrame({ element, current }: ReadyFrame, report: () => void)
   };
   let cancel: (() => void) | undefined;
   const schedule = (): void => {
+    window.clearTimeout(retry);
     cancel?.();
     if (!document.hidden) cancel = afterPaint(visible, report);
   };
   const observer = new ResizeObserver(schedule);
   observer.observe(element);
+  schedule();
   document.addEventListener('visibilitychange', schedule);
+  document.addEventListener('close', schedule, true);
   return () => {
+    window.clearTimeout(retry);
     cancel?.();
     observer.disconnect();
     document.removeEventListener('visibilitychange', schedule);
+    document.removeEventListener('close', schedule, true);
   };
 }

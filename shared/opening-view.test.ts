@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { clientMessageSchema } from './protocol.ts';
 
 const report = {
-  type: 'view_rendered',
+  type: 'view_rendered' as const,
   seq: 1,
   matchId: 'match',
   gen: 3,

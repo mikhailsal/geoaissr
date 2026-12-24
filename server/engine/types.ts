@@ -1,6 +1,6 @@
 import type { Opening } from '../../shared/dejavu.ts';
 import type { DejavuMatch, Revisit } from './dejavu-match.ts';
-import type { PrivateOpening, ViewRendered } from '../../shared/opening-view.ts';
+import type { PrivateOpening, PrivateUnexposed, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
 import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
@@ -58,6 +58,8 @@ export interface PlayerState {
   finalViewerId?: string;
   isSpectator: boolean;
   mapsError?: string;
+  /** Current camera request only; false identifies a map-only diagnostic. */
+  panoramaFailed?: boolean;
   panoLoaded: boolean;
   totalScore: number;
   answeredRounds: number;
@@ -79,6 +81,8 @@ export interface HumanGuessState {
   exposure?: { profileId: string; exposedAtMs: number };
   clockShortened?: boolean;
   pin: LatLng | null;
+  /** Server time at which the currently selected coordinates last changed. */
+  pinSince?: number;
   trail?: LatLng[];
   confirmed: boolean;
   confirmedAt: number | null;
@@ -160,6 +164,7 @@ export interface RoundResultsState {
 
 export interface RoundArchiveRecord {
   privateOpening?: PrivateOpening;
+  privateUnexposed?: PrivateUnexposed;
   gen?: number;
   roundNumber: number;
   target: RoundTarget;

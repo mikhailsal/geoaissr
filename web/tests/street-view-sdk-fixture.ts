@@ -1,3 +1,36 @@
+function installImagery(host: HTMLDivElement): void {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 360;
+  canvas.style.cssText = 'width:100%;height:100%;display:block';
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Missing SDK fixture canvas context');
+  const paint = (): void => {
+    context.fillStyle = 'skyblue';
+    context.fillRect(0, 0, 640, 180);
+    context.fillStyle = host.dataset.pano === 'requested' ? 'green' : 'orange';
+    context.fillRect(0, 180, 640, 180);
+    host.replaceChildren(canvas);
+  };
+  host.addEventListener('mock-paint', paint);
+  host.addEventListener('mock-empty', () => {
+    context.fillStyle = 'gray';
+    context.fillRect(0, 0, 640, 360);
+    host.replaceChildren(canvas);
+  });
+  host.addEventListener('mock-image', () => {
+    const image = new Image();
+    image.style.cssText = canvas.style.cssText;
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="180" fill="skyblue"/><rect y="180" width="640" height="180" fill="green"/></svg>';
+    image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    host.replaceChildren(image);
+  });
+  if (!new URLSearchParams(window.location.search).has('blank')) {
+    host.addEventListener('mock-status', paint, { once: true });
+  }
+}
+
 let instances = 0;
 class PanoramaFixture {
   private pov = { heading: 0, pitch: 0 };
@@ -15,6 +48,20 @@ class PanoramaFixture {
     if (options.pano) this.setPano(options.pano);
     if (options.pov) this.setPov(options.pov);
     if (options.zoom != null) this.setZoom(options.zoom);
+    if (new URLSearchParams(window.location.search).has('opening')) {
+      installImagery(host);
+      host.addEventListener('mock-status', () => {
+        this.events.dispatchEvent(new Event('status_changed'));
+      });
+      host.addEventListener('mock-zoom', () => {
+        this.setPov({ heading: this.pov.heading, pitch: 14 });
+        this.setZoom(3);
+      });
+      host.addEventListener('mock-stale', () => {
+        this.setPano('previous');
+        this.events.dispatchEvent(new Event('status_changed'));
+      });
+    }
     if (new URLSearchParams(window.location.search).has('fixed')) {
       host.tabIndex = 0;
       host.dataset.cameraInputs = '0';

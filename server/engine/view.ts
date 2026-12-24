@@ -61,16 +61,18 @@ function projectRoundCamera(
   target: NonNullable<RoomState['loadingOrActive']>['target'],
 ) {
   if (!target) return {};
+  const player = state.players[viewerId];
+  const participating =
+    player?.connected &&
+    !player.leftRoom &&
+    !player.isSpectator &&
+    state.loadingOrActive?.humanGuesses[viewerId] !== undefined;
+  // Unlike ordinary guests, replay spectators never take a seat or reserve an SDK load.
+  if (state.settings.map === 'dejavu' && !participating) return {};
   const { opening, panoId, fakeSceneIndex } = target;
   const visible = opening ? { opening } : {};
   if (target.nmpzFrame) {
     const { width, height, heading, url, displaySize, tiles } = target.nmpzFrame;
-    const player = state.players[viewerId];
-    const participating =
-      player?.connected &&
-      !player.leftRoom &&
-      !player.isSpectator &&
-      state.loadingOrActive?.humanGuesses[viewerId] !== undefined;
     const tilePlan = state.fakeMode
       ? target.nmpzFrame.tilePlan
       : participating

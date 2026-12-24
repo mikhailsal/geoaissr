@@ -75,6 +75,7 @@ export async function mountNmpzPanorama(
     pano.getPano() === panoramaId &&
     atOpening(pano, opening);
   const status = (): void => {
+    if (signal.aborted) return;
     pinCamera();
     const state = pano.getStatus();
     if (current()) onStatus(true, current);
