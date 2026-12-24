@@ -1,8 +1,8 @@
-import type { Opening } from '../../shared/dejavu.ts';
+import type { RoundTarget } from './round-target.ts';
+export type { RoundTarget } from './round-target.ts';
 import type { DejavuMatch, Revisit } from './dejavu-match.ts';
 import type { PrivateOpening, PrivateUnexposed, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
-import type { TileAccess } from '../images/street-view-tiles.ts';
 import type {
   BotTurnThumbView,
   ClientViewState,
@@ -27,9 +27,8 @@ import type {
 } from '../../shared/bot-journal.ts';
 import type { GuessConfidence } from '../../shared/detective-tools.ts';
 import type { MapId } from '../../shared/maps.ts';
-import type { FrameSize, NmpzFrameView } from '../../shared/nmpz.ts';
+import type { FrameSize } from '../../shared/nmpz.ts';
 import type { PlayStyle } from '../../shared/play-style.ts';
-import type { ReplayFrame } from '../../shared/replay-frame.ts';
 import type {
   BotRoundTelemetry,
   BotSlotConfig,
@@ -65,18 +64,7 @@ export interface PlayerState {
   answeredRounds: number;
   totalDistanceKm: number;
 }
-export interface RoundTarget {
-  opening?: Opening;
-  nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame; tiles?: TileAccess | null };
-  panoId: string;
-  lat: number;
-  lng: number;
-  countryId: string;
-  countryNameRu: string;
-  map: MapId;
-  region: RegionId;
-  fakeSceneIndex: number;
-}
+
 export interface HumanGuessState {
   exposure?: { profileId: string; exposedAtMs: number };
   clockShortened?: boolean;

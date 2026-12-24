@@ -441,7 +441,9 @@ export function createRoomShell(
     if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
     state = nextState;
     if (historyChanged) winsClock.refresh();
-    publishEffects(ctx, reduced, event, durable, () => notify(state, ++version));
+    publishEffects(ctx, reduced, event, durable, () => {
+      notify(state, ++version);
+    });
     return out.ack;
   }
 

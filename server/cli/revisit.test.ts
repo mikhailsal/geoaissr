@@ -60,7 +60,14 @@ function fixture(fetchImpl: FetchLike) {
     prepareStartViews: images.prepareStartViews,
     getState: () => loading,
   });
-  return { ledger, images, prepare, dispose: () => rmSync(dir, { recursive: true, force: true }) };
+  return {
+    ledger,
+    images,
+    prepare,
+    dispose: () => {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 // Value: protects=exact requested direction and locked human scale, not a cropped JPEG;

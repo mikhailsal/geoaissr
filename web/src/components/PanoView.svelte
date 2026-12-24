@@ -337,7 +337,9 @@
           bind:this={fakeCanvas}
           class="fake-pano-canvas"
           aria-hidden="true"
-          onwheel={(event) => zoomBy(Math.sign(event.deltaY))}
+          onwheel={(event) => {
+            zoomBy(Math.sign(event.deltaY));
+          }}
           onpointerdown={handlePointerDown}
           onpointermove={handlePointerMove}
           onpointerup={handlePointerUp}

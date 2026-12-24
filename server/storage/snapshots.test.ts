@@ -6,6 +6,7 @@ import path from 'node:path';
 import { resolveAppPaths } from '../paths';
 import type { State } from './identity';
 import { readMatchRecords } from './matches';
+import { ProfileStore } from './profiles';
 import { player, record } from './statistics-fixtures';
 import { copySnapshot, inventory, list, prune, remove, snapshot, verify } from './snapshots';
 
@@ -156,10 +157,15 @@ test('retains the latest scheduled backup for each day and week', () => {
 });
 
 // Value: protects=stored replay; fails_when=restore loses a frozen comparison or rejects an old record; no_claim=live activation.
-test('snapshot restores interrupted comparisons alongside records without evidence', () => {
+test('snapshot restores interrupted comparisons alongside records without evidence', async () => {
   const f = fixture();
-  const old = record('10', [player('p', 'profile')]);
-  const replay = record('11', [player('p', 'profile')]);
+  const profile = await new ProfileStore(f.paths.profilesFile).create({
+    nick: 'Саша',
+    color: 'p-1',
+    role: 'host',
+  });
+  const old = record('10', [player('p', profile.profileId)]);
+  const replay = record('11', [player('p', profile.profileId)]);
   replay.map = 'dejavu';
   replay.plannedRounds = 3;
   replay.completed = false;
@@ -180,6 +186,7 @@ test('snapshot restores interrupted comparisons alongside records without eviden
     GEOAISSR_DATA_DIR: path.join(f.root, 'out/data'),
   });
   copySnapshot(f.paths, saved.id, dest);
+  expect(new ProfileStore(dest.profilesFile).getById(profile.profileId)).toEqual(profile);
   const { records } = readMatchRecords(dest.matchesFile);
   expect(records).toHaveLength(2);
   expect(records[0]?.rounds[0]?.answers?.[0]?.previous).toBeUndefined();
