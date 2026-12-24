@@ -46,7 +46,9 @@
       style:top={`${position.y}px`}
       style:color={pin.inkHex}
       style:background-color={pin.fillHex}
-      onclick={() => onSelect(pin.id)}>{pin.label.slice(0, 1).toUpperCase()}</button
+      onclick={() => {
+        onSelect(pin.id);
+      }}>{pin.label.slice(0, 1).toUpperCase()}</button
     >
   {/each}
 </div>

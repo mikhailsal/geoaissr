@@ -17,6 +17,10 @@ export interface PreviousPin extends LatLng {
   current?: LatLng;
 }
 
+function overlapsZoomControls({ x, y }: Point, height: number, offline: boolean): boolean {
+  return offline && x < 70 && y > height - 124;
+}
+
 /** Keep displaced pins tappable without stealing current or target clicks. */
 function place(
   point: Point,
@@ -26,7 +30,7 @@ function place(
   offline: boolean,
 ): Point {
   const clear = ({ x, y }: Point) =>
-    !(offline && x < 70 && y > height - 124) &&
+    !overlapsZoomControls({ x, y }, height, offline) &&
     occupied.every((p) => Math.hypot(p.x - x, p.y - y) >= 30);
   if (clear(point) || point.x < 0 || point.y < 0 || point.x > width || point.y > height) {
     return point;
@@ -79,6 +83,7 @@ export function layoutGhostPins<T extends LatLng & { isGhost?: boolean }>(
     else occupied.push(anchor);
   }
   const blocked = ghosts.filter(({ anchor }) => {
+    if (overlapsZoomControls(anchor, height, offline)) return true;
     // Include the selected radius and keep the hit area clear even before selection.
     if (occupied.some((p) => Math.hypot(p.x - anchor.x, p.y - anchor.y) < 28)) return true;
     occupied.push(anchor);
