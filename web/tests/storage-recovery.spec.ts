@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { StatisticsOverview } from '../../shared/statistics';
+import {
+  encodeStatisticsViewer,
+  statisticsViewerHeader,
+  type StatisticsOverview,
+} from '../../shared/statistics';
 import {
   currentPassword,
   joinOwnerRoom,
@@ -12,6 +16,7 @@ import {
 async function stats(page: Page, url: string) {
   const response = await page.request.get(
     `${new URL(url).origin}/api/statistics?player=self&offset=0`,
+    { headers: { [statisticsViewerHeader]: encodeStatisticsViewer(legacy.profileId) } },
   );
   await expect(response).toBeOK();
   const history = (await response.json()) as StatisticsOverview;

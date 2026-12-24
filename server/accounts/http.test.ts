@@ -486,6 +486,13 @@ test('failed session writes never publish a new cookie or successful logout', as
     expect(response.headers.get('set-cookie')).toBeNull();
   }
   expect((await start.request('activity', {}, second)).status).toBe(401);
+  for (const cookie of [owner, second]) {
+    const unavailable = await start.request('me', undefined, cookie);
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get('set-cookie')).toBeNull();
+    expect(await unavailable.json()).toMatchObject({ blocker: 'write_rejected' });
+  }
+  expect((await start.request('me')).status).toBe(401);
   restore();
   const retry = await start.request('logout-all', {}, owner);
   expect(retry.status).toBe(200);

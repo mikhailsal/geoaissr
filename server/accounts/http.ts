@@ -197,7 +197,7 @@ function failure(route: string, error: unknown) {
 function createHandler(
   opts: Options,
   sessions: ReturnType<typeof createSessions>,
-  session: (req: Request) => Identity | undefined,
+  session: (req: Request, purpose?: 'me') => Identity | undefined,
   identify: (req: Request) => Identity | undefined,
   secure: (req: Request) => boolean,
   allowedOrigin: (req: Request) => boolean,
@@ -211,7 +211,7 @@ function createHandler(
     try {
       if (route === 'me' || route === 'players') {
         if (req.method !== 'GET') throw new HttpError(405, 'Ожидается GET.');
-        const actor = route === 'me' ? session(req) : identify(req);
+        const actor = route === 'me' ? session(req, route) : identify(req);
         if (!actor) throw noLogin();
         if (route === 'me') return reply(sessionView(accounts, actor));
         if (!actor.account.isOwner) throw denied();
@@ -276,10 +276,10 @@ export function createAccountHttp(opts: Options) {
   });
   const allowedOrigin = (req: Request) => trustedOrigin(req, publicOrigin);
   const secure = (req: Request) => publicOrigin !== null || new URL(req.url).protocol === 'https:';
-  function session(req: Request) {
+  function session(req: Request, purpose?: 'me') {
     const sessionId = readSession(req, secure(req));
     if (!sessionId) return undefined;
-    const id = sessions.lookup(sessionId);
+    const id = sessions.lookup(sessionId, { reportUnavailable: purpose === 'me' });
     const account = id ? accounts.get(id) : undefined;
     return account ? { account, sessionId } : undefined;
   }

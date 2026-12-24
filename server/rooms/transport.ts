@@ -238,6 +238,12 @@ class RoomHttp {
     const body = await readObject(req);
     const fresh = this.auth.identify(req)?.account;
     if (!fresh) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (
+      url.pathname === '/api/rooms/join' &&
+      body.expectedProfileId !== undefined &&
+      body.expectedProfileId !== fresh.profileId
+    )
+      throw new HttpError(412, 'Аккаунт изменился. Обновите страницу.');
     if (url.pathname === '/api/rooms/confirm-quota-reset') {
       if (!fresh.isOwner)
         throw new HttpError(403, 'Только владелец сервера может подтвердить сброс квоты.');

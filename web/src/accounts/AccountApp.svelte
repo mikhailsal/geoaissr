@@ -193,13 +193,22 @@
     loading = true;
     try {
       if (hasRoomIntent()) {
-        const result = await api<{ ok: boolean }>('rooms/join', { roomId: target });
+        const result = await api<{ ok: boolean }>('rooms/join', {
+          roomId: target,
+          expectedProfileId: a.profileId,
+        });
         if (nav !== navigation) return;
         if (!result.ok) throw new RequestError(409, 'Не удалось войти в комнату.');
         playing = true;
       }
     } catch (e) {
       if (nav !== navigation) return;
+      if (e instanceof RequestError && e.status === 412) {
+        signedOut();
+        loading = true;
+        location.replace('/');
+        return;
+      }
       if (e instanceof RequestError && e.status === 401) {
         failed(e);
         return;
@@ -224,7 +233,7 @@
         if (roomProfile) discardRoomIntent();
         return;
       }
-      // Keep the verified cookie stable from /me through the restored room join.
+      // Serialize with other tabs where possible; the join also checks the profile on the server.
       if (roomProfile) await withSessionLock(signal, restore);
       else await restore();
     } catch (e) {

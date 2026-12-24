@@ -518,50 +518,109 @@ test('a pending room link survives reload and acceptance by the same profile els
   }
 });
 
-// Exercise the real failed rename and the ambiguous 401 while the file is unreadable.
-test('a pending logout stays retryable through a session storage failure', async ({ page }) => {
+// Exercise the real failed rename even when the browser never receives its response.
+for (const delivery of ['received', 'lost'] as const) {
+  test(`a pending logout stays retryable through a session storage failure (response ${delivery})`, async ({
+    page,
+  }) => {
+    const app = await startRooms(undefined, [], seedAccounts);
+    try {
+      const root = new URL('/', app.url).href;
+      const link = `${root}?room=original`;
+      const calls = watchRequests(page);
+      await page.goto(link);
+      await signIn(page, 'alice');
+      await pending(page, 'alice');
+      const exit = page.getByRole('button', { name: 'Выйти', exact: true });
+      const file = join(app.dataDir, 'account-sessions.json');
+      renameSync(file, file + '.saved');
+      mkdirSync(file);
+      try {
+        if (delivery === 'lost') {
+          let status = 0;
+          await page.route(
+            '**/api/account/logout',
+            async (route) => {
+              const response = await route.fetch();
+              status = response.status();
+              await route.abort('failed');
+            },
+            { times: 1 },
+          );
+          const recovery = page.waitForResponse(
+            (response) => response.url().endsWith('/api/account/me') && response.status() === 503,
+          );
+          await exit.click();
+          await recovery;
+          expect(status).toBe(503);
+        } else {
+          const rejected = page.waitForResponse('**/api/account/logout');
+          await exit.click();
+          expect((await rejected).status()).toBe(503);
+        }
+        const alert = page.getByRole('alert');
+        await expect(alert).toContainText('Не удалось сохранить изменения');
+        await pending(page, 'alice');
+        const unreadable = page.waitForResponse('**/api/account/me');
+        await exit.click();
+        expect((await unreadable).status()).toBe(503);
+        await expect(exit).toBeEnabled();
+        await expect(alert).toContainText('Не удалось сохранить изменения');
+        await pending(page, 'alice');
+        await expect(page).toHaveURL(link);
+      } finally {
+        rmdirSync(file);
+        renameSync(file + '.saved', file);
+      }
+      const revoked = page.waitForResponse('**/api/account/logout');
+      await exit.click();
+      expect((await revoked).status()).toBe(200);
+      await expect(page.getByLabel('Логин')).toBeVisible();
+      await expect(page).toHaveURL(root);
+      await page.reload();
+      await expect(page.getByLabel('Логин')).toBeVisible();
+      expect(calls('account/logout')).toHaveLength(2);
+      expect(calls('account/diagnostics')).toEqual([]);
+      expect(calls('rooms')).toEqual([]);
+      expect(acceptedProfiles(app.dataDir)).toEqual([]);
+    } finally {
+      await app.stop();
+    }
+  });
+}
+
+// A previous 503 must not mask a genuine revocation in another tab.
+test('pending logout recognizes a signed-out session after a rejected attempt', async ({
+  page,
+  context,
+}) => {
   const app = await startRooms(undefined, [], seedAccounts);
+  const other = await context.newPage();
   try {
     const root = new URL('/', app.url).href;
-    const link = `${root}?room=original`;
-    const calls = watchRequests(page);
-    await page.goto(link);
+    await page.goto(`${root}?room=original`);
     await signIn(page, 'alice');
     await pending(page, 'alice');
     const exit = page.getByRole('button', { name: 'Выйти', exact: true });
-    const file = join(app.dataDir, 'account-sessions.json');
-    renameSync(file, file + '.saved');
-    mkdirSync(file);
-    try {
-      const rejected = page.waitForResponse('**/api/account/logout');
-      await exit.click();
-      expect((await rejected).status()).toBe(503);
-      const alert = page.getByRole('alert');
-      await expect(alert).toContainText('Не удалось сохранить изменения');
-      await pending(page, 'alice');
-      const unreadable = page.waitForResponse('**/api/account/me');
-      await exit.click();
-      expect((await unreadable).status()).toBe(401);
-      await expect(exit).toBeEnabled();
-      await expect(alert).toContainText('Не удалось сохранить изменения');
-      await pending(page, 'alice');
-      await expect(page).toHaveURL(link);
-    } finally {
-      rmdirSync(file);
-      renameSync(file + '.saved', file);
-    }
-    const revoked = page.waitForResponse('**/api/account/logout');
+    await page.route(
+      '**/api/account/logout',
+      (route) => route.fulfill({ status: 503, json: { error: 'Не удалось завершить сеанс.' } }),
+      { times: 1 },
+    );
     await exit.click();
-    expect((await revoked).status()).toBe(200);
+    await expect(page.getByRole('alert')).toHaveText('Не удалось завершить сеанс.');
+    await other.goto(root);
+    await pending(other, 'alice');
+    await other.getByRole('button', { name: 'Выйти', exact: true }).click();
+    await expect(other.getByLabel('Логин')).toBeVisible();
+    const revoked = page.waitForResponse('**/api/account/me');
+    await exit.click();
+    expect((await revoked).status()).toBe(401);
     await expect(page.getByLabel('Логин')).toBeVisible();
     await expect(page).toHaveURL(root);
-    await page.reload();
-    await expect(page.getByLabel('Логин')).toBeVisible();
-    expect(calls('account/logout')).toHaveLength(2);
-    expect(calls('account/diagnostics')).toEqual([]);
-    expect(calls('rooms')).toEqual([]);
     expect(acceptedProfiles(app.dataDir)).toEqual([]);
   } finally {
+    await other.close();
     await app.stop();
   }
 });

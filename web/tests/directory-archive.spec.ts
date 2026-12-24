@@ -301,20 +301,26 @@ test('reselecting a filter after losing its refresh reads before writing again',
 
 // Value: switching accounts in a second tab must not edit the new viewer through an old dialog.
 for (const entry of ['directory', 'room']) {
-  test(`stale ${entry} statistics reject a write and refresh the account`, async ({
-    page,
-    browser,
-  }) => {
+  test(`stale ${entry} statistics reject a write and refresh the account`, async ({ page }) => {
     const server = await startRooms();
-    // Shared-cookie enrollment revokes the room socket (4009) and redirects before the click.
-    // Prepare that replacement separately so we can switch cookies at the write boundary.
-    const other = entry === 'room' ? await browser.newPage() : await page.context().newPage();
+    // Share the actual session: the stale click also renews it via /account/activity.
+    const other = await page.context().newPage();
     try {
       await enroll(page, server.url, 'owner');
       await page.getByRole('button', { name: 'Пригласить игрока' }).click();
       const invite = await page.getByLabel('Одноразовая ссылка').inputValue();
       await page.keyboard.press('Escape');
       if (entry === 'room') {
+        // Model a delayed revocation notice. The server still closes the owner's socket,
+        // but the stale tab must recover via the statistics 412, not the socket redirect.
+        await page.routeWebSocket(
+          (url) => url.pathname === '/ws' && url.searchParams.has('room'),
+          (socket) => {
+            socket.connectToServer().onClose(async (code, reason) => {
+              if (code !== 4009) await socket.close({ code, reason });
+            });
+          },
+        );
         await page.getByRole('button', { name: 'Создать комнату' }).click();
         await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
       }
@@ -325,26 +331,15 @@ for (const entry of ['directory', 'room']) {
       const dialog = page.getByRole('dialog', { name: 'Статистика' });
       const all = dialog.getByRole('button', { name: 'Все партии', exact: true });
       await expect(all).toHaveAttribute('aria-pressed', 'false');
-      // Hold the original identity until the stale tab tries its write, even on slow runners.
+      // Keep background polls from replacing the stale viewer before the write returns.
       let polling = false;
       await page.route('**/api/account/me', (route) =>
         polling ? route.continue() : route.fulfill({ status: 503, json: {} }),
       );
       await enroll(other, invite, 'guest');
-      const write = page.waitForResponse('**/api/statistics/preferences');
-      await page.route('**/api/statistics/preferences', async (route) => {
-        if (entry === 'directory') {
-          polling = true;
-          return route.continue();
-        }
-        const cookies = await other.context().cookies(route.request().url());
-        const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join('; ');
-        const response = await route.fetch({
-          headers: { ...(await route.request().allHeaders()), cookie },
-        });
-        await page.context().addCookies(cookies);
+      const write = page.waitForResponse('**/api/statistics/preferences').then((response) => {
         polling = true;
-        await route.fulfill({ response });
+        return response;
       });
       await all.click();
       const rejected = await write;
@@ -352,6 +347,7 @@ for (const entry of ['directory', 'room']) {
       expect(rejected.request().headers()[statisticsViewerHeader]).toBe(originalViewer);
       expect(rejected.status()).toBe(412);
       await expect(dialog).toHaveCount(0);
+      await expect(page).toHaveURL(new URL('/', server.url).href);
       await expect(page.getByRole('button', { name: /^Аккаунт · .*@guest$/ })).toBeVisible();
       await other.getByRole('button', { name: 'Статистика', exact: true }).click();
       await expect(other.getByRole('button', { name: 'Завершённые', exact: true })).toHaveAttribute(

@@ -193,9 +193,13 @@ class Sessions {
     }
   }
 
-  lookup(id: string) {
+  lookup(id: string, options?: { reportUnavailable: boolean }) {
     const digest = sha256(id);
-    if (this.pendingLogout.has(digest) && !this.confirmLogouts()) return undefined;
+    if (this.pendingLogout.has(digest) && !this.confirmLogouts()) {
+      // Session recovery must distinguish an unreadable file from revocation.
+      if (options?.reportUnavailable) fail('write_rejected');
+      return undefined;
+    }
     const entry = this.live.get(digest);
     if (!entry || this.stopped) return undefined;
     const now = this.now();

@@ -302,9 +302,9 @@
         store.botActionError = null;
       }}
       onReleaseGuestSeat={handleReleaseGuestSeat}
-      onUpdateBot={(id, patch) => store.updateBot(id, patch)}
-      onApplyBotPreset={(id, preset) => store.applyBotPreset(id, preset)}
-      onCheckBotVision={(id) => store.checkBotVision(id)}
+      onUpdateBot={store.updateBot.bind(store)}
+      onApplyBotPreset={store.applyBotPreset.bind(store)}
+      onCheckBotVision={store.checkBotVision.bind(store)}
       onConfirmQuotaReset={handleConfirmQuotaReset}
       onStartMatch={handleStartMatch}
       readyAction={store.resultsAction}
