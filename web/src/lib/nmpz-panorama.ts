@@ -1,7 +1,7 @@
 import type { Opening } from '$shared/dejavu';
 import { atOpening, fixedCameraLock, sdkCamera } from './camera-geometry';
 import { loadGoogleMapsLibraries } from './maps-loader';
-import { matchesCamera, streetViewImagery, type StreetViewImagery } from './street-view-imagery';
+import { streetViewImagery, type StreetViewImagery } from './street-view-imagery';
 
 const CAMERA_INPUTS = [
   'pointerdown',
@@ -37,17 +37,20 @@ function blockCameraInput(event: Event): void {
 interface FixedCamera {
   panoramaId: string;
   opening: Opening;
+  reserve?: (signal: AbortSignal) => Promise<boolean>;
 }
 
 /** Mount an independent viewer; do not reuse or preload the regular, interactive panorama. */
 export async function mountNmpzPanorama(
   apiKey: string,
   container: HTMLElement,
-  { panoramaId, opening }: FixedCamera,
+  { panoramaId, opening, reserve }: FixedCamera,
   signal: AbortSignal,
-  onStatus: (ready: boolean, current: () => boolean, imagery: StreetViewImagery) => void,
+  onStatus: (status: string, current: () => boolean, imagery: StreetViewImagery) => void,
 ): Promise<void> {
   const { streetViewLib, coreLib } = await loadGoogleMapsLibraries(apiKey);
+  if (reserve && !signal.aborted && !(await reserve(signal)))
+    throw new Error('Panorama quota unavailable');
   if (signal.aborted) return;
   const host = document.createElement('div');
   host.style.width = '100%';
@@ -71,21 +74,16 @@ export async function mountNmpzPanorama(
     motionTrackingControl: false,
   });
   const pinCamera = fixedCameraLock(pano, panoramaId, opening);
-  const atStart = () =>
-    pano.getPano() === panoramaId && matchesCamera(pano, camera.pov, camera.zoom);
+  const atStart = () => pano.getPano() === panoramaId && atOpening(pano, opening);
   const imagery = streetViewImagery(host, atStart);
-  const current = () =>
-    !signal.aborted &&
-    pano.getStatus() === 'OK' &&
-    pano.getPano() === panoramaId &&
-    atOpening(pano, opening);
+  const current = () => !signal.aborted && pano.getStatus() === 'OK' && atStart();
   const status = (): void => {
     if (signal.aborted) return;
     pinCamera();
     const state = pano.getStatus();
-    if (current()) onStatus(true, current, imagery);
-    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS')
-      onStatus(false, current, imagery);
+    if (current() || state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS') {
+      onStatus(state, current, imagery);
+    }
   };
   const listeners = ['pano_changed', 'pov_changed', 'zoom_changed'].map((name) =>
     pano.addListener(name, pinCamera),

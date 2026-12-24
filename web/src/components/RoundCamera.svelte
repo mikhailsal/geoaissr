@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { getContext, untrack } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
-  import { requestedOpening, type Opening } from '../lib/opening-view';
+  import {
+    lockedMountKey,
+    type LockedMount,
+    requestedOpening,
+    type Opening,
+  } from '../lib/opening-view';
   import { requiresLockedViewer } from '../lib/camera-geometry';
   import { watchFrame, type ReadyFrame } from '../lib/visible-frame';
   import NmpzView from './NmpzView.svelte';
@@ -30,8 +35,12 @@
   // Round keys this instance by request. A delayed provider callback cannot
   // borrow a new round's identity or the player's subsequently rotated POV.
   const opening = untrack(() => requestedOpening(view));
+  const mounts = getContext<LockedMount | undefined>(lockedMountKey);
   const scene = $derived(view.active ?? view.loading);
   const locked = requiresLockedViewer(opening.fields) ? opening.fields : undefined;
+  const reserve = locked
+    ? (signal: AbortSignal) => mounts?.reserve(opening, signal) ?? Promise.resolve(false)
+    : undefined;
   const fixedFake = $derived(!!scene?.nmpzFrame && !!locked && view.fakeMode);
   let ready = $state.raw<ReadyFrame | null>(null);
   let reported = $state(false);
@@ -70,10 +79,12 @@
   >
     <NmpzView
       {locked}
+      {reserve}
       panoId={scene.panoId}
       frame={scene.nmpzFrame}
       {browserMapsKey}
       {covered}
+      {onClientError}
       onReady={onNmpzReady}
     />
   </div>

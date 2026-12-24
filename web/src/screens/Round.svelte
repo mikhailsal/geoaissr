@@ -188,7 +188,7 @@
     {#if playing && !closing}
       <div class="memory" role="status">
         <p class="display-title">
-          {replaySpectator ? RU.round.spectatorFinalRound : RU.round.blinkExpired}
+          {replaySpectator ? spectatorLabel(view) : RU.round.blinkExpired}
         </p>
       </div>
     {/if}

@@ -4,7 +4,7 @@ import { onStartingRoster } from './dejavu-match.ts';
 import { finishExhausted, finishMatch } from './final.ts';
 import { handlePlayerJoinOrReclaim } from './lobby.ts';
 import { createLoadingStateForRound, maybeStartCountdown } from './round.ts';
-import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
+import type { EngineEvent, PlayerState, ReduceOutput, RoomState } from './types.ts';
 
 export function advanceFromResults(state: RoomState, now: number): ReduceOutput {
   if (state.phase !== 'ROUND_RESULTS' || !state.results) return { state, effects: [] };
@@ -28,6 +28,11 @@ export function advanceFromResults(state: RoomState, now: number): ReduceOutput 
   };
 }
 
+// A returning Déjà Vu guest may play next round but have no seat on this results screen.
+function canReady(state: RoomState, player: PlayerState): boolean {
+  return !state.dejavu || (!player.isSpectator && onStartingRoster(state, player));
+}
+
 export function handleNextRound(
   state: RoomState,
   event: Extract<EngineEvent, { type: 'next_round' | 'ready_next' }>,
@@ -44,7 +49,7 @@ export function handleNextRound(
   const player = state.players[event.playerId];
   const { readyIds } = state.results;
   if (event.type === 'ready_next') {
-    if (!player || player.isHost || !onStartingRoster(state, player))
+    if (!player || player.isHost || !canReady(state, player))
       return { state, effects: [], ack: 'forbidden' };
     if (event.matchId !== state.matchId) return { state, effects: [], ack: 'round_over' };
     if (readyIds.includes(player.id)) return { state, effects: [], ack: 'ok' };
@@ -53,7 +58,7 @@ export function handleNextRound(
   }
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
   const notReady = Object.values(state.players).some(
-    (p) => !p.isHost && p.connected && onStartingRoster(state, p) && !readyIds.includes(p.id),
+    (p) => !p.isHost && p.connected && canReady(state, p) && !readyIds.includes(p.id),
   );
   if (!event.force && notReady) return { state, effects: [], ack: 'forbidden' };
   const next = advanceFromResults(state, now);
@@ -133,7 +138,8 @@ export function skipUnavailable(
     !state.dejavu?.pending ||
     state.phase !== 'ROUND_LOADING' ||
     !state.loadingOrActive ||
-    state.loadingOrActive.target ||
+    (state.loadingOrActive.target &&
+      (!state.loadingOrActive.revisitCheck || state.loadingOrActive.revisitCheck === 'done')) ||
     event.matchId !== state.matchId ||
     event.gen !== state.gen ||
     event.roundNumber !== state.roundNumber

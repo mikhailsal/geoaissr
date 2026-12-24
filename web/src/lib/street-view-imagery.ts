@@ -1,3 +1,4 @@
+import { atOpening } from './camera-geometry';
 import { watchCanvasDraws } from './canvas-draws';
 
 // Street View's OK is a metadata result, not a tile-ready event. Inspect only
@@ -63,25 +64,16 @@ function visibleArea(surface: Surface): DOMRect | null {
   return rect;
 }
 
-export function matchesPov(
-  pov: google.maps.StreetViewPov,
-  expected: google.maps.StreetViewPov,
-): boolean {
-  return (
-    Math.abs(((pov.heading - expected.heading + 540) % 360) - 180) <= 0.001 &&
-    Math.abs(pov.pitch - expected.pitch) <= 0.001
-  );
-}
-
+// The interactive viewer supplies the requested SDK camera. Compare angular
+// scale, since the same zoom error spans different degrees at different widths.
 export function matchesCamera(
-  pano: google.maps.StreetViewPanorama,
+  pano: Parameters<typeof atOpening>[0],
   expected: google.maps.StreetViewPov,
   zoom: number,
 ): boolean {
   return (
-    matchesPov(pano.getPov(), expected) &&
     typeof pano.getZoom === 'function' &&
-    Math.abs(pano.getZoom() - zoom) <= 0.001
+    atOpening(pano, { ...expected, horizontalFov: 180 / 2 ** zoom })
   );
 }
 

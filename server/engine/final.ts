@@ -17,6 +17,8 @@ export function applyForfeit(
   now: number,
 ): ReduceOutput | undefined {
   if (state.settings.winCondition !== 'damage') return;
+  // With no next draw, scoring has already decided completion or exhaustion.
+  if (state.phase === 'ROUND_RESULTS' && state.dejavu?.remaining.length === 0) return;
   forfeitDamage(state, playerId);
   // Do not award a loading forfeit before we know whether this round exists.
   if (state.dejavu && state.phase === 'ROUND_LOADING' && !state.loadingOrActive?.target) return;

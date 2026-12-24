@@ -1,6 +1,7 @@
 import { planNmpzTiles, type LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import type { createStreetViewTiles } from '../images/street-view-tiles.ts';
-import { NMPZ_FOV, NMPZ_PITCH, type FrameSize } from '../../shared/nmpz.ts';
+import type { FrameSize } from '../../shared/nmpz.ts';
+import { requiresLockedViewer } from '../engine/dejavu-match.ts';
 import type { PrepareRoundRequest, RoomState, RoundTarget } from '../engine/types.ts';
 import type { LocationService } from '../location.ts';
 
@@ -17,6 +18,11 @@ interface PreparationDeps {
   ) => Promise<RoundTarget['nmpzFrame']>;
   /** The room as it is now; undefined before the shell exists. */
   getState: () => RoomState | undefined;
+}
+
+/** Locked views have bounds and heading, but no usable still or tile fallback. */
+function lockedFrame(size: FrameSize, displaySize: FrameSize, heading: number) {
+  return { ...size, displaySize, heading, url: '', jpeg: Buffer.alloc(0) };
 }
 
 /**
@@ -56,14 +62,17 @@ export function createPrepareRound(
     // The engine drops the result of a round it no longer waits for, with or without frames.
     if (!stillWanted()) return target;
     if (nmpzSize) {
+      const displaySize = nmpzDisplaySize ?? nmpzSize;
+      const { opening } = target;
+      const locked = opening && requiresLockedViewer(opening);
+      if (opening && locked && !withBots) {
+        return { ...target, nmpzFrame: lockedFrame(nmpzSize, displaySize, opening.heading) };
+      }
       const nmpzFrame = await deps.prepareNmpzFrame?.(target, nmpzSize, stillWanted, manualRetry);
       if (!stillWanted()) return target;
       if (!nmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
-      const displaySize = nmpzDisplaySize ?? nmpzSize;
-      // Tiles only represent a level 90° view. Leave tiles undefined (SDK load) for
-      // locked replays. The JPEG stays available to bots, never as a wide-view fallback.
-      const opening = target.opening;
-      if (opening && (opening.horizontalFov !== NMPZ_FOV || opening.pitch !== NMPZ_PITCH)) {
+      // Locked human viewers use the SDK; this frame is only for bots.
+      if (locked) {
         return { ...target, nmpzFrame: { ...nmpzFrame, displaySize } };
       }
       const tilePlan =

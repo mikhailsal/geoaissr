@@ -117,6 +117,7 @@ export const mapLoadedMessageSchema = z.object({
 });
 export const clientErrorMessageSchema = z.object({
   type: z.literal('client_error'),
+  gen: z.number().int().nonnegative().optional(),
   seq: z.number().int().nonnegative(),
   source: z.enum(['maps_js', 'pano', 'map']),
   code: z.string().max(120),
@@ -174,6 +175,15 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   startMatchMessageSchema,
   lobbyReadyMessageSchema,
   panoLoadedMessageSchema,
+  z.object({
+    type: z.literal('reserve_locked_pano'),
+    seq: z.number().int().nonnegative(),
+    matchId: z.string().min(1).max(64),
+    gen: z.number().int().nonnegative(),
+    roundNumber: z.number().int().positive(),
+    viewerId: z.string().min(1).max(128),
+    mountId: z.string().regex(/^[0-9a-f]{32}$/),
+  }),
   viewRenderedMessageSchema,
   mapLoadedMessageSchema,
   clientErrorMessageSchema,
@@ -296,6 +306,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
   viewerId: string;
   viewerIsHost: boolean;
   viewerIsSpectator: boolean;
+  viewerSpectatesUntilMatchEnd?: boolean;
   hostConnected: boolean;
   fakeMode: boolean;
   roundNumber: number;

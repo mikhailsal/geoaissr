@@ -22,6 +22,11 @@ type Round = MatchRecord['rounds'][number];
 type Attempt = PrivateOpening['attempts'][number];
 type Target = Omit<Candidate, 'previousByProfile'>;
 
+// Exact real lookups reject the fake service's reserved ID prefix.
+function synthetic(panoId: string): boolean {
+  return panoId.startsWith('fake-');
+}
+
 function viewKey(id: string, opening: Opening): string {
   return JSON.stringify([
     id,
@@ -39,7 +44,7 @@ function targetOf(round: Round, evidence: PrivateOpening, region: RegionId): Tar
   if (Math.abs(pitch) > 90 || horizontalFov <= 0 || horizontalFov > 180) return;
   if (!panoId.trim() || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
-  if (panoId.startsWith('fake-') && fakeSceneIndex === undefined) return;
+  if (synthetic(panoId) && fakeSceneIndex === undefined) return;
   const countryId = round.countryId ?? uniquePinCountryId({ lat, lng });
   if (!countryId) return;
   const [iso] = isoCodesOfCountryIds([countryId]);
@@ -68,7 +73,9 @@ export function priorCamera(
 ): Camera | undefined {
   if (actual) return { ...actual };
   const draw = playedCamera(record, roundNumber);
-  if (draw || (record.cameraModes?.length ?? 0) > 1) return draw;
+  if (draw) return draw;
+  // A partial schedule can outlive the mode list. Never use pool flags for a missing draw.
+  if (record.cameraModes?.length !== 1 && (record.cameraModes || record.cameraSchedule)) return;
   const single = record.cameraModes?.[0];
   if (single && single !== 'blink') return { mode: single };
   const movement = record.nmpz ? 'nmpz' : record.moveEnabled ? 'moving' : 'stationary';
@@ -153,7 +160,7 @@ function ambiguousScenes(records: readonly MatchRecord[], beforeMs: number): Set
   for (const record of records) {
     for (const round of record.rounds) {
       const evidence = round.privateOpening;
-      if (!evidence?.panoId.startsWith('fake-')) continue;
+      if (!evidence || !synthetic(evidence.panoId)) continue;
       if (!evidence.attempts.some((a) => a.exposedAtMs < beforeMs)) continue;
       const place = JSON.stringify([round.targetLat, round.targetLng, round.fakeSceneIndex]);
       const last = seen.get(evidence.panoId);
@@ -170,19 +177,22 @@ export function commonViews(
   profiles: readonly string[],
   region: RegionId,
   beforeMs: number,
+  fakeMode?: boolean,
 ): Candidate[] {
   const roster = new Set(profiles);
   if (!roster.size || roster.size !== profiles.length || roster.has('')) return [];
-  const conflicts = ambiguousScenes(records, beforeMs);
+  const conflicts = fakeMode === false ? undefined : ambiguousScenes(records, beforeMs);
   const groups = new Map<string, Group>();
   for (const record of records) {
     for (const round of record.rounds) {
+      const opening = round.privateOpening;
+      if (!opening || (fakeMode !== undefined && synthetic(opening.panoId) !== fakeMode)) continue;
       collectRound(groups, record, round, roster, region, beforeMs);
     }
   }
   const views: Candidate[] = [];
   for (const { target, previous } of groups.values()) {
-    if (previous.size !== roster.size || conflicts.has(target.panoId)) continue;
+    if (previous.size !== roster.size || conflicts?.has(target.panoId)) continue;
     views.push({ ...target, previousByProfile: Object.fromEntries(previous) });
   }
   return views;

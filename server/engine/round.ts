@@ -36,7 +36,16 @@ function maybeStartCountdown(room: RoomState, now: number, forceTimeout: boolean
   if (state.phase !== 'ROUND_LOADING' || !active || !active.target || active.prepError) {
     return { state, effects: [] };
   }
-  if (active.countdownStartsAt !== null) {
+  if (active.revisitCheck === 'pending' && forceTimeout) {
+    return {
+      state: { ...state, loadingOrActive: { ...active, revisitCheck: 'elapsed' } },
+      effects: [],
+    };
+  }
+  if (
+    active.countdownStartsAt !== null ||
+    (active.revisitCheck && active.revisitCheck !== 'done')
+  ) {
     return { state, effects: [] };
   }
   if (getPlayingConnected(state).length === 0) {
@@ -199,6 +208,7 @@ export function handleCountdownDone(
     event.matchId !== state.matchId ||
     event.gen !== state.gen ||
     state.phase !== 'ROUND_LOADING' ||
+    (state.loadingOrActive?.revisitCheck && state.loadingOrActive.revisitCheck !== 'done') ||
     !state.loadingOrActive
   ) {
     return { state, effects: [] };
