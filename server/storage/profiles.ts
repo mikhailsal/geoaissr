@@ -5,6 +5,7 @@ import {
   readableProfilesSchema,
   type Registry,
 } from '../accounts/store-schema.ts';
+import type { StatisticsUpdate } from '../../shared/statistics.ts';
 import type { AudioPreferences } from '../../shared/audio-preferences.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, readFileSync } from 'node:fs';
@@ -71,7 +72,7 @@ export class ProfileStore {
   isAvailable(): boolean {
     return this.available;
   }
-  /** Admit a socket write before it joins a per-socket queue. */
+  /** Admit a profile write before queuing it. */
   admitWrite(profileId: string, now = Date.now()): boolean {
     const times = (this.writeTimes.get(profileId) ?? []).filter(
       (time) => time > now - PROFILE_WRITE_WINDOW_MS,
@@ -103,6 +104,7 @@ export class ProfileStore {
   private publish(profiles: StoredProfile[]): void {
     this.byId = new Map(
       profiles.map((p) => {
+        if (p.excludedMatchIds) Object.freeze(p.excludedMatchIds);
         if (p.audioPreferences) Object.freeze(p.audioPreferences);
         return [p.profileId, Object.freeze({ ...p })];
       }),
@@ -272,6 +274,30 @@ export class ProfileStore {
       const saved = this.byId.get(profileId);
       if (!saved) throw new Error(PROFILE_STORE_ERROR);
       return saved;
+    });
+  }
+  editStatistics(
+    profileId: string,
+    update: StatisticsUpdate,
+    authorized: () => boolean,
+  ): Promise<boolean> {
+    // Resolve both the credential and the current preferences *inside* the registry queue.
+    return this.queueWrite(profileId, async () => {
+      const current = this.byId.get(profileId);
+      if (!current || !authorized()) return false;
+      const next = { ...current };
+      if ('filter' in update) {
+        if ((current.statisticsFilter ?? 'completed') === update.filter) return true;
+        next.statisticsFilter = update.filter;
+      } else {
+        const ids = new Set(current.excludedMatchIds);
+        if (ids.has(update.matchId) === update.excluded) return true;
+        if (update.excluded) ids.add(update.matchId);
+        else ids.delete(update.matchId);
+        next.excludedMatchIds = [...ids];
+      }
+      await this.commit([...this.byId.values()].map((p) => (p === current ? next : p)));
+      return true;
     });
   }
   editAudioPreferences(

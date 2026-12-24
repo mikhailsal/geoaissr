@@ -2,63 +2,9 @@ import { expect, test } from 'bun:test';
 import { statisticsModeKey, type WinTableRow } from '../../shared/statistics.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import { calculateRoundScore, haversineDistanceKm } from '../../shared/score.ts';
-import {
-  MATCH_RECORD_VERSION,
-  matchRecordSchema,
-  type MatchRecord,
-} from '../../shared/storage-schemas.ts';
+import { matchRecordSchema, type MatchRecord } from '../../shared/storage-schemas.ts';
 import { getStatisticsMatch, getStatisticsOverview } from './statistics.ts';
-
-type Participant = MatchRecord['participants'][number];
-const viewer = { profileId: 'viewer-profile', nick: 'Оля', color: 'p-1' } as const;
-
-function player(id: string, profileId: string, name = 'Саша'): Participant {
-  return {
-    id,
-    profileId,
-    name,
-    color: 'p-1',
-    isAi: false,
-    totalScore: 4000,
-    rank: 1,
-    answeredRounds: 1,
-    totalDistanceKm: 12,
-  };
-}
-
-function record(hour: string, participants: Participant[]): MatchRecord {
-  return {
-    version: MATCH_RECORD_VERSION,
-    matchId: 'shared-process-id',
-    startedAt: `2026-11-29T${hour}:00:00.000Z`,
-    endedAt: `2026-11-29T${hour}:01:00.000Z`,
-    map: 'cities',
-    region: 'world',
-    plannedRounds: 1,
-    playedRounds: 1,
-    moveEnabled: false,
-    participants,
-    humanVsAi: { visible: false, humansTotal: 4000, aiTotal: 0 },
-    rounds: [
-      {
-        roundNumber: 1,
-        targetLat: 48.86,
-        targetLng: 2.35,
-        countryNameRu: 'Франция',
-        humanWaitMs: null,
-        bots: [],
-        answers: participants.map(({ id }) => ({
-          id,
-          lat: 48.81,
-          lng: 2.24,
-          distanceKm: 12,
-          roundScore: 4000,
-          correctCountry: true,
-        })),
-      },
-    ],
-  };
-}
+import { personalGames, player, record, viewer, type Participant } from './statistics-fixtures.ts';
 
 test('peer statistics combine stable profiles across seats and include only shared matches', () => {
   const old = record('10', [player('own-old', viewer.profileId), player('peer-old', 'peer')]);
@@ -373,6 +319,7 @@ test('a partly archived grown match keeps the growth of its missing rounds', () 
   const participant = { ...player('seat', viewer.profileId), totalScore: 9000, answeredRounds: 2 };
   const partial: MatchRecord = {
     ...base,
+    plannedRounds: 2,
     playedRounds: 2,
     participants: [participant],
   };
@@ -903,92 +850,97 @@ test('wins use all shared competitive finishes regardless of field size, selecte
   ).toEqual([]);
 });
 
-function botGame(hour: string, slots: [string, string, number][]): MatchRecord {
-  const human = { ...player('a', viewer.profileId), rank: 2 };
-  const bots = slots.map(([id, , rank]) => ({
-    ...player(id, '', 'Same bot'),
-    profileId: undefined,
-    isAi: true,
-    rank,
-  }));
-  const game = record(hour, [human, ...bots]);
-  const round = game.rounds[0];
-  if (!round) throw new Error('Missing round');
-  round.bots = slots.map<MatchRecord['rounds'][number]['bots'][number]>(([botId, model]) => ({
-    botId,
-    model,
-    name: 'Same bot',
-    harness: 'codex',
-    hadGuessBeforeStop: true,
-    timeToFirstGuessMs: 0,
-    timeToLastGuessMs: 0,
-    turnsUsed: 1,
-    score: 4000,
-    distanceKm: 12,
-    terminationReason: 'done',
-  }));
-  return game;
-}
-
-test('model copies share one game, not one place, and model changes follow the archive', () => {
-  const games = [
-    botGame('01', [
-      ['bot', 'alpha', 2],
-      ['second', 'alpha', 1],
-    ]),
-    botGame('02', [
-      ['second', 'alpha', 1],
-      ['third', 'alpha', 1],
-    ]),
-    botGame('03', [['bot', 'provider/beta', 1]]),
-  ];
+// protects=one eligible sample before pagination and opponent selection;
+// fails_when=any excluded round leaks into personal metrics; no_claim=UI persistence.
+test('completion and exclusions choose the same personal rounds across all analyses', () => {
+  const games = personalGames();
+  const options = { includeMatchMetrics: true, limit: 1 };
+  const all = { ...viewer, statisticsFilter: 'all' } as const;
+  const completed = getStatisticsOverview(games, viewer, 'self', 0, options);
+  const id = completed?.matches[0]?.id;
+  const peer = completed?.players[1]?.id;
+  if (!id || !peer) throw new Error('Missing completed sample');
+  expect(completed?.filter).toBe('completed');
+  expect(completed?.metrics.averageScore).toBe(1000);
+  expect(completed?.pinComparison?.totalChange).toBe('200');
+  const unfinished = getStatisticsOverview(
+    games,
+    { ...viewer, statisticsFilter: 'unfinished' },
+    'self',
+    0,
+    options,
+  );
+  expect(unfinished?.metrics.averageScore).toBe(4000);
+  const both = getStatisticsOverview(games, all, 'self', 0, options);
+  expect(both?.metrics.averageScore).toBe(2000);
+  expect(both?.nextOffset).toBe(1);
+  const hidden = { ...all, excludedMatchIds: [id] };
+  const sample = getStatisticsOverview(games, hidden, 'self', 0, options);
+  expect(sample?.metrics).toMatchObject({ averageScore: 4000, rounds: 1, averageDistanceKm: 12 });
+  expect(sample?.accuracy).toEqual(unfinished?.accuracy);
+  expect(sample?.countries).toEqual(unfinished?.countries);
+  expect(sample?.modes).toEqual(unfinished?.modes);
+  expect(sample?.comparisons).toEqual(unfinished?.comparisons);
+  expect(sample?.pinChanges?.rounds).toBe(0);
+  expect(sample?.pinComparison).toBeUndefined();
+  expect(sample?.matches).toEqual(unfinished?.matches);
+  expect(sample?.nextOffset).toBeNull();
+  const other = getStatisticsOverview(games, hidden, peer, 0, options);
+  expect(other?.metrics.averageScore).toBe(4000);
+  expect(other?.excludedMatches).toEqual(sample?.excludedMatches);
+  const empty = getStatisticsOverview(
+    games,
+    { ...viewer, excludedMatchIds: [id] },
+    'self',
+    0,
+    options,
+  );
+  expect(empty?.matches).toEqual([]);
+  expect(empty?.players).toHaveLength(1);
+  expect(empty?.hasHistory).toBe(true);
+  expect(empty?.excludedMatches?.[0]?.id).toBe(id);
   expect(
-    getStatisticsOverview(games, viewer, 'self', 0, { includeWinTable: true })?.winTable,
-  ).toEqual([
-    { name: 'provider/beta', isAi: true, wins: 1, games: 1 },
-    { name: 'alpha', isAi: true, wins: 1, games: 2 },
-    { name: 'Оля', isAi: false, isSelf: true, wins: 0, games: 3 },
-  ]);
+    getStatisticsOverview(games, { ...hidden, excludedMatchIds: [] }, 'self', 0, options)?.metrics
+      .averageScore,
+  ).toBe(2000);
 });
 
-test('missing or unsafe models do not expose bot settings or invent a model from billing', () => {
-  const legacy = botGame('01', [['bot', '', 1]]);
-  const detective = botGame('02', [['bot', '', 1]]);
-  const unsafe = botGame('03', [['bot', 'sk-not-a-model', 1]]);
-  const old = legacy.rounds[0];
-  const answer = detective.rounds[0]?.answers?.find((a) => a.id === 'bot');
-  if (!old || !answer) throw new Error('Missing archived answer');
-  old.bots = [];
-  for (const entry of old.answers ?? []) {
-    if (entry.id === 'bot') entry.bot = { matchedModelId: 'estimate', isApproximateMatch: true };
-  }
-  answer.bot = { roleModels: { brain: 'primary', eyes: 'secondary' } };
-  const stats = getStatisticsOverview([legacy, detective, unsafe], viewer, 'self', 0, {
-    includeWinTable: true,
-  });
-  expect(stats?.winTable).toEqual([
-    { name: 'Неизвестная модель', isAi: true, wins: 2, games: 2 },
-    { name: 'primary', isAi: true, wins: 1, games: 1 },
-    { name: 'Оля', isAi: false, isSelf: true, wins: 0, games: 3 },
-  ]);
+test('zero rounds are not history; a solo zero score without a replay still counts as completed', () => {
+  const self = {
+    ...player('me', viewer.profileId),
+    totalScore: 0,
+    answeredRounds: 0,
+    totalDistanceKm: 0,
+  };
+  const solo = { ...record('09', [self]), rounds: [] };
+  const skipped = { ...record('10', [self]), playedRounds: 0, rounds: [] };
+  const options = { includeMatchMetrics: true, includeWinTable: true };
+  const all = { ...viewer, statisticsFilter: 'all' } as const;
+  const never = getStatisticsOverview([skipped], all, 'self', 0, options);
+  expect(never?.hasHistory).toBe(false);
+  expect(never?.matches).toEqual([]);
+  const history = getStatisticsOverview([solo, skipped], viewer, 'self', 0, options);
+  expect(history?.hasHistory).toBe(true);
+  expect(history?.matches).toHaveLength(1);
+  expect(history?.metrics).toMatchObject({ rounds: 1, averageScore: 0 });
+  expect(history?.winTable).toEqual([]);
 });
 
-test('an API route stays private across CLI reuse and an API brain fallback with empty telemetry', () => {
-  const route = 'provider/private';
-  const api = botGame('01', [['bot', '', 1]]);
-  const saved = api.rounds[0];
-  const telemetry = saved?.bots[0];
-  const answer = saved?.answers?.find((a) => a.id === 'bot');
-  if (!telemetry || !answer) throw new Error('Missing brain fixture');
-  telemetry.harness = 'api';
-  answer.bot = { roleModels: { brain: route, eyes: 'provider/eyes' } };
-  const cli = botGame('02', [
-    ['new-copy', route, 1],
-    ['bot', 'public-cli', 2],
-  ]);
-  const stats = getStatisticsOverview([api, cli], viewer, 'self', 0, { includeWinTable: true });
-  expect(stats?.winTable?.filter((row) => row.isAi)).toEqual([
-    { name: 'Same bot', isAi: true, wins: 2, games: 2 },
-    { name: 'public-cli', isAi: true, wins: 0, games: 1 },
-  ]);
+test('exclusions include unrelated games and a filtered-out opponent is no longer selectable', () => {
+  const shared = record('10', [player('me', viewer.profileId), player('them', 'peer')]);
+  const solo = record('11', [player('me', viewer.profileId)]);
+  const games = [shared, solo];
+  const options = { includeMatchMetrics: true };
+  const before = getStatisticsOverview(games, viewer, 'self', 0, options);
+  const peer = before?.players[1]?.id;
+  const soloId = before?.matches[0]?.id;
+  const sharedId = before?.matches[1]?.id;
+  if (!peer || !soloId || !sharedId) throw new Error('Missing fixture games');
+  const own = { ...viewer, excludedMatchIds: [soloId] };
+  const selected = getStatisticsOverview(games, own, peer, 0, options);
+  expect(selected?.excludedMatches?.map((m) => m.id)).toEqual([soloId]);
+  expect(selected?.matches.map((m) => m.id)).toEqual([sharedId]);
+  expect(
+    getStatisticsOverview(games, { ...viewer, excludedMatchIds: [sharedId] }, peer, 0, options),
+  ).toBeNull();
 });

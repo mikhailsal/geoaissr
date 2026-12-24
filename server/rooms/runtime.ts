@@ -156,10 +156,16 @@ function statisticsApi(
   );
   return {
     statistics,
-    statisticsFor(profile: StoredProfile, req: Request, url: URL, socketIp?: string) {
+    statisticsFor(
+      profile: StoredProfile,
+      req: Request,
+      url: URL,
+      socketIp?: string,
+      sessionValid?: () => boolean,
+    ) {
       identities.set(req, profile);
       try {
-        return statistics(req, url, socketIp);
+        return statistics(req, url, socketIp, sessionValid);
       } finally {
         identities.delete(req);
       }

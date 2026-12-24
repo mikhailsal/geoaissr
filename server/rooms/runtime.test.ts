@@ -957,3 +957,30 @@ test('an upgraded account with a reserved seat must acknowledge before any room 
     await f.close();
   }
 });
+
+test('a seated account uses the same private filter as the directory and cannot write after logout', async () => {
+  const f = fixture();
+  const api = roomRequests(f);
+  try {
+    const client = await openOwnerSocket(api);
+    const update = (filter: string) =>
+      api.request('statistics/preferences', client.cookie, { filter });
+    expect((await update('all')).status).toBe(204);
+    expect(await (await api.request('statistics', client.cookie)).json()).toMatchObject({
+      filter: 'all',
+    });
+    const roomId = client.data.accountRoom?.roomId;
+    if (!roomId) throw new Error('Missing room');
+    expect((await api.request('rooms/close', client.cookie, { roomId })).status).toBe(200);
+    expect(await (await api.request('statistics', client.cookie)).json()).toMatchObject({
+      filter: 'all',
+    });
+    expect((await api.request('account/logout', client.cookie, {})).status).toBe(200);
+    expect((await update('completed')).status).toBe(401);
+    expect(f.profiles.getById(client.profileId)?.statisticsFilter).toBe('all');
+    api.transport.close(client.socket);
+  } finally {
+    await api.transport.stop();
+    await f.close();
+  }
+});

@@ -1,5 +1,11 @@
 import { statisticsModeKey } from '../../shared/statistics.ts';
-import { createHash } from 'node:crypto';
+import {
+  matchKey,
+  subjectKey,
+  sharedMatches,
+  personalSample,
+  type Viewer,
+} from './statistics-sample.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { getRegionDiagonalKm, isKnownRegion } from '../../shared/regions.ts';
 import { playedCamera } from '../../shared/camera.ts';
@@ -41,21 +47,6 @@ const emptyTotals = () => ({
 });
 type Totals = ReturnType<typeof emptyTotals>;
 
-function opaqueId(...parts: string[]): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('base64url').slice(0, 24);
-}
-
-function matchKey(record: MatchRecord): string {
-  return opaqueId(record.matchId, record.startedAt, record.endedAt);
-}
-
-function subjectKey(participant: Participant): string {
-  if (participant.isAi) return opaqueId('ai', participant.id);
-  return participant.profileId
-    ? opaqueId('profile', participant.profileId)
-    : opaqueId('seat', participant.id);
-}
-
 function publicParticipant(participant: Participant): StatisticsMatch['participants'][number] {
   return {
     id: participant.id,
@@ -63,13 +54,6 @@ function publicParticipant(participant: Participant): StatisticsMatch['participa
     color: participant.color,
     isAi: participant.isAi,
   };
-}
-
-function sharedMatches(records: readonly MatchRecord[], profileId: string) {
-  return records.flatMap((record) => {
-    const self = record.participants.find((p) => !p.isAi && p.profileId === profileId);
-    return self && record.playedRounds > 0 ? [{ record, self }] : [];
-  });
 }
 
 function matchMode(record: MatchRecord): StatisticsMode {
@@ -312,26 +296,25 @@ function unknownMixedBlinkMovement(record: MatchRecord): boolean {
   );
 }
 
+interface OverviewOptions {
+  includeMatchMetrics?: boolean;
+  includeWinTable?: boolean;
+  limit?: number;
+  avatarFor?: (participant: Participant) => StatisticsOverview['selectedAvatar'];
+}
+
 export function getStatisticsOverview(
   records: readonly MatchRecord[],
-  profile: { profileId: string; nick: string; color: StatisticsPlayer['color'] },
+  profile: Viewer,
   playerId: string,
   offset: number,
-  // Keep the baseline overview stable across builds. The UI also needs chart samples.
-  options: {
-    includeMatchMetrics?: boolean;
-    includeWinTable?: boolean;
-    limit?: number;
-    avatarFor?: (participant: Participant) => StatisticsOverview['selectedAvatar'];
-  } = {},
+  options: OverviewOptions = {},
 ): StatisticsOverview | null {
-  const games = sharedMatches(records, profile.profileId).sort((a, b) =>
-    b.record.endedAt.localeCompare(a.record.endedAt),
-  );
+  const { shared, filter, games, excluded } = personalSample(records, profile);
   const players = selectPlayers(games, { name: profile.nick, color: profile.color });
   const selectedPlayer = players.find((player) => player.id === playerId);
   if (!selectedPlayer) return null;
-  const standings = options.includeWinTable ? getWinTables(games, profile.nick) : {};
+  const standings = options.includeWinTable ? getWinTables(shared, profile.nick) : {};
   const totals = emptyTotals();
   const accuracy = accuracySample();
   const countries: Countries = new Map();
@@ -347,11 +330,8 @@ export function getStatisticsOverview(
     if (count === 0) selectedAvatar = options.avatarFor?.(participant);
     const result = matchTotals(record, participant, countries, opponents, accuracy);
     if (count >= offset && matches.length < (options.limit ?? PAGE_SIZE)) {
-      const summary = matchSummary(
-        record,
-        participant,
-        options.includeMatchMetrics ? self : undefined,
-      );
+      const viewer = options.includeMatchMetrics ? self : undefined;
+      const summary = matchSummary(record, participant, viewer);
       if (options.includeMatchMetrics) summary.metrics = metrics(result);
       matches.push(summary);
     }
@@ -374,6 +354,11 @@ export function getStatisticsOverview(
   return {
     players,
     ...standings,
+    ...(options.includeMatchMetrics && {
+      filter,
+      hasHistory: shared.length > 0,
+      excludedMatches: excluded.map(({ record, self }) => matchSummary(record, self, self)),
+    }),
     selectedPlayer,
     ...(selectedAvatar && { selectedAvatar }),
     metrics: metrics(totals),

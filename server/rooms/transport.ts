@@ -198,23 +198,30 @@ class RoomHttp {
         : reply({ error: 'Не удалось выполнить запрос.' }, 500),
     );
   }
+  private async statistics(profileId: string, req: Request, url: URL, ip?: string) {
+    if (req.method !== 'GET' && (req.method !== 'POST' || !this.auth.allowedOrigin(req)))
+      throw new HttpError(403, 'Запрос запрещён.');
+    const profile = this.opts.profiles.getById(profileId);
+    if (!profile) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    const sessionValid = () => this.auth.identify(req)?.account.profileId === profileId;
+    const room = this.directory.current(profileId);
+    const result = room
+      ? await room.runtime.statisticsFor(profile, req, url, ip, sessionValid)
+      : await this.opts.archive(profile, req, url, ip, sessionValid);
+    return result ?? new Response(null, { status: 404 });
+  }
   private async dispatch(req: Request, url: URL, ip?: string) {
     const actor = this.auth.identify(req)?.account;
     if (!actor) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (url.pathname.startsWith('/api/statistics'))
+      return this.statistics(actor.profileId, req, url, ip);
     if (req.method === 'GET') {
       if (url.pathname === '/api/rooms')
         return reply({
           ...this.directory.list(actor.profileId),
           ...(actor.isOwner && { needsResetConfirm: this.opts.quotaManager.needsResetConfirm() }),
         });
-      const r = this.directory.current(actor.profileId),
-        p = this.opts.profiles.getById(actor.profileId);
-      if (p && url.pathname.startsWith('/api/statistics')) {
-        const result = r
-          ? await r.runtime.statisticsFor(p, req, url, ip)
-          : await this.opts.archive(p, req, url, ip);
-        return result ?? new Response(null, { status: 404 });
-      }
+      const r = this.directory.current(actor.profileId);
       if (r && url.pathname.startsWith('/thumb/')) {
         if (url.pathname.includes('/tiles/'))
           return serveRoundTile(req, url, r.runtime.shell.getState(), actor.profileId);
