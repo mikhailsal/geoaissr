@@ -37,25 +37,28 @@
     ready = frame;
   }
 
+  function onNmpzReady(
+    countedLoad: boolean,
+    element: HTMLElement,
+    current?: () => boolean,
+    imagery?: () => boolean,
+  ): void {
+    onPanoLoaded(opening.fields.roundNumber, countedLoad);
+    onFrame({ element, current, imagery });
+  }
+
   $effect(() => {
-    if (reported || !ready || covered || !onViewRendered) return;
+    const report = onViewRendered;
+    if (reported || !ready || covered || !report) return;
     return watchFrame(ready, () => {
       reported = true;
-      onViewRendered?.(opening);
+      report(opening);
     });
   });
 </script>
 
 {#if scene?.nmpzFrame}
-  <NmpzView
-    frame={scene.nmpzFrame}
-    {browserMapsKey}
-    {covered}
-    onReady={(countedLoad, element) => {
-      onPanoLoaded(opening.fields.roundNumber, countedLoad);
-      onFrame({ element });
-    }}
-  />
+  <NmpzView frame={scene.nmpzFrame} {browserMapsKey} {covered} onReady={onNmpzReady} />
 {:else if scene?.panoId && !view.nmpz}
   <PanoView
     fakeMode={view.fakeMode}

@@ -1,21 +1,33 @@
 import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
-import type { PrivateOpening, ViewRendered } from '../../shared/opening-view.ts';
+import type { PrivateOpening, PrivateUnexposed, ViewRendered } from '../../shared/opening-view.ts';
+import type { LatLng } from '../../shared/score.ts';
 import { roundCamera } from './camera.ts';
-import type { ActiveRoundState, ReduceOutput, RoomState } from './types.ts';
+import type {
+  ActiveRoundState,
+  EngineEvent,
+  HumanGuessState,
+  PlayerState,
+  ReduceOutput,
+  RoomState,
+} from './types.ts';
 
-// The match, generation and round bind the report to one prepared panorama. Never copy a
-// client panorama ID, frame URL, provider session, or the bot's observation into the record.
-function opening(state: RoomState, active: ActiveRoundState) {
-  const { target } = active;
-  if (!target?.panoId) return;
+function cameraContext(state: RoomState) {
   const { moveEnabled, nmpz, blinkSeconds } = roundCamera(state);
   const movement = nmpz ? 'nmpz' : moveEnabled ? 'moving' : 'stationary';
   const camera: PrivateOpening['camera'] =
     blinkSeconds === undefined
       ? { mode: movement }
       : { mode: 'blink', movement, seconds: blinkSeconds };
-  const base = { panoId: target.panoId, roundDurationSec: state.settings.roundDurationSec, camera };
-  if (nmpz) {
+  return { camera, roundDurationSec: state.settings.roundDurationSec };
+}
+
+// The match, generation and round bind the report to one prepared panorama. Never copy a
+// client panorama ID, frame URL, provider session, or the bot's observation into the record.
+function opening(state: RoomState, active: ActiveRoundState) {
+  const { target } = active;
+  if (!target?.panoId) return;
+  const base = { panoId: target.panoId, ...cameraContext(state) };
+  if (roundCamera(state).nmpz) {
     if (!target.nmpzFrame) return;
     return {
       ...base,
@@ -28,6 +40,28 @@ function opening(state: RoomState, active: ActiveRoundState) {
   return state.fakeMode
     ? { ...base, heading: 90, pitch: 0, horizontalFov: 90 }
     : { ...base, heading: 0, pitch: 0, horizontalFov: 180 };
+}
+
+/** The lobby shows the last Maps diagnostic, but a map success cannot repair Street View. */
+export function withClientError(
+  player: PlayerState,
+  event: Extract<EngineEvent, { type: 'client_error' }>,
+): PlayerState {
+  const { source, code, message } = event;
+  const panorama =
+    source === 'pano' ||
+    (source === 'maps_js' && (code === 'street_view_load' || code === 'missing_key'));
+  return {
+    ...player,
+    mapsError: code === 'OK' ? undefined : `${code}: ${message}`,
+    panoramaFailed: panorama ? code !== 'OK' : (player.panoramaFailed ?? false),
+  };
+}
+
+export function clearCameraErrors(player: PlayerState): PlayerState {
+  return player.mapsError || player.panoramaFailed !== undefined
+    ? { ...player, mapsError: undefined, panoramaFailed: undefined }
+    : player;
 }
 
 export function handleViewRendered(
@@ -58,7 +92,8 @@ export function handleViewRendered(
   const expected = opening(state, active);
   if (
     !expected ||
-    player.mapsError ||
+    // A rendered NMPZ fallback does not depend on Maps JS or the guess map.
+    ((player.panoramaFailed ?? player.mapsError) && !roundCamera(state).nmpz) ||
     expected.heading !== event.heading ||
     expected.pitch !== event.pitch ||
     expected.horizontalFov !== event.horizontalFov
@@ -84,42 +119,74 @@ function shortened(state: RoomState, active: ActiveRoundState) {
   );
 }
 
+/** A retry of the same pin during grace does not change what was there at timeout. */
+export function pinChangedAt(guess: HumanGuessState, next: LatLng, now: number) {
+  const { pin } = guess;
+  return pin?.lat === next.lat && (pin.lng - next.lng) % 360 === 0 ? guess.pinSince : now;
+}
+
 /** Snapshot before this answer can trigger a push, even when two answers share a timestamp. */
 export function manualConfirmation(state: RoomState, active: ActiveRoundState, now: number) {
   return { confirmed: true, confirmedAt: now, clockShortened: shortened(state, active) };
 }
 
-export function archiveOpening(state: RoomState, active: ActiveRoundState, now: number) {
-  const view = opening(state, active);
+function answerOutcome(
+  state: RoomState,
+  active: ActiveRoundState,
+  guess: HumanGuessState,
+  now: number,
+) {
   const { roundStartedAt, roundDeadlineAt } = active;
-  if (!view || roundStartedAt === null || roundDeadlineAt === null) return {};
+  if (roundStartedAt === null || roundDeadlineAt === null) return;
+  if (guess.confirmed) {
+    const { confirmedAt, clockShortened } = guess;
+    if (clockShortened === undefined) return;
+    return {
+      outcome: 'confirmed' as const,
+      clockShortened,
+      ...(confirmedAt !== null &&
+        confirmedAt >= roundStartedAt && {
+          elapsedMs: confirmedAt - roundStartedAt,
+        }),
+    };
+  }
+  return {
+    outcome: guess.pin ? 'unconfirmed' : 'no_pin',
+    clockShortened: shortened(state, active),
+    // Grace and socket collection can change the scored pin after the clock stops.
+    atTimeout:
+      now >= roundDeadlineAt &&
+      (active.endsAt ?? roundDeadlineAt) >= roundDeadlineAt &&
+      (!guess.pin ||
+        (guess.pinSince !== undefined &&
+          guess.pinSince >= roundStartedAt &&
+          guess.pinSince < roundDeadlineAt)),
+  } as const;
+}
+
+export function archiveOpening(
+  state: RoomState,
+  active: ActiveRoundState,
+  now: number,
+  scoredHumans: readonly { id: string }[],
+) {
+  const view = opening(state, active);
   const attempts: PrivateOpening['attempts'] = [];
-  for (const id of state.playerOrder) {
+  const unexposed: PrivateUnexposed['attempts'] = [];
+  for (const { id } of scoredHumans) {
     const guess = active.humanGuesses[id];
-    const player = state.players[id];
-    if (!guess?.exposure || player?.isSpectator || player?.profileId !== guess.exposure.profileId)
-      continue;
-    const participant = { id, ...guess.exposure };
-    if (guess.confirmed) {
-      if (guess.clockShortened === undefined) continue;
-      const { confirmedAt, clockShortened } = guess;
-      attempts.push({
-        ...participant,
-        outcome: 'confirmed',
-        clockShortened,
-        ...(confirmedAt !== null &&
-          confirmedAt >= roundStartedAt && {
-            elapsedMs: confirmedAt - roundStartedAt,
-          }),
-      });
+    if (!guess) continue;
+    const answer = answerOutcome(state, active, guess, now);
+    if (!answer) continue;
+    const profileId = state.players[id]?.profileId;
+    if (view && guess.exposure && profileId === guess.exposure.profileId) {
+      attempts.push({ id, ...guess.exposure, ...answer });
     } else {
-      attempts.push({
-        ...participant,
-        outcome: guess.pin ? 'unconfirmed' : 'no_pin',
-        clockShortened: shortened(state, active),
-        atTimeout: now >= roundDeadlineAt,
-      });
+      unexposed.push({ id, ...(profileId && { profileId }), ...answer });
     }
   }
-  return attempts.length ? { privateOpening: { ...view, attempts } } : {};
+  return {
+    ...(view && attempts.length && { privateOpening: { ...view, attempts } }),
+    ...(unexposed.length && { privateUnexposed: { ...cameraContext(state), attempts: unexposed } }),
+  };
 }

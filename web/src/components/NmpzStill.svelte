@@ -28,7 +28,14 @@
       alt={RU.round.nmpzFrame}
       draggable="false"
       onload={(event) => {
-        onload(event.currentTarget);
+        const image = event.currentTarget;
+        if (
+          image instanceof HTMLImageElement &&
+          image.complete &&
+          image.naturalWidth > 0 &&
+          image.isConnected
+        )
+          onload(image);
       }}
       onerror={() => {
         failed = true;

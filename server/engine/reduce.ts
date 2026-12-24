@@ -1,4 +1,4 @@
-import { handleViewRendered } from './opening-view.ts';
+import { handleViewRendered, withClientError } from './opening-view.ts';
 import { planMixedCamera } from './camera.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
@@ -353,11 +353,10 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
     case 'client_error': {
       const p = state.players[event.playerId];
       if (!p) return { state, effects: [] };
-      const msg = event.code === 'OK' ? undefined : `${event.code}: ${event.message}`;
       return {
         state: {
           ...state,
-          players: { ...state.players, [event.playerId]: { ...p, mapsError: msg } },
+          players: { ...state.players, [event.playerId]: withClientError(p, event) },
         },
         effects: [],
       };

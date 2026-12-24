@@ -3,9 +3,10 @@ import { matchRecordSchema, type SettingsFile } from '../../shared/storage-schem
 import { validateWrite } from '../storage/preflight.ts';
 import { matchKey } from '../storage/statistics-sample.ts';
 import { getStatisticsMatch } from '../storage/statistics.ts';
-import { makeRoom, makeSettings, makeTarget } from './reduce-test-fixtures.ts';
+import { makeRoom, makeSettings, makeTarget, startActiveBotRound } from './reduce-test-fixtures.ts';
 import { reduce } from './reduce.ts';
 import { buildMatchRecord } from './results.ts';
+import { createLoadingStateForRound } from './round.ts';
 import type { RoomState, RoundTarget } from './types.ts';
 import { projectView } from './view.ts';
 
@@ -151,6 +152,12 @@ test('a grace submission is a final pin at the cut deadline, not a manual confir
   let state = seenByBoth(active({ pushEnabled: true }));
   state = submit(state, 'h', start + 1000);
   const cut = start + 16_000;
+  // This grace submission repeats the pin already present at the cut.
+  state = reduce(
+    state,
+    { type: 'set_pin', playerId: 'g', roundNumber: 1, lat: 45, lng: 10 },
+    cut - 1,
+  ).state;
   state = submit(state, 'g', cut + 1);
   const guest = opening(expire(state, cut + 2))?.attempts[1];
   expect(guest).toEqual({
@@ -175,8 +182,8 @@ test('an ineffectual push keeps the full allowance, even for a timeout without a
   });
 });
 
-test('Blink records its actual mixed draw and frame, not a provider URL or covered view', () => {
-  const target = {
+function stillTarget(): RoundTarget {
+  return {
     ...makeTarget(),
     nmpzFrame: {
       url: 'private-session',
@@ -186,6 +193,56 @@ test('Blink records its actual mixed draw and frame, not a provider URL or cover
       jpeg: Buffer.from('frame'),
     },
   };
+}
+
+function guessMapFailed(state: RoomState) {
+  return reduce(
+    state,
+    {
+      type: 'client_error',
+      playerId: 'h',
+      source: 'maps_js',
+      code: 'guess_map_load',
+      message: 'unavailable',
+    },
+    start,
+  ).state;
+}
+
+test('a guess-map failure does not erase a rendered NMPZ or Blink still', () => {
+  const settings: Partial<SettingsFile>[] = [
+    { cameraModes: ['nmpz'] },
+    { cameraModes: ['blink', 'moving'], cameraShuffle: false, blinkSeconds: 3, blinkNmpz: true },
+  ];
+  for (const mode of settings) {
+    const state = guessMapFailed(active(mode, stillTarget()));
+    expect(state.players.h?.mapsError).toContain('guess_map_load');
+    expect(opening(expire(state))).toBeUndefined();
+    const frame = { ...report(state), heading: 137, horizontalFov: 90 };
+    expect(reduce(state, { ...frame, heading: 138 }, start + 1).ack).toBe('invalid');
+    const visible = reduce(state, frame, start + 1);
+    expect(visible.ack).toBe('ok');
+    expect(opening(expire(visible.state))?.attempts).toEqual([
+      {
+        id: 'h',
+        profileId: 'host-profile',
+        exposedAtMs: start + 1,
+        outcome: 'no_pin',
+        clockShortened: false,
+        atTimeout: true,
+      },
+    ]);
+  }
+});
+
+test('an NMPZ option in the rotation does not exempt the current interactive camera', () => {
+  const mixed = active({ cameraModes: ['moving', 'nmpz'], cameraShuffle: false });
+  const state = guessMapFailed(cameraStatus(mixed, 'pano', 'ZERO_RESULTS'));
+  expect(reduce(state, report(state), start + 1).ack).toBe('invalid');
+});
+
+test('Blink records its actual mixed draw and frame, not a provider URL or covered view', () => {
+  const target = stillTarget();
   const state = active(
     { cameraModes: ['blink', 'moving'], cameraShuffle: false, blinkSeconds: 3, blinkNmpz: true },
     target,
@@ -270,4 +327,200 @@ test('the first exposure survives reconnect and seat rekey and stays private thr
       /privateOpening|exposedAtMs|clockShortened|host-profile/,
     );
   }
+});
+
+test('a draft at the original deadline is a known automatic pin with no invented time', () => {
+  const state = seenByBoth(active());
+  const placed = reduce(
+    state,
+    { type: 'set_pin', playerId: 'g', roundNumber: 1, lat: 12, lng: 20 },
+    start + 17_000,
+  ).state;
+  const record = buildMatchRecord(expire(placed), end + 1);
+  const round = record.rounds[0];
+  const attempt = round?.privateOpening?.attempts[1];
+  expect(attempt).toEqual({
+    id: 'g',
+    profileId: 'guest-profile',
+    exposedAtMs: start + 100,
+    outcome: 'unconfirmed',
+    clockShortened: false,
+    atTimeout: true,
+  });
+  const answer = round?.answers?.find((entry) => entry.id === attempt?.id);
+  expect(answer?.lat).toBe(12);
+  expect(answer?.lng).toBe(20);
+});
+
+function cameraStatus(state: RoomState, source: 'pano' | 'maps_js' | 'map', code: string) {
+  return reduce(state, { type: 'client_error', playerId: 'h', source, code, message: '' }, start)
+    .state;
+}
+
+test('a rendered interactive camera counts despite an unrelated map failure', () => {
+  const mixed = active({ cameraModes: ['moving', 'nmpz'], cameraShuffle: false });
+  for (const state of [
+    guessMapFailed(mixed),
+    cameraStatus(mixed, 'map', 'ERROR'),
+    cameraStatus(mixed, 'maps_js', 'results_map_load'),
+  ]) {
+    expect(state.players.h?.mapsError).toBeDefined();
+    const visible = reduce(state, report(state), start + 1);
+    expect(visible.ack).toBe('ok');
+    expect(opening(expire(visible.state))?.attempts[0]?.exposedAtMs).toBe(start + 1);
+  }
+});
+
+test('only panorama recovery clears a failed interactive camera for the current round', () => {
+  const state = active();
+  for (const failure of [
+    cameraStatus(state, 'pano', 'ZERO_RESULTS'),
+    cameraStatus(state, 'maps_js', 'street_view_load'),
+    cameraStatus(state, 'maps_js', 'missing_key'),
+  ]) {
+    const mapOk = cameraStatus(guessMapFailed(failure), 'map', 'OK');
+    const loaded = { type: 'pano_loaded', playerId: 'h', roundNumber: 1 } as const;
+    const stale = reduce(mapOk, { ...loaded, roundNumber: 2 }, start).state;
+    for (const failed of [failure, mapOk, stale]) {
+      expect(reduce(failed, report(state), start + 1).ack).toBe('invalid');
+      expect(opening(expire(failed))).toBeUndefined();
+    }
+    for (const recovered of [
+      cameraStatus(stale, 'pano', 'OK'),
+      reduce(stale, loaded, start).state,
+    ]) {
+      const visible = reduce(recovered, report(state), start + 2);
+      expect(visible.ack).toBe('ok');
+      expect(opening(expire(visible.state))?.attempts[0]?.exposedAtMs).toBe(start + 2);
+    }
+  }
+});
+
+test('new and changed pins at or after the cutoff score but are not verified automatic answers', () => {
+  const draft = { type: 'set_pin', playerId: 'g', roundNumber: 1, lat: 12, lng: 20 } as const;
+  for (const pushEnabled of [false, true]) {
+    const state = submit(seenByBoth(active({ pushEnabled })), 'h', start + 1000);
+    const cutoff = pushEnabled ? start + 16_000 : end;
+    const placed = reduce(state, draft, cutoff - 1).state;
+    for (const before of [state, placed]) {
+      for (const type of ['set_pin', 'submit_guess'] as const) {
+        const event = { ...draft, type, lat: 45, lng: 10 };
+        const late = reduce(before, event, cutoff + (type === 'set_pin' ? 0 : 1));
+        expect(late.ack).toBe('ok');
+        const round = buildMatchRecord(expire(late.state, cutoff + 2), cutoff + 3).rounds[0];
+        expect(round?.privateOpening?.attempts[1]).toEqual({
+          id: 'g',
+          profileId: 'guest-profile',
+          exposedAtMs: start + 100,
+          outcome: 'unconfirmed',
+          clockShortened: pushEnabled,
+          atTimeout: false,
+        });
+        const answer = round?.answers?.find((entry) => entry.id === 'g');
+        expect(answer).toMatchObject({ lat: 45, lng: 10 });
+        expect(answer?.roundScore).toBeGreaterThan(0);
+      }
+    }
+  }
+});
+
+test('an unconfirmed pin without server receipt timing is not a verified timeout pin', () => {
+  const state = seenByBoth(active());
+  const guest = state.loadingOrActive?.humanGuesses.g;
+  if (!guest) throw new Error('missing guest');
+  guest.pin = { lat: 45, lng: 10 };
+  expect(opening(expire(state))?.attempts[1]).toMatchObject({
+    outcome: 'unconfirmed',
+    clockShortened: false,
+    atTimeout: false,
+  });
+});
+
+test('a new camera request does not inherit the previous panorama failure', () => {
+  const failed = cameraStatus(active(), 'pano', 'ZERO_RESULTS');
+  const { nextState } = createLoadingStateForRound(failed, 2, end);
+  expect(nextState.players.h?.mapsError).toBeUndefined();
+  expect(nextState.players.h?.panoramaFailed).toBeUndefined();
+});
+
+test('missing receipts preserve manual timing and the allowance before each push, privately', () => {
+  let state = join(active({ pushEnabled: true }), 'spectator', 'not-playing');
+  state = submit(state, 'h', start + 16_400);
+  state = submit(state, 'g', start + 16_400);
+  const record = buildMatchRecord(state, end + 1);
+  const parsed = matchRecordSchema.parse(JSON.parse(JSON.stringify(record)));
+  expect(parsed.rounds[0]?.privateOpening).toBeUndefined();
+  expect(parsed.rounds[0]?.privateUnexposed).toEqual({
+    camera: { mode: 'moving' },
+    roundDurationSec: 90,
+    attempts: [
+      {
+        id: 'h',
+        profileId: 'host-profile',
+        outcome: 'confirmed',
+        elapsedMs: 16_400,
+        clockShortened: false,
+      },
+      {
+        id: 'g',
+        profileId: 'guest-profile',
+        outcome: 'confirmed',
+        elapsedMs: 16_400,
+        clockShortened: true,
+      },
+    ],
+  });
+  const replay = getStatisticsMatch([parsed], 'guest-profile', matchKey(parsed));
+  expect(replay).not.toBeNull();
+  for (const view of [projectView(state, 'g'), replay]) {
+    expect(JSON.stringify(view)).not.toMatch(/privateUnexposed|clockShortened|elapsedMs/);
+  }
+});
+
+test('only the unexposed seat needs separate answer evidence and it follows a reclaim', () => {
+  const state = active();
+  const visible = reduce(state, report(state), start + 1).state;
+  const draft = reduce(
+    visible,
+    { type: 'set_pin', playerId: 'g', roundNumber: 1, lat: 44, lng: 9 },
+    start + 200,
+  ).state;
+  const reclaimed = reduce(
+    expire(draft),
+    {
+      type: 'player_reclaim_nick',
+      oldPlayerId: 'g',
+      playerId: 'new',
+      profileId: 'guest-profile',
+      newSecret: 'replaced',
+    },
+    end + 1,
+  ).state;
+  const record = buildMatchRecord(reclaimed, end + 2);
+  const saved: unknown = JSON.parse(JSON.stringify(record));
+  expect(validateWrite('matches', saved)).toEqual(saved);
+  const round = matchRecordSchema.parse(saved).rounds[0];
+  expect(round?.privateOpening?.attempts.map((a) => a.id)).toEqual(['h']);
+  expect(round?.privateUnexposed?.attempts).toEqual([
+    {
+      id: 'new',
+      profileId: 'guest-profile',
+      outcome: 'unconfirmed',
+      atTimeout: true,
+      clockShortened: false,
+    },
+  ]);
+  expect(round?.answers?.some((a) => a.id === 'new')).toBe(true);
+  expect(
+    buildMatchRecord(expire(seenByBoth(state)), end + 1).rounds[0]?.privateUnexposed,
+  ).toBeUndefined();
+});
+
+test('anonymous human timeout is retained without inventing a profile or including bots', () => {
+  const state = startActiveBotRound(makeSettings());
+  const round = buildMatchRecord(expire(state), end + 1).rounds[0];
+  expect(round?.privateOpening).toBeUndefined();
+  expect(round?.privateUnexposed?.attempts).toEqual([
+    { id: 'h', outcome: 'no_pin', atTimeout: true, clockShortened: false },
+  ]);
 });

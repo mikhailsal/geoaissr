@@ -6,6 +6,7 @@
   import { RU } from '../i18n/ru';
   import { subscribeMapsAuthFailure } from '../lib/maps-loader';
   import { mountNmpzPanorama } from '../lib/nmpz-panorama';
+  import { streetViewImagery } from '../lib/street-view-imagery';
   import NmpzStill from './NmpzStill.svelte';
   import NmpzTiles from './NmpzTiles.svelte';
 
@@ -18,7 +19,12 @@
     frame: NmpzFrameView;
     browserMapsKey: string | null;
     covered: boolean;
-    onReady: (countedLoad: boolean, element: HTMLElement) => void;
+    onReady: (
+      countedLoad: boolean,
+      element: HTMLElement,
+      current?: () => boolean,
+      imagery?: () => boolean,
+    ) => void;
   } = $props();
   let host = $state<HTMLDivElement>();
   let failed = $state(false);
@@ -41,15 +47,15 @@
       element,
       { panoramaId, heading },
       controller.signal,
-      (ok) => {
+      (ok, current) => {
         if (!ok) {
           fallback();
           return;
         }
         window.clearTimeout(timeout);
-        if (reported || controller.signal.aborted) return;
+        if (reported || failed || !current()) return;
         reported = true;
-        onReady(true, element);
+        onReady(true, element, () => !failed && current(), streetViewImagery(element));
       },
     ).catch(fallback);
     return () => {
@@ -85,7 +91,7 @@
   <NmpzStill
     {frame}
     {covered}
-    onload={(element) => {
+    onload={(element: HTMLImageElement) => {
       onReady(false, element);
     }}
   />

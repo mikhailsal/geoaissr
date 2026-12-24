@@ -40,7 +40,7 @@ export async function mountNmpzPanorama(
   container: HTMLElement,
   { panoramaId, heading }: FixedCamera,
   signal: AbortSignal,
-  onStatus: (ready: boolean) => void,
+  onStatus: (ready: boolean, current: () => boolean) => void,
 ): Promise<void> {
   const { streetViewLib, coreLib } = await loadGoogleMapsLibraries(apiKey);
   if (signal.aborted) return;
@@ -81,11 +81,14 @@ export async function mountNmpzPanorama(
     if (Math.abs(pano.getZoom() - NMPZ_STREET_VIEW_ZOOM) > 0.001)
       pano.setZoom(NMPZ_STREET_VIEW_ZOOM);
   };
+  const currentFrame = (): boolean =>
+    !signal.aborted && pano.getStatus() === 'OK' && pano.getPano() === panoramaId;
   const status = (): void => {
+    if (signal.aborted) return;
     pinCamera();
     const state = pano.getStatus();
-    if (state === 'OK' && pano.getPano() === panoramaId) onStatus(true);
-    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS') onStatus(false);
+    if (currentFrame()) onStatus(true, currentFrame);
+    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS') onStatus(false, currentFrame);
   };
   const listeners = ['pano_changed', 'pov_changed', 'zoom_changed'].map((name) =>
     pano.addListener(name, pinCamera),
