@@ -46,7 +46,9 @@ const browserClock = {
   now: () => performance.now(),
   after(ms: number, run: () => void) {
     const timer = globalThis.setTimeout(run, ms);
-    return () => globalThis.clearTimeout(timer);
+    return () => {
+      globalThis.clearTimeout(timer);
+    };
   },
 };
 
