@@ -4,6 +4,7 @@ import { openRoundRoster } from './round-roster';
 
 interface Frame {
   hp: number;
+  knockout: boolean;
   loss: string;
   width: number;
   fill: number;
@@ -45,10 +46,12 @@ function watchHit(index = 3) {
     const trail = track?.querySelector('.trail');
     const digits = hit?.querySelector('.hp > span');
     const loss = hit?.querySelector('b');
+    const out = hit?.querySelector('.out');
     if (!track || !fill || !digits || !visible(track)) return;
     const width = track.getBoundingClientRect().width;
     window.hpFrames.push({
       width,
+      knockout: !!out && visible(out),
       barColor: getComputedStyle(fill).backgroundColor,
       badgeColor: loss ? getComputedStyle(loss).backgroundColor : '',
       fill: visible(fill) ? fill.getBoundingClientRect().width : 0,
@@ -161,6 +164,22 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     }
   });
 }
+
+test('knockout stays hidden until HP reaches zero', async ({ page }) => {
+  const app = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(watchHit, 2);
+    await openRoundRoster(page, app.hostUrl, 4, 'edge');
+    await page.waitForFunction(() => window.hpFrames.at(-1)?.hp === 0);
+    const frames = await page.evaluate(() => window.hpFrames);
+    expect(frames.some(({ hp }) => hp > 0 && hp < 2000)).toBe(true);
+    expect(frames.every(({ hp, knockout }) => knockout === (hp === 0))).toBe(true);
+    await expect(page.getByTestId('damage-result').nth(2).locator('.hp > span')).toHaveText('0 HP');
+  } finally {
+    await app.stop();
+  }
+});
 
 test('ready preserves a running drain and returning from standings does not replay it', async ({
   page,

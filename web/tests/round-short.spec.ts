@@ -27,7 +27,9 @@ test('short desktop keeps each HP line reachable below the wrapped heading', asy
     const summary = page.getByRole('region', { name: 'Сводка за раунд' });
     await expect(summary.getByRole('region', { name: 'Счёт люди против ИИ' })).toBeVisible();
     for (const line of await lines.all()) {
-      await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await line.evaluate((el) => {
+        el.scrollIntoView({ block: 'center' });
+      });
       await expect(line).toBeInViewport({ ratio: 1 });
       const hp = await line.evaluate((el) => {
         const { top, bottom } = el.getBoundingClientRect();
