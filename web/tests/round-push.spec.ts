@@ -300,6 +300,7 @@ async function knockOutThirdPlayer(host: Page, guest: Page, third: Page): Promis
   await enablePush(host, 15);
   await readyInLobby(host, guest, third);
   await host.getByRole('button', { name: 'Начать', exact: true }).click();
+  await Promise.all([host, guest, third].map(roundMapReady));
   await Promise.all([host, guest, third].map(confirmGuess));
   await expect(
     host.getByRole('row').filter({ hasText: 'Лена' }).getByTestId('damage-result'),
@@ -314,7 +315,11 @@ test('both survivor clocks keep their deadline after an eliminated player answer
   page: host,
   browser,
 }) => {
-  const app = await startIsolatedFakeServer({ roundDurationSec: 120, shortRoundIntro: true });
+  const app = await startIsolatedFakeServer({
+    rounds: 2,
+    roundDurationSec: 120,
+    shortRoundIntro: true,
+  });
   const guest = await browser.newPage();
   const third = await browser.newPage();
   try {

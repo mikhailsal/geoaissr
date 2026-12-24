@@ -972,12 +972,13 @@ test.each([
   { winCondition: 'damage', pushEnabled: true, allowBotPush: false, deadline: 100_000 },
   { winCondition: 'rounds', pushEnabled: true, allowBotPush: true, deadline: 30_000 },
   { winCondition: 'score', pushEnabled: true, allowBotPush: true, deadline: 30_000 },
-])('bot push settings for a contender: %o', ({ deadline, ...settings }) => {
+])('bot push settings for a contender: %o', ({ deadline: atMs, ...settings }) => {
   const state = startActiveBotRound(makeSettings(settings));
+  const { matchId, gen, roundNumber } = state;
   const event = {
     type: 'bot_guess_recorded',
-    matchId: state.matchId,
-    gen: state.gen,
+    matchId,
+    gen,
     roundNumber: 1,
     botId: state.settings.bots[0]?.id ?? '',
     guess: { lat: 55.8, lng: 37.5, explanation: 'Итог' },
@@ -987,9 +988,12 @@ test.each([
   expect(draft.effects).toEqual([]);
   const final = reduce(draft.state, event, 15_000);
   expect(final.state.loadingOrActive?.bots[event.botId]?.guessFinalized).toBe(true);
-  expect(final.state.loadingOrActive).toMatchObject({
-    roundDeadlineAt: deadline,
-    endsAt: deadline,
-  });
-  if (deadline === 100_000) expect(final.effects).toEqual([]);
+  expect(final.state.loadingOrActive).toMatchObject({ roundDeadlineAt: atMs, endsAt: atMs });
+  if (atMs === 100_000) expect(final.effects).toEqual([]);
+  else {
+    expect(final.effects).toEqual([
+      { type: 'schedule_deadline', matchId, gen, kind: 'round', atMs },
+      { type: 'set_bot_round_deadline', matchId, gen, roundNumber, atMs },
+    ]);
+  }
 });

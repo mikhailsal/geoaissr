@@ -420,20 +420,29 @@ const pushSettings = {
   allowBotPush: true,
 };
 
-function practiceRound(seat: 'knockout' | 'late' | 'forfeit') {
+const practiceSeats = ['knockout', 'late', 'forfeit', 'active forfeit'] as const;
+
+function forfeitAndReturn(state: RoomState) {
+  return reduce(
+    disconnect(state, 'third', true),
+    { type: 'player_reconnect', playerId: 'third', isHost: false },
+    13_000,
+  ).state;
+}
+
+function practiceRound(seat: (typeof practiceSeats)[number]) {
   const room = lobby(pushSettings);
   const contenders = seat === 'late' ? room : join(room, 'third');
-  const exact = seat === 'forfeit' ? ['h', 'g', 'third'] : ['h', 'g'];
+  const exact = seat === 'forfeit' || seat === 'active forfeit' ? ['h', 'g', 'third'] : ['h', 'g'];
   let results = play(start(contenders), exact);
   if (seat === 'late') results = join(results, 'third');
-  if (seat === 'forfeit') {
-    results = reduce(
-      disconnect(results, 'third', true),
-      { type: 'player_reconnect', playerId: 'third', isHost: false },
-      13_000,
-    ).state;
+  if (seat === 'forfeit') results = forfeitAndReturn(results);
+  let active = activate(next(results));
+  if (seat === 'active forfeit') {
+    expect(matchProgress(active).damage?.find((p) => p.id === 'third')?.health).toBe(5000);
+    active = forfeitAndReturn(active);
+    expect(active.damageForfeits?.third).toEqual({ roundNumber: 2, after: false });
   }
-  const active = activate(next(results));
   const standing = matchProgress(active).damage?.find((p) => p.id === 'third');
   if (seat === 'late') expect(standing).toBeUndefined();
   else expect(standing?.health).toBe(0);
@@ -457,7 +466,25 @@ function expectPracticePoints(results: RoomState, id: string) {
   expect(results.playedRounds[1]?.entriesByParticipant[id]?.roundScore).toBe(5000);
 }
 
-for (const seat of ['knockout', 'late', 'forfeit'] as const) {
+function expectPushEffects(answer: ReduceOutput, atMs: number) {
+  const { matchId, gen, roundNumber } = answer.state;
+  expect(answer.effects).toContainEqual({
+    type: 'schedule_deadline',
+    matchId,
+    gen,
+    kind: 'round',
+    atMs,
+  });
+  expect(answer.effects).toContainEqual({
+    type: 'set_bot_round_deadline',
+    matchId,
+    gen,
+    roundNumber,
+    atMs,
+  });
+}
+
+for (const seat of practiceSeats) {
   test(`a points-only human (${seat}) scores without pushing before or after a survivor`, () => {
     const active = practiceRound(seat);
     const practice = reduce(active, guess(active, 'third'), 40_000);
@@ -466,9 +493,11 @@ for (const seat of ['knockout', 'late', 'forfeit'] as const) {
     expectUnchangedClock(practice, 100_000);
     const pushed = reduce(practice.state, guess(active, 'g'), 41_000);
     expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 56_000, endsAt: 56_000 });
+    expectPushEffects(pushed, 56_000);
     expectPracticePoints(reduce(pushed.state, guess(active, 'h'), 42_000).state, 'third');
 
     const first = reduce(active, guess(active, 'g'), 40_000);
+    expectPushEffects(first, 55_000);
     const later = reduce(first.state, guess(active, 'third'), 41_000);
     expect(later.ack).toBe('ok');
     expectUnchangedClock(later, 55_000);
@@ -480,6 +509,7 @@ for (const winCondition of ['rounds', 'score'] as const) {
     const active = activate(start(lobby({ ...pushSettings, winCondition })));
     const pushed = reduce(active, guess(active, 'g'), 40_000);
     expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 55_000, endsAt: 55_000 });
+    expectPushEffects(pushed, 55_000);
   });
 }
 
@@ -501,6 +531,7 @@ test('a reconnected survivor can push on confirmation, not on a pin or with push
   expectUnchangedClock(reduce(disabled, guess(active, 'g'), 15_000), 100_000);
   const pushed = reduce(pin.state, guess(active, 'g'), 15_000);
   expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 30_000, endsAt: 30_000 });
+  expectPushEffects(pushed, 30_000);
   const second = reduce(pushed.state, guess(active, 'h'), 16_000);
   expectUnchangedClock(second, 30_000);
   const last = reduce(second.state, guess(active, 'third'), 17_000);
@@ -541,6 +572,7 @@ test('a knocked-out bot scores a final guess without pushing either survivor', (
   expect(matchProgress(active).damage?.find((p) => p.id === botId)?.health).toBe(0);
   expect(active.settings.allowBotPush).toBe(true);
   const firstPush = reduce(active, guess(active, 'h'), 39_000);
+  expectPushEffects(firstPush, 54_000);
   const afterPush = reduce(firstPush.state, exactBotGuess(active, botId), 40_000);
   expect(afterPush.state.loadingOrActive?.bots[botId]?.guessFinalized).toBe(true);
   expectUnchangedClock(afterPush, 54_000);
@@ -551,6 +583,7 @@ test('a knocked-out bot scores a final guess without pushing either survivor', (
   const done = finishBot(answer.state, botId, 41_000);
   const pushed = reduce(done, guess(done, 'h'), 42_000);
   expect(pushed.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 57_000, endsAt: 57_000 });
+  expectPushEffects(pushed, 57_000);
   expectPracticePoints(reduce(pushed.state, guess(done, 'g'), 43_000).state, botId);
 });
 
