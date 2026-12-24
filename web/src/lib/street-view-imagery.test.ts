@@ -3,7 +3,7 @@ import * as timing from '../../../shared/round-timing';
 import { sdkCamera } from './camera-geometry';
 
 // Resolve the canvas observer's Vite alias to the real constants under Bun.
-mock.module('$shared/round-timing', () => timing);
+await mock.module('$shared/round-timing', () => timing);
 const { matchesCamera } = await import('./street-view-imagery');
 
 test('imagery accepts wrapped POV and scale at the same angular boundary as readiness', () => {

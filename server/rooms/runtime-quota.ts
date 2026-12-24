@@ -107,14 +107,46 @@ export function futureStaticRequests(state: RoomState): number {
 
 // Ordinary loads are after-the-fact receipts. Locked replays can fail closed
 // before buying a panorama, including when another room holds the remaining quota.
-type MountManager = QuotaManager & { allowsLockedMount?: () => boolean };
+type MountManager = QuotaManager & {
+  allowsLockedMount?: () => boolean;
+  chargeExtraMount?: () => boolean;
+};
 
-export function reserveLockedLoad(manager: MountManager): boolean {
+export function reserveLockedLoad(
+  manager: MountManager,
+  extra?: { keepForMatch: number },
+): boolean {
   if (manager.needsResetConfirm() || manager.hasWriteError()) return false;
-  if (manager.getState().panoLoads >= manager.getCeilings().panoLoads) return false;
-  if (manager.allowsLockedMount?.() === false) return false;
-  manager.recordPanoLoad();
+  if (manager.getState().panoLoads + (extra?.keepForMatch ?? 0) >= manager.getCeilings().panoLoads)
+    return false;
+  if (extra && manager.chargeExtraMount) {
+    if (!manager.chargeExtraMount()) return false;
+  } else {
+    if (manager.allowsLockedMount?.() === false) return false;
+    manager.recordPanoLoad();
+  }
   return !manager.hasWriteError() && !manager.needsResetConfirm();
+}
+
+function lockedCharges(base: QuotaManager, pool: Set<Lease>, own: Lease, active: () => boolean) {
+  return {
+    allowsLockedMount: () =>
+      active() &&
+      pool.has(own) &&
+      own.panoLoads > 0 &&
+      base.getState().panoLoads + held(pool, own).panoLoads < base.getCeilings().panoLoads,
+    // A replacement beyond the preflight must leave this room's lease intact too.
+    chargeExtraMount() {
+      if (!active() || !pool.has(own)) return false;
+      const reserved = own.panoLoads + held(pool, own).panoLoads;
+      if (base.getState().panoLoads + reserved >= base.getCeilings().panoLoads) return false;
+      base.recordPanoLoad();
+      queueMicrotask(() => {
+        refreshRoomQuotas(base);
+      });
+      return true;
+    },
+  };
 }
 
 function roomManager(
@@ -124,11 +156,7 @@ function roomManager(
   active: () => boolean,
 ): QuotaManager {
   const manager: MountManager = {
-    allowsLockedMount: () =>
-      active() &&
-      pool.has(own) &&
-      own.panoLoads > 0 &&
-      base.getState().panoLoads + held(pool, own).panoLoads < base.getCeilings().panoLoads,
+    ...lockedCharges(base, pool, own, active),
     ...base,
     confirmReset: () => {
       throw new Error('Сброс общей квоты доступен только оператору установки');

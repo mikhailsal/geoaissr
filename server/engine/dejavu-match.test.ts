@@ -326,7 +326,7 @@ function sharedHistory() {
   return ['a', 'b', 'c'].flatMap((id) => [prior(id), prior(id, 'guest')]);
 }
 
-async function leaveAtFirstResults(shell: RoomShell) {
+async function playFirstRoundTogether(shell: RoomShell) {
   shell.dispatch(seat('g', 'guest'));
   shell.dispatch({ type: 'lobby_ready', playerId: 'g', gen: shell.getState().gen });
   expect(shell.dispatch(start)).toBe('ok');
@@ -338,6 +338,10 @@ async function leaveAtFirstResults(shell: RoomShell) {
   shell.dispatch({ type: 'countdown_done', matchId, gen });
   shell.dispatch({ type: 'deadline_tick', kind: 'round', matchId, gen });
   expect(shell.getState().phase).toBe('ROUND_RESULTS');
+}
+
+async function leaveAtFirstResults(shell: RoomShell) {
+  await playFirstRoundTogether(shell);
   shell.dispatch({ type: 'player_disconnect', playerId: 'g', explicitLeave: true });
 }
 
@@ -481,6 +485,52 @@ function sdkMiss(gen: number, playerId = 'h') {
     gen,
     playerId,
   } as const;
+}
+
+// Value: protects=HP outcome during revalidation; fails_when=a leave beats a confirmed miss or a real forfeit is lost;
+// seam=shell through metadata resolution and archive write; no_claim=live SDK timing.
+for (const check of ['pending', 'elapsed']) {
+  for (const available of [true, false]) {
+    test(`HP leave during ${check} revalidation: last panorama ${available ? 'available' : 'missing'}`, async () => {
+      const failures: Error[] = [];
+      const { shell, saved } = fixture(
+        [prior('a'), prior('a', 'guest'), prior('b'), prior('b', 'guest')],
+        { winCondition: 'damage', pauseEveryRounds: 1 },
+        failures,
+      );
+      try {
+        await playFirstRoundTogether(shell);
+        expect(
+          shell.dispatch({ type: 'next_round', playerId: 'h', roundNumber: 1, force: true }),
+        ).toBe('ok');
+        await settle();
+        const { matchId, gen } = shell.getState();
+        if (!available) failures.push(new RevisitUnavailable());
+        shell.dispatch(sdkMiss(gen));
+        if (check === 'elapsed') shell.dispatch({ type: 'pano_load_timeout', matchId, gen });
+        shell.dispatch({ type: 'player_disconnect', playerId: 'g', explicitLeave: true });
+        expect(shell.getState().phase).toBe('ROUND_LOADING');
+        expect(shell.getState().loadingOrActive?.revisitCheck).toBe(check);
+        expect(shell.getState().damageForfeits?.g).toEqual({ roundNumber: 2, after: false });
+        await settle();
+        await shell.flushMatchWrites();
+        const { final } = shell.getView('h');
+        expect(final?.completed).toBe(available);
+        expect(saved).toHaveLength(1);
+        expect(saved[0]).toMatchObject({ completed: available, playedRounds: 1 });
+        expect(saved[0]?.stopReason).toBe(final?.stopReason);
+        if (available) {
+          expect(final?.stopReason).toBeUndefined();
+          expect(shell.getState().damageForfeits?.g?.roundNumber).toBe(2);
+        } else {
+          expect(final?.stopReason).toContain('без победителя');
+          expect(shell.getState().damageForfeits?.g).toBeUndefined();
+        }
+      } finally {
+        shell.dispose();
+      }
+    });
+  }
 }
 
 // Value: protects=initial SDK miss after target installation; fails_when=timeout scores a blank or redraw repeats a scene;

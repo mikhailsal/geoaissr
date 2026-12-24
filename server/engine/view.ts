@@ -416,9 +416,10 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     viewerId,
     viewerIsHost,
     viewerIsSpectator: Boolean(viewer?.isSpectator),
-    ...(viewer?.isSpectator && !onStartingRoster(state, viewer) && {
-      viewerSpectatesUntilMatchEnd: true,
-    }),
+    ...(viewer?.isSpectator &&
+      !onStartingRoster(state, viewer) && {
+        viewerSpectatesUntilMatchEnd: true,
+      }),
     hostConnected,
     fakeMode: state.fakeMode,
     roundNumber: match.roundNumber,

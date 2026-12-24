@@ -437,7 +437,9 @@ export function createRoomShell(
   const timers = createTimerRegistry();
 
   const getState = () => state;
-  const broadcast = () => notify(state, ++version);
+  const broadcast = () => {
+    notify(state, ++version);
+  };
   const unwatch = watchHistory(getState, broadcast, deps.onAsyncError);
   const ctx: EffectContext = {
     settingsWrites: settingsQueue(deps, getState, dispatch, () => disposed),

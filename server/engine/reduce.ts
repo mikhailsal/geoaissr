@@ -337,8 +337,18 @@ function reduceRoundPrepAndTimeout(
         return { state, effects: [] };
       }
       return {
-        state: { ...state, loadingOrActive: { ...state.loadingOrActive, prepError: event.reason } },
-        effects: [],
+        state: {
+          ...state,
+          loadingOrActive: {
+            ...state.loadingOrActive,
+            countdownStartsAt: null,
+            prepError: event.reason,
+          },
+        },
+        // A locked mount can be denied after preparation already launched bots.
+        effects: state.loadingOrActive.target
+          ? [{ type: 'stop_all_bots', reason: event.reason }, { type: 'clear_round_images' }]
+          : [],
       };
     case 'retry_round': {
       if (!state.players[event.playerId]?.isHost) return { state, effects: [], ack: 'forbidden' };

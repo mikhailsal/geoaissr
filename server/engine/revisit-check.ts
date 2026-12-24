@@ -1,4 +1,5 @@
 import { onStartingRoster, revisitTarget } from './dejavu-match.ts';
+import { finishForfeitIfDecided } from './final.ts';
 import { withClientError } from './opening-view.ts';
 import { maybeStartCountdown } from './round.ts';
 import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
@@ -74,9 +75,9 @@ export function resumeRevisit(
     active.revisitCheck === 'done'
   )
     return { state, effects: [] };
-  return maybeStartCountdown(
-    { ...state, loadingOrActive: { ...active, revisitCheck: 'done' } },
-    now,
-    active.revisitCheck === 'elapsed',
+  const resumed: RoomState = { ...state, loadingOrActive: { ...active, revisitCheck: 'done' } };
+  return (
+    finishForfeitIfDecided(resumed, now) ??
+    maybeStartCountdown(resumed, now, active.revisitCheck === 'elapsed')
   );
 }
