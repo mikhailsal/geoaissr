@@ -14,7 +14,6 @@
     });
   }
   import { onDestroy, onMount, type Snippet } from 'svelte';
-  import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
   import {
     type ConfirmedReaders,
@@ -121,18 +120,6 @@
   };
   const handleReleaseGuestSeat = (playerId: string): void => {
     store.releaseGuestSeat(playerId);
-  };
-  const handleUpdateBot = (botId: string, patch: Record<string, unknown>): void => {
-    store.updateBot(botId, patch);
-  };
-  const handleApplyBotPreset = (
-    botId: string,
-    preset: Exclude<DifficultyPreset, 'custom'>,
-  ): void => {
-    store.applyBotPreset(botId, preset);
-  };
-  const handleCheckBotVision = (botId: string): void => {
-    store.checkBotVision(botId);
   };
   const handleConfirmQuotaReset = (): void => {
     store.confirmQuotaReset();
@@ -315,9 +302,9 @@
         store.botActionError = null;
       }}
       onReleaseGuestSeat={handleReleaseGuestSeat}
-      onUpdateBot={handleUpdateBot}
-      onApplyBotPreset={handleApplyBotPreset}
-      onCheckBotVision={handleCheckBotVision}
+      onUpdateBot={(id, patch) => store.updateBot(id, patch)}
+      onApplyBotPreset={(id, preset) => store.applyBotPreset(id, preset)}
+      onCheckBotVision={(id) => store.checkBotVision(id)}
       onConfirmQuotaReset={handleConfirmQuotaReset}
       onStartMatch={handleStartMatch}
       readyAction={store.resultsAction}

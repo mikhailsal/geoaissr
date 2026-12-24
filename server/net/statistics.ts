@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { lobbyAppearance } from '../../shared/avatar.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
-import { statisticsViewerHeader, type StatisticsMatchDetail } from '../../shared/statistics.ts';
+import {
+  encodeStatisticsViewer,
+  statisticsViewerHeader,
+  type StatisticsMatchDetail,
+} from '../../shared/statistics.ts';
 import { createFakeRawFrame, formatReplayImage } from '../images/bot-image-service.ts';
 import { GeoError } from '../errors.ts';
 import type { LegacyAnswers } from '../storage/legacy-answers.ts';
@@ -217,8 +221,7 @@ function statisticsRouter(
     // Cookies are shared across tabs. A dialog opened by another account must
     // neither write this profile nor replace its visible sample on refresh.
     const viewer = req.headers.get(statisticsViewerHeader);
-    if (resolveProfile && (write || viewer !== null) && viewer !== profile.profileId)
-      return error(412);
+    if (resolveProfile && viewer !== encodeStatisticsViewer(profile.profileId)) return error(412);
     if (write) {
       const authorized = resolveProfile
         ? sessionValid

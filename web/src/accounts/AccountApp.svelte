@@ -16,6 +16,7 @@
     captureTicket,
     describeError,
     RequestError,
+    withSessionLock,
     type Account,
     type AccountSession,
     type Directory,
@@ -28,6 +29,8 @@
   function revealError(node: HTMLElement) {
     node.scrollIntoView({ block: 'nearest' });
   }
+  // This history entry survives reloads without tagging fresh links or storing a challenge.
+  let roomProfile = (history.state as { pendingRoomProfile?: string } | null)?.pendingRoomProfile;
   let ticket = $state(captureTicket());
   let pending = $state<{ account: Account; challenge: string } | null>(null);
   let account = $state<Account | null>(null),
@@ -60,8 +63,12 @@
   const activity = createSessionActivity(() => {
     void denied();
   });
+  function hasRoomIntent() {
+    return target && new URL(location.href).searchParams.get('room') === target;
+  }
   function discardRoomIntent() {
     if (!target) return;
+    roomProfile = undefined;
     const url = new URL(location.href);
     url.searchParams.delete('room');
     history.replaceState(null, '', url);
@@ -70,9 +77,8 @@
     if (!resumeRoom) discardRoomIntent();
     return ready(session, !document.hidden);
   }
-  function signedOut() {
-    // A replacement profile cannot inherit the signed-in player's room link.
-    if (account) discardRoomIntent();
+  function signedOut(discardRoom = !!account) {
+    if (discardRoom) discardRoomIntent();
     activity.stop();
     navigation++;
     missingRoom = false;
@@ -89,8 +95,13 @@
   function restrict({ account: player, diagnosticsChallenge }: AccountSession) {
     signedOut();
     error = '';
-    if (player && diagnosticsChallenge !== undefined)
+    if (player && diagnosticsChallenge !== undefined) {
+      if (hasRoomIntent()) {
+        roomProfile = player.profileId;
+        history.replaceState({ pendingRoomProfile: roomProfile }, '');
+      }
       pending = { account: player, challenge: diagnosticsChallenge };
+    }
   }
   async function denied() {
     // A 401 on renewal or room entry may race a switch to a pending profile
@@ -168,6 +179,7 @@
   });
   async function ready(session: AccountSession, restoreVisible = false) {
     const { account: a } = session;
+    if (roomProfile && roomProfile !== a?.profileId) discardRoomIntent();
     if (!a || session.diagnosticsChallenge !== undefined) {
       restrict(session);
       return;
@@ -180,7 +192,7 @@
     account = a;
     loading = true;
     try {
-      if (target && new URL(location.href).searchParams.get('room') === target) {
+      if (hasRoomIntent()) {
         const result = await api<{ ok: boolean }>('rooms/join', { roomId: target });
         if (nav !== navigation) return;
         if (!result.ok) throw new RequestError(409, 'Не удалось войти в комнату.');
@@ -200,14 +212,21 @@
     if (nav === navigation) loading = false;
   }
   let visited = false;
-  async function init() {
+  async function init(signal: AbortSignal) {
     visited = !document.hidden;
     const nav = navigation;
+    async function restore() {
+      const session = await api<AccountSession>('account/me', undefined, signal);
+      if (nav === navigation) await ready(session, visited);
+    }
     try {
-      if (!ticket) {
-        const session = await api<AccountSession>('account/me');
-        if (nav === navigation) await ready(session, visited);
+      if (ticket) {
+        if (roomProfile) discardRoomIntent();
+        return;
       }
+      // Keep the verified cookie stable from /me through the restored room join.
+      if (roomProfile) await withSessionLock(signal, restore);
+      else await restore();
     } catch (e) {
       if (nav !== navigation) return;
       if (!(e instanceof RequestError && e.status === 401)) failed(e);
@@ -232,7 +251,8 @@
     }
   };
   onMount(() => {
-    void init();
+    const initial = new AbortController();
+    void init(initial.signal);
     const poll = () => {
       if (account && !loading && !document.hidden) void pollDirectory();
     };
@@ -253,14 +273,16 @@
     const readHash = () => {
       const incoming = captureTicket();
       if (incoming) {
-        if (pending) discardRoomIntent();
-        signedOut();
+        // A plain link still belongs to this navigation until the join succeeds.
+        // Never transfer an entered room or a pending profile's link to a ticket.
+        signedOut(playing || !!roomProfile);
         ticket = incoming;
         error = '';
       }
     };
     window.addEventListener('hashchange', readHash);
     return () => {
+      initial.abort();
       clearInterval(timer);
       activity.stop();
       removeInput();

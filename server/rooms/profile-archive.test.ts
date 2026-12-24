@@ -1,4 +1,8 @@
-import { statisticsViewerHeader, type StatisticsOverview } from '../../shared/statistics.ts';
+import {
+  encodeStatisticsViewer,
+  statisticsViewerHeader,
+  type StatisticsOverview,
+} from '../../shared/statistics.ts';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -94,10 +98,11 @@ async function directoryFixture(root: string) {
   );
   const cookie = session?.headers.get('set-cookie')?.split(';')[0];
   if (!cookie) throw new Error('Enrollment did not establish a session');
+  const viewer = encodeStatisticsViewer(profile.profileId);
   async function get(route: string) {
     const url = new URL(route, origin);
     const response = await transport.handle(
-      new Request(url, { headers: { cookie: cookie ?? '' } }),
+      new Request(url, { headers: { cookie: cookie ?? '', [statisticsViewerHeader]: viewer } }),
       url,
     );
     expect(response?.status).toBe(200);
@@ -112,7 +117,7 @@ async function directoryFixture(root: string) {
           origin: from,
           cookie: sessionCookie ?? '',
           'content-type': 'application/json',
-          [statisticsViewerHeader]: profile.profileId,
+          [statisticsViewerHeader]: viewer,
         },
         body: JSON.stringify(update),
       }),

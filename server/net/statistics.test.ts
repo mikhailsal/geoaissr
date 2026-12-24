@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
+import { encodeStatisticsViewer, statisticsViewerHeader } from '../../shared/statistics.ts';
 import type { StatisticsMatchDetail, StatisticsOverview } from '../../shared/statistics.ts';
 import { makeThumb } from '../bots/thumbs.ts';
 import { GeoError } from '../errors.ts';
@@ -326,7 +327,8 @@ test('directory replay offers only local frames from a shared match and round', 
     const prefix = `http://localhost/api/statistics/matches/${match.id}`;
     function get(suffix: string, viewer = owner) {
       const url = new URL(`${prefix}${suffix}`);
-      return archive(viewer, new Request(url), url, '127.0.0.1');
+      const headers = { [statisticsViewerHeader]: encodeStatisticsViewer(viewer.profileId) };
+      return archive(viewer, new Request(url, { headers }), url, '127.0.0.1');
     }
     const response = await get('');
     if (!response) throw new Error('Missing match response');
@@ -400,7 +402,8 @@ test('an NMPZ observation survives the live cache in match history', async () =>
     const prefix = `http://localhost/api/statistics/matches/${match.id}`;
     function get(suffix: string) {
       const url = new URL(`${prefix}${suffix}`);
-      return archive(owner, new Request(url), url, '127.0.0.1');
+      const headers = { [statisticsViewerHeader]: encodeStatisticsViewer(owner.profileId) };
+      return archive(owner, new Request(url, { headers }), url, '127.0.0.1');
     }
     const detail = (await (await get(''))?.json()) as StatisticsMatchDetail;
     expect(detail.nmpz).toBe(true);
@@ -865,10 +868,7 @@ function personalApi(
   viewer = accountId,
 ) {
   const handler = createStatisticsHandler(
-    {
-      getMatchRecords: () => records,
-      flushMatchWrites: () => Promise.resolve(),
-    },
+    { getMatchRecords: () => records, flushMatchWrites: () => Promise.resolve() },
     profiles,
     createAuthRateLimiter('local'),
     {},
@@ -880,7 +880,7 @@ function personalApi(
     const url = new URL(`http://localhost/api/statistics${route}`);
     const headers = new Headers({ 'content-type': 'application/json' });
     if (token) headers.set('authorization', `Bearer ${token}`);
-    if (viewer) headers.set('x-statistics-viewer', viewer);
+    if (viewer) headers.set(statisticsViewerHeader, encodeStatisticsViewer(viewer));
     const req = new Request(url, {
       headers,
       method: update ? 'POST' : 'GET',

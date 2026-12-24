@@ -3,7 +3,7 @@ import { describe, test, expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { statisticsViewerHeader } from '../../shared/statistics.ts';
+import { encodeStatisticsViewer, statisticsViewerHeader } from '../../shared/statistics.ts';
 import { AccountStore } from '../accounts/store.ts';
 import { saveSettings } from '../storage/settings.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
@@ -195,7 +195,12 @@ test('account room statistics ignore a legacy bearer and accept the injected ide
       diagnosticsAccepted: true,
     });
     const url = new URL('http://localhost/api/statistics');
-    const req = new Request(url, { headers: { authorization: `Bearer ${profile.profileToken}` } });
+    const headers = { authorization: `Bearer ${profile.profileToken}` };
+    const unbound = new Request(url, { headers });
+    expect((await f.a.statisticsFor(profile, unbound, url))?.status).toBe(412);
+    const req = new Request(url, {
+      headers: { ...headers, [statisticsViewerHeader]: encodeStatisticsViewer(profile.profileId) },
+    });
     expect((await f.a.statistics(req, url))?.status).toBe(401);
     expect((await f.a.statisticsFor(profile, req, url))?.status).toBe(200);
     expect((await f.a.statistics(req, url))?.status).toBe(401);
@@ -790,8 +795,8 @@ test('a host cannot start over an admitted guest between HTTP join and socket op
       activeRoomId: roomId,
       rooms: [{ phase: 'LOBBY', players: 2 }],
     });
-    const guest = openAccountSocket(api, cookie, roomId, 'guest');
-    expect(guest.data.playerId).toBeTruthy();
+    const guestSocket = openAccountSocket(api, cookie, roomId, 'guest');
+    expect(guestSocket.data.playerId).toBeTruthy();
   } finally {
     await api.transport.stop();
     await f.close();
@@ -972,7 +977,7 @@ test('a seated account uses the same private filter as the directory and cannot 
   const api = roomRequests(f);
   try {
     const client = await openOwnerSocket(api);
-    const headers = { [statisticsViewerHeader]: client.profileId };
+    const headers = { [statisticsViewerHeader]: encodeStatisticsViewer(client.profileId) };
     const read = () => api.request('statistics', client.cookie, undefined, headers);
     const update = (filter: string) =>
       api.request('statistics/preferences', client.cookie, { filter }, headers);

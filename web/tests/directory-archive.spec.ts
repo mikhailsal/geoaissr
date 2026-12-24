@@ -1,3 +1,4 @@
+import { statisticsViewerHeader } from '../../shared/statistics';
 import { capture } from './results-screens';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -97,7 +98,8 @@ test('the panorama offers a profile default, then the last room name on this dev
 });
 
 const viewer = {
-  profileId: 'archive-viewer',
+  // The claimed ID must survive HTTP header normalization on both reads and writes.
+  profileId: ' игрок %20 ',
   profileToken: '0123456789abcdef0123456789abcdef',
   role: 'guest',
   color: 'p-3',
@@ -299,9 +301,14 @@ test('reselecting a filter after losing its refresh reads before writing again',
 
 // Value: switching accounts in a second tab must not edit the new viewer through an old dialog.
 for (const entry of ['directory', 'room']) {
-  test(`stale ${entry} statistics reject a write and refresh the account`, async ({ page }) => {
+  test(`stale ${entry} statistics reject a write and refresh the account`, async ({
+    page,
+    browser,
+  }) => {
     const server = await startRooms();
-    const other = await page.context().newPage();
+    // Shared-cookie enrollment revokes the room socket (4009) and redirects before the click.
+    // Prepare that replacement separately so we can switch cookies at the write boundary.
+    const other = entry === 'room' ? await browser.newPage() : await page.context().newPage();
     try {
       await enroll(page, server.url, 'owner');
       await page.getByRole('button', { name: 'Пригласить игрока' }).click();
@@ -311,7 +318,10 @@ for (const entry of ['directory', 'room']) {
         await page.getByRole('button', { name: 'Создать комнату' }).click();
         await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
       }
+      const overview = page.waitForResponse('**/api/statistics?*');
       await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+      const originalViewer = (await overview).request().headers()[statisticsViewerHeader];
+      expect(originalViewer).toBeTruthy();
       const dialog = page.getByRole('dialog', { name: 'Статистика' });
       const all = dialog.getByRole('button', { name: 'Все партии', exact: true });
       await expect(all).toHaveAttribute('aria-pressed', 'false');
@@ -322,12 +332,25 @@ for (const entry of ['directory', 'room']) {
       );
       await enroll(other, invite, 'guest');
       const write = page.waitForResponse('**/api/statistics/preferences');
-      await page.route('**/api/statistics/preferences', (route) => {
+      await page.route('**/api/statistics/preferences', async (route) => {
+        if (entry === 'directory') {
+          polling = true;
+          return route.continue();
+        }
+        const cookies = await other.context().cookies(route.request().url());
+        const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join('; ');
+        const response = await route.fetch({
+          headers: { ...(await route.request().allHeaders()), cookie },
+        });
+        await page.context().addCookies(cookies);
         polling = true;
-        return route.continue();
+        await route.fulfill({ response });
       });
       await all.click();
-      expect((await write).status()).toBe(412);
+      const rejected = await write;
+      expect(rejected.request().method()).toBe('POST');
+      expect(rejected.request().headers()[statisticsViewerHeader]).toBe(originalViewer);
+      expect(rejected.status()).toBe(412);
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^Аккаунт · .*@guest$/ })).toBeVisible();
       await other.getByRole('button', { name: 'Статистика', exact: true }).click();

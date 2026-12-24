@@ -1,4 +1,8 @@
-import type { StatisticsOverview } from '../../shared/statistics';
+import {
+  encodeStatisticsViewer,
+  statisticsViewerHeader,
+  type StatisticsOverview,
+} from '../../shared/statistics';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -105,7 +109,9 @@ async function prepareAccounts(owner: Page, player: Page, url: string) {
   await player.getByLabel('Код профиля', { exact: true }).fill(legacy.profileToken);
   await submitLegacyClaim(player);
   await expect(player.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
-  const response = await player.request.get(origin + '/api/statistics');
+  const response = await player.request.get(origin + '/api/statistics', {
+    headers: { [statisticsViewerHeader]: encodeStatisticsViewer(legacy.profileId) },
+  });
   await expect(response).toBeOK();
   const history = (await response.json()) as StatisticsOverview;
   expect(history.filter).toBe('completed');

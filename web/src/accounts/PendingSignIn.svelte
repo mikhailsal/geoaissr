@@ -27,6 +27,7 @@
   let accepted = $state(false);
   let busy = $state(false);
   let error = $state('');
+  let logoutFailure: RequestError | undefined;
 
   function sameAttempt(session: AccountSession) {
     return (
@@ -50,7 +51,11 @@
     try {
       current = await api<AccountSession>('account/me', undefined, signal);
     } catch (failure) {
-      if (failure instanceof RequestError && failure.status === 401) return { account: null };
+      if (failure instanceof RequestError && failure.status === 401) {
+        // After a rejected logout, unreadable session storage also looks like a 401.
+        if (logoutFailure) throw logoutFailure;
+        return { account: null };
+      }
       throw error;
     }
     if (sameAttempt(current)) throw error;
@@ -76,6 +81,10 @@
             );
     } catch (e) {
       if (signal.aborted) return;
+      if (action === 'logout' && e instanceof RequestError && e.status === 503) {
+        logoutFailure = e;
+        throw e;
+      }
       stale = e instanceof RequestError && e.status === 409;
       session = await recover(e, action === 'logout' && !stale);
     }

@@ -19,6 +19,11 @@ import type {
 
 export const statisticsViewerHeader = 'x-statistics-viewer';
 
+// JSON escapes lone surrogates before URI encoding makes legacy IDs header-safe.
+export function encodeStatisticsViewer(profileId: string): string {
+  return encodeURIComponent(JSON.stringify(profileId));
+}
+
 export interface StatisticsPlayer {
   id: string;
   name: string;

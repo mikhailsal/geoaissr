@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { StoredProfile } from '../../shared/storage-schemas';
@@ -398,7 +405,7 @@ test('a stale tab cannot acknowledge for either profile after a shared-browser s
 
 // Value: neither a stale confirmation nor cancelling a pending login should spend
 // that player's room invitation on a different, already acknowledged account.
-for (const action of ['switch', 'logout', 'switch then logout'] as const) {
+for (const action of ['switch', 'logout', 'switch then logout', 'switch then reload'] as const) {
   test(`pending room link is discarded after ${action}, even on reload`, async ({
     page,
     context,
@@ -418,7 +425,8 @@ for (const action of ['switch', 'logout', 'switch then logout'] as const) {
       const { sockets } = watchRoom(page);
       await other.goto(root);
       await expect(other.getByLabel('Логин')).toBeVisible();
-      await page.goto(`${root}?room=${encodeURIComponent(roomId)}`);
+      const link = `${root}?room=${encodeURIComponent(roomId)}`;
+      await page.goto(link);
       await signIn(page, 'alice');
       await pending(page, 'alice');
       await consent(page).check();
@@ -432,6 +440,12 @@ for (const action of ['switch', 'logout', 'switch then logout'] as const) {
           const stale = page.waitForResponse('**/api/account/diagnostics');
           await enter(page).click();
           expect((await stale).status()).toBe(409);
+        } else if (action === 'switch then reload') {
+          await expect(page).toHaveURL(link);
+          await page.reload();
+          await expect(settings(page)).toHaveAccessibleName(/boris/);
+          expect(calls('account/diagnostics')).toEqual([]);
+          expect(calls('account/logout')).toEqual([]);
         } else {
           await page.getByRole('button', { name: 'Выйти', exact: true }).click();
           await expect(settings(page)).toHaveAccessibleName(/boris/);
@@ -452,6 +466,12 @@ for (const action of ['switch', 'logout', 'switch then logout'] as const) {
       expect(calls('rooms/join')).toEqual([]);
       expect(sockets).toEqual([]);
       expect(acceptedProfiles(app.dataDir)).toEqual(before);
+      if (action === 'switch then reload') {
+        // A fresh visit to the same invitation is Boris's own choice.
+        await page.goto(link);
+        await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeVisible();
+        expect(calls('rooms/join')).toHaveLength(1);
+      }
     } finally {
       await other.close();
       await owner.close();
@@ -459,6 +479,92 @@ for (const action of ['switch', 'logout', 'switch then logout'] as const) {
     }
   });
 }
+
+test('a pending room link survives reload and acceptance by the same profile elsewhere', async ({
+  page,
+  browser,
+}) => {
+  const app = await startRooms(undefined, [], seedAccounts);
+  const owner = await browser.newPage();
+  const device = await browser.newPage();
+  try {
+    await enroll(owner, app.url, 'owner');
+    const created = await ownerAction(owner, 'rooms/create', { name: 'Атлас' });
+    const { roomId } = (await created.json()) as { roomId: string };
+    const root = new URL('/', app.url).href;
+    const link = `${root}?room=${encodeURIComponent(roomId)}`;
+    const calls = watchRequests(page);
+    await page.goto(link);
+    await signIn(page, 'alice');
+    await pending(page, 'alice');
+    await page.reload();
+    await pending(page, 'alice');
+    await expect(page).toHaveURL(link);
+    expect(calls('rooms')).toEqual([]);
+    await device.goto(root);
+    await signIn(device, 'alice');
+    await pending(device, 'alice');
+    await confirm(device);
+    await expect(directory(device)).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeVisible();
+    await expect(page).toHaveURL(link);
+    expect(calls('account/diagnostics')).toEqual([]);
+    expect(calls('rooms/join')).toHaveLength(1);
+  } finally {
+    await device.close();
+    await owner.close();
+    await app.stop();
+  }
+});
+
+// Exercise the real failed rename and the ambiguous 401 while the file is unreadable.
+test('a pending logout stays retryable through a session storage failure', async ({ page }) => {
+  const app = await startRooms(undefined, [], seedAccounts);
+  try {
+    const root = new URL('/', app.url).href;
+    const link = `${root}?room=original`;
+    const calls = watchRequests(page);
+    await page.goto(link);
+    await signIn(page, 'alice');
+    await pending(page, 'alice');
+    const exit = page.getByRole('button', { name: 'Выйти', exact: true });
+    const file = join(app.dataDir, 'account-sessions.json');
+    renameSync(file, file + '.saved');
+    mkdirSync(file);
+    try {
+      const rejected = page.waitForResponse('**/api/account/logout');
+      await exit.click();
+      expect((await rejected).status()).toBe(503);
+      const alert = page.getByRole('alert');
+      await expect(alert).toContainText('Не удалось сохранить изменения');
+      await pending(page, 'alice');
+      const unreadable = page.waitForResponse('**/api/account/me');
+      await exit.click();
+      expect((await unreadable).status()).toBe(401);
+      await expect(exit).toBeEnabled();
+      await expect(alert).toContainText('Не удалось сохранить изменения');
+      await pending(page, 'alice');
+      await expect(page).toHaveURL(link);
+    } finally {
+      rmdirSync(file);
+      renameSync(file + '.saved', file);
+    }
+    const revoked = page.waitForResponse('**/api/account/logout');
+    await exit.click();
+    expect((await revoked).status()).toBe(200);
+    await expect(page.getByLabel('Логин')).toBeVisible();
+    await expect(page).toHaveURL(root);
+    await page.reload();
+    await expect(page.getByLabel('Логин')).toBeVisible();
+    expect(calls('account/logout')).toHaveLength(2);
+    expect(calls('account/diagnostics')).toEqual([]);
+    expect(calls('rooms')).toEqual([]);
+    expect(acceptedProfiles(app.dataDir)).toEqual([]);
+  } finally {
+    await app.stop();
+  }
+});
 
 // Acceptance is profile-wide; cancelling a pending sign-in must still revoke
 // exactly the session that originally displayed the form.

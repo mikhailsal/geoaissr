@@ -3,6 +3,7 @@ import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
 import { calculateRoundScore } from '../../../shared/score';
 import {
+  encodeStatisticsViewer,
   statisticsCameraModes,
   statisticsViewerHeader,
   type StatisticsMode,
@@ -65,7 +66,8 @@ export type StatisticsAccess = { token: () => string } | { viewer: string; stale
 
 async function requestStatistics(url: string, access: StatisticsAccess, init: RequestInit) {
   const headers = new Headers(init.headers);
-  if ('viewer' in access) headers.set(statisticsViewerHeader, access.viewer);
+  if ('viewer' in access)
+    headers.set(statisticsViewerHeader, encodeStatisticsViewer(access.viewer));
   else headers.set('authorization', `Bearer ${access.token()}`);
   const response = await fetch(url, { ...init, headers });
   if ('viewer' in access && (response.status === 412 || response.status === 401)) {
