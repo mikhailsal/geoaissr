@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { BotRoundProgressView, PlayerView } from '$shared/protocol';
-  import type { DamageStanding } from '$shared/match-goals';
+  import type { BotRoundProgressView, DamageSeat, PlayerView } from '$shared/protocol';
   import { DEFAULT_STARTING_HEALTH } from '$shared/storage-schemas';
   import { formatNumberRu } from '../i18n/format';
   import HealthBar from './HealthBar.svelte';
@@ -10,7 +9,7 @@
 
   interface Props {
     players: readonly PlayerView[];
-    damage?: readonly DamageStanding[];
+    damage?: readonly DamageSeat[];
     startingHealth?: number;
     botProgress?: readonly BotRoundProgressView[];
   }

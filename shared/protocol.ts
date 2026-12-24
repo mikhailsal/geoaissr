@@ -310,11 +310,11 @@ export type BotSlotLobbyView = BotSlotConfig & {
 };
 
 type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIndex?: number };
-
+export type DamageSeat = Omit<NonNullable<MatchGoalResult['damage']>[number], 'rank' | 'score'>;
 type ScoringRules = CountryBonusSettings & RoundGrowthSettings & MatchGoalSettings;
 export interface ClientViewState extends CameraOptions, ScoringRules {
   goalReached?: boolean;
-  damage?: MatchGoalResult['damage'];
+  damage?: DamageSeat[];
   matchId: string;
   gen: number;
   phase: GamePhase;
@@ -371,6 +371,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
     completion?: RoundCompletion;
     myPinFeedback?: PinPointFeedback;
     autoAdvance?: boolean;
+    pausedForInactivity?: boolean;
     awaitingPlayers?: boolean;
     block?: RoundBlockView;
     /** Humans who pressed «Готов» on this results screen. */
@@ -384,6 +385,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
       name: string;
       rank: number;
       totalScore: number;
+      contestScore?: number;
     }[];
     humanVsAi: {
       visible: boolean;

@@ -14,11 +14,7 @@ export function refreshBeforeEvent(
   const advancing =
     state.phase === 'ROUND_RESULTS' &&
     isDynamicGoal(state.settings) &&
-    (event.type === 'next_round' ||
-      (event.type === 'deadline_tick' && event.kind === 'results') ||
-      event.type === 'player_join' ||
-      event.type === 'player_reclaim_nick' ||
-      event.type === 'player_reconnect');
+    (event.type === 'next_round' || (event.type === 'deadline_tick' && event.kind === 'results'));
   return starting || advancing ? { ...state, quotaSummary: refresh(state) } : state;
 }
 

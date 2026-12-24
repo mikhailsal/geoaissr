@@ -126,6 +126,35 @@ test('block points include practice seats, but previous and current places use f
   expect(hidden.damage).toEqual(view.damage);
 });
 
+test('hidden damage standings send only roster-ordered HP, losses and KOs until the final', () => {
+  const state = results();
+  const visible = projectView(state, 'h');
+  expect(visible.results?.matchStandings?.find((row) => row.id === 'c')).toMatchObject({
+    totalScore: 9000,
+    contestScore: 0,
+  });
+  state.settings = { ...state.settings, showMatchStandings: false };
+  for (const phase of ['ROUND_LOADING', 'ROUND_ACTIVE'] as const) {
+    const live = { ...state, phase, results: null, playedRounds: state.playedRounds.slice(0, 3) };
+    const wire: unknown = JSON.parse(JSON.stringify(projectView(live, 'guest').damage));
+    expect(wire).toEqual([
+      { id: 'h', health: 60, damage: 40 },
+      { id: 'b', health: 90, damage: 0 },
+      { id: 'c', health: 0, damage: 0, eliminatedRound: 1 },
+    ]);
+  }
+  const hidden = projectView(state, 'h');
+  const wire: unknown = JSON.parse(JSON.stringify(hidden.damage));
+  expect(wire).toEqual([
+    { id: 'h', health: 0, damage: 60, eliminatedRound: 4 },
+    { id: 'b', health: 90, damage: 0 },
+    { id: 'c', health: 0, damage: 0, eliminatedRound: 1 },
+  ]);
+  const final = projectView({ ...state, phase: 'FINAL', results: null }, 'h');
+  expect(final.damage).toEqual(final.final?.damage);
+  expect(final.final?.damage?.[0]).toMatchObject({ id: 'b', rank: 1, score: 280 });
+});
+
 test('damage ranks and frozen contest points survive archiving and viewing a previous final', () => {
   const state: RoomState = { ...results(), phase: 'FINAL', results: null };
   const view = projectView(state, 'h');

@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { matchWinners } from './match-results';
 
+const survivor = { id: 'survivor', rank: 1, totalScore: 50 };
 const standings = [
-  { id: 'survivor', rank: 1, totalScore: 50 },
+  survivor,
   { id: 'eliminated', rank: 2, totalScore: 500 },
   { id: 'late', rank: 3, totalScore: 1000 },
 ];
@@ -19,7 +20,7 @@ test('the sole survivor wins, not a higher classic score or a practice entrant',
     damage,
     standings,
   };
-  expect(matchWinners(final)).toEqual([standings[0]]);
+  expect(matchWinners(final)).toEqual([survivor]);
   expect(matchWinners({ ...final, completed: false })).toEqual([]);
   expect(matchWinners({ ...final, damage: undefined })).toEqual([]);
   expect(matchWinners({ ...final, damage: damage.map((row) => ({ ...row, health: 10 })) })).toEqual(

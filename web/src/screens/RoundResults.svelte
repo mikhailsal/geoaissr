@@ -71,7 +71,9 @@
   const roundKey = $derived(res ? `${view.matchId}:${view.roundNumber}` : '');
   const anyoneAnswered = $derived(res?.entries.some((e) => e.lat !== null) ?? false);
   const isFinalRound = $derived(
-    isDynamicGoal(view) ? view.goalReached : view.roundNumber >= view.totalRounds,
+    isDynamicGoal(view)
+      ? view.goalReached || Boolean(view.settingsNotice)
+      : view.roundNumber >= view.totalRounds,
   );
   const quotaBlocked = $derived(
     isDynamicGoal(view) &&
@@ -330,7 +332,7 @@
   .quota-warning {
     margin: 0 0 var(--sp-1);
     color: var(--paint);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
   .muted {
     margin: 0;

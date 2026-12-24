@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isDynamicGoal } from '$shared/match-goals';
   import type { ClientViewState } from '$shared/protocol';
   import { DEFAULT_SCORE_TARGET } from '$shared/storage-schemas';
   import { goalLabel } from '../lib/match-goal';
@@ -9,6 +10,10 @@
   const alive = $derived(view.damage?.filter((seat) => seat.health > 0) ?? []);
   const survivor = $derived(alive.length === 1 ? alive[0] : undefined);
   const message = $derived.by(() => {
+    if (view.settingsNotice && isDynamicGoal(view)) return view.settingsNotice;
+    if (view.results?.pausedForInactivity && !view.goalReached) {
+      return 'Три раунда без меток от игроков. Ведущий может продолжить игру.';
+    }
     if (view.winCondition === 'damage') {
       if (view.goalReached && survivor) {
         const name =
@@ -17,7 +22,7 @@
           view.bots.find(({ id }) => id === survivor.id)?.name;
         return name ? `Победитель: ${name}` : 'Остался один участник';
       }
-      return `В борьбе: ${alive.length}. После нокаута очки идут только в личный счёт.`;
+      return `В борьбе за победу: ${alive.length} из ${view.damage?.length ?? 0}`;
     }
     if (view.winCondition !== 'score') return '';
     if (view.goalReached) {
@@ -38,7 +43,7 @@
 <style>
   p {
     margin: 0;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     color: var(--paper-dim);
     overflow-wrap: anywhere;
   }

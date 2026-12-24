@@ -42,13 +42,19 @@ async function start(
   await expect(viewer.getByTestId('win-condition')).toHaveValue(mode);
   await expect(settings.getByTestId('rounds')).toHaveCount(0);
   const id = mode === 'score' ? 'score-target' : 'starting-health';
+  if (mode === 'damage') {
+    await expect(settings.getByTestId(id)).toHaveValue('10000');
+    await expect(viewer.getByTestId(id)).toHaveValue('10000');
+  }
   const target = mode === 'score' ? '5000' : '7500';
   await settings.getByTestId(id).fill(target);
   await settings.getByTestId(id).press('Tab');
   await expect(viewer.getByTestId(id)).toHaveValue(target);
   await expect(viewer.getByTestId(id)).toBeDisabled();
   if (mode === 'damage') {
-    await condition.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await condition.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' });
+    });
     await capture(host, 'damage-settings');
     await settings.getByText('Дополнительные правила', { exact: true }).click();
     await expect(settings.getByRole('checkbox', { name: 'Рост очков по раундам' })).toBeChecked();
@@ -115,6 +121,21 @@ async function expectFirstHit(page: Page): Promise<void> {
   await expect(hit.getByText(`−${formatNumberRu(5000)} HP`, { exact: true })).toBeVisible();
 }
 
+async function expectBothRowsInView(page: Page): Promise<void> {
+  const scroll = page.locator('#round-results-panel .table-scroll');
+  await expect(scroll).toHaveJSProperty('scrollTop', 0);
+  const header = scroll.getByRole('columnheader', { name: 'Участник' });
+  const bottom = await header.evaluate((el) => el.getBoundingClientRect().bottom);
+  const first = page.getByRole('row').filter({ hasText: 'Оля' });
+  // IntersectionObserver alone does not detect a sticky header covering a row.
+  for (const part of [first.locator('.avatar'), first.getByRole('button', { name: 'Оля' })]) {
+    expect(await part.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+      bottom,
+    );
+  }
+  await expect(hp(page, 'Дима')).toBeInViewport({ ratio: 1 });
+}
+
 // Hold only the delayed trail. The regular capture helper finishes CSS animations,
 // which would hide the difference between the old and new HP in this screenshot.
 async function captureHit(host: Page): Promise<void> {
@@ -128,9 +149,11 @@ async function captureHit(host: Page): Promise<void> {
       }),
     )
     .toBe(true);
-  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return;
-  await bar.scrollIntoViewIfNeeded();
   await host.evaluate(() => document.fonts.ready.then(() => true));
+  await expectBothRowsInView(host);
+  await bar.scrollIntoViewIfNeeded();
+  await expectBothRowsInView(host);
+  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return;
   await host.screenshot({ path: 'test-results/room-screens/damage-result.png' });
 }
 
@@ -149,8 +172,11 @@ test('damage survives a refresh, clamps lethal loss and replays the earlier HP',
     await guess(host);
     await guess(guest);
     await expectFirstHit(host);
+    await expect(host.getByText('В борьбе за победу: 2 из 2', { exact: true })).toBeVisible();
     await captureHit(host);
-    await pause.evaluate((style) => style.remove());
+    await pause.evaluate((style) => {
+      style.parentNode?.removeChild(style);
+    });
     await expectFirstHit(guest);
     await expect(hp(guest, 'Дима').locator('.trail')).toHaveCSS('animation-name', 'none');
     await guest.reload();
@@ -172,6 +198,7 @@ test('damage survives a refresh, clamps lethal loss and replays the earlier HP',
     await expect(knockout.getByText('0 HP', { exact: true })).toBeVisible();
     await expect(knockout.getByText(`−${formatNumberRu(2500)} HP`, { exact: true })).toBeVisible();
     await expect(host.getByText('Победитель: Оля', { exact: true })).toBeVisible();
+    await expectBothRowsInView(host);
     await showFinal(host, guest);
     await expect(host.locator('.winner-line')).toHaveText('Победил: Оля');
     await expect(host.locator('.winner strong')).toContainText(`${formatNumberRu(7500)} HP`);

@@ -16,6 +16,7 @@ import { isKnownRegion } from '../../shared/regions.ts';
 import {
   cameraSelectionFields,
   lastRoundGrowthStart,
+  roundGrowthSettingsSchema,
   type BotSlotConfig,
   type HarnessId,
   type SettingsFile,
@@ -89,6 +90,32 @@ function clampRoundGrowthStart(settings: SettingsFile, notices: string[]): Setti
   return { ...settings, roundGrowthStartRound: last };
 }
 
+/** Fixed rounds and score share one growth rule; damage remembers a separate one. */
+function growthForGoal(settings: SettingsFile, patch: LobbySettingsPatch): SettingsFile {
+  const damage = patch.winCondition === 'damage';
+  if (patch.winCondition === undefined || damage === (settings.winCondition === 'damage')) {
+    return settings;
+  }
+  const defaults = roundGrowthSettingsSchema.parse({});
+  const saved = roundGrowthSettingsSchema.parse(settings);
+  // A combined first switch can also supply the initial values for unused growth controls.
+  if (
+    damage &&
+    !settings.otherGoalGrowth &&
+    !saved.roundGrowthEnabled &&
+    saved.roundGrowthPercent === defaults.roundGrowthPercent &&
+    saved.roundGrowthStartRound === defaults.roundGrowthStartRound
+  ) {
+    saved.roundGrowthPercent = patch.roundGrowthPercent ?? saved.roundGrowthPercent;
+    saved.roundGrowthStartRound = patch.roundGrowthStartRound ?? saved.roundGrowthStartRound;
+  }
+  return {
+    ...settings,
+    ...(settings.otherGoalGrowth ?? { ...defaults, roundGrowthEnabled: damage }),
+    otherGoalGrowth: saved,
+  };
+}
+
 export function handleUpdateLobby(
   state: RoomState,
   playerId: string,
@@ -118,9 +145,6 @@ export function handleUpdateLobby(
   const pauseEveryRounds = isDynamicGoal(goal)
     ? goal.pauseEveryRounds
     : Math.min(goal.pauseEveryRounds, goal.rounds);
-  if (patch.winCondition === 'damage' && state.settings.winCondition !== 'damage') {
-    patch = { ...patch, roundGrowthEnabled: patch.roundGrowthEnabled ?? true };
-  }
   if (patch.cameraModes !== undefined) {
     const modes = cameraSelectionFields.cameraModes.safeParse(patch.cameraModes);
     if (!modes.success) return { state, effects: [], ack: 'invalid' };
@@ -128,7 +152,13 @@ export function handleUpdateLobby(
   }
   patch = cameraPatch(patch, state.settings);
   const nextSettings = clampRoundGrowthStart(
-    { ...state.settings, ...patch, region, pauseEveryRounds, roundDurationSec: requestedDuration },
+    {
+      ...growthForGoal(state.settings, patch),
+      ...patch,
+      region,
+      pauseEveryRounds,
+      roundDurationSec: requestedDuration,
+    },
     notices,
   );
   return {

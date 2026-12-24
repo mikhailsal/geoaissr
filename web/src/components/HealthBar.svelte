@@ -4,16 +4,17 @@
     maximum: number;
     damage?: number;
     animated?: boolean;
+    progress?: number;
   }
 
-  let { health, maximum, damage = 0, animated = false }: Props = $props();
+  let { health, maximum, damage = 0, animated = false, progress = 1 }: Props = $props();
 
-  // Keep even the last point visible. Only a KO empties the track.
-  function extent(value: number, limit: number): string {
-    return value > 0 && limit > 0 ? `max(2px, ${Math.min(100, (value / limit) * 100)}%)` : '0px';
+  function fraction(value: number, limit: number): number {
+    return limit > 0 ? Math.min(1, value / limit) : 0;
   }
 
   const hit = $derived(animated && damage > 0);
+  const current = $derived(hit ? health + damage * (1 - progress) : health);
 </script>
 
 <!-- Numeric health and loss are part of the containing player's label. -->
@@ -22,12 +23,13 @@
   class:hit
   class:critical={health <= maximum / 4}
   class:wounded={health <= maximum / 2}
-  style:--remaining={extent(health, maximum)}
-  style:--before={extent(health + damage, maximum)}
+  class:alive={health > 0}
+  style:--remaining={fraction(health, maximum)}
+  style:--before={fraction(health + damage, maximum)}
   aria-hidden="true"
 >
   {#if hit}<span class="trail"></span>{/if}
-  <span class="fill"></span>
+  <span class="fill" style:transform="scaleX({fraction(current, maximum)})"></span>
 </span>
 
 <style>
@@ -43,22 +45,30 @@
   }
 
   .fill,
-  .trail {
+  .trail,
+  .alive::after {
     position: absolute;
-    inset: 0 auto 0 0;
-    width: var(--remaining);
-    background: var(--ok);
+    inset: 0;
+    transform-origin: left;
+    background: var(--health-color, var(--ok));
   }
 
-  .wounded .fill {
-    background: var(--paint);
+  /* Keep even the last point visible. Only a KO empties the track. */
+  .alive::after {
+    content: '';
+    width: 2px;
   }
 
-  .critical .fill {
-    background: var(--signal);
+  .wounded {
+    --health-color: var(--paint);
+  }
+
+  .critical {
+    --health-color: var(--signal);
   }
 
   .trail {
+    transform: scaleX(var(--remaining));
     background: var(--signal);
   }
 
@@ -67,18 +77,24 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .hit .fill {
-      animation: drain var(--dur-panel) var(--ease) backwards;
+    .critical.hit .fill {
+      animation: flash var(--dur-panel) ease-out;
     }
 
-    .trail {
-      animation: drain var(--dur-sort) var(--ease) var(--dur-panel) backwards;
+    .hit .trail {
+      animation: drain 500ms ease-in-out var(--hit-duration) backwards;
+    }
+  }
+
+  @keyframes flash {
+    from {
+      filter: brightness(1.45);
     }
   }
 
   @keyframes drain {
     from {
-      width: var(--before);
+      transform: scaleX(var(--before));
     }
   }
 </style>

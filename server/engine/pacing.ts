@@ -1,7 +1,8 @@
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { isLastRound } from './goals.ts';
 import { finishMatch } from './final.ts';
-import { createLoadingStateForRound } from './round.ts';
+import { handlePlayerJoinOrReclaim } from './lobby.ts';
+import { createLoadingStateForRound, maybeStartCountdown } from './round.ts';
 import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
 
 export function advanceFromResults(state: RoomState, now: number): ReduceOutput {
@@ -71,7 +72,41 @@ function hasNextRoundPlayer(state: RoomState): boolean {
   return state.playerOrder.some((id) => state.players[id]?.connected);
 }
 
-export function resumeAutomaticResults(joined: ReduceOutput, now: number): ReduceOutput {
+type Arrival = Extract<
+  EngineEvent,
+  { type: 'player_join' | 'player_reconnect' | 'player_reclaim_nick' }
+>;
+
+function applyArrival(state: RoomState, event: Arrival): ReduceOutput {
+  switch (event.type) {
+    case 'player_join':
+      return handlePlayerJoinOrReclaim(state, { kind: 'join', ...event });
+    case 'player_reconnect':
+      return handlePlayerJoinOrReclaim(state, { kind: 'reconnect', ...event });
+    case 'player_reclaim_nick':
+      return handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event });
+  }
+}
+
+export function handleArrival(
+  state: RoomState,
+  event: Arrival,
+  now: number,
+  refreshQuota?: (state: RoomState) => RoomState['quotaSummary'],
+): ReduceOutput {
+  const joined = applyArrival(state, event);
+  if (joined.state.phase === 'ROUND_LOADING') {
+    const next = maybeStartCountdown(joined.state, now, false);
+    return { ...joined, state: next.state, effects: [...joined.effects, ...next.effects] };
+  }
+  // Standalone rooms pay for every seat, including the spectator waking the preview.
+  if (
+    refreshQuota &&
+    joined.state.phase === 'ROUND_RESULTS' &&
+    isDynamicGoal(joined.state.settings)
+  ) {
+    joined.state = { ...joined.state, quotaSummary: refreshQuota(joined.state) };
+  }
   if (!joined.state.results?.awaitingPlayers || !hasNextRoundPlayer(joined.state)) return joined;
   const advanced = handleResultsDeadline(joined.state, now);
   return { ...joined, state: advanced.state, effects: [...joined.effects, ...advanced.effects] };

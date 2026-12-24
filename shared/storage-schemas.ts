@@ -43,7 +43,7 @@ const DEFAULT_PUSH_SECONDS = 15;
 export const pushSecondsSchema = z.number().int().min(PUSH_SECONDS_MIN).max(PUSH_SECONDS_MAX);
 
 export const DEFAULT_SCORE_TARGET = 25_000;
-export const DEFAULT_STARTING_HEALTH = 25_000;
+export const DEFAULT_STARTING_HEALTH = 10_000;
 export const MAX_GOAL_VALUE = 1_000_000;
 const goalValue = z.number().int().min(1).max(MAX_GOAL_VALUE);
 /** An omitted condition means fixed rounds. Keep dormant values when switching goals. */
@@ -190,6 +190,8 @@ export const settingsFileSchema = z.object({
   allowBotPush: z.boolean().default(true),
   ...countryBonusSettingsSchema.shape,
   ...roundGrowthSettingsSchema.shape,
+  /** Private preference for the inactive rules: damage or rounds/score. */
+  otherGoalGrowth: roundGrowthSettingsSchema.optional(),
   bots: z.array(botSlotConfigSchema).max(MAX_SAVED_BOTS),
   quotaCeilings: z
     .object({
@@ -370,16 +372,23 @@ const damageStandingSchema: z.ZodType<DamageStanding> = z
         : row.forfeitedRound === row.eliminatedRound),
   );
 
-function validGoalResult(record: MatchGoalResult & { cameraSchedule?: string[] }): boolean {
-  const { winCondition, damage, completed } = record;
-  if (damage) {
-    if (winCondition !== 'damage' || new Set(damage.map((row) => row.id)).size !== damage.length)
-      return false;
-    const hp = record.startingHealth ?? DEFAULT_STARTING_HEALTH;
-    if (damage.some((row) => row.health + row.damage > hp)) return false;
+function validGoalResult(record: MatchRecord): boolean {
+  const { winCondition, damage, completed, playedRounds, participants } = record;
+  if (winCondition !== 'damage' && winCondition !== 'score') {
+    return !damage && (record.cameraSchedule?.length ?? 0) <= MAX_MATCH_ROUNDS;
   }
-  if (winCondition === 'damage' || winCondition === 'score') return completed !== undefined;
-  return (record.cameraSchedule?.length ?? 0) <= MAX_MATCH_ROUNDS;
+  if (completed === undefined || (completed && playedRounds === 0)) return false;
+  if (winCondition === 'score') return !damage;
+  if (!damage || damage.length < 2) return false;
+
+  // Late arrivals may have scores without being part of the starting HP roster.
+  const ids = new Set(participants.map((player) => player.id));
+  if (ids.size !== participants.length) return false;
+  const hp = record.startingHealth ?? DEFAULT_STARTING_HEALTH;
+  for (const row of damage) {
+    if (!ids.delete(row.id) || row.health + row.damage > hp) return false;
+  }
+  return !completed || damage.filter((row) => row.health > 0).length === 1;
 }
 
 const currentMatchRecordSchema = z.object({

@@ -31,7 +31,7 @@
 </script>
 
 <div class="table-scroll">
-  <table class="results-table">
+  <table class="results-table" class:damage={view.winCondition === 'damage'}>
     <thead>
       <tr>
         <th aria-label="Место в раунде">#</th>
@@ -207,6 +207,17 @@
     padding: 0.55rem 0.5rem;
     border-bottom: 1px solid var(--line);
     vertical-align: middle;
+  }
+
+  /* Keep two HP rows, including a knockout, in view on short desktops. */
+  @media (min-width: 900px) and (max-height: 800px) {
+    .damage th,
+    .damage td {
+      padding-block: 2px;
+    }
+    .damage th {
+      line-height: 1.25;
+    }
   }
 
   .selected-row {

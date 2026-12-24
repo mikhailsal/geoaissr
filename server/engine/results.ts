@@ -1,5 +1,6 @@
 import { playingColors } from './seats.ts';
-import { matchProgress } from './goals.ts';
+import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { isLastRound, matchProgress } from './goals.ts';
 import { computeFinalRankings, finalGoalFields } from './match-rankings.ts';
 import { finishMatch } from './final.ts';
 import { archivedCamera } from './camera.ts';
@@ -266,6 +267,35 @@ function collectPinHistory(
   };
 }
 
+const IDLE_ROUNDS = 3;
+
+function hasHumanPin(round: RoundArchiveRecord): boolean {
+  return Object.values(round.entriesByParticipant).some(
+    (entry) => !entry.isAi && entry.distanceKm !== null,
+  );
+}
+
+function resultPacing(
+  state: RoomState,
+  playedRounds: RoundArchiveRecord[],
+  forcedEnd: boolean,
+): Pick<RoundResultsState, 'autoAdvance' | 'pausedForInactivity'> {
+  const { settings, roundNumber } = state;
+  if (forcedEnd || !autoAdvancesAtResults(settings.pauseEveryRounds, roundNumber)) {
+    return { autoAdvance: false };
+  }
+  if (
+    settings.pauseEveryRounds === 0 &&
+    isDynamicGoal(settings) &&
+    playedRounds.length >= IDLE_ROUNDS &&
+    !playedRounds.slice(-IDLE_ROUNDS).some(hasHumanPin) &&
+    !isLastRound({ ...state, playedRounds })
+  ) {
+    return { autoAdvance: false, pausedForInactivity: true };
+  }
+  return { autoAdvance: true };
+}
+
 export function finishActiveRoundToResults(
   state: RoomState,
   now: number,
@@ -301,9 +331,8 @@ export function finishActiveRoundToResults(
   };
 
   const nextGen = state.gen + 1;
-  const autoAdvance =
-    !active.endMatchAfterScoring &&
-    autoAdvancesAtResults(state.settings.pauseEveryRounds, state.roundNumber);
+  const playedRounds = [...state.playedRounds, archive];
+  const pacing = resultPacing(state, playedRounds, active.endMatchAfterScoring === true);
   const scored: ReduceOutput = {
     state: {
       ...state,
@@ -311,14 +340,14 @@ export function finishActiveRoundToResults(
       phase: 'ROUND_RESULTS',
       players: humanRes.nextPlayers,
       loadingOrActive: null,
-      results: { ...built.results, autoAdvance },
-      playedRounds: [...state.playedRounds, archive],
+      results: { ...built.results, ...pacing },
+      playedRounds,
       humanVsAiTotal: { humans: built.humansTotal, ai: built.aiTotal },
     },
     effects: [
       { type: 'stop_all_bots', reason: timeoutReason },
       { type: 'clear_round_images' },
-      ...(autoAdvance
+      ...(pacing.autoAdvance
         ? [{ type: 'schedule_results_advance' as const, matchId: state.matchId, gen: nextGen }]
         : []),
       {

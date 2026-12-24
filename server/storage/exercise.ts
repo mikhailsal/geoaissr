@@ -8,9 +8,11 @@ import {
 import { AccountStore } from '../accounts/store.ts';
 import { privateProfilesSchema } from '../accounts/store-schema.ts';
 import type { AppPaths } from '../paths.ts';
+import { exerciseSettings, goalFixture } from './exercise-goals.ts';
 import { canonical, fail } from './identity.ts';
 import { appendMatchRecord, readMatchRecords } from './matches.ts';
 import { ProfileStore } from './profiles.ts';
+import { loadSettings, saveSettings } from './settings.ts';
 import { getStatisticsOverview } from './statistics.ts';
 
 function serialized(value: unknown): unknown {
@@ -77,6 +79,19 @@ function fixture(profile: StoredProfile, id: string): MatchRecord {
   };
 }
 
+// Preserve 50 candidate writes and 25 completed rounds per player. Only the
+// damage duel counts; the score match stops early despite equal round counts.
+function playedFixtures(first: StoredProfile, second: StoredProfile) {
+  const matches = Array.from({ length: 48 }, (_, i) =>
+    fixture(i % 2 === 0 ? first : second, `exercise-match-${i + 1}`),
+  );
+  matches.push(
+    goalFixture(fixture(first, 'exercise-match-49'), first, second, 'score'),
+    goalFixture(fixture(first, 'exercise-match-50'), first, second, 'damage'),
+  );
+  return matches;
+}
+
 function snapshot(
   paths: AppPaths,
   result: Pick<Result, 'stage' | 'ownerId' | 'retiredCode' | 'playerIds'>,
@@ -116,9 +131,11 @@ function validateScenario(paths: AppPaths, result: Result): void {
   requireCondition(first && second && first.nick === 'Edited player' && first.color === 'p-3');
   requireCondition(new Set([owner.profileId, first.profileId, second.profileId]).size === 3);
   const expected = [fixture({ ...owner, nick: 'Historical host' }, 'exercise-historical')];
-  for (let i = 0; i < 50; i++) {
-    expected.push(fixture(i % 2 === 0 ? first : second, `exercise-match-${i + 1}`));
-  }
+  const settings = loadSettings(paths.settingsFile);
+  requireCondition(
+    settings.status === 'ok' && canonical(settings.value) === canonical(exerciseSettings),
+  );
+  expected.push(...playedFixtures(first, second));
   requireCondition(canonical(result.matches) === canonical(expected));
   const statistics = [owner, first, second].map((profile) =>
     getStatisticsOverview(expected, profile, 'self', 0),
@@ -194,12 +211,14 @@ async function play(paths: AppPaths, previous: Result): Promise<Result> {
   await accounts.createInvite(first.profileId);
   await accounts.setHost(previous.ownerId, first.profileId, false);
   await profiles.edit(first.profileId, 'Edited player', 'p-3');
-  for (let i = 0; i < 50; i++) {
-    const player = players[i % 2];
-    requireCondition(player);
-    const profile = profiles.getById(player.profileId);
-    requireCondition(profile);
-    await appendMatchRecord(paths.matchesFile, fixture(profile, `exercise-match-${i + 1}`));
+  const second = players[1];
+  requireCondition(second);
+  const edited = profiles.getById(first.profileId);
+  const opponent = profiles.getById(second.profileId);
+  requireCondition(edited && opponent);
+  saveSettings(paths.settingsFile, exerciseSettings);
+  for (const record of playedFixtures(edited, opponent)) {
+    await appendMatchRecord(paths.matchesFile, record);
   }
   const result = snapshot(paths, {
     ...previous,

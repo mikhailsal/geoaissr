@@ -16,7 +16,7 @@ import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import { getRegionLabelRu } from '../../shared/regions.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { goalFields, isDynamicGoal, type GoalProgress } from '../../shared/match-goals.ts';
-import { matchProgress } from './goals.ts';
+import { matchProgress, scoreLimitNotice } from './goals.ts';
 import { blockRankings, computeFinalRankings, finalGoalFields } from './match-rankings.ts';
 import { finalForViewer } from './final.ts';
 import type { FinalMatchState, RoomState } from './types.ts';
@@ -205,11 +205,15 @@ function projectResults(
         name: item.name,
         rank,
         totalScore: item.totalScore,
+        ...(progress.damage && {
+          contestScore: progress.damage.find((seat) => seat.id === item.id)?.score,
+        }),
       }))
     : undefined;
   return {
     completion: res.completion,
     autoAdvance: res.autoAdvance,
+    pausedForInactivity: res.pausedForInactivity,
     awaitingPlayers: res.awaitingPlayers,
     block: projectBlock(state, viewerId, matchStandings),
     myPinFeedback: state.playedRounds.at(-1)?.humanPinFeedback?.[viewerId],
@@ -388,6 +392,19 @@ function quotaWarning(state: RoomState, progress: GoalProgress): string | undefi
   return state.quotaWarning;
 }
 
+/** Result rows share the same public HP roster; contest points belong in matchStandings. */
+function projectDamage(state: RoomState, damage: NonNullable<GoalProgress['damage']>) {
+  if (state.settings.showMatchStandings && state.phase !== 'ROUND_RESULTS') return damage;
+  const ids = state.damageIds ?? Object.keys(state.playedRounds[0]?.entriesByParticipant ?? {});
+  const seats = new Map(damage.map((seat) => [seat.id, seat]));
+  return ids.flatMap((id) => {
+    const seat = seats.get(id);
+    if (!seat) return [];
+    const { health, damage, eliminatedRound, forfeitedRound, forfeitedAfter } = seat;
+    return [{ id, health, damage, eliminatedRound, forfeitedRound, forfeitedAfter }];
+  });
+}
+
 export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
@@ -414,7 +431,9 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     totalRounds: settings.rounds,
     ...goalFields(settings),
     ...(isDynamicGoal(settings) && { goalReached: progress.complete }),
-    ...(progress.damage && { damage: progress.damage }),
+    ...(progress.damage && {
+      damage: final ? progress.damage : projectDamage(state, progress.damage),
+    }),
     roundDurationSec: settings.roundDurationSec,
     ...cameraView(match),
     map: settings.map,
@@ -433,7 +452,10 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     roundGrowthPercent: settings.roundGrowthPercent,
     roundGrowthStartRound: settings.roundGrowthStartRound,
     startBlockedReasons: computeStartBlockedReasons(state),
-    settingsNotice: state.settingsNotice,
+    settingsNotice:
+      final || state.phase === 'LOBBY' || !isDynamicGoal(settings)
+        ? state.settingsNotice
+        : scoreLimitNotice(state, progress),
     quotaWarning: quotaWarning(state, progress),
     matchWriteError: state.matchWriteError,
     winsWarning: state.winsWarning,

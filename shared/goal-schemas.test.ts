@@ -1,12 +1,20 @@
 import { expect, test } from 'bun:test';
-import { clientMessageSchema, lobbySettingsPatchSchema } from './protocol.ts';
+import type { CameraMode } from './camera.ts';
+import {
+  type ClientMessage,
+  clientMessageSchema,
+  type LobbySettingsPatch,
+  lobbySettingsPatchSchema,
+} from './protocol.ts';
 import {
   createDefaultSettings,
   MATCH_RECORD_VERSION,
+  type MatchRecord,
   matchRecordSchema,
   MAX_GOAL_VALUE,
   MAX_MATCH_ROUNDS,
   settingsFileSchema,
+  type WinCondition,
 } from './storage-schemas.ts';
 
 const legacy = {
@@ -22,7 +30,12 @@ const legacy = {
   humanVsAi: { visible: false, humansTotal: 0, aiTotal: 0 },
   rounds: [],
 };
-const fixed = { ...legacy, version: MATCH_RECORD_VERSION, map: 'airports', region: 'world' };
+const fixed = {
+  ...legacy,
+  version: MATCH_RECORD_VERSION,
+  map: 'airports',
+  region: 'world',
+} satisfies MatchRecord;
 
 test('legacy settings and archives do not acquire dynamic fields', () => {
   const defaults = createDefaultSettings();
@@ -32,16 +45,21 @@ test('legacy settings and archives do not acquire dynamic fields', () => {
 });
 
 test('settings and lobby updates preserve separate mode preferences and accept partial changes', () => {
-  const patch = { winCondition: 'damage', startingHealth: 1, scoreTarget: MAX_GOAL_VALUE };
+  const patch = {
+    winCondition: 'damage',
+    startingHealth: 1,
+    scoreTarget: MAX_GOAL_VALUE,
+  } satisfies LobbySettingsPatch;
   const settings = { ...createDefaultSettings(), ...patch };
   expect(settingsFileSchema.parse(settings)).toEqual(settings);
-  const message = { type: 'update_lobby', seq: 1, patch };
+  const message = { type: 'update_lobby', seq: 1, patch } satisfies ClientMessage;
   expect(clientMessageSchema.parse(message)).toEqual(message);
-  for (const field of [
+  const fields: LobbySettingsPatch[] = [
     { scoreTarget: 50 },
     { winCondition: 'score' },
     { winCondition: 'rounds' },
-  ]) {
+  ];
+  for (const field of fields) {
     expect(lobbySettingsPatchSchema.parse(field)).toEqual(field);
   }
 });
@@ -64,11 +82,29 @@ test('settings and lobby reject invalid goals even for dormant controls', () => 
   }
 });
 
+const participants: MatchRecord['participants'] = ['one', 'two'].map((id, index) => ({
+  id,
+  name: id,
+  isAi: index === 1,
+  color: index === 0 ? 'p-1' : 'p-2',
+  totalScore: 0,
+  rank: index + 1,
+  answeredRounds: 0,
+  totalDistanceKm: 0,
+}));
+const roster = participants.map(({ id, rank }) => ({ id, rank, health: 50, damage: 0, score: 0 }));
+
 test('only dynamic archives allow long camera schedules and require explicit completion', () => {
-  const cameraSchedule = Array.from({ length: MAX_MATCH_ROUNDS + 1 }, () => 'moving');
+  const cameraSchedule = Array.from({ length: MAX_MATCH_ROUNDS + 1 }, (): CameraMode => 'moving');
   expect(matchRecordSchema.safeParse({ ...fixed, cameraSchedule }).success).toBe(false);
-  for (const winCondition of ['score', 'damage']) {
-    const record = { ...fixed, winCondition, cameraSchedule };
+  const dynamicGoals: WinCondition[] = ['score', 'damage'];
+  for (const winCondition of dynamicGoals) {
+    const record = {
+      ...fixed,
+      winCondition,
+      cameraSchedule,
+      ...(winCondition === 'damage' && { participants, damage: roster }),
+    };
     expect(matchRecordSchema.safeParse(record).success).toBe(false);
     const interrupted = { ...record, completed: false };
     expect(matchRecordSchema.parse(interrupted)).toEqual(interrupted);
@@ -90,6 +126,7 @@ test('damage archives preserve public forfeit timing and reject inconsistent HP 
   const record = {
     ...fixed,
     winCondition: 'damage',
+    participants,
     startingHealth: 50,
     completed: true,
     playedRounds: 1,
@@ -110,5 +147,26 @@ test('damage archives preserve public forfeit timing and reject inconsistent HP 
     { ...left, forfeitedRound: undefined },
   ]) {
     expect(matchRecordSchema.safeParse({ ...record, damage: [survivor, row] }).success).toBe(false);
+  }
+});
+
+test('damage archives require distinct starting contestants and one survivor for a win', () => {
+  const game = { ...fixed, participants, playedRounds: 1, winCondition: 'damage', completed: true };
+  const eliminated = roster.map((seat) => ({ ...seat, health: 0, eliminatedRound: 1 }));
+  const damage = [roster[0], eliminated[1]];
+  for (const invalid of [
+    game,
+    { ...game, completed: false },
+    { ...game, damage: roster },
+    { ...game, damage: eliminated },
+    { ...game, damage: roster.slice(0, 1) },
+    { ...game, damage: [roster[0], eliminated[0]] },
+    { ...game, damage, participants: participants.slice(0, 1) },
+    { ...game, damage, participants: participants.slice(1) },
+    { ...game, damage, participants: [...participants, participants[0]] },
+    { ...game, damage, playedRounds: 0 },
+    { ...game, winCondition: 'score', playedRounds: 0 },
+  ]) {
+    expect(matchRecordSchema.safeParse(invalid).success).toBe(false);
   }
 });

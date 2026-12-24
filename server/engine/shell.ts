@@ -385,7 +385,7 @@ function settingsQueue(
 }
 function applyShellEvent(prevState: RoomState, event: EngineEvent, deps: ShellDeps, now: number) {
   const state = refreshBeforeEvent(prevState, event, deps.recalculateQuotaSummary);
-  const out = reduce(state, event, now);
+  const out = reduce(state, event, now, deps.recalculateQuotaSummary);
   const nextState = refreshAfterEvent(prevState, out.state, event, deps.recalculateQuotaSummary);
   return { prevState, nextState, out };
 }

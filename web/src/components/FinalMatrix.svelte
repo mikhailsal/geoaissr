@@ -105,7 +105,12 @@
                 >
               </div>
               {#if damageMode}
-                <DamageResult {seat} maximum={fin.startingHealth} total={row.totalScore} />
+                <DamageResult
+                  {seat}
+                  maximum={fin.startingHealth}
+                  total={row.totalScore}
+                  contestScore={seat?.score}
+                />
               {/if}
             </td>
             {#each roundNums as rn (rn)}

@@ -12,7 +12,8 @@ import {
   makeTarget,
   startActiveBotRound,
 } from '../engine/reduce-test-fixtures.ts';
-import { createRoomShell } from '../engine/shell.ts';
+import { reduce } from '../engine/reduce.ts';
+import { createRoomShell, type ShellDeps } from '../engine/shell.ts';
 import type { RoomState } from '../engine/types.ts';
 import { handleMapLoadedMsg, syncQuotaToShell } from '../net/ws-actions.ts';
 import { createQuotaManager } from '../storage/quota.ts';
@@ -104,7 +105,7 @@ test('shuffled cameras extend in whole cycles past R20, but only scored rounds r
   });
   let state = makeRoom({ settings, cameraSchedule: planMixedCamera(settings) });
   for (let round = 1; round <= 23; round++) {
-    const prefix = state.cameraSchedule;
+    const prefix = state.cameraSchedule?.slice();
     state = ensureRoundCamera(state, round);
     expect(state.cameraSchedule?.slice(0, prefix?.length)).toEqual(prefix);
     expect(state.cameraSchedule?.[round]).toBeDefined();
@@ -129,7 +130,10 @@ test('shuffled cameras extend in whole cycles past R20, but only scored rounds r
   expect(planMixedCamera(fixed, state)).toHaveLength(1);
 });
 
-function resultShell(initial: RoomState) {
+function resultShell(
+  initial: RoomState,
+  overrides: Partial<Pick<ShellDeps, 'recalculateQuotaSummary' | 'prepareRound'>> = {},
+) {
   return createRoomShell(initial, {
     saveSettings: () => undefined,
     confirmQuotaReset: () => Promise.resolve(initial.quotaSummary),
@@ -142,6 +146,7 @@ function resultShell(initial: RoomState) {
     clearThumbs: () => undefined,
     appendMatchRecord: () => Promise.resolve(),
     logRoundEnd: () => undefined,
+    ...overrides,
   });
 }
 
@@ -188,4 +193,112 @@ test('startup keeps saved growth after the dormant fixed round count', () => {
     });
     expect(settings.roundGrowthStartRound).toBe(9);
   });
+});
+
+function unattendedPreview(winCondition: 'score' | 'rounds' = 'score') {
+  const active = startActiveBotRound(makeSettings({ winCondition, pauseEveryRounds: 0 }));
+  const { matchId, gen } = active;
+  const preview = reduce(
+    active,
+    { type: 'deadline_tick', matchId, gen, kind: 'round' },
+    110_000,
+  ).state;
+  const away = reduce(preview, { type: 'player_disconnect', playerId: 'h' }, 111_000).state;
+  const waiting = reduce(
+    away,
+    { type: 'deadline_tick', matchId, gen: away.gen, kind: 'results' },
+    116_000,
+  ).state;
+  expect(waiting.results).toMatchObject({ autoAdvance: true, awaitingPlayers: true });
+  return waiting;
+}
+
+const guestArrival = {
+  type: 'player_join',
+  playerId: 'g',
+  name: 'Гость',
+  color: 'p-2',
+  secret: 'guest',
+  isHost: false,
+} as const;
+
+test('a new guest cannot wake a standalone preview with map quota for only one human', () => {
+  withLedger(1000, (base) => {
+    base.recordMapLoad(base.getCeilings().mapLoads - 2);
+    const { manager } = createStandaloneImageQuota(base);
+    const waiting = unattendedPreview();
+    const quote = (state: RoomState) => buildQuotaSummaryForState(manager, state);
+    expect(quote(waiting)).toMatchObject({ sufficient: true, mapWorstCase: 2 });
+    let preparations = 0;
+    const shell = resultShell(waiting, {
+      recalculateQuotaSummary: quote,
+      prepareRound: () => {
+        preparations++;
+        return Promise.resolve(makeTarget(2));
+      },
+    });
+    try {
+      shell.dispatch(guestArrival);
+      expect(shell.getState()).toMatchObject({
+        phase: 'ROUND_RESULTS',
+        playerOrder: ['h', 'g'],
+        results: { autoAdvance: false, awaitingPlayers: false },
+        quotaSummary: { sufficient: false, mapWorstCase: 4 },
+      });
+      expect(preparations).toBe(0);
+    } finally {
+      shell.dispose();
+    }
+  });
+});
+
+for (const arrival of [
+  guestArrival,
+  { type: 'player_reconnect', playerId: 'h', isHost: true },
+  { type: 'player_reclaim_nick', oldPlayerId: 'h', playerId: 'new', newSecret: 'fresh' },
+] as const) {
+  test(`pending quota confirmation blocks ${arrival.type} and manual retry until cleared`, () => {
+    const waiting = unattendedPreview();
+    let needsResetConfirm = true;
+    const shell = resultShell(waiting, {
+      recalculateQuotaSummary: (state) => {
+        expect(state.players[arrival.playerId]?.connected).toBe(true);
+        return { ...waiting.quotaSummary, sufficient: true, needsResetConfirm };
+      },
+    });
+    try {
+      shell.dispatch(arrival);
+      expect(shell.getState()).toMatchObject({
+        phase: 'ROUND_RESULTS',
+        quotaSummary: { needsResetConfirm: true },
+        results: { autoAdvance: false, awaitingPlayers: false },
+      });
+      if (arrival.type === 'player_join') {
+        shell.dispatch({ type: 'player_reconnect', playerId: 'h', isHost: true });
+      }
+      const playerId = arrival.type === 'player_reclaim_nick' ? 'new' : 'h';
+      const retry = { type: 'next_round', playerId, roundNumber: 1, force: true } as const;
+      expect(shell.dispatch(retry)).toBe('invalid');
+      expect(shell.getState().phase).toBe('ROUND_RESULTS');
+      needsResetConfirm = false;
+      expect(shell.dispatch(retry)).toBe('ok');
+      expect(shell.getState().phase).toBe('ROUND_LOADING');
+    } finally {
+      shell.dispose();
+    }
+  });
+}
+
+test('fixed previews retain their existing reservation on arrival', () => {
+  const shell = resultShell(unattendedPreview('rounds'), {
+    recalculateQuotaSummary: () => {
+      throw new Error('Unexpected fixed-round quota refresh');
+    },
+  });
+  try {
+    shell.dispatch(guestArrival);
+    expect(shell.getState()).toMatchObject({ phase: 'ROUND_LOADING', roundNumber: 2 });
+  } finally {
+    shell.dispose();
+  }
 });

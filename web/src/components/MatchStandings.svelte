@@ -34,7 +34,12 @@
             <span class="p-name">{entry.name}</span>
             {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
             {#if view.winCondition === 'damage'}
-              <DamageResult {seat} maximum={view.startingHealth} total={entry.totalScore} />
+              <DamageResult
+                {seat}
+                maximum={view.startingHealth}
+                total={entry.totalScore}
+                contestScore={entry.contestScore}
+              />
             {/if}
           </td>
           <td class="num-col"><strong>{formatNumberRu(entry.totalScore)}</strong></td>

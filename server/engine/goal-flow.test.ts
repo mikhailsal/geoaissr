@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import type { SettingsFile } from '../../shared/storage-schemas.ts';
+import { lobbySettingsPatchSchema, type LobbySettingsPatch } from '../../shared/protocol.ts';
+import { settingsFileSchema, type SettingsFile } from '../../shared/storage-schemas.ts';
 import { matchProgress } from './goals.ts';
 import { makeQuotaSummary } from './quota-test-fixture.ts';
 import { makeRoom, makeSettings, makeTarget } from './reduce-test-fixtures.ts';
@@ -7,6 +8,7 @@ import { reduce } from './reduce.ts';
 import { buildMatchRecord } from './results.ts';
 import { createRoomShell } from './shell.ts';
 import type { EngineEvent, RoomState } from './types.ts';
+import { projectView } from './view.ts';
 
 function join(state: RoomState, playerId: string): RoomState {
   return reduce(
@@ -98,8 +100,70 @@ test('a bot can fill the second damage seat and launches with equal HP', () => {
   expect(reduce(alone, { type: 'start_match', playerId: 'h' }, 100).ack).toBe('invalid');
   const withBot = reduce(alone, { type: 'add_bot', playerId: 'h' }, 110).state;
   const game = start(withBot);
-  expect(game.damageIds).toEqual(['h', withBot.settings.bots[0]?.id]);
+  const [bot] = withBot.settings.bots;
+  if (!bot) throw new Error('Expected a bot in the second damage seat');
+  expect(game.damageIds).toEqual(['h', bot.id]);
   expect(matchProgress(game).damage?.map((seat) => seat.health)).toEqual([8000, 8000]);
+});
+
+function updateLobby(state: RoomState, patch: LobbySettingsPatch): RoomState {
+  const updated = reduce(state, { type: 'update_lobby', playerId: 'h', patch }, 20);
+  expect(updated.ack).toBe('ok');
+  return updated.state;
+}
+
+test('damage starts at 10,000 HP and applies the default 5% growth once in round two', () => {
+  const regular = join(join(makeRoom(), 'h'), 'g');
+  const damage = updateLobby(regular, { winCondition: 'damage' });
+  expect(projectView(damage, 'g')).not.toHaveProperty('otherGoalGrowth');
+  expect(projectView(damage, 'g')).toMatchObject({
+    startingHealth: 10_000,
+    scoreTarget: 25_000,
+    roundGrowthEnabled: true,
+    roundGrowthPercent: 5,
+    roundGrowthStartRound: 2,
+  });
+  const tied = play(start(damage), ['h', 'g']);
+  const second = play(next(tied), ['h']);
+  expect(matchProgress(second).damage?.find((p) => p.id === 'g')).toMatchObject({
+    damage: 5250,
+    health: 4750,
+  });
+});
+
+test('damage growth does not enable growth in legacy or score games and stays private', () => {
+  const regular = join(makeRoom(), 'h');
+  const damage = updateLobby(regular, { winCondition: 'damage' });
+  expect(damage.settings.otherGoalGrowth?.roundGrowthEnabled).toBe(false);
+  expect(projectView(damage, 'h')).not.toHaveProperty('otherGoalGrowth');
+  expect(lobbySettingsPatchSchema.parse({ otherGoalGrowth: {} })).toEqual({});
+  const score = updateLobby(damage, { winCondition: 'score' });
+  expect(score.settings.roundGrowthEnabled).toBe(false);
+  const fixed = updateLobby(score, { winCondition: 'rounds' });
+  expect(fixed.settings.roundGrowthEnabled).toBe(false);
+  expect(updateLobby(fixed, { winCondition: 'damage' }).settings.roundGrowthEnabled).toBe(true);
+});
+
+test('each growth rule survives a goal switch and settings reload, including explicit disable', () => {
+  const custom = { roundGrowthEnabled: true, roundGrowthPercent: 20, roundGrowthStartRound: 4 };
+  const score = lobby({ winCondition: 'score', rounds: 5, ...custom });
+  const damage = updateLobby(score, { winCondition: 'damage', roundGrowthEnabled: false });
+  expect(damage.settings).toMatchObject({
+    roundGrowthEnabled: false,
+    roundGrowthPercent: 5,
+    roundGrowthStartRound: 2,
+  });
+  const changed = updateLobby(damage, { roundGrowthPercent: 7, roundGrowthStartRound: 9 });
+  const fixed = updateLobby(changed, { winCondition: 'rounds' });
+  expect(fixed.settings).toMatchObject(custom);
+  const loaded = { ...fixed, settings: settingsFileSchema.parse(fixed.settings) };
+  const again = updateLobby(loaded, { winCondition: 'damage' });
+  expect(again.settings).toMatchObject({
+    roundGrowthEnabled: false,
+    roundGrowthPercent: 7,
+    roundGrowthStartRound: 9,
+  });
+  expect(updateLobby(again, { winCondition: 'score' }).settings).toMatchObject(custom);
 });
 
 test('dynamic lobby settings ignore dormant rounds; fixed mode still clamps both controls', () => {
@@ -136,6 +200,10 @@ test('dynamic lobby settings ignore dormant rounds; fixed mode still clamps both
     50,
   ).state;
   expect(state.settings).toMatchObject({ pauseEveryRounds: 3, roundGrowthStartRound: 3 });
+  expect(updateLobby(state, { winCondition: 'damage' }).settings).toMatchObject({
+    roundGrowthEnabled: false,
+    roundGrowthStartRound: 9,
+  });
 });
 
 for (const pauseEveryRounds of [0, 1]) {
@@ -336,7 +404,7 @@ test('tied automatic play goes past R20 without redrawing the existing mixed-cam
   let state = start(room);
   for (let round = 1; round <= 21; round++) {
     expect(state.roundNumber).toBe(round);
-    const schedule = state.cameraSchedule;
+    const schedule = state.cameraSchedule?.slice();
     expect(schedule?.[round]).toBeDefined();
     state = next(play(state, ['h', 'g']));
     expect(state.cameraSchedule?.slice(0, schedule?.length)).toEqual(schedule);
