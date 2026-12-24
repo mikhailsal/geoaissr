@@ -249,6 +249,17 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
   await expect(frame).toBeFocused();
   await expect(reader).toBeVisible();
   await assertAxeClean(page, 'Statistics journal reader');
+  const desktop = page.viewportSize();
+  if (!desktop) throw new Error('Missing desktop viewport');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await frame.scrollIntoViewIfNeeded();
+  await expect(frame).toBeInViewport({ ratio: 1 });
+  await expect(reader).toBeInViewport({ ratio: 1 });
+  for (const panel of [reader, reader.locator('.journal-scroll')]) {
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+  await assertNoHorizontalOverflow(page);
+  await page.setViewportSize(desktop);
   await page.keyboard.press('Escape');
   await expect(reader).toHaveCount(0);
   await expect(botAnswer).toBeFocused();
@@ -344,6 +355,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await clickArchivedPin(map, 'p-2');
     await expect(humanAnswer).toHaveAttribute('aria-pressed', 'true');
     await expect(replay.locator('.explanation')).toHaveCount(0);
+    await expect(host.getByRole('dialog', { name: 'Рассуждения ИИ' })).toHaveCount(0);
     await expect(humanAnswer.getByText(/за страну/)).toHaveCount(0);
     await inspectArchiveJournal(host, replay);
     await assertAxeClean(host, 'Statistics replay');

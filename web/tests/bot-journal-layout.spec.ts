@@ -13,20 +13,26 @@ async function storyPixels(story: Locator) {
     let top = Math.max(0, text.top);
     let bottom = Math.min(window.innerHeight, text.bottom);
     for (let parent = node.parentElement; parent; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflowY === 'visible') continue;
-      const rect = parent.getBoundingClientRect();
-      top = Math.max(top, rect.top + parent.clientTop);
-      bottom = Math.min(bottom, rect.top + parent.clientTop + parent.clientHeight);
+      if (getComputedStyle(parent).overflowY !== 'visible') {
+        const rect = parent.getBoundingClientRect();
+        top = Math.max(top, rect.top + parent.clientTop);
+        bottom = Math.min(bottom, rect.top + parent.clientTop + parent.clientHeight);
+      }
+      // The top-layer dialog clips its contents, but its DOM ancestors cannot clip it.
+      if (parent.matches(':modal')) break;
     }
     const x = text.left + text.width / 2;
+    const samples = [top + 1, bottom - 1];
+    for (const rect of range.getClientRects()) {
+      const center = rect.top + rect.height / 2;
+      if (center > top && center < bottom) samples.push(center);
+    }
     return {
       font: parseFloat(style.fontSize),
       line: parseFloat(style.lineHeight),
       height: bottom - top,
       overflows: text.bottom > bottom,
-      unobscured: [top + 1, bottom - 1].every((y) =>
-        node.contains(document.elementFromPoint(x, y)),
-      ),
+      unobscured: samples.every((y) => node.contains(document.elementFromPoint(x, y))),
     };
   });
 }
@@ -55,7 +61,9 @@ async function expandedShot(page: Page, reader: Locator, width: number) {
   const toggle = reader.getByRole('button', { name: /^Ход за ходом/ });
   await toggle.click();
   const frame = reader.getByRole('button', { name: /^Кадр шага 1:/ }).locator('img');
-  await frame.evaluate((img) => img.scrollIntoView({ block: 'center' }));
+  await frame.evaluate((img) => {
+    img.scrollIntoView({ block: 'center' });
+  });
   await expect
     .poll(() => frame.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
@@ -105,7 +113,9 @@ for (const [width, height, minText] of [
       await expectSingleScroller(reader);
       await capture(page, `journal-${width}-story`);
       const pixels = await storyPixels(reader.getByText(/^Мира: На обочине/));
-      console.log(`JOURNAL_LAYOUT ${JSON.stringify({ width, height, panel, ...pixels })}`);
+      console.log(
+        `JOURNAL_LAYOUT ${JSON.stringify({ width, viewportHeight: height, panel, ...pixels })}`,
+      );
       expect(pixels.overflows).toBe(true);
       expect(pixels.unobscured).toBe(true);
       expect(pixels.font).toBeGreaterThanOrEqual(16);

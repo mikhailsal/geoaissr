@@ -45,7 +45,9 @@
   disabled={!canInspect}
   aria-pressed={selected}
   aria-haspopup={player.isAi && canInspect ? 'dialog' : undefined}
-  onclick={(event) => onclick(event.currentTarget)}
+  onclick={(event) => {
+    onclick(event.currentTarget);
+  }}
 >
   <span class="identity">
     <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="sm" />

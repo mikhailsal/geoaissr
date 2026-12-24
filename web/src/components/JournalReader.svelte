@@ -4,7 +4,7 @@
   import { X } from '@lucide/svelte';
   import { RU } from '../i18n/ru';
   import { dismissOnBackdrop } from '../lib/dialog';
-  import { JournalDetails, type ReaderProps } from '../lib/journal-reader';
+  import { JournalDetails, liveJournalBudget, type ReaderProps } from '../lib/journal-reader';
   import { focusableJournalScroll, lockJournalPage, wrapJournalFocus } from '../lib/journal-modal';
   import BotCard from './BotCard.svelte';
   import JournalTabs from './JournalTabs.svelte';
@@ -22,7 +22,7 @@
   }: ReaderProps = $props();
 
   const panelId = $props.id();
-  const details = new JournalDetails();
+  const details = new JournalDetails(liveJournalBudget);
   const places = new SvelteMap<string, { top: number; expanded: boolean; diagnostics: boolean }>();
   let dialog: HTMLDialogElement;
   let closeButton: HTMLButtonElement;
@@ -37,12 +37,18 @@
   onMount(() => {
     const unlock = lockJournalPage();
     dialog.showModal();
-    return unlock;
+    return () => {
+      details.cancelWait();
+      unlock();
+    };
   });
 
   $effect(() => {
     const selected = bot;
-    if (!selected) return;
+    if (!selected) {
+      details.cancelWait();
+      return;
+    }
     untrack(() => {
       void details.request(selected, roundNumber, loadBotCard);
     });
@@ -91,7 +97,9 @@
             type="button"
             class="btn close-btn"
             aria-label={RU.results.hideWhyBtn}
-            onclick={() => dialog.close()}
+            onclick={() => {
+              dialog.close();
+            }}
           >
             <X size={20} aria-hidden="true" />
           </button>
@@ -126,7 +134,7 @@
                 class="btn"
                 onclick={() => {
                   closeButton.focus({ preventScroll: true });
-                  if (bot) void details.request(bot, roundNumber, loadBotCard, true);
+                  void details.request(bot, roundNumber, loadBotCard, true);
                 }}>Повторить</button
               >
             {:else}

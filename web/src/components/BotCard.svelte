@@ -38,28 +38,26 @@
       name={entry.name}
       colorId={entry.color}
       isAi={entry.isAi}
-      size="md"
+      size="sm"
     />
-    <div>
-      <h3 class="bot-name">
-        {legacy ? `Объяснение · ${entry.name}` : entry.name}
-        {#if entry.journal?.style === 'detective'}
-          <span class="style-tag">{RU.playStyle.detective}</span>
-        {/if}
-      </h3>
-      <p class="metrics">
-        {formatPointsRu(entry.roundScore)}
-        {#if entry.distanceKm !== null}
-          · {formatDistanceRu(entry.distanceKm)}
-        {/if}
-        {#if entry.turnsUsed !== undefined}
-          · {formatTurnsRu(entry.turnsUsed)}
-        {/if}
-        {#if entry.elapsedMs !== undefined}
-          · {formatSecondsOnly(entry.elapsedMs / 1000)}
-        {/if}
-      </p>
-    </div>
+    <h3 class="bot-name">
+      {legacy ? `Объяснение · ${entry.name}` : entry.name}
+      {#if entry.journal?.style === 'detective'}
+        <span class="style-tag">{RU.playStyle.detective}</span>
+      {/if}
+    </h3>
+    <p class="metrics">
+      {formatPointsRu(entry.roundScore)}
+      {#if entry.distanceKm !== null}
+        · {formatDistanceRu(entry.distanceKm)}
+      {/if}
+      {#if entry.turnsUsed !== undefined}
+        · {formatTurnsRu(entry.turnsUsed)}
+      {/if}
+      {#if entry.elapsedMs !== undefined}
+        · {formatSecondsOnly(entry.elapsedMs / 1000)}
+      {/if}
+    </p>
   </div>
 
   {#if recovered}
@@ -77,9 +75,12 @@
   {#if entry.turnsUsed === 0 && entry.lat !== null && entry.lng !== null}
     <p class="muted">{RU.results.noMovesMade}</p>
   {/if}
+  {#if entry.terminationReason && entry.terminationReason !== 'normal'}
+    <p class="muted">Статус: {entry.terminationReason}</p>
+  {/if}
   {#if entry.diagnosticsTail && entry.terminationReason !== 'normal'}
     <details class="diag" bind:open={diagnostics}>
-      <summary>Диагностика ({entry.terminationReason ?? 'ошибка'})</summary>
+      <summary>Диагностика</summary>
       <pre>{entry.diagnosticsTail}</pre>
     </details>
   {/if}
@@ -97,7 +98,8 @@
   .identity {
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-3);
   }
   .bot-name {
     margin: 0;

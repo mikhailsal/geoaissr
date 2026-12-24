@@ -31,10 +31,12 @@
       {:else if failed[index]}
         <span class="fallback">Кадр недоступен</span>
       {:else}
+        <!-- The opening grid can push the first action below the reader's lazy-load boundary.
+             Warm just its first thumbnail when the steps expand, never the full frame. -->
         <img
           src={frame.thumbUrl}
           alt=""
-          loading="lazy"
+          loading={step.index === 1 && index === 0 ? 'eager' : 'lazy'}
           onload={() => (loaded[index] = true)}
           onerror={() => (failed[index] = true)}
         />

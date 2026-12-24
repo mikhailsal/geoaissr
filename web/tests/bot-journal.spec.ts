@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { ServerMessage } from '../../shared/protocol';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { openJournalRound, openResults } from './bot-journal-fixture';
 import { openRoundRoster } from './round-roster';
@@ -66,6 +67,38 @@ function why(page: Page, name: string) {
   return page.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'почему?' });
 }
 
+// protects=public termination reason; fails_when=the reader requires host diagnostics; no_claim=server redaction.
+test('journal shows a timeout even when no diagnostics are sent', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ seedBot: true, rounds: 1 });
+  try {
+    await page.routeWebSocket(
+      (url) => url.pathname === '/ws',
+      (socket) => {
+        const upstream = socket.connectToServer();
+        upstream.onMessage((message) => {
+          const state = JSON.parse(message.toString()) as ServerMessage;
+          const bot =
+            state.type === 'state' && state.view.results?.entries.find((entry) => entry.isAi);
+          if (!bot) {
+            socket.send(message);
+            return;
+          }
+          bot.terminationReason = 'истек бюджет времени';
+          delete bot.diagnosticsTail;
+          socket.send(JSON.stringify(state));
+        });
+      },
+    );
+    await openResults(page, server.hostUrl);
+    await page.getByRole('button', { name: 'почему?' }).first().click();
+    const { reader } = readerFor(page);
+    await expect(reader.getByText('Статус: истек бюджет времени')).toBeVisible();
+    await expect(reader.getByText('Диагностика')).toHaveCount(0);
+  } finally {
+    await server.stop();
+  }
+});
+
 async function expectSelected(page: Page, name: string) {
   const { reader, tab } = readerFor(page);
   await expect(reader.getByRole('tab', { selected: true })).toHaveAccessibleName(name);
@@ -79,7 +112,9 @@ async function expectFocusLoop(page: Page) {
   await page
     .locator('.why-btn')
     .first()
-    .evaluate((button: HTMLElement) => button.focus());
+    .evaluate((button: HTMLElement) => {
+      button.focus();
+    });
   await expect(close).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(cost).toBeFocused();

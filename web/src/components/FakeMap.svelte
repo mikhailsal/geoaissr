@@ -50,6 +50,7 @@
   let readyNotified = false;
 
   let dragging = false;
+  let pendingMarker: string | null = null;
   let movedPx = 0;
   let lastPointer = { x: 0, y: 0 };
 
@@ -113,6 +114,7 @@
 
   function handlePointerDown(event: PointerEvent): void {
     dragging = true;
+    pendingMarker = null;
     movedPx = 0;
     lastPointer = { x: event.clientX, y: event.clientY };
     canvasEl?.setPointerCapture(event.pointerId);
@@ -150,7 +152,8 @@
         const mx = width / 2 + wrapLng(m.lng - camera.centerLng) * scale;
         const my = height / 2 - (m.lat - camera.centerLat) * scale;
         if (Math.hypot(x - mx, y - my) <= 15) {
-          onMarkerClick(m.id);
+          // Opening a dialog during pointerup lets the same gesture dismiss it.
+          pendingMarker = m.id;
           return;
         }
       }
@@ -159,6 +162,12 @@
       const picked = screenToLatLng(x, y, camera, width, height);
       onPick(picked.lat, picked.lng);
     }
+  }
+
+  function activateMarker(): void {
+    const id = pendingMarker;
+    pendingMarker = null;
+    if (id !== null) onMarkerClick?.(id);
   }
 
   function handleWheel(event: WheelEvent): void {
@@ -201,6 +210,7 @@
     aria-label={ariaLabel}
     tabindex={interactive ? 0 : -1}
     onkeydown={handleCanvasKeyDown}
+    onclick={activateMarker}
   >
     <canvas
       bind:this={canvasEl}

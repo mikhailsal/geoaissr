@@ -76,7 +76,9 @@
       aria-selected={entry.id === activeId}
       aria-controls={panelId}
       tabindex={entry.id === activeId ? 0 : -1}
-      onclick={() => choose(at)}
+      onclick={() => {
+        choose(at);
+      }}
       onkeydown={move}
     >
       <span class="chip" style:background-color={`var(--${entry.color})`} aria-hidden="true"></span>

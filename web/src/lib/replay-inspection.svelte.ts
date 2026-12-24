@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import type { ReaderProps } from './journal-reader';
 
 type Opening = Pick<ReaderProps, 'roundNumber' | 'initialId' | 'opener' | 'fallback'> & {
@@ -61,7 +62,7 @@ export class ReplayInspection {
     replay: readonly { id: string }[],
   ): T[] {
     const rows = this.opening?.source === 'matrix' ? matrix : replay;
-    const order = new Map(rows.map(({ id }, index) => [id, index]));
+    const order = new SvelteMap(rows.map(({ id }, index) => [id, index]));
     return entries
       .filter((entry) => entry.isAi)
       .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));

@@ -134,3 +134,46 @@ test('journal preview shows the thumbnail while the full frame loads', async ({ 
     await server.stop();
   }
 });
+
+// Value: protects=Tab order from a clicked short story and nested preview isolation; fails_when=Tab leaves the reader or preview backdrop closes both; seam=hide step and cost controls to model a text-only archive; no_claim=archive loading.
+test('Tab stays in the active dialog from a short story and its preview', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ seedBot: true, rounds: 1 });
+  try {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openResults(page, server.hostUrl);
+    await page.getByRole('button', { name: 'почему?' }).first().click();
+    const reader = page.locator('.journal-reader');
+    const story = reader.locator('.bot-story');
+    const scroll = reader.locator('.journal-scroll');
+    const steps = reader.getByRole('button', { name: /^Ход за ходом/ });
+    await expect(scroll).toHaveAttribute('tabindex', '-1');
+    await story.click();
+    await expect(scroll).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(steps).toBeFocused();
+    await steps.click();
+    const frame = reader.getByRole('button', { name: /^Кадр шага 1:/ });
+    await frame.click();
+    const preview = page.getByRole('dialog', { name: 'Снимок бота' });
+    const close = preview.getByRole('button', { name: 'Закрыть снимок' });
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).toBeFocused();
+    await page.mouse.click(2, 2);
+    await expect(preview).toHaveCount(0);
+    await expect(frame).toBeFocused();
+    await steps.click();
+    await page.addStyleTag({
+      content: '.journal-reader .disclosure, .journal-reader .accounting { display: none }',
+    });
+    await expect(scroll).toHaveAttribute('tabindex', '-1');
+    await story.click();
+    await expect(scroll).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(reader.locator('.close-btn')).toBeFocused();
+  } finally {
+    await server.stop();
+  }
+});

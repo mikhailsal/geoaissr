@@ -177,6 +177,7 @@ async function inspectRecoveredPin(page: Page, dialog: Locator, replay: Locator)
   await expect(reader.getByText(/Журнал восстановлен/)).toBeVisible();
   await reader.getByRole('button', { name: /^Ход за ходом/ }).click();
   await expect(reader.getByText(/На втором кадре видны дорожные знаки/)).toBeVisible();
+  await assertAxeClean(page, 'Recovered journal reader');
   const evidenceDir = process.env.GEOAISSR_QA_EVIDENCE_DIR;
   if (evidenceDir) await page.screenshot({ path: path.join(evidenceDir, 'issue-001-after.jpg') });
   await page.keyboard.press('Escape');

@@ -189,8 +189,8 @@
                 const entry = res.entries.find((e) => e.id === id);
                 if (!entry) return;
                 selectedId = id;
-                activeTab = 'round';
                 if (entry.isAi) inspect(entry);
+                else activeTab = 'round';
               }}
               {onMapLoaded}
               {onClientError}

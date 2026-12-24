@@ -18,12 +18,24 @@ export function wrapJournalFocus(event: KeyboardEvent): void {
   const stops = Array.from(
     dialog.querySelectorAll<HTMLElement>('button, summary, [tabindex="0"]'),
   ).filter(
-    (item) => item.tabIndex >= 0 && !item.matches(':disabled') && item.getClientRects().length > 0,
+    (item) =>
+      item.closest('dialog') === dialog &&
+      item.tabIndex >= 0 &&
+      !item.matches(':disabled') &&
+      item.getClientRects().length > 0,
   );
   const first = stops[0];
   const last = stops.at(-1);
   const boundary = event.shiftKey ? first : last;
-  if (event.target === boundary || event.target === dialog) {
+  // A click can focus the short story (tabindex=-1) beyond the last stop.
+  const direction = event.shiftKey
+    ? Node.DOCUMENT_POSITION_PRECEDING
+    : Node.DOCUMENT_POSITION_FOLLOWING;
+  if (
+    event.target === dialog ||
+    !boundary ||
+    !(event.target.compareDocumentPosition(boundary) & direction)
+  ) {
     event.preventDefault();
     (event.shiftKey ? last : first)?.focus();
   }
@@ -36,5 +48,9 @@ export function focusableJournalScroll(node: HTMLElement) {
   });
   observer.observe(node);
   if (node.firstElementChild) observer.observe(node.firstElementChild);
-  return { destroy: () => observer.disconnect() };
+  return {
+    destroy: () => {
+      observer.disconnect();
+    },
+  };
 }

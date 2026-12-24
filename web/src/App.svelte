@@ -377,7 +377,9 @@
       onEditProfile={openProfile}
       browserMapsKey={store.browserMapsKey}
       loadBotCard={store.loadFinalBotCard.bind(store, view.gen)}
-      onJournalToggle={() => audioPlayer.cue('click')}
+      onJournalToggle={() => {
+        audioPlayer.cue('click');
+      }}
       onNextRound={handleNextRound}
       onReady={handleReadyNext}
       onEndMatch={handleEndMatch}

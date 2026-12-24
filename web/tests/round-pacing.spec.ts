@@ -192,6 +192,43 @@ async function inspectBlockJournal(page: Page, replay: Locator): Promise<void> {
   );
 }
 
+// Value: protects=standings scroll and focus during bot pin inspection;
+// fails_when=opening a journal replaces the standings or closing loses the reading position;
+// why_new=block replay has no standings tab; seam=constrain the two-player table to force overflow;
+// no_claim=offline pins only, not Google Maps.
+test('a bot pin keeps the scrolled standings open behind the journal', async ({ page }) => {
+  const server = await startIsolatedFakeServer({ rounds: 2, seedBot: true });
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await submitAt(page, [{ lat: 55.7558 + 0.8, lng: 37.6173 + 0.8 }]);
+    await join(page, server.hostUrl, 'Оля');
+    await page.getByRole('button', { name: 'Начать', exact: true }).click();
+    await guess(page);
+    const standings = page.getByRole('tab', { name: 'Рейтинг за игру' });
+    await standings.click();
+    const scroll = page.locator('#match-standings-panel .table-scroll');
+    const offset = await scroll.evaluate((panel) => {
+      panel.style.maxHeight = '60px';
+      panel.scrollTop = panel.scrollHeight;
+      return panel.scrollTop;
+    });
+    expect(offset).toBeGreaterThan(0);
+    const zoom = page.getByRole('button', { name: 'Приблизить карту' });
+    for (let i = 0; i < 6; i++) await zoom.click();
+    await page.getByTestId('offline-results-map').locator('canvas').click();
+    const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
+    await expect(reader.getByRole('article', { name: 'Мысли Клод' })).toBeVisible();
+    await expect(scroll).toHaveJSProperty('scrollTop', offset);
+    await page.keyboard.press('Escape');
+    await expect(reader).toHaveCount(0);
+    await expect(standings).toHaveAttribute('aria-selected', 'true');
+    await expect(standings).toBeFocused();
+    await expect(scroll).toHaveJSProperty('scrollTop', offset);
+  } finally {
+    await server.stop();
+  }
+});
+
 // Value: protects=block replays keep per-round bot explanations available without revealing hidden standings;
 // fails_when=aggregate scores appear mid-match, round one's bot journal cannot be opened, or closing loses focus;
 // why_new=the existing block fixture has no bot and keeps standings enabled; seam=none;

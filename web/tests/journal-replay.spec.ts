@@ -83,7 +83,7 @@ async function openMatrix(page: Page) {
 async function observeCardDelivery(page: Page) {
   await page.evaluate(() => {
     const send = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'send');
-    if (!send) throw new Error('Expected a routed socket');
+    if (!Reflect.has(WebSocket.prototype, 'send')) throw new Error('Expected a routed socket');
     WebSocket.prototype.send = function (this: WebSocket, data) {
       let count = 0;
       this.addEventListener('message', (event: MessageEvent<unknown>) => {
@@ -92,7 +92,9 @@ async function observeCardDelivery(page: Page) {
           document.documentElement.dataset.receivedCards = String(++count);
         }
       });
-      Object.defineProperty(WebSocket.prototype, 'send', send);
+      // Playwright's routed WebSocket inherits send. Remove our shadow in that case.
+      if (send) Object.defineProperty(WebSocket.prototype, 'send', send);
+      else Reflect.deleteProperty(WebSocket.prototype, 'send');
       this.send(data);
     };
   });
@@ -214,8 +216,11 @@ function mixArchiveFormats(match: StatisticsMatchDetail): void {
       if (!player?.isAi) continue;
       if (round.roundNumber === 1) {
         delete entry.bot;
-        if (player.name === first) entry.explanation = legacy;
-        else {
+        if (player.name === first) {
+          entry.explanation = legacy;
+          entry.lat = 18;
+          entry.lng = 102;
+        } else {
           delete entry.explanation;
           entry.lat = entry.lng = entry.distanceKm = null;
           entry.roundScore = 0;
@@ -299,6 +304,7 @@ test('past games matrix restores steps without fetching and replay keeps text-on
     const dialog = reader(page);
     await expect(dialog).toContainText(/Раунд\s*1/iu);
     await expect(dialog.getByText(legacy)).toBeVisible();
+    await expect(dialog.getByText('18.00000, 102.00000', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Ход за ходом/ })).toHaveCount(0);
     await dialog.getByRole('tab', { name: second }).click();
     await expect(dialog.getByText('Объяснение не сохранилось.')).toBeVisible();

@@ -191,7 +191,7 @@
           standing={roundStandings?.get(entry.id)}
           selected={entry.id === inspection.selectedId}
           onclick={(button: HTMLButtonElement) => {
-            if (round) inspection.selectEntry(round.roundNumber, entry, button);
+            inspection.selectEntry(round.roundNumber, entry, button);
           }}
         />
       {/each}
