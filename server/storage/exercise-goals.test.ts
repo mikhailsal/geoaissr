@@ -40,7 +40,7 @@ test('proof persists both growth choices and replayable dynamic outcomes', async
           entries: round.answers ?? [],
         })),
       );
-      expect(progress.complete).toBe(record.completed);
+      expect(record.completed).toBe(progress.complete);
       expect(progress.damage).toEqual(record.damage);
     }
     expect(await exercise(paths, 'verify', played)).toEqual(played);
