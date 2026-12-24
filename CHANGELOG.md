@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.36] - 2026-12-24
+
+### Changed
+
+- **Round results** Compare more players at a glance on desktop. Each row shows the player’s score as a percentage of the round’s maximum alongside their points. In **«Последний выживший»**, you can see how much health each player lost and how much they have left in the same row.
+
 ## [0.7.35] - 2026-12-24
 
 ### Added

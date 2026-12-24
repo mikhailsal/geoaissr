@@ -1,4 +1,5 @@
 import { capture } from './results-screens';
+import { openRoundRoster } from './round-roster';
 import { readyInLobby } from './lobby-navigation';
 // Protects readiness between rounds, the safe default of its confirmation dialog, and the
 // rating setting that hides the between-round standings without hiding the final podium.
@@ -315,4 +316,57 @@ test('a checked lobby prompt resets when one of two readers returns', async ({ b
     await Promise.all([host.close(), first.close(), other.close()]);
     await app.stop();
   }
+});
+
+// A grown round: 5,500 max instead of 5,000. The four standings totals are deliberately different.
+test('mixed results keep round percentages, country verdicts and only the two aggregates', async ({
+  page,
+}) => {
+  if (!server) throw new Error('E2E server was not initialized');
+  const ready = await openRoundRoster(page, server.hostUrl, 4, 'mixed');
+  const summary = page.getByRole('region', { name: 'Сводка за раунд' });
+  await expect(summary.getByText('Все вместе')).toBeVisible();
+  const table = page.getByRole('table');
+  await expect(table.getByRole('row').filter({ hasText: 'Оля' })).toHaveClass(/leader/);
+  const entries = [
+    ['Оля', '0 м', '5 500', '100%', /достигнут лимит/],
+    ['Клод', '123 км', '4 400', '80%', /Бонус за страну включён/],
+    ['Мира', '246 км', '3 344', '60,8%', null],
+    ['Ника', '369 км', '1', '<0,1%', /бонус не добавил очков/],
+  ] as const;
+  for (const [index, [name, distance, points, percentage, reason]] of entries.entries()) {
+    const row = table
+      .getByRole('row')
+      .filter({ has: page.getByRole('button', { name, exact: true }) });
+    await expect(row.getByRole('cell').first()).toHaveText(String(index + 1));
+    await expect(row.getByText(distance, { exact: true })).toBeVisible();
+    await expect(row.getByText(percentage, { exact: true })).toBeVisible();
+    const score = row.locator('.num-col');
+    await expect(score).toHaveText(points);
+    if (reason) {
+      const bonus = row.getByTitle(reason);
+      await expect(bonus).toContainText(index === 1 ? '+800' : '+0');
+      const amount = await score.boundingBox();
+      const flag = await bonus.boundingBox();
+      if (!amount || !flag) throw new Error('Missing points or country bonus');
+      expect(flag.y).toBeGreaterThanOrEqual(amount.y + amount.height);
+      expect(flag.x).toBeLessThan(amount.x + amount.width);
+      expect(flag.x + flag.width).toBeGreaterThan(amount.x);
+    } else await expect(row.getByText(/за страну/)).toHaveCount(0);
+    await expect(summary).not.toContainText(name);
+  }
+  const teams = summary.getByRole('region', { name: 'Счёт люди против ИИ' });
+  await expect(teams.getByText('5 500', { exact: true })).toBeVisible();
+  await expect(teams.getByText('2 582', { exact: true })).toBeVisible();
+  const scales = await teams.locator('.track').evaluateAll((tracks) =>
+    tracks.map((track) => {
+      const fill = track.querySelector('i')?.getBoundingClientRect().width ?? 0;
+      return Math.round((5500 * fill) / track.getBoundingClientRect().width);
+    }),
+  );
+  expect(scales).toEqual([5500, 2582]);
+  await expect(summary).toContainText('13 245 из 22 000');
+  await expect(summary.getByText('60,2%', { exact: true })).toBeVisible();
+  await ready();
+  await expect(table.getByRole('row').filter({ hasText: 'Оля' })).toContainText('✓ готов');
 });

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { startIsolatedFakeServer } from './helpers';
+import { longName, openRoundRoster } from './round-roster';
 
 // Found by the /ship design review on 2026-11-20: at phone widths «почему?» sat past the table's
 // right edge, so players could miss the bot journal.
@@ -28,6 +29,68 @@ test('the «почему?» trigger stays on screen on a 320 px results table', 
     expect(table).toBeLessThanOrEqual(0);
     await why.click();
     await expect(page.locator('.bot-card')).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
+
+test('320 px HP results: reach the keyboard and map actions with long names and absent guesses', async ({
+  page,
+}) => {
+  const server = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openRoundRoster(page, server.hostUrl, 4, 'edge');
+    const table = page.getByRole('table');
+    const row = (name: string) => table.getByRole('row').filter({ hasText: name });
+    const trigger = row(longName).getByRole('button', { name: 'почему?' });
+    await expect(row('Мира')).toContainText('Нокаут · Р2');
+    await expect(row('Мира').getByText('0 HP', { exact: true })).toBeVisible();
+    await expect(row('Ника')).toContainText('нет догадки');
+    await expect(row('Антон')).toContainText('Выход · Р1');
+    const name = table.getByRole('button', { name: longName });
+    await name.click();
+    await expect(name).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Tab');
+    await expect(trigger).toBeFocused();
+    await trigger.scrollIntoViewIfNeeded();
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    const target = await trigger.boundingBox();
+    if (!target) throw new Error('Missing explanation button');
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.x).toBeGreaterThanOrEqual(0);
+    expect(target.x + target.width).toBeLessThanOrEqual(320);
+    const hint = trigger.getByRole('tooltip');
+    await expect(hint).toHaveText('почему?');
+    await expect(hint).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    const card = page.getByRole('article', { name: `Мысли ${longName}` });
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'свернуть' }).click();
+    await expect(card).toHaveCount(0);
+    await table.getByRole('button', { name: 'Оля' }).click();
+    await expect(name).toHaveAttribute('aria-pressed', 'false');
+    await trigger.hover();
+    await expect(hint).toBeVisible();
+    await trigger.click();
+    await expect(card).toBeVisible();
+    await expect(name).toHaveAttribute('aria-pressed', 'true');
+    await trigger.click();
+    await expect(card).toHaveCount(0);
+    await row('Мира').getByText('246 км').click();
+    await expect(name).toHaveAttribute('aria-pressed', 'false');
+    // Three equally spaced pins: the middle guess is at the fitted fake map's centre.
+    await page.getByTestId('offline-results-map').locator('canvas').click();
+    await expect(card).toBeVisible();
+    await expect(name).toHaveAttribute('aria-pressed', 'true');
+    const widths = await page.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll('.table-scroll')].map(
+        (el) => el.scrollWidth - el.clientWidth,
+      ),
+    );
+    expect(widths).toEqual([0, 0]);
   } finally {
     await server.stop();
   }

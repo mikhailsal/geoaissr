@@ -9,6 +9,7 @@ import {
 } from './lobby-navigation';
 import { showFinal, submitAt } from './results-fixture';
 import { capture } from './results-screens';
+import { countRoundRows } from './round-density';
 
 const moscow = { lat: 55.7558, lng: 37.6173 };
 const paris = { lat: 48.8566, lng: 2.3522 };
@@ -211,6 +212,40 @@ test('damage survives a refresh, clamps lethal loss and replays the earlier HP',
     await expect(answer).toContainText('Нокаут');
   } finally {
     await guest.close();
+    await app.stop();
+  }
+});
+
+for (const [width, height, minimum] of [
+  [1280, 720, 4],
+  [1366, 768, 4],
+  [1600, 900, 5],
+  [1920, 1080, 7],
+] as const) {
+  test(`whole results at ${width}×${height}: HP minimum and more without damage`, async ({
+    page,
+    context,
+  }) => {
+    const app = await startIsolatedFakeServer({ rounds: 2 });
+    try {
+      await page.setViewportSize({ width, height });
+      const damage = await countRoundRows(page, app.hostUrl, 12, 'damage');
+      expect(damage).toBeGreaterThanOrEqual(minimum);
+      const regular = await context.newPage();
+      await regular.setViewportSize({ width, height });
+      expect(await countRoundRows(regular, app.hostUrl, 12, 'rounds')).toBeGreaterThan(damage);
+    } finally {
+      await app.stop();
+    }
+  });
+}
+
+test('Portugal at 1600×940 shows all four 10,000 HP results before scrolling', async ({ page }) => {
+  const app = await startIsolatedFakeServer({ rounds: 2 });
+  try {
+    await page.setViewportSize({ width: 1600, height: 940 });
+    expect(await countRoundRows(page, app.hostUrl, 4, 'damage')).toBe(4);
+  } finally {
     await app.stop();
   }
 });

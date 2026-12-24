@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { MessageCircleQuestion } from '@lucide/svelte';
+  import { roundScoreMaximum } from '$shared/score';
   import type { CountryBonusDisplay } from '../lib/country-bonus';
   import DamageResult from './DamageResult.svelte';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
@@ -7,13 +9,14 @@
   import BotCard from './BotCard.svelte';
   import CountryBonus from './CountryBonus.svelte';
   import ReadyMark from './ReadyMark.svelte';
-  import { formatDistanceRu, formatNumberRu } from '../i18n/format';
+  import { formatDistanceRu, formatNumberRu, formatScorePercentRu } from '../i18n/format';
 
   let {
     entries,
     view,
     readyIds,
     roundNumber,
+    played,
     selectedId = $bindable(),
     activeId,
     onClose,
@@ -23,45 +26,33 @@
     entries: (RoundResultEntryView & CountryBonusDisplay)[];
     readyIds: string[];
     roundNumber: number;
+    played?: Set<string>;
     selectedId: string | null;
     activeId?: string;
     onClose: () => void;
     onInspect: (button: HTMLButtonElement, entry: RoundResultEntryView) => void;
   } = $props();
+  const maximum = $derived(roundScoreMaximum(view));
 </script>
 
 <div class="table-scroll">
-  <table class="results-table" class:damage={view.winCondition === 'damage'}>
+  <table
+    class="results-table"
+    class:damage={view.winCondition === 'damage'}
+    class:small={entries.length <= 4}
+  >
     <thead>
       <tr>
-        <th aria-label="Место в раунде">#</th>
+        <th class="rank-cell" aria-label="Место в раунде">#</th>
         <th>Участник</th>
-        <th>Дистанция</th>
-        <th class="num-col">За раунд</th>
+        <th class="distance">Дистанция</th>
+        <th class="score">За раунд</th>
         <th class="act-col"></th>
       </tr>
     </thead>
     <tbody>
       {#each entries as entry (entry.id)}
         {@const cardOpen = activeId === entry.id}
-        {#snippet whyButton()}
-          <button
-            type="button"
-            class="btn why-btn"
-            aria-expanded={cardOpen}
-            onclick={(e) => {
-              e.stopPropagation();
-              selectedId = entry.id;
-              if (cardOpen) {
-                onClose();
-              } else {
-                onInspect(e.currentTarget, entry);
-              }
-            }}
-          >
-            {cardOpen ? RU.results.hideWhyBtn : RU.results.whyBtn}
-          </button>
-        {/snippet}
         <tr
           class:leader={entry.rank === 1}
           class:selected-row={selectedId === entry.id}
@@ -69,7 +60,7 @@
           onclick={() => (selectedId = entry.id)}
         >
           <td class="rank-cell">{entry.rank}</td>
-          <td>
+          <td class="participant">
             <div class="player-cell">
               <Avatar
                 wins6h={entry.wins6h}
@@ -78,31 +69,31 @@
                 isAi={entry.isAi}
                 size="sm"
               />
-              <span class="p-name">
-                <button
-                  type="button"
-                  class="select-player"
-                  aria-pressed={selectedId === entry.id}
-                  onclick={() => {
-                    selectedId = entry.id;
-                  }}>{entry.name}</button
-                >
-                <CountryBonus {entry} />
-              </span>
+              <button
+                type="button"
+                class="select-player"
+                aria-pressed={selectedId === entry.id}
+                onclick={() => {
+                  selectedId = entry.id;
+                }}>{entry.name}</button
+              >
               {#if readyIds.includes(entry.id)}<ReadyMark />{/if}
             </div>
             {#if view.winCondition === 'damage'}
-              {#key roundNumber}
-                <DamageResult
-                  seat={view.damage?.find(({ id }) => id === entry.id)}
-                  maximum={view.startingHealth}
-                  animated
-                />
-              {/key}
+              <div class="health">
+                {#key roundNumber}
+                  <DamageResult
+                    seat={view.damage?.find(({ id }) => id === entry.id)}
+                    maximum={view.startingHealth}
+                    animated
+                    round
+                    {played}
+                  />
+                {/key}
+              </div>
             {/if}
-            {#if entry.isAi}<div class="why-inline">{@render whyButton()}</div>{/if}
           </td>
-          <td>
+          <td class="distance">
             {#if entry.distanceKm !== null}
               {formatDistanceRu(entry.distanceKm)}
             {:else}
@@ -114,12 +105,36 @@
               {/if}
             {/if}
           </td>
-          <td class="num-col">{formatNumberRu(entry.roundScore)}</td>
+          <td class="score">
+            <div class="legend">
+              <strong class="percentage">{formatScorePercentRu(entry.roundScore, maximum)}</strong>
+              <span class="num-col">{formatNumberRu(entry.roundScore)}</span>
+            </div>
+            <CountryBonus {entry} />
+          </td>
           <td class="act-col">
-            {#if entry.isAi}{@render whyButton()}{/if}
+            {#if entry.isAi}
+              <button
+                type="button"
+                class="btn why-btn"
+                aria-label={RU.results.whyBtn}
+                aria-expanded={cardOpen}
+                onclick={(e) => {
+                  e.stopPropagation();
+                  selectedId = entry.id;
+                  if (cardOpen) {
+                    onClose();
+                  } else {
+                    onInspect(e.currentTarget, entry);
+                  }
+                }}
+              >
+                <MessageCircleQuestion size={22} aria-hidden="true" />
+                <span role="tooltip">{RU.results.whyBtn}</span>
+              </button>
+            {/if}
           </td>
         </tr>
-
         {#if cardOpen}
           <tr class="bot-card-row">
             <td colspan={5}>
@@ -131,10 +146,14 @@
       {#each view.damage ?? [] as seat (seat.id)}
         {#if !entries.some((entry) => entry.id === seat.id)}
           <tr class="absent">
-            <td>—</td>
-            <td colspan={4}>
-              {view.players.find((player) => player.id === seat.id)?.name ?? 'Выбывший участник'}
-              <DamageResult {seat} maximum={view.startingHealth} />
+            <td class="rank-cell">—</td>
+            <td colspan={4} class="participant">
+              <div class="absent-name">
+                {view.players.find((player) => player.id === seat.id)?.name ?? 'Выбывший участник'}
+              </div>
+              <div class="health">
+                <DamageResult {seat} maximum={view.startingHealth} round />
+              </div>
             </td>
           </tr>
         {/if}
@@ -144,11 +163,94 @@
 </div>
 
 <style>
-  .p-name {
-    min-width: 0;
+  .table-scroll {
+    container-type: inline-size;
+    flex: 1;
+    overflow: auto;
+    min-height: 0;
+    /* The sticky headings occupy two lines in the narrow grid. */
+    scroll-padding-top: 3.5rem;
+    padding-bottom: 2px;
+  }
+  .results-table,
+  thead,
+  tbody {
+    display: block;
+  }
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--asphalt-800);
+    color: var(--paper-dim);
+    font-size: 0.78rem;
+    text-align: left;
+  }
+  tr {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr) 6rem 9.5rem 4rem;
+    align-items: center;
+    gap: var(--sp-1) var(--sp-2);
+    padding: var(--sp-2) var(--sp-1);
+    border-bottom: 1px solid var(--line);
     overflow-wrap: anywhere;
   }
+  th,
+  td {
+    min-width: 0;
+    padding: 0;
+  }
+  th {
+    text-align: inherit;
+  }
+  thead tr {
+    padding-block: var(--sp-1);
+  }
+  tbody tr:not(.bot-card-row, .absent) {
+    cursor: pointer;
+  }
+  tbody tr:not(.bot-card-row, .absent):hover,
+  .selected-row {
+    background: var(--asphalt-700);
+  }
+  .ready-row {
+    box-shadow: inset 3px 0 0 var(--ok);
+  }
+  .rank-cell {
+    text-align: center;
+    color: var(--paper-dim);
+  }
+  .leader .rank-cell,
+  .leader .num-col {
+    color: var(--paint);
+    font-weight: 700;
+  }
+  /* A single semantic row, with HP spanning all of its columns. */
+  .participant {
+    display: contents;
+  }
+  .health {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .absent-name {
+    grid-column: 2/-1;
+  }
+  .player-cell {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-2);
+  }
+  .player-cell :global(.avatar.is-ai) {
+    width: 40px;
+    gap: 2px;
+  }
+  .player-cell :global(.ai-badge) {
+    position: static;
+  }
   .select-player {
+    min-width: 0;
     border: 0;
     padding: 0;
     background: none;
@@ -159,123 +261,103 @@
   .select-player:hover {
     text-decoration: underline;
   }
-  .results-table td.num-col {
+  .score {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: end;
+    text-align: right;
+    line-height: 1.3;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-end;
+    column-gap: var(--sp-2);
+  }
+  .num-col {
     font-weight: 700;
     font-size: var(--text-lg);
-    white-space: nowrap;
+    line-height: 1.2;
   }
-  .leader .num-col {
-    color: var(--paint);
-  }
-  .results-table tbody tr:not(.bot-card-row, .absent) {
-    cursor: pointer;
-  }
-  .results-table tbody tr:not(.bot-card-row, .absent):hover {
-    background: var(--asphalt-700);
-  }
+  .percentage,
   .muted {
-    margin: 0.25rem 0 0;
     color: var(--paper-dim);
-    font-size: 0.9rem;
+    font-size: var(--text-xs);
+    font-weight: 500;
   }
-
-  .table-scroll {
-    container-type: inline-size;
-    flex: 1;
-    overflow: auto;
-    min-height: 0;
-  }
-
-  .results-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  .results-table th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background-color: var(--asphalt-800);
-    text-align: left;
-    font-size: 0.78rem;
-    color: var(--paper-dim);
-    padding: 0.45rem 0.5rem;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .results-table td {
-    padding: 0.55rem 0.5rem;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-  }
-
-  /* Keep two HP rows, including a knockout, in view on short desktops. */
-  @media (min-width: 900px) and (max-height: 800px) {
-    .damage th,
-    .damage td {
-      padding-block: 2px;
-    }
-    .damage th {
-      line-height: 1.25;
-    }
-  }
-
-  .selected-row {
-    background-color: var(--asphalt-700);
-  }
-
-  .ready-row td:first-child {
-    box-shadow: inset 3px 0 0 var(--ok);
-  }
-
-  .player-cell {
-    overflow-wrap: anywhere;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .num-col,
-  .act-col {
-    text-align: right;
-  }
-
   .why-btn {
-    min-height: 44px;
-    padding: 0 0.65rem;
-    font-size: 0.85rem;
+    width: 100%;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--paper-dim);
   }
-
-  .why-inline {
+  .why-btn:is(:hover, :focus-visible, [aria-expanded='true']) {
+    color: var(--paint);
+    border-color: currentColor;
+  }
+  [role='tooltip'] {
     display: none;
-    margin-top: var(--sp-1);
+    width: max-content;
+    max-width: 100%;
+    font-size: var(--text-xs);
+    line-height: 1.2;
   }
-
-  @container (max-width: 450px) {
-    .results-table td.num-col {
-      font-size: var(--text-base);
-    }
-    .player-cell {
-      flex-wrap: wrap;
-      gap: var(--sp-1);
-    }
-
-    .why-inline {
-      display: block;
-    }
-
-    .results-table .act-col {
-      display: none;
-    }
-
-    .results-table th,
-    .results-table td {
-      padding-inline: 0.3rem;
-    }
+  .why-btn:is(:hover, :focus) [role='tooltip'] {
+    display: block;
   }
-
+  .bot-card-row {
+    display: block;
+    padding-inline: 0;
+  }
   .bot-card-row td {
-    max-width: 0;
-    padding: var(--sp-2) 0;
+    display: block;
+  }
+  @media (min-width: 900px) and (min-height: 581px) {
+    .table-scroll {
+      container-type: size;
+      /* Keep a full participant below the sticky two-line heading. */
+      min-height: 180px;
+    }
+    /* Keep space for the sticky heading and four complete hits on short screens. */
+    .damage tbody tr {
+      padding-block: clamp(2px, 5cqh - 15px, 8px);
+    }
+    .damage.small tbody tr {
+      padding-block: clamp(2px, 10cqh - 33px, 21px);
+    }
+    @container (min-height: 480px) {
+      .damage.small tbody tr {
+        row-gap: var(--sp-2);
+      }
+    }
+  }
+  @container (max-width: 490px) {
+    tr {
+      grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr) 4rem;
+      column-gap: var(--sp-1);
+    }
+    .player-cell,
+    th:nth-child(2) {
+      grid-column: 2/4;
+    }
+    .act-col {
+      grid-column: 4;
+      grid-row: 1;
+    }
+    .distance {
+      grid-column: 1/3;
+      grid-row: 2;
+    }
+    .score {
+      grid-column: 3/-1;
+      grid-row: 2;
+    }
+    .health {
+      grid-row: 3;
+    }
   }
 </style>
