@@ -1,13 +1,23 @@
+import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { isLastRound } from './goals.ts';
 import { finishMatch } from './final.ts';
 import { createLoadingStateForRound } from './round.ts';
 import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
 
 export function advanceFromResults(state: RoomState, now: number): ReduceOutput {
   if (state.phase !== 'ROUND_RESULTS' || !state.results) return { state, effects: [] };
-  if (state.roundNumber >= state.settings.rounds) {
+  if (isLastRound(state)) {
     return finishMatch(state, now, []);
   }
 
+  if (
+    isDynamicGoal(state.settings) &&
+    (!state.quotaSummary.sufficient || state.quotaSummary.needsResetConfirm)
+  ) {
+    // Leave the preview open for a manual retry after quota becomes available.
+    const results = { ...state.results, autoAdvance: false, awaitingPlayers: false };
+    return { state: { ...state, results }, effects: [] };
+  }
   const next = createLoadingStateForRound(state, state.roundNumber + 1, now);
   return {
     state: next.nextState,
@@ -42,13 +52,14 @@ export function handleNextRound(
     (p) => !p.isHost && p.connected && !readyIds.includes(p.id),
   );
   if (!event.force && notReady) return { state, effects: [], ack: 'forbidden' };
-  return { ...advanceFromResults(state, now), ack: 'ok' };
+  const next = advanceFromResults(state, now);
+  return { ...next, ack: next.state.phase === 'ROUND_RESULTS' ? 'invalid' : 'ok' };
 }
 
 export function handleResultsDeadline(state: RoomState, now: number): ReduceOutput {
   const { results } = state;
   if (state.phase !== 'ROUND_RESULTS' || !results?.autoAdvance) return { state, effects: [] };
-  if (state.roundNumber >= state.settings.rounds || hasNextRoundPlayer(state)) {
+  if (isLastRound(state) || hasNextRoundPlayer(state)) {
     return advanceFromResults(state, now);
   }
   if (results.awaitingPlayers) return { state, effects: [] };

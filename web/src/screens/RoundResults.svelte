@@ -1,5 +1,7 @@
 <script lang="ts">
   import { liveRound } from '../lib/country-bonus';
+  import { isDynamicGoal } from '$shared/match-goals';
+  import GoalOutcome from '../components/GoalOutcome.svelte';
   import ResultsHeader from '../components/ResultsHeader.svelte';
   import RoundScoreBars from '../components/RoundScoreBars.svelte';
   import RoundEntries from '../components/RoundEntries.svelte';
@@ -68,7 +70,14 @@
   });
   const roundKey = $derived(res ? `${view.matchId}:${view.roundNumber}` : '');
   const anyoneAnswered = $derived(res?.entries.some((e) => e.lat !== null) ?? false);
-  const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
+  const isFinalRound = $derived(
+    isDynamicGoal(view) ? view.goalReached : view.roundNumber >= view.totalRounds,
+  );
+  const quotaBlocked = $derived(
+    isDynamicGoal(view) &&
+      !isFinalRound &&
+      (!view.quota.sufficient || view.quota.needsResetConfirm),
+  );
   const matchStandings = $derived(res?.matchStandings ?? []);
   const readyIds = $derived(res?.readyIds ?? []);
   $effect(() => {
@@ -76,7 +85,7 @@
     const count = untrack(() => res?.entries.length ?? 0);
     selectedId = null;
     activeTab = 'round';
-    if (count === 0 || prefersReducedMotion()) {
+    if (count === 0 || untrack(() => view.winCondition === 'damage') || prefersReducedMotion()) {
       revealCount = count;
       return;
     }
@@ -114,11 +123,21 @@
 </script>
 
 {#snippet readyFooter()}
+  {#if quotaBlocked}
+    <p class="quota-warning" role="alert">
+      {view.quotaWarning ?? 'Квоты на следующий раунд недостаточно.'}
+      {#if view.viewerIsHost}Повторите попытку или завершите матч в меню ведущего.{/if}
+    </p>
+  {/if}
   <ReadyFooter
     {view}
     {readyIds}
     waitText={isFinalRound ? RU.results.waitHostFinal : RU.results.waitHostNext}
-    goLabel={isFinalRound ? RU.results.finalBtn : RU.results.nextBtn}
+    goLabel={quotaBlocked
+      ? 'Попробовать снова'
+      : isFinalRound
+        ? RU.results.finalBtn
+        : RU.results.nextBtn}
     goPendingLabel={isFinalRound ? RU.results.finalPending : RU.results.nextPending}
     {connected}
     {actionState}
@@ -140,7 +159,7 @@
   >
     <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
     {#if res.block}
-      <BlockResults block={res.block} growth={view} {readyIds} footer={readyFooter} {loadBotCard} />
+      <BlockResults block={res.block} {view} {readyIds} footer={readyFooter} {loadBotCard} />
     {:else}
       <div class="results-layout">
         <div class="map-pane">
@@ -177,6 +196,7 @@
               <ResultsTabs {activeTab} {selectTab} />
             {/if}
           </header>
+          <GoalOutcome {view} />
           {#if activeTab === 'round'}
             <div
               id="round-results-panel"
@@ -191,6 +211,7 @@
 
               <RoundEntries
                 entries={res.entries}
+                {view}
                 {readyIds}
                 roundNumber={view.roundNumber}
                 bind:selectedId
@@ -209,7 +230,7 @@
               aria-labelledby="match-standings-tab"
               class="tab-panel"
             >
-              <MatchStandings standings={matchStandings} {readyIds} />
+              <MatchStandings standings={matchStandings} {view} {readyIds} />
             </div>
           {/if}
 
@@ -306,6 +327,11 @@
     }
   }
 
+  .quota-warning {
+    margin: 0 0 var(--sp-1);
+    color: var(--paint);
+    font-size: var(--text-sm);
+  }
   .muted {
     margin: 0;
     color: var(--paper-dim);

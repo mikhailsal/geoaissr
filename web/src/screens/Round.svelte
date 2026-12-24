@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { spectatorLabel } from '../lib/match-goal';
   import type { ClientViewState } from '$shared/protocol';
   import GuessMap from '../components/GuessMap.svelte';
   import HostMenu from '../components/HostMenu.svelte';
@@ -116,7 +117,6 @@
         ? RU.round.blinkTimer(Math.ceil(Math.min(blinkRemainingMs, remainingMs) / 1000))
         : undefined,
   );
-  const isFinalRound = $derived(view.roundNumber >= view.totalRounds);
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
   const heading = $derived(camera?.key === cameraKey ? camera.heading : null);
   const liveHeading = $derived(nmpzFrame?.heading ?? heading);
@@ -210,7 +210,12 @@
   <header class="hud-top" bind:clientHeight={hudHeight} inert={mobileMapOpen}>
     <div class="hud-chip">
       {#if playing}
-        <RoundChip roundNumber={view.roundNumber} totalRounds={view.totalRounds} growth={view} />
+        <RoundChip
+          roundNumber={view.roundNumber}
+          totalRounds={view.totalRounds}
+          growth={view}
+          goal={view}
+        />
       {/if}
     </div>
 
@@ -236,6 +241,7 @@
       inviteUrl={view.tunnel.inviteUrl}
       roundNumber={view.roundNumber}
       totalRounds={view.totalRounds}
+      goal={view}
       endLocked={closing}
       {onEndMatch}
     />
@@ -249,7 +255,12 @@
   >
     {#if frameMeter.enabled}<div class="panel round-meter"><VersionMeter /></div>{/if}
     {#if view.phase === 'ROUND_ACTIVE' && view.active}
-      <PlayerList players={view.players} botProgress={view.active.botProgress} />
+      <PlayerList
+        players={view.players}
+        botProgress={view.active.botProgress}
+        damage={view.damage}
+        startingHealth={view.startingHealth}
+      />
     {/if}
   </div>
 
@@ -285,7 +296,7 @@
         <div class="answer-bar">
           {#if view.viewerIsSpectator}
             <p class="status-text" role="status">
-              {isFinalRound ? RU.round.spectatorFinalRound : RU.round.spectatorRound}
+              {spectatorLabel(view)}
             </p>
           {:else if active.myConfirmed}
             <p class="status-text accepted" role="status">

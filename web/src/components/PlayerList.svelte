@@ -1,21 +1,48 @@
 <script lang="ts">
   import type { BotRoundProgressView, PlayerView } from '$shared/protocol';
+  import type { DamageStanding } from '$shared/match-goals';
+  import { DEFAULT_STARTING_HEALTH } from '$shared/storage-schemas';
+  import { formatNumberRu } from '../i18n/format';
+  import HealthBar from './HealthBar.svelte';
   import { Check } from '@lucide/svelte';
   import Avatar from './Avatar.svelte';
   import { RU } from '../i18n/ru';
 
   interface Props {
     players: readonly PlayerView[];
+    damage?: readonly DamageStanding[];
+    startingHealth?: number;
     botProgress?: readonly BotRoundProgressView[];
   }
 
-  let { players, botProgress = [] }: Props = $props();
+  let {
+    players,
+    botProgress = [],
+    damage,
+    startingHealth = DEFAULT_STARTING_HEALTH,
+  }: Props = $props();
 
   const visibleHumans = $derived(players.filter((p) => !p.isSpectator));
 </script>
 
+{#snippet health(id: string)}
+  {#if damage}
+    {@const entry = damage.find((d) => d.id === id)}
+    <span class="vitals" data-testid="live-health">
+      {#if entry}
+        <span class="number">{formatNumberRu(entry.health)} HP</span>
+        <HealthBar health={entry.health} maximum={startingHealth} />
+      {:else}
+        <span class="number">Вне зачёта</span>
+        <span class="unranked" aria-hidden="true"></span>
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
 <aside
   class="rail panel"
+  class:combat={!!damage}
   class:dense={visibleHumans.length + botProgress.length >= 7}
   aria-label="Участники раунда"
 >
@@ -40,6 +67,7 @@
             {/if}
           </span>
         </div>
+        {@render health(p.id)}
       </li>
     {/each}
 
@@ -63,6 +91,7 @@
             {/if}
           </span>
         </div>
+        {@render health(bot.id)}
       </li>
     {/each}
   </ul>
@@ -134,10 +163,36 @@
     color: var(--signal);
   }
 
-  /* Keep details accessible when the rail switches to avatars only. */
+  .combat .status {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .vitals {
+    --health-height: 5px;
+    display: grid;
+    gap: var(--sp-1);
+    width: 5.5rem;
+    flex-shrink: 0;
+    margin-left: auto;
+    white-space: nowrap;
+    text-align: right;
+    font: 600 0.75rem/1.2 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .unranked {
+    border-top: 2px dashed var(--paper-dim);
+  }
+
+  /* On small displays fit six avatars per column and keep the fill below the AI badge. */
   @media (max-width: 1279px), (max-height: 660px) {
+    .dense .meta,
     .dense :global(.wins),
-    .dense .meta {
+    .combat :global(.wins),
+    .combat .meta,
+    .combat .number {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -146,15 +201,37 @@
       white-space: nowrap;
     }
 
-    .dense .mark {
+    .combat .row {
+      flex-direction: column;
+      justify-content: space-between;
+      height: 40px;
+      gap: 0;
+    }
+
+    .dense .mark,
+    .combat .mark {
       display: grid;
     }
 
+    .combat .vitals {
+      width: 28px;
+      height: var(--health-height);
+      align-items: center;
+    }
+
+    .combat .list {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-rows: repeat(auto-fit, 40px);
+    }
+
+    .combat .list,
     .dense .list {
       flex-wrap: wrap;
       max-height: min(45dvh, 280px);
     }
 
+    .rail.combat,
     .rail.dense {
       max-width: none;
     }

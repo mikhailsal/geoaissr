@@ -1,4 +1,6 @@
 import { playingColors } from './seats.ts';
+import { matchProgress } from './goals.ts';
+import { computeFinalRankings, finalGoalFields } from './match-rankings.ts';
 import { finishMatch } from './final.ts';
 import { archivedCamera } from './camera.ts';
 import type { RoundResultEntryView } from '../../shared/protocol.ts';
@@ -6,7 +8,7 @@ import { autoAdvancesAtResults } from '../../shared/round-pacing.ts';
 import { createPinScorer, scorePinChanges } from './pin-scoring.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { finalizeJournal, hasFinalGuess } from './journal.ts';
-import { compareRoundEntries, computeHumanVsAiRound, rankStandings } from '../../shared/score.ts';
+import { compareRoundEntries, computeHumanVsAiRound } from '../../shared/score.ts';
 import { getRegionDiagonalKm } from '../../shared/regions.ts';
 import {
   MATCH_RECORD_VERSION,
@@ -18,7 +20,6 @@ import {
 import type {
   ActiveRoundState,
   BotRoundState,
-  FinalMatchState,
   ReduceOutput,
   RoomState,
   RoundArchiveRecord,
@@ -342,55 +343,7 @@ export function finishActiveRoundToResults(
   return active.endMatchAfterScoring ? finishMatch(scored.state, now, scored.effects) : scored;
 }
 
-interface AggregatedParticipant {
-  id: string;
-  name: string;
-  color: RoomState['players'][string]['color'];
-  isAi: boolean;
-  totalScore: number;
-  answeredRounds: number;
-  totalAnsweredDistanceKm: number;
-}
-
-export function computeFinalRankings(state: FinalMatchState) {
-  // The host can end a round before a newly seated human has a scored entry.
-  const colors = playingColors(state).humans;
-  const agg = new Map<string, AggregatedParticipant>();
-  for (const id of state.playerOrder) {
-    const p = state.players[id];
-    if (!p || p.isSpectator) continue;
-    agg.set(p.id, {
-      id: p.id,
-      name: p.name,
-      color: colors.get(id) ?? p.color,
-      isAi: false,
-      totalScore: 0,
-      answeredRounds: 0,
-      totalAnsweredDistanceKm: 0,
-    });
-  }
-  for (const round of state.playedRounds) {
-    for (const [id, entry] of Object.entries(round.entriesByParticipant)) {
-      const cur = agg.get(id) ?? {
-        id,
-        name: entry.name,
-        color: entry.color,
-        isAi: entry.isAi,
-        totalScore: 0,
-        answeredRounds: 0,
-        totalAnsweredDistanceKm: 0,
-      };
-      agg.set(id, {
-        ...cur,
-        color: entry.color,
-        totalScore: cur.totalScore + entry.roundScore,
-        answeredRounds: cur.answeredRounds + (entry.distanceKm !== null ? 1 : 0),
-        totalAnsweredDistanceKm: cur.totalAnsweredDistanceKm + (entry.distanceKm ?? 0),
-      });
-    }
-  }
-  return rankStandings([...agg.values()]);
-}
+export { computeFinalRankings };
 
 function archiveAnswers(round: RoundArchiveRecord): ArchivedAnswer[] {
   return Object.values(round.entriesByParticipant).map((entry) => ({
@@ -426,7 +379,8 @@ function archivedRoundGrowth(settings: RoundGrowthSettings): RoundGrowthSettings
 
 export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
   const { countryBonusEnabled, countryMultiplier, countryScoreCap } = state.settings;
-  const rankMap = computeFinalRankings(state);
+  const progress = matchProgress(state);
+  const rankMap = computeFinalRankings(state, progress);
   const participants = rankMap.map((r) => ({
     id: r.item.id,
     profileId: r.item.isAi ? undefined : state.players[r.item.id]?.profileId,
@@ -448,8 +402,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
     endedAt: new Date(now).toISOString(),
     map: state.settings.map,
     region: state.settings.region,
-    plannedRounds: state.settings.rounds,
-    playedRounds: state.playedRounds.length,
+    ...finalGoalFields(state, progress),
     ...archivedCamera(state),
     roundGrowth: archivedRoundGrowth(state.settings),
     countryBonus: { countryBonusEnabled, countryMultiplier, countryScoreCap },

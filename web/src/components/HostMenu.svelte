@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { Check, Copy, Menu, MoreVertical } from '@lucide/svelte';
+  import type { MatchGoalSettings } from '$shared/storage-schemas';
+  import { endMatchPrompt } from '../lib/match-goal';
   import type { GamePhase } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import SoundControls from './SoundControls.svelte';
@@ -17,6 +19,7 @@
     inviteUrl: string | null;
     roundNumber: number;
     totalRounds: number;
+    goal?: MatchGoalSettings & { goalReached?: boolean };
     onEndMatch?: () => void;
     /** The results of a round are on their way: ending the match now would drop that round. */
     endLocked?: boolean;
@@ -33,6 +36,7 @@
     inviteUrl,
     roundNumber,
     totalRounds,
+    goal = {},
     onEndMatch,
     endLocked = false,
     onOpenProfile,
@@ -187,7 +191,7 @@
   {:else}
     <div class="confirm-box" use:reveal>
       <p class="confirm-text">
-        {RU.lobby.endMatchConfirm(playedBeforeEnd, totalRounds)}
+        {endMatchPrompt(goal, playedBeforeEnd, totalRounds)}
       </p>
       <div class="confirm-actions">
         <button

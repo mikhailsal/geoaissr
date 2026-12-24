@@ -2,7 +2,7 @@ import { planMixedCamera } from './camera.ts';
 import { handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
-import { handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts';
+import { applyForfeit, handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts';
 import {
   handleAddBot,
   handleApplyBotPreset,
@@ -68,6 +68,8 @@ function handlePlayerDisconnect(
       },
     },
   };
+  const finished = leftRoom && applyForfeit(nextState, playerId, now);
+  if (finished) return finished;
   if (nextState.phase === 'LOBBY' && !existing.isHost) {
     return {
       state: nextState,

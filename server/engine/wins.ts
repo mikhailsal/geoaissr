@@ -1,3 +1,4 @@
+import { matchOutcome } from '../storage/match-outcome.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 
 export const WIN_WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -10,16 +11,8 @@ export function computeWins6h(
   const byBotId: Record<string, number> = Object.create(null) as Record<string, number>;
   for (const record of records) {
     const ended = Date.parse(record.endedAt);
-    if (
-      !Number.isFinite(ended) ||
-      ended < nowMs - WIN_WINDOW_MS ||
-      ended > nowMs ||
-      record.playedRounds !== record.plannedRounds
-    )
-      continue;
-    const winners = record.participants.filter((p) => p.rank === 1);
-    if (winners.length !== 1) continue;
-    const winner = winners[0];
+    if (!Number.isFinite(ended) || ended < nowMs - WIN_WINDOW_MS || ended > nowMs) continue;
+    const { winner } = matchOutcome(record);
     if (!winner) continue;
     if (winner.isAi) {
       const reset = Object.hasOwn(botResetAtById, winner.id)
@@ -48,14 +41,9 @@ export function createWinsClock(
     let kept = 0;
     for (const record of records) {
       const ended = Date.parse(record.endedAt);
-      if (
-        !Number.isFinite(ended) ||
-        ended < now - WIN_WINDOW_MS ||
-        record.playedRounds !== record.plannedRounds
-      )
-        continue;
-      const winners = record.participants.filter((participant) => participant.rank === 1);
-      if (winners.length !== 1 || (!winners[0]?.isAi && !winners[0]?.profileId)) continue;
+      if (!Number.isFinite(ended) || ended < now - WIN_WINDOW_MS) continue;
+      const { winner } = matchOutcome(record);
+      if (!winner?.isAi && !winner?.profileId) continue;
       records[kept++] = record;
       if (ended > now) next = Math.min(next, ended);
       next = Math.min(next, ended + WIN_WINDOW_MS + 1);

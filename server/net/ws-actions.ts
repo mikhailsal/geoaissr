@@ -1,4 +1,6 @@
-import { nmpzRounds, roundCamera } from '../engine/camera.ts';
+import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { roundCamera } from '../engine/camera.ts';
+import { quotaOptions } from '../rooms/runtime-quota.ts';
 import type { ServerWebSocket } from 'bun';
 import {
   MAX_PENDING_AUTH_CONNECTIONS,
@@ -35,14 +37,7 @@ export function admitFinalBotCard(
 
 export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): void {
   const st = shell.getState();
-  const botMoveLimits = st.settings.bots.filter((b) => b.enabled).map((b) => b.moveLimit);
-  const quotaSummary = buildQuotaSummaryForRoom(quotaManager, {
-    rounds: st.settings.rounds,
-    humanCount: st.playerOrder.length,
-    botMoveLimits,
-    tileViewer: true,
-    nmpzRounds: nmpzRounds(st),
-  });
+  const quotaSummary = buildQuotaSummaryForRoom(quotaManager, quotaOptions(st));
   const quotaWarning = quotaManager.needsResetConfirm()
     ? (quotaManager.hasWriteError() ??
       'Расход за месяц неизвестен: файл квоты повреждён. Сверьте расход в Cloud Console')
@@ -145,9 +140,11 @@ export function handleMapLoadedMsg(deps: {
       countedMapKindsByConnId.set(connId, connKinds);
     }
     const matchKey = `${st.matchId}:${st.matchStartedAt ?? 'unstarted'}`;
-    const mpKey = `${matchKey}:${playerId}`;
+    // Dynamic matches reserve only this round's two map loads per player.
+    const dynamic = isDynamicGoal(st.settings);
+    const mpKey = dynamic ? `${matchKey}:${st.roundNumber}:${playerId}` : `${matchKey}:${playerId}`;
     const used = countedMapCountsByMatchPlayer.get(mpKey) ?? 0;
-    const cap = Math.max(2, st.settings.rounds * 2);
+    const cap = dynamic ? 2 : Math.max(2, st.settings.rounds * 2);
     if (!connKinds.has(msg.kind) && used < cap) {
       connKinds.add(msg.kind);
       countedMapCountsByMatchPlayer.set(mpKey, used + 1);

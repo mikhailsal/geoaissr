@@ -1,4 +1,5 @@
-import { nmpzRounds } from '../engine/camera.ts';
+import { isDynamicGoal } from '../../shared/match-goals.ts';
+import { quotaOptions } from '../rooms/runtime-quota.ts';
 import type { createStreetViewTiles } from '../images/street-view-tiles.ts';
 import type { LevelPanorama } from '../../shared/nmpz-tiles.ts';
 import path from 'node:path';
@@ -65,10 +66,12 @@ export function buildInitialSettings(opts: {
   }
 
   // A hand-edited file may leave the growth start past the last round.
-  settings.roundGrowthStartRound = Math.min(
-    settings.roundGrowthStartRound,
-    lastRoundGrowthStart(settings.rounds),
-  );
+  if (!isDynamicGoal(settings)) {
+    settings.roundGrowthStartRound = Math.min(
+      settings.roundGrowthStartRound,
+      lastRoundGrowthStart(settings.rounds),
+    );
+  }
 
   const prevBots = settings.bots;
   const sanitizedBots: BotSlotConfig[] = prevBots.map((stored) => {
@@ -92,7 +95,7 @@ export function buildInitialSettings(opts: {
 
 export function formatRoundEndForTerminal(info: {
   roundNumber: number;
-  totalRounds: number;
+  totalRounds?: number;
   target: { countryNameRu: string };
   answeredNames: string[];
   abortedBots: Array<{ name: string; reason: string }>;
@@ -103,7 +106,8 @@ export function formatRoundEndForTerminal(info: {
     ({ name, reason }) => `${sanitizeTerminalName(name)} (${reason})`,
   );
   const abortStr = aborted.length > 0 ? ` | оборваны: ${aborted.join(', ')}` : '';
-  return `Раунд ${info.roundNumber}/${info.totalRounds} (${info.target.countryNameRu}): ответили ${answered}${abortStr}`;
+  const total = info.totalRounds === undefined ? '' : `/${info.totalRounds}`;
+  return `Раунд ${info.roundNumber}${total} (${info.target.countryNameRu}): ответили ${answered}${abortStr}`;
 }
 
 export function collectHarnessVersionWarnings(
@@ -170,16 +174,7 @@ export function openUrlInBrowser(url: string): boolean {
 }
 
 export function buildQuotaSummaryForState(quotaManager: QuotaManager, state?: RoomState) {
-  const botMoveLimits = (state?.settings.bots ?? [])
-    .filter((b) => b.enabled)
-    .map((b) => b.moveLimit);
-  return buildQuotaSummaryForRoom(quotaManager, {
-    rounds: state?.settings.rounds,
-    humanCount: state?.playerOrder.length,
-    botMoveLimits,
-    tileViewer: true,
-    nmpzRounds: state && nmpzRounds(state),
-  });
+  return buildQuotaSummaryForRoom(quotaManager, state ? quotaOptions(state) : { tileViewer: true });
 }
 
 export function computeInitialTunnelView(
@@ -274,8 +269,10 @@ export function buildConfiguredShell(opts: {
     appendMatchRecord:
       opts.appendRecord ?? ((record) => appendMatchRecord(opts.paths.matchesFile, record)),
     logRoundEnd: (info) => {
-      opts.logger.log('round_end', info);
-      console.log(formatRoundEndForTerminal(info));
+      const dynamic = shellRef && isDynamicGoal(shellRef.getState().settings);
+      const end = dynamic ? { ...info, totalRounds: undefined } : info;
+      opts.logger.log('round_end', end);
+      console.log(formatRoundEndForTerminal(end));
     },
   });
   shellRef = shell;

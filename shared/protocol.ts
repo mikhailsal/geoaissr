@@ -41,6 +41,8 @@ import type { BotAccounting, BotReasoning, BotTurnThumbView } from './bot-result
 import type { BotJournal } from './bot-journal.ts';
 export type { BotTurnThumbView } from './bot-results.ts';
 import {
+  type MatchGoalSettings,
+  type MatchGoalResult,
   type StoredProfile,
   HARNESS_IDS,
   type CountryBonusSettings,
@@ -54,11 +56,7 @@ import type { HarnessCatalogEntry } from './harness-catalog.ts';
 export type { ApiModelInfo, HarnessCatalogEntry } from './harness-catalog.ts';
 import type { MapId } from './maps.ts';
 import { updateLobbyMessageSchema } from './lobby-messages.ts';
-export {
-  lobbySettingsPatchSchema,
-  updateLobbyMessageSchema,
-  type LobbySettingsPatch,
-} from './lobby-messages.ts';
+export * from './lobby-messages.ts';
 import type { RoundCompletion } from './round-timing.ts';
 import type { PinPointFeedback } from './guess-trail.ts';
 import type { StatisticsRound } from './statistics.ts';
@@ -193,7 +191,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
-export interface LobbySummary {
+export interface LobbySummary extends MatchGoalSettings {
   humans: string[];
   aiCount: number;
   disconnected: string[];
@@ -313,7 +311,10 @@ export type BotSlotLobbyView = BotSlotConfig & {
 
 type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIndex?: number };
 
-export interface ClientViewState extends CameraOptions, CountryBonusSettings, RoundGrowthSettings {
+type ScoringRules = CountryBonusSettings & RoundGrowthSettings & MatchGoalSettings;
+export interface ClientViewState extends CameraOptions, ScoringRules {
+  goalReached?: boolean;
+  damage?: MatchGoalResult['damage'];
   matchId: string;
   gen: number;
   phase: GamePhase;
@@ -392,7 +393,7 @@ export interface ClientViewState extends CameraOptions, CountryBonusSettings, Ro
       aiTotal: number;
     };
   };
-  final?: {
+  final?: MatchGoalResult & {
     playedRounds: number;
     plannedRounds: number;
     rounds: Array<

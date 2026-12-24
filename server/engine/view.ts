@@ -1,6 +1,6 @@
 import { archivedCamera, cameraView } from './camera.ts';
 import { playedCamera } from '../../shared/camera.ts';
-import { playingColors, playingHumansInRound, remainingBotSeats } from './seats.ts';
+import { occupiedSeats, playingColors, playingHumansInRound, remainingBotSeats } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
@@ -15,7 +15,9 @@ import {
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import { getRegionLabelRu } from '../../shared/regions.ts';
 import { accountingFields } from './bot-accounting.ts';
-import { computeFinalRankings } from './results.ts';
+import { goalFields, isDynamicGoal, type GoalProgress } from '../../shared/match-goals.ts';
+import { matchProgress } from './goals.ts';
+import { blockRankings, computeFinalRankings, finalGoalFields } from './match-rankings.ts';
 import { finalForViewer } from './final.ts';
 import type { FinalMatchState, RoomState } from './types.ts';
 
@@ -26,6 +28,12 @@ export function computeStartBlockedReasons(state: RoomState): string[] {
     reasons.push(
       `В партии не больше ${MAX_PARTICIPANTS} участников. Отключите лишних ИИ: ${-remaining}.`,
     );
+  }
+  if (state.settings.winCondition === 'damage') {
+    const enabledBots = state.settings.bots.filter((bot) => bot.enabled).length;
+    if (occupiedSeats(state).length + enabledBots < 2) {
+      reasons.push('Для игры на выбывание нужны хотя бы два участника. Можно добавить ИИ.');
+    }
   }
   if (state.quotaSummary.needsResetConfirm) {
     reasons.push('До старта требуется подтверждение сброса квоты');
@@ -187,11 +195,12 @@ function projectResults(
   state: RoomState,
   viewerId: string,
   viewerIsHost: boolean,
+  progress: GoalProgress,
 ): ClientViewState['results'] {
   const res = state.results;
   if (state.phase !== 'ROUND_RESULTS' || !res) return undefined;
   const matchStandings = state.settings.showMatchStandings
-    ? computeFinalRankings(state).map(({ rank, item }) => ({
+    ? computeFinalRankings(state, progress).map(({ rank, item }) => ({
         id: item.id,
         name: item.name,
         rank,
@@ -202,7 +211,7 @@ function projectResults(
     completion: res.completion,
     autoAdvance: res.autoAdvance,
     awaitingPlayers: res.awaitingPlayers,
-    block: projectBlock(state, viewerId),
+    block: projectBlock(state, viewerId, matchStandings),
     myPinFeedback: state.playedRounds.at(-1)?.humanPinFeedback?.[viewerId],
     readyIds: res.readyIds,
     targetLat: res.target.lat,
@@ -240,8 +249,9 @@ function projectFinal(
   state: FinalMatchState,
   viewerId: string,
   wins6h: RoomState['wins6h'],
+  progress: GoalProgress,
 ): ClientViewState['final'] {
-  const ranked = computeFinalRankings(state);
+  const ranked = computeFinalRankings(state, progress);
   const standings = ranked.map(({ rank, item }) => ({
     wins6h: item.isAi
       ? (wins6h.byBotId[item.id] ?? 0)
@@ -267,8 +277,7 @@ function projectFinal(
   const hasHuman = standings.some((s) => !s.isAi);
   const hasAi = standings.some((s) => s.isAi);
   return {
-    playedRounds: state.playedRounds.length,
-    plannedRounds: state.settings.rounds,
+    ...finalGoalFields(state, progress),
     rounds,
     standings,
     humanVsAi: {
@@ -330,19 +339,19 @@ function blockReplayRounds(state: RoomState, gen: number): RoomState['playedRoun
 function projectBlock(
   state: RoomState,
   viewerId: string,
+  standings: NonNullable<ClientViewState['results']>['matchStandings'],
 ): NonNullable<ClientViewState['results']>['block'] {
   const playedRounds = blockReplayRounds(state, state.gen);
   if (!playedRounds) return undefined;
   const rounds = projectArchivedRounds(state, viewerId, state.wins6h, playedRounds);
-  if (!state.settings.showMatchStandings) return { rounds };
-  const ranks = (rounds: typeof playedRounds) =>
-    computeFinalRankings({ ...state, playerOrder: [], playedRounds: rounds });
+  if (!standings) return { rounds };
   const before = state.playedRounds.slice(0, -playedRounds.length);
-  const previous = new Map(ranks(before).map(({ item, rank }) => [item.id, rank]));
-  const overall = new Map(computeFinalRankings(state).map(({ item, rank }) => [item.id, rank]));
+  const prefix = { ...state, playerOrder: [], playedRounds: before, roundNumber: before.length };
+  const previous = new Map(computeFinalRankings(prefix).map(({ item, rank }) => [item.id, rank]));
+  const overall = new Map(standings.map(({ id, rank }) => [id, rank]));
   return {
     rounds,
-    standings: ranks(playedRounds).map(({ item, rank }) => ({
+    standings: blockRankings(state, playedRounds).map(({ item, rank }) => ({
       id: item.id,
       name: item.name,
       blockRank: rank,
@@ -365,12 +374,27 @@ function guestSlot(slot: BotSlotConfig): BotSlotConfig {
   return projected;
 }
 
+function quotaWarning(state: RoomState, progress: GoalProgress): string | undefined {
+  if (state.phase === 'ROUND_RESULTS' && isDynamicGoal(state.settings) && !progress.complete) {
+    const quota = state.quotaSummary;
+    if (quota.needsResetConfirm || !quota.sufficient) {
+      return (
+        state.quotaWarning ??
+        quota.exceedsMessage ??
+        'Недостаточно квоты Google API на следующий раунд.'
+      );
+    }
+  }
+  return state.quotaWarning;
+}
+
 export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
   const final = finalForViewer(state, viewerId);
   const match = final ?? state;
   const settings = match.settings;
+  const progress = matchProgress(match);
   const colors = playingColors(match);
   const hostConnected = state.playerOrder.some((id) => {
     const p = state.players[id];
@@ -388,6 +412,9 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     fakeMode: state.fakeMode,
     roundNumber: match.roundNumber,
     totalRounds: settings.rounds,
+    ...goalFields(settings),
+    ...(isDynamicGoal(settings) && { goalReached: progress.complete }),
+    ...(progress.damage && { damage: progress.damage }),
     roundDurationSec: settings.roundDurationSec,
     ...cameraView(match),
     map: settings.map,
@@ -407,7 +434,7 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     roundGrowthStartRound: settings.roundGrowthStartRound,
     startBlockedReasons: computeStartBlockedReasons(state),
     settingsNotice: state.settingsNotice,
-    quotaWarning: state.quotaWarning,
+    quotaWarning: quotaWarning(state, progress),
     matchWriteError: state.matchWriteError,
     winsWarning: state.winsWarning,
     tunnel: state.tunnel,
@@ -427,7 +454,9 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
       : state.availableHarnesses.filter((h) => h.id !== 'api'),
     loading: projectLoading(state, viewerId),
     active: projectActive(state, viewerId, now),
-    results: projectResults(state, viewerId, viewerIsHost),
-    final: final ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h) : undefined,
+    results: projectResults(state, viewerId, viewerIsHost, progress),
+    final: final
+      ? projectFinal(final, viewer?.finalViewerId ?? viewerId, state.wins6h, progress)
+      : undefined,
   };
 }

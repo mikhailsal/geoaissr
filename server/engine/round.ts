@@ -1,4 +1,4 @@
-import { blinkDeadline, roundCamera } from './camera.ts';
+import { blinkDeadline, ensureRoundCamera, roundCamera } from './camera.ts';
 import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { playingColors, playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
@@ -60,10 +60,8 @@ export function createLoadingStateForRound(
   roundNumber: number,
   now: number,
   manualRetry = false,
-): {
-  nextState: RoomState;
-  effects: EngineEffect[];
-} {
+): { nextState: RoomState; effects: EngineEffect[] } {
+  state = ensureRoundCamera(state, roundNumber);
   const humanGuesses: ActiveRoundState['humanGuesses'] = {};
   const nextPlayers: RoomState['players'] = {};
   for (const id of state.playerOrder) {
@@ -103,6 +101,9 @@ export function createLoadingStateForRound(
     results: null,
   };
 
+  if (state.phase === 'LOBBY' && state.settings.winCondition === 'damage') {
+    nextState.damageIds = [...Object.keys(humanGuesses), ...Object.keys(bots)];
+  }
   const viewers = getPlayingConnected(nextState);
   const viewports = nmpz ? viewers.map((p) => p.viewport) : null;
   return {

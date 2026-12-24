@@ -1,3 +1,4 @@
+import { forfeitDamage, isLastRound } from './goals.ts';
 import { planMixedCamera } from './camera.ts';
 import { playingColors } from './seats.ts';
 import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
@@ -8,6 +9,23 @@ import type {
   ReduceOutput,
   RoomState,
 } from './types.ts';
+
+/** The disconnected seat has already been copied. Active play and previews still run to completion. */
+export function applyForfeit(
+  state: RoomState,
+  playerId: string,
+  now: number,
+): ReduceOutput | undefined {
+  if (state.settings.winCondition !== 'damage') return;
+  forfeitDamage(state, playerId);
+  const waiting = state.phase === 'ROUND_RESULTS' && state.results?.awaitingPlayers;
+  if ((state.phase === 'ROUND_LOADING' || waiting) && isLastRound(state)) {
+    return finishMatch(state, now, [
+      { type: 'stop_all_bots', reason: 'партия завершена' },
+      { type: 'clear_round_images' },
+    ]);
+  }
+}
 
 export function finalForViewer(state: RoomState, viewerId: string): FinalMatchState | undefined {
   if (state.phase === 'FINAL') return state;
@@ -140,6 +158,8 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
       cameraSchedule: planMixedCamera(settings),
       previousFinal: {
         cameraSchedule: state.cameraSchedule,
+        damageIds: state.damageIds,
+        damageForfeits: state.damageForfeits,
         gen,
         settings,
         players,
@@ -149,6 +169,8 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
         humanVsAiTotal,
       },
       gen: state.gen + 1,
+      damageIds: undefined,
+      damageForfeits: undefined,
       matchStartedAt: null,
       phase: 'LOBBY',
       players: resetPlayers,

@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
+  import { isDynamicGoal } from '$shared/match-goals';
   import { MAX_ROUND_SCORE, applyRoundGrowth } from '$shared/score';
   import {
+    MAX_MATCH_ROUNDS,
     COUNTRY_MULTIPLIER_MIN,
     COUNTRY_SCORE_CAP_MAX,
     ROUND_GROWTH_PERCENT_MAX,
@@ -20,7 +22,8 @@
 
   let { view, canEdit, onUpdateLobby }: Props = $props();
 
-  const lastStart = $derived(lastRoundGrowthStart(view.totalRounds));
+  const dynamic = $derived(isDynamicGoal(view));
+  const lastStart = $derived(dynamic ? MAX_MATCH_ROUNDS : lastRoundGrowthStart(view.totalRounds));
 
   // Renders cells of the parent's rules grid: the country bonus and the growth of later rounds.
   function commitNumber(
@@ -92,7 +95,7 @@
       onUpdateLobby({ roundGrowthEnabled: e.currentTarget.checked });
     }}
   />
-  <span>{RU.lobby.roundGrowthEnabled}</span>
+  <span>{dynamic ? 'Рост очков по раундам' : RU.lobby.roundGrowthEnabled}</span>
 </label>
 
 {#if view.roundGrowthEnabled}
@@ -127,12 +130,17 @@
     />
   </label>
   <p class="hint full-span" data-testid="round-growth-hint">
-    {RU.lobby.roundGrowthHint(
-      view.roundGrowthPercent,
-      view.roundGrowthStartRound,
-      view.totalRounds,
-      applyRoundGrowth(MAX_ROUND_SCORE, view.totalRounds, view),
-    )}
+    {#if dynamic}
+      Начиная с раунда {view.roundGrowthStartRound} очки и потолок бонуса за страну растут на {view.roundGrowthPercent}%
+      за раунд. После раунда {MAX_MATCH_ROUNDS} рост прекращается.
+    {:else}
+      {RU.lobby.roundGrowthHint(
+        view.roundGrowthPercent,
+        view.roundGrowthStartRound,
+        view.totalRounds,
+        applyRoundGrowth(MAX_ROUND_SCORE, view.totalRounds, view),
+      )}
+    {/if}
   </p>
 {/if}
 

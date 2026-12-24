@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.35] - 2026-12-24
+
+### Added
+
+- **Match goals (#70)** Open **«Настройки партии» → «Условие победы»** to play to a points target or compete to be the last survivor. In **«Последний выживший»**, the gap to the best surviving player each round costs you health. You can keep guessing for points after a knockout. [See the rules and suggested settings](README.md#match-goals).
+
 ## [0.7.34] - 2026-12-24
 
 ### Changed

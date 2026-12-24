@@ -1,4 +1,5 @@
 import { selectedCameraModes, type CameraMode, type CameraSelection } from '../../shared/camera.ts';
+import { isDynamicGoal } from '../../shared/match-goals.ts';
 import type { LobbySettingsPatch } from '../../shared/lobby-messages.ts';
 import { DEFAULT_BLINK_SECONDS, type SettingsFile } from '../../shared/storage-schemas.ts';
 import type { RoomState } from './types.ts';
@@ -58,12 +59,23 @@ export function cameraPatch(patch: LobbySettingsPatch, previous: SettingsFile): 
 
 /** Draw without replacement, excluding the last round only from the first draw of a cycle. */
 export function buildCameraSchedule(settings: SettingsFile, random = Math.random) {
+  return drawSchedule(settings, settings.rounds, random);
+}
+
+function drawSchedule(
+  settings: SettingsFile,
+  rounds: number,
+  random = Math.random,
+  prefix: readonly CameraMode[] = [],
+) {
   const modes = selectedCameraModes(settings);
   if (!modes.length) throw new Error('Empty camera selection');
-  const schedule: CameraMode[] = [];
-  while (schedule.length < settings.rounds) {
-    const remaining = [...modes];
-    while (remaining.length && schedule.length < settings.rounds) {
+  const schedule = [...prefix];
+  while (schedule.length < rounds) {
+    const start = schedule.length - (schedule.length % modes.length);
+    const cycle = schedule.slice(start);
+    const remaining = modes.filter((mode) => !cycle.includes(mode));
+    while (remaining.length && schedule.length < rounds) {
       const first = remaining.length === modes.length && modes.length > 1;
       const draw = settings.cameraShuffle && modes.length > 1;
       const choices =
@@ -79,16 +91,31 @@ export function buildCameraSchedule(settings: SettingsFile, random = Math.random
 
 /** Plan mixed games in the lobby so even a partial shuffled cycle has an exact quota cost. */
 export function planMixedCamera(settings: SettingsFile, previous?: RoomState) {
-  if (selectedCameraModes(settings).length === 1) return undefined;
+  const cycle = selectedCameraModes(settings).length;
+  if (cycle === 1) return undefined;
+  const dynamic = isDynamicGoal(settings);
   if (
     previous?.cameraSchedule &&
-    previous.settings.rounds === settings.rounds &&
+    isDynamicGoal(previous.settings) === dynamic &&
+    (dynamic || previous.settings.rounds === settings.rounds) &&
     previous.settings.cameraShuffle === settings.cameraShuffle &&
     previous.settings.cameraModes?.join() === settings.cameraModes?.join()
   ) {
     return previous.cameraSchedule;
   }
-  return buildCameraSchedule(settings);
+  return dynamic ? drawSchedule(settings, cycle) : buildCameraSchedule(settings);
+}
+
+/** Keep the next round known for the results preflight; retries never redraw a cycle. */
+export function ensureRoundCamera(state: RoomState, roundNumber: number): RoomState {
+  const { settings, cameraSchedule } = state;
+  if (!isDynamicGoal(settings) || (cameraSchedule && cameraSchedule.length > roundNumber)) {
+    return state;
+  }
+  const cycle = selectedCameraModes(settings).length;
+  if (cycle === 1) return state;
+  const rounds = (Math.floor(roundNumber / cycle) + 1) * cycle;
+  return { ...state, cameraSchedule: drawSchedule(settings, rounds, Math.random, cameraSchedule) };
 }
 
 export function nmpzRounds({ settings, cameraSchedule }: MatchCamera): number {

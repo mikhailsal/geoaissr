@@ -38,6 +38,8 @@
     "web/src/lib/price.ts",
     "web/src/lib/region-options.ts",
     "web/src/lib/lobby-number.ts",
+    "web/src/lib/match-goal.ts",
+    "web/src/lib/match-results.ts",
     "web/src/lib/replay-standings.ts",
     "web/src/lib/statistics.ts",
     "web/src/lib/telemetry-samples.ts",

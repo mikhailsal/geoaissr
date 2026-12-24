@@ -8,9 +8,9 @@
   import { archiveScale } from '../lib/team-score-scale';
   import MatchScores from './MatchScores.svelte';
   import type { StatisticsMatchDetail } from '$shared/statistics';
-  import { MAX_MATCH_ROUNDS } from '$shared/storage-schemas';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
   import {
+    archiveRoundNumbers,
     fetchArchivedFrame,
     formatMatchDate,
     formatStatsMode,
@@ -34,10 +34,8 @@
   let roundNumber = $derived(initialRound);
   let selectedId = $state<string | null>(null);
   const fin = $derived(archivedResults(match));
-  const validCount = $derived(match.playedRounds > 0 && match.playedRounds <= MAX_MATCH_ROUNDS);
-  const roundNums = $derived(
-    validCount ? Array.from({ length: match.playedRounds }, (_, i) => i + 1) : [],
-  );
+  const roundNums = $derived(archiveRoundNumbers(match));
+  const validCount = $derived(roundNums.length > 0 && roundNums.length === match.playedRounds);
   const round = $derived(
     fin.rounds.find((row) => row.roundNumber === roundNumber) ?? fin.rounds[0],
   );
@@ -45,6 +43,7 @@
     buildReplayStandings(
       fin.rounds,
       match.participants.map(({ id }) => id),
+      fin,
     ),
   );
   const roundStandings = $derived(round ? standings.get(round.roundNumber) : undefined);
@@ -74,9 +73,12 @@
   const entries = $derived.by(() => {
     return match.participants.flatMap((player) => {
       const answer = pins.find((pin) => pin.id === player.id);
-      return answer || !round?.hasArchivedAnswers || round.missingScoreIds?.includes(player.id)
-        ? [{ ...player, answer }]
-        : [];
+      const missing = !round?.hasArchivedAnswers || round.missingScoreIds?.includes(player.id);
+      const seat = match.damage?.find(({ id }) => id === player.id);
+      const absent = !answer && !missing;
+      if (absent && !seat) return [];
+      const outOfContest = match.damage !== undefined && !seat;
+      return [{ ...player, answer, absent, outOfContest }];
     });
   });
   const orderedEntries = $derived(orderReplayEntries(entries, roundStandings));
@@ -179,6 +181,8 @@
           id={`${titleId}-answer-${entry.id}`}
           player={entry}
           answer={entry.answer}
+          absent={entry.absent}
+          outOfContest={entry.outOfContest}
           standing={roundStandings?.get(entry.id)}
           selected={entry.id === selectedId}
           onclick={() => {

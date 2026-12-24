@@ -2,7 +2,12 @@
   import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
   import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
   import { getRegionLabelRu } from '$shared/regions';
-  import { formatMatchDate, formatStatsMode } from '../lib/statistics';
+  import {
+    formatMatchDate,
+    formatStatsMode,
+    formatStatsPlace,
+    formatStatsRounds,
+  } from '../lib/statistics';
   import { formatNumberRu, formatDistanceRu } from '../i18n/format';
   import CountryName from './CountryName.svelte';
   let {
@@ -47,12 +52,8 @@
               ><CountryName name={getRegionLabelRu(game.region)} /></small
             ></td
           >
-          <td
-            >{game.playedRounds}{game.playedRounds < game.plannedRounds
-              ? ` из ${game.plannedRounds}`
-              : ''}</td
-          >
-          <td>#{game.rank}</td>
+          <td>{formatStatsRounds(game, 'count')}</td>
+          <td>{formatStatsPlace(game)}</td>
           <td><strong>{formatNumberRu(game.score)}</strong></td>
           <td>{m?.averageDistanceKm != null ? formatDistanceRu(m.averageDistanceKm) : '—'}</td>
           <td>{m?.countryAttempts ? `${m.countryHits} из ${m.countryAttempts}` : '—'}</td>

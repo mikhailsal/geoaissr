@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CountryBonusDisplay } from '../lib/country-bonus';
   import type { ParticipantColorId } from '$shared/colors';
-  import { formatDistanceRu } from '../i18n/format';
+  import { formatDistanceRu, formatNumberRu } from '../i18n/format';
   import type { ReplayStanding } from '../lib/replay-standings';
   import Avatar from './Avatar.svelte';
   import CountryBonus from './CountryBonus.svelte';
@@ -13,6 +13,8 @@
     player,
     answer,
     standing,
+    outOfContest = false,
+    absent = false,
     selected,
     onclick,
   }: {
@@ -25,6 +27,8 @@
       distanceKm: number | null;
     };
     standing?: ReplayStanding;
+    outOfContest?: boolean;
+    absent?: boolean;
     selected: boolean;
     onclick: () => void;
   } = $props();
@@ -42,7 +46,9 @@
       <small>
         {#if player.isAi}ИИ ·
         {:else}<span class="sr-only">Игрок </span>{/if}
-        {#if !answer}
+        {#if absent}
+          Не участвовал
+        {:else if !answer}
           Данные раунда не сохранились
         {:else if answer.distanceKm === null}
           Без ответа
@@ -50,6 +56,20 @@
           {formatDistanceRu(answer.distanceKm)}
         {/if}
       </small>
+      {#if outOfContest || standing?.outOfContest}
+        <small>Вне зачёта</small>
+      {:else if standing?.damage}
+        {@const seat = standing.damage}
+        <small>
+          {formatNumberRu(seat.health)} HP{#if seat.damage > 0}
+            · −{formatNumberRu(seat.damage)}{/if}
+          {#if seat.forfeitedRound !== undefined}
+            · Выход {seat.forfeitedAfter ? 'после раунда' : 'в раунде'} {seat.forfeitedRound}
+          {:else if seat.eliminatedRound !== undefined}
+            · Нокаут в раунде {seat.eliminatedRound}
+          {/if}
+        </small>
+      {/if}
       <CountryBonus entry={answer} />
     </span>
   </span>

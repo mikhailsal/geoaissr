@@ -1,3 +1,4 @@
+import { isCompletedMatch, isDynamicGoal } from '../../shared/match-goals.ts';
 import { createHash } from 'node:crypto';
 import type { MatchRecord, StoredProfile } from '../../shared/storage-schemas.ts';
 
@@ -47,8 +48,9 @@ export function personalSample(records: readonly MatchRecord[], profile: Viewer)
       return false;
     }
     if (filter === 'all') return true;
-    return filter === 'completed'
-      ? record.playedRounds === record.plannedRounds
+    if (filter === 'completed') return isCompletedMatch(record);
+    return isDynamicGoal(record)
+      ? !isCompletedMatch(record)
       : record.playedRounds < record.plannedRounds;
   });
   return { shared, filter, games, excluded };
