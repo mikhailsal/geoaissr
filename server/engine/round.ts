@@ -6,6 +6,7 @@ import { appendGuessPoint } from '../../shared/guess-trail.ts';
 import { botStartProblem } from './bot-eligibility.ts';
 import { resolvePlayStyle } from '../../shared/play-style.ts';
 import { COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS, ROUND_INTRO_MS } from '../../shared/protocol.ts';
+import { isSurvivor, matchProgress } from './goals.ts';
 import { finishActiveRoundToResults } from './results.ts';
 import type {
   ActiveRoundState,
@@ -373,7 +374,7 @@ export function handleCountdownDone(
 export function checkAllHumansConfirmedAndBotsState(
   state: RoomState,
   now: number,
-  confirmation?: 'human' | 'bot',
+  confirmation?: { kind: 'human' | 'bot'; id: string },
 ): ReduceOutput {
   const active = state.loadingOrActive;
   if (
@@ -397,7 +398,9 @@ export function checkAllHumansConfirmedAndBotsState(
   const currentEnd = active.endsAt ?? active.roundDeadlineAt;
   const canPush =
     state.settings.pushEnabled &&
-    (confirmation === 'human' || (confirmation === 'bot' && state.settings.allowBotPush));
+    confirmation &&
+    (confirmation.kind === 'human' || state.settings.allowBotPush) &&
+    (state.settings.winCondition !== 'damage' || isSurvivor(matchProgress(state), confirmation.id));
   const pushedEnd = canPush
     ? Math.min(currentEnd, now + state.settings.pushSeconds * 1000)
     : currentEnd;
@@ -488,10 +491,9 @@ export function handleActivePinOrGuess(
       humanGuesses: { ...active.humanGuesses, [event.playerId]: nextGuess },
     },
   };
-  if (asPin) {
-    return { state: updatedState, effects: [], ack: 'ok' };
-  }
-  return { ...checkAllHumansConfirmedAndBotsState(updatedState, now, 'human'), ack: 'ok' };
+  if (asPin) return { state: updatedState, effects: [], ack: 'ok' };
+  const confirmation = { kind: 'human', id: event.playerId } as const;
+  return { ...checkAllHumansConfirmedAndBotsState(updatedState, now, confirmation), ack: 'ok' };
 }
 
 export { maybeStartCountdown };

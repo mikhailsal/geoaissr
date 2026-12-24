@@ -1,7 +1,7 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { observeAudio, trace } from './audio-observer';
-import { closeRoundMenu, openRoundMenu, startIsolatedFakeServer } from './helpers';
+import { closeRoundMenu, openRoundMenu, roundMapReady, startIsolatedFakeServer } from './helpers';
 import { readyInLobby, closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
@@ -248,6 +248,112 @@ test('the host cannot end the match while the results of a round are collected',
     await expect(host.getByText(/Правильный ответ:/)).toBeVisible();
   } finally {
     await guest.close();
+    await app.stop();
+  }
+});
+
+/** Aim at the fake Moscow target or miss in round one. Observe round two without rewriting it. */
+async function trackSecondRound(page: Page, miss = false) {
+  const target = miss ? { lat: -55, lng: -145 } : { lat: 55.7558, lng: 37.6173 };
+  let deadline: number | undefined;
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => {
+        const command = JSON.parse(message.toString()) as ClientMessage;
+        if (
+          (command.type === 'set_pin' || command.type === 'submit_guess') &&
+          command.roundNumber === 1
+        ) {
+          server.send(JSON.stringify({ ...command, ...target }));
+        } else server.send(message);
+      });
+      server.onMessage((message) => {
+        const data = JSON.parse(message.toString()) as ServerMessage;
+        if (data.type === 'state' && data.view.roundNumber === 2 && data.view.active) {
+          deadline = data.view.active.endsAt;
+        }
+        socket.send(message);
+      });
+    },
+  );
+  return () => deadline;
+}
+
+async function confirmGuess(page: Page): Promise<void> {
+  await roundMapReady(page);
+  await page
+    .getByTestId('fake-guess-map')
+    .locator('canvas')
+    .click({ position: { x: 80, y: 80 } });
+  await page.getByRole('button', { name: 'Угадать', exact: true }).click();
+}
+
+async function knockOutThirdPlayer(host: Page, guest: Page, third: Page): Promise<void> {
+  const settings = await openLobbyDialog(host, 'Настройки партии');
+  await settings.getByTestId('win-condition').selectOption('damage');
+  const health = settings.getByTestId('starting-health');
+  await health.fill('5000');
+  await health.press('Tab');
+  await closeLobbyDialog(settings);
+  await enablePush(host, 15);
+  await readyInLobby(host, guest, third);
+  await host.getByRole('button', { name: 'Начать', exact: true }).click();
+  await Promise.all([host, guest, third].map(roundMapReady));
+  await Promise.all([host, guest, third].map(confirmGuess));
+  await expect(
+    host.getByRole('row').filter({ hasText: 'Лена' }).getByTestId('damage-result'),
+  ).toContainText('Нокаут · Р1');
+  await readyInLobby(host, guest, third);
+  await host.getByRole('button', { name: 'Дальше', exact: true }).click();
+  await Promise.all([host, guest, third].map(roundMapReady));
+}
+
+// Wait for each survivor to render the answer before checking the clock on that same page.
+test('both survivor clocks keep their deadline after an eliminated player answers, then shorten for a survivor', async ({
+  page: host,
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({
+    rounds: 2,
+    roundDurationSec: 120,
+    shortRoundIntro: true,
+  });
+  const guest = await browser.newPage();
+  const third = await browser.newPage();
+  try {
+    const survivors = [host, guest];
+    const [hostDeadline, guestDeadline] = await Promise.all([
+      trackSecondRound(host),
+      trackSecondRound(guest),
+    ]);
+    await trackSecondRound(third, true);
+    await join(host, app.hostUrl, 'Оля');
+    await join(guest, app.guestUrl, 'Дима');
+    await join(third, app.guestUrl, 'Лена');
+    await knockOutThirdPlayer(host, guest, third);
+    const original = hostDeadline();
+    if (original === undefined) throw new Error('Missing second-round deadline');
+    expect(guestDeadline()).toBe(original);
+    for (const page of survivors)
+      await expect(page.locator('.timer-pill .digits')).toHaveText(/^[12]:/);
+
+    await confirmGuess(third);
+    for (const page of survivors) {
+      await expect(page.locator('.rail li').filter({ hasText: 'Лена' })).toContainText('ответил');
+      await expect(page.locator('.timer-pill .digits')).toHaveText(/^[12]:/);
+    }
+    expect([hostDeadline(), guestDeadline()]).toEqual([original, original]);
+
+    await confirmGuess(host);
+    for (const page of survivors) {
+      await expect(page.locator('.timer-pill .digits')).toHaveText(/^0:(?:1[0-5]|0[1-9])$/);
+    }
+    expect(hostDeadline()).toBeLessThan(original);
+    expect(guestDeadline()).toBe(hostDeadline());
+  } finally {
+    await Promise.all([guest.close(), third.close()]);
     await app.stop();
   }
 });
