@@ -1,10 +1,9 @@
+import { accountRoomId } from './account-room';
 import { LobbyAvatars } from './lobby-avatars.svelte';
 import { GameCommands } from './game-commands.svelte';
-import type { ParticipantColorId } from '$shared/colors';
 import type {
   ClientViewState,
   ConfirmedReaders,
-  LobbySummary,
   RoundResultEntryView,
   ServerMessage,
 } from '$shared/protocol';
@@ -15,6 +14,7 @@ import {
   isProfileLogout,
   loadSavedProfile,
   publishLogout,
+  profileStorageKey,
 } from './profile';
 import { ProfileSession } from './profile-session.svelte';
 import { subscribeMapsAuthFailure } from './maps-loader';
@@ -22,6 +22,7 @@ import { GeoWsClient, type WsClientCallbacks } from './ws-client';
 import { RU } from '../i18n/ru';
 export type AuthScreenError =
   | 'no_token'
+  | 'update_required'
   | 'invalid_token'
   | 'replaced_tab'
   | 'room_full'
@@ -45,7 +46,6 @@ export class GameStore extends GameCommands {
   role = $state<'host' | 'guest' | null>(null);
   browserMapsKey = $state<string | null>(null);
   fakeMode = $state(false);
-  lobbySummary = $state<LobbySummary | null>(null);
   view = $state<ClientViewState | null>(null);
   connectionState = $state<'connecting' | 'connected' | 'reconnecting' | 'offline_failed'>(
     'connecting',
@@ -55,8 +55,6 @@ export class GameStore extends GameCommands {
   offlinePinWarning = $state(false);
   mapsJsFatalError = $state<string | null>(null);
 
-  joinPending = $state(false);
-  joinError = $state<{ code: string; message: string } | null>(null);
   private startMatchSeq = $state<number | null>(null);
   readonly startMatchPending = $derived(this.startMatchSeq !== null);
   startMatchError = $state<string | null>(null);
@@ -93,17 +91,12 @@ export class GameStore extends GameCommands {
     this.role = msg.role;
     this.browserMapsKey = msg.browserMapsKey;
     this.fakeMode = msg.fakeMode;
-    this.lobbySummary = msg.lobbySummary;
     this.joined = Boolean(msg.restoredPlayerId);
     if (msg.restoredPlayerId) this.profile.restore(msg.restoredProfileId ?? getOrCreateProfileId());
     this.resendPinOnNextState = true;
     this.authError = null;
     this.authState = 'ready';
-    const draft = this.profile.registrationDraft;
-    if (!msg.restoredPlayerId && draft && !this.wsClient.registeringNew) {
-      this.authState = 'checking';
-      this.join(draft.nick, draft.color);
-    }
+    this.profile.joinError = null;
   }
 
   private handleAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
@@ -132,12 +125,30 @@ export class GameStore extends GameCommands {
       restoredPlayerId: msg.playerId,
       restoredProfileId: msg.profile.profileId,
     });
-    this.joined = true;
-    this.authState = 'ready';
+  }
+
+  private requireDiagnostics(msg: Extract<ServerMessage, { type: 'diagnostics_required' }>): void {
+    this.resetForHashToken();
+    this.view = null;
+    this.showCodeNotice = false;
+    this.profile.challenge = msg;
+  }
+
+  private reconnectTimeout(): void {
+    this.connectionState = 'offline_failed';
+    this.clearTransientPending();
+    if (!this.joined && this.authState === 'checking') {
+      this.authState = 'error';
+      this.authError = 'unreachable';
+    }
   }
 
   private buildWsCallbacks(): WsClientCallbacks {
     return {
+      onDiagnosticsRequired: this.requireDiagnostics.bind(this),
+      onDiagnosticsError: (message) => {
+        this.profile.joinFailed(message);
+      },
       onNoToken: (reason) => {
         this.profile.canRegister = this.wsClient.hasInvitation;
         this.clearTransientPending();
@@ -160,14 +171,7 @@ export class GameStore extends GameCommands {
         this.reconnectAttempt = attempt;
         this.clearTransientPending();
       },
-      onReconnectTimeout: () => {
-        this.connectionState = 'offline_failed';
-        this.clearTransientPending();
-        if (!this.joined && this.authState === 'checking') {
-          this.authState = 'error';
-          this.authError = 'unreachable';
-        }
-      },
+      onReconnectTimeout: this.reconnectTimeout.bind(this),
       onPong: (serverNow, clientNow) => {
         this.clock.recordPong(serverNow, clientNow, Date.now());
       },
@@ -178,6 +182,7 @@ export class GameStore extends GameCommands {
       },
       onProfileLoginOk: this.handleProfileLoginOk.bind(this),
       onProfileLoginError: (msg) => {
+        this.clearTransientPending();
         this.profile.canRegister = this.wsClient.hasInvitation;
         this.authState = 'error';
         this.authError = msg.code;
@@ -185,12 +190,12 @@ export class GameStore extends GameCommands {
       onJoinOk: (msg) => {
         this.profile.accept(msg.profile);
         this.showCodeNotice = true;
-        this.joinPending = false;
-        this.joinError = null;
         this.joined = true;
         this.authState = 'ready';
       },
-      onJoinError: this.applyJoinError.bind(this),
+      onJoinError: (msg) => {
+        this.profile.joinFailed(msg.message, msg.code);
+      },
       onAck: this.handleAck.bind(this),
       onAvatarMotion: (msg) => {
         this.avatars.receive(msg);
@@ -219,7 +224,6 @@ export class GameStore extends GameCommands {
     this.resetResults();
     this.avatars.reset();
     this.profile.clearPending();
-    this.joinPending = false;
     this.syncVisionChecks();
     this.startMatchError = null;
     this.startMatchSeq = null;
@@ -236,17 +240,8 @@ export class GameStore extends GameCommands {
     this.clearTransientPending();
     this.pinDirty = false;
     this.localPin = null;
-    this.joinError = null;
+    this.profile.joinError = null;
     this.backOnline = false;
-  }
-
-  private applyJoinError(msg: Extract<ServerMessage, { type: 'join_error' }>): void {
-    this.joinPending = false;
-    this.profile.cancelJoin();
-    this.authState = 'ready';
-    this.lobbySummary = msg.lobbySummary;
-    this.joinError = { code: msg.code, message: msg.message };
-    if (msg.code === 'profile_token_required') this.wsClient.useCodeLogin();
   }
 
   private triggerBackOnline(): void {
@@ -257,11 +252,9 @@ export class GameStore extends GameCommands {
     }, 2_000);
   }
 
-  private applyHelloError(
-    code: 'invalid_token' | 'room_full' | 'replaced_by_new_tab' | 'unauth_timeout',
-  ): void {
+  private applyHelloError(code: Extract<ServerMessage, { type: 'hello_error' }>['code']): void {
     this.authState = 'error';
-    if (code === 'invalid_token') this.authError = 'invalid_token';
+    if (code === 'invalid_token' || code === 'update_required') this.authError = code;
     else if (code === 'replaced_by_new_tab') this.authError = 'replaced_tab';
     else if (code === 'room_full') this.authError = 'room_full';
     else this.authError = 'unreachable';
@@ -332,7 +325,21 @@ export class GameStore extends GameCommands {
   }
 
   private readonly handleStorage = (event: StorageEvent): void => {
-    if (isProfileLogout(event, this.profile.saved?.profileId ?? null)) this.logout(false);
+    const id = this.profile.saved?.profileId ?? null;
+    if (isProfileLogout(event, id)) this.logout(false);
+    else if (
+      !this.joined &&
+      !accountRoomId() &&
+      this.authState !== 'error' &&
+      event.key === profileStorageKey() &&
+      event.newValue &&
+      loadSavedProfile()?.profileId !== id
+    ) {
+      this.wsClient.close();
+      this.clearTransientPending();
+      this.profile.saved = loadSavedProfile();
+      this.applyHelloError('replaced_by_new_tab');
+    }
   };
 
   login(raw: string): void {
@@ -340,12 +347,13 @@ export class GameStore extends GameCommands {
     if (this.clockTimer === null) this.connect();
     this.authState = 'checking';
     this.authError = null;
+    this.profile.joinError = null;
     this.wsClient.login(raw);
   }
 
   useCodeLogin(): void {
     this.wsClient.useCodeLogin();
-    this.joinError = null;
+    this.profile.joinError = null;
   }
 
   logout(notify = true): void {
@@ -361,7 +369,6 @@ export class GameStore extends GameCommands {
     this.role = null;
     this.browserMapsKey = null;
     this.fakeMode = false;
-    this.lobbySummary = null;
     this.view = null;
     this.localPin = null;
     this.unsentPanoLoaded = null;
@@ -420,16 +427,6 @@ export class GameStore extends GameCommands {
 
   remainingMs(endsAt: number): number {
     return Math.max(0, endsAt - this.serverNow());
-  }
-
-  join(nick: string, color: ParticipantColorId): void {
-    this.joinError = null;
-    this.joinPending = true;
-    if (!this.profile.join(nick, color)) {
-      this.authState = 'ready';
-      this.joinPending = false;
-      this.joinError = { code: 'offline', message: RU.join.serverUnreachable };
-    }
   }
 
   checkBotVision(botId: string): void {

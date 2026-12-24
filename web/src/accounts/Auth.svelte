@@ -1,12 +1,20 @@
 <script lang="ts">
-  import TelemetryPreference from '../components/TelemetryPreference.svelte';
-  import { onDestroy } from 'svelte';
-  import { api, describeError, type Account, type Ticket } from './api';
+  import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
+  import { onDestroy, tick } from 'svelte';
+  import {
+    api,
+    describeError,
+    RequestError,
+    withSessionLock,
+    type AccountSession,
+    type Ticket,
+  } from './api';
   let {
     ticket,
     done,
     discard,
-  }: { ticket: Ticket; done: (a: Account) => Promise<void>; discard: () => void } = $props();
+  }: { ticket: Ticket; done: (session: AccountSession) => Promise<void>; discard: () => void } =
+    $props();
   // Stop late Set-Cookie headers as well as stale UI updates when a ticket replaces Auth.
   const auth = new AbortController();
   onDestroy(() => {
@@ -15,15 +23,32 @@
   let claim = $state(false);
   const enroll = $derived(claim || ticket?.kind === 'bootstrap' || ticket?.kind === 'invite');
   const reset = $derived(ticket?.kind === 'reset');
+  let code = $state('');
+  let claimChallenge = $state<string>();
+  let accepted = $state(false);
+  const showConsent = $derived(enroll && (code ? !!claimChallenge : !!ticket));
   let busy = $state(false),
     error = $state(''),
     notice = $state('');
+  function changed(event: Event) {
+    if (!(event.target instanceof HTMLInputElement) || !event.target.name) return;
+    accepted = false;
+    claimChallenge = undefined;
+  }
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
     // A new navigation replaces Auth, even for another ticket of the same kind.
     const form = event.currentTarget as HTMLFormElement;
     const body = Object.fromEntries(new FormData(form));
+    // Autofill can change the code without an input event. Never carry a check
+    // from a new account to a claim, or from one claim to another.
+    if (enroll && typeof body.code === 'string' && code !== body.code) {
+      code = body.code;
+      accepted = false;
+      claimChallenge = undefined;
+    }
+    if (showConsent && !accepted) return;
     busy = true;
     error = '';
     notice = '';
@@ -38,18 +63,37 @@
         if (!body.code) delete body.code;
         if (!body.nick) delete body.nick;
         if (ticket) body[ticket.kind] = ticket.value;
-        const { account } = await api<{ account: Account }>(
-          enroll ? 'account/enroll' : 'account/login',
-          body,
-          auth.signal,
+        const session = await withSessionLock(auth.signal, () =>
+          api<AccountSession>(
+            enroll ? 'account/enroll' : 'account/login',
+            showConsent && accepted ? { ...body, diagnosticsAccepted: true, claimChallenge } : body,
+            auth.signal,
+          ),
         );
         if (!form.isConnected) return;
         form.reset();
         discard();
-        await done(account);
+        await done(session);
       }
     } catch (e) {
-      if (form.isConnected) error = describeError(e);
+      if (!form.isConnected) return;
+      if (
+        enroll &&
+        code &&
+        e instanceof RequestError &&
+        e.status === 428 &&
+        e.code === 'diagnostics_required' &&
+        e.claimChallenge
+      ) {
+        claimChallenge = e.claimChallenge;
+        accepted = false;
+        busy = false;
+        await tick();
+        form.querySelector<HTMLInputElement>('input[type=checkbox]')?.focus();
+      } else if (claimChallenge && e instanceof RequestError && e.status === 409) {
+        // Refresh the actual identity without replaying this tab's room or ticket.
+        location.replace('/');
+      } else error = describeError(e);
     } finally {
       if (form.isConnected) busy = false;
     }
@@ -58,6 +102,9 @@
     const wantClaim = !enroll;
     discard();
     claim = wantClaim;
+    code = '';
+    accepted = false;
+    claimChallenge = undefined;
     error = '';
     notice = '';
   }
@@ -73,13 +120,13 @@
           ? 'Создать аккаунт'
           : 'Вход в GeoAIssr'}
   </h1>
-  <TelemetryPreference />
   {#key reset ? 'reset' : enroll ? 'enroll' : 'login'}
-    <form method="post" onsubmit={submit}>
+    <form method="post" onsubmit={submit} oninput={changed}>
       {#if !reset}<label
           >Логин<input
             class="field-input"
             name="login"
+            readonly={busy}
             autocomplete="username"
             maxlength="40"
             autocapitalize="none"
@@ -90,6 +137,7 @@
         >{enroll || reset ? 'Новый пароль' : 'Пароль'}<input
           class="field-input"
           name="password"
+          readonly={busy}
           minlength={enroll || reset ? 8 : undefined}
           maxlength="256"
           type="password"
@@ -100,6 +148,8 @@
       {#if enroll && ticket?.kind !== 'invite'}<label
           >Код профиля{ticket ? ' (необязательно)' : ''}<input
             name="code"
+            bind:value={code}
+            readonly={busy}
             class="field-input"
             autocomplete="off"
             required={!ticket}
@@ -109,11 +159,13 @@
           >Имя в игре (необязательно)<input
             class="field-input"
             name="nick"
+            readonly={busy}
             maxlength={20}
             autocomplete="nickname"
           /></label
         >{/if}
       {#if enroll || reset}<small>Пароль: от 8 до 256 символов.</small>{/if}
+      {#if showConsent}<DiagnosticsConsent bind:checked={accepted} disabled={busy} />{/if}
       <button class="btn btn-primary" disabled={busy}
         >{reset ? 'Сохранить пароль' : enroll ? 'Создать аккаунт' : 'Войти'}</button
       >

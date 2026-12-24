@@ -158,6 +158,7 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
   try {
     await page.goto(server.hostUrl);
     await page.getByLabel('Ваше имя').fill('Луна');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     const notice = page.getByRole('button', { name: 'Понятно' });
     await expect(page.getByRole('article', { name: 'Луна' })).toBeVisible();
@@ -183,6 +184,7 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
       guests.map(async (guest) => {
         await guest.page.goto(server.guestUrl);
         await guest.page.getByLabel('Ваше имя').fill(guest.name);
+        await guest.page.getByTestId('diagnostics-consent').check();
         await guest.page.getByRole('button', { name: 'Войти', exact: true }).click();
         await expect(guest.page.getByRole('article', { name: guest.name })).toBeVisible();
       }),

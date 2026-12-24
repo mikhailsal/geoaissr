@@ -14,7 +14,6 @@
     });
   }
   import { onDestroy, onMount, type Snippet } from 'svelte';
-  import type { DifficultyPreset } from '$shared/bot-tools';
   import type { ParticipantColorId } from '$shared/colors';
   import {
     type ConfirmedReaders,
@@ -111,7 +110,7 @@
     store.retryConnect();
   };
   const handleJoin = (nick: string, color: ParticipantColorId): void => {
-    store.join(nick, color);
+    if (!store.joined && store.authState === 'ready') store.profile.join(nick, color);
   };
   const handleUpdateLobby = (patch: LobbySettingsPatch): void => {
     if (patch.roundDurationSec !== undefined && patch.roundDurationSec !== view?.roundDurationSec) {
@@ -121,18 +120,6 @@
   };
   const handleReleaseGuestSeat = (playerId: string): void => {
     store.releaseGuestSeat(playerId);
-  };
-  const handleUpdateBot = (botId: string, patch: Record<string, unknown>): void => {
-    store.updateBot(botId, patch);
-  };
-  const handleApplyBotPreset = (
-    botId: string,
-    preset: Exclude<DifficultyPreset, 'custom'>,
-  ): void => {
-    store.applyBotPreset(botId, preset);
-  };
-  const handleCheckBotVision = (botId: string): void => {
-    store.checkBotVision(botId);
   };
   const handleConfirmQuotaReset = (): void => {
     store.confirmQuotaReset();
@@ -267,9 +254,12 @@
       authState={store.authState}
       authError={store.authError}
       fakeMode={store.fakeMode}
-      lobbySummary={store.lobbySummary}
-      joinPending={store.joinPending}
-      joinError={store.joinError}
+      challenge={store.profile.challenge}
+      onAccept={(challenge: string) => {
+        store.profile.confirm(challenge);
+      }}
+      joinPending={store.profile.joinPending}
+      joinError={store.profile.joinError}
       savedProfile={store.profile.saved}
       sessionActive={hasProfile}
       onLogout={profileLogout}
@@ -312,9 +302,9 @@
         store.botActionError = null;
       }}
       onReleaseGuestSeat={handleReleaseGuestSeat}
-      onUpdateBot={handleUpdateBot}
-      onApplyBotPreset={handleApplyBotPreset}
-      onCheckBotVision={handleCheckBotVision}
+      onUpdateBot={store.updateBot.bind(store)}
+      onApplyBotPreset={store.applyBotPreset.bind(store)}
+      onCheckBotVision={store.checkBotVision.bind(store)}
       onConfirmQuotaReset={handleConfirmQuotaReset}
       onStartMatch={handleStartMatch}
       readyAction={store.resultsAction}

@@ -3,6 +3,7 @@ import { describe, test, expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { encodeStatisticsViewer, statisticsViewerHeader } from '../../shared/statistics.ts';
 import { AccountStore } from '../accounts/store.ts';
 import { saveSettings } from '../storage/settings.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
@@ -191,9 +192,15 @@ test('account room statistics ignore a legacy bearer and accept the injected ide
       nick: 'Alice',
       color: 'p-1',
       role: 'host',
+      diagnosticsAccepted: true,
     });
     const url = new URL('http://localhost/api/statistics');
-    const req = new Request(url, { headers: { authorization: `Bearer ${profile.profileToken}` } });
+    const headers = { authorization: `Bearer ${profile.profileToken}` };
+    const unbound = new Request(url, { headers });
+    expect((await f.a.statisticsFor(profile, unbound, url))?.status).toBe(412);
+    const req = new Request(url, {
+      headers: { ...headers, [statisticsViewerHeader]: encodeStatisticsViewer(profile.profileId) },
+    });
     expect((await f.a.statistics(req, url))?.status).toBe(401);
     expect((await f.a.statisticsFor(profile, req, url))?.status).toBe(200);
     expect((await f.a.statistics(req, url))?.status).toBe(401);
@@ -301,6 +308,10 @@ test('full rooms admit returning members only and closing rooms retain their slo
 function roomRequests(f: ReturnType<typeof fixture>) {
   const { paths, profiles, rateLimiter, quotaManager } = f.base;
   const transport = createRoomTransport({
+    sessionFile: {
+      file: path.join(paths.dataDir, 'account-sessions.json'),
+      installationId: 'fixture',
+    },
     profiles,
     rateLimiter,
     quotaManager,
@@ -312,13 +323,18 @@ function roomRequests(f: ReturnType<typeof fixture>) {
       journals: new Map(),
     }),
   });
-  async function request(route: string, cookie: string, body?: Record<string, string>) {
+  async function request(
+    route: string,
+    cookie: string,
+    body?: Record<string, unknown>,
+    headers?: Record<string, string>,
+  ) {
     const origin = 'http://localhost';
     const url = new URL(`/api/${route}`, origin);
     const response = await transport.handle(
       new Request(url, {
         method: body ? 'POST' : 'GET',
-        headers: { origin, cookie, 'content-type': 'application/json' },
+        headers: { origin, cookie, 'content-type': 'application/json', ...headers },
         body: JSON.stringify(body),
       }),
       url,
@@ -331,6 +347,7 @@ function roomRequests(f: ReturnType<typeof fixture>) {
     request,
     async enroll(login: string, proof: Record<string, string>) {
       const response = await request('account/enroll', '', {
+        diagnosticsAccepted: true,
         login,
         password: 'synthetic-only-password',
         ...proof,
@@ -455,6 +472,7 @@ test('only the owner can confirm a pending reset and unblock all rooms after per
       nick: 'Alice',
       role: 'host',
       color: 'p-1',
+      diagnosticsAccepted: true,
     });
     const api = roomRequests(f);
     const ordinary = await api.enroll('alice', { code: host.profileToken });
@@ -759,7 +777,8 @@ test('a host cannot start over an admitted guest between HTTP join and socket op
     const host = await openOwnerSocket(api);
     const roomId = host.data.accountRoom?.roomId;
     if (!roomId) throw new Error('Missing room');
-    const profile = await f.profiles.create({ nick: 'Guest', role: 'guest', color: 'p-2' });
+    const guest = { nick: 'Guest', role: 'guest', color: 'p-2' } as const;
+    const profile = await f.profiles.create({ ...guest, diagnosticsAccepted: true });
     const cookie = await api.enroll('guest', { code: profile.profileToken });
     const send = (type: string, seq: number) => {
       api.transport.message(host.socket, JSON.stringify({ type, seq }));
@@ -776,8 +795,8 @@ test('a host cannot start over an admitted guest between HTTP join and socket op
       activeRoomId: roomId,
       rooms: [{ phase: 'LOBBY', players: 2 }],
     });
-    const guest = openAccountSocket(api, cookie, roomId, 'guest');
-    expect(guest.data.playerId).toBeTruthy();
+    const guestSocket = openAccountSocket(api, cookie, roomId, 'guest');
+    expect(guestSocket.data.playerId).toBeTruthy();
   } finally {
     await api.transport.stop();
     await f.close();
@@ -810,9 +829,19 @@ test('only the installation owner inherits the API catalog and saved API opponen
     const bootstrap = 'fixture-owner-proof';
     const accounts = new AccountStore(f.profiles, bootstrap);
     const password = 'fixture-password';
-    const owner = await accounts.enroll({ login: 'Operator', password, bootstrap });
+    const owner = await accounts.enroll({
+      diagnosticsAccepted: true,
+      login: 'Operator',
+      password,
+      bootstrap,
+    });
     const invite = await accounts.createInvite(owner.profileId);
-    const host = await accounts.enroll({ login: 'Host', password, invite });
+    const host = await accounts.enroll({
+      diagnosticsAccepted: true,
+      login: 'Host',
+      password,
+      invite,
+    });
     await accounts.setHost(owner.profileId, host.profileId, true);
     expect(accounts.get(host.profileId)?.canHost).toBe(true);
 
@@ -860,6 +889,110 @@ test('only the installation owner inherits the API catalog and saved API opponen
     expect(privileged.settings.bots.some((slot) => slot.model === model)).toBe(true);
   } finally {
     await Promise.all(rooms.map((room) => room.dispose()));
+    await f.close();
+  }
+});
+
+// Value: protects=revocation of live and reconnecting sockets; fails_when=a sibling logout leaves a socket authorized;
+// why_new=global logout from another browser; seam=room transport; no_claim=browser reconnect UI.
+test('global logout from a second device disconnects the active room and rejects reconnects', async () => {
+  const f = fixture();
+  const api = roomRequests(f);
+  try {
+    const owner = await openOwnerSocket(api);
+    const second = await api.request('account/login', '', {
+      login: 'owner',
+      password: 'synthetic-only-password',
+    });
+    const cookie = second.headers.get('set-cookie')?.split(';')[0];
+    if (!cookie) throw new Error('Missing sibling session');
+    expect((await api.request('account/logout-all', cookie, {})).status).toBe(200);
+    expect(owner.data.authenticated).toBe(false);
+    expect(owner.closes).toContain(4009);
+    expect((await api.request('account/activity', owner.cookie, {})).status).toBe(401);
+    const url = new URL(`http://localhost/ws?room=${owner.data.accountRoom?.roomId}`);
+    const req = new Request(url, { headers: { origin: url.origin, cookie: owner.cookie } });
+    const reconnect = api.transport.upgrade(req, url, '127.0.0.1');
+    expect(reconnect).toBeInstanceOf(Response);
+    if (reconnect instanceof Response) expect(reconnect.status).toBe(403);
+    api.transport.close(owner.socket);
+  } finally {
+    await api.transport.stop();
+    await f.close();
+  }
+});
+
+test('an upgraded account with a reserved seat must acknowledge before any room access', async () => {
+  const f = fixture();
+  const api = roomRequests(f);
+  try {
+    const client = await openOwnerSocket(api);
+    const { data, cookie, socket, closes, profileId } = client;
+    const roomId = data.accountRoom?.roomId;
+    if (!roomId) throw new Error('Missing room');
+    const url = new URL(`http://localhost/ws?room=${roomId}`);
+    const req = new Request(url, { headers: { origin: url.origin, cookie } });
+    const upgrade = () => api.transport.upgrade(req, url, '127.0.0.1');
+    const admitted = upgrade();
+    if (admitted instanceof Response) throw new Error('Missing reservation');
+    await f.profiles.mutateRegistry((_, profiles) => {
+      for (const [index, profile] of profiles.entries())
+        profiles[index] = { ...profile, diagnosticsAccepted: undefined };
+    });
+    for (const route of ['rooms', 'statistics', 'statistics/history'])
+      expect((await api.request(route, cookie)).status).toBe(401);
+    for (const route of ['create', 'join', 'profile', 'leave', 'close', 'confirm-quota-reset'])
+      expect((await api.request(`rooms/${route}`, cookie, { roomId })).status).toBe(401);
+    const denied = upgrade();
+    expect(denied).toBeInstanceOf(Response);
+    if (denied instanceof Response) expect(denied.status).toBe(403);
+    client.edit(1, 'Blocked');
+    expect(closes).toContain(4009);
+    expect(f.profiles.getById(profileId)?.nick).not.toBe('Blocked');
+    api.transport.close(socket);
+    closes.length = 0;
+    expect(data.authenticated).toBe(false);
+    api.transport.open(socket);
+    expect(data.authenticated).toBe(false);
+    expect(closes).toEqual([4009]);
+    const me = await api.request('account/me', cookie);
+    const { diagnosticsChallenge } = (await me.json()) as { diagnosticsChallenge: string };
+    const accepted = await api.request('account/diagnostics', cookie, {
+      challenge: diagnosticsChallenge,
+      diagnosticsAccepted: true,
+    });
+    expect(accepted.status).toBe(200);
+    expect((await api.request('rooms', cookie)).status).toBe(200);
+    const resumed = openAccountSocket(api, cookie, roomId, 'restored');
+    expect(resumed.profileId).toBe(profileId);
+    api.transport.close(resumed.socket);
+  } finally {
+    await api.transport.stop();
+    await f.close();
+  }
+});
+
+test('a seated account uses the same private filter as the directory and cannot write after logout', async () => {
+  const f = fixture();
+  const api = roomRequests(f);
+  try {
+    const client = await openOwnerSocket(api);
+    const headers = { [statisticsViewerHeader]: encodeStatisticsViewer(client.profileId) };
+    const read = () => api.request('statistics', client.cookie, undefined, headers);
+    const update = (filter: string) =>
+      api.request('statistics/preferences', client.cookie, { filter }, headers);
+    expect((await update('all')).status).toBe(204);
+    expect(await (await read()).json()).toMatchObject({ filter: 'all' });
+    const roomId = client.data.accountRoom?.roomId;
+    if (!roomId) throw new Error('Missing room');
+    expect((await api.request('rooms/close', client.cookie, { roomId })).status).toBe(200);
+    expect(await (await read()).json()).toMatchObject({ filter: 'all' });
+    expect((await api.request('account/logout', client.cookie, {})).status).toBe(200);
+    expect((await update('completed')).status).toBe(401);
+    expect(f.profiles.getById(client.profileId)?.statisticsFilter).toBe('all');
+    api.transport.close(client.socket);
+  } finally {
+    await api.transport.stop();
     await f.close();
   }
 });

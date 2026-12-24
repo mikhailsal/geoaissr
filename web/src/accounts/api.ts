@@ -8,6 +8,10 @@ export interface Account {
   canHost: boolean;
   isOwner: boolean;
 }
+export interface AccountSession {
+  account: Account | null;
+  diagnosticsChallenge?: string;
+}
 export interface Room {
   id: string;
   name: string;
@@ -36,6 +40,8 @@ export class RequestError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
+    readonly claimChallenge?: string,
   ) {
     super(message);
   }
@@ -57,7 +63,18 @@ export async function api<T = unknown>(
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
         : 'Не удалось выполнить запрос. Проверьте данные и попробуйте ещё раз.';
-    throw new RequestError(res.status, message);
+    const code =
+      data && typeof data === 'object' && 'code' in data && typeof data.code === 'string'
+        ? data.code
+        : undefined;
+    const claimChallenge =
+      data &&
+      typeof data === 'object' &&
+      'claimChallenge' in data &&
+      typeof data.claimChallenge === 'string'
+        ? data.claimChallenge
+        : undefined;
+    throw new RequestError(res.status, message, code, claimChallenge);
   }
   return (await res.json()) as T;
 }
@@ -78,4 +95,12 @@ export function captureTicket() {
 export type Ticket = ReturnType<typeof captureTicket>;
 export function describeError(e: unknown): string {
   return e instanceof RequestError ? e.message : 'Нет связи с сервером. Попробуйте ещё раз.';
+}
+
+// Cookie writes must also stay ordered across tabs. Web Locks are available
+// on HTTPS and localhost; plain HTTP installations still serialize per tab.
+export async function withSessionLock<T>(signal: AbortSignal, send: () => Promise<T>): Promise<T> {
+  if (!('locks' in navigator)) return send();
+  const result = await navigator.locks.request('geoaissr-account-cookie', { signal }, send);
+  return result;
 }

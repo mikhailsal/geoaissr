@@ -1,13 +1,15 @@
-import { accountRoomId } from './account-room';
 import { MAP_LABELS_RU } from '../../../shared/maps';
 import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
 import { calculateRoundScore } from '../../../shared/score';
 import {
+  encodeStatisticsViewer,
   statisticsCameraModes,
+  statisticsViewerHeader,
   type StatisticsMode,
   type StatisticsMatchDetail,
   type StatisticsOverview,
+  type StatisticsUpdate,
 } from '../../../shared/statistics';
 import type { ArchivedAnswer } from '../../../shared/storage-schemas';
 
@@ -60,33 +62,67 @@ export function archivedCountryBonusPoints(
   return baseScore > 0 && answer.roundScore > baseScore ? answer.roundScore - baseScore : undefined;
 }
 
-async function getStatistics<T>(url: string, token: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(url, {
-    headers: !token || accountRoomId() ? {} : { authorization: `Bearer ${token}` },
-    signal,
-  });
+export type StatisticsAccess = { token: () => string } | { viewer: string; stale: () => void };
+
+async function requestStatistics(url: string, access: StatisticsAccess, init: RequestInit) {
+  const headers = new Headers(init.headers);
+  if ('viewer' in access)
+    headers.set(statisticsViewerHeader, encodeStatisticsViewer(access.viewer));
+  else headers.set('authorization', `Bearer ${access.token()}`);
+  const response = await fetch(url, { ...init, headers });
+  if ('viewer' in access && (response.status === 412 || response.status === 401)) {
+    if (!init.signal?.aborted) access.stale();
+  }
+  return response;
+}
+
+async function readStatistics<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(`Statistics request returned ${response.status}`);
   return (await response.json()) as T;
 }
 
-export function fetchStatisticsOverview(
+export async function fetchStatisticsOverview(
   player: string,
   offset: number,
-  token: string,
+  access: StatisticsAccess,
   signal: AbortSignal,
   limit?: number,
-) {
+): Promise<StatisticsOverview> {
   const query = new URLSearchParams({ player, offset: String(offset) });
   if (limit !== undefined) query.set('limit', String(limit));
-  return getStatistics<StatisticsOverview>(`/api/statistics?${query}`, token, signal);
+  const response = await requestStatistics(`/api/statistics?${query}`, access, { signal });
+  // The last shared match may just have left the sample.
+  if (response.status === 404 && player !== 'self') {
+    return fetchStatisticsOverview('self', 0, access, signal);
+  }
+  return readStatistics<StatisticsOverview>(response);
 }
 
-export function fetchStatisticsMatch(id: string, token: string, signal: AbortSignal) {
-  return getStatistics<StatisticsMatchDetail>(
-    `/api/statistics/matches/${encodeURIComponent(id)}`,
-    token,
+export async function saveStatisticsUpdate(
+  update: StatisticsUpdate,
+  access: StatisticsAccess,
+  signal: AbortSignal,
+) {
+  const response = await requestStatistics('/api/statistics/preferences', access, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     signal,
+    body: JSON.stringify(update),
+  });
+  if (!response.ok) throw new Error(`Statistics update returned ${response.status}`);
+}
+
+export async function fetchStatisticsMatch(
+  id: string,
+  access: StatisticsAccess,
+  signal: AbortSignal,
+) {
+  const response = await requestStatistics(
+    `/api/statistics/matches/${encodeURIComponent(id)}`,
+    access,
+    { signal },
   );
+  return readStatistics<StatisticsMatchDetail>(response);
 }
 
 export type LoadArchivedFrame = (url: string, signal: AbortSignal) => Promise<Blob>;
@@ -95,13 +131,14 @@ export async function fetchArchivedFrame(
   matchId: string,
   round: number,
   thumbUrl: string,
-  token: string,
+  access: StatisticsAccess,
   signal: AbortSignal,
 ): Promise<Blob> {
   const id = thumbUrl.slice('/thumb/'.length);
-  const response = await fetch(
+  const response = await requestStatistics(
     `/api/statistics/matches/${encodeURIComponent(matchId)}/frames/${round}/${encodeURIComponent(id)}`,
-    { headers: !token || accountRoomId() ? {} : { authorization: `Bearer ${token}` }, signal },
+    access,
+    { signal },
   );
   if (response.status === 409) throw new Error('Архивные кадры можно открыть в лобби');
   if (response.status === 429) throw new Error('Архивные кадры сейчас недоступны по квоте');

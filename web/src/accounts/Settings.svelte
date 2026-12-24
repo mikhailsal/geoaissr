@@ -1,5 +1,5 @@
 <script lang="ts">
-  import TelemetryPreference from '../components/TelemetryPreference.svelte';
+  import DiagnosticsInfo from '../components/DiagnosticsInfo.svelte';
   import { UserRoundPlus } from '@lucide/svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
   import Avatar from '../components/Avatar.svelte';
@@ -79,12 +79,11 @@
     e.preventDefault();
     const form = e.currentTarget as HTMLFormElement;
     await run(async () => {
-      await api('account/password', {
+      await session?.endSession(account.profileId, 'password', {
         oldPassword: new FormData(form).get('oldPassword'),
         newPassword: new FormData(form).get('newPassword'),
       });
       form.reset();
-      location.replace('/');
     });
   }
   function link(kind: 'reset' | 'invite', token: string) {
@@ -139,10 +138,9 @@
       notice = `Ссылка для сброса пароля: ${p.login}.`;
     });
   }
-  async function logout() {
+  async function logout(action: 'logout' | 'logout-all') {
     await run(async () => {
-      await api('account/logout', {});
-      location.replace('/');
+      await session?.endSession(account.profileId, action);
     });
   }
 </script>
@@ -180,7 +178,7 @@
       {#if editing}
         <ProfileEditor {name} {color} pending={busy} {error} onSave={save} />
       {:else}
-        {#if compact}<TelemetryPreference />{/if}
+        <DiagnosticsInfo />
         {#if canEdit}
           <button type="button" class="btn" disabled={busy} onclick={edit}>Изменить профиль</button>
         {:else}
@@ -276,7 +274,12 @@
                   </div>{/if}
               </article>{/each}
           </details>{/if}
-        <button class="btn" disabled={busy} onclick={logout}>Выйти из аккаунта</button>
+        <button class="btn" disabled={busy} onclick={() => logout('logout')}
+          >Выйти из аккаунта</button
+        >
+        <button class="btn" disabled={busy} onclick={() => logout('logout-all')}
+          >Выйти на всех устройствах</button
+        >
       {/if}
     </section>
   </LobbyDialog>

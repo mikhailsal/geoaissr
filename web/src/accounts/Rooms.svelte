@@ -1,5 +1,4 @@
 <script lang="ts">
-  import TelemetryPreference from '../components/TelemetryPreference.svelte';
   import { onMount } from 'svelte';
   import { ArrowRight, Crown, Earth, Plus, RotateCcw, UsersRound } from '@lucide/svelte';
   import Avatar from '../components/Avatar.svelte';
@@ -181,7 +180,6 @@
   </div>
 {/snippet}
 
-<TelemetryPreference />
 {#if !directory}
   <p role="status">Загрузка комнат…</p>
 {:else}

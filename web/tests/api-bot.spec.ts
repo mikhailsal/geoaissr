@@ -204,6 +204,7 @@ test('API requires the current vision and tools check and only offers approved I
     const api = await interceptApi(page);
     await page.goto(room.hostUrl);
     await page.getByLabel('Ваше имя').fill('Луна');
+    await page.getByTestId('diagnostics-consent').check();
     await button(page, 'Войти').click();
     await button(page, 'Понятно').click();
     await openSettings(page);

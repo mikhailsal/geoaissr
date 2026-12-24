@@ -4,6 +4,7 @@ import { startIsolatedFakeServer } from './helpers';
 
 async function submitName(page: Page, name: string): Promise<void> {
   await page.getByLabel('Ваше имя').fill(name);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('article', { name, exact: true })).toBeVisible();
 }
@@ -70,6 +71,9 @@ test('a claimed legacy profile on an invitation can create a separate guest whil
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(legacy));
     }, original);
     await invited.goto(server.guestUrl);
+    await expect(invited.getByLabel('Ваше имя')).toHaveValue(original.nick);
+    await invited.getByTestId('diagnostics-consent').check();
+    await invited.getByRole('button', { name: 'Войти', exact: true }).click();
     await expect(invited.getByRole('alert')).toContainText('Этот профиль уже зарегистрирован');
     await invited.getByRole('button', { name: 'Создать новый профиль' }).click();
     await expect(invited.getByLabel('Ваше имя')).toHaveValue('');

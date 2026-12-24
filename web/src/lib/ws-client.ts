@@ -1,17 +1,16 @@
+import type { WsClientCallbacks } from './ws-client-callbacks';
 import { ConnectionTelemetry } from './telemetry';
 import { socketUrl, viewportInDevicePixels } from './nmpz-viewport';
 import { accountRoomId, returnToDirectory } from './account-room';
+import type { StoredProfile } from '$shared/storage-schemas';
 import type { ParticipantColorId } from '$shared/colors';
-import type { LobbySummary, ClientViewState, ServerMessage } from '$shared/protocol';
-import {
-  getOrCreateProfileId,
-  isOwnerEntry,
-  loadSavedProfile,
-  normalizeProfileToken,
-} from './profile';
+import type { ClientViewState, ServerMessage } from '$shared/protocol';
+import { loadSavedProfile, normalizeProfileToken } from './profile';
 import { MapLoadReporter, type MapLoadKind } from './map-load-reports';
 import {
-  loadSavedCreds,
+  standaloneLogin,
+  isViewportReconnect,
+  rememberViewportProfile,
   saveCreds,
   clearCreds,
   extractAndStripInviteToken,
@@ -30,30 +29,6 @@ const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000] as const;
 const MAX_OFFLINE_BEFORE_ERROR_MS = 30_000;
 const PING_INTERVAL_MS = 20_000;
 
-export interface WsClientCallbacks {
-  onNoToken: (reason?: 'host_required') => void;
-  onProfileLoginOk?: (msg: Extract<ServerMessage, { type: 'profile_login_ok' }>) => void;
-  onProfileLoginError?: (msg: Extract<ServerMessage, { type: 'profile_login_error' }>) => void;
-  onHashToken?: () => void;
-  onSocketConnecting: () => void;
-  onSocketOpen: () => void;
-  onBackOnline: () => void;
-  onReconnecting: (attempt: number) => void;
-  onReconnectTimeout: () => void;
-  onPong: (serverNow: number, clientNow: number) => void;
-  onHelloOk: (msg: Extract<ServerMessage, { type: 'hello_ok' }>) => void;
-  onHelloError: (msg: Extract<ServerMessage, { type: 'hello_error' }>) => void;
-  onJoinOk: (msg: Extract<ServerMessage, { type: 'join_ok' }>) => void;
-  onJoinError: (msg: Extract<ServerMessage, { type: 'join_error' }>) => void;
-  onAck: (msg: Extract<ServerMessage, { type: 'ack' }>) => void;
-  onAvatarMotion: (msg: Extract<ServerMessage, { type: 'avatar_turn' | 'avatar_gesture' }>) => void;
-  onVisionCheckResult: (msg: Extract<ServerMessage, { type: 'vision_check_result' }>) => void;
-  onState: (msg: Extract<ServerMessage, { type: 'state' }>) => void;
-  onRoundClosing: (gen: number) => void;
-  onFinalBotCard: (msg: Extract<ServerMessage, { type: 'final_bot_card' }>) => void;
-  onSummaryUpdate?: (summary: LobbySummary) => void;
-}
-
 export class GeoWsClient {
   private token: string | null = null;
   private profileToken: string | null = null;
@@ -68,6 +43,7 @@ export class GeoWsClient {
   private reconnectTimer: number | null = null;
   private attempt = 0;
   private disconnectedSince: number | null = null;
+  private admitted = false;
   private wasAuthenticatedOnce = false;
   private intentionallyClosed = false;
   private fatalStop = false;
@@ -242,6 +218,13 @@ export class GeoWsClient {
   }
 
   sendRaw(payload: Record<string, unknown>): boolean {
+    if (
+      !this.admitted &&
+      payload.type !== 'ping' &&
+      payload.type !== 'join' &&
+      payload.type !== 'accept_diagnostics'
+    )
+      return false;
     if (!this.isOpen() || !this.ws) {
       return false;
     }
@@ -266,6 +249,7 @@ export class GeoWsClient {
     return this.sendSequenced('join', {
       nick,
       color,
+      diagnosticsAccepted: true,
       profileId: this.registeringNew ? undefined : profileId,
     });
   }
@@ -285,7 +269,8 @@ export class GeoWsClient {
     }
     this.callbacks.onSocketConnecting();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(socketUrl(proto, room));
+    const reconnect = !room && isViewportReconnect(this.profileToken);
+    const ws = new WebSocket(socketUrl(proto, room, reconnect));
     this.telemetry.disconnect();
     this.ws = ws;
 
@@ -298,21 +283,7 @@ export class GeoWsClient {
         this.startPingLoop();
         return;
       }
-      const saved = this.registeringNew ? null : loadSavedCreds();
-      const expectedRole = isOwnerEntry() ? 'host' : undefined;
-      ws.send(
-        JSON.stringify(
-          this.profileToken
-            ? { type: 'profile_login', profileToken: this.profileToken, expectedRole }
-            : {
-                type: 'hello',
-                expectedRole,
-                profileId: this.registeringNew ? undefined : getOrCreateProfileId(),
-                token: this.token,
-                ...(saved ? { playerId: saved.playerId, playerSecret: saved.playerSecret } : {}),
-              },
-        ),
-      );
+      ws.send(standaloneLogin(this.token, this.profileToken, this.registeringNew));
       this.startPingLoop();
     });
 
@@ -343,13 +314,40 @@ export class GeoWsClient {
         this.scheduleReconnect();
       }
     });
-
-    ws.addEventListener('error', () => {
-      // Close event handles reconnect scheduling consistently.
-    });
   }
 
   private handleMessage(msg: ServerMessage): void {
+    if (msg.type === 'diagnostics_required') {
+      rememberViewportProfile(null);
+      this.callbacks.onDiagnosticsRequired(msg);
+      return;
+    }
+    if (msg.type === 'diagnostics_error') {
+      this.callbacks.onDiagnosticsError(msg.message);
+      return;
+    }
+    if (msg.type === 'state') {
+      if (this.admitted) this.handleRoomState(msg);
+      return;
+    }
+    this.dispatch(msg);
+  }
+
+  private handleRoomState(msg: Extract<ServerMessage, { type: 'state' }>): void {
+    this.telemetry.state(msg.view);
+    if (!this.reportedViewport && msg.view.viewerId !== '__unjoined__') {
+      this.reportedViewport = true;
+      this.sendViewport();
+    }
+    this.callbacks.onState(msg);
+  }
+
+  private restoreProfile(profile: StoredProfile): void {
+    this.profileToken = profile.profileToken;
+    if (this.admitted && !accountRoomId()) rememberViewportProfile(profile.profileId);
+  }
+
+  private dispatch(msg: ServerMessage): void {
     if (msg.type === 'profile_login_error' && msg.code === 'host_required') {
       if (!this.profileToken) {
         this.token = null;
@@ -363,9 +361,10 @@ export class GeoWsClient {
         this.callbacks.onPong(msg.serverNow, msg.clientNow);
         break;
       case 'profile_login_ok':
+        this.admitted = true;
         if (this.wasAuthenticatedOnce) this.callbacks.onBackOnline();
         this.wasAuthenticatedOnce = true;
-        this.profileToken = msg.profile.profileToken;
+        this.restoreProfile(msg.profile);
         saveCreds({ playerId: msg.playerId, playerSecret: msg.playerSecret });
         this.callbacks.onProfileLoginOk?.(msg);
         break;
@@ -374,12 +373,13 @@ export class GeoWsClient {
         this.callbacks.onProfileLoginError?.(msg);
         break;
       case 'hello_ok':
+        this.admitted = Boolean(msg.restoredPlayerId);
         if (this.wasAuthenticatedOnce) {
           this.callbacks.onBackOnline();
         }
         this.wasAuthenticatedOnce = true;
         if (!msg.restoredPlayerId && !this.registeringNew) clearCreds();
-        if (msg.profile) this.profileToken = msg.profile.profileToken;
+        if (msg.profile) this.restoreProfile(msg.profile);
         this.callbacks.onHelloOk(msg);
         break;
       case 'hello_error':
@@ -388,20 +388,20 @@ export class GeoWsClient {
           if (!this.registeringNew) clearCreds();
           clearStoredSessionToken();
           this.fatalStop = true;
-        } else if (msg.code === 'replaced_by_new_tab') {
+        } else if (msg.code === 'replaced_by_new_tab' || msg.code === 'update_required') {
           this.fatalStop = true;
         }
         this.callbacks.onHelloError(msg);
         break;
       case 'join_ok':
+        this.admitted = true;
         this.registeringNew = false;
-        this.profileToken = msg.profile.profileToken;
+        this.restoreProfile(msg.profile);
         saveCreds({ playerId: msg.playerId, playerSecret: msg.playerSecret });
         this.callbacks.onJoinOk(msg);
         break;
       case 'join_error':
-        if (msg.code === 'profile_token_required' || msg.code === 'profile_store_unavailable')
-          this.fatalStop = true;
+        if (msg.code === 'profile_token_required') this.fatalStop = true;
         this.callbacks.onJoinError(msg);
         break;
       case 'ack':
@@ -413,14 +413,6 @@ export class GeoWsClient {
         break;
       case 'vision_check_result':
         this.callbacks.onVisionCheckResult(msg);
-        break;
-      case 'state':
-        this.telemetry.state(msg.view);
-        if (!this.reportedViewport && msg.view.viewerId !== '__unjoined__') {
-          this.reportedViewport = true;
-          this.sendViewport();
-        }
-        this.callbacks.onState(msg);
         break;
       case 'round_closing':
         this.callbacks.onRoundClosing(msg.gen);
@@ -434,7 +426,11 @@ export class GeoWsClient {
   private viewportTimer: number | undefined;
 
   private sendViewport = () => {
-    this.sendRaw({ type: 'ping', clientNow: Date.now(), viewport: viewportInDevicePixels() });
+    this.sendRaw({
+      type: 'ping',
+      clientNow: Date.now(),
+      viewport: this.admitted ? viewportInDevicePixels() : undefined,
+    });
   };
 
   private onResize = () => {
@@ -472,6 +468,7 @@ export class GeoWsClient {
   }
 
   private clearPingLoop(): void {
+    this.admitted = false;
     this.reportedViewport = false;
     window.clearTimeout(this.viewportTimer);
     window.removeEventListener('resize', this.onResize);
@@ -494,4 +491,4 @@ export class GeoWsClient {
   }
 }
 
-export type { ClientViewState };
+export type { ClientViewState, WsClientCallbacks };

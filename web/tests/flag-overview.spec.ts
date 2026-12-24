@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { historicalWin } from '../../test/fixtures/returning-profile';
-import { startRooms } from './account-rooms-helpers';
+import { startRooms, submitLegacyClaim } from './account-rooms-helpers';
 import { capture } from './results-screens';
 
 const guest = {
@@ -57,7 +57,7 @@ async function openOverview(page: Page, url: string) {
   await page.getByLabel('Логин', { exact: true }).fill('overview-guest');
   await page.getByLabel('Новый пароль', { exact: true }).fill('synthetic-overview-password');
   await page.getByLabel('Код профиля', { exact: true }).fill(guest.profileToken);
-  await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await submitLegacyClaim(page);
   await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Статистика', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Статистика' });

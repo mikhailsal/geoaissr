@@ -68,6 +68,7 @@ async function setMuted(page: Page, kind: AudioKind, muted: boolean): Promise<vo
 async function join(page: Page, url: string, name = 'Оля'): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(name);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
 }
 async function startRound(page: Page): Promise<void> {
@@ -171,6 +172,7 @@ test('native audio follows the round and mute controls', async ({ page }) => {
     await page.goto(server.hostUrl);
     expect((await trace(page)).starts).toEqual([]);
     await page.getByLabel('Ваше имя').fill('Оля');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await setMuted(page, 'effects', true);
     await setMuted(page, 'effects', false);
@@ -854,6 +856,7 @@ test('touch gestures unlock native audio on release without a keyboard', async (
     await observeAudio(page);
     await page.goto(server.hostUrl);
     await page.getByLabel('Ваше имя').fill('Тап');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).tap();
     const lobby = await started(page, 'round-loop-suspense');
     await page.getByRole('button', { name: 'Начать', exact: true }).tap();

@@ -1,3 +1,4 @@
+import { entry, invitation, acceptedJoin } from './ws-test-entry.ts';
 import { formatProfileToken } from '../../shared/profile-token.ts';
 import { expect, test } from 'bun:test';
 import path from 'node:path';
@@ -16,9 +17,9 @@ test('a full match rejects a new invitation without creating a profile but the s
     const profiles = path.join(root, 'profiles.json');
     const before = readFileSync(profiles, 'utf8');
     const guest = await connect(f.url);
-    guest.send({ type: 'hello', token: 'guest' });
+    guest.send(invitation('guest'));
     await guest.next('hello_ok');
-    guest.send({ type: 'join', seq: 1, nick: 'Late', color: 'p-1' });
+    guest.send(acceptedJoin(1, 'Late', 'p-1'));
     expect((await guest.next('join_error')).code).toBe('room_full');
     expect(readFileSync(profiles, 'utf8')).toBe(before);
     const resumed = await login(f, owner.profile);
@@ -39,12 +40,26 @@ test('a late profile can fill the twelfth seat but the next profile must wait', 
     const playerId = owner.playerId;
     for (let i = 0; i < 10; i++) expect(f.shell.dispatch({ type: 'add_bot', playerId })).toBe('ok');
     expect(f.shell.dispatch({ type: 'start_match', playerId })).toBe('ok');
-    const guest = await f.profiles.create({ nick: 'Late', color: 'p-1', role: 'guest' });
-    const extra = await f.profiles.create({ nick: 'Later', color: 'p-2', role: 'guest' });
+    const guest = await f.profiles.create({
+      diagnosticsAccepted: true,
+      nick: 'Late',
+      color: 'p-1',
+      role: 'guest',
+    });
+    const extra = await f.profiles.create({
+      diagnosticsAccepted: true,
+      nick: 'Later',
+      color: 'p-2',
+      role: 'guest',
+    });
     const { ok } = await login(f, guest);
     expect(f.shell.getState().players[ok.playerId]?.isSpectator).toBe(true);
     const rejected = await connect(f.url);
-    rejected.send({ type: 'profile_login', profileToken: formatProfileToken(extra.profileToken) });
+    rejected.send({
+      type: 'profile_login',
+      ...entry(),
+      profileToken: formatProfileToken(extra.profileToken),
+    });
     expect((await rejected.next('profile_login_error')).code).toBe('room_full');
     expect(f.shell.getState().playerOrder).toHaveLength(2);
   } finally {

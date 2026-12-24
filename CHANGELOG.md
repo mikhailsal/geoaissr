@@ -2,6 +2,14 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.34] - 2026-12-24
+
+### Changed
+
+- **Account sessions (#161)** Stay signed in across server restarts and updates. Each device has its own 90-day inactivity window. Account settings let you sign out here or on all devices. The first upgrade requires a fresh sign-in. Operators should read the [rollback instructions](docs/rooms-migration.md#upgrading-and-rolling-back-player-access) before switching versions.
+- **Browser diagnostics (#163)** Both launchers now require a one-time acknowledgement per profile instead of a browser switch. Read **«Подробнее»** before entry or **«Диагностика»** in settings. Reports go to the game server after you join a room. Creating a room does not grant access to reports.
+- **Personal statistics (#157)** Completed games now appear by default. Switch to unfinished games or both, or exclude individual games from **«Прошлые игры»** and restore them from **«Исключённые»**. Your choices do not affect other players, lobby trophies or the win table.
+
 ## [0.7.33] - 2026-12-23
 
 ### Fixed

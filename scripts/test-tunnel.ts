@@ -32,13 +32,30 @@ async function runPingLoop(wsUrl: string, token: string, holdSec: number): Promi
     ws.addEventListener(
       'open',
       () => {
-        ws.send(JSON.stringify({ type: 'hello', token }));
+        ws.send(
+          JSON.stringify({
+            type: 'hello',
+            token,
+            diagnosticsVersion: 1,
+            browserId: crypto.randomUUID(),
+          }),
+        );
       },
       { once: true },
     );
     ws.addEventListener('message', (ev) => {
       const m = JSON.parse(String(ev.data)) as { type: string };
       if (m.type === 'hello_ok' && !authed) {
+        ws.send(
+          JSON.stringify({
+            type: 'join',
+            seq: 1,
+            nick: 'Tunnel',
+            color: 'p-1',
+            diagnosticsAccepted: true,
+          }),
+        );
+      } else if (m.type === 'join_ok' && !authed) {
         authed = true;
         clearTimeout(t);
         resolve();

@@ -66,6 +66,7 @@ async function startPages(fail: (asset: string) => boolean) {
 async function joinLobby(page: Page, url: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill('Игрок');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.locator('article canvas[data-avatar-renderer]').first()).toBeVisible({
     timeout: 15_000,

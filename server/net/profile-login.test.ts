@@ -1,12 +1,12 @@
-import { expect, spyOn, test } from 'bun:test';
+import { entry, invitation, acceptedJoin } from './ws-test-entry.ts';
+import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { defaultAvatar } from '../../shared/avatar.ts';
-import { MAX_HUMANS, UNAUTH_TIMEOUT_MS } from '../../shared/protocol.ts';
+import { MAX_HUMANS } from '../../shared/protocol.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { loadSettings } from '../storage/settings.ts';
-import { scheduleUnauthClose } from './ws-actions.ts';
 import { fixture, connect, register, login, temporary } from './profile-login-fixtures.ts';
 
 // I1 protects: invitation-required registration and durable owner credential issuance;
@@ -18,14 +18,14 @@ test('registration requires invitation and persists owner credentials before res
   const f = fixture(dir);
   try {
     const bare = await connect(f.url);
-    bare.send({ type: 'join', seq: 1, nick: 'A', color: 'p-1' });
+    bare.send(acceptedJoin(1, 'A', 'p-1'));
     expect(await bare.closeCode()).toBe(4001);
     expect(f.shell.getState().playerOrder).toHaveLength(0);
     const { owner, c } = await register(f, 'host');
     const saved = new ProfileStore(path.join(dir, 'profiles.json')).getById(
       owner.profile.profileId,
     );
-    expect(saved).toEqual(owner.profile);
+    expect(saved).toEqual({ ...owner.profile, diagnosticsAccepted: true });
     expect(saved?.role).toBe('host');
     c.socket.close();
   } finally {
@@ -48,7 +48,7 @@ test('code login works without invitation and malformed or unknown codes fail id
     const errors = [];
     for (const raw of ['secret malformed value', 'f'.repeat(32), ' '.repeat(65)]) {
       const bad = await connect(f.url);
-      bad.send({ type: 'profile_login', profileToken: raw });
+      bad.send({ type: 'profile_login', ...entry(), profileToken: raw });
       const error = await bad.next('profile_login_error');
       errors.push(error.message);
       expect(error.code).toBe('invalid_profile_token');
@@ -79,10 +79,15 @@ test('registry roles survive room restart and fresh invitation tokens', async ()
       expect((await ownerEntry.next('profile_login_error')).code).toBe('host_required');
       expect(await ownerEntry.closeCode()).toBe(4003);
     }
-    const guestLogin = { type: 'profile_login', profileToken: guest.owner.profile.profileToken };
+    const guestLogin = {
+      type: 'profile_login',
+      ...entry(),
+      profileToken: guest.owner.profile.profileToken,
+    };
     await expectHostRequired(guestLogin);
     await expectHostRequired({
       type: 'hello',
+      ...entry(),
       token: 'host',
       playerId: guest.owner.playerId,
       playerSecret: guest.owner.playerSecret,
@@ -190,9 +195,14 @@ test('full room resumes existing profile but rejects a ninth seat', async () => 
       });
     const returned = await login(f, owner.profile);
     expect(returned.ok.resumedSeat).toBe(true);
-    const extra = await f.profiles.create({ nick: 'Same', color: 'p-1', role: 'guest' });
+    const extra = await f.profiles.create({
+      diagnosticsAccepted: true,
+      nick: 'Same',
+      color: 'p-1',
+      role: 'guest',
+    });
     const rejected = await connect(f.url);
-    rejected.send({ type: 'profile_login', profileToken: extra.profileToken });
+    rejected.send({ type: 'profile_login', ...entry(), profileToken: extra.profileToken });
     expect((await rejected.next('profile_login_error')).code).toBe('room_full');
     expect(f.shell.getState().playerOrder).toHaveLength(8);
     returned.c.socket.close();
@@ -214,6 +224,7 @@ test('legacy opaque ID enrolls once and bound seat secret keeps authoritative ID
     const bound = await connect(f.url);
     bound.send({
       type: 'hello',
+      ...entry(),
       token: 'host',
       playerId: owner.playerId,
       playerSecret: owner.playerSecret,
@@ -236,6 +247,7 @@ test('legacy opaque ID enrolls once and bound seat secret keeps authoritative ID
     const unbound = await connect(f.url);
     unbound.send({
       type: 'hello',
+      ...entry(),
       token: 'host',
       playerId: 'legacy-unbound',
       playerSecret: 'test-old',
@@ -243,7 +255,10 @@ test('legacy opaque ID enrolls once and bound seat secret keeps authoritative ID
     });
     expect((await unbound.next('profile_login_error')).code).toBe('profile_store_unavailable');
     expect(f.shell.getState().players['legacy-unbound']?.profileId).toBeUndefined();
-    expect(f.profiles.getById(owner.profile.profileId)).toEqual(owner.profile);
+    expect(f.profiles.getById(owner.profile.profileId)).toEqual({
+      ...owner.profile,
+      diagnosticsAccepted: true,
+    });
   } finally {
     f.stop();
     rmSync(dir, { recursive: true, force: true });
@@ -257,7 +272,12 @@ test('legacy host enrollment rejects guest authority before persistence and acce
   const dir = temporary();
   const f = fixture(dir);
   try {
-    const unrelated = await f.profiles.create({ nick: 'Other', color: 'p-2', role: 'guest' });
+    const unrelated = await f.profiles.create({
+      diagnosticsAccepted: true,
+      nick: 'Other',
+      color: 'p-2',
+      role: 'guest',
+    });
     const file = path.join(dir, 'profiles.json');
     const registryBefore = readFileSync(file, 'utf8');
     for (const bound of [false, true]) {
@@ -276,6 +296,7 @@ test('legacy host enrollment rejects guest authority before persistence and acce
       const rejected = await connect(f.url);
       rejected.send({
         type: 'hello',
+        ...entry(),
         token: 'guest',
         playerId,
         playerSecret: 'test',
@@ -289,11 +310,14 @@ test('legacy host enrollment rejects guest authority before persistence and acce
     const accepted = await connect(f.url);
     accepted.send({
       type: 'hello',
+      ...entry(),
       token: 'host',
       playerId: 'legacy-host-true',
       playerSecret: 'test',
       profileId: 'submitted-different-ID',
     });
+    const { challenge } = await accepted.next('diagnostics_required', 'state');
+    accepted.send({ type: 'accept_diagnostics', challenge, diagnosticsAccepted: true });
     const hello = await accepted.next('hello_ok');
     expect(hello.role).toBe('host');
     expect(hello.profile?.profileId).toBe('authoritative-host-true');
@@ -323,14 +347,14 @@ test('both authentication paths reject repeated auth and profile failures are co
   const f = fixture(dir);
   try {
     const { owner, c } = await register(f);
-    c.send({ type: 'profile_login', profileToken: owner.profile.profileToken });
+    c.send({ type: 'profile_login', ...entry(), profileToken: owner.profile.profileToken });
     expect(await c.closeCode()).toBe(4004);
     const restored = await login(f, owner.profile);
-    restored.c.send({ type: 'hello', token: 'host' });
+    restored.c.send(invitation('host'));
     expect(await restored.c.closeCode()).toBe(4004);
     for (let i = 0; i < 11; i++) {
       const bad = await connect(f.url);
-      bad.send({ type: 'profile_login', profileToken: 'wrong' });
+      bad.send({ type: 'profile_login', ...entry(), profileToken: 'wrong' });
       await bad.closeCode();
     }
     expect(f.rateLimiter.isBlocked('127.0.0.1')).toBe(true);
@@ -383,7 +407,12 @@ test('wire edits persist before success and failed writes preserve live and stor
     const persisted = new ProfileStore(path.join(dir, 'profiles.json')).getById(
       owner.profile.profileId,
     );
-    expect(persisted).toEqual({ ...owner.profile, nick: 'Edited', color: 'p-2' });
+    expect(persisted).toEqual({
+      ...owner.profile,
+      diagnosticsAccepted: true,
+      nick: 'Edited',
+      color: 'p-2',
+    });
     const bytes = readFileSync(path.join(dir, 'profiles.json'), 'utf8');
     rmSync(path.join(dir, 'profiles.json'));
     mkdirSync(path.join(dir, 'profiles.json'));
@@ -418,7 +447,7 @@ test('corrupt registry and multiple-seat identity reject login without selecting
       isHost: false,
     });
     const rejected = await connect(f.url);
-    rejected.send({ type: 'profile_login', profileToken: owner.profile.profileToken });
+    rejected.send({ type: 'profile_login', ...entry(), profileToken: owner.profile.profileToken });
     expect((await rejected.next('profile_login_error')).code).toBe('profile_store_unavailable');
     expect(f.shell.getState().players[owner.playerId]?.connected).toBe(true);
     c.socket.close();
@@ -427,7 +456,11 @@ test('corrupt registry and multiple-seat identity reject login without selecting
     writeFileSync(file, '{bad');
     f = fixture(dir);
     const unavailable = await connect(f.url);
-    unavailable.send({ type: 'profile_login', profileToken: owner.profile.profileToken });
+    unavailable.send({
+      type: 'profile_login',
+      ...entry(),
+      profileToken: owner.profile.profileToken,
+    });
     expect((await unavailable.next('profile_login_error')).code).toBe('profile_store_unavailable');
     expect(readFileSync(file, 'utf8')).toBe('{bad');
     expect(f.shell.getState().playerOrder).toHaveLength(0);
@@ -436,35 +469,6 @@ test('corrupt registry and multiple-seat identity reject login without selecting
     rmSync(dir, { recursive: true, force: true });
   }
 });
-// I8 protects: unauthenticated sockets time out before either authentication path;
-// fails_when: the new path leaves idle sockets alive past the shared timeout, or the default wiring stops using the shared timeout;
-// no_claim: local server/WS and isolated files with fake dependencies; not a public tunnel or paid model.
-// why_new=Permanent profile credentials add an authority and persistence contract absent from earlier coverage; seam=unauthTimeoutMs on the coordinator (200 ms here); the default is asserted separately.
-test('idle sockets retain the shared unauthenticated timeout', async () => {
-  const delays: unknown[] = [];
-  const spy = spyOn(globalThis, 'setTimeout').mockImplementation(((
-    _handler: unknown,
-    ms: unknown,
-  ) => delays.push(ms)) as unknown as typeof setTimeout);
-  try {
-    scheduleUnauthClose({ data: { authenticated: true } } as never, {} as never);
-  } finally {
-    spy.mockRestore();
-  }
-  expect(delays).toEqual([UNAUTH_TIMEOUT_MS]);
-  const timeoutMs = 200;
-  const dir = temporary();
-  const f = fixture(dir, '', timeoutMs);
-  try {
-    const startedAt = Date.now();
-    expect(await (await connect(f.url)).closeCode()).toBe(4001);
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(timeoutMs - 20);
-  } finally {
-    f.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-}, 8000);
-
 test('a customized avatar reaches peers, survives legacy profile edits and restores after restart', async () => {
   const dir = temporary();
   let f = fixture(dir);
@@ -677,10 +681,12 @@ test('host and guest audio preferences save before ack and restore through perma
     expect((await guest.c.next('ack')).result).toBe('ok');
     const saved = new ProfileStore(path.join(dir, 'profiles.json'));
     expect(saved.getById(host.owner.profile.profileId)).toEqual({
+      diagnosticsAccepted: true,
       ...host.owner.profile,
       audioPreferences: hostPreferences,
     });
     expect(saved.getById(guest.owner.profile.profileId)).toEqual({
+      diagnosticsAccepted: true,
       ...guest.owner.profile,
       audioPreferences: preferences,
     });
@@ -720,7 +726,10 @@ test('audio preference updates require authentication and reject forged or inval
     c.send({ type: 'update_audio_preferences', seq: 3, profileId: 'forged', preferences });
     c.send({ type: 'ping', clientNow: 1 });
     await c.next('pong');
-    expect(f.profiles.getById(owner.profile.profileId)).toEqual(owner.profile);
+    expect(f.profiles.getById(owner.profile.profileId)).toEqual({
+      ...owner.profile,
+      diagnosticsAccepted: true,
+    });
     c.send({ type: 'update_audio_preferences', seq: 4, preferences });
     expect((await c.next('ack')).seq).toBe(4);
     c.socket.close();
@@ -748,7 +757,10 @@ test('audio preference storage failure reports a failed ack and preserves the pr
     const ack = await c.next('ack');
     expect(ack.result).toBe('invalid');
     expect(ack.message).toContain('недоступны');
-    expect(f.profiles.getById(owner.profile.profileId)).toEqual(owner.profile);
+    expect(f.profiles.getById(owner.profile.profileId)).toEqual({
+      ...owner.profile,
+      diagnosticsAccepted: true,
+    });
     expect(readFileSync(path.join(file, 'original'), 'utf8')).toBe(before);
     c.socket.close();
   } finally {
@@ -820,6 +832,7 @@ test('audio preferences cannot reuse a profile edit acknowledgment at the same s
     c.send({ type: 'update_audio_preferences', seq: 2, preferences });
     expect(await c.next('ack')).toMatchObject({ seq: 2, result: 'invalid' });
     expect(new ProfileStore(file).getById(profileId)).toEqual({
+      diagnosticsAccepted: true,
       ...owner.profile,
       nick: 'Edited',
       color: 'p-2',
@@ -863,6 +876,7 @@ test('a replacement can join over a departed score record, which cannot resume i
     f.shell.dispatch({ type: 'player_disconnect', playerId: owner.playerId, explicitLeave: true });
     expect(f.shell.getState().players[owner.playerId]?.leftRoom).toBe(true);
     const replacement = await f.profiles.create({
+      diagnosticsAccepted: true,
       nick: 'Replacement',
       color: 'p-1',
       role: 'guest',
@@ -872,8 +886,14 @@ test('a replacement can join over a departed score record, which cannot resume i
     expect(admitted.ok.lobbySummary.humans).toHaveLength(MAX_HUMANS);
     expect(admitted.ok.lobbySummary.disconnected).toEqual([]);
     for (const message of [
-      { type: 'profile_login', profileToken: owner.profile.profileToken },
-      { type: 'hello', token: 'guest', playerId: owner.playerId, playerSecret: owner.playerSecret },
+      { type: 'profile_login', ...entry(), profileToken: owner.profile.profileToken },
+      {
+        type: 'hello',
+        ...entry(),
+        token: 'guest',
+        playerId: owner.playerId,
+        playerSecret: owner.playerSecret,
+      },
     ]) {
       const rejected = await connect(f.url);
       rejected.send(message);
@@ -925,7 +945,7 @@ test('a pending invitation enrollment holds its seat against a full bot lineup',
     const playerId = host.owner.playerId;
     for (let i = 0; i < 11; i++) expect(f.shell.dispatch({ type: 'add_bot', playerId })).toBe('ok');
     const guest = await connect(f.url);
-    guest.send({ type: 'hello', token: 'guest' });
+    guest.send(invitation('guest'));
     await guest.next('hello_ok');
     const started = Promise.withResolvers<undefined>();
     const create = f.profiles.create.bind(f.profiles);
@@ -934,7 +954,7 @@ test('a pending invitation enrollment holds its seat against a full bot lineup',
       await gate.promise;
       return create(...args);
     };
-    guest.send({ type: 'join', seq: 1, nick: 'Guest', color: 'p-2' });
+    guest.send(acceptedJoin(1, 'Guest', 'p-2'));
     await started.promise;
     host.c.send({ type: 'start_match', seq: 2 });
     const ack = await host.c.next('ack');

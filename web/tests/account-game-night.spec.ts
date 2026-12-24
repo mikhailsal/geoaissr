@@ -1,9 +1,13 @@
 import { expect, request, test, type Page } from '@playwright/test';
 import manifest from '../../package.json' with { type: 'json' };
 import { MAX_HUMANS, type ClientViewState, type ServerMessage } from '../../shared/protocol';
-import type { StatisticsOverview } from '../../shared/statistics';
+import {
+  encodeStatisticsViewer,
+  statisticsViewerHeader,
+  type StatisticsOverview,
+} from '../../shared/statistics';
 import { historicalWin } from '../../test/fixtures/returning-profile';
-import { enroll, startRooms } from './account-rooms-helpers';
+import { enroll, startRooms, submitLegacyClaim } from './account-rooms-helpers';
 import { openRoundMenu, roundMapReady } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 import { showFinal } from './results-fixture';
@@ -24,7 +28,7 @@ async function claim(page: Page, origin: string) {
   await page.getByLabel('Логин').fill('returner');
   await page.getByLabel('Новый пароль').fill(password);
   await page.getByLabel('Код профиля', { exact: true }).fill(legacy.profileToken);
-  await button(page, 'Создать аккаунт').click();
+  await submitLegacyClaim(page);
   await expect(page.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
   const me = await page.request.get(`${origin}/api/account/me`);
   expect(await me.json()).toMatchObject({
@@ -281,7 +285,9 @@ test('two invited groups finish independent matches after the returning host rec
     await publicHealth(owner, origin, 2, 1, 3);
     await finish(second, peer);
     await publicHealth(owner, origin, 2, 0, 2);
-    const stats = await host.request.get(`${origin}/api/statistics?player=self&offset=0`);
+    const stats = await host.request.get(`${origin}/api/statistics?player=self&offset=0`, {
+      headers: { [statisticsViewerHeader]: encodeStatisticsViewer(legacy.profileId) },
+    });
     await expect(stats).toBeOK();
     const history = (await stats.json()) as StatisticsOverview;
     expect(history.selectedPlayer).toMatchObject({ id: 'self', name: legacy.nick, games: 2 });
@@ -336,7 +342,7 @@ test('a full room refuses one more authenticated invitee', async ({ page: owner,
         const login = `seat-${i}`;
         await expect(
           await actor.post('/api/account/enroll', {
-            data: { invite: token, login, nick: login, password },
+            data: { invite: token, login, nick: login, password, diagnosticsAccepted: true },
           }),
         ).toBeOK();
         await expect(await actor.post('/api/rooms/join', { data: { roomId } })).toBeOK();

@@ -26,6 +26,7 @@ const SHORT_ROUND_NOTE =
 async function enterLobby(page: Page, hostUrl: string): Promise<void> {
   await page.goto(hostUrl);
   await page.getByLabel('Ваше имя').fill('Оля');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
 }
 

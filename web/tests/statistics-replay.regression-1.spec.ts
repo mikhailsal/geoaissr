@@ -29,6 +29,7 @@ const explanation = 'Я выбрал эту точку по форме доро�
 async function joinHost(page: Page, url: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill('Наблюдатель');
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Статистика', exact: true })).toBeVisible();
 }

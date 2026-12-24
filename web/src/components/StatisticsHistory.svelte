@@ -1,10 +1,23 @@
 <script lang="ts">
-  import type { StatisticsMatch } from '$shared/statistics';
+  import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
+  import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
   import { getRegionLabelRu } from '$shared/regions';
   import { formatMatchDate, formatStatsMode } from '../lib/statistics';
   import { formatNumberRu, formatDistanceRu } from '../i18n/format';
   import CountryName from './CountryName.svelte';
-  let { matches, onOpen }: { matches: StatisticsMatch[]; onOpen: (id: string) => void } = $props();
+  let {
+    matches,
+    onOpen,
+    excluded,
+    disabled,
+    onUpdate,
+  }: {
+    matches: StatisticsMatch[];
+    onOpen: (id: string) => void;
+    excluded: boolean;
+    disabled: boolean;
+    onUpdate: (update: StatisticsUpdate) => void;
+  } = $props();
 </script>
 
 <section class="panel" aria-label="Результаты партий">
@@ -15,7 +28,8 @@
         <th scope="col">Место</th><th scope="col">Очки</th><th scope="col">Средняя дистанция</th><th
           scope="col">Угадано стран</th
         >
-      </tr></thead
+        <th scope="col"><span class="sr-only">Действия</span></th></tr
+      ></thead
     >
     <tbody>
       {#each matches as game (game.id)}
@@ -42,6 +56,7 @@
           <td><strong>{formatNumberRu(game.score)}</strong></td>
           <td>{m?.averageDistanceKm != null ? formatDistanceRu(m.averageDistanceKm) : '—'}</td>
           <td>{m?.countryAttempts ? `${m.countryHits} из ${m.countryAttempts}` : '—'}</td>
+          <td><StatisticsMatchMenu {game} {excluded} {disabled} {onUpdate} /></td>
         </tr>
       {/each}
     </tbody>

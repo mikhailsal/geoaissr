@@ -1,18 +1,35 @@
+import { z } from 'zod';
 import { lobbyAppearance } from '../../shared/avatar.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
-import type { StatisticsMatchDetail } from '../../shared/statistics.ts';
+import {
+  encodeStatisticsViewer,
+  statisticsViewerHeader,
+  type StatisticsMatchDetail,
+} from '../../shared/statistics.ts';
 import { createFakeRawFrame, formatReplayImage } from '../images/bot-image-service.ts';
 import { GeoError } from '../errors.ts';
 import type { LegacyAnswers } from '../storage/legacy-answers.ts';
 import type { LegacyJournals } from '../storage/legacy-journals.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
-import type { MatchRecord, StoredProfile } from '../../shared/storage-schemas.ts';
+import {
+  statisticsFilterSchema,
+  statisticsMatchIdSchema,
+  type MatchRecord,
+  type StoredProfile,
+} from '../../shared/storage-schemas.ts';
 import { getStatisticsMatch, getStatisticsOverview } from '../storage/statistics.ts';
+import { HttpError, readObject } from '../accounts/http-request.ts';
+import { sharesMatch } from '../storage/statistics-sample.ts';
 import type { RateLimiter } from './rate-limit.ts';
 
 const statisticsPath = '/api/statistics';
-const opaqueIdPattern = /^[A-Za-z0-9_-]{24}$/;
+const preferencesPath = `${statisticsPath}/preferences`;
+const detailPrefix = `${statisticsPath}/matches/`;
+const updateSchema = z.union([
+  z.object({ filter: statisticsFilterSchema }).strict(),
+  z.object({ matchId: statisticsMatchIdSchema, excluded: z.boolean() }).strict(),
+]);
 const headers = { 'cache-control': 'no-store' };
 const error = (status: number) => new Response(null, { status, headers });
 
@@ -75,7 +92,7 @@ function overviewQuery(url: URL) {
   const offset = Number(url.searchParams.get('offset') ?? 0);
   const limit = url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined;
   if (
-    (player !== 'self' && !opaqueIdPattern.test(player)) ||
+    (player !== 'self' && !statisticsMatchIdSchema.safeParse(player).success) ||
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
     (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
@@ -84,9 +101,35 @@ function overviewQuery(url: URL) {
   return { player, offset, limit };
 }
 
+type History = Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'> &
+  Partial<Pick<RoomShell, 'getState'>>;
+
+async function savePreferences(
+  req: Request,
+  shell: History,
+  profiles: ProfileStore,
+  profileId: string,
+  authorized: () => boolean,
+): Promise<Response> {
+  try {
+    const parsed = updateSchema.safeParse(await readObject(req));
+    if (!parsed.success) return error(400);
+    if (!authorized()) return error(401);
+    if (!profiles.admitWrite(profileId)) return error(429);
+    const update = parsed.data;
+    if ('matchId' in update) {
+      await shell.flushMatchWrites();
+      if (!sharesMatch(shell.getMatchRecords(), profileId, update.matchId)) return error(404);
+    }
+    const saved = await profiles.editStatistics(profileId, update, authorized);
+    return saved ? new Response(null, { status: 204, headers }) : error(401);
+  } catch (err) {
+    return error(err instanceof HttpError ? err.status : 503);
+  }
+}
+
 export function createStatisticsHandler(
-  shell: Pick<RoomShell, 'getMatchRecords' | 'flushMatchWrites'> &
-    Partial<Pick<RoomShell, 'getState'>>,
+  shell: History,
   profiles: ProfileStore,
   rateLimiter: RateLimiter,
   recoveredAnswers: LegacyAnswers,
@@ -95,7 +138,6 @@ export function createStatisticsHandler(
   resolveProfile?: (req: Request) => StoredProfile | undefined,
 ) {
   const renderFrame = renderer === 'fake-only' ? renderFakeFrame : renderer;
-  const detailPrefix = `${statisticsPath}/matches/`;
   function avatarFor({ isAi, id, profileId }: MatchRecord['participants'][number]) {
     if (isAi) {
       const bot = shell.getState?.().settings.bots.find((slot) => slot.id === id);
@@ -108,7 +150,7 @@ export function createStatisticsHandler(
     if (url.pathname.startsWith(detailPrefix)) {
       const parts = url.pathname.slice(detailPrefix.length).split('/');
       const [matchId, subresource, round, id] = parts;
-      if (!matchId || !opaqueIdPattern.test(matchId)) return error(404);
+      if (!matchId || !statisticsMatchIdSchema.safeParse(matchId).success) return error(404);
       const match = getStatisticsMatch(
         shell.getMatchRecords(),
         profile.profileId,
@@ -135,7 +177,11 @@ export function createStatisticsHandler(
     const query = overviewQuery(url);
     if (!query) return error(400);
     const { player, offset, limit } = query;
-    const overview = getStatisticsOverview(shell.getMatchRecords(), profile, player, offset, {
+    // A lost response can be followed by a refresh while the commit is still pending.
+    await profiles.flush();
+    const current = profiles.getById(profile.profileId);
+    if (!current) return error(503);
+    const overview = getStatisticsOverview(shell.getMatchRecords(), current, player, offset, {
       includeMatchMetrics: true,
       includeWinTable: true,
       limit,
@@ -143,9 +189,25 @@ export function createStatisticsHandler(
     });
     return overview ? Response.json(overview, { headers }) : error(404);
   }
-  return (req: Request, url: URL, socketIp?: string): Response | Promise<Response> | undefined => {
-    if (url.pathname !== statisticsPath && !url.pathname.startsWith(detailPrefix)) return;
-    if (req.method !== 'GET') return error(405);
+  return statisticsRouter(shell, profiles, rateLimiter, queryStatistics, resolveProfile);
+}
+
+function statisticsRouter(
+  shell: History,
+  profiles: ProfileStore,
+  rateLimiter: RateLimiter,
+  queryStatistics: (url: URL, profile: StoredProfile) => Promise<Response>,
+  resolveProfile?: (req: Request) => StoredProfile | undefined,
+) {
+  return (
+    req: Request,
+    url: URL,
+    socketIp?: string,
+    sessionValid?: () => boolean,
+  ): Response | Promise<Response> | undefined => {
+    const write = url.pathname === preferencesPath;
+    if (!write && url.pathname !== statisticsPath && !url.pathname.startsWith(detailPrefix)) return;
+    if (req.method !== (write ? 'POST' : 'GET')) return error(405);
     const token = req.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{32})$/i)?.[1];
     if (!resolveProfile && !token) return error(401);
     const ip = rateLimiter.extractClientIp(req, socketIp);
@@ -154,6 +216,18 @@ export function createStatisticsHandler(
     if (!profile) {
       rateLimiter.recordAuthFailure(ip);
       return error(401);
+    }
+    if (!profiles.getById(profile.profileId)?.diagnosticsAccepted) return error(401);
+    // Cookies are shared across tabs. A dialog opened by another account must
+    // neither write this profile nor replace its visible sample on refresh.
+    const viewer = req.headers.get(statisticsViewerHeader);
+    if (resolveProfile && viewer !== encodeStatisticsViewer(profile.profileId)) return error(412);
+    if (write) {
+      const authorized = resolveProfile
+        ? sessionValid
+        : () => profiles.getByToken(profile.profileToken)?.profileId === profile.profileId;
+      if (!authorized) return error(401);
+      return savePreferences(req, shell, profiles, profile.profileId, authorized);
     }
     return queryStatistics(url, profile);
   };

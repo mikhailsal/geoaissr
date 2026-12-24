@@ -311,3 +311,79 @@ test('serializes enrollment and edits, skips no-ops, and bounds sustained profil
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('legacy profiles stay pending independently and concurrent acceptance preserves edits', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'profiles-diagnostics-'));
+  try {
+    const file = path.join(dir, 'profiles.json');
+    const store = new ProfileStore(file);
+    const input = { nick: 'Same', color: 'p-1', role: 'guest' } as const;
+    const a = await store.create(input);
+    const b = await store.create(input);
+    const loaded = new ProfileStore(file);
+    expect(loaded.getById(a.profileId)).not.toHaveProperty('diagnosticsAccepted');
+    expect(await rejected(loaded.acceptDiagnostics(b.profileId, () => false))).toBeInstanceOf(
+      Error,
+    );
+    const [saved] = await Promise.all([
+      loaded.acceptDiagnostics(a.profileId),
+      loaded.edit(a.profileId, 'Updated', 'p-2'),
+      loaded.acceptDiagnostics(a.profileId),
+    ]);
+    expect(saved).toEqual({ ...a, diagnosticsAccepted: true });
+    const restarted = new ProfileStore(file);
+    expect(restarted.getByToken(a.profileToken)).toEqual({
+      ...a,
+      diagnosticsAccepted: true,
+      nick: 'Updated',
+      color: 'p-2',
+    });
+    expect(restarted.getByToken(b.profileToken)).toEqual(b);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('statistics merge inside the registry queue and recheck authority before publication', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'profiles-statistics-'));
+  try {
+    const file = path.join(dir, 'profiles.json');
+    const store = new ProfileStore(file);
+    const a = await store.create({
+      diagnosticsAccepted: true,
+      nick: 'Owner',
+      color: 'p-1',
+      role: 'host',
+    });
+    const b = await store.create({
+      diagnosticsAccepted: true,
+      nick: 'Peer',
+      color: 'p-2',
+      role: 'guest',
+    });
+    const first = 'a'.repeat(24);
+    const last = 'b'.repeat(24);
+    const authorized = () => true;
+    const results = await Promise.all([
+      store.editStatistics(a.profileId, { filter: 'all' }, authorized),
+      store.editStatistics(a.profileId, { matchId: first, excluded: true }, authorized),
+      store.editStatistics(b.profileId, { filter: 'all' }, authorized),
+      store.editStatistics(a.profileId, { matchId: last, excluded: true }, authorized),
+      store.edit(a.profileId, 'Renamed', 'p-3'),
+      store.editStatistics(a.profileId, { filter: 'unfinished' }, authorized),
+      store.editStatistics(a.profileId, { matchId: first, excluded: false }, authorized),
+      store.editStatistics(a.profileId, { filter: 'completed' }, () => false),
+    ]);
+    expect(results.at(-1)).toBe(false);
+    const reopened = new ProfileStore(file);
+    expect(reopened.getById(a.profileId)).toMatchObject({
+      statisticsFilter: 'unfinished',
+      excludedMatchIds: [last],
+      nick: 'Renamed',
+      color: 'p-3',
+    });
+    expect(reopened.getById(b.profileId)).toEqual({ ...b, statisticsFilter: 'all' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

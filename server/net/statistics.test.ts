@@ -1,10 +1,11 @@
 import { defaultAvatar } from '../../shared/avatar.ts';
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
+import { encodeStatisticsViewer, statisticsViewerHeader } from '../../shared/statistics.ts';
 import type { StatisticsMatchDetail, StatisticsOverview } from '../../shared/statistics.ts';
 import { makeThumb } from '../bots/thumbs.ts';
 import { GeoError } from '../errors.ts';
@@ -17,6 +18,10 @@ import { createQuotaManager } from '../storage/quota.ts';
 import { getStatisticsOverview } from '../storage/statistics.ts';
 import { createAuthRateLimiter } from './rate-limit.ts';
 import { createStatisticsHandler } from './statistics.ts';
+
+function acceptedProfile(profiles: ProfileStore, input: Parameters<ProfileStore['create']>[0]) {
+  return profiles.create({ ...input, diagnosticsAccepted: true });
+}
 
 const archivedCamera = {
   panoId: 'saved',
@@ -122,8 +127,8 @@ test('statistics endpoints use profile authorization for replay and participant 
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
     const [owner, stranger] = await Promise.all([
-      profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' }),
-      profiles.create({ nick: 'Stranger', color: 'p-2', role: 'guest' }),
+      acceptedProfile(profiles, { nick: 'Owner', color: 'p-1', role: 'host' }),
+      acceptedProfile(profiles, { nick: 'Stranger', color: 'p-2', role: 'guest' }),
     ]);
     const frameId = 'a'.repeat(32);
     const record = matchRecord(owner.profileId, frameId);
@@ -196,7 +201,7 @@ test('statistics opened immediately after a match include it once the write sett
   const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-write-'));
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
-    const owner = await profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' });
+    const owner = await acceptedProfile(profiles, { nick: 'Owner', color: 'p-1', role: 'host' });
     const records: MatchRecord[] = [];
     const pending = Promise.withResolvers<undefined>();
     const handler = createStatisticsHandler(
@@ -224,8 +229,8 @@ test('the replay API only returns the signed-in player’s human trail', async (
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
     const [owner, guest] = await Promise.all([
-      profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' }),
-      profiles.create({ nick: 'Guest', color: 'p-3', role: 'guest' }),
+      acceptedProfile(profiles, { nick: 'Owner', color: 'p-1', role: 'host' }),
+      acceptedProfile(profiles, { nick: 'Guest', color: 'p-3', role: 'guest' }),
     ]);
     const record = matchRecord(owner.profileId, 'a'.repeat(32));
     const round = record.rounds[0];
@@ -295,8 +300,12 @@ test('directory replay offers only local frames from a shared match and round', 
   const dir = mkdtempSync(path.join(tmpdir(), 'directory-frames-'));
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
-    const owner = await profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' });
-    const stranger = await profiles.create({ nick: 'Guest', color: 'p-2', role: 'guest' });
+    const owner = await acceptedProfile(profiles, { nick: 'Owner', color: 'p-1', role: 'host' });
+    const stranger = await acceptedProfile(profiles, {
+      nick: 'Guest',
+      color: 'p-2',
+      role: 'guest',
+    });
     const realId = 'a'.repeat(32);
     const fakeId = 'c'.repeat(32);
     const record = matchRecord(owner.profileId, realId);
@@ -318,7 +327,8 @@ test('directory replay offers only local frames from a shared match and round', 
     const prefix = `http://localhost/api/statistics/matches/${match.id}`;
     function get(suffix: string, viewer = owner) {
       const url = new URL(`${prefix}${suffix}`);
-      return archive(viewer, new Request(url), url, '127.0.0.1');
+      const headers = { [statisticsViewerHeader]: encodeStatisticsViewer(viewer.profileId) };
+      return archive(viewer, new Request(url, { headers }), url, '127.0.0.1');
     }
     const response = await get('');
     if (!response) throw new Error('Missing match response');
@@ -347,7 +357,7 @@ test('an NMPZ observation survives the live cache in match history', async () =>
   const dir = mkdtempSync(path.join(tmpdir(), 'directory-nmpz-'));
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
-    const owner = await profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' });
+    const owner = await acceptedProfile(profiles, { nick: 'Owner', color: 'p-1', role: 'host' });
     const thumbs = createThumbStore();
     const quota = createQuotaManager(path.join(dir, 'quota.json'));
     const images = createBotImageService({
@@ -392,7 +402,8 @@ test('an NMPZ observation survives the live cache in match history', async () =>
     const prefix = `http://localhost/api/statistics/matches/${match.id}`;
     function get(suffix: string) {
       const url = new URL(`${prefix}${suffix}`);
-      return archive(owner, new Request(url), url, '127.0.0.1');
+      const headers = { [statisticsViewerHeader]: encodeStatisticsViewer(owner.profileId) };
+      return archive(owner, new Request(url, { headers }), url, '127.0.0.1');
     }
     const detail = (await (await get(''))?.json()) as StatisticsMatchDetail;
     expect(detail.nmpz).toBe(true);
@@ -421,8 +432,8 @@ test('statistics resolve only the selected profile and reflect wardrobe changes'
   const dir = mkdtempSync(path.join(tmpdir(), 'statistics-portrait-'));
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
-    const owner = await profiles.create({ nick: 'Owner', role: 'host', color: 'p-1' });
-    const peer = await profiles.create({
+    const owner = await acceptedProfile(profiles, { nick: 'Owner', role: 'host', color: 'p-1' });
+    const peer = await acceptedProfile(profiles, {
       nick: 'Twin',
       role: 'guest',
       color: 'p-2',
@@ -472,8 +483,8 @@ test('win tables are scoped to participation even for hosts, never to the whole 
   const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-wins-'));
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
-    const host = await profiles.create({ nick: 'Host', color: 'p-1', role: 'host' });
-    const guest = await profiles.create({ nick: 'Guest', color: 'p-2', role: 'guest' });
+    const host = await acceptedProfile(profiles, { nick: 'Host', color: 'p-1', role: 'host' });
+    const guest = await acceptedProfile(profiles, { nick: 'Guest', color: 'p-2', role: 'guest' });
     const record = matchRecord(guest.profileId, 'a'.repeat(32));
     const handler = createStatisticsHandler(
       { getMatchRecords: () => [record], flushMatchWrites: () => Promise.resolve() },
@@ -544,8 +555,8 @@ test('win tables count private routes exactly but only show public aliases to gu
   const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-statistics-routes-'));
   try {
     const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
-    const guest = await profiles.create({ nick: 'Guest', color: 'p-1', role: 'guest' });
-    const host = await profiles.create({ nick: 'Host', color: 'p-3', role: 'host' });
+    const guest = await acceptedProfile(profiles, { nick: 'Guest', color: 'p-1', role: 'guest' });
+    const host = await acceptedProfile(profiles, { nick: 'Host', color: 'p-3', role: 'host' });
     const route = 'private/primary:free';
     const old = apiMatch(guest.profileId, host.profileId, '21', 'Old', route);
     const other = apiMatch(guest.profileId, host.profileId, '22', 'Atlas', 'private/other');
@@ -847,5 +858,140 @@ test('all standings hide truncated private copies without hiding short public al
       expect(names).toContain('Scout');
       expect(names).toContain(expected);
     }
+  }
+});
+
+function personalApi(
+  profiles: ProfileStore,
+  records: MatchRecord[],
+  accountId?: string,
+  viewer = accountId,
+) {
+  const handler = createStatisticsHandler(
+    { getMatchRecords: () => records, flushMatchWrites: () => Promise.resolve() },
+    profiles,
+    createAuthRateLimiter('local'),
+    {},
+    undefined,
+    undefined,
+    accountId ? () => profiles.getById(accountId) : undefined,
+  );
+  async function request(token: string, route: string, update?: unknown) {
+    const url = new URL(`http://localhost/api/statistics${route}`);
+    const headers = new Headers({ 'content-type': 'application/json' });
+    if (token) headers.set('authorization', `Bearer ${token}`);
+    if (viewer) headers.set(statisticsViewerHeader, encodeStatisticsViewer(viewer));
+    const req = new Request(url, {
+      headers,
+      method: update ? 'POST' : 'GET',
+      body: JSON.stringify(update),
+    });
+    const response = await handler(req, url, undefined, accountId ? () => true : undefined);
+    if (!response) throw new Error('Missing statistics response');
+    return response;
+  }
+  return {
+    request,
+    async get(token: string) {
+      const response = await request(token, '');
+      expect(response.status).toBe(200);
+      return (await response.json()) as StatisticsOverview;
+    },
+    async save(token: string, update: unknown) {
+      return (await request(token, '/preferences', update)).status;
+    },
+    detail: (token: string, id: string) => request(token, `/matches/${id}`),
+  };
+}
+
+test('profile codes and accounts cannot read or edit statistics until acknowledgement', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pending-statistics-'));
+  try {
+    const profiles = new ProfileStore(path.join(dir, 'profiles.json'));
+    const pending = await profiles.create({ nick: 'Owner', color: 'p-1', role: 'host' });
+    const records = [matchRecord(pending.profileId, 'a'.repeat(32))];
+    const match = getStatisticsOverview(records, pending, 'self', 0)?.matches[0];
+    if (!match) throw new Error('Missing pending match');
+    const clients = [
+      [personalApi(profiles, records), pending.profileToken],
+      [personalApi(profiles, records, pending.profileId), ''],
+    ] as const;
+    for (const [api, token] of clients) {
+      expect((await api.request(token, '')).status).toBe(401);
+      expect((await api.detail(token, match.id)).status).toBe(401);
+      expect(await api.save(token, { filter: 'all' })).toBe(401);
+      expect(await api.save(token, { matchId: match.id, excluded: true })).toBe(401);
+    }
+    expect(profiles.getById(pending.profileId)).toEqual(pending);
+    await profiles.acceptDiagnostics(pending.profileId);
+    for (const [api, token] of clients) {
+      expect((await api.get(token)).matches[0]?.id).toBe(match.id);
+      expect((await api.detail(token, match.id)).status).toBe(200);
+      expect(await api.save(token, { filter: 'all' })).toBe(204);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// protects=durable personal changes without revising a shared loss or replay;
+// fails_when=a failed write leaks, a retry toggles or a viewer edits another archive; no_claim=browser rendering.
+test('only participants can exclude their own copy, retry a failure and restore after reopening', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'personal-statistics-'));
+  try {
+    const file = path.join(dir, 'profiles.json');
+    const profiles = new ProfileStore(file);
+    const winner = await acceptedProfile(profiles, { nick: 'Winner', color: 'p-1', role: 'guest' });
+    const loser = await acceptedProfile(profiles, { nick: 'Host', color: 'p-2', role: 'host' });
+    const stranger = await acceptedProfile(profiles, {
+      nick: 'Other',
+      color: 'p-3',
+      role: 'guest',
+    });
+    const records = [apiMatch(winner.profileId, loser.profileId, '01', 'Bot', 'private')];
+    const original = structuredClone(records);
+    const api = personalApi(profiles, records);
+    const token = loser.profileToken;
+    const before = await api.get(token);
+    const other = await api.get(winner.profileToken);
+    const matchId = before.matches[0]?.id;
+    if (!matchId) throw new Error('Missing personal match');
+    expect(before.winTable?.find((row) => row.isSelf)).toMatchObject({ games: 1, wins: 0 });
+    const exclude = { matchId, excluded: true };
+    const stale = personalApi(profiles, records, winner.profileId, loser.profileId);
+    expect(await stale.save('', exclude)).toBe(412);
+    expect(await stale.save('', { filter: 'all' })).toBe(412);
+    expect((await stale.request('', '')).status).toBe(412);
+    expect((await stale.detail('', matchId)).status).toBe(412);
+    const unbound = personalApi(profiles, records, winner.profileId, '');
+    expect(await unbound.save('', exclude)).toBe(412);
+    expect(await api.get(winner.profileToken)).toEqual(other);
+    expect(await api.save('', exclude)).toBe(401);
+    expect(await api.save(stranger.profileToken, exclude)).toBe(404);
+    expect(await api.save(token, { ...exclude, profileId: winner.profileId })).toBe(400);
+    expect(await api.save(token, { filter: 'unknown' })).toBe(400);
+    renameSync(file, `${file}.saved`);
+    mkdirSync(file);
+    expect(await api.save(token, exclude)).toBe(503);
+    expect(await api.get(token)).toEqual(before);
+    rmSync(file, { recursive: true });
+    renameSync(`${file}.saved`, file);
+    expect(await api.save(token, exclude)).toBe(204);
+    expect(await api.save(token, exclude)).toBe(204);
+    const reopened = personalApi(new ProfileStore(file), records);
+    const hidden = await reopened.get(token);
+    expect(hidden.excludedMatches?.map((m) => m.id)).toEqual([matchId]);
+    expect(hidden.matches).toEqual([]);
+    expect(hidden.winTable).toEqual(before.winTable);
+    expect(hidden.winBreakdown).toEqual(before.winBreakdown);
+    expect(await reopened.get(winner.profileToken)).toEqual(other);
+    expect((await reopened.detail(token, matchId)).status).toBe(200);
+    expect((await reopened.detail(stranger.profileToken, matchId)).status).toBe(404);
+    for (let i = 0; i < 2; i++)
+      expect(await reopened.save(token, { matchId, excluded: false })).toBe(204);
+    expect(await reopened.get(token)).toEqual(before);
+    expect(records).toEqual(original);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -17,7 +17,7 @@ import type { RoomShell } from '../engine/shell.ts';
 import type { EngineEvent } from '../engine/types.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
 import type { RateLimiter } from './rate-limit.ts';
-import type { WsClientData } from './ws.ts';
+import type { CoordCtx, WsClientData } from './ws.ts';
 
 const FINAL_CARD_INTERVAL_MS = 500;
 const FINAL_CARD_BURST = 4;
@@ -48,6 +48,30 @@ export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): 
       'Расход за месяц неизвестен: файл квоты повреждён. Сверьте расход в Cloud Console')
     : undefined;
   shell.dispatch({ type: 'quota_updated', quotaSummary, quotaWarning });
+}
+
+export function recordMapsLoad(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: Extract<ClientMessage, { type: 'pano_loaded' | 'map_loaded' }>,
+  playerId: string,
+): AckResult {
+  const common = {
+    shell: ctx.shell,
+    quotaManager: ctx.quotaManager,
+    fakeMode: ctx.fakeMode,
+    playerId,
+  };
+  if (msg.type === 'pano_loaded') {
+    return handlePanoLoadedMsg({ ...common, countedPanoKeys: ctx.countedPanoKeys, msg });
+  }
+  return handleMapLoadedMsg({
+    ...common,
+    connId: ws.data.connId,
+    countedMapKindsByConnId: ctx.countedMapKindsByConnId,
+    countedMapCountsByMatchPlayer: ctx.countedMapCountsByMatchPlayer,
+    msg,
+  });
 }
 
 /** Validate and rate-limit per-match panorama loads before forwarding pano_loaded to RoomShell. */
@@ -398,7 +422,7 @@ const MAX_PENDING_PER_IP = 4;
 export const MAX_UNJOINED_AUTHENTICATED = 8;
 
 function evictOldestUnjoined(sockets: Set<ServerWebSocket<WsClientData>>): void {
-  const unjoined = [...sockets].filter((s) => s.data.authenticated && !s.data.playerId);
+  const unjoined = [...sockets].filter((s) => s.data.authenticatedAt !== null && !s.data.playerId);
   if (unjoined.length < MAX_UNJOINED_AUTHENTICATED) return;
   const oldest = unjoined.sort(
     (a, b) => (a.data.authenticatedAt ?? 0) - (b.data.authenticatedAt ?? 0),
@@ -421,7 +445,7 @@ export function checkUpgradeCapacity(
     return { ok: false, status: 503, message: 'Room connection limit reached' };
   }
   const now = Date.now();
-  const pending = [...sockets].filter((s) => !s.data.authenticated);
+  const pending = [...sockets].filter((s) => s.data.authenticatedAt === null);
   if (pending.length >= MAX_PENDING_AUTH_CONNECTIONS) {
     const idle = pending
       .map((s) => ({ s, age: now - (pendingSince.get(s) ?? now) }))
@@ -434,7 +458,9 @@ export function checkUpgradeCapacity(
       return { ok: false, status: 429, message: 'Too many pending connections' };
     }
   }
-  const pendingIp = [...sockets].filter((s) => !s.data.authenticated && s.data.ip === ip).length;
+  const pendingIp = [...sockets].filter(
+    (s) => s.data.authenticatedAt === null && s.data.ip === ip,
+  ).length;
   if (pendingIp >= MAX_PENDING_PER_IP) {
     return { ok: false, status: 429, message: 'Too many pending connections' };
   }

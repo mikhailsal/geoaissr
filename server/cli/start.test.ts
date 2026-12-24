@@ -472,6 +472,7 @@ test('migrated host must restart in rooms mode and can sign back in', async () =
   await withTempAppEnv(async ({ dataDir }) => {
     const host = await new ProfileStore(path.join(dataDir, 'profiles.json')).create({
       nick: 'Returning host',
+      diagnosticsAccepted: true,
       color: 'p-2',
       role: 'host',
     });

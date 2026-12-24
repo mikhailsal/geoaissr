@@ -18,6 +18,7 @@ test.afterAll(async () => {
 async function join(page: Page, url: string, nick: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(nick);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
   const notice = page.getByRole('button', { name: 'Понятно', exact: true });

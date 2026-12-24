@@ -5,6 +5,9 @@ import { telemetryMessageSchema } from './telemetry.ts';
 import { updateAudioPreferencesMessageSchema } from './audio-preferences.ts';
 import type { AvatarGesture, AvatarAppearance } from './avatar.ts';
 import {
+  type DiagnosticsResponse,
+  type ProfileLoginError,
+  acceptDiagnosticsMessageSchema,
   helloMessageSchema,
   joinMessageSchema,
   profileLoginMessageSchema,
@@ -153,6 +156,7 @@ const roundPinsSentMessageSchema = z.object({
 
 export const clientMessageSchema = z.discriminatedUnion('type', [
   helloMessageSchema,
+  acceptDiagnosticsMessageSchema,
   profileLoginMessageSchema,
   joinMessageSchema,
   updateProfileMessageSchema,
@@ -410,13 +414,9 @@ export interface ProfileLoginOk {
   fakeMode: boolean;
   lobbySummary: LobbySummary;
 }
-export interface ProfileLoginError {
-  type: 'profile_login_error';
-  serverNow: number;
-  code: 'invalid_profile_token' | 'room_full' | 'profile_store_unavailable' | 'host_required';
-  message: string;
-}
+export type { ProfileLoginError } from './profile-messages.ts';
 export type ServerMessage =
+  | DiagnosticsResponse
   | ProfileLoginOk
   | ProfileLoginError
   | { type: 'round_closing'; gen: number }
@@ -431,12 +431,17 @@ export type ServerMessage =
       fakeMode: boolean;
       restoredPlayerId?: string;
       restoredProfileId?: string;
-      lobbySummary: LobbySummary;
+      lobbySummary: LobbySummary | null;
     }
   | {
       type: 'hello_error';
       serverNow: number;
-      code: 'invalid_token' | 'room_full' | 'replaced_by_new_tab' | 'unauth_timeout';
+      code:
+        | 'update_required'
+        | 'invalid_token'
+        | 'room_full'
+        | 'replaced_by_new_tab'
+        | 'unauth_timeout';
       message: string;
     }
   | {
@@ -454,11 +459,12 @@ export type ServerMessage =
         | 'nick_taken'
         | 'color_taken'
         | 'room_full'
+        | 'diagnostics_required'
         | 'bad_nick'
         | 'profile_token_required'
         | 'profile_store_unavailable';
       message: string;
-      lobbySummary: LobbySummary;
+      lobbySummary: LobbySummary | null;
     }
   | {
       type: 'pong';

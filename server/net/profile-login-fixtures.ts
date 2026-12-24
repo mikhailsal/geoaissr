@@ -1,3 +1,4 @@
+import { entry, invitation, acceptedJoin } from './ws-test-entry.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -162,9 +163,9 @@ export async function connect(url: string) {
 }
 export async function register(f: ReturnType<typeof fixture>, role = 'guest', profileId?: string) {
   const c = await connect(f.url);
-  c.send({ type: 'hello', token: role });
+  c.send(invitation(role));
   await c.next('hello_ok');
-  c.send({ type: 'join', seq: 1, nick: 'Same', color: 'p-1', profileId });
+  c.send(acceptedJoin(1, 'Same', 'p-1', profileId));
   const owner = await c.next('join_ok');
   return { c, owner };
 }
@@ -172,6 +173,7 @@ export async function login(f: ReturnType<typeof fixture>, profile: StoredProfil
   const c = await connect(f.url);
   c.send({
     type: 'profile_login',
+    ...entry(),
     profileToken: formatProfileToken(profile.profileToken).toUpperCase(),
   });
   return { c, ok: await c.next('profile_login_ok') };

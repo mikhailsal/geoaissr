@@ -1,5 +1,4 @@
 <script lang="ts">
-  import TelemetryPreference from './TelemetryPreference.svelte';
   import { hasTerminalControlCharacters } from '$shared/display-name';
   import { RU } from '../i18n/ru';
   import { formatProfileToken } from '../lib/profile';
@@ -106,7 +105,6 @@
     {#if !publicOnly && onLogout}<button type="button" class="btn" onclick={onLogout}>Выйти</button
       >{/if}
   </div>
-  {#if !publicOnly}<TelemetryPreference />{/if}
 </form>
 
 <style>

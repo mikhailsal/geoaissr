@@ -33,8 +33,15 @@ async function savedProfile(page: Page): Promise<Profile> {
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel('Ваше имя').fill(name);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
+}
+
+async function submitLegacyDraft(page: Page, nick: string): Promise<void> {
+  await expect(page.getByLabel('Ваше имя')).toHaveValue(nick);
+  await page.getByTestId('diagnostics-consent').check();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
 }
 
 async function guess(page: Page): Promise<void> {
@@ -207,6 +214,7 @@ test('codes restore both roles across origins and restart', async ({ browser }) 
   const restoredGuestContext = await browser.newContext();
   try {
     await host.goto(server.hostUrl);
+    await submitLegacyDraft(host, 'С победами');
     await expectLobbyPlayers(host, 1);
     const hostCode = await codeOf(host);
     await join(guest, server.guestUrl, 'Гость');
@@ -347,6 +355,7 @@ test('duplicate display values and same-origin logout stay isolated', async ({ b
     await second.goto(server.guestUrl);
     await second.getByLabel('Ваше имя').fill('Одинаково');
     await second.getByRole('radio', { name: 'оранжевый', exact: true }).click();
+    await second.getByTestId('diagnostics-consent').check();
     await second.getByRole('button', { name: 'Войти', exact: true }).click();
     await expectLobbyPlayers(second, 2);
     const secondCode = await codeOf(second);
@@ -471,6 +480,7 @@ test('six-hour badges span every phase and individual bot resets survive restart
   const guest = await browser.newPage();
   try {
     await host.goto(server.hostUrl);
+    await submitLegacyDraft(host, 'С победами');
     await expectLobbyPlayers(host, 1);
     await join(guest, server.guestUrl, 'Наблюдатель');
     for (const page of [host, guest]) {
@@ -559,6 +569,7 @@ test('fresh invitation fragments recover code selection, logout and rejected cac
     }, inviteHash);
     await expect(page.getByLabel('Ваше имя')).toBeVisible();
     await page.getByLabel('Ваше имя').fill('Первый фрагмент');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
     const original = await savedProfile(page);
@@ -589,6 +600,7 @@ test('fresh invitation fragments recover code selection, logout and rejected cac
         localStorage.setItem(`geoaissr:profile:${location.origin}`, JSON.stringify(value));
       }, cached);
       await page.reload();
+      if (!('profileToken' in cached)) await submitLegacyDraft(page, cached.nick);
       await expect(page.getByLabel('Код профиля')).toBeVisible();
       await expect(page.getByRole('alert')).toHaveText(error);
       await page.getByRole('button', { name: 'Выйти', exact: true }).click();
@@ -599,6 +611,7 @@ test('fresh invitation fragments recover code selection, logout and rejected cac
       await expect(page.getByLabel('Ваше имя')).toBeVisible();
     }
     await page.getByLabel('Ваше имя').fill('Свежий профиль');
+    await page.getByTestId('diagnostics-consent').check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
     expect((await savedProfile(page)).profileId).not.toBe(original.profileId);
@@ -628,7 +641,10 @@ test('midmatch spectators see their initial code and read-only Enter sends no up
     await expect(host.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
     await spectator.goto(server.guestUrl);
     await spectator.getByLabel('Ваше имя').fill('Поздний наблюдатель');
-    await spectator.getByRole('button', { name: 'Смотреть раунд', exact: true }).click();
+    await expect(spectator.getByText(/Идёт раунд/)).toHaveCount(0);
+    await spectator.getByTestId('diagnostics-consent').check();
+    await spectator.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(spectator.getByText(/^Вы зритель/)).toBeVisible();
     await expect(spectator.getByText(/Сохраните код профиля/)).toBeVisible();
     const code = await codeOf(spectator);
     await spectator.getByRole('button', { name: 'Показать код', exact: true }).click();
@@ -871,6 +887,7 @@ test('host can free an offline lobby seat and the guest can return by code', asy
   try {
     await join(host, server.hostUrl, 'Хост');
     await guest.goto(server.guestUrl);
+    await guest.getByTestId('diagnostics-consent').check();
     const name = guest.getByLabel('Ваше имя');
     await name.fill('Ли\u202eса');
     await expect(guest.getByRole('button', { name: 'Войти', exact: true })).toBeDisabled();

@@ -257,6 +257,7 @@ for (const count of [1, 3, 5, 6, 7, 8]) {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(room.hostUrl);
       await page.getByLabel('Ваше имя').fill(viewer);
+      await page.getByTestId('diagnostics-consent').check();
       await page.getByRole('button', { name: 'Войти', exact: true }).click();
       await page.getByRole('button', { name: 'Понятно', exact: true }).click();
       const layouts = await inspectPage(page, count, 1);

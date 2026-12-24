@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+import { enroll, startRooms } from './account-rooms-helpers';
+
+test('a delayed room restore cannot reserve a seat for a replacement cookie without Web Locks', async ({
+  page,
+  context,
+}) => {
+  const app = await startRooms();
+  const other = await context.newPage();
+  try {
+    const { origin } = new URL(app.url);
+    await enroll(page, app.url, 'alice');
+    const created = await page.request.post(`${origin}/api/rooms/create`, {
+      headers: { origin },
+      data: { name: 'Атлас' },
+    });
+    await expect(created).toBeOK();
+    const { roomId } = (await created.json()) as { roomId: string };
+    const invitation = await page.request.post(`${origin}/api/account/invite`, {
+      headers: { origin },
+      data: {},
+    });
+    await expect(invitation).toBeOK();
+    const { token } = (await invitation.json()) as { token: string };
+    const me = await page.request.get(`${origin}/api/account/me`);
+    const { account } = (await me.json()) as { account: { profileId: string } };
+
+    // Restore the history entry left by a pending link after Alice accepted elsewhere.
+    await page.evaluate(
+      ({ profileId, roomId }) => {
+        history.replaceState({ pendingRoomProfile: profileId }, '', `/?room=${roomId}`);
+      },
+      { profileId: account.profileId, roomId },
+    );
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(Navigator.prototype, 'locks');
+    });
+    await page.route(
+      '**/api/account/me',
+      async (route) => {
+        const response = await route.fetch();
+        await enroll(other, `${origin}/#invite=${encodeURIComponent(token)}`, 'boris');
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    const sockets: string[] = [];
+    page.on('websocket', (socket) => {
+      if (new URL(socket.url()).pathname === '/ws') sockets.push(socket.url());
+    });
+    const joined = page.waitForResponse('**/api/rooms/join');
+    await page.reload();
+    const result = await joined;
+    expect(result.request().postDataJSON()).toMatchObject({
+      roomId,
+      expectedProfileId: account.profileId,
+    });
+    expect(result.status()).toBe(412);
+    await expect(page).toHaveURL(`${origin}/`);
+    await expect(page.getByRole('button', { name: /^Аккаунт ·/ })).toHaveAccessibleName(/boris/);
+    expect(await page.evaluate(() => 'locks' in navigator)).toBe(false);
+    const rooms = await page.request.get(`${origin}/api/rooms`);
+    expect(await rooms.json()).toMatchObject({
+      activeRoomId: null,
+      rooms: [{ id: roomId, players: 1 }],
+    });
+    expect(sockets).toEqual([]);
+  } finally {
+    await other.close();
+    await app.stop();
+  }
+});

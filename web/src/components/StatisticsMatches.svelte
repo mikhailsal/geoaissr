@@ -1,8 +1,12 @@
 <script lang="ts">
-  import type { StatisticsMatch } from '$shared/statistics';
+  import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
+  import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
   import { formatMatchDate, formatStatsMode } from '../lib/statistics';
   let {
     matches,
+    excluded,
+    disabled,
+    onUpdate,
     selectedId,
     hasMore,
     loadingMore,
@@ -11,6 +15,9 @@
     onMore,
   }: {
     matches: StatisticsMatch[];
+    excluded: boolean;
+    disabled: boolean;
+    onUpdate: (update: StatisticsUpdate) => void;
     selectedId: string | null;
     hasMore: boolean;
     loadingMore: boolean;
@@ -20,26 +27,37 @@
   } = $props();
 </script>
 
-<section class="matches" class:compact={selectedId !== null} aria-label="Прошлые игры">
+<section
+  class="matches"
+  class:compact={selectedId !== null}
+  aria-label={excluded ? 'Исключённые' : 'Прошлые игры'}
+>
   {#each matches as game (game.id)}
     {@const opponents = game.participants
       .filter((p) => p.id !== game.viewer?.id)
       .map((p) => p.name)
       .join(' · ')}
-    <button
-      class="match"
-      aria-pressed={selectedId === game.id}
-      onclick={() => {
-        onOpen(game.id);
-      }}
-    >
-      <span class="line"
-        ><strong>{formatMatchDate(game.endedAt)}</strong>
-        <b><span class="sr-only">Моё место</span>#{game.viewer?.rank ?? game.rank}</b>
-      </span>
-      <span class="opponents" title={opponents}>{opponents || 'Одиночная игра'}</span>
-      <small>{formatStatsMode(game)}{game.roundGrowth ? ' · с ростом очков' : ''}</small>
-    </button>
+    <div class="card">
+      <button
+        class="match"
+        aria-pressed={selectedId === game.id}
+        onclick={() => {
+          onOpen(game.id);
+        }}
+      >
+        <span class="line"
+          ><strong>{formatMatchDate(game.endedAt)}</strong>
+          <b><span class="sr-only">Моё место</span>#{game.viewer?.rank ?? game.rank}</b>
+        </span>
+        <span class="opponents" title={opponents}>{opponents || 'Одиночная игра'}</span>
+        <small
+          >{game.playedRounds < game.plannedRounds
+            ? `${game.playedRounds} из ${game.plannedRounds} · `
+            : ''}{formatStatsMode(game)}{game.roundGrowth ? ' · с ростом очков' : ''}</small
+        >
+      </button>
+      <StatisticsMatchMenu {game} {excluded} {disabled} {onUpdate} />
+    </div>
   {/each}
   {#if moreError}
     <p class="page-error" role="alert">Не удалось загрузить следующую страницу.</p>
@@ -47,7 +65,7 @@
   {#if hasMore}
     <button
       class="btn more"
-      disabled={loadingMore}
+      disabled={loadingMore || disabled}
       onclick={() => {
         onMore();
       }}
@@ -64,6 +82,14 @@
     gap: var(--sp-2);
     padding: 2px;
   }
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    background: var(--asphalt-800);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
   .match {
     display: grid;
     gap: var(--sp-1);
@@ -71,17 +97,17 @@
     width: 100%;
     min-width: 0;
     grid-template-columns: minmax(0, 1fr);
-    border: 1px solid var(--line);
+    border: 0;
+    padding: var(--sp-3) 0 var(--sp-3) var(--sp-3);
     border-radius: var(--radius-md);
-    padding: var(--sp-3);
-    background: var(--asphalt-800);
+    background: transparent;
     font-size: var(--text-xs);
   }
-  .match:hover,
-  .match[aria-pressed='true'] {
+  .card:hover,
+  .card:has([aria-pressed='true']) {
     background: var(--asphalt-700);
   }
-  .match[aria-pressed='true'] {
+  .card:has([aria-pressed='true']) {
     border-color: var(--paint);
   }
   .line {
@@ -113,12 +139,14 @@
       scrollbar-width: thin;
       margin-top: var(--sp-1);
     }
-    .compact .match {
+    .compact .card {
       flex: none;
       width: min(260px, 90%);
-      padding: var(--sp-1) var(--sp-2);
-      gap: 0;
       scroll-snap-align: start;
+    }
+    .compact .match {
+      padding: var(--sp-1) 0 var(--sp-1) var(--sp-2);
+      gap: 0;
     }
     .compact small {
       white-space: nowrap;

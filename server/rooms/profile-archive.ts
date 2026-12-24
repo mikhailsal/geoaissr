@@ -19,7 +19,13 @@ export function createProfileArchive(
     flushMatchWrites: () => flushRoomArchives(file),
     getMatchRecords: () => readMatchRecords(file).records,
   };
-  return (profile: StoredProfile, req: Request, url: URL, ip?: string) => {
+  return (
+    profile: StoredProfile,
+    req: Request,
+    url: URL,
+    ip?: string,
+    sessionValid?: () => boolean,
+  ) => {
     // Without a room reservation, only local synthetic frames are available.
     return createStatisticsHandler(
       history,
@@ -29,6 +35,6 @@ export function createProfileArchive(
       'fake-only',
       replay.journals,
       () => profile,
-    )(req, url, ip);
+    )(req, url, ip, sessionValid);
   };
 }

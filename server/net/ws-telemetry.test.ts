@@ -1,3 +1,4 @@
+import { entry, invitation, acceptedJoin } from './ws-test-entry.ts';
 import { expect, spyOn, test } from 'bun:test';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -53,14 +54,31 @@ async function flush(c: Awaited<ReturnType<typeof connect>>) {
   await c.next('pong', 'ack');
 }
 
+test('a verified code cannot report telemetry or Maps errors before acknowledgement', () =>
+  withServer(async (f) => {
+    const profile = await f.profiles.create({ role: 'guest', nick: 'Guest', color: 'p-1' });
+    const c = await connect(f.url);
+    c.send({ type: 'profile_login', ...entry(), profileToken: profile.profileToken });
+    const { challenge } = await c.next('diagnostics_required', 'state');
+    c.send(error);
+    c.send(maps);
+    await flush(c);
+    expect(records(f)).toEqual([]);
+    c.send({ type: 'accept_diagnostics', challenge, diagnosticsAccepted: true });
+    await c.next('profile_login_ok');
+    c.send(error);
+    await flush(c);
+    expect(records(f)).toHaveLength(1);
+  }));
+
 test('telemetry needs a joined seat, never changes state, and cannot claim an identity', () =>
   withServer(async (f) => {
     const c = await connect(f.url);
     c.send(error);
-    c.send({ type: 'hello', token: 'guest' });
+    c.send(invitation('guest'));
     await c.next('hello_ok');
     c.send(error);
-    c.send({ type: 'join', seq: 1, nick: 'Игрок', color: 'p-1' });
+    c.send(acceptedJoin(1, 'Игрок', 'p-1'));
     const owner = await c.next('join_ok');
     const before = f.shell.getState();
     c.send({ ...error, playerId: 'other' });
@@ -147,9 +165,9 @@ test('logging failure cannot interrupt Maps or disconnect a player', () =>
 test('distinct stacks and one delayed count delta per error survive server collapse', () =>
   withServer(async (f) => {
     const c = await connect(f.url);
-    c.send({ type: 'hello', token: 'guest' });
+    c.send(invitation('guest'));
     await c.next('hello_ok');
-    c.send({ type: 'join', seq: 1, nick: 'José', color: 'p-1' });
+    c.send(acceptedJoin(1, 'José', 'p-1'));
     await c.next('join_ok');
     const now = Date.now();
     const clock = spyOn(Date, 'now').mockReturnValue(now);

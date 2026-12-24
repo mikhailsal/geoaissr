@@ -10,7 +10,12 @@
   import type { StatisticsMatchDetail } from '$shared/statistics';
   import { MAX_MATCH_ROUNDS } from '$shared/storage-schemas';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
-  import { fetchArchivedFrame, formatMatchDate, formatStatsMode } from '../lib/statistics';
+  import {
+    fetchArchivedFrame,
+    formatMatchDate,
+    formatStatsMode,
+    type StatisticsAccess,
+  } from '../lib/statistics';
   import BotCard from './BotCard.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
   import ReplayMap from './ReplayMap.svelte';
@@ -18,11 +23,11 @@
 
   let {
     match,
-    profileToken,
+    access,
     initialRound = 1,
   }: {
     match: StatisticsMatchDetail;
-    profileToken: string;
+    access: StatisticsAccess;
     initialRound?: number;
   } = $props();
 
@@ -194,7 +199,7 @@
         {entry}
         roundNumber={activeRound}
         loadArchivedFrame={(url: string, signal: AbortSignal) =>
-          fetchArchivedFrame(match.id, activeRound, url, profileToken, signal)}
+          fetchArchivedFrame(match.id, activeRound, url, access, signal)}
         onClose={closeBotCard}
       />
     {/if}

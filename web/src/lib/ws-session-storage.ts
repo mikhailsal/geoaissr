@@ -1,4 +1,10 @@
-import { profileStorageScope } from './profile';
+import {
+  profileStorageScope,
+  loadSavedProfile,
+  getOrCreateProfileId,
+  standaloneHandshake,
+  isOwnerEntry,
+} from './profile';
 
 const TOKEN_PARAM_RE = /(?:^|&)t=([^&]+)/;
 export interface SavedPlayerCreds {
@@ -11,6 +17,32 @@ function playerStorageKey(): string {
 
 function tabTokenStorageKey(): string {
   return `geoaissr:tok:${profileStorageScope()}`;
+}
+
+// A tab-local hint for NMPZ framing, never an acknowledgement or a login credential.
+// Legacy saved profiles and invitations alone cannot establish a previous admission.
+function viewportProfileKey(): string {
+  return `geoaissr:viewport-profile:${profileStorageScope()}`;
+}
+
+export function rememberViewportProfile(profileId: string | null): void {
+  try {
+    if (profileId) window.sessionStorage.setItem(viewportProfileKey(), profileId);
+    else window.sessionStorage.removeItem(viewportProfileKey());
+  } catch {
+    // The first admitted state also triggers a viewport ping.
+  }
+}
+
+export function isViewportReconnect(profileToken: string | null): boolean {
+  if (!profileToken) return false;
+  const saved = loadSavedProfile();
+  if (saved?.profileToken !== profileToken) return false;
+  try {
+    return window.sessionStorage.getItem(viewportProfileKey()) === saved.profileId;
+  } catch {
+    return false;
+  }
 }
 
 export function loadSavedCreds(): SavedPlayerCreds | null {
@@ -73,6 +105,7 @@ export function extractAndStripInviteToken(): string | null {
 }
 
 export function clearStoredSessionToken(): void {
+  rememberViewportProfile(null);
   try {
     window.sessionStorage.removeItem(tabTokenStorageKey());
   } catch {
@@ -82,4 +115,20 @@ export function clearStoredSessionToken(): void {
 
 export function hasInviteFragment(): boolean {
   return TOKEN_PARAM_RE.test(window.location.hash.slice(1));
+}
+
+export function standaloneLogin(
+  token: string | null,
+  profileToken: string | null,
+  registeringNew: boolean,
+): string {
+  const handshake = { ...standaloneHandshake(), expectedRole: isOwnerEntry() ? 'host' : undefined };
+  if (profileToken) return JSON.stringify({ ...handshake, type: 'profile_login', profileToken });
+  return JSON.stringify({
+    ...handshake,
+    type: 'hello',
+    profileId: registeringNew ? undefined : getOrCreateProfileId(),
+    token,
+    ...(registeringNew ? null : loadSavedCreds()),
+  });
 }

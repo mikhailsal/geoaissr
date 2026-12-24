@@ -382,7 +382,11 @@ export const harnessVerifiedFileSchema = z.object({
 
 export type HarnessVerifiedFile = z.infer<typeof harnessVerifiedFileSchema>;
 
+export const statisticsFilterSchema = z.enum(['all', 'completed', 'unfinished']);
+export const statisticsMatchIdSchema = z.string().regex(/^[A-Za-z0-9_-]{24}$/);
+
 export const storedProfileSchema = z.object({
+  diagnosticsAccepted: z.literal(true).optional(),
   avatar: avatarAppearanceSchema.optional(),
   profileId: z.string().min(1).max(64),
   profileToken: z.string().regex(/^[0-9a-f]{32}$/),
@@ -390,6 +394,11 @@ export const storedProfileSchema = z.object({
   color: z.enum(PARTICIPANT_COLOR_IDS),
   role: z.enum(['host', 'guest']),
   audioPreferences: audioPreferencesSchema.optional(),
+  statisticsFilter: statisticsFilterSchema.optional(),
+  excludedMatchIds: z
+    .array(statisticsMatchIdSchema)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
 });
 export type StoredProfile = z.infer<typeof storedProfileSchema>;
 export const profilesFileSchema = z

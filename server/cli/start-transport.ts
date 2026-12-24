@@ -12,6 +12,7 @@ import type { createThumbStore } from '../http/thumbs.ts';
 import { GeoError } from '../errors.ts';
 import { createRoomRuntime } from '../rooms/runtime.ts';
 import { createProfileArchive } from '../rooms/profile-archive.ts';
+import { installationSessions } from '../accounts/session-file.ts';
 import { createRoomTransport } from '../rooms/transport.ts';
 import { createStatisticsHandler } from '../net/statistics.ts';
 import { startAppHttpServer } from '../net/http.ts';
@@ -73,6 +74,7 @@ function roomService(
   return opts.cli.rooms
     ? createRoomTransport({
         quotaManager: opts.quotaManager,
+        sessionFile: installationSessions(opts.optsInput.paths),
         profiles,
         archive: createProfileArchive(
           opts.optsInput.paths.matchesFile,

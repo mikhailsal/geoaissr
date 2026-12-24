@@ -16,7 +16,12 @@ import type { ReduceOutput, RoomState, RoundTarget } from './types.ts';
 import { projectView } from './view.ts';
 
 const playerId = 'h';
-const viewer = { profileId: 'host-profile', nick: 'Хост', color: 'p-1' } as const;
+const viewer = {
+  profileId: 'host-profile',
+  nick: 'Хост',
+  color: 'p-1',
+  statisticsFilter: 'all',
+} as const;
 const start = { type: 'start_match', playerId } as const;
 
 function update(state: RoomState, patch: LobbySettingsPatch) {

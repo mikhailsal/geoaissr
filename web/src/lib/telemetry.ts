@@ -1,16 +1,12 @@
-import type { GamePhase } from '$shared/protocol';
+import { TelemetrySession } from './telemetry-session';
 import {
   telemetryMessageSchema,
   type TelemetryReport,
   type TelemetryScreen,
-} from '$shared/telemetry';
-import { cleanTelemetryText } from '$shared/telemetry-sanitize';
+} from '../../../shared/telemetry';
+import { cleanTelemetryText } from '../../../shared/telemetry-sanitize';
 import { avatarSnapshot, readRenderer, subscribeOrbitTelemetry } from './orbit/telemetry';
 import { ErrorBucket, osLabel, RefreshSample, ScreenFrames } from './telemetry-samples';
-
-const preference = 'geoaissr.telemetry';
-const observers = new Set<() => void>();
-let override: boolean | undefined;
 
 function attempt<T>(read: () => T, fallback: T): T {
   try {
@@ -18,24 +14,6 @@ function attempt<T>(read: () => T, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-export function telemetryEnabled(): boolean {
-  return (
-    override ??
-    attempt(() => {
-      const value = localStorage.getItem(preference);
-      return value === null || value === 'on';
-    }, false)
-  );
-}
-
-export function setTelemetryEnabled(value: boolean): void {
-  override = attempt<boolean | undefined>(() => {
-    localStorage.setItem(preference, value ? 'on' : 'off');
-    return undefined;
-  }, value);
-  for (const refresh of observers) refresh();
 }
 
 function browserLabel(agent: string): string {
@@ -84,12 +62,6 @@ function setup(refreshHz: number | null): TelemetryReport {
       false,
     ),
   };
-}
-
-function screenOf(phase: GamePhase): TelemetryScreen {
-  if (phase === 'LOBBY') return 'lobby';
-  if (phase === 'ROUND_LOADING' || phase === 'ROUND_ACTIVE') return 'round';
-  return 'results';
 }
 
 type Sender = (payload: Record<string, unknown>) => boolean;
@@ -252,80 +224,15 @@ class Collector {
   };
 }
 
-export class ConnectionTelemetry {
-  private collector?: Collector;
-  private screen?: TelemetryScreen;
-  private setupSent = false;
-
-  constructor(private readonly send: Sender) {}
-
-  state(view: { viewerId: string; phase: GamePhase }): void {
-    if (view.viewerId === '__unjoined__') {
-      this.leave();
-      return;
-    }
-    if (!this.screen) {
-      observers.add(this.refresh);
-      attempt(() => {
-        window.addEventListener('storage', this.storage);
-      }, undefined);
-    }
-    const next = screenOf(view.phase);
-    if (next === this.screen) return;
-    this.screen = next;
-    this.refresh();
-  }
-
-  disconnect(): void {
-    this.leave();
-    this.setupSent = false;
-  }
-
-  private leave(): void {
-    this.screen = undefined;
-    observers.delete(this.refresh);
-    attempt(() => {
-      window.removeEventListener('storage', this.storage);
-    }, undefined);
-    this.stop();
-  }
-
-  private stop(): void {
-    const collector = this.collector;
-    this.collector = undefined;
-    attempt(() => collector?.stop(), undefined);
-  }
-
-  private readonly storage = (event: StorageEvent): void => {
-    if (event.key !== preference && event.key !== null) return;
-    override = undefined;
-    this.refresh();
-  };
-
-  private readonly refresh = (): void => {
-    try {
-      if (!this.screen || !telemetryEnabled()) this.stop();
-      else if (this.collector) this.collector.change(this.screen);
-      else {
-        const current: Collector = new Collector(
-          this.screen,
-          this.setupSent,
-          (report): boolean =>
-            this.collector === current && attempt(() => this.transmit(report), false),
-        );
-        this.collector = current;
-        current.start();
-      }
-    } catch {
-      this.stop();
-    }
-  };
-
-  private transmit(report: TelemetryReport): boolean {
-    const version = cleanTelemetryText(import.meta.env.APP_VERSION, 40);
-    const parsed = telemetryMessageSchema.safeParse({ type: 'telemetry', version, report });
-    if (!parsed.success || !this.send(parsed.data)) return false;
-    if (report.kind === 'setup') this.setupSent = true;
-    return true;
+export class ConnectionTelemetry extends TelemetrySession {
+  constructor(send: Sender) {
+    super(
+      (screen, setupSent, transmit) => new Collector(screen, setupSent, transmit),
+      (report) => {
+        const version = cleanTelemetryText(import.meta.env.APP_VERSION, 40);
+        const parsed = telemetryMessageSchema.safeParse({ type: 'telemetry', version, report });
+        return parsed.success && send(parsed.data);
+      },
+    );
   }
 }

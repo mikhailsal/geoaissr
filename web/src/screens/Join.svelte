@@ -1,14 +1,13 @@
 <script lang="ts">
-  import TelemetryPreference from '../components/TelemetryPreference.svelte';
+  import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
   import { hasTerminalControlCharacters } from '$shared/display-name';
   import { untrack } from 'svelte';
   import { PARTICIPANT_COLORS, type ParticipantColorId } from '$shared/colors';
-  import type { LobbySummary } from '$shared/protocol';
+  import type { ServerMessage } from '$shared/protocol';
   import type { AuthScreenError } from '../lib/game-store.svelte';
   import type { SavedUserProfile } from '../lib/profile';
   import InlineState from '../components/InlineState.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
-  import { formatRoundsRu } from '../i18n/format';
   import { normalizeProfileToken } from '../lib/profile';
   import { RU } from '../i18n/ru';
 
@@ -17,7 +16,8 @@
     authState: 'checking' | 'error' | 'ready';
     authError: AuthScreenError | null;
     fakeMode: boolean;
-    lobbySummary: LobbySummary | null;
+    challenge: Extract<ServerMessage, { type: 'diagnostics_required' }> | null;
+    onAccept: (challenge: string) => void;
     joinPending: boolean;
     joinError: { code: string; message: string } | null;
     savedProfile: SavedUserProfile | null;
@@ -36,7 +36,8 @@
     authState,
     authError,
     fakeMode,
-    lobbySummary,
+    challenge,
+    onAccept,
     joinPending,
     joinError,
     savedProfile,
@@ -57,17 +58,24 @@
   let nickInput = $state<HTMLInputElement | null>(null);
 
   let profileCode = $state('');
+  let accepted = $state(false);
+  let confirmTitle = $state<HTMLElement>();
   let hasRegistrationDraft = $state(false);
   const loginMode = $derived(
-    authState === 'error' && authError !== 'replaced_tab' && !sessionActive,
+    authState === 'error' &&
+      authError !== 'replaced_tab' &&
+      authError !== 'update_required' &&
+      !sessionActive,
   );
-  const isMidMatch = $derived(lobbySummary !== null && lobbySummary.phase !== 'LOBBY');
-  const disconnectedNames = $derived(lobbySummary?.disconnected ?? []);
   const trimNick = $derived(nick.trim());
   const invalidName = $derived(hasTerminalControlCharacters(nick));
 
   $effect(() => {
-    if (authState === 'ready') {
+    accepted = false;
+    if (challenge) {
+      profileCode = '';
+      confirmTitle?.focus();
+    } else if (authState === 'ready') {
       nickInput?.focus();
     }
   });
@@ -92,6 +100,8 @@
         return 'Неверный код профиля.';
       case 'profile_store_unavailable':
         return 'Профили временно недоступны. Попробуйте позже.';
+      case 'update_required':
+        return 'Обновите страницу, чтобы продолжить вход.';
       case 'invalid_token':
         return RU.join.invalidLink;
       case 'replaced_tab':
@@ -103,9 +113,14 @@
     }
   });
 
+  function handleConfirmation(event: Event): void {
+    event.preventDefault();
+    if (challenge && accepted && !joinPending) onAccept(challenge.challenge);
+  }
+
   function handleSubmit(event: Event): void {
     event.preventDefault();
-    if (!trimNick || invalidName || joinPending) return;
+    if (!accepted || !trimNick || invalidName || joinPending) return;
     onJoin(trimNick, selectedColor);
   }
 </script>
@@ -121,7 +136,6 @@
         <span class="fake-tag">{RU.fakeModeBadge}</span>
       {/if}
     </header>
-    <TelemetryPreference />
 
     {#if viewportNarrow && !dismissNarrow}
       <div class="narrow-box" role="note">
@@ -130,6 +144,19 @@
           {RU.join.enterAnyway}
         </button>
       </div>
+    {:else if challenge}
+      {#key challenge.challenge}
+        <h2 tabindex="-1" bind:this={confirmTitle}>Подтвердите вход</h2>
+        <p class="identity">Игровое имя: <strong>{challenge.nick}</strong></p>
+        <form class="join-form" onsubmit={handleConfirmation}>
+          {#if joinError}<p class="err-msg" role="alert">{joinError.message}</p>{/if}
+          <DiagnosticsConsent bind:checked={accepted} disabled={joinPending} />
+          <button type="submit" class="btn btn-primary" disabled={!accepted || joinPending}>
+            {joinPending ? RU.join.submitting : RU.join.submitEnter}
+          </button>
+        </form>
+        <button type="button" class="btn" disabled={joinPending} onclick={onLogout}>Выйти</button>
+      {/key}
     {:else if authState === 'checking'}
       <InlineState variant="loading" message={RU.join.checkingLink} />
     {:else if loginMode}
@@ -199,30 +226,10 @@
     {:else}
       {#if role === 'host'}
         <h2>Вход для хоста</h2>
-        <p>
-          Для создания профиля хоста достаточно имени. Код нужен только для входа в существующий
-          профиль.
-        </p>
+        <p>Код нужен только для входа в существующий профиль.</p>
       {:else}
         <h2>Создать новый профиль</h2>
       {/if}
-      {#if lobbySummary}
-        <p class="context-line">
-          Людей: {lobbySummary.humans.length} · ИИ: {lobbySummary.aiCount} ·
-          {formatRoundsRu(lobbySummary.totalRounds)}
-        </p>
-      {/if}
-
-      {#if isMidMatch && lobbySummary}
-        <p class="notice" role="status">
-          {RU.join.spectatorNotice(lobbySummary.roundNumber, lobbySummary.totalRounds)}
-        </p>
-      {/if}
-
-      {#if disconnectedNames.length > 0}
-        <p class="notice" role="status">{RU.join.reconnectHint(disconnectedNames)}</p>
-      {/if}
-
       <form class="join-form" onsubmit={handleSubmit}>
         <label class="field">
           <span class="lbl">{RU.join.nameLabel}</span>
@@ -266,15 +273,14 @@
           <p class="err-msg" role="alert">{joinError.message}</p>
         {/if}
 
+        <DiagnosticsConsent bind:checked={accepted} disabled={joinPending} />
         <button
           type="submit"
           class="btn btn-primary submit-btn"
-          disabled={!trimNick || invalidName || joinPending}
+          disabled={!accepted || !trimNick || invalidName || joinPending}
         >
           {#if joinPending}
             {RU.join.submitting}
-          {:else if isMidMatch}
-            {RU.join.submitSpectate}
           {:else}
             {RU.join.submitEnter}
           {/if}
@@ -282,8 +288,10 @@
       </form>
       <button
         class="btn"
+        disabled={joinPending}
         onclick={() => {
           hasRegistrationDraft = true;
+          accepted = false;
           onCodeLogin();
         }}>Войти по коду</button
       >
@@ -330,14 +338,17 @@
     font-weight: 700;
   }
 
-  .context-line,
+  .identity {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
   .hint {
     margin: 0;
     color: var(--paper-dim);
     font-size: 0.88rem;
   }
 
-  .notice,
   .narrow-box {
     margin: 0;
     padding: var(--sp-3);

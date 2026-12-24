@@ -36,6 +36,7 @@ async function joinPlayer(page: Page, nick: string): Promise<void> {
   await expect(page.getByLabel('Ваше имя')).toBeVisible();
   await expect.poll(() => page.url()).not.toContain('#t=');
   await page.getByLabel('Ваше имя').fill(nick);
+  await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
   const notice = page.getByRole('button', { name: 'Понятно', exact: true });

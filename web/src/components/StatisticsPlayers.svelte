@@ -3,10 +3,15 @@
   import Avatar from './Avatar.svelte';
   let {
     players,
+    disabled,
     playerId,
     selectPlayer,
-  }: { players: StatisticsPlayer[]; playerId: string; selectPlayer: (id: string) => void } =
-    $props();
+  }: {
+    disabled: boolean;
+    players: StatisticsPlayer[];
+    playerId: string;
+    selectPlayer: (id: string) => void;
+  } = $props();
 </script>
 
 <div class="player-list">
@@ -14,6 +19,7 @@
     {#if index === 1}<span class="rule" aria-hidden="true"></span>{/if}
     <button
       class="player"
+      {disabled}
       aria-pressed={playerId === player.id}
       onclick={() => {
         selectPlayer(player.id);
