@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PreviousAnswer from './PreviousAnswer.svelte';
   import { MessageCircleQuestion } from '@lucide/svelte';
   import { roundScoreMaximum } from '$shared/score';
   import type { CountryBonusDisplay } from '../lib/country-bonus';
@@ -87,6 +88,11 @@
                     {played}
                   />
                 {/key}
+              </div>
+            {/if}
+            {#if entry.previous}
+              <div class="history">
+                <PreviousAnswer previous={entry.previous} currentKm={entry.distanceKm} />
               </div>
             {/if}
           </td>
@@ -217,6 +223,10 @@
   .participant {
     display: contents;
   }
+  .history {
+    grid-column: 1/-1;
+    grid-row: 3;
+  }
   .health {
     grid-column: 1/-1;
     grid-row: 2;
@@ -336,6 +346,9 @@
     .score {
       grid-column: 3/-1;
       grid-row: 2;
+    }
+    .history {
+      grid-row: 4;
     }
     .health {
       grid-row: 3;

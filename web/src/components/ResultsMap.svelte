@@ -10,9 +10,15 @@
     type PinOverlaySpec,
   } from '../lib/maps-loader';
   import FakeMap from './FakeMap.svelte';
+  import PreviousPins from './PreviousPins.svelte';
+  import { previousAnswer } from '../lib/previous-answer';
+  import type { PreviousPin, Project } from '../lib/previous-pins';
   import { RU } from '../i18n/ru';
 
-  type MapEntry = Pick<RoundResultEntryView, 'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng'>;
+  type MapEntry = Pick<
+    RoundResultEntryView,
+    'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'previous'
+  >;
 
   interface Props {
     offline: boolean;
@@ -25,6 +31,7 @@
     selectedEntryId: string | null;
     revealNowCount: number;
     trails?: readonly FakeMapTrail[];
+    showPrevious: boolean;
     onSelectEntry: (id: string) => void;
     onMapLoaded?: () => void;
     onClientError?: (source: 'maps_js' | 'map', code: string, message: string) => void;
@@ -41,6 +48,7 @@
     selectedEntryId,
     revealNowCount,
     trails = [],
+    showPrevious,
     onSelectEntry,
     onMapLoaded,
     onClientError,
@@ -66,6 +74,40 @@
   );
   const visibleEntries = $derived(withCoordsWorstFirst.slice(0, visibleCount));
   const fitKey = $derived(`res-${roundNumber}-${targetLat}-${targetLng}-${trails.length > 0}`);
+
+  const previousPins = $derived.by<PreviousPin[]>(() =>
+    entries.flatMap((entry) => {
+      const previous = entry.previous;
+      if (!previous?.pin) return [];
+      const color = getParticipantColor(entry.color);
+      const details = previousAnswer(previous, null);
+      return [
+        {
+          ...previous.pin,
+          id: entry.id,
+          name: entry.name,
+          fill: color.hex,
+          ink: color.inkHex,
+          result: `${details.date} · ${details.then}`,
+          context: details.context,
+          current: visibleEntries.find(({ id }) => id === entry.id),
+        },
+      ];
+    }),
+  );
+
+  const watchPrevious = $derived(!offline && showPrevious && previousPins.length > 0);
+  let project = $state.raw<Project>();
+  $effect(() => {
+    if (!controller || !watchPrevious) return;
+    const stop = controller.watchProjection((next) => {
+      project = next;
+    });
+    return () => {
+      stop();
+      project = undefined;
+    };
+  });
 
   const fakeMarkers = $derived.by<FakeMapMarker[]>(() => {
     const out: FakeMapMarker[] = visibleEntries.map((entry) => {
@@ -169,7 +211,7 @@
       { lat: targetLat, lng: targetLng, label: countryNameRu },
       pins,
       selectedEntryId,
-      sameMap ? undefined : withCoordsWorstFirst,
+      sameMap ? undefined : [...withCoordsWorstFirst, ...previousPins],
     );
   });
 </script>
@@ -179,6 +221,9 @@
     <FakeMap
       interactive={true}
       markers={fakeMarkers}
+      {previousPins}
+      {showPrevious}
+      selectedId={selectedEntryId}
       arcs={fakeArcs}
       {trails}
       {fitKey}
@@ -195,6 +240,16 @@
     />
   {:else}
     <div class="google-host" bind:this={googleHost} data-map-surface></div>
+    {#if showPrevious && project && previousPins.length}
+      {#key fitKey}
+        <PreviousPins
+          pins={previousPins}
+          markers={fakeMarkers}
+          selectedId={selectedEntryId}
+          {project}
+        />
+      {/key}
+    {/if}
     {#if mapErr}
       <div class="map-err" role="alert">{mapErr}</div>
     {/if}

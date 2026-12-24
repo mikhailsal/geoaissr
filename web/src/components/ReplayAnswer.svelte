@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PreviousAnswer from './PreviousAnswer.svelte';
+  import type { Previous } from '$shared/dejavu';
   import type { CountryBonusDisplay } from '../lib/country-bonus';
   import type { ParticipantColorId } from '$shared/colors';
   import { formatDistanceRu, formatNumberRu } from '../i18n/format';
@@ -25,6 +27,7 @@
       lng: number | null;
       roundScore: number;
       distanceKm: number | null;
+      previous?: Previous;
     };
     standing?: ReplayStanding;
     outOfContest?: boolean;
@@ -34,7 +37,8 @@
   } = $props();
 
   const canInspect = $derived(
-    answer && (player.isAi || (answer.lat !== null && answer.lng !== null)),
+    answer &&
+      (player.isAi || !!answer.previous?.pin || (answer.lat !== null && answer.lng !== null)),
   );
 </script>
 
@@ -85,6 +89,11 @@
   </span>
   <span class="place"><ReplayPlace {standing} /></span>
   <ReplayScore total={standing?.totalScore} earned={answer?.roundScore} />
+  {#if answer?.previous}
+    <span class="history"
+      ><PreviousAnswer previous={answer.previous} currentKm={answer.distanceKm} /></span
+    >
+  {/if}
 </button>
 
 <style>
@@ -113,6 +122,9 @@
   }
   .answer[aria-pressed='true'] {
     border-color: var(--paper-dim);
+  }
+  .history {
+    grid-column: 1 / -1;
   }
   .identity {
     grid-area: 1 / 2;

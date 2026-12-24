@@ -1,7 +1,8 @@
 <script lang="ts">
   import { devicePixelRatio } from 'svelte/reactivity/window';
   import { nmpzDisplayWidth } from '../lib/nmpz-viewport';
-  import type { NmpzFrameView } from '$shared/nmpz';
+  import type { Opening } from '$shared/dejavu';
+  import { NMPZ_FOV, NMPZ_PITCH, type NmpzFrameView } from '$shared/nmpz';
   import { PANO_LOAD_TIMEOUT_MS } from '$shared/round-timing';
   import { RU } from '../i18n/ru';
   import { subscribeMapsAuthFailure } from '../lib/maps-loader';
@@ -11,20 +12,23 @@
 
   let {
     frame,
+    locked,
+    panoId,
     browserMapsKey,
     covered,
     onReady,
   }: {
     frame: NmpzFrameView;
+    locked?: Opening;
+    panoId?: string;
     browserMapsKey: string | null;
     covered: boolean;
-    onReady: (countedLoad: boolean, element: HTMLElement) => void;
+    onReady: (countedLoad: boolean, element: HTMLElement, current?: () => boolean) => void;
   } = $props();
   let host = $state<HTMLDivElement>();
   let failed = $state(false);
-  const showPanorama = $derived(Boolean(frame.panoramaId && browserMapsKey && !failed));
-
-  const panoramaId = $derived(frame.panoramaId);
+  const panoramaId = $derived(locked ? panoId : frame.panoramaId);
+  const showPanorama = $derived(Boolean(panoramaId && browserMapsKey && !failed));
   const heading = $derived(frame.heading);
   $effect(() => {
     const element = host;
@@ -39,9 +43,9 @@
     void mountNmpzPanorama(
       browserMapsKey,
       element,
-      { panoramaId, heading },
+      { panoramaId, opening: locked ?? { heading, pitch: NMPZ_PITCH, horizontalFov: NMPZ_FOV } },
       controller.signal,
-      (ok) => {
+      (ok, current) => {
         if (!ok) {
           fallback();
           return;
@@ -49,7 +53,7 @@
         window.clearTimeout(timeout);
         if (reported || controller.signal.aborted) return;
         reported = true;
-        onReady(true, element);
+        onReady(true, element, current);
       },
     ).catch(fallback);
     return () => {
@@ -60,7 +64,12 @@
   });
 </script>
 
-{#if frame.tilePlan && !failed}
+{#if locked && !showPanorama}
+  <!-- The bot JPEG is narrower. Never substitute it or acknowledge a failed load. -->
+  <div class="frame" class:covered>
+    <p class="panel" role="alert">{browserMapsKey ? RU.round.panoError : RU.round.mapsBlocked}</p>
+  </div>
+{:else if !locked && frame.tilePlan && !failed}
   <div class="frame" class:covered>
     <NmpzTiles
       plan={frame.tilePlan}

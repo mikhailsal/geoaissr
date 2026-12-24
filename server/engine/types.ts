@@ -1,3 +1,5 @@
+import type { Opening } from '../../shared/dejavu.ts';
+import type { DejavuMatch, Revisit } from './dejavu-match.ts';
 import type { PrivateOpening, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
 import type { TileAccess } from '../images/street-view-tiles.ts';
@@ -62,6 +64,7 @@ export interface PlayerState {
   totalDistanceKm: number;
 }
 export interface RoundTarget {
+  opening?: Opening;
   nmpzFrame?: NmpzFrameView & { jpeg: Buffer; replay?: ReplayFrame; tiles?: TileAccess | null };
   panoId: string;
   lat: number;
@@ -171,6 +174,9 @@ export interface RoundArchiveRecord {
 }
 
 export interface RoomState {
+  dejavuCount?: number;
+  dejavu?: DejavuMatch;
+  stopReason?: string;
   /** Seats locked at launch, including bots. Later arrivals only play for points. */
   damageIds?: string[];
   /** Explicit leaves only. A leave on results follows that round's attacks. */
@@ -210,6 +216,7 @@ export type FinalMatchState = Pick<
   | 'gen'
   | 'settings'
   | 'cameraSchedule'
+  | 'stopReason'
   | 'damageIds'
   | 'damageForfeits'
   | 'players'
@@ -305,6 +312,7 @@ export type EngineEvent =
       roundNumber: number;
       target: RoundTarget;
     }
+  | { type: 'revisit_unavailable'; matchId: string; gen: number; roundNumber: number }
   | { type: 'round_prep_failed'; matchId: string; gen: number; roundNumber: number; reason: string }
   | { type: 'retry_round'; playerId: string; gen: number }
   | (ViewRendered & { playerId: string })
@@ -411,7 +419,11 @@ export type EngineEvent =
   | { type: 'match_write_result'; ok: true; record: MatchRecord }
   | { type: 'match_write_result'; ok: false; finalGen: number; error: string };
 
+export type { Revisit };
+export class RevisitUnavailable extends Error {}
+
 export interface PrepareRoundRequest {
+  revisit?: Revisit;
   matchId: string;
   gen: number;
   roundNumber: number;

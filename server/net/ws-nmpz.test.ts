@@ -148,3 +148,55 @@ test('a rejected usage journal keeps incurred loads exactly once across restart'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Value: protects=the locked SDK view is billed once even when a separate bot JPEG exists;
+// fails_when=the client sees no panorama id or a duplicate message spends the next load.
+test('wide opening projects and bills the locked panorama alongside the fixed bot frame', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geo-locked-'));
+  const quota = createQuotaManager(path.join(dir, 'quota.json'));
+  const shell = loadShell(true);
+  try {
+    shell.dispatch({
+      type: 'player_join',
+      playerId: 'host',
+      name: 'Host',
+      secret: 'h',
+      color: 'p-1',
+      isHost: true,
+    });
+    expect(shell.dispatch({ type: 'start_match', playerId: 'host' })).toBe('ok');
+    const { matchId, gen } = shell.getState();
+    const target = {
+      ...makeTarget(),
+      opening: { heading: 137, pitch: 0, horizontalFov: 180 },
+      nmpzFrame: {
+        heading: 137,
+        width: 640,
+        height: 360,
+        url: '/thumb/bot',
+        jpeg: Buffer.from([0]),
+      },
+    };
+    shell.dispatch({ type: 'round_prepared', matchId, gen, roundNumber: 1, target });
+    expect(shell.getView('host').loading).toMatchObject({
+      opening: target.opening,
+      panoId: target.panoId,
+      nmpzFrame: { panoramaId: target.panoId },
+    });
+    const countedPanoKeys = new Set<string>();
+    for (const seq of [1, 2]) {
+      handlePanoLoadedMsg({
+        shell,
+        quotaManager: quota,
+        fakeMode: false,
+        countedPanoKeys,
+        playerId: 'host',
+        msg: { type: 'pano_loaded', seq, roundNumber: 1, countedLoad: true },
+      });
+    }
+    expect(quota.getState().panoLoads).toBe(1);
+  } finally {
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

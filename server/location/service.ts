@@ -1,7 +1,7 @@
 import { MAP_LABELS_RU, type MapId } from '../../shared/maps.ts';
 import type { RegionId } from '../../shared/region-ids.ts';
 import { getRegionLabelRu } from '../../shared/regions.ts';
-import type { RoundTarget } from '../engine/types.ts';
+import { RevisitUnavailable, type Revisit, type RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
 import { getCoveredCountries } from '../maps/coverage.ts';
 import { NORTH_MIN_LAT, getNorthCountries } from '../maps/north.ts';
@@ -28,6 +28,7 @@ export interface RoundLocationRequest {
   map: MapId;
   region: RegionId;
   excludeCountryIds: readonly string[];
+  revisit?: Revisit;
 }
 
 export interface LocationService {
@@ -155,7 +156,20 @@ export function createLocationService(opts: {
   const recent = createRecentPlaces();
 
   async function prepareRoundLocation(input: RoundLocationRequest): Promise<RoundTarget> {
-    const { map, region } = input;
+    const { map, region, revisit } = input;
+    if (map === 'dejavu') {
+      if (!revisit) throw new EmptyMapRegionError(map, region);
+      if (revisit.panoId.startsWith('fake-')) throw new RevisitUnavailable();
+      const fix = await metadata.byId(revisit.panoId);
+      if (
+        !fix ||
+        fix.panoId !== revisit.panoId ||
+        fix.lat !== revisit.lat ||
+        fix.lng !== revisit.lng
+      )
+        throw new RevisitUnavailable();
+      return { ...revisit, map, region };
+    }
     const ctx: RollContext = {
       map,
       region,

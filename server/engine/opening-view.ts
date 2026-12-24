@@ -15,8 +15,10 @@ function opening(state: RoomState, active: ActiveRoundState) {
       ? { mode: movement }
       : { mode: 'blink', movement, seconds: blinkSeconds };
   const base = { panoId: target.panoId, roundDurationSec: state.settings.roundDurationSec, camera };
-  if (nmpz) {
-    if (!target.nmpzFrame) return;
+  if (nmpz && !target.nmpzFrame) return;
+  // A replay's human camera can differ from the bot JPEG and from today's controls.
+  if (target.opening) return { ...base, ...target.opening };
+  if (target.nmpzFrame && nmpz) {
     return {
       ...base,
       heading: target.nmpzFrame.heading,

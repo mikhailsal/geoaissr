@@ -2,6 +2,8 @@
   import { Navigation } from '@lucide/svelte';
   import { onDestroy } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
+  import type { Opening } from '$shared/dejavu';
+  import { atOpening, restoreOpening } from '../lib/camera-geometry';
   import { renderFakePanoCanvas } from '../lib/fake-canvas';
   import { mountReusableStreetView } from '../lib/maps-loader';
   import { FAKE_OPENING, INTERACTIVE_OPENING } from '../lib/opening-view';
@@ -11,6 +13,8 @@
   type StreetView = NonNullable<Awaited<ReturnType<typeof mountReusableStreetView>>>;
 
   interface Props {
+    opening?: Opening;
+    locked?: boolean;
     fakeMode: boolean;
     browserMapsKey: string | null;
     panoId: string;
@@ -28,6 +32,8 @@
   }
 
   let {
+    opening,
+    locked = false,
     fakeMode,
     browserMapsKey,
     panoId,
@@ -46,7 +52,9 @@
   let googleHost = $state<HTMLDivElement | null>(null);
   let fakeCanvas = $state<HTMLCanvasElement | null>(null);
   let fakeWrap = $state<HTMLDivElement | null>(null);
+  const initial = $derived(opening ?? (fakeMode ? FAKE_OPENING : INTERACTIVE_OPENING));
   let fakeHeading = $state(FAKE_OPENING.heading);
+  let fakeFov = $state(FAKE_OPENING.horizontalFov);
   let fakeStep = $state(0);
   let canvasW = $state(1280);
   let canvasH = $state(720);
@@ -69,9 +77,7 @@
   });
 
   function resetCamera(pano: StreetView): void {
-    const { heading: north, pitch } = INTERACTIVE_OPENING;
-    pano.setPov({ heading: north, pitch });
-    pano.setZoom(0);
+    restoreOpening(pano, initial);
     heading = pano.getPov().heading;
   }
 
@@ -99,7 +105,7 @@
         return;
       }
       index += 1;
-      pano.setPov({ heading: next, pitch: 0 });
+      pano.setPov({ heading: next, pitch: initial.pitch });
       timer = window.setTimeout(advance, pauseMs);
     };
     // Street View has no tile-ready event. Give each view, including the initial one, time to load.
@@ -114,7 +120,8 @@
   $effect(() => {
     if (resetForRound !== roundNumber) {
       resetForRound = roundNumber;
-      fakeHeading = FAKE_OPENING.heading;
+      fakeHeading = initial.heading;
+      fakeFov = initial.horizontalFov;
       fakeStep = 0;
       panoErr = null;
     }
@@ -146,17 +153,65 @@
     const ctx = fakeCanvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderFakePanoCanvas(ctx, canvasW, canvasH, fakeSceneIndex, fakeHeading, fakeStep);
+    renderFakePanoCanvas(
+      ctx,
+      canvasW,
+      canvasH,
+      fakeSceneIndex,
+      {
+        heading: fakeHeading,
+        pitch: initial.pitch,
+        horizontalFov: fakeFov,
+      },
+      fakeStep,
+    );
     if (!loadedRounds.has(`fake:${roundNumber}`)) {
       loadedRounds.add(`fake:${roundNumber}`);
       onPanoLoaded(roundNumber, true);
-      onFrame?.({ element: fakeCanvas });
+      onFrame?.({
+        element: fakeCanvas,
+        current: () =>
+          fakeHeading === initial.heading && fakeFov === initial.horizontalFov && fakeStep === 0,
+      });
     }
   });
 
+  function handleStatus(
+    pano: StreetView,
+    element: HTMLElement,
+    id: string,
+    loadKey: string,
+    requestedRound: number,
+    current: () => boolean,
+  ): void {
+    const status = pano.getStatus();
+    pendingBlinkRound = null;
+    if (status !== 'OK') {
+      onFrame?.(null);
+      stopPreload?.();
+      panoErr = RU.round.panoError;
+      hadPanoError = true;
+      onClientError('pano', status, `StreetView status: ${status}`);
+      return;
+    }
+    panoErr = null;
+    if (hadPanoError) {
+      hadPanoError = false;
+      onClientError('pano', 'OK', '');
+    }
+    if (!current()) return;
+    if (!loadedRounds.has(loadKey)) {
+      if (opening && !atOpening(pano, opening)) resetCamera(pano);
+      loadedRounds.add(loadKey);
+      onPanoLoaded(requestedRound, true);
+    }
+    onFrame?.({ element, current: () => current() && (!opening || atOpening(pano, opening)) });
+    preload(pano, id, loadKey);
+  }
+
   $effect(() => {
     const element = googleHost;
-    if (fakeMode || !element || !panoId) return;
+    if (fakeMode || locked || !element || !panoId) return;
     if (!browserMapsKey) {
       panoErr = RU.round.mapsBlocked;
       hadPanoError = true;
@@ -175,27 +230,7 @@
         const current = () => !cancelled && pano.getPano() === id && pano.getStatus() === 'OK';
         const notifyStatus = (): void => {
           if (cancelled) return;
-          const status = pano.getStatus();
-          pendingBlinkRound = null;
-          if (status === 'OK') {
-            panoErr = null;
-            if (hadPanoError) {
-              hadPanoError = false;
-              onClientError('pano', 'OK', '');
-            }
-            if (!loadedRounds.has(loadKey)) {
-              loadedRounds.add(loadKey);
-              onPanoLoaded(requestedRound, true);
-            }
-            if (current()) onFrame?.({ element, current });
-            preload(pano, id, loadKey);
-          } else {
-            onFrame?.(null);
-            stopPreload?.();
-            panoErr = RU.round.panoError;
-            hadPanoError = true;
-            onClientError('pano', status, `StreetView status: ${status}`);
-          }
+          handleStatus(pano, element, id, loadKey, requestedRound, current);
         };
         const alreadyLoaded = current();
         statusListener = pano.addListener('status_changed', notifyStatus);
@@ -232,7 +267,11 @@
   });
 
   function rotateBy(delta: number): void {
-    fakeHeading = (fakeHeading + delta + 360) % 360;
+    if (!locked && !covered) fakeHeading = (fakeHeading + delta + 360) % 360;
+  }
+
+  function zoomBy(direction: number): void {
+    if (!locked && !covered) fakeFov = Math.max(10, Math.min(180, fakeFov * 2 ** direction));
   }
 
   $effect(() => {
@@ -240,6 +279,7 @@
   });
 
   function handlePointerDown(event: PointerEvent): void {
+    if (locked || covered) return;
     dragging = true;
     lastX = event.clientX;
     fakeCanvas?.setPointerCapture(event.pointerId);
@@ -263,9 +303,16 @@
   }
 </script>
 
-<div class="pano-root" data-fake-pano={fakeMode ? 'true' : 'false'}>
+<div
+  class="pano-root"
+  data-fake-pano={fakeMode ? 'true' : 'false'}
+  data-controls={locked ? 'nmpz' : moveEnabled ? 'moving' : 'stationary'}
+  data-heading={fakeMode ? fakeHeading : heading}
+  data-pitch={initial.pitch}
+  data-horizontal-fov={fakeMode ? fakeFov : initial.horizontalFov}
+>
   {#if fakeMode}
-    <div class="fake-pano-wrap" bind:this={fakeWrap} inert={covered}>
+    <div class="fake-pano-wrap" bind:this={fakeWrap} inert={covered || locked}>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         class="pano-focus-layer"
@@ -275,12 +322,15 @@
         onkeydown={(e) => {
           if (e.key === 'ArrowLeft') rotateBy(-15);
           if (e.key === 'ArrowRight') rotateBy(15);
+          if (e.key === '+' || e.key === '=') zoomBy(-1);
+          if (e.key === '-') zoomBy(1);
         }}
       >
         <canvas
           bind:this={fakeCanvas}
           class="fake-pano-canvas"
           aria-hidden="true"
+          onwheel={(event) => zoomBy(Math.sign(event.deltaY))}
           onpointerdown={handlePointerDown}
           onpointermove={handlePointerMove}
           onpointerup={handlePointerUp}
@@ -288,7 +338,7 @@
         ></canvas>
       </div>
 
-      {#if moveEnabled}
+      {#if moveEnabled && !locked}
         <div class="fake-move-controls">
           <button type="button" class="btn" onclick={() => (fakeStep += 1)}>
             <Navigation size={16} />

@@ -18,6 +18,8 @@ export function applyForfeit(
 ): ReduceOutput | undefined {
   if (state.settings.winCondition !== 'damage') return;
   forfeitDamage(state, playerId);
+  // Do not award a loading forfeit before we know whether this round exists.
+  if (state.dejavu && state.phase === 'ROUND_LOADING' && !state.loadingOrActive?.target) return;
   const waiting = state.phase === 'ROUND_RESULTS' && state.results?.awaitingPlayers;
   if ((state.phase === 'ROUND_LOADING' || waiting) && isLastRound(state)) {
     return finishMatch(state, now, [
@@ -87,6 +89,7 @@ function freezeRoundColors(state: RoomState): RoomState {
 }
 
 export function finishMatch(state: RoomState, now: number, effects: EngineEffect[]): ReduceOutput {
+  if (state.dejavu) state = { ...state, dejavu: undefined };
   state = freezeRoundColors(state);
   if (state.playedRounds.length > 0) {
     effects.push({ type: 'append_match_record', match: state, endedAt: now });
@@ -102,6 +105,25 @@ export function finishMatch(state: RoomState, now: number, effects: EngineEffect
     },
     effects,
   };
+}
+
+/** An unavailable panorama is not a round, even if someone left during preparation. */
+export function finishExhausted(state: RoomState, now: number): ReduceOutput {
+  const roundNumber = state.playedRounds.length;
+  const forfeits =
+    state.damageForfeits &&
+    Object.entries(state.damageForfeits).filter(([, leave]) => leave.roundNumber <= roundNumber);
+  const stopped: RoomState = {
+    ...state,
+    roundNumber,
+    loadingOrActive: null,
+    damageForfeits: forfeits && Object.fromEntries(forfeits),
+    stopReason: 'Общие панорамы «Дежавю» закончились. Партия завершена без победителя.',
+  };
+  return finishMatch(stopped, now, [
+    { type: 'stop_all_bots', reason: 'партия завершена' },
+    { type: 'clear_round_images' },
+  ]);
 }
 
 export function handlePlayAgain(
@@ -157,6 +179,7 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
       ...state,
       cameraSchedule: planMixedCamera(settings),
       previousFinal: {
+        stopReason: state.stopReason,
         cameraSchedule: state.cameraSchedule,
         damageIds: state.damageIds,
         damageForfeits: state.damageForfeits,
@@ -169,6 +192,8 @@ function openLobby(state: RoomState, returningPlayerId: string, now: number): Re
         humanVsAiTotal,
       },
       gen: state.gen + 1,
+      dejavu: undefined,
+      stopReason: undefined,
       damageIds: undefined,
       damageForfeits: undefined,
       matchStartedAt: null,

@@ -17,12 +17,15 @@ export interface Opening {
 
 export function requestedOpening(view: Camera): Opening {
   const { matchId, gen, roundNumber, viewerId } = view;
-  const frame = (view.active ?? view.loading)?.nmpzFrame;
-  const pov = frame
-    ? { heading: frame.heading, pitch: NMPZ_PITCH, horizontalFov: NMPZ_FOV }
-    : view.fakeMode
-      ? FAKE_OPENING
-      : INTERACTIVE_OPENING;
+  const scene = view.active ?? view.loading;
+  const frame = scene?.nmpzFrame;
+  const pov =
+    scene?.opening ??
+    (frame
+      ? { heading: frame.heading, pitch: NMPZ_PITCH, horizontalFov: NMPZ_FOV }
+      : view.fakeMode
+        ? FAKE_OPENING
+        : INTERACTIVE_OPENING);
   return { viewerId, fields: { matchId, gen, roundNumber, ...pov } };
 }
 

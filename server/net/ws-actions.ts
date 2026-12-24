@@ -90,8 +90,12 @@ export function handlePanoLoadedMsg(deps: {
   }
   // Spectators may be seated during automatic loading; account for their real load once.
   const mayPlay =
-    !player.isSpectator || (st.phase === 'ROUND_LOADING' && st.settings.pauseEveryRounds !== 1);
+    !player.isSpectator ||
+    (st.settings.map !== 'dejavu' &&
+      st.phase === 'ROUND_LOADING' &&
+      st.settings.pauseEveryRounds !== 1);
   const frame = st.loadingOrActive?.target?.nmpzFrame;
+  // Locked replay views use the same billable SDK path as ordinary HD (no tile service).
   const hasPanorama = !roundCamera(st).nmpz || (!!frame && frame.tiles === undefined);
   const billable = msg.countedLoad && !fakeMode && hasPanorama && mayPlay;
   if (billable) {

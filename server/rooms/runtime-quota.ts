@@ -70,7 +70,9 @@ export function quotaOptions(state: RoomState) {
     rounds: dynamic ? 1 : state.settings.rounds,
     humanCount: state.playerOrder.length,
     botMoveLimits,
-    tileViewer: true,
+    // Before the draw any fixed replay might require a locked SDK panorama. Reserve
+    // those loads both in the lobby estimate and in the concurrent-room lease.
+    tileViewer: state.settings.map !== 'dejavu',
     nmpzRounds: dynamic ? Number(!!roundCamera(state, round).nmpz) : nmpzRounds(state),
   };
 }

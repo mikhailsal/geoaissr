@@ -90,6 +90,7 @@ export function finalGoalFields(state: FinalMatchState, progress: GoalProgress) 
     playedRounds,
     plannedRounds: dynamic ? Math.max(1, playedRounds) : state.settings.rounds,
     ...(dynamic && { completed: progress.complete }),
+    ...(state.stopReason && { completed: false, stopReason: state.stopReason }),
     ...(progress.damage && { damage: progress.damage }),
   };
 }

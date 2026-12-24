@@ -121,7 +121,9 @@
   );
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
   const heading = $derived(camera?.key === cameraKey ? camera.heading : null);
-  const liveHeading = $derived(nmpzFrame?.heading ?? heading);
+  const liveHeading = $derived(
+    nmpzFrame ? (scene?.opening?.heading ?? nmpzFrame.heading) : heading,
+  );
   const compass = $derived(
     blinkEndsAt === undefined
       ? (liveHeading ?? 0)

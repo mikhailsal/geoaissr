@@ -1,11 +1,9 @@
+import { finishMatch } from './final.ts';
 import { manualConfirmation } from './opening-view.ts';
-import { blinkDeadline, ensureRoundCamera, roundCamera } from './camera.ts';
-import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
-import { playingColors, playingHumansInRound } from './seats.ts';
+import { blinkDeadline, roundCamera } from './camera.ts';
+import { playingHumansInRound } from './seats.ts';
 import { normalizeLongitude } from '../../shared/bot-tools.ts';
 import { appendGuessPoint } from '../../shared/guess-trail.ts';
-import { botStartProblem } from './bot-eligibility.ts';
-import { resolvePlayStyle } from '../../shared/play-style.ts';
 import { COUNTDOWN_MS, PANO_LOAD_TIMEOUT_MS, ROUND_INTRO_MS } from '../../shared/protocol.ts';
 import { isSurvivor, matchProgress } from './goals.ts';
 import { finishActiveRoundToResults } from './results.ts';
@@ -21,121 +19,7 @@ import { getPlayingConnected, seatSpectatorsInEmptyLoadingRound } from './round-
 
 export { COUNTDOWN_MS, maybeStartCountdown };
 
-function buildInitialBotsForRound(
-  state: RoomState,
-  nmpz: boolean,
-): {
-  bots: Record<string, BotRoundState>;
-  enabledCount: number;
-} {
-  const duration = state.settings.roundDurationSec;
-  const enabledBots = state.settings.bots.filter((b) => b.enabled && !botStartProblem(b, state));
-  const colors = playingColors(state).bots;
-  const bots: Record<string, BotRoundState> = {};
-  for (const bot of enabledBots) {
-    const { style } = resolvePlayStyle(bot, duration);
-    bots[bot.id] = {
-      ...(style === 'detective' ? { playStyle: style } : {}),
-      slotId: bot.id,
-      name: bot.name,
-      color: colors.get(bot.id) ?? bot.color,
-      harness: bot.harness,
-      model: bot.model,
-      moveLimit: nmpz ? 0 : bot.moveLimit,
-      turnsUsed: 0,
-      status: 'thinking',
-      terminationReason: 'в процессе',
-      firstGuessAt: null,
-      lastGuessAt: null,
-      guess: null,
-      thumbs: [],
-      journal: [],
-      startedAt: null,
-      finishedAt: null,
-    };
-  }
-  return { bots, enabledCount: enabledBots.length };
-}
-
-export function createLoadingStateForRound(
-  state: RoomState,
-  roundNumber: number,
-  now: number,
-  manualRetry = false,
-): { nextState: RoomState; effects: EngineEffect[] } {
-  state = ensureRoundCamera(state, roundNumber);
-  const humanGuesses: ActiveRoundState['humanGuesses'] = {};
-  const nextPlayers: RoomState['players'] = {};
-  for (const id of state.playerOrder) {
-    const p = state.players[id];
-    if (!p) continue;
-    nextPlayers[id] = { ...p, isSpectator: Boolean(p.leftRoom), panoLoaded: false };
-    if (p.leftRoom) continue;
-    humanGuesses[id] = { pin: null, confirmed: false, confirmedAt: null };
-  }
-
-  const nmpz = !!roundCamera(state, roundNumber).nmpz;
-  const { bots, enabledCount } = buildInitialBotsForRound(state, nmpz);
-
-  const nextGen = state.gen + 1;
-  const active: ActiveRoundState = {
-    roundNumber,
-    startedLoadingAt: now,
-    startImagesReady: false,
-    startImagesReadyAt: null,
-    countdownStartsAt: null,
-    target: null,
-    roundStartedAt: null,
-    roundDeadlineAt: null,
-    endsAt: null,
-    allHumansConfirmedAt: null,
-    humanGuesses,
-    bots,
-  };
-
-  const nextState: RoomState = {
-    ...state,
-    gen: nextGen,
-    phase: 'ROUND_LOADING',
-    roundNumber,
-    players: nextPlayers,
-    loadingOrActive: active,
-    results: null,
-  };
-
-  if (state.phase === 'LOBBY' && state.settings.winCondition === 'damage') {
-    nextState.damageIds = [...Object.keys(humanGuesses), ...Object.keys(bots)];
-  }
-  const viewers = getPlayingConnected(nextState);
-  const viewports = nmpz ? viewers.map((p) => p.viewport) : null;
-  return {
-    nextState,
-    effects: [
-      {
-        type: 'prepare_round',
-        matchId: nextState.matchId,
-        gen: nextGen,
-        roundNumber,
-        map: nextState.settings.map,
-        region: nextState.settings.region,
-        excludeCountryIds: [...nextState.usedCountryIds],
-        withBots: enabledCount > 0,
-        ...(viewports && {
-          nmpzSize: chooseNmpzFrameSize(viewports),
-          nmpzDisplaySize: chooseNmpzDisplaySize(viewports),
-          nmpzViewers: viewers.map((p) => p.id),
-          ...(manualRetry && { manualRetry }),
-        }),
-      },
-      {
-        type: 'schedule_pano_timeout',
-        matchId: nextState.matchId,
-        gen: nextGen,
-        atMs: now + PANO_LOAD_TIMEOUT_MS,
-      },
-    ],
-  };
-}
+export { createLoadingStateForRound } from './round-loading.ts';
 
 function areAllPlayingHumansPanoReady(state: RoomState): boolean {
   const playingConnected = getPlayingConnected(state);
@@ -202,9 +86,14 @@ export function handleRoundPrepared(
     return { state, effects: [] };
   }
 
-  const nextUsed = state.usedCountryIds.includes(event.target.countryId)
-    ? state.usedCountryIds
-    : [...state.usedCountryIds, event.target.countryId];
+  if (state.dejavu && state.settings.winCondition === 'damage' && matchProgress(state).complete) {
+    return finishMatch(state, now, [{ type: 'clear_round_images' }]);
+  }
+
+  const nextUsed =
+    state.dejavu || state.usedCountryIds.includes(event.target.countryId)
+      ? state.usedCountryIds
+      : [...state.usedCountryIds, event.target.countryId];
   const manual = state.settings.pauseEveryRounds === 1;
   const readyAt = manual || getPlayingConnected(state).length > 0 ? now : null;
   const nextActive: ActiveRoundState = {
@@ -239,6 +128,12 @@ export function handlePanoLoadedInRound(
 ): ReduceOutput {
   const player = state.players[playerId];
   if (!player) return { state, effects: [], ack: 'forbidden' };
+  if (
+    state.dejavu &&
+    state.phase === 'ROUND_LOADING' &&
+    (!state.loadingOrActive?.target || !state.loadingOrActive.humanGuesses[playerId])
+  )
+    return { state, effects: [], ack: 'not_in_round' };
   const clearedPlayer = player.mapsError ? { ...player, mapsError: undefined } : player;
   if (state.phase === 'ROUND_LOADING' && state.roundNumber === roundNumber) {
     const nextPlayers = {

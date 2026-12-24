@@ -1,4 +1,4 @@
-import { MAP_IDS, isMapId, type MapId } from '../../shared/maps.ts';
+import { ROLLABLE_MAP_IDS, isMapId, type MapId } from '../../shared/maps.ts';
 import { AREA_REGION_IDS, isRegionIdShape, type RegionId } from '../../shared/region-ids.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
 
@@ -21,7 +21,7 @@ export const SAMPLE_HELP = `maps:sample: look for round places the way a match d
 
 Usage: bun run maps:sample [--map <map>] [--region <region>] [--rounds <n>] [options]
 
-  --map <map>        ${MAP_IDS.join(', ')} (default standard)
+  --map <map>        ${ROLLABLE_MAP_IDS.join(', ')} (default standard)
   --region <region>  ${AREA_REGION_IDS.join(', ')} or one country as country:FRA (default world)
   --rounds <n>       rounds to look for, 1..500 (default 20)
   --match <n>        rounds per simulated match, 1..20 (default 5); a country is not repeated inside one
@@ -45,8 +45,8 @@ function parseIntFlag(flag: string, raw: string | undefined, min: number, max: n
 }
 
 function parseMapFlag(raw: string | undefined): MapId {
-  if (raw !== undefined && isMapId(raw)) return raw;
-  throw new SampleArgsError(`--map needs one of: ${MAP_IDS.join(', ')}`);
+  if (raw !== undefined && isMapId(raw) && raw !== 'dejavu') return raw;
+  throw new SampleArgsError(`--map needs one of: ${ROLLABLE_MAP_IDS.join(', ')}`);
 }
 
 function parseRegionFlag(raw: string | undefined): RegionId {

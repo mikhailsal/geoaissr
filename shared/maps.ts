@@ -2,7 +2,7 @@
  * A map is the pool of places a round can start in. The region narrows any map to a continent
  * or to one country; the two settings are independent.
  */
-export const MAP_IDS = [
+export const ROLLABLE_MAP_IDS = [
   'standard',
   'wild',
   'cities',
@@ -13,6 +13,7 @@ export const MAP_IDS = [
   'north',
   'retro',
 ] as const;
+export const MAP_IDS = [...ROLLABLE_MAP_IDS, 'dejavu'] as const;
 export type MapId = (typeof MAP_IDS)[number];
 
 export function isMapId(value: string): value is MapId {
@@ -30,6 +31,7 @@ export const MAP_LABELS_RU: Readonly<Record<MapId, string>> = {
   highlands: 'Высокогорье',
   north: 'Север',
   retro: 'Ретро',
+  dejavu: 'Дежавю',
 };
 
 /**
@@ -46,6 +48,7 @@ export const MAP_OPTION_NOTES_RU: Readonly<Record<MapId, string>> = {
   highlands: 'города выше 2000 м',
   north: 'севернее 60° с. ш.',
   retro: 'панорамы до 2012 года',
+  dejavu: 'знакомые панорамы',
 };
 
 /** One line under the map select: what kind of places the map holds. */
@@ -59,6 +62,7 @@ export const MAP_DESCRIPTIONS_RU: Readonly<Record<MapId, string>> = {
   highlands: 'Города от 100 тысяч жителей выше 2000 м над уровнем моря',
   north: 'Только севернее 60° северной широты',
   retro: 'Панорамы, снятые до 2012 года',
+  dejavu: 'Панорамы, которые уже видели все игроки за столом. Боты не влияют на выбор',
 };
 
 /**

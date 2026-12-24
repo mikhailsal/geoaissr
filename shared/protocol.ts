@@ -1,3 +1,4 @@
+import type { Opening, Previous } from './dejavu.ts';
 import type { CameraSelection as CameraOptions } from './camera.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
@@ -238,6 +239,7 @@ export interface BotRoundProgressView {
 }
 
 export interface RoundResultEntryView extends BotReasoning, BotAccounting {
+  previous?: Previous;
   journal?: BotJournal;
   usedDraft?: boolean;
   wins6h: number;
@@ -309,6 +311,7 @@ type RoundCameraView = { nmpzFrame?: NmpzFrameView; panoId?: string; fakeSceneIn
 export type DamageSeat = Omit<NonNullable<MatchGoalResult['damage']>[number], 'rank' | 'score'>;
 type ScoringRules = CountryBonusSettings & RoundGrowthSettings & MatchGoalSettings;
 export interface ClientViewState extends CameraOptions, ScoringRules {
+  dejavuCount?: number;
   goalReached?: boolean;
   damage?: DamageSeat[];
   matchId: string;
@@ -345,6 +348,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
   bots: BotSlotLobbyView[];
   availableHarnesses: HarnessCatalogEntry[];
   loading?: RoundCameraView & {
+    opening?: Opening;
     waitingFor: string[];
     /** Server timestamp at which round loading began. */
     startedLoadingAt: number;
@@ -354,6 +358,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules {
     prepError?: string;
   };
   active?: RoundCameraView & {
+    opening?: Opening;
     blinkEndsAt?: number;
     endsAt: number;
     allHumansConfirmed: boolean;

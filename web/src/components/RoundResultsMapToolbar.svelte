@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PreviousToggle from './PreviousToggle.svelte';
   import type { DisplayRound } from '../lib/country-bonus';
   import { goalLabel, roundTitle } from '../lib/match-goal';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
@@ -13,8 +14,10 @@
   let {
     view,
     result,
+    showPrevious = $bindable(),
   }: {
     view: ClientViewState;
+    showPrevious: boolean;
     result: DisplayRound<NonNullable<ClientViewState['results']>>;
   } = $props();
   const mine = $derived(result.entries.find((e) => e.id === view.viewerId));
@@ -32,6 +35,9 @@
       <div class="location">
         <span class="sr-only">{RU.results.correctCountry}</span>
         <CountryName name={result.countryNameRu} />
+        {#if result.entries.some((entry) => entry.previous)}
+          <PreviousToggle bind:checked={showPrevious} />
+        {/if}
       </div>
     </div>
     {#if mine}

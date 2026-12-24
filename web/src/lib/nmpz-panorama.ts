@@ -1,4 +1,5 @@
-import { NMPZ_PITCH, NMPZ_STREET_VIEW_ZOOM } from '$shared/nmpz';
+import type { Opening } from '$shared/dejavu';
+import { atOpening, fixedCameraLock, sdkCamera } from './camera-geometry';
 import { loadGoogleMapsLibraries } from './maps-loader';
 
 const CAMERA_INPUTS = [
@@ -18,29 +19,32 @@ const CAMERA_INPUTS = [
   'dblclick',
   'keydown',
   'keyup',
+  'keypress',
 ] as const;
 
 function blockCameraInput(event: Event): void {
   // Leave Google's attribution and report links usable and allow focus to leave the viewer.
-  if (event.target instanceof Element && event.target.closest('a[href]')) return;
+  const link = event.target instanceof Element && event.target.closest('a[href]');
+  // Preserve the native link action without forwarding it to the SDK's handlers.
   event.stopImmediatePropagation();
-  if (!(event instanceof KeyboardEvent) || !['Tab', 'Escape'].includes(event.key)) {
-    event.preventDefault();
-  }
+  if (event instanceof KeyboardEvent) {
+    if (['Tab', 'Escape'].includes(event.key) || (link && event.key === 'Enter')) return;
+  } else if (link && event.type !== 'wheel') return;
+  event.preventDefault();
 }
 
 interface FixedCamera {
   panoramaId: string;
-  heading: number;
+  opening: Opening;
 }
 
 /** Mount an independent viewer; do not reuse or preload the regular, interactive panorama. */
 export async function mountNmpzPanorama(
   apiKey: string,
   container: HTMLElement,
-  { panoramaId, heading }: FixedCamera,
+  { panoramaId, opening }: FixedCamera,
   signal: AbortSignal,
-  onStatus: (ready: boolean) => void,
+  onStatus: (ready: boolean, current: () => boolean) => void,
 ): Promise<void> {
   const { streetViewLib, coreLib } = await loadGoogleMapsLibraries(apiKey);
   if (signal.aborted) return;
@@ -51,11 +55,9 @@ export async function mountNmpzPanorama(
   for (const type of CAMERA_INPUTS) {
     container.addEventListener(type, blockCameraInput, { capture: true, passive: false, signal });
   }
-  const pov = { heading, pitch: NMPZ_PITCH };
   const pano = new streetViewLib.StreetViewPanorama(host, {
     pano: panoramaId,
-    pov,
-    zoom: NMPZ_STREET_VIEW_ZOOM,
+    ...sdkCamera(opening),
     disableDefaultUI: true,
     addressControl: false,
     showRoadLabels: false,
@@ -66,26 +68,17 @@ export async function mountNmpzPanorama(
     motionTracking: false,
     motionTrackingControl: false,
   });
-  const pinCamera = (): void => {
-    if (pano.getPano() !== panoramaId) {
-      if (pano.getStatus() === 'OK') pano.setPano(panoramaId);
-      return;
-    }
-    const current = pano.getPov();
-    // The service may normalize azimuth to an equivalent angle.
-    if (
-      Math.abs(((current.heading - heading + 540) % 360) - 180) > 0.001 ||
-      Math.abs(current.pitch - pov.pitch) > 0.001
-    )
-      pano.setPov(pov);
-    if (Math.abs(pano.getZoom() - NMPZ_STREET_VIEW_ZOOM) > 0.001)
-      pano.setZoom(NMPZ_STREET_VIEW_ZOOM);
-  };
+  const pinCamera = fixedCameraLock(pano, panoramaId, opening);
+  const current = () =>
+    !signal.aborted &&
+    pano.getStatus() === 'OK' &&
+    pano.getPano() === panoramaId &&
+    atOpening(pano, opening);
   const status = (): void => {
     pinCamera();
     const state = pano.getStatus();
-    if (state === 'OK' && pano.getPano() === panoramaId) onStatus(true);
-    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS') onStatus(false);
+    if (current()) onStatus(true, current);
+    else if (state === 'UNKNOWN_ERROR' || state === 'ZERO_RESULTS') onStatus(false, current);
   };
   const listeners = ['pano_changed', 'pov_changed', 'zoom_changed'].map((name) =>
     pano.addListener(name, pinCamera),

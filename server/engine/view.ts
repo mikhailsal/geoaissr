@@ -1,64 +1,25 @@
 import { archivedCamera, cameraView } from './camera.ts';
 import { playedCamera } from '../../shared/camera.ts';
-import { occupiedSeats, playingColors, playingHumansInRound, remainingBotSeats } from './seats.ts';
+import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
+import { playingColors, playingHumansInRound } from './seats.ts';
 import { blockSizeAtResults } from '../../shared/round-pacing.ts';
 import { botGuessTrail } from '../../shared/guess-trail.ts';
-import { emptyMapRegionReason } from '../../shared/map-availability.ts';
-import { botStartProblem } from './bot-eligibility.ts';
+import { roundRevealEntry } from './result-comparisons.ts';
+import { computeStartBlockedReasons } from './start-match.ts';
+export { computeStartBlockedReasons };
 import {
   COUNTDOWN_MS,
-  MAX_PARTICIPANTS,
   type ClientViewState,
   type PlayerView,
   type RoundResultEntryView,
 } from '../../shared/protocol.ts';
 import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
-import { getRegionLabelRu } from '../../shared/regions.ts';
 import { accountingFields } from './bot-accounting.ts';
 import { goalFields, isDynamicGoal, type GoalProgress } from '../../shared/match-goals.ts';
 import { matchProgress, scoreLimitNotice } from './goals.ts';
 import { blockRankings, computeFinalRankings, finalGoalFields } from './match-rankings.ts';
 import { finalForViewer } from './final.ts';
 import type { FinalMatchState, RoomState } from './types.ts';
-
-export function computeStartBlockedReasons(state: RoomState): string[] {
-  const reasons: string[] = [];
-  const remaining = remainingBotSeats(state);
-  if (remaining < 0) {
-    reasons.push(
-      `В партии не больше ${MAX_PARTICIPANTS} участников. Отключите лишних ИИ: ${-remaining}.`,
-    );
-  }
-  if (state.settings.winCondition === 'damage') {
-    const enabledBots = state.settings.bots.filter((bot) => bot.enabled).length;
-    if (occupiedSeats(state).length + enabledBots < 2) {
-      reasons.push('Для игры на выбывание нужны хотя бы два участника. Можно добавить ИИ.');
-    }
-  }
-  if (state.quotaSummary.needsResetConfirm) {
-    reasons.push('До старта требуется подтверждение сброса квоты');
-  } else if (!state.quotaSummary.sufficient) {
-    reasons.push(state.quotaSummary.exceedsMessage ?? 'Недостаточно квот Google API на партию');
-  }
-
-  const hostPlayer = state.playerOrder.map((id) => state.players[id]).find((p) => p?.isHost);
-  if (!state.fakeMode && hostPlayer?.mapsError) {
-    reasons.push(`Карта у хоста не загрузилась: ${hostPlayer.mapsError}`);
-  }
-
-  for (const bot of state.settings.bots) {
-    if (!bot.enabled) continue;
-    const problem = botStartProblem(bot, state);
-    if (problem) {
-      reasons.push(problem);
-      break;
-    }
-  }
-  const { map, region } = state.settings;
-  const emptyReason = emptyMapRegionReason(map, region, getRegionLabelRu(region));
-  if (emptyReason) reasons.push(emptyReason);
-  return reasons;
-}
 
 function projectPlayers(
   state: RoomState,
@@ -100,6 +61,8 @@ function projectRoundCamera(
   target: NonNullable<RoomState['loadingOrActive']>['target'],
 ) {
   if (!target) return {};
+  const { opening, panoId, fakeSceneIndex } = target;
+  const visible = opening ? { opening } : {};
   if (target.nmpzFrame) {
     const { width, height, heading, url, displaySize, tiles } = target.nmpzFrame;
     const player = state.players[viewerId];
@@ -114,6 +77,12 @@ function projectRoundCamera(
         ? tiles?.forViewer(viewerId, true)
         : undefined;
     return {
+      ...visible,
+      ...(opening &&
+        (opening.horizontalFov !== NMPZ_FOV || opening.pitch !== NMPZ_PITCH) && {
+          panoId,
+          fakeSceneIndex,
+        }),
       nmpzFrame: {
         width,
         height,
@@ -126,7 +95,7 @@ function projectRoundCamera(
       },
     };
   }
-  return { panoId: target.panoId, fakeSceneIndex: target.fakeSceneIndex };
+  return { ...visible, panoId, fakeSceneIndex };
 }
 
 function projectLoading(state: RoomState, viewerId: string): ClientViewState['loading'] {
@@ -222,7 +191,7 @@ function projectResults(
     targetLng: res.target.lng,
     countryNameRu: res.target.countryNameRu,
     entries: res.entries.map((entry) => ({
-      ...forViewer(entry, viewerIsHost),
+      ...roundRevealEntry(state, forViewer(entry, viewerIsHost)),
       wins6h: entry.isAi
         ? (state.wins6h.byBotId[entry.id] ?? 0)
         : (state.wins6h.byProfileId[state.players[entry.id]?.profileId ?? ''] ?? 0),
@@ -325,6 +294,7 @@ function projectArchivedRounds(
             : undefined,
         pinFeedback:
           !entry.isAi && entry.id === viewerId ? round.humanPinFeedback?.[entry.id] : undefined,
+        ...(entry.previous && { previous: entry.previous }),
         ...accountingFields(entry),
         wins6h: entry.isAi
           ? (wins6h.byBotId[entry.id] ?? 0)
@@ -405,10 +375,28 @@ function projectDamage(state: RoomState, damage: NonNullable<GoalProgress['damag
   });
 }
 
+function projectBots(
+  state: RoomState,
+  bots: BotSlotConfig[],
+  colors: ReturnType<typeof playingColors>['bots'],
+  viewerIsHost: boolean,
+) {
+  return bots.map((b) => {
+    const color = colors.get(b.id) ?? b.color;
+    return {
+      ...(viewerIsHost ? b : guestSlot(b)),
+      color,
+      ...(color !== b.color ? { preferredColor: b.color } : {}),
+      wins6h: state.wins6h.byBotId[b.id] ?? 0,
+    };
+  });
+}
+
 export function projectView(state: RoomState, viewerId: string, now = Date.now()): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
   const final = finalForViewer(state, viewerId);
+  const lobby = !final && state.phase === 'LOBBY';
   const match = final ?? state;
   const settings = match.settings;
   const progress = matchProgress(match);
@@ -441,7 +429,8 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     aiWaitWindowSec: settings.aiWaitWindowSec,
     showMatchStandings: settings.showMatchStandings,
     pauseEveryRounds: settings.pauseEveryRounds,
-    lobbyReadyIds: !final && state.phase === 'LOBBY' ? state.lobbyReadyIds : undefined,
+    lobbyReadyIds: lobby ? state.lobbyReadyIds : undefined,
+    ...(lobby && settings.map === 'dejavu' && { dejavuCount: state.dejavuCount ?? 0 }),
     pushEnabled: settings.pushEnabled,
     pushSeconds: settings.pushSeconds,
     allowBotPush: settings.allowBotPush,
@@ -451,7 +440,7 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     roundGrowthEnabled: settings.roundGrowthEnabled,
     roundGrowthPercent: settings.roundGrowthPercent,
     roundGrowthStartRound: settings.roundGrowthStartRound,
-    startBlockedReasons: computeStartBlockedReasons(state),
+    startBlockedReasons: lobby ? computeStartBlockedReasons(state) : [],
     settingsNotice:
       final || state.phase === 'LOBBY' || !isDynamicGoal(settings)
         ? state.settingsNotice
@@ -462,15 +451,7 @@ export function projectView(state: RoomState, viewerId: string, now = Date.now()
     tunnel: state.tunnel,
     quota: state.quotaSummary,
     players: projectPlayers(state, colors.humans),
-    bots: settings.bots.map((b) => {
-      const color = colors.bots.get(b.id) ?? b.color;
-      return {
-        ...(viewerIsHost ? b : guestSlot(b)),
-        color,
-        ...(color !== b.color ? { preferredColor: b.color } : {}),
-        wins6h: state.wins6h.byBotId[b.id] ?? 0,
-      };
-    }),
+    bots: projectBots(state, settings.bots, colors.bots, viewerIsHost),
     availableHarnesses: viewerIsHost
       ? state.availableHarnesses
       : state.availableHarnesses.filter((h) => h.id !== 'api'),

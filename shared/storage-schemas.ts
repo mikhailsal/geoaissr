@@ -1,3 +1,4 @@
+import { previousSchema } from './dejavu.ts';
 import { MAX_SAVED_BOTS } from './participant-limits.ts';
 import { privateOpeningSchema } from './opening-view.ts';
 import { CAMERA_MODES } from './camera.ts';
@@ -57,6 +58,7 @@ export type MatchGoalSettings = z.infer<typeof matchGoalSettingsSchema>;
 export type WinCondition = NonNullable<MatchGoalSettings['winCondition']>;
 
 export interface MatchGoalResult extends MatchGoalSettings {
+  stopReason?: string;
   completed?: boolean;
   damage?: DamageStanding[];
 }
@@ -312,6 +314,7 @@ const archivedAnswerSchema = z.object({
   explanation: z.string().optional(),
   usedDraft: z.boolean().optional(),
   bot: archivedBotDetailsSchema.optional(),
+  previous: previousSchema.optional(),
   /** A human draft history; only this answer’s profile can read it through statistics. */
   privateGuessTrail: privateGuessTrailSchema.optional(),
   privatePinFeedback: pinPointFeedbackSchema.optional(),
@@ -321,6 +324,8 @@ export type ArchivedAnswer = z.infer<typeof archivedAnswerSchema>;
 
 export const matchRoundRecordSchema = z.object({
   privateOpening: privateOpeningSchema.optional(),
+  countryId: z.string().optional(),
+  fakeSceneIndex: z.number().int().nonnegative().optional(),
   roundNumber: z.number().int().positive(),
   targetLat: z.number(),
   targetLng: z.number(),
@@ -395,6 +400,7 @@ function validGoalResult(record: MatchRecord): boolean {
 
 const currentMatchRecordSchema = z.object({
   ...matchGoalSettingsSchema.shape,
+  stopReason: z.string().min(1).optional(),
   completed: z.boolean().optional(),
   damage: z.array(damageStandingSchema).optional(),
   version: z.literal(MATCH_RECORD_VERSION),

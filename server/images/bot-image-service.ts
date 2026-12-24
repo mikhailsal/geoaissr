@@ -8,7 +8,7 @@ import {
   type FrameSize,
 } from '../../shared/nmpz.ts';
 import type { ReplayFrame } from '../../shared/replay-frame.ts';
-import type { RoundTarget } from '../engine/types.ts';
+import { RevisitUnavailable, type RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
 import type { ThumbStore } from '../http/thumbs.ts';
 import type { FetchLike } from '../location.ts';
@@ -31,7 +31,7 @@ export interface RenderedBotImage {
 }
 
 export interface BotImageService {
-  prepareStartViews: (target: RoundTarget) => Promise<void>;
+  prepareStartViews: (target: RoundTarget, stillWanted?: () => boolean) => Promise<void>;
   getObserveViews: (opts: {
     target: RoundTarget;
     size: BotImageSize;
@@ -100,6 +100,7 @@ export async function createFakeRawFrame(
 }
 
 interface FrameFetchOptions {
+  revisit?: boolean;
   stillWanted: () => boolean;
   reserve?: (count: number) => boolean;
 }
@@ -137,6 +138,7 @@ async function fetchStaticWithRetry(
         });
       }
       if (res.status === 404) {
+        if (options?.revisit) throw new RevisitUnavailable();
         throw new Error('Панорама для этого ракурса недоступна (404)');
       }
       if (res.status >= 500) {
@@ -149,7 +151,7 @@ async function fetchStaticWithRetry(
       const arr = await res.arrayBuffer();
       return Buffer.from(arr);
     } catch (err) {
-      if (err instanceof GeoError) throw err;
+      if (err instanceof GeoError || err instanceof RevisitUnavailable) throw err;
       lastErr = err;
     }
   }
@@ -199,9 +201,10 @@ async function fetchRawFrame(
   replay?: { keepForMatch: number },
   options?: FrameFetchOptions,
 ): Promise<Buffer> {
-  const heading = normalizeHeadingDeg(params.heading);
-  const pitch = Math.round(params.pitch);
-  const fov = Math.round(params.fov);
+  // Fixed frames retain the requested bearing, including tenths, in live and replay requests.
+  const heading = params.dimensions ? params.heading : normalizeHeadingDeg(params.heading);
+  const pitch = params.dimensions ? params.pitch : Math.round(params.pitch);
+  const fov = params.dimensions ? params.fov : Math.round(params.fov);
   if (params.fakeSceneIndex !== undefined) {
     return createFakeRawFrame(params.fakeSceneIndex, heading, pitch, fov, params.dimensions);
   }
@@ -230,7 +233,11 @@ async function fetchRawFrame(
   );
 }
 
-async function fetchRawCached(deps: RawFrameDeps, params: CameraFrame): Promise<Buffer> {
+async function fetchRawCached(
+  deps: RawFrameDeps,
+  params: CameraFrame,
+  preparation?: FrameFetchOptions,
+): Promise<Buffer> {
   const key = JSON.stringify([
     params.panoId,
     normalizeHeadingDeg(params.heading),
@@ -243,7 +250,8 @@ async function fetchRawCached(deps: RawFrameDeps, params: CameraFrame): Promise<
 
   const promise = fetchRawFrame(deps, params, undefined, {
     reserve: deps.quotaManager.tryReservePanorama,
-    stillWanted: () => deps.rawCache === cache,
+    revisit: preparation?.revisit,
+    stillWanted: () => deps.rawCache === cache && (preparation?.stillWanted() ?? true),
   });
   cache.set(key, promise);
   try {
@@ -301,13 +309,15 @@ async function prepareNmpzFrame(
   stillWanted: () => boolean,
   manualRetry?: boolean,
 ): Promise<RoundTarget['nmpzFrame']> {
-  // Use a fresh random direction, independent of the scene and its coordinates.
-  const heading = Math.floor(Math.random() * 360);
+  // New games choose a random direction. A wider recorded view is locked in the SDK
+  // for humans; the single bot frame still uses an honest Static API field of view.
+  const { opening } = target;
+  const heading = opening?.heading ?? Math.floor(Math.random() * 360);
   const replay: ReplayFrame = {
     panoId: target.panoId,
     heading,
-    pitch: NMPZ_PITCH,
-    fov: NMPZ_FOV,
+    pitch: opening?.pitch ?? NMPZ_PITCH,
+    fov: opening && opening.horizontalFov <= 120 ? opening.horizontalFov : NMPZ_FOV,
     size: 640,
     dimensions,
     action: 'observe',
@@ -315,7 +325,10 @@ async function prepareNmpzFrame(
   };
   const jpeg = await fetchRawFrame(deps, replay, undefined, {
     stillWanted,
-    reserve: manualRetry ? deps.quotaManager.tryReserveStaticRetry : undefined,
+    revisit: !!opening,
+    // A prior missing ID may have spent this round's allowance. The retry guard
+    // consumes that allowance first and can use only unreserved surplus thereafter.
+    reserve: manualRetry || opening ? deps.quotaManager.tryReserveStaticRetry : undefined,
   });
   if (!stillWanted()) return undefined;
   await validateNmpzImage(jpeg, dimensions);
@@ -341,13 +354,15 @@ function nmpzObserveView({
   };
 }
 
-export function createBotImageService(opts: {
+interface ImageServiceOptions {
   serverKey: string | null;
   fakeMode: boolean;
   quotaManager: QuotaManager;
   thumbStore: ThumbStore;
   fetchImpl?: FetchLike;
-}): BotImageService & {
+}
+
+interface PreparedImageService extends BotImageService {
   prepareNmpzFrame: (
     target: RoundTarget,
     size: FrameSize,
@@ -355,7 +370,9 @@ export function createBotImageService(opts: {
     manualRetry?: boolean,
   ) => Promise<RoundTarget['nmpzFrame']>;
   renderReplayFrame: (frame: ReplayFrame, keepForMatch?: number) => Promise<Buffer>;
-} {
+}
+
+export function createBotImageService(opts: ImageServiceOptions): PreparedImageService {
   const deps: RawFrameDeps = {
     serverKey: opts.serverKey,
     quotaManager: opts.quotaManager,
@@ -366,9 +383,12 @@ export function createBotImageService(opts: {
   return {
     prepareNmpzFrame: (target, size, stillWanted, manualRetry) =>
       prepareNmpzFrame(deps, opts, target, size, stillWanted, manualRetry),
-    async prepareStartViews(target) {
+    async prepareStartViews(target, stillWanted = () => true) {
+      const preparation = { stillWanted, revisit: !!target.opening };
       await Promise.all(
-        observeFrames(target, 640, opts.fakeMode).map((frame) => fetchRawCached(deps, frame)),
+        observeFrames(target, 640, opts.fakeMode).map((frame) =>
+          fetchRawCached(deps, frame, preparation),
+        ),
       );
     },
     async getObserveViews({ target, size }) {

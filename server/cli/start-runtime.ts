@@ -240,7 +240,8 @@ export function buildConfiguredShell(opts: {
       syntheticPanorama: opts.syntheticPanorama,
       tileService: opts.tileService,
       locationService: opts.locationService,
-      prepareStartViews: (target) => opts.imageService.prepareStartViews(target),
+      prepareStartViews: (target, stillWanted) =>
+        opts.imageService.prepareStartViews(target, stillWanted),
       prepareNmpzFrame: opts.imageService.prepareNmpzFrame,
       getState: () => shellRef?.getState(),
     }),

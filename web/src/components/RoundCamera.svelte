@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
   import { requestedOpening, type Opening } from '../lib/opening-view';
+  import { requiresLockedViewer } from '../lib/camera-geometry';
   import { watchFrame, type ReadyFrame } from '../lib/visible-frame';
   import NmpzView from './NmpzView.svelte';
   import PanoView from './PanoView.svelte';
@@ -30,6 +31,8 @@
   // borrow a new round's identity or the player's subsequently rotated POV.
   const opening = untrack(() => requestedOpening(view));
   const scene = $derived(view.active ?? view.loading);
+  const locked = requiresLockedViewer(opening.fields) ? opening.fields : undefined;
+  const fixedFake = $derived(!!scene?.nmpzFrame && !!locked && view.fakeMode);
   let ready = $state.raw<ReadyFrame | null>(null);
   let reported = $state(false);
 
@@ -46,18 +49,30 @@
   });
 </script>
 
-{#if scene?.nmpzFrame}
-  <NmpzView
-    frame={scene.nmpzFrame}
-    {browserMapsKey}
-    {covered}
-    onReady={(countedLoad, element) => {
-      onPanoLoaded(opening.fields.roundNumber, countedLoad);
-      onFrame({ element });
-    }}
-  />
-{:else if scene?.panoId && !view.nmpz}
+{#if scene?.nmpzFrame && !fixedFake}
+  <div
+    style="position:absolute; inset:0"
+    data-controls="nmpz"
+    data-heading={opening.fields.heading}
+    data-pitch={opening.fields.pitch}
+    data-horizontal-fov={opening.fields.horizontalFov}
+  >
+    <NmpzView
+      {locked}
+      panoId={scene.panoId}
+      frame={scene.nmpzFrame}
+      {browserMapsKey}
+      {covered}
+      onReady={(countedLoad, element, current) => {
+        onPanoLoaded(opening.fields.roundNumber, countedLoad);
+        onFrame({ element, current });
+      }}
+    />
+  </div>
+{:else if scene?.panoId && (!view.nmpz || fixedFake)}
   <PanoView
+    opening={scene.opening ? opening.fields : undefined}
+    locked={fixedFake}
     fakeMode={view.fakeMode}
     {browserMapsKey}
     panoId={scene.panoId}

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolveAppPaths } from '../paths';
 import type { State } from './identity';
+import { readMatchRecords } from './matches';
+import { player, record } from './statistics-fixtures';
 import { copySnapshot, inventory, list, prune, remove, snapshot, verify } from './snapshots';
 
 const roots: string[] = [];
@@ -151,4 +153,36 @@ test('retains the latest scheduled backup for each day and week', () => {
   const kept = new Set(list(f.paths).map((m) => m.id));
   for (const id of ids.slice(-14)) expect(kept.has(id)).toBe(true);
   expect(kept.size).toBeLessThan(17);
+});
+
+// Value: protects=stored replay; fails_when=restore loses a frozen comparison or rejects an old record; no_claim=live activation.
+test('snapshot restores interrupted comparisons alongside records without evidence', () => {
+  const f = fixture();
+  const old = record('10', [player('p', 'profile')]);
+  const replay = record('11', [player('p', 'profile')]);
+  replay.map = 'dejavu';
+  replay.plannedRounds = 3;
+  replay.completed = false;
+  replay.stopReason = 'Общие панорамы закончились.';
+  const answer = replay.rounds[0]?.answers?.[0];
+  if (!answer) throw new Error('Expected archived answer');
+  answer.previous = {
+    seenAtMs: 9000,
+    pin: { lat: 14, lng: 125 },
+    distanceKm: 250,
+    camera: { mode: 'nmpz' },
+    outcome: 'automatic',
+  };
+  writeFileSync(f.paths.matchesFile, `${JSON.stringify(old)}\n${JSON.stringify(replay)}\n`);
+  const saved = backup(f);
+  const dest = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(f.root, 'out/config'),
+    GEOAISSR_DATA_DIR: path.join(f.root, 'out/data'),
+  });
+  copySnapshot(f.paths, saved.id, dest);
+  const { records } = readMatchRecords(dest.matchesFile);
+  expect(records).toHaveLength(2);
+  expect(records[0]?.rounds[0]?.answers?.[0]?.previous).toBeUndefined();
+  expect(records[1]?.rounds[0]?.answers?.[0]?.previous).toEqual(answer.previous);
+  expect(records[1]?.stopReason).toBe(replay.stopReason);
 });

@@ -95,6 +95,7 @@ function matchSummary(
       completed: isCompletedMatch(record),
       ...(record.winCondition === 'damage' && { damage: record.damage }),
     }),
+    ...(record.stopReason && { completed: false, stopReason: record.stopReason }),
     plannedRounds: record.plannedRounds,
     playedRounds: record.playedRounds,
     roundGrowth: record.roundGrowth,
@@ -399,14 +400,24 @@ function replayAnswerForViewer(
   viewerId: string,
   recovered: ArchivedAnswer['bot'],
 ): StatisticsAnswer {
-  const { privateGuessTrail, privatePinFeedback, ...fields } = answer;
-  const bot = fields.bot?.journal || !recovered ? fields.bot : { ...fields.bot, ...recovered };
+  const { privateGuessTrail, privatePinFeedback, previous } = answer;
+  const bot = answer.bot?.journal || !recovered ? answer.bot : { ...answer.bot, ...recovered };
   return {
-    ...fields,
+    id: answer.id,
+    lat: answer.lat,
+    lng: answer.lng,
+    distanceKm: answer.distanceKm,
+    roundScore: answer.roundScore,
+    countryBonusPoints: answer.countryBonusPoints,
+    growthPoints: answer.growthPoints,
+    correctCountry: answer.correctCountry,
+    explanation: answer.explanation,
+    usedDraft: answer.usedDraft,
+    ...(previous && participant && !participant.isAi && { previous }),
     bot,
     pinFeedback: participant?.id === viewerId && !participant.isAi ? privatePinFeedback : undefined,
     guessTrail: participant?.isAi
-      ? botGuessTrail(bot?.journal, fields)
+      ? botGuessTrail(bot?.journal, answer)
       : participant?.id === viewerId
         ? privateGuessTrail
         : undefined,

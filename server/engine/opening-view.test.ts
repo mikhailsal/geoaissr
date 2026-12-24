@@ -271,3 +271,32 @@ test('the first exposure survives reconnect and seat rekey and stays private thr
     );
   }
 });
+
+// Value: protects=the human request, not the AI crop or the controls from the earlier game.
+test('restored openings are validated and archived against the current round controls', () => {
+  const wide = { heading: 28.4, pitch: 5, horizontalFov: 180 };
+  const fixed = active(
+    { nmpz: true },
+    {
+      ...makeTarget(),
+      opening: wide,
+      nmpzFrame: {
+        heading: wide.heading,
+        width: 640,
+        height: 360,
+        url: '/thumb/a',
+        jpeg: Buffer.from([0]),
+      },
+    },
+  );
+  const wrong = { ...report(fixed), heading: wide.heading, horizontalFov: 90 };
+  expect(reduce(fixed, wrong, start + 1).state).toBe(fixed);
+  const seen = reduce(fixed, { ...report(fixed), ...wide }, start + 2).state;
+  expect(opening(expire(seen))).toMatchObject({ ...wide, camera: { mode: 'nmpz' } });
+
+  const narrow = { heading: 137, pitch: 0, horizontalFov: 90 };
+  const interactive = active({ moveEnabled: false }, { ...makeTarget(), opening: narrow });
+  expect(reduce(interactive, report(interactive), start + 1).state).toBe(interactive);
+  const turned = reduce(interactive, { ...report(interactive), ...narrow }, start + 2).state;
+  expect(opening(expire(turned))).toMatchObject({ ...narrow, camera: { mode: 'stationary' } });
+});

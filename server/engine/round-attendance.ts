@@ -10,7 +10,12 @@ export function getPlayingConnected(state: RoomState): Array<RoomState['players'
 /** An automatic round with nobody playing can seat guests before the timer starts. */
 export function seatSpectatorsInEmptyLoadingRound(state: RoomState, now: number): RoomState {
   const active = state.loadingOrActive;
-  if (state.phase !== 'ROUND_LOADING' || state.settings.pauseEveryRounds === 1 || !active)
+  if (
+    state.dejavu ||
+    state.phase !== 'ROUND_LOADING' ||
+    state.settings.pauseEveryRounds === 1 ||
+    !active
+  )
     return state;
   if (getPlayingConnected(state).length > 0) return state;
   const arrivals = state.playerOrder.flatMap((id) => {

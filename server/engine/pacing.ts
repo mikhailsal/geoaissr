@@ -1,6 +1,7 @@
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { isLastRound } from './goals.ts';
-import { finishMatch } from './final.ts';
+import { onStartingRoster } from './dejavu-match.ts';
+import { finishExhausted, finishMatch } from './final.ts';
 import { handlePlayerJoinOrReclaim } from './lobby.ts';
 import { createLoadingStateForRound, maybeStartCountdown } from './round.ts';
 import type { EngineEvent, ReduceOutput, RoomState } from './types.ts';
@@ -11,6 +12,7 @@ export function advanceFromResults(state: RoomState, now: number): ReduceOutput 
     return finishMatch(state, now, []);
   }
 
+  if (state.dejavu?.remaining.length === 0) return finishExhausted(state, now);
   if (
     isDynamicGoal(state.settings) &&
     (!state.quotaSummary.sufficient || state.quotaSummary.needsResetConfirm)
@@ -42,7 +44,8 @@ export function handleNextRound(
   const player = state.players[event.playerId];
   const { readyIds } = state.results;
   if (event.type === 'ready_next') {
-    if (!player || player.isHost) return { state, effects: [], ack: 'forbidden' };
+    if (!player || player.isHost || !onStartingRoster(state, player))
+      return { state, effects: [], ack: 'forbidden' };
     if (event.matchId !== state.matchId) return { state, effects: [], ack: 'round_over' };
     if (readyIds.includes(player.id)) return { state, effects: [], ack: 'ok' };
     const results = { ...state.results, readyIds: [...readyIds, player.id] };
@@ -50,7 +53,7 @@ export function handleNextRound(
   }
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
   const notReady = Object.values(state.players).some(
-    (p) => !p.isHost && p.connected && !readyIds.includes(p.id),
+    (p) => !p.isHost && p.connected && onStartingRoster(state, p) && !readyIds.includes(p.id),
   );
   if (!event.force && notReady) return { state, effects: [], ack: 'forbidden' };
   const next = advanceFromResults(state, now);
@@ -60,7 +63,7 @@ export function handleNextRound(
 export function handleResultsDeadline(state: RoomState, now: number): ReduceOutput {
   const { results } = state;
   if (state.phase !== 'ROUND_RESULTS' || !results?.autoAdvance) return { state, effects: [] };
-  if (isLastRound(state) || hasNextRoundPlayer(state)) {
+  if (isLastRound(state) || state.dejavu?.remaining.length === 0 || hasNextRoundPlayer(state)) {
     return advanceFromResults(state, now);
   }
   if (results.awaitingPlayers) return { state, effects: [] };
@@ -68,8 +71,10 @@ export function handleResultsDeadline(state: RoomState, now: number): ReduceOutp
 }
 
 function hasNextRoundPlayer(state: RoomState): boolean {
-  // The next round promotes every roster member, including current spectators.
-  return state.playerOrder.some((id) => state.players[id]?.connected);
+  return state.playerOrder.some((id) => {
+    const player = state.players[id];
+    return player?.connected && onStartingRoster(state, player);
+  });
 }
 
 type Arrival = Extract<
@@ -82,6 +87,12 @@ function applyArrival(state: RoomState, event: Arrival): ReduceOutput {
     case 'player_join':
       return handlePlayerJoinOrReclaim(state, { kind: 'join', ...event });
     case 'player_reconnect':
+      if (
+        state.dejavu &&
+        event.profileId !== undefined &&
+        state.players[event.playerId]?.profileId !== event.profileId
+      )
+        return { state, effects: [], ack: 'forbidden' };
       return handlePlayerJoinOrReclaim(state, { kind: 'reconnect', ...event });
     case 'player_reclaim_nick':
       return handlePlayerJoinOrReclaim(state, { kind: 'reclaim', ...event });
@@ -110,4 +121,32 @@ export function handleArrival(
   if (!joined.state.results?.awaitingPlayers || !hasNextRoundPlayer(joined.state)) return joined;
   const advanced = handleResultsDeadline(joined.state, now);
   return { ...joined, state: advanced.state, effects: [...joined.effects, ...advanced.effects] };
+}
+
+/** A provider miss discards the reservation. Reuse the camera and round number, never the generation. */
+export function skipUnavailable(
+  state: RoomState,
+  event: Extract<EngineEvent, { type: 'revisit_unavailable' }>,
+  now: number,
+): ReduceOutput {
+  if (
+    !state.dejavu?.pending ||
+    state.phase !== 'ROUND_LOADING' ||
+    !state.loadingOrActive ||
+    state.loadingOrActive.target ||
+    event.matchId !== state.matchId ||
+    event.gen !== state.gen ||
+    event.roundNumber !== state.roundNumber
+  )
+    return { state, effects: [] };
+  if (!state.dejavu.remaining.length) return finishExhausted(state, now);
+  const next = createLoadingStateForRound(state, state.roundNumber, now);
+  return {
+    state: next.nextState,
+    effects: [
+      { type: 'stop_all_bots', reason: 'панорама недоступна' },
+      { type: 'clear_round_images' },
+      ...next.effects,
+    ],
+  };
 }
