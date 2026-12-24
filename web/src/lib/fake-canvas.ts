@@ -22,6 +22,7 @@ export interface FakeMapMarker {
   fillHex: string;
   inkHex: string;
   isTarget?: boolean;
+  isGhost?: boolean;
   selected?: boolean;
 }
 

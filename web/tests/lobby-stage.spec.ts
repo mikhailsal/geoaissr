@@ -177,6 +177,29 @@ function expectArrangement(seats: Seat[], width: number): void {
   }
 }
 
+async function waitForStageLayout(page: Page, height: number): Promise<void> {
+  const scene = page.getByRole('region', { name: 'Сцена лобби' });
+  await expect(scene).toHaveCSS('min-height', `${height}px`);
+  // A seat can resize before its figure's container units update. Wait for both
+  // to settle across paints, even on main where capture() skips the screenshot.
+  await scene.evaluate(async (stage) => {
+    const layout = async () => {
+      await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      return JSON.stringify(
+        Array.from(stage.querySelectorAll('.seats, article, .figure'), (node) =>
+          node.getBoundingClientRect(),
+        ),
+      );
+    };
+    let previous = await layout();
+    let current = await layout();
+    while (previous !== current) {
+      previous = current;
+      current = await layout();
+    }
+  });
+}
+
 async function inspectPage(
   page: Page,
   count: number,
@@ -206,6 +229,7 @@ async function inspectPage(
       await actors.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
     ).toEqual(names);
     await expect(actors.locator('.wins-plate:visible')).toHaveText(names.map(() => '0'));
+    await waitForStageLayout(page, height);
     await capture(page, `lobby-stage-${screenshotLabel}-p${current}-${width}x${height}`);
     await expectClearTargets(page);
     const seats = await readSeats(page);

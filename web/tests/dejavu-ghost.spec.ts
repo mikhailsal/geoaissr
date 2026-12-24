@@ -5,6 +5,7 @@ import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 import { showFinal } from './results-fixture';
 import { capture } from './results-screens';
+import { clickAnswerMarker } from './statistics-map';
 
 // Real server, lobby, archive reader and replay. Only the prior games and the browsers'
 // matching legacy profiles are seeded; socket observation never changes a frame.
@@ -170,8 +171,34 @@ async function expectCut(page: Page, views: ClientViewState[]) {
   expect(cut.ghostPushAt).toBe(initial.endsAt - 60000 + 1253);
   expect(cut.endsAt).toBe(initial.endsAt - 60000 + 1253 + 15000);
   await expect(page.getByTestId('ghost-answer')).toHaveCount(0);
+  await expect(page.getByTestId('ghost-marker')).toHaveCount(0);
   const active = JSON.stringify(views.filter((v) => v.active));
   expect(active).not.toMatch(/54\.123456|12\.345678|private-source-|"elapsedMs":|"ghost":/);
+}
+
+// The archived Moscow guess projects under the star at the fitted scale. Its displaced
+// button must select the accepted ghost (not the live namesake or the missed ghost).
+async function selectOverlappingGhost(scope: Page | Locator, answer: Locator) {
+  const pin = scope.getByTestId('ghost-marker');
+  await expect(pin).toHaveAccessibleName(`Призрак · ${host.nick}`);
+  const leader = scope.getByTestId('ghost-leader');
+  await expect(leader).toHaveCount(1);
+  expect(await leader.evaluate((line: SVGLineElement) => line.getTotalLength())).toBeGreaterThan(
+    28,
+  );
+  await expect(answer).toHaveAttribute('aria-pressed', 'false');
+  await pin.click();
+  await expect(answer).toHaveAttribute('aria-pressed', 'true');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+}
+
+async function expectTargetClickable(page: Page) {
+  const panorama = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.7558,37.6173';
+  await page.context().route(panorama, (route) => route.fulfill({ body: 'Panorama' }));
+  const canvas = page.getByTestId('offline-results-map').locator('canvas');
+  const [popup] = await Promise.all([page.waitForEvent('popup'), clickAnswerMarker(canvas)]);
+  await expect(popup).toHaveURL(panorama);
+  await popup.close();
 }
 
 async function expectReplay(scope: Page | Locator) {
@@ -189,6 +216,9 @@ async function expectReplay(scope: Page | Locator) {
   await expect(miss.getByTestId('ghost-answer')).toHaveText('Не успел');
   await expect(replay.getByTestId('previous-answer')).toHaveCount(0);
   await expect(replay.getByTestId('previous-marker')).toHaveCount(0);
+  // Keep the two Moscow coordinates overlapping even in the widest replay layout.
+  await replay.getByRole('button', { name: 'Отдалить карту' }).click();
+  await selectOverlappingGhost(replay, hit);
 }
 
 // protects=own and offline seats, shared timer, missed pin and persisted unranked replay;
@@ -239,7 +269,16 @@ test('a self-ghost cuts the clock; the offline late pin stays absent through his
       roundScore: 0,
     });
     await expect(page.getByTestId('previous-answer')).toHaveCount(0);
+    await expect(page.getByTestId('ghost-marker')).toBeVisible();
     await capture(page, 'dejavu-ghost-results');
+    const ghostRow = page
+      .getByRole('row')
+      .filter({ has: answers.filter({ hasText: 'ответ на 2-й секунде' }) });
+    await selectOverlappingGhost(
+      page,
+      ghostRow.getByRole('button', { name: host.nick, exact: true }),
+    );
+    await expectTargetClickable(page);
     await page.getByRole('tab', { name: 'Рейтинг за игру' }).click();
     await expect(page.getByTestId('match-standings-table').getByTestId('ghost-badge')).toHaveCount(
       2,

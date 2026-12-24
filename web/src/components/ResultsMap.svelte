@@ -11,6 +11,7 @@
     type PinOverlaySpec,
   } from '../lib/maps-loader';
   import FakeMap from './FakeMap.svelte';
+  import GhostPins from './GhostPins.svelte';
   import PreviousPins from './PreviousPins.svelte';
   import { previousAnswer } from '../lib/previous-answer';
   import type { PreviousPin, Project } from '../lib/previous-pins';
@@ -97,10 +98,11 @@
     }),
   );
 
-  const watchPrevious = $derived(!offline && showPrevious && previousPins.length > 0);
+  const hasGhosts = $derived(visibleEntries.some((entry) => entry.isGhost));
+  const watchPins = $derived(!offline && (hasGhosts || (showPrevious && previousPins.length > 0)));
   let project = $state.raw<Project>();
   $effect(() => {
-    if (!controller || !watchPrevious) return;
+    if (!controller || !watchPins) return;
     const stop = controller.watchProjection((next) => {
       project = next;
     });
@@ -116,6 +118,7 @@
       return {
         id: entry.id,
         label: ghostName(entry),
+        isGhost: entry.isGhost,
         lat: entry.lat,
         lng: entry.lng,
         fillHex: c.hex,
@@ -188,7 +191,7 @@
     const overlayKey = JSON.stringify([
       countryNameRu,
       selectedEntryId,
-      visibleEntries.map((e) => [e.id, e.lat, e.lng, e.color, e.name]),
+      visibleEntries.map((e) => [e.id, e.lat, e.lng, e.color, e.name, e.isGhost]),
     ]);
     if (sameMap && drawn?.overlayKey === overlayKey) return;
     drawn = { on: controller, fitKey, overlayKey };
@@ -201,6 +204,7 @@
         fillHex: color.hex,
         inkHex: color.inkHex,
         label: ghostName(entry),
+        isGhost: entry.isGhost,
         isAi: entry.isAi,
         selected: selectedEntryId === entry.id,
         onClick: () => {
@@ -241,6 +245,9 @@
     />
   {:else}
     <div class="google-host" bind:this={googleHost} data-map-surface></div>
+    {#if hasGhosts && project}
+      <GhostPins markers={fakeMarkers} {project} onSelect={onSelectEntry} />
+    {/if}
     {#if showPrevious && project && previousPins.length}
       {#key fitKey}
         <PreviousPins

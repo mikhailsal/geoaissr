@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LatLng } from '$shared/score';
   import PreviousPins from './PreviousPins.svelte';
+  import GhostPins from './GhostPins.svelte';
   import type { PreviousPin } from '../lib/previous-pins';
   import { Minus, Plus } from '@lucide/svelte';
   import { untrack } from 'svelte';
@@ -59,6 +60,8 @@
   let minZoom = 1;
   let readyNotified = false;
 
+  // Fit the original coordinates, but draw and hit-test ghosts in the same overlay as Google.
+  const canvasMarkers = $derived(markers.filter((marker) => !marker.isGhost));
   let dragging = false;
   let pendingMarker: string | null = null;
   let movedPx = 0;
@@ -111,7 +114,7 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderFakeMapCanvas(ctx, width, height, camera, markers, arcs, trails);
+    renderFakeMapCanvas(ctx, width, height, camera, canvasMarkers, arcs, trails);
     if (!readyNotified) {
       readyNotified = true;
       onMapReady?.();
@@ -157,7 +160,9 @@
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     if (onMarkerClick) {
-      for (const m of [...markers].sort((a, b) => Number(!!b.isTarget) - Number(!!a.isTarget))) {
+      for (const m of [...canvasMarkers].sort(
+        (a, b) => Number(!!b.isTarget) - Number(!!a.isTarget),
+      )) {
         const scale = pixelsPerDeg(width, camera.zoom);
         const mx = width / 2 + wrapLng(m.lng - camera.centerLng) * scale;
         const my = height / 2 - (m.lat - camera.centerLat) * scale;
@@ -237,6 +242,14 @@
     <span class="center-crosshair" aria-hidden="true"></span>
   {/if}
 
+  {#if onMarkerClick && canvasMarkers.length !== markers.length}
+    <GhostPins
+      offline
+      {markers}
+      onSelect={onMarkerClick}
+      project={({ lat, lng }: LatLng) => projectToScreen(lat, lng, camera, width, height)}
+    />
+  {/if}
   {#if showPrevious && previousPins.length > 0}
     {#key fitKey}
       <PreviousPins

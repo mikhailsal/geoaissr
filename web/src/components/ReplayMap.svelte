@@ -16,7 +16,16 @@
 
   type Entry = Pick<
     FinalRoundEntryView,
-    'id' | 'name' | 'color' | 'isAi' | 'lat' | 'lng' | 'guessTrail' | 'pinFeedback' | 'previous'
+    | 'id'
+    | 'name'
+    | 'color'
+    | 'isAi'
+    | 'isGhost'
+    | 'lat'
+    | 'lng'
+    | 'guessTrail'
+    | 'pinFeedback'
+    | 'previous'
   >;
   type RoundLocation = RoundLabel & { targetLat: number; targetLng: number };
 
