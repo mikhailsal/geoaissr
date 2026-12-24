@@ -89,6 +89,8 @@
     "web/src/lib/maps-loader.ts",
     "web/src/lib/fake-canvas.ts",
     "web/src/lib/opening-view.ts",
+    "web/src/lib/canvas-draws.ts",
+    "web/src/lib/street-view-imagery.ts",
     "web/src/lib/visible-frame.ts",
     "web/src/lib/team-score-scale.ts",
     "web/src/lib/trail-camera.ts"

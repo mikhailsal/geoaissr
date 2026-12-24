@@ -1,19 +1,17 @@
 import { PANO_LOAD_TIMEOUT_MS } from '$shared/round-timing';
 
-// Default WebGL buffers can read back as cleared immediately after presentation.
-// A detached, muted video sees the draw itself. Never record, attach to the DOM,
-// send, or retain frames. Browsers without capture still have direct sampling.
+// Sample before presentation, even while covered. A one-off draw can precede
+// the first usable video frame and WebGL may discard it before uncover. Keep
+// the detached stream for draws made later in the same animation frame.
 function watchDraw(
   canvas: HTMLCanvasElement,
-  accept: (video: HTMLVideoElement) => boolean,
+  accept: (source: HTMLCanvasElement | HTMLVideoElement) => boolean,
 ): () => void {
   const video = document.createElement('video');
   let stream: MediaStream | undefined;
   let callback: number | undefined;
-  let timeout: number | undefined;
-  const stop = (): void => {
+  const stopStream = (): void => {
     video.removeEventListener('loadeddata', firstFrame);
-    window.clearTimeout(timeout);
     if (callback !== undefined) video.cancelVideoFrameCallback(callback);
     stream?.getTracks().forEach((track) => {
       track.stop();
@@ -21,6 +19,17 @@ function watchDraw(
     stream = undefined;
     video.srcObject = null;
   };
+  const stop = (): void => {
+    cancelAnimationFrame(frame);
+    window.clearTimeout(timeout);
+    stopStream();
+  };
+  const beforePaint = (): void => {
+    if (accept(canvas)) stop();
+    else frame = requestAnimationFrame(beforePaint);
+  };
+  let frame = requestAnimationFrame(beforePaint);
+  const timeout = window.setTimeout(stop, PANO_LOAD_TIMEOUT_MS);
   const firstFrame = (): void => {
     if (stream && accept(video)) stop();
   };
@@ -36,10 +45,9 @@ function watchDraw(
     video.addEventListener('loadeddata', firstFrame, { once: true });
     video.srcObject = stream;
     callback = video.requestVideoFrameCallback(sample);
-    timeout = window.setTimeout(stop, PANO_LOAD_TIMEOUT_MS);
-    void video.play().catch(stop);
+    void video.play().catch(stopStream);
   } catch {
-    stop();
+    stopStream();
   }
   return stop;
 }
