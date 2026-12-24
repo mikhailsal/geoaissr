@@ -327,6 +327,12 @@ function publishEffects(
   if (!published && (changed || historyChanged)) notify();
 }
 
+function projectRoomView(state: RoomState, viewerId: string, now: number): ClientViewState {
+  const view = projectSnapshot(state, viewerId, now);
+  // Pending history must not restore lobby details hidden from this viewer.
+  return state.ghostMode && !view.ghostMode ? view : historyView(state, view);
+}
+
 export function createRoomShell(
   initialState: RoomState,
   { matchRecords, ...deps }: ShellDeps,
@@ -389,11 +395,7 @@ export function createRoomShell(
     getState,
     getMatchRecords: () => records,
     getVersion: () => version,
-    getView: (viewerId) => {
-      const view = projectSnapshot(state, viewerId, nowFn());
-      // Pending history must not restore lobby details hidden from this viewer.
-      return state.ghostMode && !view.ghostMode ? view : historyView(state, view);
-    },
+    getView: (viewerId) => projectRoomView(state, viewerId, nowFn()),
     dispatch,
     saveBotAppearance: (event) =>
       ctx.settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),

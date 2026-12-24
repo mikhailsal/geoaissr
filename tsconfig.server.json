@@ -28,6 +28,7 @@
     "playwright.config.ts",
     "web/tests/**/*.ts",
     "web/src/**/*.test.ts",
+    "web/src/accounts/leave-warning.ts",
     "web/src/i18n/format.ts",
     "web/src/i18n/ru.ts",
     "web/src/lib/camera-geometry.ts",

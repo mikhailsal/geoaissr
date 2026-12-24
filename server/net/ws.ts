@@ -1,6 +1,5 @@
 import { handlePing, acceptDiagnostics, type PendingDiagnostics } from './ws-entry.ts';
-import { newBotDefaults } from '../engine/lobby.ts';
-import { startDisplacesJoin } from '../rooms/activity.ts';
+import { displacesPendingJoin } from './ws-pending-join.ts';
 import {
   sendJson,
   enterAccountRoom,
@@ -164,21 +163,6 @@ function durableActionType(msg: AuthenticatedAction): DurableAction | undefined 
   if (msg.type === 'reserve_locked_pano') return `locked:${msg.mountId}`;
   if (msg.type === 'update_profile' || msg.type === 'update_audio_preferences') return msg.type;
   return msg.type === 'update_bot' && msg.patch.avatar !== undefined ? 'bot_appearance' : undefined;
-}
-
-function displacesPendingJoin(ctx: CoordCtx, msg: AuthenticatedAction, playerId: string): boolean {
-  const state = ctx.shell.getState();
-  const reservesSeat =
-    msg.type === 'add_ghost' ||
-    (state.ghostMode &&
-      ((msg.type === 'add_bot' && newBotDefaults(state).enabled) ||
-        (msg.type === 'update_bot' &&
-          msg.patch.enabled &&
-          !state.settings.bots.find((b) => b.id === msg.botId)?.enabled)));
-  if (msg.type !== 'start_match' && !reservesSeat) return false;
-  if (msg.type !== 'add_ghost' && !state.players[playerId]?.isHost) return false;
-  const pending = [...ctx.pendingJoinRoles.keys()].filter((s) => ctx.sockets.has(s)).length;
-  return startDisplacesJoin(state, pending, ctx.accountMembers, !!reservesSeat);
 }
 
 function handleAuthenticatedAction(
