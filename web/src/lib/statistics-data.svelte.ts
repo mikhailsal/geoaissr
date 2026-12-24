@@ -1,11 +1,19 @@
 import type { StatisticsOverview, StatisticsUpdate } from '../../../shared/statistics';
-import { fetchStatisticsOverview, saveStatisticsUpdate } from './statistics';
+import { fetchStatisticsOverview, saveStatisticsUpdate, type StatisticsAccess } from './statistics';
 
 const pageSize = 12;
 
 function applied(overview: StatisticsOverview, update: StatisticsUpdate): boolean {
   if ('filter' in update) return overview.filter === update.filter;
   return overview.excludedMatches?.some((game) => game.id === update.matchId) === update.excluded;
+}
+
+function sameUpdate(failed: StatisticsUpdate | null, update: StatisticsUpdate): boolean {
+  if (!failed) return false;
+  if ('filter' in update) return 'filter' in failed && failed.filter === update.filter;
+  return (
+    'matchId' in failed && failed.matchId === update.matchId && failed.excluded === update.excluded
+  );
 }
 
 export class StatisticsData {
@@ -22,7 +30,7 @@ export class StatisticsData {
   private request?: AbortController;
 
   constructor(
-    private token: () => string,
+    private access: StatisticsAccess,
     private closeMatch: () => void,
   ) {}
 
@@ -71,7 +79,7 @@ export class StatisticsData {
       let next = await fetchStatisticsOverview(
         this.playerId,
         0,
-        this.token(),
+        this.access,
         request.signal,
         limit,
       );
@@ -105,20 +113,21 @@ export class StatisticsData {
     }
   }
 
-  save = async (update: StatisticsUpdate, retry = false) => {
+  save = async (update: StatisticsUpdate) => {
     if (this.saving || this.loading || this.error) return;
     this.abort();
     const request = new AbortController();
     this.request = request;
     this.loadingMore = false;
     this.saving = true;
+    const retry = sameUpdate(this.failed, update);
     this.failed = null;
-    const reload = () => fetchStatisticsOverview(this.playerId, 0, this.token(), request.signal);
+    const reload = () => fetchStatisticsOverview(this.playerId, 0, this.access, request.signal);
     try {
       // A lost response can mean a committed write. Read before sending anything again.
       let next = retry ? await reload() : null;
       if (!next || !applied(next, update)) {
-        await saveStatisticsUpdate(update, this.token(), request.signal);
+        await saveStatisticsUpdate(update, this.access, request.signal);
         next = await reload();
       }
       if (request.signal.aborted) return;

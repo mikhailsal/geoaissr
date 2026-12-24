@@ -339,6 +339,10 @@ test('a new player sees the registration form and can create a character', async
     await page.getByLabel('Ваше имя').fill('Оля');
     const recorded = () => page.evaluate(() => sessionStorage.getItem('profileFrame'));
     await expect.poll(recorded).toBe('1');
+    const consent = page.getByTestId('diagnostics-consent');
+    await expect(consent).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeDisabled();
+    await consent.check();
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Понятно', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Сцена лобби' })).toBeVisible();

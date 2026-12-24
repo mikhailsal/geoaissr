@@ -743,7 +743,7 @@ test('statistics flags keep the archive open and leave entries actionable', asyn
     const flag = history.locator('img');
     await flag.click();
     await expectPreview(flag);
-    const entry = history.getByRole('button');
+    const entry = history.getByRole('button', { name: /^\d{1,2} / });
     await entry.click();
     await expect(page.getByTestId('flag-preview')).toHaveCount(0);
     await expect(history).toBeVisible();

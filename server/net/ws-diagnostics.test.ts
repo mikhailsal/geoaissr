@@ -137,7 +137,7 @@ test('a code challenge stays outside the room on failed save, retries once and s
 test('replacing a verified attempt in another tab invalidates its challenge even while queued', async () => {
   const dir = temporary();
   const f = fixture(dir);
-  const gate = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<undefined>();
   try {
     const first = await f.profiles.create(guest);
     const next = await f.profiles.create({ ...guest, nick: 'Other' });
@@ -145,13 +145,15 @@ test('replacing a verified attempt in another tab invalidates its challenge even
     const a = await connect(f.url);
     a.send({ type: 'profile_login', ...browser, profileToken: first.profileToken });
     const { challenge } = await a.next('diagnostics_required', 'state');
-    const started = Promise.withResolvers<void>();
-    const finished = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<undefined>();
+    const finished = Promise.withResolvers<undefined>();
     const save = f.profiles.acceptDiagnostics.bind(f.profiles);
     f.profiles.acceptDiagnostics = async (...args) => {
-      started.resolve();
+      started.resolve(undefined);
       await gate.promise;
-      return save(...args).finally(() => finished.resolve());
+      return save(...args).finally(() => {
+        finished.resolve(undefined);
+      });
     };
     a.send(confirm(challenge));
     await started.promise;
@@ -160,7 +162,7 @@ test('replacing a verified attempt in another tab invalidates its challenge even
     const pending = await b.next('diagnostics_required', 'state');
     expect(pending.challenge).not.toBe(challenge);
     expect(await a.closeCode()).toBe(4002);
-    gate.resolve();
+    gate.resolve(undefined);
     await finished.promise;
     b.send(confirm(challenge));
     b.send({ type: 'ping', clientNow: 1 });
@@ -169,7 +171,7 @@ test('replacing a verified attempt in another tab invalidates its challenge even
     expect(f.profiles.getById(next.profileId)).toEqual(next);
     expect(f.shell.getState().playerOrder).toEqual([]);
   } finally {
-    gate.resolve();
+    gate.resolve(undefined);
     f.stop();
     rmSync(dir, { recursive: true, force: true });
   }
@@ -199,6 +201,59 @@ test('a restored seat stays disconnected until its own acknowledgement is durabl
     expect(hello.restoredPlayerId).toBe('seat');
     expect(f.profiles.getById(profile.profileId)?.diagnosticsAccepted).toBe(true);
     expect(f.shell.getState().players.seat?.connected).toBe(true);
+  } finally {
+    f.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('accepting on another device retires the pending seat prompt without reconnecting it', async () => {
+  const dir = temporary();
+  const f = fixture(dir);
+  try {
+    const profile = await f.profiles.create({
+      ...guest,
+      statisticsFilter: 'all',
+      excludedMatchIds: ['a'.repeat(24)],
+    });
+    f.shell.dispatch({
+      type: 'player_join',
+      playerId: 'seat',
+      secret: 'test-secret',
+      name: guest.nick,
+      color: guest.color,
+      isHost: false,
+      profileId: profile.profileId,
+    });
+    f.shell.dispatch({ type: 'player_disconnect', playerId: 'seat' });
+    const restored = await connect(f.url);
+    restored.send({ ...invitation('guest'), playerId: 'seat', playerSecret: 'test-secret' });
+    await restored.next('diagnostics_required', 'state');
+    const device = await connect(f.url);
+    device.send({ type: 'profile_login', ...entry(), profileToken: profile.profileToken });
+    const prompt = await device.next('diagnostics_required', 'state');
+    device.send(confirm(prompt.challenge));
+    const ok = await device.next('profile_login_ok', 'state');
+    expect(ok.playerId).toBe('seat');
+    expect(ok.profile).not.toHaveProperty('statisticsFilter');
+    expect(ok.profile).not.toHaveProperty('excludedMatchIds');
+    expect((await restored.next('hello_error', 'state')).code).toBe('replaced_by_new_tab');
+    expect(await restored.closeCode()).toBe(4002);
+    const observer = await f.profiles.create({
+      ...guest,
+      nick: 'Observer',
+      diagnosticsAccepted: true,
+    });
+    const { c } = await login(f, observer);
+    const state = await c.next('state');
+    expect(JSON.stringify(state)).not.toMatch(/statisticsFilter|excludedMatchIds/);
+    expect(f.profiles.getById(profile.profileId)).toEqual({
+      ...profile,
+      diagnosticsAccepted: true,
+    });
+    expect(f.shell.getState().players.seat?.connected).toBe(true);
+    device.send({ type: 'ping', clientNow: 1 });
+    await device.next('pong');
   } finally {
     f.stop();
     rmSync(dir, { recursive: true, force: true });

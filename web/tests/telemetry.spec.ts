@@ -261,9 +261,13 @@ test('standalone registration requires explicit consent and settings stay read-o
     await expect(submit).toBeDisabled();
     const other = await context.newPage();
     await other.goto(room.baseUrl);
-    await other.evaluate(() => localStorage.setItem('geoaissr.telemetry', 'on'));
+    await other.evaluate(() => {
+      localStorage.setItem('geoaissr.telemetry', 'on');
+    });
     await keyboardDisclosure(page);
-    await other.evaluate(() => localStorage.setItem('geoaissr.telemetry', 'off'));
+    await other.evaluate(() => {
+      localStorage.setItem('geoaissr.telemetry', 'off');
+    });
     await other.close();
     await dispatchFailures(page);
     await expect(submit).toBeDisabled();

@@ -3,6 +3,7 @@ import { StorageError } from '../storage/identity.ts';
 import type { RateLimiter } from '../net/rate-limit.ts';
 import { DiagnosticsRequired, type Account, type AccountStore } from './store.ts';
 import { HttpError, optionalText, readObject, reply, text, trustedOrigin } from './http-request.ts';
+import { Claims, PendingClaim } from './http-claim.ts';
 import { sessionStorage, type SessionFile } from './session-file.ts';
 import { createSessions, readSession, sessionCookie } from './session.ts';
 
@@ -57,13 +58,14 @@ function sessionView(accounts: Accounts, actor: Identity) {
     : { account: actor.account, diagnosticsChallenge: challenge(actor) };
 }
 
+const stale = () => new HttpError(409, 'Сеанс изменился. Проверьте, в какой аккаунт вы вошли.');
+
 async function confirmDiagnostics(
   accounts: Accounts,
   sessions: ReturnType<typeof createSessions>,
   body: Body,
   actor?: Identity,
 ) {
-  const stale = () => new HttpError(409, 'Сеанс изменился. Проверьте, в какой аккаунт вы вошли.');
   if (!actor || body.challenge !== challenge(actor)) throw stale();
   if (body.diagnosticsAccepted !== true) throw new DiagnosticsRequired();
   const { profileId } = actor.account;
@@ -86,6 +88,7 @@ async function credentials(
   route: string,
   body: Body,
   secure: boolean,
+  claim: ReturnType<Claims['request']>,
   actor?: Identity,
 ) {
   if (route === 'password') {
@@ -95,28 +98,51 @@ async function credentials(
       text(body, 'oldPassword'),
       text(body, 'newPassword'),
     );
-    sessions.revokeAll(actor.account.profileId);
+    sessions.passwordChanged(actor.account.profileId);
     return reply({ ok: true }, 200, sessionCookie('', secure));
   }
   const password = text(body, 'password');
   if (route === 'reset') {
-    sessions.revokeAll(await accounts.resetPassword(text(body, 'token'), password));
-    return reply({ ok: true });
+    const profileId = await accounts.resetPassword(text(body, 'token'), password);
+    sessions.passwordChanged(profileId);
+    const clear = actor?.account.profileId === profileId ? sessionCookie('', secure) : undefined;
+    return reply({ ok: true }, 200, clear);
   }
   const login = text(body, 'login');
-  const account =
-    route === 'login'
-      ? await accounts.login(login, password)
-      : await accounts.enroll({
-          login,
-          password,
-          diagnosticsAccepted: body.diagnosticsAccepted === true,
-          bootstrap: optionalText(body, 'bootstrap'),
-          code: optionalText(body, 'code'),
-          invite: optionalText(body, 'invite'),
-          nick: optionalText(body, 'nick'),
-        });
-  const token = sessions.issue(account.profileId, actor?.sessionId);
+  let account: Account;
+  if (route === 'login') account = await accounts.login(login, password);
+  else {
+    const input = {
+      login,
+      password,
+      diagnosticsAccepted: body.diagnosticsAccepted === true,
+      bootstrap: optionalText(body, 'bootstrap'),
+      code: optionalText(body, 'code'),
+      invite: optionalText(body, 'invite'),
+      nick: optionalText(body, 'nick'),
+    };
+    const current = () => !actor || sessions.lookup(actor.sessionId) === actor.account.profileId;
+    const authorize = claim.authorize(input, body.claimChallenge, actor?.sessionId, current);
+    account = await accounts.enroll(input, authorize);
+    claim.invalidate();
+  }
+  let token: string;
+  try {
+    token = sessions.issue(account.profileId, actor?.sessionId);
+  } catch (error) {
+    if (route !== 'enroll') throw error;
+    // Enrollment already consumed the proof. Only sign-in should be retried.
+    return reply(
+      {
+        accountCreated: true,
+        error:
+          'Аккаунт создан, но войти не удалось. Перейдите ко входу и введите выбранные логин и пароль.',
+        code: error instanceof StorageError ? error.code : undefined,
+        blocker: error instanceof StorageError ? error.blocker : undefined,
+      },
+      503,
+    );
+  }
   return reply(
     sessionView(accounts, { account, sessionId: token }),
     200,
@@ -145,8 +171,10 @@ function failure(route: string, error: unknown) {
       {
         error: 'Для входа требуется согласие на отправку диагностики.',
         code: 'diagnostics_required',
+        claimChallenge: error instanceof PendingClaim ? error.claimChallenge : undefined,
       },
       428,
+      error instanceof PendingClaim ? error.cookie : undefined,
     );
   if (error instanceof StorageError)
     return reply(
@@ -176,6 +204,7 @@ function createHandler(
 ) {
   const { accounts, rateLimiter } = opts;
   // Serialize password operations so a login with an old password cannot race a reset.
+  const claims = new Claims(opts.now);
   let hashing = false;
   async function dispatch(req: Request, route: string, socketIp?: string) {
     const ip = rateLimiter.extractClientIp(req, socketIp);
@@ -195,6 +224,12 @@ function createHandler(
       if (!sessionRoutes.has(route) && rateLimiter.isBlocked(ip)) throw busy();
       const body = await readObject(req);
       const actor = session(req);
+      if (
+        route === 'logout' &&
+        body.challenge !== undefined &&
+        (!actor || body.challenge !== challenge(actor))
+      )
+        throw stale();
       if (route === 'diagnostics') return await confirmDiagnostics(accounts, sessions, body, actor);
       if (
         actor &&
@@ -202,11 +237,14 @@ function createHandler(
         !['login', 'enroll', 'reset', 'logout'].includes(route)
       )
         throw noLogin();
+      const claim = claims.request(req, secure(req));
+      if (route === 'logout' || route === 'logout-all') claim.invalidate();
       if (credentialRoutes.has(route)) {
         if (hashing || rateLimiter.isBlocked(ip)) throw busy();
         hashing = true;
         try {
-          return await credentials(accounts, sessions, route, body, secure(req), actor);
+          if (route !== 'enroll' || body.claimChallenge === undefined) claim.invalidate();
+          return await credentials(accounts, sessions, route, body, secure(req), claim, actor);
         } finally {
           hashing = false;
         }

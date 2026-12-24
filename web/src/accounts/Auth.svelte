@@ -24,16 +24,16 @@
   const enroll = $derived(claim || ticket?.kind === 'bootstrap' || ticket?.kind === 'invite');
   const reset = $derived(ticket?.kind === 'reset');
   let code = $state('');
-  let verifiedCode = $state(false);
+  let claimChallenge = $state<string>();
   let accepted = $state(false);
-  const showConsent = $derived(enroll && (code ? verifiedCode : !!ticket));
+  const showConsent = $derived(enroll && (code ? !!claimChallenge : !!ticket));
   let busy = $state(false),
     error = $state(''),
     notice = $state('');
   function changed(event: Event) {
     if (!(event.target instanceof HTMLInputElement) || !event.target.name) return;
     accepted = false;
-    verifiedCode = false;
+    claimChallenge = undefined;
   }
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -46,7 +46,7 @@
     if (enroll && typeof body.code === 'string' && code !== body.code) {
       code = body.code;
       accepted = false;
-      verifiedCode = false;
+      claimChallenge = undefined;
     }
     if (showConsent && !accepted) return;
     busy = true;
@@ -66,7 +66,7 @@
         const session = await withSessionLock(auth.signal, () =>
           api<AccountSession>(
             enroll ? 'account/enroll' : 'account/login',
-            showConsent && accepted ? { ...body, diagnosticsAccepted: true } : body,
+            showConsent && accepted ? { ...body, diagnosticsAccepted: true, claimChallenge } : body,
             auth.signal,
           ),
         );
@@ -82,13 +82,17 @@
         code &&
         e instanceof RequestError &&
         e.status === 428 &&
-        e.code === 'diagnostics_required'
+        e.code === 'diagnostics_required' &&
+        e.claimChallenge
       ) {
-        verifiedCode = true;
+        claimChallenge = e.claimChallenge;
         accepted = false;
         busy = false;
         await tick();
         form.querySelector<HTMLInputElement>('input[type=checkbox]')?.focus();
+      } else if (claimChallenge && e instanceof RequestError && e.status === 409) {
+        // Refresh the actual identity without replaying this tab's room or ticket.
+        location.replace('/');
       } else error = describeError(e);
     } finally {
       if (form.isConnected) busy = false;
@@ -100,7 +104,7 @@
     claim = wantClaim;
     code = '';
     accepted = false;
-    verifiedCode = false;
+    claimChallenge = undefined;
     error = '';
     notice = '';
   }

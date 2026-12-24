@@ -18,10 +18,10 @@
 </script>
 
 <svelte:window
-  onkeydown={(event) => {
+  onkeydown={(event: KeyboardEvent) => {
     if (event.key === 'Escape') dismiss();
   }}
-  onpointerdown={(event) => {
+  onpointerdown={(event: PointerEvent) => {
     if (!trigger.contains(event.target as Node)) dismiss();
   }}
 />
@@ -72,9 +72,82 @@
   }
   .row {
     position: relative;
-    justify-content: space-between;
   }
   label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow-wrap: anywhere;
     cursor: pointer;
     font-weight: 600;
   }

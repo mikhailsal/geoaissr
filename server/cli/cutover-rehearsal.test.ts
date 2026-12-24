@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { historicalWin } from '../../test/fixtures/returning-profile.ts';
 import type { ClientViewState, ServerMessage } from '../../shared/protocol.ts';
 import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
+import { acceptedJoin, entry, invitation } from '../net/ws-test-entry.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
 import { initInstallation } from '../storage/installation.ts';
@@ -104,14 +105,16 @@ function oldClient(origin: string, token: string, returning: boolean) {
       opened = true;
       ws.send(
         JSON.stringify(
-          returning ? { type: 'profile_login', profileToken: token } : { type: 'hello', token },
+          returning
+            ? { type: 'profile_login', ...entry(), profileToken: token }
+            : invitation(token),
         ),
       );
     };
     ws.onmessage = (event) => {
       const msg = JSON.parse(String(event.data)) as ServerMessage;
       if (msg.type === 'hello_ok')
-        ws.send(JSON.stringify({ type: 'join', seq: 1, nick: 'Returning host', color: 'p-2' }));
+        ws.send(JSON.stringify(acceptedJoin(1, 'Returning host', 'p-2')));
       if (msg.type === 'join_ok' || msg.type === 'profile_login_ok') {
         resolve(msg.profile);
         ws.close();
@@ -166,6 +169,7 @@ test('a pre-cutover snapshot migrates again from a different config and data pat
     saveSettings(paths.settingsFile, settings);
     const profile = await new ProfileStore(paths.profilesFile).create({
       nick: 'Returning host',
+      diagnosticsAccepted: true,
       color: 'p-2',
       role: 'host',
     });

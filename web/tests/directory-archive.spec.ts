@@ -267,3 +267,77 @@ test('a failed save retries from the server and a lost refresh never repeats a c
     await server.stop();
   }
 });
+
+// Value: a second click on the original control must reconcile just like the retry button.
+test('reselecting a filter after losing its refresh reads before writing again', async ({
+  page,
+}) => {
+  const server = await startRooms();
+  try {
+    await enroll(page, server.url, 'repeat-filter');
+    await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Статистика' });
+    const all = dialog.getByRole('button', { name: 'Все партии', exact: true });
+    await expect(all).toHaveAttribute('aria-pressed', 'false');
+    const requests: string[] = [];
+    await page.route('**/api/statistics**', async (route) => {
+      requests.push(route.request().method());
+      if (requests.length === 2) await route.fulfill({ status: 503 });
+      else await route.continue();
+    });
+    await all.click();
+    await expect(dialog.getByRole('alert')).toContainText('Не удалось подтвердить');
+    await expect(all).toHaveAttribute('aria-pressed', 'false');
+    await all.click();
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    expect(requests).toEqual(['POST', 'GET', 'GET']);
+  } finally {
+    await server.stop();
+  }
+});
+
+// Value: switching accounts in a second tab must not edit the new viewer through an old dialog.
+for (const entry of ['directory', 'room']) {
+  test(`stale ${entry} statistics reject a write and refresh the account`, async ({ page }) => {
+    const server = await startRooms();
+    const other = await page.context().newPage();
+    try {
+      await enroll(page, server.url, 'owner');
+      await page.getByRole('button', { name: 'Пригласить игрока' }).click();
+      const invite = await page.getByLabel('Одноразовая ссылка').inputValue();
+      await page.keyboard.press('Escape');
+      if (entry === 'room') {
+        await page.getByRole('button', { name: 'Создать комнату' }).click();
+        await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'Статистика', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Статистика' });
+      const all = dialog.getByRole('button', { name: 'Все партии', exact: true });
+      await expect(all).toHaveAttribute('aria-pressed', 'false');
+      // Hold the original identity until the stale tab tries its write, even on slow runners.
+      let polling = false;
+      await page.route('**/api/account/me', (route) =>
+        polling ? route.continue() : route.fulfill({ status: 503, json: {} }),
+      );
+      await enroll(other, invite, 'guest');
+      const write = page.waitForResponse('**/api/statistics/preferences');
+      await page.route('**/api/statistics/preferences', (route) => {
+        polling = true;
+        return route.continue();
+      });
+      await all.click();
+      expect((await write).status()).toBe(412);
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^Аккаунт · .*@guest$/ })).toBeVisible();
+      await other.getByRole('button', { name: 'Статистика', exact: true }).click();
+      await expect(other.getByRole('button', { name: 'Завершённые', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    } finally {
+      await other.close();
+      await server.stop();
+    }
+  });
+}

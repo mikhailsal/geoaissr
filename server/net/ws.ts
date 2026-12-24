@@ -33,8 +33,7 @@ import {
   admitFinalBotCard,
   checkUpgradeCapacity,
   dispatchEngineClientMessage,
-  handleMapLoadedMsg,
-  handlePanoLoadedMsg,
+  recordMapsLoad,
   handleVisionCheckMsg,
   scheduleUnauthClose,
 } from './ws-actions.ts';
@@ -160,30 +159,6 @@ function replayAction(
 function durableActionType(msg: AuthenticatedAction): DurableAction | undefined {
   if (msg.type === 'update_profile' || msg.type === 'update_audio_preferences') return msg.type;
   return msg.type === 'update_bot' && msg.patch.avatar !== undefined ? 'bot_appearance' : undefined;
-}
-
-function recordMapsLoad(
-  ctx: CoordCtx,
-  ws: ServerWebSocket<WsClientData>,
-  msg: Extract<AuthenticatedAction, { type: 'pano_loaded' | 'map_loaded' }>,
-  playerId: string,
-): AckResult {
-  const common = {
-    shell: ctx.shell,
-    quotaManager: ctx.quotaManager,
-    fakeMode: ctx.fakeMode,
-    playerId,
-  };
-  if (msg.type === 'pano_loaded') {
-    return handlePanoLoadedMsg({ ...common, countedPanoKeys: ctx.countedPanoKeys, msg });
-  }
-  return handleMapLoadedMsg({
-    ...common,
-    connId: ws.data.connId,
-    countedMapKindsByConnId: ctx.countedMapKindsByConnId,
-    countedMapCountsByMatchPlayer: ctx.countedMapCountsByMatchPlayer,
-    msg,
-  });
 }
 
 function handleAuthenticatedAction(
@@ -356,13 +331,22 @@ function routeClientMessage(
     ws.close(4004, 'account_room');
     return;
   }
-  if (msg.type === 'profile_login') return handleProfileLogin(ctx, ws, msg);
-  if (msg.type === 'hello') return handleHelloMsg(ctx, ws, msg);
+  if (msg.type === 'profile_login') {
+    handleProfileLogin(ctx, ws, msg);
+    return;
+  }
+  if (msg.type === 'hello') {
+    handleHelloMsg(ctx, ws, msg);
+    return;
+  }
   if (!ws.data.authenticated && !ws.data.browserId) {
     ws.close(4001, 'unauthorized');
     return;
   }
-  if (msg.type === 'ping') return handlePing(ctx, ws, msg);
+  if (msg.type === 'ping') {
+    handlePing(ctx, ws, msg);
+    return;
+  }
   if (msg.type === 'accept_diagnostics') {
     void acceptDiagnostics(ctx, ws, msg.challenge);
     return;

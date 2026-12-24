@@ -16,8 +16,8 @@ const directory = (page: Page) => page.getByRole('heading', { name: 'Комна�
 const settings = (page: Page) => page.getByRole('button', { name: /^Аккаунт ·/ });
 
 // Model an upgrade in the fixture's private data directory, before its server starts.
-// Two existing credentials, neither with an acknowledgement. No browser storage involved.
-function seedAccounts(dataDir: string) {
+// Two existing credentials, pending unless explicitly acknowledged. No browser storage involved.
+function seedAccounts(dataDir: string, accepted?: string) {
   const hash = execFileSync(
     'bun',
     [
@@ -33,6 +33,7 @@ function seedAccounts(dataDir: string) {
     nick: login,
     color: i === 0 ? 'p-2' : 'p-3',
     role: 'guest',
+    diagnosticsAccepted: login === accepted ? true : undefined,
   }));
   const accounts = profiles.map(({ profileId, nick }) => ({
     profileId,
@@ -178,8 +179,8 @@ test('first owner: keyboard disclosure, required acknowledgement and read-only s
     await expect(page.getByText(/диагностик/i)).toHaveCount(0);
     await settings(page).click();
     const dialog = page.getByRole('dialog', { name: 'Аккаунт' });
-    const summary = dialog.locator('summary').filter({ hasText: 'Диагностика' });
-    await summary.click();
+    const summary = page.locator('summary').filter({ hasText: 'Диагностика' });
+    await dialog.locator(summary).click();
     const details = dialog.locator('details[open]').filter({ has: summary });
     await expect(details.locator('p, li')).toHaveText(text);
     await expect(dialog.getByRole('checkbox', { name: /диагностик/i })).toHaveCount(0);
@@ -273,7 +274,9 @@ test('verified login preserves a room link, retries acceptance and starts report
     const link = `${new URL(app.url).origin}/?room=${encodeURIComponent(roomId)}`;
     const calls = watchRequests(page);
     const { sockets, reports } = watchRoom(page);
-    await page.addInitScript(() => localStorage.setItem('geoaissr.telemetry', 'off'));
+    await page.addInitScript(() => {
+      localStorage.setItem('geoaissr.telemetry', 'off');
+    });
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(link);
     await signIn(page, 'alice', 'wrong-password');
@@ -332,7 +335,9 @@ test('password reset leaves a pending profile pending on sign-in and reload', as
     const reset = await ownerAction(owner, 'account/issue-reset', { profileId: 'synthetic-alice' });
     const { token } = (await reset.json()) as { token: string };
     const calls = watchRequests(page);
-    await page.addInitScript(() => localStorage.setItem('geoaissr.telemetry', 'on'));
+    await page.addInitScript(() => {
+      localStorage.setItem('geoaissr.telemetry', 'on');
+    });
     await page.goto(`${new URL(app.url).origin}/#reset=${token}`);
     await expect(page.getByRole('heading', { name: 'Сброс пароля' })).toBeVisible();
     await expectNoPrompt(page);
@@ -391,6 +396,150 @@ test('a stale tab cannot acknowledge for either profile after a shared-browser s
   }
 });
 
+// Value: neither a stale confirmation nor cancelling a pending login should spend
+// that player's room invitation on a different, already acknowledged account.
+for (const action of ['switch', 'logout', 'switch then logout'] as const) {
+  test(`pending room link is discarded after ${action}, even on reload`, async ({
+    page,
+    context,
+    browser,
+  }) => {
+    const app = await startRooms(undefined, [], (dataDir) => {
+      seedAccounts(dataDir, 'boris');
+    });
+    const owner = await browser.newPage();
+    const other = await context.newPage();
+    try {
+      await enroll(owner, app.url, 'owner');
+      const created = await ownerAction(owner, 'rooms/create', { name: 'Атлас' });
+      const { roomId } = (await created.json()) as { roomId: string };
+      const root = new URL('/', app.url).href;
+      const calls = watchRequests(page);
+      const { sockets } = watchRoom(page);
+      await other.goto(root);
+      await expect(other.getByLabel('Логин')).toBeVisible();
+      await page.goto(`${root}?room=${encodeURIComponent(roomId)}`);
+      await signIn(page, 'alice');
+      await pending(page, 'alice');
+      await consent(page).check();
+      const before = acceptedProfiles(app.dataDir);
+      expect(before).toContain('boris');
+      expect(before).not.toContain('alice');
+      if (action !== 'logout') {
+        await signIn(other, 'boris');
+        await expect(directory(other)).toBeVisible();
+        if (action === 'switch') {
+          const stale = page.waitForResponse('**/api/account/diagnostics');
+          await enter(page).click();
+          expect((await stale).status()).toBe(409);
+        } else {
+          await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+          await expect(settings(page)).toHaveAccessibleName(/boris/);
+          expect(calls('account/diagnostics')).toEqual([]);
+        }
+      } else {
+        await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+        await expect(page.getByLabel('Логин')).toBeVisible();
+        await expect(page).toHaveURL(root);
+        await signIn(page, 'boris');
+        expect(calls('account/diagnostics')).toEqual([]);
+      }
+      await expect(directory(page)).toBeVisible();
+      await expect(settings(page)).toHaveAccessibleName(/boris/);
+      await expect(page).toHaveURL(root);
+      await page.reload();
+      await expect(directory(page)).toBeVisible();
+      expect(calls('rooms/join')).toEqual([]);
+      expect(sockets).toEqual([]);
+      expect(acceptedProfiles(app.dataDir)).toEqual(before);
+    } finally {
+      await other.close();
+      await owner.close();
+      await app.stop();
+    }
+  });
+}
+
+// Acceptance is profile-wide; cancelling a pending sign-in must still revoke
+// exactly the session that originally displayed the form.
+test('pending logout after acceptance on another device revokes only the original session', async ({
+  page,
+  browser,
+}) => {
+  const app = await startRooms(undefined, [], seedAccounts);
+  const device = await browser.newPage();
+  try {
+    const root = new URL('/', app.url).href;
+    const calls = watchRequests(page);
+    await page.goto(`${root}?room=original`);
+    await signIn(page, 'alice');
+    await pending(page, 'alice');
+    await device.goto(root);
+    await signIn(device, 'alice');
+    await pending(device, 'alice');
+    await confirm(device);
+    await expect(directory(device)).toBeVisible();
+    const exit = page.getByRole('button', { name: 'Выйти', exact: true });
+    await page.route(
+      '**/api/account/logout',
+      (route) => route.fulfill({ status: 503, json: { error: 'Не удалось завершить сеанс.' } }),
+      { times: 1 },
+    );
+    await exit.click();
+    await expect(page.getByRole('alert')).toHaveText('Не удалось завершить сеанс.');
+    await pending(page, 'alice');
+    await exit.click();
+    await expect(page.getByLabel('Логин')).toBeVisible();
+    await expect(page).toHaveURL(root);
+    await page.reload();
+    await expect(page.getByLabel('Логин')).toBeVisible();
+    expect(calls('account/logout')).toHaveLength(2);
+    expect(calls('account/diagnostics')).toEqual([]);
+    expect(calls('rooms/join')).toEqual([]);
+    await device.reload();
+    await expect(settings(device)).toHaveAccessibleName(/alice/);
+    expect(acceptedProfiles(app.dataDir)).toEqual(['alice']);
+  } finally {
+    await device.close();
+    await app.stop();
+  }
+});
+
+// A profile ID alone cannot distinguish this from acceptance on another device.
+test('stale logout preserves a newer accepted login to the same profile', async ({
+  page,
+  context,
+}) => {
+  const app = await startRooms(undefined, [], seedAccounts);
+  const other = await context.newPage();
+  try {
+    const root = new URL('/', app.url).href;
+    const calls = watchRequests(page);
+    await other.goto(root);
+    await expect(other.getByLabel('Логин')).toBeVisible();
+    await page.goto(`${root}?room=original`);
+    await signIn(page, 'alice');
+    await pending(page, 'alice');
+    await signIn(other, 'alice');
+    await pending(other, 'alice');
+    await confirm(other);
+    await expect(directory(other)).toBeVisible();
+    const stale = page.waitForResponse('**/api/account/logout');
+    await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+    expect((await stale).status()).toBe(409);
+    await expect(directory(page)).toBeVisible();
+    await expect(settings(page)).toHaveAccessibleName(/alice/);
+    await expect(page).toHaveURL(root);
+    await page.reload();
+    await expect(settings(page)).toHaveAccessibleName(/alice/);
+    expect(calls('account/diagnostics')).toEqual([]);
+    expect(calls('rooms/join')).toEqual([]);
+  } finally {
+    await other.close();
+    await app.stop();
+  }
+});
+
 // Value: acknowledging on a restored session persists for this profile, not a device.
 test('accepted profiles skip the checkbox on reload, later login and another device', async ({
   page,
@@ -416,7 +565,9 @@ test('accepted profiles skip the checkbox on reload, later login and another dev
     await expect(page.getByLabel('Логин')).toBeVisible();
     await app.restart();
     await device.goto(root);
-    await device.evaluate(() => localStorage.setItem('geoaissr.telemetry', 'off'));
+    await device.evaluate(() => {
+      localStorage.setItem('geoaissr.telemetry', 'off');
+    });
     for (const client of [page, device]) {
       const calls = watchRequests(client);
       await signIn(client, 'alice');

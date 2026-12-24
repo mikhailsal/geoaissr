@@ -17,7 +17,7 @@
   overflow-wrap: anywhere;
 }
 .account-card form,
-.account-card label,
+:where(.account-card) label,
 .account-player {
   display: grid;
   gap: var(--sp-2);

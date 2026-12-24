@@ -5,6 +5,8 @@ import { telemetryMessageSchema } from './telemetry.ts';
 import { updateAudioPreferencesMessageSchema } from './audio-preferences.ts';
 import type { AvatarGesture, AvatarAppearance } from './avatar.ts';
 import {
+  type DiagnosticsResponse,
+  type ProfileLoginError,
   acceptDiagnosticsMessageSchema,
   helloMessageSchema,
   joinMessageSchema,
@@ -412,15 +414,9 @@ export interface ProfileLoginOk {
   fakeMode: boolean;
   lobbySummary: LobbySummary;
 }
-export interface ProfileLoginError {
-  type: 'profile_login_error';
-  serverNow: number;
-  code: 'invalid_profile_token' | 'room_full' | 'profile_store_unavailable' | 'host_required';
-  message: string;
-}
+export type { ProfileLoginError } from './profile-messages.ts';
 export type ServerMessage =
-  | { type: 'diagnostics_required'; serverNow: number; challenge: string; nick: string }
-  | { type: 'diagnostics_error'; serverNow: number; message: string }
+  | DiagnosticsResponse
   | ProfileLoginOk
   | ProfileLoginError
   | { type: 'round_closing'; gen: number }

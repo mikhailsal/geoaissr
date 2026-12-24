@@ -17,7 +17,7 @@ import type { RoomShell } from '../engine/shell.ts';
 import type { EngineEvent } from '../engine/types.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
 import type { RateLimiter } from './rate-limit.ts';
-import type { WsClientData } from './ws.ts';
+import type { CoordCtx, WsClientData } from './ws.ts';
 
 const FINAL_CARD_INTERVAL_MS = 500;
 const FINAL_CARD_BURST = 4;
@@ -48,6 +48,30 @@ export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): 
       'Расход за месяц неизвестен: файл квоты повреждён. Сверьте расход в Cloud Console')
     : undefined;
   shell.dispatch({ type: 'quota_updated', quotaSummary, quotaWarning });
+}
+
+export function recordMapsLoad(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: Extract<ClientMessage, { type: 'pano_loaded' | 'map_loaded' }>,
+  playerId: string,
+): AckResult {
+  const common = {
+    shell: ctx.shell,
+    quotaManager: ctx.quotaManager,
+    fakeMode: ctx.fakeMode,
+    playerId,
+  };
+  if (msg.type === 'pano_loaded') {
+    return handlePanoLoadedMsg({ ...common, countedPanoKeys: ctx.countedPanoKeys, msg });
+  }
+  return handleMapLoadedMsg({
+    ...common,
+    connId: ws.data.connId,
+    countedMapKindsByConnId: ctx.countedMapKindsByConnId,
+    countedMapCountsByMatchPlayer: ctx.countedMapCountsByMatchPlayer,
+    msg,
+  });
 }
 
 /** Validate and rate-limit per-match panorama loads before forwarding pano_loaded to RoomShell. */

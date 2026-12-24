@@ -858,7 +858,12 @@ test('all standings hide truncated private copies without hiding short public al
   }
 });
 
-function personalApi(profiles: ProfileStore, records: MatchRecord[], accountId?: string) {
+function personalApi(
+  profiles: ProfileStore,
+  records: MatchRecord[],
+  accountId?: string,
+  viewer = accountId,
+) {
   const handler = createStatisticsHandler(
     {
       getMatchRecords: () => records,
@@ -875,6 +880,7 @@ function personalApi(profiles: ProfileStore, records: MatchRecord[], accountId?:
     const url = new URL(`http://localhost/api/statistics${route}`);
     const headers = new Headers({ 'content-type': 'application/json' });
     if (token) headers.set('authorization', `Bearer ${token}`);
+    if (viewer) headers.set('x-statistics-viewer', viewer);
     const req = new Request(url, {
       headers,
       method: update ? 'POST' : 'GET',
@@ -952,6 +958,14 @@ test('only participants can exclude their own copy, retry a failure and restore 
     if (!matchId) throw new Error('Missing personal match');
     expect(before.winTable?.find((row) => row.isSelf)).toMatchObject({ games: 1, wins: 0 });
     const exclude = { matchId, excluded: true };
+    const stale = personalApi(profiles, records, winner.profileId, loser.profileId);
+    expect(await stale.save('', exclude)).toBe(412);
+    expect(await stale.save('', { filter: 'all' })).toBe(412);
+    expect((await stale.request('', '')).status).toBe(412);
+    expect((await stale.detail('', matchId)).status).toBe(412);
+    const unbound = personalApi(profiles, records, winner.profileId, '');
+    expect(await unbound.save('', exclude)).toBe(412);
+    expect(await api.get(winner.profileToken)).toEqual(other);
     expect(await api.save('', exclude)).toBe(401);
     expect(await api.save(stranger.profileToken, exclude)).toBe(404);
     expect(await api.save(token, { ...exclude, profileId: winner.profileId })).toBe(400);

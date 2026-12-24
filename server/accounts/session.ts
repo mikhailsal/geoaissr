@@ -3,6 +3,7 @@ import { fail, sha256 } from '../storage/identity.ts';
 import {
   ACCOUNT_LIMIT,
   SESSION_LIMIT,
+  SessionSyncError,
   type SessionRecord,
   type sessionStorage,
 } from './session-file.ts';
@@ -32,6 +33,7 @@ type Records = Map<string, SessionRecord>;
 class Sessions {
   // Map order is issuance order, including after a reload. Renewal replaces in place.
   private live: Records;
+  private readonly pendingLogout = new Set<string>();
   // Only sessions seen by this process can have sockets here. Never serialize their tokens.
   private readonly tokens = new Map<string, string>();
   private cancel?: () => void;
@@ -45,11 +47,12 @@ class Sessions {
   ) {
     this.now = options.now ?? Date.now;
     this.ttl = options.ttlMs ?? SESSION_SECONDS * 1000;
-    this.live = options.storage?.load() ?? new Map();
+    this.live = options.storage?.load() ?? new Map<string, SessionRecord>();
     this.expire(this.now());
   }
 
   private notify(digest: string) {
+    this.pendingLogout.delete(digest);
     const id = this.tokens.get(digest);
     if (!id) return;
     this.tokens.delete(digest);
@@ -80,23 +83,55 @@ class Sessions {
     );
   }
 
-  private commit(next: Records) {
-    if (this.stopped) fail('write_rejected');
+  // A rejected logout is retryable with the same cookie while the original
+  // file is intact. If it is unreadable, deny those sessions until recovery.
+  private confirmLogouts() {
+    const storage = this.options.storage;
+    if (!storage || !this.pendingLogout.size) return true;
+    let saved: Records;
+    try {
+      saved = storage.load();
+    } catch {
+      return false;
+    }
+    for (const key of this.pendingLogout) {
+      if (saved.get(key)?.seal !== this.live.get(key)?.seal) {
+        this.live.delete(key);
+        this.notify(key);
+      }
+    }
+    this.pendingLogout.clear();
+    return true;
+  }
+
+  private draft() {
+    if (this.stopped || !this.confirmLogouts()) fail('write_rejected');
+    return new Map(this.live);
+  }
+
+  private publish(next: Records) {
     const previous = this.live;
+    this.live = next;
+    for (const key of previous.keys()) if (!next.has(key)) this.notify(key);
+    this.expire(this.now());
+  }
+
+  private commit(next: Records, logout = false) {
     try {
       this.options.storage?.save(next);
-      this.live = next;
-    } finally {
-      // A directory sync may fail *after* rename. Never let a later activity write
-      // reintroduce a removed session; never publish a failed issue or renewal.
-      for (const key of previous.keys()) {
-        if (!next.has(key)) {
-          previous.delete(key);
-          this.notify(key);
-        }
+    } catch (error) {
+      if (error instanceof SessionSyncError) {
+        // Only removals survive an uncertain sync, never a new grant or extension.
+        const remaining = new Map(this.live);
+        for (const key of remaining.keys()) if (!next.has(key)) remaining.delete(key);
+        this.publish(remaining);
+        if (!logout) this.cleanUp();
+      } else if (logout) {
+        for (const key of this.live.keys()) if (!next.has(key)) this.pendingLogout.add(key);
       }
-      this.expire(this.now());
+      throw error;
     }
+    this.publish(next);
   }
 
   private record(digest: string, profileId: string, now: number) {
@@ -111,7 +146,7 @@ class Sessions {
   issue(profileId: string, replace?: string) {
     const now = this.now();
     this.expire(now);
-    const next = new Map(this.live);
+    const next = this.draft();
     if (replace) next.delete(sha256(replace));
     const own = Array.from(next.values()).filter((entry) => entry.profileId === profileId);
     if (own.length >= (this.options.perAccount ?? ACCOUNT_LIMIT) && own[0])
@@ -127,18 +162,40 @@ class Sessions {
   }
 
   revoke(id: string) {
-    const next = new Map(this.live);
-    if (next.delete(sha256(id))) this.commit(next);
+    const next = this.draft();
+    if (next.delete(sha256(id))) this.commit(next, true);
   }
 
   revokeAll(profileId: string) {
+    const next = this.draft();
+    for (const [key, entry] of next) if (entry.profileId === profileId) next.delete(key);
+    if (next.size !== this.live.size) this.commit(next, true);
+  }
+
+  // Call only after the password change commits. That invalidates the old seals
+  // on disk; closing live sockets cannot depend on optional sidecar cleanup.
+  passwordChanged(profileId: string) {
     const next = new Map(this.live);
     for (const [key, entry] of next) if (entry.profileId === profileId) next.delete(key);
-    if (next.size !== this.live.size) this.commit(next);
+    if (next.size === this.live.size) return;
+    this.publish(next);
+    this.cleanUp();
+  }
+
+  // Best effort: obsolete password seals cannot authenticate, and a failed
+  // sync already left the new file visible. Never undo its removals.
+  private cleanUp() {
+    if (this.stopped || !this.confirmLogouts()) return;
+    try {
+      this.options.storage?.save(this.live);
+    } catch {
+      // A subsequent successful write will also persist the narrower live set.
+    }
   }
 
   lookup(id: string) {
     const digest = sha256(id);
+    if (this.pendingLogout.has(digest) && !this.confirmLogouts()) return undefined;
     const entry = this.live.get(digest);
     if (!entry || this.stopped) return undefined;
     const now = this.now();
@@ -153,6 +210,7 @@ class Sessions {
   renew(id: string) {
     const now = this.now();
     const digest = sha256(id);
+    if (this.pendingLogout.has(digest) && !this.confirmLogouts()) return false;
     const entry = this.live.get(digest);
     if (!entry || this.stopped) return false;
     if (entry.expires <= now) {
@@ -162,7 +220,7 @@ class Sessions {
     const storage = this.options.storage;
     if (storage && storage.seal(digest, entry.profileId, entry.expires) !== entry.seal)
       return false;
-    const next = new Map(this.live);
+    const next = this.draft();
     next.set(digest, this.record(digest, entry.profileId, now));
     this.commit(next);
     return true;

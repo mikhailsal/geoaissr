@@ -1,7 +1,9 @@
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { AppPaths } from '../paths.ts';
-import { fail, hashSchema, readJson, writeJson } from '../storage/identity.ts';
+import { fail, hashSchema, readJson, StorageError, syncDir } from '../storage/identity.ts';
 import { readPair } from '../storage/installation.ts';
 import { present } from '../storage/locks.ts';
 import type { AccountStore } from './store.ts';
@@ -29,7 +31,19 @@ export function installationSessions(paths: AppPaths): SessionFile {
   return { file: join(controlRoot ?? paths.dataDir, 'account-sessions.json'), installationId };
 }
 
-export function sessionStorage({ file, installationId }: SessionFile, accounts: AccountStore) {
+// A directory sync failure cannot undo the visible rename. The caller must not
+// write the old sessions back even though the request reports a storage error.
+export class SessionSyncError extends StorageError {
+  constructor() {
+    super('write_rejected', 'GEO_STORAGE_INCOMPATIBLE');
+  }
+}
+
+export function sessionStorage(
+  { file, installationId }: SessionFile,
+  accounts: AccountStore,
+  sync = syncDir,
+) {
   function seal(digest: string, profileId: string, expires: number) {
     return accounts.sealSession(
       profileId,
@@ -51,10 +65,24 @@ export function sessionStorage({ file, installationId }: SessionFile, accounts: 
     return sessions;
   }
   function save(sessions: Map<string, SessionRecord>) {
+    // Keep the same atomic protocol as writeJson, but expose the rename boundary.
+    const tmp = `${file}.${randomUUID()}.tmp`;
     try {
-      writeJson(file, { version: 1, sessions: [...sessions.values()] });
+      const bytes = JSON.stringify({ version: 1, sessions: [...sessions.values()] }) + '\n';
+      writeFileSync(tmp, bytes, { flag: 'wx', mode: 0o600, flush: true });
+      renameSync(tmp, file);
     } catch {
+      try {
+        rmSync(tmp, { force: true });
+      } catch {
+        // Cleanup can fail for the same reason as the original write.
+      }
       fail('write_rejected');
+    }
+    try {
+      sync(dirname(file));
+    } catch {
+      throw new SessionSyncError();
     }
   }
   return { load, save, seal };

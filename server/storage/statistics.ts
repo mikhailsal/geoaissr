@@ -251,6 +251,11 @@ function matchTotals(
   };
 }
 
+function excludedSummary(record: MatchRecord, self: Participant): StatisticsMatch {
+  const totals = matchTotals(record, self, new Map(), undefined, accuracySample());
+  return { ...matchSummary(record, self, self), metrics: metrics(totals) };
+}
+
 function addTotals(target: Totals, source: Totals): void {
   target.rounds += source.rounds;
   target.score += source.score;
@@ -357,7 +362,7 @@ export function getStatisticsOverview(
     ...(options.includeMatchMetrics && {
       filter,
       hasHistory: shared.length > 0,
-      excludedMatches: excluded.map(({ record, self }) => matchSummary(record, self, self)),
+      excludedMatches: excluded.map(({ record, self }) => excludedSummary(record, self)),
     }),
     selectedPlayer,
     ...(selectedAvatar && { selectedAvatar }),

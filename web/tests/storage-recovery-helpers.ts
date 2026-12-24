@@ -108,6 +108,7 @@ async function prepareAccounts(owner: Page, player: Page, url: string) {
   const response = await player.request.get(origin + '/api/statistics');
   await expect(response).toBeOK();
   const history = (await response.json()) as StatisticsOverview;
+  expect(history.filter).toBe('completed');
   const matchIds = history.matches.map((match) => match.id).sort();
   expect(new Set(matchIds).size).toBe(2);
   for (const canHost of [true, false]) {
@@ -174,6 +175,12 @@ export async function recoveredFixture(owner: Page, player: Page) {
 
 export async function joinOwnerRoom(owner: Page, player: Page, url: string) {
   await owner.goto(new URL('/', url).href);
+  await expect(owner.getByRole('heading', { name: 'Комнаты', exact: true })).toBeVisible();
+  const me = await owner.request.get(new URL('/api/account/me', url).href);
+  await expect(me).toBeOK();
+  expect(await me.json()).toMatchObject({ account: { login: 'owner', isOwner: true } });
+  await owner.getByRole('button', { name: /^Аккаунт ·/ }).click();
+  await owner.getByRole('button', { name: 'Выйти из аккаунта' }).click();
   await owner.getByLabel('Логин', { exact: true }).fill('owner');
   await owner.getByLabel('Пароль', { exact: true }).fill('test-only-password-2026');
   await owner.getByRole('button', { name: 'Войти', exact: true }).click();

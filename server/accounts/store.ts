@@ -14,7 +14,7 @@ export type Account = {
 };
 export class DiagnosticsRequired extends Error {}
 
-type Enrollment = {
+export type Enrollment = {
   diagnosticsAccepted?: boolean;
   login: string;
   password: string;
@@ -131,7 +131,10 @@ export class AccountStore {
       denied();
     return true;
   }
-  async enroll(input: Enrollment): Promise<Account> {
+  async enroll(
+    input: Enrollment,
+    authorizeClaim?: (profile: StoredProfile) => void,
+  ): Promise<Account> {
     const login = loginKey(input.login);
     const isOwner = this.ownerProof(input);
     if (input.invite !== undefined && (isOwner || input.code !== undefined)) denied();
@@ -141,6 +144,7 @@ export class AccountStore {
       if (registry.accounts.some((a) => a.login === login || (isOwner && a.isOwner))) denied();
       const legacy =
         input.code === undefined ? undefined : (this.profiles.getByToken(input.code) ?? denied());
+      if (legacy) authorizeClaim?.(legacy);
       const ticket =
         input.invite === undefined ? undefined : grant(registry, 'invites', input.invite);
       if (ticket && !requireAccount(registry, ticket.profileId).canHost) denied();

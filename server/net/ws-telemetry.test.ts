@@ -1,4 +1,4 @@
-import { invitation, acceptedJoin } from './ws-test-entry.ts';
+import { entry, invitation, acceptedJoin } from './ws-test-entry.ts';
 import { expect, spyOn, test } from 'bun:test';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -53,6 +53,23 @@ async function flush(c: Awaited<ReturnType<typeof connect>>) {
   c.send({ type: 'ping', clientNow: 1 });
   await c.next('pong', 'ack');
 }
+
+test('a verified code cannot report telemetry or Maps errors before acknowledgement', () =>
+  withServer(async (f) => {
+    const profile = await f.profiles.create({ role: 'guest', nick: 'Guest', color: 'p-1' });
+    const c = await connect(f.url);
+    c.send({ type: 'profile_login', ...entry(), profileToken: profile.profileToken });
+    const { challenge } = await c.next('diagnostics_required', 'state');
+    c.send(error);
+    c.send(maps);
+    await flush(c);
+    expect(records(f)).toEqual([]);
+    c.send({ type: 'accept_diagnostics', challenge, diagnosticsAccepted: true });
+    await c.next('profile_login_ok');
+    c.send(error);
+    await flush(c);
+    expect(records(f)).toHaveLength(1);
+  }));
 
 test('telemetry needs a joined seat, never changes state, and cannot claim an identity', () =>
   withServer(async (f) => {

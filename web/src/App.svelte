@@ -268,7 +268,9 @@
       authError={store.authError}
       fakeMode={store.fakeMode}
       challenge={store.profile.challenge}
-      onAccept={(challenge) => store.profile.confirm(challenge)}
+      onAccept={(challenge: string) => {
+        store.profile.confirm(challenge);
+      }}
       joinPending={store.profile.joinPending}
       joinError={store.profile.joinError}
       savedProfile={store.profile.saved}

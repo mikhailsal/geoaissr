@@ -48,6 +48,17 @@ export const profileLoginMessageSchema = z
   })
   .strict();
 
+export interface ProfileLoginError {
+  type: 'profile_login_error';
+  serverNow: number;
+  code: 'invalid_profile_token' | 'room_full' | 'profile_store_unavailable' | 'host_required';
+  message: string;
+}
+
+export type DiagnosticsResponse =
+  | { type: 'diagnostics_required'; serverNow: number; challenge: string; nick: string }
+  | { type: 'diagnostics_error'; serverNow: number; message: string };
+
 export const joinMessageSchema = z.object({
   type: z.literal('join'),
   diagnosticsAccepted: z.boolean().optional(),

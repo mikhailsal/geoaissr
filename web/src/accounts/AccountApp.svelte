@@ -60,7 +60,19 @@
   const activity = createSessionActivity(() => {
     void denied();
   });
+  function discardRoomIntent() {
+    if (!target) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('room');
+    history.replaceState(null, '', url);
+  }
+  function finishPending(session: AccountSession, resumeRoom: boolean) {
+    if (!resumeRoom) discardRoomIntent();
+    return ready(session, !document.hidden);
+  }
   function signedOut() {
+    // A replacement profile cannot inherit the signed-in player's room link.
+    if (account) discardRoomIntent();
     activity.stop();
     navigation++;
     missingRoom = false;
@@ -75,7 +87,6 @@
     playing = false;
   }
   function restrict({ account: player, diagnosticsChallenge }: AccountSession) {
-    // Invalidate the previous form, polls and renewals without touching ?room=.
     signedOut();
     error = '';
     if (player && diagnosticsChallenge !== undefined)
@@ -242,6 +253,7 @@
     const readHash = () => {
       const incoming = captureTicket();
       if (incoming) {
+        if (pending) discardRoomIntent();
         signedOut();
         ticket = incoming;
         error = '';
@@ -338,7 +350,7 @@
           <PendingSignIn
             account={pending.account}
             challenge={pending.challenge}
-            done={(session) => ready(session, !document.hidden)}
+            done={finishPending}
           />
         {:else}
           <Auth

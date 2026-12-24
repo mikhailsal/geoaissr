@@ -17,7 +17,7 @@
   }: {
     account: Account;
     challenge: string;
-    done: (session: AccountSession) => Promise<void>;
+    done: (session: AccountSession, resumeRoom: boolean) => Promise<void>;
   } = $props();
   const auth = new AbortController();
   const { signal } = auth;
@@ -36,45 +36,66 @@
   async function logout(): Promise<AccountSession> {
     // Don't sign out a new session that replaced this one in another tab.
     const session = await api<AccountSession>('account/me', undefined, signal);
-    if (!sameAttempt(session)) return { account: null };
-    const { ok } = await api<{ ok: boolean }>('account/logout', {}, signal);
+    if (session.account?.profileId !== account.profileId) return session;
+    if (session.diagnosticsChallenge !== undefined && !sameAttempt(session)) return session;
+    // Acceptance on another device hides the challenge in /me. The server can
+    // still match our original challenge to this exact session at revocation.
+    const { ok } = await api<{ ok: boolean }>('account/logout', { challenge }, signal);
     if (!ok) throw new RequestError(500, 'Не удалось завершить сеанс.');
     return { account: null };
+  }
+  async function recover(error: unknown, logoutFailed: boolean): Promise<AccountSession> {
+    // A lost response may hide a successful save. Never resubmit the old choice.
+    let current: AccountSession;
+    try {
+      current = await api<AccountSession>('account/me', undefined, signal);
+    } catch (failure) {
+      if (failure instanceof RequestError && failure.status === 401) return { account: null };
+      throw error;
+    }
+    if (sameAttempt(current)) throw error;
+    if (
+      logoutFailed &&
+      current.account?.profileId === account.profileId &&
+      current.diagnosticsChallenge === undefined
+    )
+      throw error;
+    return current;
+  }
+  async function finish(action: 'confirm' | 'logout') {
+    let session: AccountSession;
+    let stale = false;
+    try {
+      session =
+        action === 'logout'
+          ? await logout()
+          : await api<AccountSession>(
+              'account/diagnostics',
+              { challenge, diagnosticsAccepted: true },
+              signal,
+            );
+    } catch (e) {
+      if (signal.aborted) return;
+      stale = e instanceof RequestError && e.status === 409;
+      session = await recover(e, action === 'logout' && !stale);
+    }
+    if (signal.aborted) return;
+    const resumeRoom =
+      action === 'confirm' &&
+      !stale &&
+      session.account?.profileId === account.profileId &&
+      session.diagnosticsChallenge === undefined;
+    await done(session, resumeRoom);
   }
   async function submit(action: 'confirm' | 'logout') {
     if (busy || (action === 'confirm' && !accepted)) return;
     busy = true;
     error = '';
     try {
-      const session = await withSessionLock(signal, () =>
-        action === 'logout'
-          ? logout()
-          : api<AccountSession>(
-              'account/diagnostics',
-              { challenge, diagnosticsAccepted: true },
-              signal,
-            ),
-      );
-      if (!signal.aborted) await done(session);
+      // Keep cookie changes ordered through the automatic room join, too.
+      await withSessionLock(signal, () => finish(action));
     } catch (e) {
-      if (signal.aborted) return;
-      // Re-read the shared cookie after a stale challenge or a lost response.
-      // Never resubmit a previous player's choice against a refreshed challenge.
-      try {
-        const current = await withSessionLock(signal, () =>
-          api<AccountSession>('account/me', undefined, signal),
-        );
-        if (!signal.aborted && !sameAttempt(current)) {
-          await done(action === 'logout' ? { account: null } : current);
-          return;
-        }
-      } catch (failure) {
-        if (!signal.aborted && failure instanceof RequestError && failure.status === 401) {
-          await done({ account: null });
-          return;
-        }
-      }
-      error = describeError(e);
+      if (!signal.aborted) error = describeError(e);
     } finally {
       busy = false;
     }

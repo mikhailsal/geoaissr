@@ -113,6 +113,11 @@
     }
   });
 
+  function handleConfirmation(event: Event): void {
+    event.preventDefault();
+    if (challenge && accepted && !joinPending) onAccept(challenge.challenge);
+  }
+
   function handleSubmit(event: Event): void {
     event.preventDefault();
     if (!accepted || !trimNick || invalidName || joinPending) return;
@@ -143,13 +148,7 @@
       {#key challenge.challenge}
         <h2 tabindex="-1" bind:this={confirmTitle}>Подтвердите вход</h2>
         <p class="identity">Игровое имя: <strong>{challenge.nick}</strong></p>
-        <form
-          class="join-form"
-          onsubmit={(event) => {
-            event.preventDefault();
-            if (challenge && accepted && !joinPending) onAccept(challenge.challenge);
-          }}
-        >
+        <form class="join-form" onsubmit={handleConfirmation}>
           {#if joinError}<p class="err-msg" role="alert">{joinError.message}</p>{/if}
           <DiagnosticsConsent bind:checked={accepted} disabled={joinPending} />
           <button type="submit" class="btn btn-primary" disabled={!accepted || joinPending}>

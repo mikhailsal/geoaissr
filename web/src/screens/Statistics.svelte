@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ParticipantColorId } from '$shared/colors';
+  import { useAccount } from '../accounts/context';
   import HeaderProfile from '../accounts/HeaderProfile.svelte';
   import StatisticsWins from '../components/StatisticsWins.svelte';
   import StatisticsHistory from '../components/StatisticsHistory.svelte';
@@ -14,7 +15,7 @@
   import StatisticsOverview from '../components/StatisticsOverview.svelte';
   import StatisticsReplay from '../components/StatisticsReplay.svelte';
   import { StatisticsData } from '../lib/statistics-data.svelte';
-  import { fetchStatisticsMatch } from '../lib/statistics';
+  import { fetchStatisticsMatch, type StatisticsAccess } from '../lib/statistics';
 
   let {
     profileToken,
@@ -40,7 +41,18 @@
   let replayFocus: HTMLDivElement | undefined = $state();
   let winsByModel = $state(false);
   let winsWithOthers = $state(false);
-  const data = new StatisticsData(() => profileToken, closeMatch);
+  const session = useAccount();
+  // Capture the account once, not the selected opponent or a later cookie owner.
+  const access: StatisticsAccess = session
+    ? {
+        viewer: session.account?.profileId ?? '',
+        stale() {
+          dialog.close();
+          void session.refresh();
+        },
+      }
+    : { token: () => profileToken };
+  const data = new StatisticsData(access, closeMatch);
   const overview = $derived(data.overview);
   const excluded = $derived(tab === 'excluded');
   const history = $derived(tab === 'history' || excluded);
@@ -98,7 +110,7 @@
     matchDetail = null;
     matchError = false;
     try {
-      const detail = await fetchStatisticsMatch(id, profileToken, request.signal);
+      const detail = await fetchStatisticsMatch(id, access, request.signal);
       if (request.signal.aborted) return;
       matchDetail = detail;
     } catch {
@@ -179,7 +191,7 @@
         class="btn"
         disabled={data.loading}
         onclick={() => {
-          void data.save(change, true);
+          update(change);
         }}>Повторить</button
       >
     </div>
@@ -199,7 +211,7 @@
             {history}
             {excluded}
             {activeMatch}
-            onOpen={(id) => {
+            onOpen={(id: string) => {
               void openMatch(id);
             }}
             onUpdate={update}
@@ -280,7 +292,7 @@
                     {#key matchDetail.id}
                       <StatisticsReplay
                         match={matchDetail}
-                        {profileToken}
+                        {access}
                         initialRound={highlightRound}
                       />
                     {/key}

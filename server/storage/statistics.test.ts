@@ -860,9 +860,9 @@ test('completion and exclusions choose the same personal rounds across all analy
   const id = completed?.matches[0]?.id;
   const peer = completed?.players[1]?.id;
   if (!id || !peer) throw new Error('Missing completed sample');
-  expect(completed?.filter).toBe('completed');
-  expect(completed?.metrics.averageScore).toBe(1000);
-  expect(completed?.pinComparison?.totalChange).toBe('200');
+  expect(completed.filter).toBe('completed');
+  expect(completed.metrics.averageScore).toBe(1000);
+  expect(completed.pinComparison?.totalChange).toBe('200');
   const unfinished = getStatisticsOverview(
     games,
     { ...viewer, statisticsFilter: 'unfinished' },
@@ -877,6 +877,12 @@ test('completion and exclusions choose the same personal rounds across all analy
   const hidden = { ...all, excludedMatchIds: [id] };
   const sample = getStatisticsOverview(games, hidden, 'self', 0, options);
   expect(sample?.metrics).toMatchObject({ averageScore: 4000, rounds: 1, averageDistanceKm: 12 });
+  expect(sample?.excludedMatches).toEqual(completed.matches);
+  expect(sample?.excludedMatches?.[0]?.metrics).toMatchObject({
+    averageDistanceKm: 100,
+    countryHits: 2,
+    countryAttempts: 2,
+  });
   expect(sample?.accuracy).toEqual(unfinished?.accuracy);
   expect(sample?.countries).toEqual(unfinished?.countries);
   expect(sample?.modes).toEqual(unfinished?.modes);

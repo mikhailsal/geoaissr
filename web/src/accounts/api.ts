@@ -41,6 +41,7 @@ export class RequestError extends Error {
     readonly status: number,
     message: string,
     readonly code?: string,
+    readonly claimChallenge?: string,
   ) {
     super(message);
   }
@@ -66,7 +67,14 @@ export async function api<T = unknown>(
       data && typeof data === 'object' && 'code' in data && typeof data.code === 'string'
         ? data.code
         : undefined;
-    throw new RequestError(res.status, message, code);
+    const claimChallenge =
+      data &&
+      typeof data === 'object' &&
+      'claimChallenge' in data &&
+      typeof data.claimChallenge === 'string'
+        ? data.claimChallenge
+        : undefined;
+    throw new RequestError(res.status, message, code, claimChallenge);
   }
   return (await res.json()) as T;
 }

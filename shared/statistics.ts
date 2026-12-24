@@ -17,6 +17,8 @@ import type {
   StoredProfile,
 } from './storage-schemas.ts';
 
+export const statisticsViewerHeader = 'x-statistics-viewer';
+
 export interface StatisticsPlayer {
   id: string;
   name: string;

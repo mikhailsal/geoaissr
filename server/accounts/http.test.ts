@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -363,14 +364,118 @@ for (const route of ['password', 'reset']) {
   });
 }
 
+function blockSessions(file: string) {
+  const saved = `${file}.moved`;
+  renameSync(file, saved);
+  mkdirSync(file);
+  return () => {
+    rmdirSync(file);
+    renameSync(saved, file);
+  };
+}
+
+// Exercise the actual cleanup error, not just a stale copy restored after success.
+for (const route of ['password', 'reset']) {
+  test(`${route} commits and closes live sessions when the session write fails`, async () => {
+    const start = setup();
+    const owner = cookieOf(await start.request('enroll', enrollment));
+    const other = cookieOf(await start.request('login', ownerLogin));
+    const cookies = [owner, other];
+    const ids = cookies.map((cookie) => cookie.slice(cookie.indexOf('=') + 1));
+    const newPassword = 'changed-password';
+    const body =
+      route === 'password'
+        ? { oldPassword: password, newPassword }
+        : {
+            password: newPassword,
+            token: await tokenOf(
+              await start.request(
+                'issue-reset',
+                {
+                  profileId: start.accounts.list()[0]?.profileId,
+                },
+                owner,
+              ),
+            ),
+          };
+    const restore = blockSessions(start.file);
+    const response = await start.request(route, body, owner);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect(start.revoked).toEqual(ids);
+    for (const id of ids) expect(start.api.valid(id)).toBe(false);
+    for (const cookie of cookies)
+      expect((await start.request('me', undefined, cookie)).status).toBe(401);
+    start.api.stop();
+    restore();
+    const next = setup(null, Date.now, start.dir);
+    for (const cookie of cookies)
+      expect((await next.request('me', undefined, cookie)).status).toBe(401);
+    if (route === 'reset') expect((await next.request(route, body)).status).toBe(400);
+    expect((await next.request('login', ownerLogin)).status).toBe(401);
+    expect((await next.request('login', { login: 'owner', password: newPassword })).status).toBe(
+      200,
+    );
+    next.api.stop();
+  });
+}
+
+test('committed enrollment reports sign-in recovery and a failed switch keeps the old session', async () => {
+  const start = setup();
+  const owner = cookieOf(await start.request('enroll', enrollment));
+  const invite = await tokenOf(await start.request('invite', {}, owner));
+  const guest = { login: 'guest', password };
+  const restore = blockSessions(start.file);
+  const response = await start.request(
+    'enroll',
+    { ...guest, invite, diagnosticsAccepted: true },
+    owner,
+  );
+  expect(response.status).toBe(503);
+  expect(response.headers.get('set-cookie')).toBeNull();
+  expect(await response.json()).toMatchObject({
+    accountCreated: true,
+    error:
+      'Аккаунт создан, но войти не удалось. Перейдите ко входу и введите выбранные логин и пароль.',
+    code: 'GEO_STORAGE_INCOMPATIBLE',
+    blocker: 'write_rejected',
+  });
+  const failedSwitch = await start.request('login', guest, owner);
+  expect(failedSwitch.status).toBe(503);
+  expect(failedSwitch.headers.get('set-cookie')).toBeNull();
+  expect(start.revoked).toEqual([]);
+  expect((await start.request('players', undefined, owner)).status).toBe(200);
+  start.api.stop();
+  restore();
+  const next = setup(null, Date.now, start.dir);
+  expect((await next.request('players', undefined, owner)).status).toBe(200);
+  const reuse = await next.request('enroll', {
+    login: 'another',
+    password,
+    invite,
+    diagnosticsAccepted: true,
+  });
+  expect(reuse.status).toBe(400);
+  const switched = cookieOf(await next.request('login', guest, owner));
+  expect(next.revoked).toEqual([owner.slice(owner.indexOf('=') + 1)]);
+  expect((await next.request('me', undefined, owner)).status).toBe(401);
+  next.api.stop();
+  const final = setup(null, Date.now, start.dir);
+  expect((await final.request('me', undefined, owner)).status).toBe(401);
+  const current = await final.request('me', undefined, switched);
+  expect(current.status).toBe(200);
+  expect(await current.json()).toMatchObject({ account: { login: guest.login } });
+  final.api.stop();
+});
+
 // Value: protects=no false success on persistence errors; fails_when=a failed write renews or clears a cookie;
 // why_new=session writes have independent failure modes; seam=blocked destination; no_claim=external adapter availability.
 test('failed session writes never publish a new cookie or successful logout', async () => {
   const start = setup();
   const owner = cookieOf(await start.request('enroll', enrollment));
   const second = cookieOf(await start.request('login', ownerLogin));
-  renameSync(start.file, `${start.file}.moved`);
-  mkdirSync(start.file);
+  const restore = blockSessions(start.file);
   for (const route of ['login', 'activity', 'logout-all']) {
     const response = await start.request(
       route,
@@ -381,6 +486,16 @@ test('failed session writes never publish a new cookie or successful logout', as
     expect(response.headers.get('set-cookie')).toBeNull();
   }
   expect((await start.request('activity', {}, second)).status).toBe(401);
+  restore();
+  const retry = await start.request('logout-all', {}, owner);
+  expect(retry.status).toBe(200);
+  expect(retry.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(start.revoked).toHaveLength(2);
+  start.api.stop();
+  const next = setup(null, Date.now, start.dir);
+  for (const cookie of [owner, second])
+    expect((await next.request('me', undefined, cookie)).status).toBe(401);
+  next.api.stop();
 });
 
 // Value: protects=integrity and non-replayability of stored digests; fails_when=changing a deadline extends access;
@@ -499,10 +614,19 @@ test('missing acknowledgement never consumes bootstrap, invites or verified prof
   expect(await invalid.text()).not.toContain('diagnostics');
   const verified = await request('enroll', claim);
   expect(verified.status).toBe(428);
-  expect(await verified.json()).toMatchObject({ code: 'diagnostics_required' });
+  const pending = (await verified.json()) as { code: string; claimChallenge: string };
+  expect(pending).toMatchObject({ code: 'diagnostics_required' });
+  expect(pending.claimChallenge).toMatch(/^[a-f0-9]{64}$/);
+  const attempt = verified.headers.get('set-cookie')?.split(';')[0];
+  if (!attempt) throw new Error('Missing pending claim cookie');
   expect(profiles.getByToken(old.profileToken)).toEqual(old);
   expect(accounts.get(old.profileId)).toBeUndefined();
-  expect((await request('enroll', { ...claim, diagnosticsAccepted: true })).status).toBe(200);
+  const confirmation = {
+    ...claim,
+    diagnosticsAccepted: true,
+    claimChallenge: pending.claimChallenge,
+  };
+  expect((await request('enroll', confirmation, attempt)).status).toBe(200);
   expect(accounts.hasAccepted(old.profileId)).toBe(true);
   expect(profiles.getByToken(old.profileToken)).toBeUndefined();
   const accepted = await profiles.create({
@@ -581,6 +705,25 @@ test('a stale tab cannot submit for the replacement account, another session or 
   expect((await request('logout', {}, active)).status).toBe(200);
   expect((await request('diagnostics', current, active)).status).toBe(409);
   for (const { profileId } of accounts.list()) expect(accounts.hasAccepted(profileId)).toBe(false);
+  api.stop();
+});
+
+test('pending logout targets only the original session even after acceptance elsewhere', async () => {
+  const { api, request, owner, guest } = await legacySessions();
+  const { challenge } = await pendingAction(await request('me', undefined, owner));
+  const other = await request('login', ownerLogin);
+  const sibling = cookieOf(other);
+  const action = await pendingAction(other);
+  expect((await request('diagnostics', action, sibling)).status).toBe(200);
+  for (const cookie of [sibling, guest, '']) {
+    const stale = await request('logout', { challenge }, cookie);
+    expect(stale.status).toBe(409);
+    expect(stale.headers.get('set-cookie')).toBeNull();
+  }
+  expect((await request('logout', { challenge }, owner)).status).toBe(200);
+  expect((await request('me', undefined, owner)).status).toBe(401);
+  expect((await request('me', undefined, sibling)).status).toBe(200);
+  await pendingAction(await request('me', undefined, guest));
   api.stop();
 });
 

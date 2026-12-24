@@ -9,6 +9,7 @@ type Socket = ServerWebSocket<WsClientData>;
 type Entry = Extract<ClientMessage, { type: 'hello' | 'profile_login' }>;
 export interface PendingDiagnostics {
   challenge: string;
+  identity: { profileId?: string; playerId?: string };
   save: (current: () => boolean) => Promise<StoredProfile>;
   resume: (profile: StoredProfile) => void;
 }
@@ -73,11 +74,12 @@ export function verifiedEntry(ctx: CoordCtx, ws: Socket, browserId: string): voi
 export function requestDiagnostics(
   ws: Socket,
   nick: string,
+  identity: PendingDiagnostics['identity'],
   save: PendingDiagnostics['save'],
   resume: PendingDiagnostics['resume'],
 ): void {
   const challenge = randomUUID();
-  ws.data.pendingDiagnostics = { challenge, save, resume };
+  ws.data.pendingDiagnostics = { challenge, identity, save, resume };
   sendJson(ws, { type: 'diagnostics_required', serverNow: Date.now(), challenge, nick });
 }
 
@@ -104,6 +106,18 @@ export async function acceptDiagnostics(
     return;
   } finally {
     delete ws.data.pendingProfileEnrollment;
+  }
+  // Supersede stale prompts just like an existing seat. A retrying peer must not
+  // automatically reconnect and take the seat back from the accepting device.
+  for (const peer of ctx.sockets) {
+    if (peer === ws) continue;
+    const other = peer.data.pendingDiagnostics?.identity;
+    if (!other) continue;
+    if (
+      other.profileId === profile.profileId ||
+      (other.playerId && other.playerId === pending.identity.playerId)
+    )
+      replaceTab(peer);
   }
   if (!current()) return;
   delete ws.data.pendingDiagnostics;

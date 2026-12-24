@@ -14,7 +14,9 @@ async function stats(page: Page, url: string) {
     `${new URL(url).origin}/api/statistics?player=self&offset=0`,
   );
   await expect(response).toBeOK();
-  return (await response.json()) as StatisticsOverview;
+  const history = (await response.json()) as StatisticsOverview;
+  expect(history.filter).toBe('completed');
+  return history;
 }
 
 // Value: protects=the restored player ID and both historical results; fails_when=restore breaks profile-to-match joins; no_claim=real player data or a cross-build migration.
@@ -60,6 +62,7 @@ test('restored claimed account accepts only its current password', async ({ page
       },
     });
     expect(retired.ok()).toBe(false);
+    expect(retired.status()).toBe(400);
     await signIn(player, fixture.url, oldPassword);
     await expect(player.getByRole('alert')).toBeVisible();
     await expect(player.getByRole('heading', { name: 'Комнаты', exact: true })).toHaveCount(0);

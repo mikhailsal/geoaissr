@@ -146,7 +146,9 @@ export class GameStore extends GameCommands {
   private buildWsCallbacks(): WsClientCallbacks {
     return {
       onDiagnosticsRequired: this.requireDiagnostics.bind(this),
-      onDiagnosticsError: (message) => this.profile.joinFailed(message),
+      onDiagnosticsError: (message) => {
+        this.profile.joinFailed(message);
+      },
       onNoToken: (reason) => {
         this.profile.canRegister = this.wsClient.hasInvitation;
         this.clearTransientPending();
@@ -191,7 +193,9 @@ export class GameStore extends GameCommands {
         this.joined = true;
         this.authState = 'ready';
       },
-      onJoinError: (msg) => this.profile.joinFailed(msg.message, msg.code),
+      onJoinError: (msg) => {
+        this.profile.joinFailed(msg.message, msg.code);
+      },
       onAck: this.handleAck.bind(this),
       onAvatarMotion: (msg) => {
         this.avatars.receive(msg);

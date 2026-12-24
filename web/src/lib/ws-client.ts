@@ -2,12 +2,15 @@ import type { WsClientCallbacks } from './ws-client-callbacks';
 import { ConnectionTelemetry } from './telemetry';
 import { socketUrl, viewportInDevicePixels } from './nmpz-viewport';
 import { accountRoomId, returnToDirectory } from './account-room';
+import type { StoredProfile } from '$shared/storage-schemas';
 import type { ParticipantColorId } from '$shared/colors';
 import type { ClientViewState, ServerMessage } from '$shared/protocol';
 import { loadSavedProfile, normalizeProfileToken } from './profile';
 import { MapLoadReporter, type MapLoadKind } from './map-load-reports';
 import {
   standaloneLogin,
+  isViewportReconnect,
+  rememberViewportProfile,
   saveCreds,
   clearCreds,
   extractAndStripInviteToken,
@@ -266,7 +269,8 @@ export class GeoWsClient {
     }
     this.callbacks.onSocketConnecting();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(socketUrl(proto, room));
+    const reconnect = !room && isViewportReconnect(this.profileToken);
+    const ws = new WebSocket(socketUrl(proto, room, reconnect));
     this.telemetry.disconnect();
     this.ws = ws;
 
@@ -314,6 +318,7 @@ export class GeoWsClient {
 
   private handleMessage(msg: ServerMessage): void {
     if (msg.type === 'diagnostics_required') {
+      rememberViewportProfile(null);
       this.callbacks.onDiagnosticsRequired(msg);
       return;
     }
@@ -337,6 +342,11 @@ export class GeoWsClient {
     this.callbacks.onState(msg);
   }
 
+  private restoreProfile(profile: StoredProfile): void {
+    this.profileToken = profile.profileToken;
+    if (this.admitted && !accountRoomId()) rememberViewportProfile(profile.profileId);
+  }
+
   private dispatch(msg: ServerMessage): void {
     if (msg.type === 'profile_login_error' && msg.code === 'host_required') {
       if (!this.profileToken) {
@@ -354,7 +364,7 @@ export class GeoWsClient {
         this.admitted = true;
         if (this.wasAuthenticatedOnce) this.callbacks.onBackOnline();
         this.wasAuthenticatedOnce = true;
-        this.profileToken = msg.profile.profileToken;
+        this.restoreProfile(msg.profile);
         saveCreds({ playerId: msg.playerId, playerSecret: msg.playerSecret });
         this.callbacks.onProfileLoginOk?.(msg);
         break;
@@ -369,7 +379,7 @@ export class GeoWsClient {
         }
         this.wasAuthenticatedOnce = true;
         if (!msg.restoredPlayerId && !this.registeringNew) clearCreds();
-        if (msg.profile) this.profileToken = msg.profile.profileToken;
+        if (msg.profile) this.restoreProfile(msg.profile);
         this.callbacks.onHelloOk(msg);
         break;
       case 'hello_error':
@@ -386,7 +396,7 @@ export class GeoWsClient {
       case 'join_ok':
         this.admitted = true;
         this.registeringNew = false;
-        this.profileToken = msg.profile.profileToken;
+        this.restoreProfile(msg.profile);
         saveCreds({ playerId: msg.playerId, playerSecret: msg.playerSecret });
         this.callbacks.onJoinOk(msg);
         break;

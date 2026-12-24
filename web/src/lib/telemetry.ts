@@ -1,4 +1,4 @@
-import type { GamePhase } from '$shared/protocol';
+import { TelemetrySession } from './telemetry-session';
 import {
   telemetryMessageSchema,
   type TelemetryReport,
@@ -62,12 +62,6 @@ function setup(refreshHz: number | null): TelemetryReport {
       false,
     ),
   };
-}
-
-function screenOf(phase: GamePhase): TelemetryScreen {
-  if (phase === 'LOBBY') return 'lobby';
-  if (phase === 'ROUND_LOADING' || phase === 'ROUND_ACTIVE') return 'round';
-  return 'results';
 }
 
 type Sender = (payload: Record<string, unknown>) => boolean;
@@ -230,53 +224,15 @@ class Collector {
   };
 }
 
-export class ConnectionTelemetry {
-  private collector?: Collector;
-  private viewer?: string;
-  private setupSent = false;
-
-  constructor(private readonly send: Sender) {}
-
-  // Only admitted room state starts collection. Never carry samples across identities.
-  state(view: { viewerId: string; phase: GamePhase }): void {
-    if (this.viewer !== view.viewerId) this.disconnect();
-    if (view.viewerId === '__unjoined__') return;
-    this.viewer = view.viewerId;
-    const screen = screenOf(view.phase);
-    try {
-      if (this.collector) this.collector.change(screen);
-      else {
-        const current: Collector = new Collector(
-          screen,
-          this.setupSent,
-          (report): boolean =>
-            this.collector === current && attempt(() => this.transmit(report), false),
-        );
-        this.collector = current;
-        current.start();
-      }
-    } catch {
-      this.stop();
-    }
-  }
-
-  disconnect(): void {
-    this.stop();
-    this.viewer = undefined;
-    this.setupSent = false;
-  }
-
-  private stop(): void {
-    const collector = this.collector;
-    this.collector = undefined;
-    attempt(() => collector?.stop(), undefined);
-  }
-
-  private transmit(report: TelemetryReport): boolean {
-    const version = cleanTelemetryText(import.meta.env.APP_VERSION, 40);
-    const parsed = telemetryMessageSchema.safeParse({ type: 'telemetry', version, report });
-    if (!parsed.success || !this.send(parsed.data)) return false;
-    if (report.kind === 'setup') this.setupSent = true;
-    return true;
+export class ConnectionTelemetry extends TelemetrySession {
+  constructor(send: Sender) {
+    super(
+      (screen, setupSent, transmit) => new Collector(screen, setupSent, transmit),
+      (report) => {
+        const version = cleanTelemetryText(import.meta.env.APP_VERSION, 40);
+        const parsed = telemetryMessageSchema.safeParse({ type: 'telemetry', version, report });
+        return parsed.success && send(parsed.data);
+      },
+    );
   }
 }

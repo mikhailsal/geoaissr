@@ -1,5 +1,6 @@
 import {
   profileStorageScope,
+  loadSavedProfile,
   getOrCreateProfileId,
   standaloneHandshake,
   isOwnerEntry,
@@ -16,6 +17,32 @@ function playerStorageKey(): string {
 
 function tabTokenStorageKey(): string {
   return `geoaissr:tok:${profileStorageScope()}`;
+}
+
+// A tab-local hint for NMPZ framing, never an acknowledgement or a login credential.
+// Legacy saved profiles and invitations alone cannot establish a previous admission.
+function viewportProfileKey(): string {
+  return `geoaissr:viewport-profile:${profileStorageScope()}`;
+}
+
+export function rememberViewportProfile(profileId: string | null): void {
+  try {
+    if (profileId) window.sessionStorage.setItem(viewportProfileKey(), profileId);
+    else window.sessionStorage.removeItem(viewportProfileKey());
+  } catch {
+    // The first admitted state also triggers a viewport ping.
+  }
+}
+
+export function isViewportReconnect(profileToken: string | null): boolean {
+  if (!profileToken) return false;
+  const saved = loadSavedProfile();
+  if (saved?.profileToken !== profileToken) return false;
+  try {
+    return window.sessionStorage.getItem(viewportProfileKey()) === saved.profileId;
+  } catch {
+    return false;
+  }
 }
 
 export function loadSavedCreds(): SavedPlayerCreds | null {
@@ -78,6 +105,7 @@ export function extractAndStripInviteToken(): string | null {
 }
 
 export function clearStoredSessionToken(): void {
+  rememberViewportProfile(null);
   try {
     window.sessionStorage.removeItem(tabTokenStorageKey());
   } catch {

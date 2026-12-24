@@ -1,4 +1,4 @@
-import type { StatisticsOverview } from '../../shared/statistics.ts';
+import { statisticsViewerHeader, type StatisticsOverview } from '../../shared/statistics.ts';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -53,6 +53,7 @@ async function directoryFixture(root: string) {
   const profiles = new ProfileStore(path.join(root, 'profiles.json'));
   const profile = await profiles.create({
     profileId: 'guest',
+    diagnosticsAccepted: true,
     nick: 'Север',
     role: 'guest',
     color: 'p-1',
@@ -107,7 +108,12 @@ async function directoryFixture(root: string) {
     const response = await transport.handle(
       new Request(url, {
         method: 'POST',
-        headers: { origin: from, cookie: sessionCookie ?? '', 'content-type': 'application/json' },
+        headers: {
+          origin: from,
+          cookie: sessionCookie ?? '',
+          'content-type': 'application/json',
+          [statisticsViewerHeader]: profile.profileId,
+        },
         body: JSON.stringify(update),
       }),
       url,

@@ -133,13 +133,16 @@ export function handleProfileLogin(
     requestDiagnostics(
       ws,
       profile.nick,
+      { profileId: profile.profileId },
       (current) =>
         ctx.profiles.acceptDiagnostics(
           profile.profileId,
           () =>
             current() && ctx.profiles.getByToken(msg.profileToken)?.profileId === profile.profileId,
         ),
-      (saved) => seatProfile(ctx, ws, saved),
+      (saved) => {
+        seatProfile(ctx, ws, saved);
+      },
     );
 }
 
@@ -325,7 +328,9 @@ export function handleHelloMsg(
     return;
   }
   verifiedEntry(ctx, ws, msg.browserId);
-  const resume = (saved: StoredProfile) => restoreSeat(ctx, ws, existing, saved);
+  const resume = (saved: StoredProfile) => {
+    restoreSeat(ctx, ws, existing, saved);
+  };
   if (profile?.diagnosticsAccepted) {
     resume(profile);
     return;
@@ -333,6 +338,7 @@ export function handleHelloMsg(
   requestDiagnostics(
     ws,
     profile?.nick ?? existing.name,
+    { profileId: profile?.profileId, playerId: existing.id },
     (current) => {
       const canCommit = () => current() && sameSeat(ctx, existing);
       if (profile) return ctx.profiles.acceptDiagnostics(profile.profileId, canCommit);

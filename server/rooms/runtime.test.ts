@@ -3,6 +3,7 @@ import { describe, test, expect } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { statisticsViewerHeader } from '../../shared/statistics.ts';
 import { AccountStore } from '../accounts/store.ts';
 import { saveSettings } from '../storage/settings.ts';
 import { FAKE_HARNESS_CATALOG } from '../dev/fake.ts';
@@ -191,6 +192,7 @@ test('account room statistics ignore a legacy bearer and accept the injected ide
       nick: 'Alice',
       color: 'p-1',
       role: 'host',
+      diagnosticsAccepted: true,
     });
     const url = new URL('http://localhost/api/statistics');
     const req = new Request(url, { headers: { authorization: `Bearer ${profile.profileToken}` } });
@@ -316,13 +318,18 @@ function roomRequests(f: ReturnType<typeof fixture>) {
       journals: new Map(),
     }),
   });
-  async function request(route: string, cookie: string, body?: Record<string, unknown>) {
+  async function request(
+    route: string,
+    cookie: string,
+    body?: Record<string, unknown>,
+    headers?: Record<string, string>,
+  ) {
     const origin = 'http://localhost';
     const url = new URL(`/api/${route}`, origin);
     const response = await transport.handle(
       new Request(url, {
         method: body ? 'POST' : 'GET',
-        headers: { origin, cookie, 'content-type': 'application/json' },
+        headers: { origin, cookie, 'content-type': 'application/json', ...headers },
         body: JSON.stringify(body),
       }),
       url,
@@ -460,6 +467,7 @@ test('only the owner can confirm a pending reset and unblock all rooms after per
       nick: 'Alice',
       role: 'host',
       color: 'p-1',
+      diagnosticsAccepted: true,
     });
     const api = roomRequests(f);
     const ordinary = await api.enroll('alice', { code: host.profileToken });
@@ -764,7 +772,8 @@ test('a host cannot start over an admitted guest between HTTP join and socket op
     const host = await openOwnerSocket(api);
     const roomId = host.data.accountRoom?.roomId;
     if (!roomId) throw new Error('Missing room');
-    const profile = await f.profiles.create({ nick: 'Guest', role: 'guest', color: 'p-2' });
+    const guest = { nick: 'Guest', role: 'guest', color: 'p-2' } as const;
+    const profile = await f.profiles.create({ ...guest, diagnosticsAccepted: true });
     const cookie = await api.enroll('guest', { code: profile.profileToken });
     const send = (type: string, seq: number) => {
       api.transport.message(host.socket, JSON.stringify({ type, seq }));
@@ -963,18 +972,16 @@ test('a seated account uses the same private filter as the directory and cannot 
   const api = roomRequests(f);
   try {
     const client = await openOwnerSocket(api);
+    const headers = { [statisticsViewerHeader]: client.profileId };
+    const read = () => api.request('statistics', client.cookie, undefined, headers);
     const update = (filter: string) =>
-      api.request('statistics/preferences', client.cookie, { filter });
+      api.request('statistics/preferences', client.cookie, { filter }, headers);
     expect((await update('all')).status).toBe(204);
-    expect(await (await api.request('statistics', client.cookie)).json()).toMatchObject({
-      filter: 'all',
-    });
+    expect(await (await read()).json()).toMatchObject({ filter: 'all' });
     const roomId = client.data.accountRoom?.roomId;
     if (!roomId) throw new Error('Missing room');
     expect((await api.request('rooms/close', client.cookie, { roomId })).status).toBe(200);
-    expect(await (await api.request('statistics', client.cookie)).json()).toMatchObject({
-      filter: 'all',
-    });
+    expect(await (await read()).json()).toMatchObject({ filter: 'all' });
     expect((await api.request('account/logout', client.cookie, {})).status).toBe(200);
     expect((await update('completed')).status).toBe(401);
     expect(f.profiles.getById(client.profileId)?.statisticsFilter).toBe('all');
