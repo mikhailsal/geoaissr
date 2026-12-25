@@ -60,9 +60,10 @@ async function holdReadiness(page: Page): Promise<HeldRequest[]> {
 }
 
 async function openRoom(browser: Browser, app: StartedFakeApp): Promise<[Page, Page, Page]> {
-  const host = await browser.newPage();
-  const last = await browser.newPage({ hasTouch: true });
-  const other = await browser.newPage();
+  // axe needs pages of an explicit context.
+  const open = async (hasTouch: boolean): Promise<Page> =>
+    (await browser.newContext({ hasTouch })).newPage();
+  const [host, last, other] = [await open(false), await open(true), await open(false)];
   await join(host, app.hostUrl, 'Оля');
   return [host, last, other];
 }
@@ -114,7 +115,7 @@ test('the last guest confirms from the bubble once, retries a refusal and settle
     await expect(warning).toHaveCount(0);
     await expect(label(host, 'Дима')).toHaveText('✓ Готов');
   } finally {
-    await Promise.all([host.close(), last.close(), other.close()]);
+    await Promise.all([host, last, other].map((page) => page.context().close()));
     await app.stop();
   }
 });
@@ -154,7 +155,7 @@ test('the bubble answers a tap without touching the character and follows the ro
     await expect(label(last, 'Дима')).toHaveText('✓ Готов');
     await third.close();
   } finally {
-    await Promise.all([host.close(), last.close()]);
+    await Promise.all([host, last].map((page) => page.context().close()));
     await app.stop();
   }
 });
@@ -271,7 +272,7 @@ test('the primary action keeps its place and leaves the stage clear at every siz
     await assertAxeClean(last, 'lobby with confirmed readiness');
     await capture(last, 'lobby-ready-confirmed');
   } finally {
-    await Promise.all([host.close(), last.close(), other.close()]);
+    await Promise.all([host, last, other].map((page) => page.context().close()));
     await app.stop();
   }
 });

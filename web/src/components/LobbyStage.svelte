@@ -128,11 +128,11 @@
     if (actingBot && !actor) actingBot = '';
   });
 
-  // A remote lineup change can remove a focused performer or the entire pager.
+  // A remote lineup change can remove a focused performer or the entire pager. The prompt also
+  // disappears without a new view, as soon as its request is on the way.
+  const focusable = $derived({ visible, prompted });
   $effect.pre(() => {
-    // The prompt can also disappear without a new view, as soon as its request is on the way.
-    void prompted;
-    if (visible.length && !revealFocus && scene) keepStageFocus(scene);
+    if (focusable.visible.length && !revealFocus && scene) keepStageFocus(scene);
   });
 
   function reveal(index: number): void {
