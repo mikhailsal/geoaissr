@@ -6,7 +6,12 @@ import { matchRecordSchema } from '../../shared/storage-schemas';
 import { showFinal } from './results-fixture';
 import { observeAudio, trace } from './audio-observer';
 import { closeRoundMenu, openRoundMenu, roundMapReady, startIsolatedFakeServer } from './helpers';
-import { readyInLobby, closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
+import {
+  readyAfterRound,
+  readyInLobby,
+  closeLobbyDialog,
+  openLobbyDialog,
+} from './lobby-navigation';
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -366,7 +371,7 @@ async function knockOutThirdPlayer(host: Page, guest: Page, third: Page): Promis
   await expect(
     host.getByRole('row').filter({ hasText: 'Лена' }).getByTestId('damage-result'),
   ).toContainText('Нокаут · Р1');
-  await readyInLobby(host, guest, third);
+  await readyAfterRound(host, guest, third);
   await host.getByRole('button', { name: 'Дальше', exact: true }).click();
   await Promise.all([host, guest, third].map(roundMapReady));
 }

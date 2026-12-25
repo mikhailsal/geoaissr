@@ -306,7 +306,7 @@ test('a checked lobby prompt resets when one of two readers returns', async ({ b
     await expect(warning).toContainText('Дима ещё не нажал(а) «Готов».');
     await expect(confirmed).not.toBeChecked();
     await expect(proceed).toBeDisabled();
-    await first.getByRole('button', { name: 'Готов', exact: true }).click();
+    await first.getByRole('button', { name: 'Я готов', exact: true }).click();
     await expect(warning).toContainText('Лена ещё смотрит итоги партии.');
     await expect(warning).not.toContainText('Дима');
     await expect(other.locator('.rounds-matrix')).toBeVisible();

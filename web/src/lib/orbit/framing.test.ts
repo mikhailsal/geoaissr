@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
 import { createAvatar, Rasterizer } from './rig';
-import { OrthographicCamera } from 'three';
-import { defaultAvatar, type AvatarGesture } from '../../../../shared/avatar';
+import { OrthographicCamera, Vector3, type Mesh } from 'three';
+import {
+  defaultAvatar,
+  type AvatarAppearance,
+  type AvatarGesture,
+} from '../../../../shared/avatar';
 import presets from '../../../../shared/avatar-presets.json';
 import { frameCamera, measureRig, measureStunts } from './framing';
 import { poseRig } from './pose';
@@ -126,4 +130,59 @@ test('the standing frame keeps the size the lobby is laid out around', () => {
       rig.dispose();
     }
   }
+});
+
+/** Heights of the eyebrows above the foot of cards of the given sizes, in pixels. */
+function browHeights(
+  avatar: AvatarAppearance,
+  cards: readonly (readonly [number, number])[],
+): number[] {
+  const rig = createAvatar(avatar);
+  const camera = new OrthographicCamera(-2, 2, 2, -2, 0.1, 30);
+  try {
+    const frame = measureRig(rig);
+    rig.root.updateMatrixWorld(true);
+    return cards.map(([cardWidth, cardHeight]) => {
+      frameCamera(camera, frame, cardWidth / cardHeight);
+      camera.updateMatrixWorld(true);
+      let top = -1;
+      const point = new Vector3();
+      for (const brow of rig.bindings.brows) {
+        brow.traverse((part) => {
+          const positions = (part as Partial<Mesh>).geometry?.getAttribute('position');
+          for (let i = 0; positions && i < positions.count; i++) {
+            point.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld).project(camera);
+            top = Math.max(top, point.y);
+          }
+        });
+      }
+      return ((top + 1) / 2) * cardHeight;
+    });
+  } finally {
+    rig.dispose();
+  }
+}
+
+test('the ready bubble of the lobby clears the highest eyebrows', () => {
+  const long = { ...defaultAvatar(false), faceShape: 'long' };
+  // Without hair or headwear a figure is narrower, so its face stands higher for its width.
+  const bare = { ...long, hair: 'bald', gear: 'none', brow: 'arched', nose: 'small' };
+  const cards = [
+    [112, 400],
+    [174, 520],
+    [240, 400],
+  ] as const;
+  const looks = [
+    { ...long, build: 'tall' },
+    { ...bare, build: 'tall' },
+    { ...bare, build: 'slender' },
+    look('silk'),
+  ].map((avatar) => browHeights(avatar, cards));
+  cards.forEach(([cardWidth, cardHeight], card) => {
+    const highest = Math.max(...looks.map((heights) => heights[card] ?? NaN));
+    // The lowest edge of `.readiness` in LobbyPerformer.svelte.
+    const bubble = 0.05 * cardHeight + 1.28 * cardWidth;
+    expect(highest).toBeGreaterThan(cardHeight * 0.2);
+    expect(highest).toBeLessThan(bubble - 4);
+  });
 });

@@ -19,8 +19,10 @@
     question: (players: PlayerView[]) => string;
     /** `force`: the host has seen the question. The server refuses an unforced leave while it waits. */
     onGo: (force: boolean, notReadyIds: string[]) => void;
-    compact?: boolean;
-    waitForFinalReaders?: boolean;
+    /** The lobby's large primary action, placed by its parent's grid; final readers count too. */
+    lobby?: boolean;
+    /** Lobby only: draw attention to a guest the whole room waits for. */
+    prompted?: boolean;
     onReady: () => void;
   }
 
@@ -36,8 +38,8 @@
     question,
     onGo,
     onReady,
-    compact = false,
-    waitForFinalReaders = false,
+    lobby = false,
+    prompted = false,
   }: Props = $props();
 
   let confirmOpen = $state(false);
@@ -48,9 +50,7 @@
   const others = $derived(
     view.players.filter(
       (p) =>
-        p.connected &&
-        (!rosterOnly || !p.isSpectator) &&
-        (!p.isHost || (waitForFinalReaders && p.viewingFinal)),
+        p.connected && (!rosterOnly || !p.isSpectator) && (!p.isHost || (lobby && p.viewingFinal)),
     ),
   );
   const notReady = $derived(others.filter((p) => !readyIds.includes(p.id)));
@@ -69,10 +69,10 @@
   }
 </script>
 
-<div class="ready-footer" class:compact>
+<div class="ready-footer" class:lobby class:prompted>
   <span class="muted" role="status">
-    {#if !view.viewerIsHost}
-      <span>{waitText}</span>
+    {#if !view.viewerIsHost && !(lobby && actionState === 'failed')}
+      <span class="wait">{waitText}</span>
     {/if}
     {#if others.length > 0}
       <span class="count"
@@ -81,7 +81,7 @@
     {/if}
     {#if pending}<span class="sr-only">{pendingLabel}</span>{/if}
     {#if actionState === 'failed'}
-      <span class="failure">{RU.results.actionFailed}</span>
+      <span class="failure">{lobby ? RU.lobby.actionFailed : RU.results.actionFailed}</span>
     {/if}
   </span>
   {#if view.viewerIsHost}
@@ -101,11 +101,17 @@
     <button
       type="button"
       class="btn btn-primary"
+      class:confirm={lobby}
+      class:confirmed={lobby && iAmReady}
       disabled={!connected || iAmReady || pending}
       aria-busy={pending}
       onclick={onReady}
     >
-      {iAmReady ? RU.results.readyDone : pending ? pendingLabel : RU.results.readyBtn}
+      {#if iAmReady}
+        {#if lobby}<span aria-hidden="true">✓</span>{/if}
+        {RU.results.readyDone}
+      {:else if pending}{pendingLabel}
+      {:else}{lobby ? RU.lobby.readyBtn : RU.results.readyBtn}{/if}
     </button>
   {/if}
 </div>
@@ -131,10 +137,6 @@
     gap: var(--sp-3);
   }
 
-  .compact {
-    font-size: var(--text-xs);
-  }
-
   .ready-footer button[aria-busy='true'] {
     cursor: progress;
     opacity: 1;
@@ -147,5 +149,75 @@
   .failure {
     display: block;
     color: var(--signal);
+  }
+
+  .lobby {
+    display: contents;
+    font-size: var(--text-xs);
+  }
+
+  .lobby .muted {
+    grid-area: status;
+    align-self: center;
+    min-width: 0;
+    line-height: 1.25;
+    text-align: end;
+  }
+
+  .lobby .wait {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .prompted .wait {
+    color: var(--paint);
+    font-weight: 700;
+  }
+
+  .lobby .btn {
+    grid-area: action;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    padding: 0 var(--sp-2);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    line-height: 1.1;
+  }
+
+  .confirm:not(.confirmed, [aria-busy='true']) {
+    text-transform: uppercase;
+  }
+
+  .lobby .confirmed {
+    border-color: var(--ok);
+    background: var(--ok);
+    opacity: 1;
+  }
+
+  .prompted .btn {
+    box-shadow: 0 0 14px 1px var(--paint);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .prompted .btn {
+      animation: pulse 2s ease-in-out infinite;
+    }
+  }
+
+  @keyframes pulse {
+    50% {
+      box-shadow: 0 0 26px 6px var(--paint);
+    }
+  }
+
+  @media (max-width: 700px), (orientation: landscape) and (max-height: 480px) {
+    .lobby .btn {
+      font-size: var(--text-base);
+    }
   }
 </style>
