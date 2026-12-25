@@ -223,13 +223,12 @@ export function recoverLegacyJournals(
 ): LegacyJournals {
   const { out, writable } = readJournalArchive(file);
   const previousSize = out.size;
+  // Rounds with archived answers were saved with their journals: a missing one was empty.
   const candidates = records.filter((record) =>
-    record.rounds.some((round) =>
-      round.bots.some(
-        (bot) =>
-          !round.answers?.find((answer) => answer.id === bot.botId)?.bot?.journal &&
-          !out.has(legacyAnswerKey(record, round.roundNumber, bot.botId)),
-      ),
+    record.rounds.some(
+      (round) =>
+        round.answers === undefined &&
+        round.bots.some((bot) => !out.has(legacyAnswerKey(record, round.roundNumber, bot.botId))),
     ),
   );
   if (!candidates.length) return out;
@@ -244,8 +243,8 @@ export function recoverLegacyJournals(
     const started = Date.parse(record.startedAt);
     const ended = Date.parse(record.endedAt);
     for (const round of record.rounds) {
+      if (round.answers !== undefined) continue;
       for (const bot of round.bots) {
-        if (round.answers?.find((answer) => answer.id === bot.botId)?.bot?.journal) continue;
         const key = legacyAnswerKey(record, round.roundNumber, bot.botId);
         if (out.has(key)) continue;
         const calls = index.get(callKey(record.matchId, round.roundNumber, bot.botId)) ?? [];

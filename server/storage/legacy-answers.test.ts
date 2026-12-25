@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { haversineDistanceKm } from '../../shared/score.ts';
@@ -194,6 +202,30 @@ test('a log read failure leaves cross-day replay data available for retry', () =
       recoverLegacyJournals(journals, dir, [history], reportError).get(key)?.journal.summary,
     ).toBe('Final explanation');
     expect(errors).toBe(2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Value: protects=startup does not reread old logs for matches saved with their answers; fails_when=a bot without a journal keeps its match a recovery candidate forever; why_new=the other cases have no archived answers; seam=none.
+test('a match saved with its answers is not looked up in the logs', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-journal-current-'));
+  try {
+    // A directory in place of the day's log makes any read of it fail.
+    mkdirSync(path.join(dir, '2026-11-29.jsonl'));
+    let errors = 0;
+    const recoverFrom = (history: MatchRecord) =>
+      recoverLegacyJournals(path.join(dir, 'journals.json'), dir, [history], () => {
+        errors++;
+      });
+    recoverFrom(record);
+    expect(errors).toBe(1);
+    const current = {
+      ...record,
+      rounds: record.rounds.map((round) => ({ ...round, answers: [] })),
+    };
+    expect(recoverFrom(current).size).toBe(0);
+    expect(errors).toBe(1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -116,6 +116,17 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 ## Hosting
 
+### Snapshots copy the whole log history
+
+**What:** Keep online snapshots fast as the logs grow. The server has kept all its logs since 0.7.44, and every snapshot copies, syncs and hashes each dated log file. `list` and `prune` hash every stored snapshot again.
+
+**Why:** An online capture has a 5 second budget and blocks the game while it runs. Once the logs no longer fit in it, scheduled snapshots fail with only a console warning. On the main installation the logs took 3.3 MB for three weeks in December 2026, so this is not close yet.
+
+**Context:** `server/storage/snapshots.ts` (`entries`, `list`, `prune`) and `server/storage/online.ts`. Leaving old logs out of `entries` alone is not enough: `stage` builds a new data root from the snapshot, so a migration would lose them.
+
+**Effort:** M
+**Priority:** P3
+
 ### Follow up on resolver timing
 
 **Priority:** P2

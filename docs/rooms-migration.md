@@ -67,6 +67,8 @@ older matches. Do not infer it from seats, pins or coordinates.
 From 0.7.43, the server recovers panorama IDs of pre-0.7.39 rounds from its own
 dated logs for «Дежавю». It writes them to the optional `openings` object in
 `legacy-answers.json` and never adds them to match records or `privateOpening`.
+The stored records stay as they were, but «Дежавю» does count a saved pin in
+such a round as having been there, and can show that pin at the reveal.
 Upgrade while the logs of those matches still exist: builds before 0.7.44 delete
 logs older than 14 days at startup, later builds keep them. Builds before 0.7.43
 reject a file with `openings`, so return only to a build that preserves it. If a
@@ -79,7 +81,9 @@ through recovery and subsequent writes. Stop if the field is dropped, even if
 scores and public replays still match.
 
 From 0.7.40, tell players that «Дежавю» reveals the last attempt at a shared
-view in the new match’s results. On the clone, also replay a «Дежавю» match that
+view in the new match’s results. From 0.7.43, when only moving and no-move modes
+are selected, that is the last attempt at a shared panorama, from any opening
+view. On the clone, also replay a «Дежавю» match that
 ran out of panoramas after a scored round. The target must accept `dejavu` in settings
 and preserve the optional version 2 fields: `countryId` and `fakeSceneIndex`
 on rounds, `previous` on answers and `stopReason` on the match. Confirm that
@@ -145,6 +149,8 @@ default and private exclusions in [personal statistics](../README.md#profiles-an
    for eight weeks; manual and transition snapshots do not expire automatically.
    From 0.7.44 the server keeps all its logs, so each new snapshot grows with
    them. Delete old dated logs while the server is stopped if space runs short.
+   Earlier snapshots keep their copies until you remove them. Crash reports are
+   not part of snapshots; copy them yourself when you move to a new data root.
    If online capture times out, stop the server and take an offline snapshot.
    A failed mandatory snapshot blocks migration or restoration.
 

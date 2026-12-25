@@ -417,7 +417,7 @@ The items below are mandatory. Where they diverge from the text of sections 3–
   - Tests: a unit test on token masking in the log; the check that `.env` is not tracked is part of `bun run check`.
 - **Server and bot log.** Milestone M1; refines sections 5.3 and 9.
   - The server writes events as JSON lines to `~/.local/share/geoaissr/logs/<date>.jsonl`: round start and end, participants joining and leaving, launch and finish of each harness (exit code, reason, last stderr lines), each bot tool call (name, duration, outcome), the outcome of requests to Google, the quota counter value.
-  - Answer coordinates get into the log only after the round ends. Files for the last 14 days are kept.
+  - Answer coordinates get into the log only after the round ends. Files for the last 14 days are kept. (Replaced in 0.7.44: the server no longer deletes logs. This also applies to the later mentions of 14 days.)
   - In the host's terminal one line is printed per round: who answered, which bots were cut off and why.
   - Test: an integration test, after a match with a fake harness the log contains the launch, the calls and the reason for finishing of each bot, and no tokens or keys.
 <!-- /autoplan-accepted:ceo -->
