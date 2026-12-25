@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   rmdirSync,
   utimesSync,
   writeFileSync,
@@ -189,7 +190,7 @@ async function inspectRecoveredPin(page: Page, dialog: Locator, replay: Locator)
 
 // Regression: ISSUE-001 — a legacy replay hid players and dropped a recoverable bot pin.
 // Found by /qa on 2026-11-29.
-// Value: protects=legacy replay data survive the first upgrade's log cleanup; fails_when=startup deletes logs before saving recovered pins and journals; why_new=recent logs do not exercise cleanup order; seam=none.
+// Value: protects=old logs stay, and replay data recovered from them no longer needs them; fails_when=startup deletes a log by age or does not save recovered pins and journals; why_new=recent logs do not exercise age; seam=none.
 test('legacy replay shows the entire roster and restores a verified bot answer', async ({
   page,
 }) => {
@@ -198,8 +199,8 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await joinHost(page, server.hostUrl);
     const { logFile, match } = seedLegacyMatch(server);
     seedOverviewMatches(server, match);
-    const expired = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
-    utimesSync(logFile, expired, expired);
+    const old = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000);
+    utimesSync(logFile, old, old);
     const history = path.join(server.dataDir, 'matches.jsonl');
     const savedHistory = `${history}.saved`;
     renameSync(history, savedHistory);
@@ -209,7 +210,8 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     rmdirSync(history);
     renameSync(savedHistory, history);
     await server.restart();
-    expect(existsSync(logFile)).toBe(false);
+    expect(existsSync(logFile)).toBe(true);
+    rmSync(logFile);
     await server.restart();
     await page.goto(server.hostUrl);
     await page.getByRole('button', { name: 'Статистика', exact: true }).click();

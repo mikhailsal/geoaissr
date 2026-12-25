@@ -166,9 +166,7 @@ async function readDisclosure(details: Locator): Promise<void> {
     'видеокарты',
     'Google Карт',
     'код ошибки',
-    'После успешного восстановления',
-    '14 дней',
-    'храниться дольше',
+    'не удаляет журналы автоматически',
   ])
     await expect(details).toContainText(text);
   await expect(details).not.toContainText(/хост/iu);

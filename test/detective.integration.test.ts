@@ -82,7 +82,6 @@ function recordingLogger(): { logger: ServerLogger; logged: LoggedEvent[] } {
   const logger: ServerLogger = {
     log: (event, data) => void logged.push({ event, data }),
     writeCrash: () => '',
-    pruneOld: () => 0,
     registerSecrets: () => undefined,
     redact: (text) => text,
     getLogsDir: () => '',

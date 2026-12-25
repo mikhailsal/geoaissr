@@ -1,18 +1,7 @@
 import { syncWrite } from './storage/write-contract.ts';
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from './errors.ts';
-
-const RETENTION_DAYS = 14;
-const MS_PER_DAY = 86_400_000;
 
 export type LogEventType =
   | 'profiles_unavailable'
@@ -48,7 +37,6 @@ export interface LogRecord {
 export interface ServerLogger {
   log: (event: LogEventType, data: Record<string, unknown>) => void;
   writeCrash: (err: unknown) => string;
-  pruneOld: () => number;
   registerSecrets: (secrets: readonly string[], tokens?: readonly string[]) => void;
   /** Masks every secret and token registered so far, exactly as the log file does. */
   redact: (text: string) => string;
@@ -57,26 +45,6 @@ export interface ServerLogger {
 
 export function formatUtcDate(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
-}
-
-export function cleanupOldLogs(logsDir: string, nowMs = Date.now(), days = RETENTION_DAYS): number {
-  if (!existsSync(logsDir)) return 0;
-  const cutoff = nowMs - days * MS_PER_DAY;
-  let removed = 0;
-  for (const name of readdirSync(logsDir)) {
-    if (!name.endsWith('.jsonl') && !name.startsWith('crash-')) continue;
-    const full = path.join(logsDir, name);
-    try {
-      const st = statSync(full);
-      if (st.isFile() && st.mtimeMs < cutoff) {
-        unlinkSync(full);
-        removed += 1;
-      }
-    } catch {
-      // ignore concurrent unlink
-    }
-  }
-  return removed;
 }
 
 export function formatStderrTail(stderr: string, maxLines = 50): string[] {
@@ -127,9 +95,6 @@ export function createServerLogger(
     return file;
   };
 
-  const pruneOld = (): number =>
-    syncWrite(logsDir, 'logs', null, () => cleanupOldLogs(logsDir, nowFn()));
-
   const registerSecrets = (
     newSecrets: readonly string[],
     newTokens: readonly string[] = [],
@@ -145,7 +110,6 @@ export function createServerLogger(
   return {
     log,
     writeCrash,
-    pruneOld,
     registerSecrets,
     redact: redactString,
     getLogsDir: () => logsDir,

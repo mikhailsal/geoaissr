@@ -15,7 +15,6 @@ export function createToolAuditLogger(): { logger: ServerLogger; audit: () => To
       if (data.ok === false) corrections += 1;
     },
     writeCrash: () => '',
-    pruneOld: () => 0,
     registerSecrets: () => undefined,
     redact: (text) => text,
     getLogsDir: () => '',

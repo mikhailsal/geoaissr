@@ -88,7 +88,7 @@ function findScene(
 }
 
 /**
- * Names the panoramas of rounds played before views were recorded. Server logs expire, so what
+ * Names the panoramas of rounds played before views were recorded. Logs can be removed by hand, so what
  * they say is kept in the replay archive with the other answers recovered from them.
  */
 export function recoverLegacyOpenings(

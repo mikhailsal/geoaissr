@@ -86,7 +86,7 @@ function installation(record: MatchRecord, lines: string[]) {
   };
 }
 
-// Value: protects=old games count after their logs expire, without rewriting history or losing replay guesses; fails_when=recovery stays in memory or a later archive write drops it;
+// Value: protects=old games count after their logs are removed, without rewriting history or losing replay guesses; fails_when=recovery stays in memory or a later archive write drops it;
 // why_new=other recovery tests cover bots only; seam=files on disk through room history; no_claim=provider availability.
 test('panoramas named only in the logs stay shared after those logs are gone', () => {
   const site = installation(match(2), [

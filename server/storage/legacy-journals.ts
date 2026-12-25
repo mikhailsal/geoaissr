@@ -1,5 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
   botJournalSchema,
@@ -14,7 +13,11 @@ import {
 import { flattenReport, sceneReportSchema } from '../../shared/detective-report.ts';
 import { detectiveAnswerSchema, detectiveAskSchema } from '../../shared/detective-tools.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
-import { legacyAnswerKey, writeLegacyReplayArchive } from './legacy-answers.ts';
+import {
+  filesForLegacyMatches,
+  legacyAnswerKey,
+  writeLegacyReplayArchive,
+} from './legacy-answers.ts';
 
 const entrySchema = z.object({
   event: z.literal('bot_tool_call'),
@@ -50,19 +53,10 @@ function callKey(matchId: string, round: number, botId: string): string {
   return JSON.stringify([matchId, round, botId]);
 }
 
-function readCallIndex(logsDir: string): Map<string, Call[]> {
+function readCallIndex(logsDir: string, records: MatchRecord[]): Map<string, Call[]> {
   const calls = new Map<string, Call[]>();
-  let files: string[];
-  try {
-    files = readdirSync(logsDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(entry.name))
-      .map((entry) => entry.name);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    return calls;
-  }
-  for (const file of files) {
-    const lines = readFileSync(path.join(logsDir, file), 'utf8').split('\n');
+  for (const file of filesForLegacyMatches(logsDir, records)) {
+    const lines = readFileSync(file, 'utf8').split('\n');
     for (const line of lines) {
       if (!line.includes('"bot_tool_call"')) continue;
       try {
@@ -241,7 +235,7 @@ export function recoverLegacyJournals(
   if (!candidates.length) return out;
   let index: ReturnType<typeof readCallIndex>;
   try {
-    index = readCallIndex(logsDir);
+    index = readCallIndex(logsDir, candidates);
   } catch {
     onError();
     return out;

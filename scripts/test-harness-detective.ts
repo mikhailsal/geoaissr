@@ -80,7 +80,6 @@ function exitLogger(label: string, logsDir: string): ServerLogger {
       console.log(`[detective ${label}] ${String(role)}: ${detail}`);
     },
     writeCrash: () => '',
-    pruneOld: () => 0,
     registerSecrets: () => undefined,
     redact: (text) => text,
     getLogsDir: () => logsDir,
