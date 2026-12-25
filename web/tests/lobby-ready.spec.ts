@@ -205,13 +205,14 @@ async function controlConnection(page: Page): Promise<{ cut: () => void; restore
     (url) => url.pathname === '/ws',
     (client) => {
       if (!online) {
-        void client.close({ code: 1001 });
+        void client.close({ code: 1012 });
         return;
       }
       const room = client.connectToServer();
       hangUp = () => {
-        void room.close({ code: 1001 });
-        void client.close({ code: 1001 });
+        void client.close({ code: 1012 });
+        // A page may only close with 1000 or 3000-4999; another code leaves the socket open.
+        void room.close({ code: 4000 });
       };
     },
   );
@@ -242,6 +243,7 @@ test('a guest cut off from the room gets no cue until the current room asks agai
     connection.cut();
     await expect(prompt(last)).toHaveCount(0);
     await expect(readyButton(last)).toBeDisabled();
+    await expect(label(other, 'Дима')).toHaveCount(0);
     // The room changes while the guest is away: they are no longer the last one.
     await join(late, app.guestUrl, 'Марс');
     connection.restore();
@@ -273,15 +275,17 @@ test('the bubble stays by the head of its character in a room of three', async (
       [1280, 720],
     ] as const) {
       await last.setViewportSize({ width, height });
-      // Figures stand on the lower edge and are about 1.2 times as tall as their box is wide.
+      // The feet stand 5% above the lower edge, and the bubble 1.2 widths above the feet.
       const heads = () =>
         own.evaluate((performer) => {
           const figure = performer.querySelector('.figure')?.getBoundingClientRect();
           const bubble = performer.querySelector('.ready-prompt')?.getBoundingClientRect();
-          return figure && bubble ? (figure.bottom - bubble.bottom) / figure.width : NaN;
+          if (!figure || !bubble) return NaN;
+          const feet = figure.bottom - 0.05 * performer.getBoundingClientRect().height;
+          return (feet - bubble.bottom) / figure.width;
         });
       await expect.poll(heads, { message: `above the face at ${width}px` }).toBeGreaterThan(1.1);
-      await expect.poll(heads, { message: `near the head at ${width}px` }).toBeLessThan(1.4);
+      await expect.poll(heads, { message: `near the head at ${width}px` }).toBeLessThan(1.3);
       await expect.poll(() => stageProblems(last), { message: `${width}px stage` }).toEqual([]);
       await capture(last, `lobby-ready-three-${width}`);
     }
@@ -317,7 +321,11 @@ function stageProblems(page: Page): Promise<string[]> {
       }
     }
     for (const { element, box } of buttons) {
-      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      // A figure stands at the foot of its turn target, which can be much taller.
+      const middle = element.matches('.figure button')
+        ? Math.min(box.height / 2, box.width * 0.6)
+        : box.height / 2;
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom - middle);
       if (!element.contains(hit)) issues.push(`${element.ariaLabel ?? ''} is covered`);
     }
     const labels = boxes('.readiness');
@@ -342,7 +350,7 @@ async function expectAction(page: Page, name: string, width: number, height: num
   const [action, summary] = await Promise.all([button.boundingBox(), settings.boundingBox()]);
   if (!action || !summary) throw new Error('Missing lobby action');
   expect(action.height).toBeGreaterThanOrEqual(44);
-  if (width >= 1280 && height >= 720) {
+  if (width > 1080 && height >= 720) {
     expect(action.width).toBeGreaterThanOrEqual(240);
     expect(action.width).toBeLessThanOrEqual(280);
     expect(action.height).toBeGreaterThanOrEqual(64);
