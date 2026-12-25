@@ -1,10 +1,18 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
-import { loadMatchHistory } from '../cli/wins-history.ts';
+import { loadMatchHistory, recoverMatchReplay } from '../cli/wins-history.ts';
 import { commonPanoramas, commonViews } from '../engine/dejavu-pool.ts';
+import type { RoomShell } from '../engine/shell.ts';
 import type { ServerLogger } from '../log.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { recoverLegacyAnswers } from './legacy-answers.ts';
@@ -71,15 +79,27 @@ function installation(record: MatchRecord, lines: string[]) {
   writeFileSync(paths.matchesFile, `${JSON.stringify(record)}\n`);
   writeFileSync(path.join(paths.logsDir, '2026-11-29.jsonl'), lines.join('\n'));
   const errors: unknown[] = [];
+  let pruned = 0;
   const logger = {
     log: (_event: unknown, data: unknown) => {
       errors.push(data);
     },
+    pruneOld: () => (pruned += 1),
   } as ServerLogger;
   return {
     paths,
     errors,
     load: () => loadMatchHistory(paths, logger).records,
+    /** Finish startup the way the server does and count log cleanups. */
+    start: () => {
+      const records = loadMatchHistory(paths, logger).records;
+      const shell = {
+        getMatchRecords: () => records,
+        getState: () => ({}),
+      } as unknown as RoomShell;
+      recoverMatchReplay(paths, shell, logger);
+      return pruned;
+    },
     close: () => {
       rmSync(dir, { recursive: true, force: true });
     },
@@ -179,9 +199,9 @@ test('recovering a bot answer keeps the panoramas saved before it', () => {
 // Value: protects=only exact, unambiguous evidence; fails_when=another game, place, fake scene or a recorded round borrows a panorama;
 // why_new=round_end has no match ID; seam=files on disk; no_claim=clock skew repair.
 test('a round without one exact match in the logs stays unknown', () => {
-  const record = match(6);
-  const last = record.rounds[5];
-  if (!last) throw new Error('missing round');
+  const record = match(7);
+  const [last, unseen] = record.rounds.slice(5);
+  if (!last || !unseen) throw new Error('missing round');
   last.privateOpening = {
     panoId: 'recorded',
     heading: 0,
@@ -199,14 +219,27 @@ test('a round without one exact match in the logs stays unknown', () => {
       },
     ],
   };
+  unseen.privateUnexposed = {
+    camera: { mode: 'moving' },
+    roundDurationSec: 60,
+    attempts: [
+      {
+        id: 'seat-alice',
+        profileId: 'alice',
+        clockShortened: false,
+        outcome: 'confirmed',
+      },
+    ],
+  };
   const site = installation(record, [
-    roundEnd(1, 'after the match', 601),
+    roundEnd(1, 'after the match', 606),
     roundEnd(2, 'elsewhere', 60, 37.6174),
     roundEnd(3, 'first', 60),
     roundEnd(3, 'second', 61),
     roundEnd(4, 'fake-ru-1', 60),
-    roundEnd(5, 'exact', 60),
+    roundEnd(5, 'logged just after the match', 600.02),
     roundEnd(6, 'from the log', 60),
+    roundEnd(7, 'nobody saw it', 60),
   ]);
   try {
     const rounds = site.load()[0]?.rounds ?? [];
@@ -215,7 +248,8 @@ test('a round without one exact match in the logs stays unknown', () => {
       undefined,
       undefined,
       undefined,
-      'exact',
+      'logged just after the match',
+      undefined,
       undefined,
     ]);
   } finally {
@@ -238,6 +272,64 @@ test('a recovered NMPZ round has no known view, and only a saved pin proves atte
     bob.lng = null;
     expect(commonPanoramas(records, people, 'world', Date.now())).toHaveLength(0);
     expect(commonPanoramas(records, ['alice'], 'world', Date.now())).toHaveLength(1);
+  } finally {
+    site.close();
+  }
+});
+
+// Value: protects=the only record of old panoramas; fails_when=startup removes logs whose panoramas were not saved;
+// why_new=other tests save successfully; seam=startup recovery; no_claim=which files the cleanup picks.
+test('logs are not cleaned up until the panoramas they name are saved', () => {
+  const site = installation(match(1), [roundEnd(1, 'one', 60)]);
+  const { legacyAnswersFile } = site.paths;
+  try {
+    writeFileSync(legacyAnswersFile, 'not an archive');
+    expect(site.start()).toBe(0);
+    expect(site.errors).toContainEqual({ context: 'recover_legacy_openings' });
+    expect(readFileSync(legacyAnswersFile, 'utf8')).toBe('not an archive');
+    rmSync(legacyAnswersFile);
+    expect(site.start()).toBe(1);
+    expect(readFileSync(legacyAnswersFile, 'utf8')).toContain('"one"');
+  } finally {
+    site.close();
+  }
+});
+
+// Value: protects=a view is assumed only when the camera rules prove it; fails_when=Blink or an unknown draw opens facing north unseen;
+// why_new=other recovered rounds use one interactive mode; seam=files on disk; no_claim=rendering.
+test('a recovered round has a known view only if its camera could turn', () => {
+  const blink = { cameraModes: ['blink' as const], blinkSeconds: 3 };
+  const cases: [Partial<MatchRecord>, number][] = [
+    [{ moveEnabled: false }, 1],
+    [{ ...blink, blinkMoveEnabled: true }, 1],
+    [{ ...blink, blinkNmpz: true }, 0],
+    [{ cameraModes: ['moving', 'nmpz'] }, 0],
+  ];
+  for (const [rules, views] of cases) {
+    const site = installation(match(1, rules), [roundEnd(1, 'one', 60)]);
+    try {
+      const records = site.load();
+      expect(commonViews(records, people, 'world', Date.now())).toHaveLength(views);
+      expect(commonPanoramas(records, people, 'world', Date.now())).toHaveLength(1);
+    } finally {
+      site.close();
+    }
+  }
+});
+
+// Value: protects=rematches in one room, which share a match ID; fails_when=saved panoramas are keyed by match ID alone;
+// why_new=other recovery tests hold one match; seam=files on disk; no_claim=clock skew repair.
+test('two games with the same match ID keep their own panoramas', () => {
+  const site = installation(match(1), [roundEnd(1, 'one', 60), roundEnd(1, 'two', 1260)]);
+  const rematch = match(1, { startedAt: at(1200), endedAt: at(1800) });
+  try {
+    appendFileSync(site.paths.matchesFile, `${JSON.stringify(rematch)}\n`);
+    for (let start = 0; start < 2; start += 1) {
+      const panoramas = site.load().map((record) => record.rounds[0]?.recovered?.panoId);
+      expect(panoramas).toEqual(['one', 'two']);
+      rmSync(site.paths.logsDir, { recursive: true, force: true });
+      mkdirSync(site.paths.logsDir);
+    }
   } finally {
     site.close();
   }
