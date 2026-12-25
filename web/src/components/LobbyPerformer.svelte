@@ -193,7 +193,7 @@
     white-space: nowrap;
   }
   .performer {
-    --seat: 30%;
+    --seat: 30cqw;
     --distance: 32%;
     --frame: 60cqh;
     --trophy-space: var(--sp-8);
@@ -213,7 +213,7 @@
     bottom: 6%;
   }
   .group-1 {
-    --seat: 36%;
+    --seat: 36cqw;
   }
   /* Don't pay for a canvas as wide as the nameplate on roomy stages. */
   @container (min-width: 600px) {
@@ -247,11 +247,11 @@
     --frame: 25cqh;
     height: 46%;
     bottom: 54%;
-    --seat: 42%;
+    --seat: 42cqw;
     --distance: 23%;
   }
   .group-7.rear {
-    --seat: 23%;
+    --seat: 23cqw;
     --distance: 12.5%;
   }
   .group-7.outer {
@@ -267,7 +267,7 @@
       height: 34%;
     }
     .group-7.rear {
-      --seat: 42%;
+      --seat: 42cqw;
       --distance: 26%;
       --frame: 17cqh;
       height: 31%;
@@ -285,7 +285,7 @@
      the canvases so adjacent gestures never intercept a rear seat's controls. */
   @container (min-width: 760px) and (min-height: 290px) and (min-aspect-ratio: 3/2) {
     .crowded {
-      --seat: 24%;
+      --seat: 24cqw;
       --turn-target-width: min(100%, 13cqw);
     }
     .crowded.lead {
@@ -300,7 +300,7 @@
       bottom: 7%;
     }
     .crowded.rear {
-      --seat: 15%;
+      --seat: 15cqw;
       --distance: 14%;
       --frame: 37cqh;
       height: 68%;
@@ -341,14 +341,14 @@
     place-items: center;
     border-radius: 50%;
   }
-  /* Above the head. Figures are about 1.2 times as tall as their frame is wide. */
+  /* Above the head. Figures are about 1.2 times as tall as they are wide on screen. */
   .readiness {
     position: absolute;
     z-index: 4;
     left: 50%;
     bottom: min(
       100% - 22px,
-      var(--control-h) + var(--trophy-space) + 1.25 * min(var(--frame), 100cqw)
+      var(--control-h) + var(--trophy-space) + 1.25 * min(var(--frame), var(--seat))
     );
     transform: translateX(-50%);
   }

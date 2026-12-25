@@ -46,6 +46,7 @@
     border-radius: var(--radius-md);
     color: var(--paint-ink);
     background: var(--signal);
+    box-shadow: 0 0 10px 1px var(--signal);
     font-size: var(--text-base);
     pointer-events: auto;
     cursor: pointer;

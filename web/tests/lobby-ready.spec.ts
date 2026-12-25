@@ -160,6 +160,142 @@ test('the bubble answers a tap without touching the character and follows the ro
   }
 });
 
+test('a cue that ends remotely hands focus to the main button, which stays put after a refusal', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ seedBot: true });
+  const [host, last, other] = await openRoom(browser, app);
+  try {
+    const held = await holdReadiness(last);
+    await join(last, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Лена');
+    await readyButton(other).click();
+    const own = last.getByRole('button', { name: 'Мой персонаж: Дима', exact: true });
+    await expect(own).toHaveAccessibleDescription('Не готов');
+    await prompt(last).focus();
+    await other.close();
+    await expect(prompt(last)).toHaveCount(0);
+    await expect(readyButton(last)).toBeFocused();
+
+    const place = await readyButton(last).boundingBox();
+    const waiting = last.getByText('Ждём хоста: Оля', { exact: true });
+    await expect(waiting).toBeVisible();
+    await last.keyboard.press('Enter');
+    await expect.poll(() => held.length).toBe(1);
+    held[0]?.refuse();
+    await expect(last.getByText('Не получилось. Повторите', { exact: true })).toBeVisible();
+    await expect(waiting).toHaveCount(0);
+    expect(await readyButton(last).boundingBox()).toEqual(place);
+
+    await readyButton(last).click();
+    await expect.poll(() => held.length).toBe(2);
+    held[1]?.deliver();
+    await expect(own).toHaveAccessibleDescription('Готов');
+  } finally {
+    await Promise.all([host, last].map((page) => page.context().close()));
+    await app.stop();
+  }
+});
+
+/** Cuts a page off the room until the test lets it back in. */
+async function controlConnection(page: Page): Promise<{ cut: () => void; restore: () => void }> {
+  let online = true;
+  let hangUp = (): void => undefined;
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (client) => {
+      if (!online) {
+        void client.close({ code: 1001 });
+        return;
+      }
+      const room = client.connectToServer();
+      hangUp = () => {
+        void room.close({ code: 1001 });
+        void client.close({ code: 1001 });
+      };
+    },
+  );
+  return {
+    cut: () => {
+      online = false;
+      hangUp();
+    },
+    restore: () => {
+      online = true;
+    },
+  };
+}
+
+test('a guest cut off from the room gets no cue until the current room asks again', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ seedBot: true });
+  const [host, last, other] = await openRoom(browser, app);
+  const late = await browser.newPage();
+  try {
+    const connection = await controlConnection(last);
+    await join(last, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Лена');
+    await readyButton(other).click();
+    await expect(prompt(last)).toBeVisible();
+
+    connection.cut();
+    await expect(prompt(last)).toHaveCount(0);
+    await expect(readyButton(last)).toBeDisabled();
+    // The room changes while the guest is away: they are no longer the last one.
+    await join(late, app.guestUrl, 'Марс');
+    connection.restore();
+    await expect(readyButton(last)).toBeEnabled({ timeout: 15_000 });
+    await expect(label(last, 'Марс')).toHaveText('Не готов');
+    await expect(prompt(last)).toHaveCount(0);
+    await readyButton(late).click();
+    await expect(prompt(last)).toBeVisible();
+  } finally {
+    await late.close();
+    await Promise.all([host, last, other].map((page) => page.context().close()));
+    await app.stop();
+  }
+});
+
+test('the bubble stays by the head of its character in a room of three', async ({ browser }) => {
+  const app = await startIsolatedFakeServer({ bots: [] });
+  const [host, last, other] = await openRoom(browser, app);
+  try {
+    await join(last, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Лена');
+    await readyButton(other).click();
+    await expect(prompt(last)).toBeVisible();
+    await expect(last.getByRole('article')).toHaveCount(3);
+    const own = last.getByRole('article', { name: 'Дима', exact: true });
+    for (const [width, height] of [
+      [375, 812],
+      [580, 900],
+      [1280, 720],
+    ] as const) {
+      await last.setViewportSize({ width, height });
+      // Figures stand on the lower edge and are about 1.2 times as tall as their box is wide.
+      const heads = () =>
+        own.evaluate((performer) => {
+          const figure = performer.querySelector('.figure')?.getBoundingClientRect();
+          const bubble = performer.querySelector('.ready-prompt')?.getBoundingClientRect();
+          return figure && bubble ? (figure.bottom - bubble.bottom) / figure.width : NaN;
+        });
+      await expect.poll(heads, { message: `above the face at ${width}px` }).toBeGreaterThan(1.1);
+      await expect.poll(heads, { message: `near the head at ${width}px` }).toBeLessThan(1.4);
+      await expect.poll(() => stageProblems(last), { message: `${width}px stage` }).toEqual([]);
+      await capture(last, `lobby-ready-three-${width}`);
+    }
+    // Without motion both cues keep a steady glow.
+    await last.emulateMedia({ reducedMotion: 'reduce' });
+    for (const cue of [readyButton(last), prompt(last)]) {
+      await expect(cue).not.toHaveCSS('box-shadow', 'none');
+    }
+  } finally {
+    await Promise.all([host, last, other].map((page) => page.context().close()));
+    await app.stop();
+  }
+});
+
 /** Controls and labels that leave the viewport, are covered, or cover each other. */
 function stageProblems(page: Page): Promise<string[]> {
   return page.getByRole('region', { name: 'Сцена лобби' }).evaluate((stage) => {
@@ -228,6 +364,8 @@ const SIZES = [
   [1280, 720],
   [1366, 768],
   [1920, 1080],
+  // Narrow desktops stack the settings above the action.
+  [1180, 820],
   [375, 812],
   [812, 375],
 ] as const;

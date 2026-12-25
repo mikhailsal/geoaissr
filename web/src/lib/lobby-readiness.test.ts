@@ -52,3 +52,17 @@ test('nobody is hurried alone with the host, during a final or on a stale status
   const labels = ['host', 'me', 'lena', 'away', 'bot-1'].map((id) => lobbyReadiness(mixed, id));
   expect(labels).toEqual([undefined, 'unready', 'ready', undefined, undefined]);
 });
+
+test('someone reading the last final has no readiness label, even with a recorded answer', () => {
+  const readers = [
+    seat('host', { isHost: true, viewingFinal: true }),
+    seat('me', { viewingFinal: true }),
+    seat('lena', { viewingFinal: true }),
+  ];
+  const reading = room(readers, ['lena']);
+  expect(readers.map(({ id }) => lobbyReadiness(reading, id))).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
