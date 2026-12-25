@@ -151,6 +151,30 @@ test('lobby updates after durable peer writes and changes to the intersection; s
   }
 });
 
+// Value: protects=a locked or brief view is never one a player has not seen; fails_when=a camera change keeps the other pool or start ignores the rule;
+// why_new=the pool depends on camera settings; seam=shell with real scored records; no_claim=rendering
+test('different headings count only while every selected mode lets players turn', () => {
+  const guest = prior('shared', 'guest');
+  const view = guest.rounds[0]?.privateOpening;
+  if (!view) throw new Error('missing opening');
+  view.heading = 180;
+  const { shell } = fixture([prior('shared'), guest]);
+  const count = (patch: Partial<SettingsFile>) => {
+    shell.dispatch({ type: 'update_lobby', playerId: 'h', patch });
+    return shell.getView('h').dejavuCount;
+  };
+  try {
+    shell.dispatch(seat('g', 'guest'));
+    expect(count({ cameraModes: ['moving', 'stationary'] })).toBe(1);
+    expect(count({ cameraModes: ['moving', 'nmpz'] })).toBe(0);
+    expect(count({ cameraModes: ['stationary'] })).toBe(1);
+    expect(count({ cameraModes: ['blink'] })).toBe(0);
+    expect(shell.dispatch(start)).toBe('invalid');
+  } finally {
+    shell.dispose();
+  }
+});
+
 // Value: protects=typed misses, generation fence and pending retry; fails_when=a transient retry substitutes a scene or a miss consumes a round;
 // why_new=exact lookups can vanish; seam=preparation dependency; no_claim=provider availability
 test('a retry keeps its target, a missing panorama redraws the same round, old events do nothing', async () => {

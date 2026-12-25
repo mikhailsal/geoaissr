@@ -7,7 +7,7 @@ import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-sch
 import { readMatchRecords } from '../storage/matches.ts';
 import { getStatisticsMatch } from '../storage/statistics.ts';
 import { matchKey } from '../storage/statistics-sample.ts';
-import { commonViews, distinctPanoramas, priorCamera } from './dejavu-pool.ts';
+import { commonPanoramas, commonViews, distinctPanoramas, priorCamera } from './dejavu-pool.ts';
 
 type Scene = Partial<PrivateOpening> & { countryId?: string; fakeSceneIndex?: number };
 function exposure(
@@ -160,6 +160,22 @@ test('pick one view per provider ID by most recent minimum, then normalised key'
     expect(selected).toHaveLength(2);
     expect(selected.find((p) => p.panoId === 'provider-1')?.opening.heading).toBe(20);
   }
+});
+
+// Value: protects=familiar places count whichever way each player faced; fails_when=different headings hide a panorama or an old pin replaces the latest;
+// why_new=commonViews needs one view; seam=archive rows; no_claim=renderer geometry
+test('a panorama is shared across headings and prefers a view everyone saw', () => {
+  const apart = [match('a', 9, { heading: 10 }), match('b', 7, { heading: 200 })];
+  expect(commonViews(apart, ['a', 'b'], 'world', 10)).toHaveLength(0);
+  const [pano, ...others] = commonPanoramas(apart, ['a', 'b'], 'world', 10);
+  expect(others).toHaveLength(0);
+  expect(pano?.opening.heading).toBe(10);
+  expect(pano?.previousByProfile).toMatchObject({ a: { seenAtMs: 9 }, b: { seenAtMs: 7 } });
+  const together = [...apart, match('a', 2, { heading: 90 }), match('b', 3, { heading: 90 })];
+  const [preferred] = commonPanoramas(together, ['a', 'b'], 'world', 10);
+  expect(preferred?.opening.heading).toBe(90);
+  expect(preferred?.previousByProfile).toMatchObject({ a: { seenAtMs: 9 }, b: { seenAtMs: 7 } });
+  expect(commonPanoramas(together, ['a', 'c'], 'world', 10)).toHaveLength(0);
 });
 
 // Value: protects=actual position and exact identity; fails_when=source region or conflicting fake scenes decide eligibility;

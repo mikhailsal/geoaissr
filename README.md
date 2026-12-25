@@ -180,7 +180,7 @@ The host picks two things in **Настройки партии**: the **Карт
 | «Высокогорье»    | Cities of 100 thousand people or more above 2,000 m                                      |
 | «Север»          | North of 60° N                                                                           |
 | «Ретро»          | Panoramas shot before 2012, in the 28 countries where Google still serves enough of them |
-| «Дежавю»         | Opening views every human player has seen before                                         |
+| «Дежавю»         | Panoramas every human player has been in before                                          |
 
 Not every map has places everywhere: there are no cities above 2,000 m in Europe, and «Север» reaches eight countries. Except for «Дежавю», the lobby greys out a map that is empty in the chosen region and a region the chosen map does not reach. Scores are scaled to the region, so a guess 100 km off costs far more in a one-country match than in a world match.
 
@@ -188,7 +188,7 @@ The place lists are built from open data and committed to the repository; no Str
 
 ### Revisit familiar views
 
-Choose **Карта → «Дежавю»**. **«Общих панорам»** counts distinct panoramas in the selected region where everyone saw the same opening view, even in different games. Solo, you use your own profile’s history. Bots don’t affect the count. With two panoramas, choose at most two rounds or widen the region. A points or last-survivor goal needs at least one panorama to start.
+Choose **Карта → «Дежавю»**. **«Общих панорам»** counts distinct panoramas in the selected region that everyone has been in, even in different games and whichever way each of them faced. If any selected camera mode is NMPZ or Blink, only panoramas where everyone saw the same opening view count, because players can’t look around freely there. Solo, you use your own profile’s history. Bots don’t affect the count. With two panoramas, choose at most two rounds or widen the region. A points or last-survivor goal needs at least one panorama to start.
 
 The server rechecks the count at start and freezes the roster and history. Players can reconnect; newcomers spectate until the next match. Each panorama comes up at most once. The game skips unavailable views without spending a round. If it runs out, the match ends without a winner and the final results include any played rounds from an unfinished block.
 
@@ -399,9 +399,11 @@ Select **«Открыть снимок»** on an available AI journal frame to r
 
 During a live round, your browser reports when it displays the uncovered opening view in a visible tab. Preloads, failed loads, spectators and bots do not count. For each human profile, the server timestamps the first accepted report, even if you never place a pin. It saves the panorama ID, starting heading, pitch and requested horizontal field of view, not an image or a record of where you turned.
 
-The server keeps this information with the match, alongside the round’s camera rules, Blink duration if applicable and original time limit. For a manual confirmation it records elapsed time from round start, not from the display report, and whether the clock had already been shortened before that answer. Otherwise it distinguishes an unconfirmed pin from no pin and records whether the clock was shortened and whether time ran out. Older matches remain readable, but without evidence of the opening view they don’t count for «Дежавю».
+The server keeps this information with the match, alongside the round’s camera rules, Blink duration if applicable and original time limit. For a manual confirmation it records elapsed time from round start, not from the display report, and whether the clock had already been shortened before that answer. Otherwise it distinguishes an unconfirmed pin from no pin and records whether the clock was shortened and whether time ran out.
 
-**«Дежавю» shares each player’s latest attempt at that view before match start** with everyone viewing the results, even if the original match was with other people. The replay keeps that comparison even after you play again. It doesn’t include the source match link, other past players or draft pins. Excluding a game from your statistics doesn’t remove it from the server’s history.
+Matches played before 0.7.39 have no such report. At startup, the server looks up their panoramas in its own logs by exact place, round number and time, and keeps the panorama ID, country and round end time in `legacy-answers.json` before the logs expire. For «Дежавю», a player’s saved pin in such a round shows they were there. Interactive rounds always opened facing north; the heading of an old NMPZ round is unknown, so it counts only when players can turn. A round missing from the logs doesn’t count. Ghosts never use recovered rounds.
+
+**«Дежавю» shares each player’s latest attempt at that panorama before match start** with everyone viewing the results, even if the original match was with other people. The replay keeps that comparison even after you play again. It doesn’t include the source match link, other past players or draft pins. Excluding a game from your statistics doesn’t remove it from the server’s history.
 
 **«Призрачное дежавю»** uses profiles, not nicknames. Solo, your ghost can use any eligible game of yours. With other people playing, each ghost’s answer must come from a game that included its owner and **all** current human players together. This also applies to your own ghost. The results and replay show the ghost’s name and accepted guess, not the source game link or drafts. The ghost adds no game, exposure or statistics to its owner’s profile. If you play against yourself, only your live seat counts toward your history.
 

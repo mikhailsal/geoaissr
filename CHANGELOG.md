@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.43] - 2026-12-25
+
+### Changed
+
+- **More shared panoramas in «Дежавю»** A panorama now counts once everyone in the lobby has been in it, whichever way each of you faced. The same opening view is still required when NMPZ or Blink is among the selected camera modes. Games played before 0.7.39 count too, as long as the server logs still name their panoramas. When there aren’t enough, the lobby says what helps: play an ordinary match with the same group, choose fewer rounds or change the region.
+
 ## [0.7.42] - 2026-12-25
 
 ### Changed

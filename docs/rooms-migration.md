@@ -64,6 +64,14 @@ backups as private: opening views and answer times are linked to profile IDs.
 Old clients do not report views. Leave missing evidence absent, including in
 older matches. Do not infer it from seats, pins or coordinates.
 
+From 0.7.43, the server recovers panorama IDs of pre-0.7.39 rounds from its own
+dated logs for «Дежавю». It writes them to the optional `openings` object in
+`legacy-answers.json` and never adds them to match records or `privateOpening`.
+Upgrade while the logs of those matches still exist; they are deleted after 14
+days. Older builds reject a file with `openings`, so return only to a build that
+preserves it. If a write is rejected, the server keeps the logs and tries again
+at the next start.
+
 On a disposable clone, save a round with a human who saw the view but placed
 no pin. Before cutover or rollback, verify that the target build preserves the
 round’s optional `privateOpening` field, including that attempt and its timing,
