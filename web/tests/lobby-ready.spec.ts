@@ -275,7 +275,7 @@ test('the bubble stays by the head of its character in a room of three', async (
       [1280, 720],
     ] as const) {
       await last.setViewportSize({ width, height });
-      // The feet stand 5% above the lower edge, and the bubble 1.2 widths above the feet.
+      // The feet stand 5% above the lower edge, and the bubble 1.28 widths above the feet.
       const heads = () =>
         own.evaluate((performer) => {
           const figure = performer.querySelector('.figure')?.getBoundingClientRect();
@@ -285,7 +285,7 @@ test('the bubble stays by the head of its character in a room of three', async (
           return (feet - bubble.bottom) / figure.width;
         });
       await expect.poll(heads, { message: `above the face at ${width}px` }).toBeGreaterThan(1.1);
-      await expect.poll(heads, { message: `near the head at ${width}px` }).toBeLessThan(1.3);
+      await expect.poll(heads, { message: `near the head at ${width}px` }).toBeLessThan(1.35);
       await expect.poll(() => stageProblems(last), { message: `${width}px stage` }).toEqual([]);
       await capture(last, `lobby-ready-three-${width}`);
     }

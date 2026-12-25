@@ -342,14 +342,14 @@
     border-radius: 50%;
   }
   /* Above the eyebrows of every build: the camera leaves 5% below the feet, and the face
-     ends within 1.2 widths of the figure above them (framing.test.ts). */
+     ends within 1.25 widths of the figure above them (framing.test.ts). */
   .readiness {
     position: absolute;
     z-index: 4;
     left: 50%;
     bottom: min(
       100% - 22px,
-      var(--control-h) + var(--trophy-space) + 5% + 1.2 * min(var(--frame), var(--seat))
+      var(--control-h) + var(--trophy-space) + 5% + 1.28 * min(var(--frame), var(--seat))
     );
     transform: translateX(-50%);
   }

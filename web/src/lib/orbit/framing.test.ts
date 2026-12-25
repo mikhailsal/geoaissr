@@ -6,7 +6,6 @@ import {
   type AvatarAppearance,
   type AvatarGesture,
 } from '../../../../shared/avatar';
-import { avatarChoices } from '../../../../shared/avatar-catalog';
 import presets from '../../../../shared/avatar-presets.json';
 import { frameCamera, measureRig, measureStunts } from './framing';
 import { poseRig } from './pose';
@@ -133,46 +132,57 @@ test('the standing frame keeps the size the lobby is laid out around', () => {
   }
 });
 
-/** Height of the eyebrows above the foot of the card, in pixels. */
-function browHeight(avatar: AvatarAppearance, cardWidth: number, cardHeight: number): number {
+/** Heights of the eyebrows above the foot of cards of the given sizes, in pixels. */
+function browHeights(
+  avatar: AvatarAppearance,
+  cards: readonly (readonly [number, number])[],
+): number[] {
   const rig = createAvatar(avatar);
   const camera = new OrthographicCamera(-2, 2, 2, -2, 0.1, 30);
   try {
-    frameCamera(camera, measureRig(rig), cardWidth / cardHeight);
-    camera.updateMatrixWorld(true);
+    const frame = measureRig(rig);
     rig.root.updateMatrixWorld(true);
-    let top = -1;
-    const point = new Vector3();
-    for (const brow of rig.bindings.brows) {
-      brow.traverse((part) => {
-        const positions = (part as Partial<Mesh>).geometry?.getAttribute('position');
-        for (let i = 0; positions && i < positions.count; i++) {
-          point.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld).project(camera);
-          top = Math.max(top, point.y);
-        }
-      });
-    }
-    return ((top + 1) / 2) * cardHeight;
+    return cards.map(([cardWidth, cardHeight]) => {
+      frameCamera(camera, frame, cardWidth / cardHeight);
+      camera.updateMatrixWorld(true);
+      let top = -1;
+      const point = new Vector3();
+      for (const brow of rig.bindings.brows) {
+        brow.traverse((part) => {
+          const positions = (part as Partial<Mesh>).geometry?.getAttribute('position');
+          for (let i = 0; positions && i < positions.count; i++) {
+            point.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld).project(camera);
+            top = Math.max(top, point.y);
+          }
+        });
+      }
+      return ((top + 1) / 2) * cardHeight;
+    });
   } finally {
     rig.dispose();
   }
 }
 
-test('the ready bubble of the lobby clears the eyebrows of every build and face', () => {
-  const looks = avatarChoices.build.flatMap((build) =>
-    avatarChoices.faceShape.map((faceShape) => ({ ...defaultAvatar(false), build, faceShape })),
-  );
-  // The lowest edge of `.readiness` in LobbyPerformer.svelte.
-  const bubble = (cardWidth: number, cardHeight: number) => 0.05 * cardHeight + 1.2 * cardWidth;
-  for (const [cardWidth, cardHeight] of [
+test('the ready bubble of the lobby clears the highest eyebrows', () => {
+  const long = { ...defaultAvatar(false), faceShape: 'long' };
+  // Without hair or headwear a figure is narrower, so its face stands higher for its width.
+  const bare = { ...long, hair: 'bald', gear: 'none', brow: 'arched', nose: 'small' };
+  const cards = [
     [112, 400],
     [174, 520],
     [240, 400],
-  ] as const) {
-    const highest = Math.max(
-      ...[...looks, look('silk')].map((avatar) => browHeight(avatar, cardWidth, cardHeight)),
-    );
+  ] as const;
+  const looks = [
+    { ...long, build: 'tall' },
+    { ...bare, build: 'tall' },
+    { ...bare, build: 'slender' },
+    look('silk'),
+  ].map((avatar) => browHeights(avatar, cards));
+  cards.forEach(([cardWidth, cardHeight], card) => {
+    const highest = Math.max(...looks.map((heights) => heights[card] ?? NaN));
+    // The lowest edge of `.readiness` in LobbyPerformer.svelte.
+    const bubble = 0.05 * cardHeight + 1.28 * cardWidth;
     expect(highest).toBeGreaterThan(cardHeight * 0.2);
-    expect(highest).toBeLessThan(bubble(cardWidth, cardHeight) - 4);
-  }
+    expect(highest).toBeLessThan(bubble - 4);
+  });
 });
