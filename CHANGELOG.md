@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.42] - 2026-12-25
+
+### Changed
+
+- **Ready button in the lobby (#180)** The **«Я готов»** button is now much larger, no longer moves when you press it and turns green once the server confirms you’re ready. If you’re the last of several guests to confirm, the lobby says **«Все ждут вас»** and a **«Вы не готовы»** bubble appears above your character; press either the button or the bubble. Each guest’s status now shows beside their character. If confirming fails, the lobby tells you to try again.
+
 ## [0.7.41] - 2026-12-24
 
 ### Added
