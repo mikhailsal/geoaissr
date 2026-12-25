@@ -71,6 +71,9 @@ function readScenes(logsDir: string, records: MatchRecord[]): Map<string, Recove
   return scenes;
 }
 
+/** A host can end the match while a round is scored; its log line is then written just after the end. */
+const LOG_DELAY_MS = 5_000;
+
 /** The log has no match ID. Require the exact place, round and time of one panorama. */
 function findScene(
   record: MatchRecord,
@@ -81,7 +84,7 @@ function findScene(
   if (!range) return;
   const { roundNumber, targetLat, targetLng } = round;
   const found = (scenes.get(sceneKey(roundNumber, targetLat, targetLng)) ?? []).filter(
-    ({ endedAtMs }) => endedAtMs >= range.start && endedAtMs <= range.end,
+    ({ endedAtMs }) => endedAtMs >= range.start && endedAtMs <= range.end + LOG_DELAY_MS,
   );
   const last = found.at(-1);
   return found.every(({ panoId }) => panoId === last?.panoId) ? last : undefined;
