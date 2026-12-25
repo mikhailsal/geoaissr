@@ -1,20 +1,17 @@
 <script lang="ts">
-  import { goalLabel } from '../lib/match-goal';
   import { lobbyCapacity } from '../lib/lobby-number';
   import StatisticsButton from './StatisticsButton.svelte';
-  import CountryName from './CountryName.svelte';
   import LobbyBotTools from './LobbyBotTools.svelte';
-  import { Settings2 } from '@lucide/svelte';
-  import { onMount, tick, type Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { lobbyAppearance, type AvatarGesture } from '$shared/avatar';
   import { MAX_HUMANS, type ClientViewState, type ConfirmedReaders } from '$shared/protocol';
-  import { ghostPerformer, mapTitle as mapLabel } from '../lib/ghost';
-  import { getRegionLabelRu } from '$shared/regions';
-  import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
+  import { ghostPerformer } from '../lib/ghost';
   import { fallbackNote, styleSuffix } from '../lib/play-style';
   import { RU } from '../i18n/ru';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
-  import LobbyReadyFooter from './LobbyReadyFooter.svelte';
+  import { lobbyReadiness, viewerHoldsLobby } from '../lib/lobby-readiness';
+  import { keepStageFocus } from '../lib/stage-focus';
+  import LobbyActions from './LobbyActions.svelte';
   import OffstageGestures from './OffstageGestures.svelte';
   import StagePager from './StagePager.svelte';
   import StageLoading from './StageLoading.svelte';
@@ -121,13 +118,8 @@
     visible.length === 6 && seats !== undefined && seats.width <= 559 && seats.height >= 400,
   );
   const capacity = $derived(lobbyCapacity(view.players.length, view.bots, view.ghosts?.length));
-  const readyIds = $derived(view.lobbyReadyIds ?? []);
-  const mapTitle = $derived(`${mapLabel(view)} · ${getRegionLabelRu(view.region)}`);
-  const gameFormat = $derived(
-    `${goalLabel(view) || formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
-  );
+  const prompted = $derived(connected && readyAction !== 'pending' && viewerHoldsLobby(view));
   const blocked = $derived(capacity.overfull ?? view.startBlockedReasons[0]);
-  const formatId = $props.id();
   const actor = $derived(view.viewerIsHost ? stageBots.find((b) => b.id === actingBot) : undefined);
 
   // A later re-enable must not restore a discarded page or gesture target.
@@ -138,23 +130,9 @@
 
   // A remote lineup change can remove a focused performer or the entire pager.
   $effect.pre(() => {
-    const stage = scene;
-    if (!visible.length || revealFocus || !stage) return;
-    const focused = stage.querySelector('.stage-pages :focus, .lineup article :focus');
-    if (!focused) return;
-    void tick().then(() => {
-      const active = document.activeElement;
-      if (active !== document.body && active !== focused) return;
-      if (!stage.isConnected || document.querySelector('dialog:modal')) return;
-      if (focused.isConnected && !focused.matches(':disabled')) return;
-      const pager = focused
-        .closest('.stage-pages')
-        ?.querySelector<HTMLElement>('nav button:enabled');
-      (pager && stage.contains(pager)
-        ? pager
-        : stage.querySelector<HTMLElement>('.nameplate')
-      )?.focus({ preventScroll: true });
-    });
+    // The prompt can also disappear without a new view, as soon as its request is on the way.
+    void prompted;
+    if (visible.length && !revealFocus && scene) keepStageFocus(scene);
   });
 
   function reveal(index: number): void {
@@ -207,7 +185,8 @@
       {#each visible as p, i (p.id)}
         <LobbyPerformer
           member={p}
-          ready={p.available && readyIds.includes(p.id)}
+          readiness={lobbyReadiness(view, p.id)}
+          onReady={prompted && p.id === view.viewerId ? onReady : undefined}
           position={i}
           count={visible.length}
           {narrowSix}
@@ -259,28 +238,14 @@
         }}
       />
     </div>
-    <div class="match-actions">
-      <button
-        type="button"
-        class="btn match-settings"
-        aria-haspopup="dialog"
-        aria-label="Настройки партии"
-        aria-describedby={formatId}
-        title="Настройки партии"
-        onclick={onOpenSettings}
-      >
-        <Settings2 size={18} aria-hidden="true" />
-        <span id={formatId}
-          ><strong title={mapTitle}
-            >{mapLabel(view)} · <CountryName name={getRegionLabelRu(view.region)} /></strong
-          ><small title={gameFormat}>{gameFormat}</small></span
-        >
-      </button>
-      <LobbyReadyFooter
+    <div class="actions">
+      <LobbyActions
         {view}
         connected={connected && (!view.viewerIsHost || !blocked)}
         {starting}
         {readyAction}
+        {prompted}
+        {onOpenSettings}
         {onStart}
         {onReady}
       />
@@ -338,8 +303,7 @@
   }
   .utilities,
   .stage-tools,
-  .stage-pages,
-  .match-actions {
+  .stage-pages {
     display: flex;
     align-items: center;
     gap: var(--sp-1);
@@ -381,33 +345,9 @@
   .gesture-strip {
     grid-column: 2;
   }
-  .match-actions {
+  .actions {
     grid-column: 3;
-    justify-self: end;
-    max-width: 100%;
-    gap: var(--sp-2);
-  }
-  .match-settings {
-    justify-content: start;
-    max-width: 24rem;
     min-width: 0;
-    padding-block: var(--sp-1);
-    text-align: start;
-  }
-  .match-settings span {
-    min-width: 0;
-  }
-  .match-settings strong,
-  .match-settings small {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: 1.2;
-  }
-  .match-settings small {
-    color: var(--paper-dim);
-    font-size: var(--text-xs);
   }
   .start-blocked {
     grid-column: 1 / -1;
@@ -422,7 +362,7 @@
     }
     .stage-tools,
     .gesture-strip,
-    .match-actions {
+    .actions {
       grid-column: 1;
     }
     .stage-tools {
@@ -437,12 +377,6 @@
       width: min(100%, 460px);
     }
   }
-  @media (max-width: 700px) {
-    .deck .btn {
-      padding-inline: var(--sp-2);
-      font-size: var(--text-xs);
-    }
-  }
   @media (max-width: 700px) and (orientation: portrait) {
     header {
       flex-wrap: wrap;
@@ -450,13 +384,6 @@
     .stage-pages {
       order: 1;
       flex: 1 0 100%;
-    }
-    .match-actions {
-      width: 100%;
-    }
-    .match-settings {
-      flex: 1;
-      max-width: none;
     }
   }
   @media (orientation: landscape) and (max-height: 480px) {
@@ -478,13 +405,9 @@
     }
     .stage-tools,
     .gesture-strip,
-    .match-actions {
+    .actions {
       grid-column: 1;
       width: 100%;
-    }
-    .match-settings {
-      flex: 1;
-      gap: var(--sp-1);
     }
   }
 </style>

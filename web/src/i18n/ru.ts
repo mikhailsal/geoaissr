@@ -147,6 +147,14 @@ export const RU = {
     confirmEndBtn: 'Завершить',
     cancelBtn: 'Отмена',
     viewingFinal: 'Смотрит итоги',
+    readyBtn: 'Я готов',
+    ready: 'Готов',
+    unready: 'Не готов',
+    prompt: 'Вы не готовы',
+    promptAction: 'Вы не готовы. Подтвердить готовность',
+    allWaiting: 'Все ждут вас',
+    actionFailed: 'Не получилось. Повторите',
+    actionArea: 'Начало партии',
     waitForHost: (name?: string) => (name ? `Ждём хоста: ${name}` : 'Ждём хоста'),
     notReadyBody: (names: string[], unready: string[] = []) => {
       const readers = `${names.join(', ')} ${names.length === 1 ? 'ещё смотрит' : 'ещё смотрят'} итоги партии.`;

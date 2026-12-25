@@ -101,7 +101,7 @@ test('a connected guest can cancel the host start question by marking ready', as
     const question = host.getByRole('dialog', { name: 'Не все готовы' });
     await expect(question).toContainText('Дима');
     await expect(question.getByRole('button', { name: 'Начать', exact: true })).toBeDisabled();
-    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+    await guest.getByRole('button', { name: 'Я готов', exact: true }).click();
     await expect(question).toHaveCount(0);
     await expect(host.getByRole('article', { name: 'Дима' }).locator('.ready-mark')).toBeVisible();
     await start.click();

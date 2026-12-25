@@ -1,0 +1,290 @@
+// The lobby's primary action and the cue for the last guest everyone waits for (#180).
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { assertAxeClean, startIsolatedFakeServer, type StartedFakeApp } from './helpers';
+import { roomBots } from './full-room';
+import { capture } from './results-screens';
+
+const PROMPT = 'Вы не готовы. Подтвердить готовность';
+
+async function join(page: Page, url: string, nick: string): Promise<void> {
+  await page.goto(url);
+  await page.getByLabel('Ваше имя').fill(nick);
+  await page.getByTestId('diagnostics-consent').check();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toBeVisible();
+  await expect(page.locator('.seats:not([inert])')).toBeVisible({ timeout: 15_000 });
+  const notice = page.getByRole('button', { name: 'Понятно', exact: true });
+  if (await notice.isVisible()) await notice.click();
+}
+
+const readyButton = (page: Page): Locator =>
+  page.getByRole('button', { name: 'Я готов', exact: true });
+const prompt = (page: Page): Locator => page.getByRole('button', { name: PROMPT, exact: true });
+const label = (page: Page, nick: string): Locator =>
+  page.getByRole('article', { name: nick, exact: true }).locator('.readiness');
+
+interface HeldRequest {
+  seq: number;
+  deliver: () => void;
+  refuse: () => void;
+}
+
+/** Holds every readiness request of a page until the test delivers or refuses it. */
+async function holdReadiness(page: Page): Promise<HeldRequest[]> {
+  const held: HeldRequest[] = [];
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (client) => {
+      const room = client.connectToServer();
+      client.onMessage((message) => {
+        const { type, seq } = JSON.parse(message.toString()) as { type: string; seq: number };
+        if (type !== 'lobby_ready') {
+          room.send(message);
+          return;
+        }
+        held.push({
+          seq,
+          deliver: () => {
+            room.send(message);
+          },
+          refuse: () => {
+            client.send(
+              JSON.stringify({ type: 'ack', serverNow: Date.now(), seq, result: 'invalid' }),
+            );
+          },
+        });
+      });
+    },
+  );
+  return held;
+}
+
+async function openRoom(browser: Browser, app: StartedFakeApp): Promise<[Page, Page, Page]> {
+  const host = await browser.newPage();
+  const last = await browser.newPage({ hasTouch: true });
+  const other = await browser.newPage();
+  await join(host, app.hostUrl, 'Оля');
+  return [host, last, other];
+}
+
+test('the last guest confirms from the bubble once, retries a refusal and settles the host warning', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ seedBot: true });
+  const [host, last, other] = await openRoom(browser, app);
+  try {
+    const held = await holdReadiness(last);
+    await join(last, app.guestUrl, 'Дима');
+    // Alone with the host there is nobody to hold up.
+    await expect(label(last, 'Дима')).toHaveText('Не готов');
+    await join(other, app.guestUrl, 'Лена');
+    await expect(label(last, 'Лена')).toHaveText('Не готов');
+    await expect(prompt(last)).toHaveCount(0);
+    await readyButton(other).click();
+    await expect(prompt(last)).toHaveText('Вы не готовы');
+    await expect(last.getByText('Все ждут вас', { exact: true })).toBeVisible();
+    await expect(label(last, 'Лена')).toHaveText('✓ Готов');
+    for (const page of [host, other]) {
+      await expect(label(page, 'Дима')).toHaveText('Не готов');
+      await expect(prompt(page)).toHaveCount(0);
+      await expect(page.locator('.readiness')).toHaveCount(2);
+    }
+    await host.getByRole('button', { name: 'Начать', exact: true }).click();
+    const warning = host.getByRole('dialog', { name: 'Не все готовы' });
+    await expect(warning).toContainText('Дима');
+
+    await prompt(last).focus();
+    await last.keyboard.press('Enter');
+    await expect(prompt(last)).toHaveCount(0);
+    await expect(last.getByRole('button', { name: 'Отправляем…', exact: true })).toBeDisabled();
+    await expect(last.getByRole('group', { name: 'Начало партии' })).toBeFocused();
+    await last.keyboard.press('Enter');
+    await last.keyboard.press('Space');
+    expect(held).toHaveLength(1);
+    await expect(last.getByRole('button', { name: 'Вы готовы', exact: true })).toHaveCount(0);
+    await expect(warning).toContainText('Дима');
+
+    held[0]?.refuse();
+    await expect(last.getByText('Не получилось. Повторите', { exact: true })).toBeVisible();
+    await prompt(last).focus();
+    await last.keyboard.press('Space');
+    await expect.poll(() => held.length).toBe(2);
+    held[1]?.deliver();
+    await expect(last.getByRole('button', { name: 'Вы готовы', exact: true })).toBeDisabled();
+    await expect(warning).toHaveCount(0);
+    await expect(label(host, 'Дима')).toHaveText('✓ Готов');
+  } finally {
+    await Promise.all([host.close(), last.close(), other.close()]);
+    await app.stop();
+  }
+});
+
+test('the bubble answers a tap without touching the character and follows the room', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ seedBot: true });
+  const [host, last, other] = await openRoom(browser, app);
+  try {
+    const held = await holdReadiness(last);
+    await join(last, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Лена');
+    await readyButton(other).click();
+    await expect(prompt(last)).toBeVisible();
+    // Without another ready guest the cue is stale at once.
+    await other.close();
+    await expect(prompt(last)).toHaveCount(0);
+    await expect(last.getByText('Все ждут вас', { exact: true })).toHaveCount(0);
+    await expect(label(last, 'Дима')).toHaveText('Не готов');
+
+    const third = await browser.newPage();
+    await join(third, app.guestUrl, 'Марс');
+    await readyButton(third).click();
+    await last.setViewportSize({ width: 375, height: 812 });
+    await prompt(last).tap();
+    await expect.poll(() => held.length).toBe(1);
+    await expect(last.getByRole('dialog')).toHaveCount(0);
+    await expect(last.locator('article[data-gesture]')).toHaveCount(0);
+    held[0]?.refuse();
+    // The main button is the same action.
+    await expect(readyButton(last)).toBeEnabled();
+    await readyButton(last).click();
+    await expect.poll(() => held.length).toBe(2);
+    held[1]?.deliver();
+    await expect(last.getByRole('button', { name: 'Вы готовы', exact: true })).toBeDisabled();
+    await expect(label(last, 'Дима')).toHaveText('✓ Готов');
+    await third.close();
+  } finally {
+    await Promise.all([host.close(), last.close()]);
+    await app.stop();
+  }
+});
+
+/** Controls and labels that leave the viewport, are covered, or cover each other. */
+function stageProblems(page: Page): Promise<string[]> {
+  return page.getByRole('region', { name: 'Сцена лобби' }).evaluate((stage) => {
+    const issues: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollHeight > innerHeight || root.scrollWidth > innerWidth) issues.push('scrolls');
+    const boxes = (query: string) =>
+      [...stage.querySelectorAll<HTMLElement>(query)].map((element) => ({
+        element,
+        box: element.getBoundingClientRect(),
+      }));
+    const buttons = boxes('.nameplate, .figure button, .ready-prompt, .action-area button');
+    for (const { element, box } of [...buttons, ...boxes('.readiness, .ready-footer [role]')]) {
+      const name = element.getAttribute('aria-label') ?? element.textContent.trim();
+      if (box.left < -0.5 || box.top < 0 || box.right > innerWidth + 0.5) issues.push(name);
+      if (box.bottom > innerHeight) issues.push(`${name} below the viewport`);
+      if (element.scrollWidth > element.clientWidth + 1 && element.matches('.readiness, [role]')) {
+        issues.push(`${name} overflows`);
+      }
+    }
+    for (const { element, box } of buttons) {
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (!element.contains(hit)) issues.push(`${element.ariaLabel ?? ''} is covered`);
+    }
+    const labels = boxes('.readiness');
+    for (const { element, box } of labels) {
+      for (const { element: other, box: rival } of [...labels, ...boxes('.wins-plate')]) {
+        const apart =
+          box.right <= rival.left ||
+          rival.right <= box.left ||
+          box.bottom <= rival.top ||
+          rival.bottom <= box.top;
+        if (other !== element && !apart) issues.push(`${element.textContent.trim()} overlaps`);
+      }
+    }
+    return issues;
+  });
+}
+
+async function expectAction(page: Page, name: string, width: number, height: number) {
+  const button = page.getByRole('button', { name, exact: true });
+  await expect(button).toBeVisible();
+  const settings = page.getByRole('button', { name: 'Настройки партии', exact: true });
+  const [action, summary] = await Promise.all([button.boundingBox(), settings.boundingBox()]);
+  if (!action || !summary) throw new Error('Missing lobby action');
+  expect(action.height).toBeGreaterThanOrEqual(44);
+  if (width >= 1280 && height >= 720) {
+    expect(action.width).toBeGreaterThanOrEqual(240);
+    expect(action.width).toBeLessThanOrEqual(280);
+    expect(action.height).toBeGreaterThanOrEqual(64);
+    expect(action.height).toBeLessThanOrEqual(72);
+    expect(summary.width).toBeCloseTo(action.width, 0);
+    expect(summary.x).toBeCloseTo(action.x, 0);
+    expect(summary.y + summary.height).toBeLessThanOrEqual(action.y);
+    const type = await button.evaluate((element) => {
+      const { fontSize, fontWeight } = getComputedStyle(element);
+      return [parseFloat(fontSize), Number(fontWeight)] as const;
+    });
+    expect(type[0]).toBeGreaterThanOrEqual(18);
+    expect(type[1]).toBeGreaterThanOrEqual(700);
+  }
+  return action;
+}
+
+const SIZES = [
+  [1280, 720],
+  [1366, 768],
+  [1920, 1080],
+  [375, 812],
+  [812, 375],
+] as const;
+
+test('the primary action keeps its place and leaves the stage clear at every size', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ bots: roomBots().slice(0, 4) });
+  const [host, last, other] = await openRoom(browser, app);
+  try {
+    const held = await holdReadiness(last);
+    await join(last, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Картограф океана');
+    await readyButton(other).click();
+    await expect(prompt(last)).toBeVisible();
+    const before = new Map<number, Awaited<ReturnType<typeof expectAction>>>();
+    for (const [width, height] of SIZES) {
+      for (const page of [host, last]) await page.setViewportSize({ width, height });
+      await expect.poll(() => stageProblems(last), { message: `${width}px guest` }).toEqual([]);
+      await expect.poll(() => stageProblems(host), { message: `${width}px host` }).toEqual([]);
+      before.set(width, await expectAction(last, 'Я готов', width, height));
+      await expectAction(host, 'Начать', width, height);
+      await capture(last, `lobby-ready-last-${width}`);
+      await capture(host, `lobby-ready-host-${width}`);
+    }
+    const glow = () =>
+      Promise.all(
+        [readyButton(last), prompt(last)].map((cue) =>
+          cue.evaluate((element) => getComputedStyle(element).animationName !== 'none'),
+        ),
+      );
+    expect(await glow()).toEqual([true, true]);
+    await last.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await glow()).toEqual([false, false]);
+    await assertAxeClean(last, 'lobby with the ready prompt');
+
+    await readyButton(last).click();
+    await expect.poll(() => held.length).toBe(1);
+    await expectSamePlace(last, 'Отправляем…', before);
+    held[0]?.deliver();
+    await expectSamePlace(last, 'Вы готовы', before);
+    await assertAxeClean(last, 'lobby with confirmed readiness');
+    await capture(last, 'lobby-ready-confirmed');
+  } finally {
+    await Promise.all([host.close(), last.close(), other.close()]);
+    await app.stop();
+  }
+});
+
+async function expectSamePlace(
+  page: Page,
+  name: string,
+  before: ReadonlyMap<number, unknown>,
+): Promise<void> {
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(() => expectAction(page, name, width, height), { message: `${name} at ${width}px` })
+      .toEqual(before.get(width));
+  }
+}

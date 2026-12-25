@@ -5,7 +5,8 @@
   import { RU } from '../i18n/ru';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
   import type { OrbitGesture } from '../lib/orbit/types';
-  import ReadyMark from './ReadyMark.svelte';
+  import type { LobbyReadiness as Readiness } from '../lib/lobby-readiness';
+  import LobbyReadiness from './LobbyReadiness.svelte';
   import GestureIcon from './GestureIcon.svelte';
   import TurnableAvatar from './TurnableAvatar.svelte';
 
@@ -36,7 +37,8 @@
     paused,
     onEdit,
     editable,
-    ready,
+    readiness,
+    onReady,
   }: {
     member: Member;
     position: number;
@@ -51,7 +53,9 @@
     paused: boolean;
     onEdit: (event: MouseEvent) => void;
     editable: boolean;
-    ready: boolean;
+    readiness: Readiness | undefined;
+    /** Set while the whole room waits for this viewer. */
+    onReady: (() => void) | undefined;
   } = $props();
   const name = $derived(member.slotLabel ?? member.name);
   const action = $derived(
@@ -73,7 +77,7 @@
         : undefined,
   );
   const description = $derived(
-    [status, member.note, ready && RU.results.readyMark].filter(Boolean).join('. '),
+    [status, member.note, readiness && RU.lobby[readiness]].filter(Boolean).join('. '),
   );
   // Even groups leave one seat empty in the next odd layout. Only the viewer is centered.
   const layout = $derived(count % 2 === 0 ? count + 1 : count);
@@ -100,6 +104,8 @@
   class:back={position >= 5}
   class:crowded={count >= 4}
   class:away
+  class:docked={readiness && !onReady}
+  class:prompting={onReady}
   class:viewing-final={member.viewingFinal}
   data-gesture={gesture?.kind}
   data-base={member.appearance.base}
@@ -127,7 +133,6 @@
     <button
       type="button"
       class="nameplate edit"
-      class:ready
       aria-label={action}
       aria-describedby={description ? noteId : undefined}
       title={[action, status, member.note].filter(Boolean).join(' · ')}
@@ -140,13 +145,17 @@
       {:else if editable}<Shirt size={16} aria-hidden="true" />
       {:else}<Eye size={16} aria-hidden="true" />{/if}
       <span>{caption}</span>
-      {#if ready}<ReadyMark />{/if}
     </button>
     {#if description}
       <span id={noteId} class="sr-only">{description}</span>
     {/if}
     <div class="wins-plate" role="img" aria-label={`Побед за 6 часов: ${member.wins6h} — ${name}`}>
       <Trophy size={14} aria-hidden="true" /><span aria-hidden="true">{member.wins6h}</span>
+    </div>
+  {/if}
+  {#if readiness}
+    <div class="readiness">
+      <LobbyReadiness state={readiness} {onReady} />
     </div>
   {/if}
   <div class="action-cue" role="status" aria-atomic="true">
@@ -332,6 +341,17 @@
     place-items: center;
     border-radius: 50%;
   }
+  /* Above the head. Figures are about 1.2 times as tall as their frame is wide. */
+  .readiness {
+    position: absolute;
+    z-index: 4;
+    left: 50%;
+    bottom: min(
+      100% - 22px,
+      var(--control-h) + var(--trophy-space) + 1.25 * min(var(--frame), 100cqw)
+    );
+    transform: translateX(-50%);
+  }
   .edit {
     display: flex;
     align-items: center;
@@ -361,24 +381,29 @@
     .nameplate {
       padding-inline: var(--sp-1);
     }
-    /* Give the name a full line even in a four-seat row. */
-    .edit.ready {
-      min-width: var(--control-h);
-      flex-direction: column;
-      justify-content: center;
-      gap: 1px;
-      padding-block: 0;
-      line-height: 1.2;
+  }
+  /* No headroom on phones and short stages: the status shares the trophy's row. */
+  @container (max-width: 559px) or (max-height: 420px) {
+    .docked .readiness {
+      left: auto;
+      right: calc(50% - 12px);
+      bottom: calc(var(--control-h) + var(--sp-1));
+      transform: none;
     }
-    .edit.ready :global(svg) {
-      display: none;
+    .docked .wins-plate {
+      left: calc(50% + 16px);
+      transform: none;
     }
-    .edit.ready span {
-      max-width: 100%;
+    /* The bubble gets its own strip above the face, as far as the turn target can spare it. */
+    .prompting::before {
+      content: '';
+      flex: 0 1 22px;
     }
-    .edit.ready :global(.ready-mark) {
-      margin-left: 0;
-      padding-inline: 2px;
+    .prompting .figure {
+      flex: 1 0 var(--control-h);
+    }
+    .prompting .action-cue:not(:empty) {
+      top: 28px;
     }
   }
   /* With less than two full rows of height, dock trophies beside the plinth. */
@@ -391,6 +416,27 @@
       right: 0;
       transform: none;
       padding-inline: var(--sp-1);
+    }
+    /* The status is the nameplate's second line; presses on it reach the nameplate. */
+    .docked .readiness {
+      right: auto;
+      left: 50%;
+      bottom: 4px;
+      transform: translateX(-50%);
+    }
+    .docked:not(.crowded) .wins-plate {
+      left: 50%;
+      transform: translateX(-50%);
+    }
+    .docked .edit {
+      align-items: flex-start;
+      min-width: 72px;
+      justify-content: center;
+      padding-top: 2px;
+      line-height: 1.2;
+    }
+    .docked .edit :global(svg) {
+      display: none;
     }
   }
 </style>

@@ -42,7 +42,7 @@ export async function openBotWardrobe(page: Page, botName: string): Promise<void
 
 export async function readyInLobby(host: Page, ...guests: Page[]): Promise<void> {
   for (const guest of guests) {
-    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+    await guest.getByRole('button', { name: 'Я готов', exact: true }).click();
   }
   await expect(
     host.getByText(`Готовы: ${guests.length} из ${guests.length}`, { exact: true }),

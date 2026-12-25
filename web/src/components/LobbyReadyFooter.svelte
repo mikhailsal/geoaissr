@@ -8,6 +8,7 @@
     connected,
     starting,
     readyAction,
+    prompted,
     onStart,
     onReady,
   }: {
@@ -15,6 +16,8 @@
     connected: boolean;
     starting: boolean;
     readyAction: 'idle' | 'pending' | 'failed';
+    /** The room waits only for the viewer. */
+    prompted: boolean;
     onStart: (confirmed?: ConfirmedReaders) => void;
     onReady: () => void;
   } = $props();
@@ -36,10 +39,14 @@
 <ReadyFooter
   {view}
   readyIds={view.lobbyReadyIds ?? []}
-  compact
-  waitForFinalReaders
+  lobby
+  {prompted}
   {connected}
-  waitText={host ? RU.lobby.waitForHost(host.name) : RU.lobby.waitForHost()}
+  waitText={prompted
+    ? RU.lobby.allWaiting
+    : host
+      ? RU.lobby.waitForHost(host.name)
+      : RU.lobby.waitForHost()}
   goLabel={RU.lobby.startBtn}
   goPendingLabel={RU.lobby.preparingFirstRound}
   actionState={starting ? 'pending' : readyAction}
