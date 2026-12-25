@@ -189,7 +189,15 @@ test('a round without one exact match in the logs stays unknown', () => {
     horizontalFov: 180,
     camera: { mode: 'moving' },
     roundDurationSec: 60,
-    attempts: [],
+    attempts: [
+      {
+        id: 'seat-alice',
+        profileId: 'alice',
+        exposedAtMs: START,
+        clockShortened: false,
+        outcome: 'confirmed',
+      },
+    ],
   };
   const site = installation(record, [
     roundEnd(1, 'after the match', 601),
