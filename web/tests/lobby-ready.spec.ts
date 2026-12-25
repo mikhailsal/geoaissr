@@ -430,8 +430,10 @@ async function expectSamePlace(
 ): Promise<void> {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
-    await expect
-      .poll(() => expectAction(page, name, width, height), { message: `${name} at ${width}px` })
-      .toEqual(before.get(width));
+    // poll() does not retry when its callback throws, and the layout can trail the new viewport.
+    await expect(async () => {
+      const action = await expectAction(page, name, width, height);
+      expect(action, `${name} at ${width}px`).toEqual(before.get(width));
+    }).toPass({ timeout: 5_000 });
   }
 }
