@@ -69,10 +69,10 @@ dated logs for «Дежавю». It writes them to the optional `openings` objec
 `legacy-answers.json` and never adds them to match records or `privateOpening`.
 The stored records stay as they were, but «Дежавю» does count a saved pin in
 such a round as having been there, and can show that pin at the reveal.
-Upgrade while the logs of those matches still exist; they are deleted after 14
-days. Older builds reject a file with `openings`, so return only to a build that
-preserves it. If a write is rejected, the server keeps the logs and tries again
-at the next start.
+Upgrade while the logs of those matches still exist: builds before 0.7.44 delete
+logs older than 14 days at startup, later builds keep them. Builds before 0.7.43
+reject a file with `openings`, so return only to a build that preserves it. If a
+write is rejected, the server keeps the logs and tries again at the next start.
 
 On a disposable clone, save a round with a human who saw the view but placed
 no pin. Before cutover or rollback, verify that the target build preserves the
@@ -147,6 +147,10 @@ default and private exclusions in [personal statistics](../README.md#profiles-an
    by an active receipt are protected. Scheduled snapshots run at 00:00 UTC,
    catch up on startup, and retain daily points for 14 days and weekly points
    for eight weeks; manual and transition snapshots do not expire automatically.
+   From 0.7.44 the server keeps all its logs, so each new snapshot grows with
+   them. Delete old dated logs while the server is stopped if space runs short.
+   Earlier snapshots keep their copies until you remove them. Crash reports are
+   not part of snapshots; copy them yourself when you move to a new data root.
    If online capture times out, stop the server and take an offline snapshot.
    A failed mandatory snapshot blocks migration or restoration.
 

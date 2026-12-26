@@ -15,7 +15,6 @@ const failingAccountingLogger: ServerLogger = {
     if (event !== 'harness_start') throw new Error('log write failed');
   },
   writeCrash: () => '',
-  pruneOld: () => 0,
   getLogsDir: () => '',
 };
 const accountingFailureCases = [

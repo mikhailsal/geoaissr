@@ -52,19 +52,11 @@ export function loadMatchHistory(paths: AppPaths, logger: ServerLogger) {
 
 export function recoverMatchReplay(paths: AppPaths, shell: RoomShell, logger: ServerLogger) {
   const records = shell.getMatchRecords();
-  const errors: string[] = [];
   const answers = recoverLegacyAnswers(paths.legacyAnswersFile, paths.logsDir, records, () => {
-    errors.push('recover_legacy_answers');
+    logger.log('shell_async_error', { context: 'recover_legacy_answers' });
   });
   const journals = recoverLegacyJournals(paths.legacyJournalsFile, paths.logsDir, records, () => {
-    errors.push('recover_legacy_journals');
+    logger.log('shell_async_error', { context: 'recover_legacy_journals' });
   });
-  // The room already has these. Repeat only what was not saved, before the logs can expire.
-  recoverLegacyOpenings(paths.legacyAnswersFile, paths.logsDir, records, () => {
-    errors.push('recover_legacy_openings');
-  });
-  for (const context of new Set(errors)) logger.log('shell_async_error', { context });
-  // Retain the source logs when reading history or writing a replay archive needs a retry.
-  if (!errors.length && !shell.getState().winsWarning) logger.pruneOld();
   return { answers, journals };
 }

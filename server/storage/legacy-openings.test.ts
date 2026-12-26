@@ -10,9 +10,8 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas.ts';
-import { loadMatchHistory, recoverMatchReplay } from '../cli/wins-history.ts';
+import { loadMatchHistory } from '../cli/wins-history.ts';
 import { commonPanoramas, commonViews } from '../engine/dejavu-pool.ts';
-import type { RoomShell } from '../engine/shell.ts';
 import type { ServerLogger } from '../log.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { recoverLegacyAnswers } from './legacy-answers.ts';
@@ -79,34 +78,22 @@ function installation(record: MatchRecord, lines: string[]) {
   writeFileSync(paths.matchesFile, `${JSON.stringify(record)}\n`);
   writeFileSync(path.join(paths.logsDir, '2026-11-29.jsonl'), lines.join('\n'));
   const errors: unknown[] = [];
-  let pruned = 0;
   const logger = {
     log: (_event: unknown, data: unknown) => {
       errors.push(data);
     },
-    pruneOld: () => (pruned += 1),
   } as ServerLogger;
   return {
     paths,
     errors,
     load: () => loadMatchHistory(paths, logger).records,
-    /** Finish startup the way the server does and count log cleanups. */
-    start: () => {
-      const records = loadMatchHistory(paths, logger).records;
-      const shell = {
-        getMatchRecords: () => records,
-        getState: () => ({}),
-      } as unknown as RoomShell;
-      recoverMatchReplay(paths, shell, logger);
-      return pruned;
-    },
     close: () => {
       rmSync(dir, { recursive: true, force: true });
     },
   };
 }
 
-// Value: protects=old games count after their logs expire, without rewriting history or losing replay guesses; fails_when=recovery stays in memory or a later archive write drops it;
+// Value: protects=old games count after their logs are removed, without rewriting history or losing replay guesses; fails_when=recovery stays in memory or a later archive write drops it;
 // why_new=other recovery tests cover bots only; seam=files on disk through room history; no_claim=provider availability.
 test('panoramas named only in the logs stay shared after those logs are gone', () => {
   const site = installation(match(2), [
@@ -277,18 +264,19 @@ test('a recovered NMPZ round has no known view, and only a saved pin proves atte
   }
 });
 
-// Value: protects=the only record of old panoramas; fails_when=startup removes logs whose panoramas were not saved;
-// why_new=other tests save successfully; seam=startup recovery; no_claim=which files the cleanup picks.
-test('logs are not cleaned up until the panoramas they name are saved', () => {
+// Value: protects=an archive this build cannot read; fails_when=recovery replaces it or hides the failure;
+// why_new=other tests save successfully; seam=files on disk; no_claim=repair of the archive.
+test('an unreadable archive is reported and kept, and the logs are read again next time', () => {
   const site = installation(match(1), [roundEnd(1, 'one', 60)]);
   const { legacyAnswersFile } = site.paths;
   try {
     writeFileSync(legacyAnswersFile, 'not an archive');
-    expect(site.start()).toBe(0);
-    expect(site.errors).toContainEqual({ context: 'recover_legacy_openings' });
+    site.load();
+    expect(site.errors).toEqual([{ context: 'recover_legacy_openings' }]);
     expect(readFileSync(legacyAnswersFile, 'utf8')).toBe('not an archive');
     rmSync(legacyAnswersFile);
-    expect(site.start()).toBe(1);
+    site.load();
+    expect(site.errors).toHaveLength(1);
     expect(readFileSync(legacyAnswersFile, 'utf8')).toContain('"one"');
   } finally {
     site.close();

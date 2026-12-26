@@ -198,3 +198,27 @@ test('a log read failure leaves cross-day replay data available for retry', () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Value: protects=startup does not reread old logs for matches saved with their answers; fails_when=a bot without a journal keeps its match a recovery candidate forever; why_new=the other cases have no archived answers; seam=none.
+test('a match saved with its answers takes no journal from the logs', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'geoaissr-journal-current-'));
+  try {
+    const log = loggedGuess(guess, 'Logged');
+    writeFileSync(
+      path.join(dir, '2026-11-29.jsonl'),
+      JSON.stringify({ ...log, data: { ...log.data, durationMs: 1 } }),
+    );
+    const recovered = (history: MatchRecord, archive: string) =>
+      recoverLegacyJournals(path.join(dir, archive), dir, [history], () => {
+        throw new Error('Recovery failed');
+      }).size;
+    const current = {
+      ...record,
+      rounds: record.rounds.map((round) => ({ ...round, answers: [] })),
+    };
+    expect(recovered(record, 'older.json')).toBe(1);
+    expect(recovered(current, 'current.json')).toBe(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

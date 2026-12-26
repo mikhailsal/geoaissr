@@ -147,11 +147,7 @@ async function disclosure(page: Page) {
   await expect(details).toContainText('ID игрока');
   await expect(details).toContainText('Внешние сервисы аналитики их не получают');
   await expect(details).toContainText('Google');
-  await expect(details).toContainText('после успешного восстановления истории игр', {
-    ignoreCase: true,
-  });
-  await expect(details).toContainText('14 дней');
-  await expect(details).toContainText('дольше');
+  await expect(details).toContainText('не удаляет журналы автоматически');
   await expect(details).not.toContainText(/хост/i);
   const text = await details.locator('p, li').allTextContents();
   await summary.press('Enter');

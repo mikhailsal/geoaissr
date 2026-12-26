@@ -1,15 +1,10 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { normalizeProfileToken } from '../shared/profile-token.ts';
-import {
-  cleanupOldLogs,
-  createServerLogger,
-  formatRoundTerminalSummary,
-  formatStderrTail,
-} from './log.ts';
+import { createServerLogger, formatRoundTerminalSummary, formatStderrTail } from './log.ts';
 
 test('logger writes daily JSONL with redacted keys and masked tokens', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-log-test-'));
@@ -96,31 +91,6 @@ test('writeCrash strips tokens and secrets from stack trace', () => {
     expect(text).not.toContain(apiKey);
     expect(text).toContain('Secr…');
     expect(text).toContain('[REDACTED]');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('cleanupOldLogs removes jsonl and crash files older than 14 days', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'geo-prune-test-'));
-  try {
-    const now = Date.UTC(2026, 10, 13, 12, 0, 0);
-    const oldLog = path.join(dir, '2026-10-20.jsonl');
-    const oldCrash = path.join(dir, 'crash-2026-10-20.log');
-    const recentLog = path.join(dir, '2026-11-12.jsonl');
-    writeFileSync(oldLog, '{}\n');
-    writeFileSync(oldCrash, 'stack\n');
-    writeFileSync(recentLog, '{}\n');
-
-    const oldDate = new Date(now - 15 * 86_400_000);
-    utimesSync(oldLog, oldDate, oldDate);
-    utimesSync(oldCrash, oldDate, oldDate);
-
-    const removed = cleanupOldLogs(dir, now);
-    expect(removed).toBe(2);
-    expect(existsSync(oldLog)).toBe(false);
-    expect(existsSync(oldCrash)).toBe(false);
-    expect(existsSync(recentLog)).toBe(true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

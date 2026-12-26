@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.44] - 2026-12-25
+
+### Changed
+
+- **Logs are kept** The server no longer deletes log files and crash reports older than 14 days. They stay in the data folder until you remove them, and the diagnostics notice says so. Storage snapshots include the dated logs, so they grow over time.
+
 ## [0.7.43] - 2026-12-25
 
 ### Changed
