@@ -1,7 +1,8 @@
+import { selectedCameraModes } from '../../shared/camera.ts';
 import type { Opening } from '../../shared/dejavu.ts';
 import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
-import { commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
+import { commonPanoramas, commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
 import { refreshGhostLobby, snapshotGhosts } from './ghost-lobby.ts';
 import { drawGhost, type GhostPlan } from './ghost-schedule.ts';
 import { occupiedSeats } from './seats.ts';
@@ -19,6 +20,14 @@ function roster(state: RoomState): Record<string, string> {
   return Object.fromEntries(occupiedSeats(state).map((p) => [p.id, p.profileId ?? '']));
 }
 
+/**
+ * Turning around finds a familiar place from any start. A locked or brief view has to open the
+ * way everyone saw it, and one such mode among the selected ones can come up in any round.
+ */
+function canLookAround({ settings }: RoomState): boolean {
+  return selectedCameraModes(settings).every((mode) => mode === 'moving' || mode === 'stationary');
+}
+
 /** Missing or duplicate profiles yield an empty intersection, never a smaller roster. */
 export function buildDejavu(
   state: RoomState,
@@ -26,14 +35,17 @@ export function buildDejavu(
   now: number,
 ): DejavuMatch {
   const profiles = roster(state);
-  const views = commonViews(
+  const query = [
     records,
     Object.values(profiles),
     state.settings.region,
     now,
     state.fakeMode,
-  );
-  return { profiles, remaining: distinctPanoramas(views) };
+  ] as const;
+  const remaining = canLookAround(state)
+    ? commonPanoramas(...query)
+    : distinctPanoramas(commonViews(...query));
+  return { profiles, remaining };
 }
 
 export function requiresLockedViewer(opening: Opening): boolean {
@@ -93,6 +105,7 @@ export function refreshDejavuCount(
     previous?.dejavuCount !== undefined &&
     previous.fakeMode === state.fakeMode &&
     previous.settings.region === state.settings.region &&
+    canLookAround(previous) === canLookAround(state) &&
     (previous.players === state.players ||
       JSON.stringify(roster(previous)) === JSON.stringify(roster(state)))
   )

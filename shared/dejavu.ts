@@ -30,5 +30,5 @@ export type Previous = z.infer<typeof previousSchema>;
 
 export function dejavuShortage(count: number, required: number): string | null {
   if (count >= required) return null;
-  return `Для «Дежавю» не хватает общих панорам: доступно ${String(count)}, нужно ${String(required)}. Смените регион или карту.`;
+  return `Для «Дежавю» не хватает общих панорам: доступно ${String(count)}, нужно ${String(required)}. Сыграйте этим составом обычную партию, уменьшите число раундов или смените регион.`;
 }

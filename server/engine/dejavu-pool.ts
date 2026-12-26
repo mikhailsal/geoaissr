@@ -6,6 +6,7 @@ import type { LatLng } from '../../shared/score.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { isPlaceInRegion, isoCodesOfCountryIds } from '../maps/countries.ts';
 import { uniquePinCountryId } from '../maps/country-boundaries.ts';
+import type { HistoryRecord, HistoryRound } from '../storage/legacy-openings.ts';
 
 /** Never project this object; only the target and opening go to preparation. */
 export interface Candidate extends LatLng {
@@ -18,9 +19,19 @@ export interface Candidate extends LatLng {
   previousByProfile: Record<string, Previous>;
 }
 
-type Round = MatchRecord['rounds'][number];
 type Attempt = PrivateOpening['attempts'][number];
 type Target = Omit<Candidate, 'previousByProfile'>;
+
+/** What a round proves: its panorama, who was there and, unless lost, the view they started from. */
+interface Scene {
+  panoId: string;
+  opening?: Opening;
+  countryId?: string;
+  seen: { profileId: string; previous: Previous }[];
+}
+
+// Every interactive round before views were recorded opened facing north at zoom zero.
+const NORTH: Opening = { heading: 0, pitch: 0, horizontalFov: 180 };
 
 // Exact real lookups reject the fake service's reserved ID prefix.
 function synthetic(panoId: string): boolean {
@@ -36,16 +47,17 @@ function viewKey(id: string, opening: Opening): string {
   ]);
 }
 
-function targetOf(round: Round, evidence: PrivateOpening, region: RegionId): Target | undefined {
+function targetOf(round: HistoryRound, scene: Scene, region: RegionId): Target | undefined {
   const { targetLat: lat, targetLng: lng, countryNameRu } = round;
-  const { panoId, pitch, horizontalFov } = evidence;
+  const { panoId, opening: evidence = NORTH } = scene;
+  const { pitch, horizontalFov } = evidence;
   const { fakeSceneIndex } = round;
   if (![evidence.heading, pitch, horizontalFov].every(Number.isFinite)) return;
   if (Math.abs(pitch) > 90 || horizontalFov <= 0 || horizontalFov > 180) return;
   if (!panoId.trim() || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
   if (synthetic(panoId) && fakeSceneIndex === undefined) return;
-  const countryId = round.countryId ?? uniquePinCountryId({ lat, lng });
+  const countryId = round.countryId ?? scene.countryId ?? uniquePinCountryId({ lat, lng });
   if (!countryId) return;
   const [iso] = isoCodesOfCountryIds([countryId]);
   if (!iso || !isPlaceInRegion(iso, { lat, lng }, region)) return;
@@ -67,7 +79,7 @@ function targetOf(round: Round, evidence: PrivateOpening, region: RegionId): Tar
 
 /** A mixed game's aggregate flags never identify its draw. */
 export function priorCamera(
-  record: MatchRecord,
+  record: Omit<MatchRecord, 'rounds'>,
   roundNumber: number,
   actual?: Camera,
 ): Camera | undefined {
@@ -93,7 +105,11 @@ export function priorCamera(
   };
 }
 
-function priorAnswer(record: MatchRecord, round: Round, attempt: Attempt): Previous | undefined {
+function priorAnswer(
+  record: HistoryRecord,
+  round: HistoryRound,
+  attempt: Attempt,
+): Previous | undefined {
   const participant = record.participants.find((p) => p.id === attempt.id);
   if (!participant || participant.isAi || participant.profileId !== attempt.profileId) return;
   const answer = round.answers?.find((a) => a.id === attempt.id);
@@ -114,47 +130,88 @@ function priorAnswer(record: MatchRecord, round: Round, attempt: Attempt): Previ
   };
 }
 
+/** A saved pin stands in for the display report that older clients never sent. */
+function recoveredScene(record: HistoryRecord, round: HistoryRound): Scene | undefined {
+  const { recovered, roundNumber } = round;
+  if (!recovered) return;
+  const { panoId, countryId, endedAtMs } = recovered;
+  const camera = priorCamera(record, roundNumber);
+  const movement = camera?.mode === 'blink' ? camera.movement : camera?.mode;
+  const seen: Scene['seen'] = [];
+  for (const { id, lat, lng, distanceKm, bot, ghost } of round.answers ?? []) {
+    const person = record.participants.find((p) => p.id === id);
+    if (!person?.profileId || person.isAi || person.isGhost || bot || ghost) continue;
+    if (lat === null || lng === null) continue;
+    seen.push({
+      profileId: person.profileId,
+      previous: { seenAtMs: endedAtMs, pin: { lat, lng }, distanceKm, ...(camera && { camera }) },
+    });
+  }
+  // NMPZ picked a random heading that nothing saved.
+  const north = movement === 'moving' || movement === 'stationary';
+  return { panoId, countryId, seen, ...(north && { opening: NORTH }) };
+}
+
+function sceneOf(record: HistoryRecord, round: HistoryRound): Scene | undefined {
+  const evidence = round.privateOpening;
+  if (!evidence) return recoveredScene(record, round);
+  const { panoId, heading, pitch, horizontalFov, attempts } = evidence;
+  const seen = attempts.flatMap((attempt) => {
+    const previous = priorAnswer(record, round, attempt);
+    return previous ? [{ profileId: attempt.profileId, previous }] : [];
+  });
+  return { panoId, opening: { heading, pitch, horizontalFov }, seen };
+}
+
 interface Group {
   target: Target;
+  /** A recorded view beats a newer one that was lost. */
+  known: boolean;
   latest: number;
   previous: Map<string, Previous>;
+}
+type MatchBy = 'view' | 'panorama';
+
+interface Query {
+  by: MatchBy;
+  roster: ReadonlySet<string>;
+  region: RegionId;
+  beforeMs: number;
 }
 
 function collectRound(
   groups: Map<string, Group>,
-  record: MatchRecord,
-  round: Round,
-  roster: Set<string>,
-  region: RegionId,
-  beforeMs: number,
+  round: HistoryRound,
+  scene: Scene,
+  { by, roster, region, beforeMs }: Query,
 ) {
-  const evidence = round.privateOpening;
-  if (!evidence) return;
+  const known = scene.opening !== undefined;
+  if (by === 'view' && !known) return;
   let target: Target | undefined;
-  for (const attempt of evidence.attempts) {
-    if (!roster.has(attempt.profileId) || attempt.exposedAtMs >= beforeMs) continue;
-    const previous = priorAnswer(record, round, attempt);
-    if (!previous) continue;
-    target ??= targetOf(round, evidence, region);
+  for (const { profileId, previous } of scene.seen) {
+    if (!roster.has(profileId) || previous.seenAtMs >= beforeMs) continue;
+    target ??= targetOf(round, scene, region);
     if (!target) return;
-    const group = groups.get(target.key) ?? {
+    const key = by === 'view' ? target.key : target.panoId;
+    const group = groups.get(key) ?? {
       target,
+      known,
       latest: -1,
       previous: new Map<string, Previous>(),
     };
-    const last = group.previous.get(attempt.profileId);
-    if (last && last.seenAtMs >= previous.seenAtMs) continue;
-    group.previous.set(attempt.profileId, previous);
-    if (group.latest < previous.seenAtMs) {
+    groups.set(key, group);
+    if (known === group.known ? group.latest < previous.seenAtMs : known) {
       group.latest = previous.seenAtMs;
       group.target = target;
+      group.known = known;
     }
-    groups.set(target.key, group);
+    const last = group.previous.get(profileId);
+    if (!last || last.seenAtMs < previous.seenAtMs) group.previous.set(profileId, previous);
   }
 }
 
 /** Synthetic IDs can be reused by point maps at different places. Never merge such scenes. */
-function ambiguousScenes(records: readonly MatchRecord[], beforeMs: number): Set<string> {
+function ambiguousScenes(records: readonly HistoryRecord[], beforeMs: number): Set<string> {
   const seen = new Map<string, string>();
   const conflicts = new Set<string>();
   for (const record of records) {
@@ -171,9 +228,9 @@ function ambiguousScenes(records: readonly MatchRecord[], beforeMs: number): Set
   return conflicts;
 }
 
-/** Intersect requested views, not source maps, camera modes, names or roster membership. */
-export function commonViews(
-  records: readonly MatchRecord[],
+function intersect(
+  by: MatchBy,
+  records: readonly HistoryRecord[],
   profiles: readonly string[],
   region: RegionId,
   beforeMs: number,
@@ -185,9 +242,9 @@ export function commonViews(
   const groups = new Map<string, Group>();
   for (const record of records) {
     for (const round of record.rounds) {
-      const opening = round.privateOpening;
-      if (!opening || (fakeMode !== undefined && synthetic(opening.panoId) !== fakeMode)) continue;
-      collectRound(groups, record, round, roster, region, beforeMs);
+      const scene = sceneOf(record, round);
+      if (!scene || (fakeMode !== undefined && synthetic(scene.panoId) !== fakeMode)) continue;
+      collectRound(groups, round, scene, { by, roster, region, beforeMs });
     }
   }
   const views: Candidate[] = [];
@@ -196,6 +253,29 @@ export function commonViews(
     views.push({ ...target, previousByProfile: Object.fromEntries(previous) });
   }
   return views;
+}
+
+/** Intersect requested views, not source maps, camera modes, names or roster membership. */
+export function commonViews(
+  records: readonly HistoryRecord[],
+  profiles: readonly string[],
+  region: RegionId,
+  beforeMs: number,
+  fakeMode?: boolean,
+): Candidate[] {
+  return intersect('view', records, profiles, region, beforeMs, fakeMode);
+}
+
+/**
+ * Panoramas everyone has been in, whichever way each of them faced. Start from a view they all
+ * saw if there is one, then from the latest recorded view, then facing north.
+ */
+export function commonPanoramas(...query: Parameters<typeof commonViews>): Candidate[] {
+  const shared = new Map(distinctPanoramas(commonViews(...query)).map((v) => [v.panoId, v]));
+  return intersect('panorama', ...query).map((panorama) => {
+    const view = shared.get(panorama.panoId);
+    return view ? { ...view, previousByProfile: panorama.previousByProfile } : panorama;
+  });
 }
 
 /** Keep the view whose least recent participant saw it most recently. */

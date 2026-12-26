@@ -27,7 +27,18 @@ const logSchema = z.object({
     args: pointSchema.extend({ summary: z.string().optional(), conclusion: z.string().optional() }),
   }),
 });
-export const archiveSchema = z.object({ version: z.literal(1), answers: z.record(guessSchema) });
+const recoveredOpeningSchema = z.object({
+  panoId: z.string().min(1),
+  countryId: z.string().min(1),
+  endedAtMs: z.number().int().nonnegative(),
+});
+/** The panorama of a round played before the server recorded who saw which view. */
+export type RecoveredOpening = z.infer<typeof recoveredOpeningSchema>;
+export const archiveSchema = z.object({
+  version: z.literal(1),
+  answers: z.record(guessSchema),
+  openings: z.record(recoveredOpeningSchema).optional(),
+});
 type LogEntry = { at: number; correlationKey: string; guess: Guess };
 
 function correlation(matchId: string, round: number, botId: string): string {
@@ -61,7 +72,7 @@ function readLogLine(line: string): LogEntry | undefined {
   }
 }
 
-function timeRange(record: MatchRecord): { start: number; end: number } | undefined {
+export function timeRange(record: MatchRecord): { start: number; end: number } | undefined {
   const start = Date.parse(record.startedAt);
   const end = Date.parse(record.endedAt);
   return Number.isFinite(start) && Number.isFinite(end) && start <= end
@@ -69,7 +80,7 @@ function timeRange(record: MatchRecord): { start: number; end: number } | undefi
     : undefined;
 }
 
-function filesForLegacyMatches(logsDir: string, records: MatchRecord[]): string[] {
+export function filesForLegacyMatches(logsDir: string, records: MatchRecord[]): string[] {
   const ranges = records.flatMap((record) => timeRange(record) ?? []);
   try {
     return readdirSync(logsDir, { withFileTypes: true }).flatMap((entry) => {
@@ -146,11 +157,15 @@ function recoverRecord(
   return changed;
 }
 
-function readArchive(file: string): { answers: Record<string, Guess>; writable: boolean } {
+export function readArchive(file: string): {
+  answers: Record<string, Guess>;
+  openings?: Record<string, RecoveredOpening>;
+  writable: boolean;
+} {
   try {
     const result = archiveSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
     return result.success
-      ? { answers: result.data.answers, writable: true }
+      ? { answers: result.data.answers, openings: result.data.openings, writable: true }
       : { answers: {}, writable: false };
   } catch (error) {
     return { answers: {}, writable: (error as NodeJS.ErrnoException).code === 'ENOENT' };
@@ -178,7 +193,7 @@ export function recoverLegacyAnswers(
   records: readonly MatchRecord[],
   onError: () => void,
 ): LegacyAnswers {
-  const { answers, writable } = readArchive(file);
+  const { answers, openings, writable } = readArchive(file);
   const legacy = records.filter((record) =>
     record.rounds.some((round) => round.answers === undefined && round.bots.length),
   );
@@ -196,8 +211,9 @@ export function recoverLegacyAnswers(
   }
   if (changed) {
     try {
-      if (writable) writeLegacyReplayArchive(file, { version: 1, answers });
-      else onError();
+      if (writable) {
+        writeLegacyReplayArchive(file, { version: 1, answers, ...(openings && { openings }) });
+      } else onError();
     } catch {
       onError();
     }

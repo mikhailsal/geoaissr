@@ -35,15 +35,18 @@ test('a delayed room restore cannot reserve a seat for a replacement cookie with
     await page.addInitScript(() => {
       Reflect.deleteProperty(Navigator.prototype, 'locks');
     });
-    await page.route(
-      '**/api/account/me',
-      async (route) => {
-        const response = await route.fetch();
-        await enroll(other, `${origin}/#invite=${encodeURIComponent(token)}`, 'boris');
-        await route.fulfill({ response });
-      },
-      { times: 1 },
-    );
+    // Not `times: 1`: it turns interception off as the join leaves, and Playwright can miss it.
+    let switched = false;
+    await page.route('**/api/account/me', async (route) => {
+      if (switched) {
+        await route.continue();
+        return;
+      }
+      switched = true;
+      const response = await route.fetch();
+      await enroll(other, `${origin}/#invite=${encodeURIComponent(token)}`, 'boris');
+      await route.fulfill({ response });
+    });
     const sockets: string[] = [];
     page.on('websocket', (socket) => {
       if (new URL(socket.url()).pathname === '/ws') sockets.push(socket.url());

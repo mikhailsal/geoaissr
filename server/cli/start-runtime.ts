@@ -26,7 +26,7 @@ import type { ManagedProcess } from '../proc/spawn.ts';
 import { spawnManaged } from '../proc/spawn.ts';
 import { loadHarnessVerified } from '../storage/harness-verified.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
-import { loadWinsHistory } from './wins-history.ts';
+import { loadMatchHistory } from './wins-history.ts';
 import { createSettingsWriter, writeResetSettings } from './settings-writer.ts';
 import type { LoadOutcome } from '../storage/migrate.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
@@ -217,7 +217,7 @@ interface ConfiguredShellOptions {
 
 export function buildConfiguredShell(opts: ConfiguredShellOptions): RoomShell {
   let shellRef: RoomShell | null = null;
-  const history = loadWinsHistory(opts.paths.matchesFile, opts.logger);
+  const history = loadMatchHistory(opts.paths, opts.logger);
   const initialState = { ...opts.initialState, winsWarning: history.warning };
   const shell = createRoomShell(initialState, {
     matchRecords: history.records,

@@ -538,15 +538,17 @@ for (const delivery of ['received', 'lost'] as const) {
       try {
         if (delivery === 'lost') {
           let status = 0;
-          await page.route(
-            '**/api/account/logout',
-            async (route) => {
-              const response = await route.fetch();
-              status = response.status();
-              await route.abort('failed');
-            },
-            { times: 1 },
-          );
+          // Not `times: 1`: it turns interception off as the next request leaves, and Playwright
+          // can then miss that request and its response.
+          await page.route('**/api/account/logout', async (route) => {
+            if (status) {
+              await route.continue();
+              return;
+            }
+            const response = await route.fetch();
+            status = response.status();
+            await route.abort('failed');
+          });
           const recovery = page.waitForResponse(
             (response) => response.url().endsWith('/api/account/me') && response.status() === 503,
           );
