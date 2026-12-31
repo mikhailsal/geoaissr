@@ -378,6 +378,45 @@ const SIZES = [
   [812, 375],
 ] as const;
 
+async function captureBefore(page: Page, state: 'none-ready' | 'last-unready'): Promise<void> {
+  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return;
+  await expect(label(page, 'Дима')).toHaveText('Не готов');
+  await expect(label(page, 'Картограф океана')).toHaveText(
+    state === 'none-ready' ? 'Не готов' : '✓ Готов',
+  );
+  await expect(prompt(page)).toHaveCount(state === 'none-ready' ? 0 : 1);
+  const stage = page.getByRole('region', { name: 'Сцена лобби' });
+  for (const [width, height] of [
+    [3840, 2160],
+    [5120, 1440],
+    [1280, 720],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(stage).toHaveCSS('min-height', `${height}px`);
+    await expect(stage.locator('article canvas[data-avatar-renderer]:visible')).toHaveCount(7);
+    await expect(page.getByText('Загружаем персонажей', { exact: true })).toHaveCount(0);
+    // Container units can lag the seats by a paint after a resize.
+    await expect
+      .poll(() =>
+        stage.evaluate(async (root) => {
+          await document.fonts.ready;
+          const layout = async () => {
+            await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+            return JSON.stringify(
+              Array.from(
+                root.querySelectorAll('.seats, article, .figure, .ready-prompt, .action-area'),
+                (node) => node.getBoundingClientRect(),
+              ),
+            );
+          };
+          return (await layout()) === (await layout());
+        }),
+      )
+      .toBe(true);
+    await capture(page, `lobby-before-${state}-${width}x${height}`);
+  }
+}
+
 test('the primary action keeps its place and leaves the stage clear at every size', async ({
   browser,
 }) => {
@@ -387,8 +426,10 @@ test('the primary action keeps its place and leaves the stage clear at every siz
     const held = await holdReadiness(last);
     await join(last, app.guestUrl, 'Дима');
     await join(other, app.guestUrl, 'Картограф океана');
+    await captureBefore(last, 'none-ready');
     await readyButton(other).click();
     await expect(prompt(last)).toBeVisible();
+    await captureBefore(last, 'last-unready');
     const before = new Map<number, Awaited<ReturnType<typeof expectAction>>>();
     for (const [width, height] of SIZES) {
       for (const page of [host, last]) await page.setViewportSize({ width, height });
