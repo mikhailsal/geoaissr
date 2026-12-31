@@ -211,7 +211,7 @@ export class GameStore extends GameCommands {
         };
       },
       onState: (msg) => {
-        this.applyStateUpdate(msg.serverNow, msg.view);
+        this.applyStateUpdate(msg.serverNow, msg.view, msg.lobbySeq);
       },
       onFinalBotCard: this.onFinalBotCard.bind(this),
       onRoundClosing: (gen) => {
@@ -264,7 +264,7 @@ export class GameStore extends GameCommands {
     else this.authError = 'unreachable';
   }
 
-  private applyStateUpdate(serverNow: number, view: ClientViewState): void {
+  private applyStateUpdate(serverNow: number, view: ClientViewState, lobbySeq?: number): void {
     this.clock.seed(serverNow, Date.now());
     const prevRound = this.view?.roundNumber;
     const prevPhase = this.view?.phase;
@@ -274,7 +274,7 @@ export class GameStore extends GameCommands {
       this.startMatchSeq = null;
     }
     this.syncVisionChecks(view);
-    this.onResultsView(this.view, view);
+    this.onResultsView(this.view, view, lobbySeq);
     this.view = view;
     this.connectionState = 'connected';
     this.reconnectAttempt = 0;

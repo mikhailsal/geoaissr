@@ -32,7 +32,7 @@
   }
 
   function start(force: boolean, playerIds: string[]): void {
-    onStart(force ? { gen: view.gen, playerIds } : undefined);
+    onStart(force ? { gen: view.gen, playerIds, cancellation: view.lobbyCancellation } : undefined);
   }
 </script>
 

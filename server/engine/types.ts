@@ -143,6 +143,8 @@ export interface RoomState {
   damageForfeits?: Record<string, { roundNumber: number; after?: boolean }>;
   cameraSchedule?: readonly CameraMode[];
   lobbyReadyIds?: string[];
+  lobbyCancelledIds?: string[];
+  lobbyCancellation?: number;
   wins6h: { byProfileId: Record<string, number>; byBotId: Record<string, number> };
   matchId: string;
   gen: number;
@@ -271,7 +273,7 @@ export type EngineEvent =
   | { type: 'quota_updated'; quotaSummary: QuotaSummaryView; quotaWarning?: string }
   | { type: 'tunnel_updated'; tunnel: TunnelStatusView }
   | { type: 'player_viewport'; playerId: string; viewport: FrameSize }
-  | { type: 'lobby_ready'; playerId: string; gen: number }
+  | { type: 'lobby_ready' | 'lobby_unready'; playerId: string; gen: number }
   | {
       type: 'start_match';
       playerId: string;

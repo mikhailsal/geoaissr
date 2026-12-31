@@ -66,3 +66,11 @@ test('someone reading the last final has no readiness label, even with a recorde
     undefined,
   ]);
 });
+
+test('a cancelled snapshot mutes only the cue, never the status, until the flag clears', () => {
+  const waiting = room([host, seat('me'), seat('lena')], ['lena']);
+  const cancelled = { ...waiting, lobbyCancelled: true as const };
+  expect(viewerHoldsLobby(cancelled)).toBe(false);
+  expect(lobbyReadiness(cancelled, 'me')).toBe('unready');
+  expect(viewerHoldsLobby({ ...cancelled, lobbyCancelled: undefined })).toBe(true);
+});

@@ -440,3 +440,141 @@ test('NMPZ freezes the last of two back-to-back viewport pings', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+type LobbyPeer = Awaited<ReturnType<typeof connectWsAndCollect>>;
+
+async function lobbyCommand(
+  peer: LobbyPeer,
+  command: {
+    type: string;
+    seq: number;
+    gen?: number;
+    lobbyReady?: boolean;
+    confirmedReaders?: { gen: number; playerIds: string[]; cancellation?: number };
+  },
+  result = 'ok',
+) {
+  peer.ws.send(JSON.stringify(command));
+  const ack = await waitForRoomMessage(
+    peer,
+    (message) => message.type === 'ack' && message.seq === command.seq,
+  );
+  expect(ack).toMatchObject({ result });
+}
+
+function lobbyPeers(dir: string) {
+  const { shell, srv } = setupTestServer(dir);
+  const url = srv.baseUrl.replace('http://', 'ws://') + '/ws';
+  const sockets: WebSocket[] = [];
+  const close = () => {
+    for (const socket of sockets) socket.close();
+    srv.stop();
+    shell.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  };
+  const join = async () => {
+    const host = await joinPinTestPeer(url, 'host-secret-tok', 'Host', 'p-1');
+    sockets.push(host.ws);
+    const guest = await connectWsAndCollect(url);
+    sockets.push(guest.ws);
+    const hello = invitation('guest-secret-tok');
+    guest.ws.send(JSON.stringify(hello));
+    expect((await guest.nextMsg()).type).toBe('hello_ok');
+    guest.ws.send(JSON.stringify(acceptedJoin(1, 'Guest', 'p-2')));
+    const joined = await waitForRoomMessage(guest, (m) => m.type === 'join_ok');
+    if (joined.type !== 'join_ok') throw new Error('Missing credentials');
+    const { playerId, playerSecret } = joined;
+    const restore = async () => {
+      guest.ws.close();
+      await waitForRoomMessage(
+        host,
+        (m) => m.type === 'state' && m.view.players.some((p) => p.id === playerId && !p.connected),
+      );
+      const next = await connectWsAndCollect(url);
+      sockets.push(next.ws);
+      next.ws.send(JSON.stringify({ ...hello, playerId, playerSecret }));
+      expect(await next.nextMsg()).toMatchObject({ type: 'hello_ok', restoredPlayerId: playerId });
+      return next;
+    };
+    return { host, guest, playerId, gen: shell.getState().gen, restore };
+  };
+  return { join, close, state: () => shell.getState() };
+}
+
+test('same-socket replays cannot toggle readiness; reconnect restores cancellation but resets seq', async () => {
+  const room = lobbyPeers(mkdtempSync(path.join(tmpdir(), 'geo-lobby-replay-')));
+  try {
+    const { host, guest, gen, playerId, restore } = await room.join();
+    const ready = { type: 'lobby_ready', gen, seq: 22 };
+    const cancel = { type: 'lobby_unready', gen, seq: 23 };
+    await lobbyCommand(guest, ready);
+    guest.ws.send(JSON.stringify(cancel));
+    // Read the correlated snapshot before consuming the acknowledgement.
+    const own = await waitForRoomMessage(guest, (m) => m.type === 'state' && m.lobbySeq === 23);
+    expect(own).toMatchObject({ view: { lobbyReadyIds: [], lobbyCancelled: true } });
+    const remote = await waitForRoomMessage(
+      host,
+      (m) => m.type === 'state' && m.view.lobbyCancellation === 1,
+    );
+    if (remote.type !== 'state') throw new Error('Missing host snapshot');
+    expect(remote.lobbySeq).toBeUndefined();
+    expect(remote.view.lobbyReadyIds).toEqual([]);
+    await waitForRoomMessage(guest, (m) => m.type === 'ack' && m.seq === 23);
+    await lobbyCommand(guest, ready);
+    await lobbyCommand(guest, { ...ready, seq: 23 });
+    expect(room.state().lobbyReadyIds).toEqual([]);
+    await lobbyCommand(guest, { ...ready, seq: 24 });
+    await lobbyCommand(guest, cancel);
+    expect(room.state().lobbyReadyIds).toEqual([playerId]);
+    await lobbyCommand(guest, { ...cancel, seq: 25 });
+    const restored = await restore();
+    expect(await waitForRoomMessage(restored, (m) => m.type === 'state')).toMatchObject({
+      view: { lobbyCancelled: true, lobbyReadyIds: [] },
+    });
+    await lobbyCommand(restored, { ...ready, seq: 1 });
+    expect(room.state().lobbyReadyIds).toEqual([playerId]);
+  } finally {
+    room.close();
+  }
+});
+
+test('withdrawal beats a queued start with the same names; only a fresh warning can start', async () => {
+  const room = lobbyPeers(mkdtempSync(path.join(tmpdir(), 'geo-lobby-cancel-')));
+  try {
+    const { host, guest, gen, playerId } = await room.join();
+    const confirmedReaders = { gen, playerIds: [playerId] };
+    const start = { type: 'start_match', lobbyReady: true, seq: 2, confirmedReaders };
+    await lobbyCommand(guest, { type: 'lobby_ready', seq: 2, gen });
+    await lobbyCommand(guest, { type: 'lobby_unready', seq: 3, gen });
+    await lobbyCommand(host, start, 'forbidden');
+    await lobbyCommand(host, { type: 'start_match', seq: 3 }, 'forbidden');
+    expect(room.state().phase).toBe('LOBBY');
+    await lobbyCommand(host, {
+      ...start,
+      seq: 4,
+      confirmedReaders: { ...confirmedReaders, cancellation: 1 },
+    });
+    expect(room.state().phase).not.toBe('LOBBY');
+    expect(room.state().lobbyCancelledIds).toBeUndefined();
+    expect(room.state().lobbyCancellation).toBeUndefined();
+  } finally {
+    room.close();
+  }
+});
+
+test('start beats late cancellation without mutating the match', async () => {
+  const room = lobbyPeers(mkdtempSync(path.join(tmpdir(), 'geo-lobby-start-')));
+  try {
+    const { host, guest, gen } = await room.join();
+    await lobbyCommand(guest, { type: 'lobby_ready', seq: 2, gen });
+    await lobbyCommand(host, { type: 'start_match', lobbyReady: true, seq: 2 });
+    const match = room.state().matchId;
+    await lobbyCommand(guest, { type: 'lobby_unready', seq: 3, gen }, 'invalid');
+    expect(room.state().matchId).toBe(match);
+    expect(room.state().phase).not.toBe('LOBBY');
+    expect(room.state().lobbyReadyIds).toBeUndefined();
+    expect(room.state().lobbyCancelledIds).toBeUndefined();
+  } finally {
+    room.close();
+  }
+});

@@ -43,6 +43,7 @@ function removePlayer(state: RoomState, playerId: string): RoomState {
     ...state,
     players,
     playerOrder: state.playerOrder.filter((id) => id !== playerId),
+    lobbyCancelledIds: state.lobbyCancelledIds?.filter((id) => id !== playerId),
     lobbyReadyIds: state.lobbyReadyIds?.filter((id) => id !== playerId),
   };
 }
@@ -439,6 +440,7 @@ function reduceEvent(
     case 'apply_bot_preset':
       return handleApplyBotPreset(state, event.playerId, event.botId, event.preset);
     case 'lobby_ready':
+    case 'lobby_unready':
       return handleLobbyReady(state, event);
     case 'start_match':
       return handleStartMatch(state, event, now, records, refreshQuota);

@@ -128,9 +128,8 @@
     if (actingBot && !actor) actingBot = '';
   });
 
-  // A remote lineup change can remove a focused performer or the entire pager. The prompt also
-  // disappears without a new view, as soon as its request is on the way.
-  const focusable = $derived({ visible, prompted });
+  // Roster changes remove performers; a pending request disables both actions.
+  const focusable = $derived({ visible, readyAction, connected });
   $effect.pre(() => {
     if (focusable.visible.length && !revealFocus && scene) keepStageFocus(scene);
   });
@@ -186,7 +185,10 @@
         <LobbyPerformer
           member={p}
           readiness={lobbyReadiness(view, p.id)}
-          onReady={prompted && p.id === view.viewerId ? onReady : undefined}
+          onReady={p.id === view.viewerId ? onReady : undefined}
+          {prompted}
+          {connected}
+          pending={readyAction === 'pending'}
           position={i}
           count={visible.length}
           {narrowSix}

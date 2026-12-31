@@ -101,11 +101,14 @@ export function handleStartMatch(
   if (confirmedReaders && confirmedReaders.gen !== state.gen) {
     return { state, effects: [], ack: 'invalid' };
   }
+  // Legacy tabs cannot silently skip a guest who deliberately withdrew readiness.
+  const checkGuests = !legacyLobby || state.lobbyCancellation !== undefined;
+  const currentWarning = (confirmedReaders?.cancellation ?? 0) === (state.lobbyCancellation ?? 0);
   const unconfirmed = Object.values(state.players).some(
     (p) =>
       p.connected &&
-      (p.finalViewerId || (!legacyLobby && !p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
-      !confirmedReaders?.playerIds.includes(p.id),
+      (p.finalViewerId || (checkGuests && !p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
+      (!currentWarning || !confirmedReaders?.playerIds.includes(p.id)),
   );
   if (unconfirmed) {
     return { state, effects: [], ack: 'forbidden' };
@@ -118,6 +121,8 @@ export function handleStartMatch(
     ghostPlan: ghostPlan && structuredClone(ghostPlan),
     previousFinal: undefined,
     lobbyReadyIds: undefined,
+    lobbyCancelledIds: undefined,
+    lobbyCancellation: undefined,
     players: state.previousFinal
       ? Object.fromEntries(
           Object.entries(state.players).map(([id, p]) => [id, { ...p, finalViewerId: undefined }]),

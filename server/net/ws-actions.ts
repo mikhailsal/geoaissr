@@ -393,6 +393,7 @@ export function dispatchEngineClientMessage(
     case 'remove_ghost':
     case 'client_error':
     case 'lobby_ready':
+    case 'lobby_unready':
     case 'retry_round':
       return shell.dispatch({ ...msg, playerId }) ?? 'ok';
     case 'set_pin':

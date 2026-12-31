@@ -327,6 +327,9 @@ export interface ClientViewState extends CameraOptions, ScoringRules, GhostView 
   showMatchStandings: boolean;
   pauseEveryRounds: number;
   lobbyReadyIds?: string[];
+  lobbyCancellation?: number;
+  /** This viewer deliberately cancelled and has not confirmed again. */
+  lobbyCancelled?: true;
   pushEnabled: boolean;
   pushSeconds: number;
   allowBotPush: boolean;
@@ -488,6 +491,8 @@ export type ServerMessage =
     }
   | {
       type: 'state';
+      /** Present on the initiating connection's readiness update only. */
+      lobbySeq?: number;
       serverNow: number;
       version: number;
       view: ClientViewState;

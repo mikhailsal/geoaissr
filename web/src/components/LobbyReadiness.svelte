@@ -2,15 +2,37 @@
   import { RU } from '../i18n/ru';
   import type { LobbyReadiness } from '../lib/lobby-readiness';
 
-  let { state, onReady }: { state: LobbyReadiness; onReady?: () => void } = $props();
+  let {
+    state,
+    onReady,
+    prompted,
+    connected,
+    pending,
+  }: {
+    state: LobbyReadiness;
+    onReady?: () => void;
+    prompted: boolean;
+    connected: boolean;
+    pending: boolean;
+  } = $props();
 </script>
 
-<!-- The nameplate describes the same status to screen readers. -->
-{#if onReady && state === 'unready'}
-  <button type="button" class="ready-prompt" aria-label={RU.lobby.promptAction} onclick={onReady}
-    >{RU.lobby.prompt}</button
+{#if onReady}
+  <button
+    type="button"
+    class="ready-prompt"
+    class:prompted
+    class:confirmed={state === 'ready'}
+    disabled={!connected || pending}
+    aria-busy={pending}
+    onclick={onReady}
   >
+    {#if pending}{RU.results.readyPending}
+    {:else if state === 'ready'}{RU.lobby.cancelReady}
+    {:else}{RU.lobby.readyAction}{/if}
+  </button>
 {:else if state === 'ready'}
+  <!-- The nameplate describes the same status to screen readers. -->
   <span class="status ready-mark" aria-hidden="true">✓ {RU.lobby.ready}</span>
 {:else}
   <span class="status unready" aria-hidden="true">{RU.lobby.unready}</span>
@@ -39,40 +61,48 @@
     color: var(--signal);
   }
   .ready-prompt {
-    position: relative;
-    min-height: var(--control-h);
-    padding-inline: var(--sp-3);
-    border-color: var(--signal);
+    width: clamp(160px, 14cqw, 260px);
+    height: var(--button-h);
+    min-height: 0;
+    padding: 0 var(--sp-1);
+    border-color: transparent;
     border-radius: var(--radius-md);
     color: var(--paint-ink);
-    background: var(--signal);
-    box-shadow: 0 0 10px 1px var(--signal);
-    font-size: var(--text-base);
+    background: var(--paint);
+    font-size: var(--text-lg);
+    font-weight: 800;
     pointer-events: auto;
     cursor: pointer;
+    touch-action: manipulation;
   }
-  /* A tail points the bubble at its character. */
-  .ready-prompt::after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    border: 6px solid transparent;
-    border-top-color: var(--signal);
-    border-bottom: 0;
-    transform: translateX(-50%);
+  .ready-prompt:not(.confirmed, [aria-busy='true']) {
+    text-transform: uppercase;
   }
-  .ready-prompt:hover {
+  .confirmed {
+    background: var(--ok);
+  }
+  .confirmed,
+  .ready-prompt[aria-busy='true'] {
+    font-size: clamp(0.875rem, 1.1cqw, 1.125rem);
+    white-space: normal;
+  }
+  .ready-prompt:disabled {
+    cursor: not-allowed;
+  }
+  .ready-prompt:hover:enabled {
     border-color: var(--paper);
   }
+  .prompted {
+    box-shadow: 0 0 10px 1px var(--paint);
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .ready-prompt {
+    .prompted {
       animation: glow 2s ease-in-out infinite;
     }
   }
   @keyframes glow {
     50% {
-      box-shadow: 0 0 18px 2px var(--signal);
+      box-shadow: 0 0 18px 2px var(--paint);
     }
   }
   @container (max-width: 559px) or (max-height: 420px) {
@@ -80,13 +110,16 @@
       padding-inline: var(--sp-1);
       font-size: 0.78rem;
     }
+  }
+  @container (max-width: 559px) or ((max-width: 1080px) and (max-height: 420px)) {
     .ready-prompt {
-      min-height: 24px;
-      padding-inline: var(--sp-2);
+      width: clamp(110px, 30cqw, 154px);
       font-size: var(--text-xs);
+      white-space: normal;
+      line-height: 1.05;
     }
-    .ready-prompt::after {
-      content: none;
+    .ready-prompt[aria-busy='true'] {
+      font-size: 0.78rem;
     }
   }
   @container (max-height: 269px) {

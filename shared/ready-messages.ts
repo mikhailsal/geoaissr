@@ -25,12 +25,14 @@ export const legacyReadyLobbyMessageSchema = z.object({
 });
 
 export const lobbyReadyMessageSchema = z.object({
-  type: z.literal('lobby_ready'),
+  type: z.enum(['lobby_ready', 'lobby_unready']),
   seq: z.number().int().nonnegative(),
   gen: z.number().int().nonnegative(),
 });
 
 const confirmedReadersSchema = z.object({
+  /** Every voluntary cancellation invalidates earlier host confirmations, even for the same IDs. */
+  cancellation: z.number().int().nonnegative().optional(),
   gen: z.number().int().nonnegative(),
   playerIds: z.array(z.string().min(1).max(64)).max(8),
 });

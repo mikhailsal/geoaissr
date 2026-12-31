@@ -437,3 +437,289 @@ async function expectSamePlace(
     }).toPass({ timeout: 5_000 });
   }
 }
+
+const cancelLabel = '✓ Готов · Отменить';
+const readyLabel = 'Я готов!';
+const overhead = (page: Page) => page.locator('button.ready-prompt');
+const footer = (page: Page) => page.locator('.ready-footer button');
+const reminder = (page: Page) => page.getByText('Все ждут вас', { exact: true });
+
+async function both(page: Page, text: string, disabled = false) {
+  for (const button of [overhead(page), footer(page)]) {
+    await expect(button).toBeVisible();
+    await expect(button).toHaveText(text);
+    if (disabled) await expect(button).toBeDisabled();
+    else await expect(button).toBeEnabled();
+    if (text === cancelLabel) await expect(button).toHaveAccessibleName(/Отменить/u);
+  }
+}
+
+function positions(page: Page) {
+  return page.locator('.ready-prompt, .ready-footer button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    }),
+  );
+}
+
+async function stillInPlace(page: Page, before: Awaited<ReturnType<typeof positions>>) {
+  await expect
+    .poll(async () => {
+      const now = await positions(page);
+      return before.map(({ x, y }, i) => {
+        const current = now[i];
+        return current && Math.abs(x - current.x) <= 2 && Math.abs(y - current.y) <= 2;
+      });
+    })
+    .toEqual([true, true]);
+}
+
+async function expectCue(page: Page, active: boolean) {
+  await expect(reminder(page)).toHaveCount(active ? 1 : 0);
+  for (const button of [overhead(page), footer(page)]) {
+    if (active) await expect(button).not.toHaveCSS('animation-name', 'none');
+    else await expect(button).toHaveCSS('animation-name', 'none');
+  }
+}
+
+test('with just the host a guest can alternate buttons and cancel in either direction', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ bots: [] });
+  const [host, guest, other] = await openRoom(browser, app);
+  try {
+    await join(guest, app.guestUrl, 'Дима');
+    await both(guest, readyLabel);
+    await expectCue(guest, false);
+    await expect(overhead(host)).toHaveCount(0);
+    await expect(label(host, 'Дима').getByRole('button')).toHaveCount(0);
+    const before = await positions(guest);
+    for (const [first, second] of [
+      [overhead(guest), footer(guest)],
+      [footer(guest), overhead(guest)],
+    ] as const) {
+      await first.press('Enter');
+      await both(guest, cancelLabel);
+      await expect(label(host, 'Дима')).toHaveText('✓ Готов');
+      await expect(host.getByText('Готовы: 1 из 1')).toBeVisible();
+      await stillInPlace(guest, before);
+      await second.press('Space');
+      await both(guest, readyLabel);
+      await expect(label(host, 'Дима')).toHaveText('Не готов');
+      await expect(host.getByText('Готовы: 0 из 1')).toBeVisible();
+      await stillInPlace(guest, before);
+    }
+    await footer(host).click();
+    await expect(host.getByRole('dialog', { name: 'Не все готовы' })).toContainText('Дима');
+    await expect(guest.getByRole('dialog')).toHaveCount(0);
+    await expect(guest.locator('article[data-gesture]')).toHaveCount(0);
+  } finally {
+    await Promise.all([host, guest, other].map((page) => page.context().close()));
+    await app.stop();
+  }
+});
+
+/** Delay cancellations in both directions, including a snapshot that outlives its ack. */
+async function holdCancellations(page: Page) {
+  const requests: { deliver: () => void; refuse: () => void }[] = [];
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (client) => {
+      const room = client.connectToServer();
+      const suppressed = new Set<number>();
+      room.onMessage((message) => {
+        const { type, seq } = JSON.parse(message.toString()) as { type: string; seq: number };
+        if (type !== 'ack' || !suppressed.has(seq)) client.send(message);
+      });
+      client.onMessage((message) => {
+        const { type, seq } = JSON.parse(message.toString()) as { type: string; seq: number };
+        if (type !== 'lobby_unready') {
+          room.send(message);
+          return;
+        }
+        suppressed.add(seq);
+        requests.push({
+          deliver: () => {
+            room.send(message);
+          },
+          refuse: () => {
+            client.send(
+              JSON.stringify({ type: 'ack', seq, result: 'invalid', serverNow: Date.now() }),
+            );
+          },
+        });
+      });
+    },
+  );
+  return requests;
+}
+
+test('a late cancellation snapshot wins without an ack and survives a reload; stale refusal cannot settle retry', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ bots: [] });
+  const [host, guest, other] = await openRoom(browser, app);
+  try {
+    await guest.clock.install();
+    const held = await holdCancellations(guest);
+    await join(guest, app.guestUrl, 'Дима');
+    await join(other, app.guestUrl, 'Лена');
+    await both(guest, readyLabel);
+    await expectCue(guest, false);
+    await footer(other).click();
+    await expectCue(guest, true);
+    await overhead(guest).tap();
+    await both(guest, cancelLabel);
+    const before = await positions(guest);
+
+    const failure = guest.getByText('Не получилось. Повторите', { exact: true });
+    await footer(guest).tap();
+    await both(guest, 'Отправляем…', true);
+    await stillInPlace(guest, before);
+    await overhead(guest).evaluate((button) => {
+      if (button instanceof HTMLButtonElement) button.click();
+    });
+    await expect.poll(() => held.length).toBe(1);
+    await guest.clock.fastForward(10_001);
+    await expect(failure).toBeVisible();
+    await both(guest, cancelLabel);
+    await stillInPlace(guest, before);
+    await overhead(guest).tap();
+    await expect.poll(() => held.length).toBe(2);
+    held[0]?.refuse();
+    await both(guest, 'Отправляем…', true);
+    await expect(label(host, 'Дима')).toHaveText('✓ Готов');
+    held[1]?.refuse();
+    await expect(failure).toBeVisible();
+    await both(guest, cancelLabel);
+    await footer(guest).tap();
+    await expect.poll(() => held.length).toBe(3);
+    await guest.clock.fastForward(10_001);
+    await expect(failure).toBeVisible();
+    held[2]?.deliver();
+    await both(guest, readyLabel);
+    await expect(failure).toHaveCount(0);
+    await expectCue(guest, false);
+    await stillInPlace(guest, before);
+    await expect(label(other, 'Дима')).toHaveText('Не готов');
+    await expect(host.getByText('Готовы: 1 из 2')).toBeVisible();
+    await verifyRestoredCancellation(guest, host, held);
+  } finally {
+    await Promise.all([host, guest, other].map((page) => page.context().close()));
+    await app.stop();
+  }
+});
+
+async function verifyRestoredCancellation(
+  guest: Page,
+  host: Page,
+  held: Awaited<ReturnType<typeof holdCancellations>>,
+) {
+  await guest.reload();
+  await both(guest, readyLabel);
+  await expectCue(guest, false);
+  await footer(host).click();
+  const warning = host.getByRole('dialog', { name: 'Не все готовы' });
+  await expect(warning).toContainText('Дима');
+  await overhead(guest).tap();
+  await both(guest, cancelLabel);
+  await expect(warning).toHaveCount(0);
+  await overhead(guest).tap();
+  await expect.poll(() => held.length).toBe(4);
+  held[3]?.deliver();
+  await both(guest, readyLabel);
+  await expectCue(guest, false);
+  await expect(guest.getByRole('dialog')).toHaveCount(0);
+  await expect(guest.locator('article[data-gesture]')).toHaveCount(0);
+}
+
+function actionProblems(page: Page) {
+  return page.locator('.seats').evaluate((seats) => {
+    const button = seats.querySelector('.ready-prompt');
+    const figure = seats.querySelector('.lead .figure')?.getBoundingClientRect();
+    if (!button || !figure) return ['missing action'];
+    const box = button.getBoundingClientRect();
+    const issues: string[] = [];
+    if (innerWidth >= 1280 && (box.width < 160 || box.height < 48)) issues.push('small');
+    if (Math.abs(box.left + box.width / 2 - figure.left - figure.width / 2) > 2)
+      issues.push('off center');
+    if (box.bottom > figure.top + 0.5) issues.push('covers headwear');
+    const obstacles =
+      '.nameplate, .action-cue:not(:empty), .gesture-strip button, .stage-pages button, .wins-plate, .docked .readiness, .figure button';
+    for (const item of document.querySelectorAll(obstacles)) {
+      const other = item.getBoundingClientRect();
+      if (
+        box.left < other.right - 0.5 &&
+        box.right > other.left + 0.5 &&
+        box.top < other.bottom - 0.5 &&
+        box.bottom > other.top + 0.5
+      )
+        issues.push(item.className);
+    }
+    return issues;
+  });
+}
+
+const matrix = [
+  [1280, 720],
+  [1920, 1080],
+  [2560, 1440],
+  [3440, 1440],
+  [3840, 2160],
+  [5120, 1440],
+  [375, 812],
+  [812, 375],
+] as const;
+
+async function captureLineup(page: Page, name: string) {
+  await expect(page.getByRole('article')).toHaveCount(7);
+  await expect(page.locator('article canvas[data-avatar-renderer]')).toHaveCount(7, {
+    timeout: 15_000,
+  });
+  await capture(page, `lobby-actions-${name}`);
+  await expect.poll(() => stageProblems(page)).toEqual([]);
+  await expect.poll(() => actionProblems(page)).toEqual([]);
+}
+
+for (const [width, height] of matrix) {
+  test(`seven visible characters and paging at ${width}x${height}: both actions stay clear`, async ({
+    browser,
+  }) => {
+    const app = await startIsolatedFakeServer({ bots: roomBots().slice(0, 5) });
+    const [host, guest, other] = await openRoom(browser, app);
+    try {
+      await guest.setViewportSize({ width, height });
+      await join(guest, app.guestUrl, 'Дима');
+      await join(other, app.guestUrl, 'Лена');
+      await expect(label(guest, 'Лена')).toHaveText('Не готов');
+      await both(guest, readyLabel);
+      await expectCue(guest, false);
+      await captureLineup(guest, `initial-${width}x${height}`);
+      const before = await positions(guest);
+      await footer(other).click();
+      await expectCue(guest, true);
+      await captureLineup(guest, `last-${width}x${height}`);
+      await stillInPlace(guest, before);
+      await overhead(guest).tap();
+      await both(guest, cancelLabel);
+      await stillInPlace(guest, before);
+      await expect.poll(() => actionProblems(guest)).toEqual([]);
+      await guest.getByRole('button', { name: 'Следующие участники' }).click();
+      await expect(guest.getByRole('article')).toHaveCount(2);
+      await both(guest, cancelLabel);
+      await expect.poll(() => actionProblems(guest)).toEqual([]);
+      await capture(guest, `lobby-actions-page2-${width}x${height}`);
+      await footer(guest).tap();
+      await both(guest, readyLabel);
+      await expectCue(guest, false);
+      await guest.getByRole('button', { name: 'Предыдущие участники' }).click();
+      await expect(guest.getByRole('article')).toHaveCount(7);
+      await stillInPlace(guest, before);
+      await expect.poll(() => actionProblems(guest)).toEqual([]);
+    } finally {
+      await Promise.all([host, guest, other].map((page) => page.context().close()));
+      await app.stop();
+    }
+  });
+}

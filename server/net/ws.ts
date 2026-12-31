@@ -77,6 +77,7 @@ export interface WsClientData {
   authenticatedAt: number | null;
   pendingAction?: Promise<void>;
   pendingActionCount?: number;
+  lobbySeq?: number;
   pendingProfileEnrollment?: boolean;
   browserId?: string;
   pendingDiagnostics?: PendingDiagnostics;
@@ -230,10 +231,14 @@ function handleAuthenticatedAction(
   }
 
   if (msg.type === 'client_error') ctx.record?.(ctx, ws, { maps: msg });
+  // Dispatch publishes the changed snapshot synchronously, before the ack. Correlate it
+  // only on this socket; a retry must not settle on another request's broadcast.
+  if (msg.type === 'lobby_ready' || msg.type === 'lobby_unready') ws.data.lobbySeq = msg.seq;
   const mappedResult =
     msg.type === 'avatar_gesture' || msg.type === 'avatar_spin' || msg.type === 'avatar_turn'
       ? relayAvatarGesture(ctx, ws, playerId, msg)
       : dispatchEngineClientMessage(ctx.shell, playerId, msg);
+  ws.data.lobbySeq = undefined;
   acknowledgeAction(ws, playerId, msg.seq, mappedResult);
 }
 
@@ -428,6 +433,7 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
         type: 'state',
         serverNow: now,
         version: versionRef.value,
+        lobbySeq: s.data.lobbySeq,
         view: opts.shell.getView(s.data.playerId ?? '__unjoined__'),
       });
     }

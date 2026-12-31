@@ -38,6 +38,9 @@
     onEdit,
     editable,
     readiness,
+    prompted,
+    connected,
+    pending,
     onReady,
   }: {
     member: Member;
@@ -54,7 +57,9 @@
     onEdit: (event: MouseEvent) => void;
     editable: boolean;
     readiness: Readiness | undefined;
-    /** Set while the whole room waits for this viewer. */
+    prompted: boolean;
+    connected: boolean;
+    pending: boolean;
     onReady: (() => void) | undefined;
   } = $props();
   const name = $derived(member.slotLabel ?? member.name);
@@ -105,7 +110,7 @@
   class:crowded={count >= 4}
   class:away
   class:docked={readiness && !onReady}
-  class:prompting={onReady}
+  class:prompting={readiness && onReady}
   class:viewing-final={member.viewingFinal}
   data-gesture={gesture?.kind}
   data-base={member.appearance.base}
@@ -155,7 +160,7 @@
   {/if}
   {#if readiness}
     <div class="readiness">
-      <LobbyReadiness state={readiness} {onReady} />
+      <LobbyReadiness state={readiness} {onReady} {prompted} {connected} {pending} />
     </div>
   {/if}
   <div class="action-cue" role="status" aria-atomic="true">
@@ -395,16 +400,49 @@
       left: calc(50% + 16px);
       transform: none;
     }
-    /* The bubble gets its own strip above the face, as far as the turn target can spare it. */
-    .prompting::before {
-      content: '';
-      flex: 0 1 22px;
+  }
+  /* Reserve the same strip in every request state. Cap the camera box as well as
+     the button offset: even a tall hat stays inside the box below the action. */
+  .prompting {
+    --button-h: 48px;
+    --headroom: min(
+      100% - var(--button-h) - 4px,
+      var(--control-h) + var(--trophy-space) + 5% + 1.28 * min(var(--frame), var(--seat))
+    );
+  }
+  .prompting:not(.crowded) {
+    --frame: min(
+      60cqh,
+      (95cqh - var(--control-h) - var(--trophy-space) - var(--button-h) - 4px) / 1.22
+    );
+  }
+  .prompting .readiness {
+    bottom: var(--headroom);
+    display: flex;
+  }
+  .prompting .figure {
+    margin-top: auto;
+    max-height: calc(var(--headroom) - var(--control-h) - var(--trophy-space));
+  }
+  .prompting .action-cue:not(:empty) {
+    top: auto;
+    right: 0;
+    bottom: calc(var(--headroom) - 40px);
+  }
+  @container (max-width: 559px) or ((max-width: 1080px) and (max-height: 420px)) {
+    .prompting {
+      --button-h: 38px;
     }
-    .prompting .figure {
-      flex: 1 0 var(--control-h);
+  }
+  @container (min-height: 270px) and (max-height: 467px) and (max-width: 559px) {
+    .crowded.prompting {
+      --trophy-space: var(--sp-1);
     }
-    .prompting .action-cue:not(:empty) {
-      top: 28px;
+    .crowded.prompting .wins-plate {
+      left: auto;
+      right: 0;
+      transform: none;
+      padding-inline: var(--sp-1);
     }
   }
   /* With less than two full rows of height, dock trophies beside the plinth. */

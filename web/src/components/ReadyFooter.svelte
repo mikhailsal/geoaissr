@@ -55,7 +55,7 @@
   );
   const notReady = $derived(others.filter((p) => !readyIds.includes(p.id)));
   const iAmReady = $derived(readyIds.includes(view.viewerId));
-  const pending = $derived(actionState === 'pending' && !iAmReady);
+  const pending = $derived(actionState === 'pending' && (lobby || !iAmReady));
   const pendingLabel = $derived(view.viewerIsHost ? goPendingLabel : RU.results.readyPending);
 
   $effect(() => {
@@ -103,15 +103,14 @@
       class="btn btn-primary"
       class:confirm={lobby}
       class:confirmed={lobby && iAmReady}
-      disabled={!connected || iAmReady || pending}
+      aria-label={lobby && !iAmReady && !pending ? RU.lobby.readyBtn : undefined}
+      disabled={!connected || (!lobby && iAmReady) || pending}
       aria-busy={pending}
       onclick={onReady}
     >
-      {#if iAmReady}
-        {#if lobby}<span aria-hidden="true">✓</span>{/if}
-        {RU.results.readyDone}
-      {:else if pending}{pendingLabel}
-      {:else}{lobby ? RU.lobby.readyBtn : RU.results.readyBtn}{/if}
+      {#if pending}{pendingLabel}
+      {:else if iAmReady}{lobby ? RU.lobby.cancelReady : RU.results.readyDone}
+      {:else}{lobby ? RU.lobby.readyAction : RU.results.readyBtn}{/if}
     </button>
   {/if}
 </div>
@@ -119,6 +118,7 @@
 {#if confirmOpen && notReady.length > 0}
   <ForceAdvanceDialog
     waiting={notReady}
+    cancellation={view.lobbyCancellation}
     {connected}
     {question}
     goLabel={goAnywayLabel}
@@ -193,7 +193,8 @@
     text-transform: uppercase;
   }
 
-  .lobby .confirmed {
+  .lobby .confirmed,
+  .lobby .confirmed:hover:not(:disabled) {
     border-color: var(--ok);
     background: var(--ok);
     opacity: 1;
@@ -218,6 +219,11 @@
   @media (max-width: 700px), (orientation: landscape) and (max-height: 480px) {
     .lobby .btn {
       font-size: var(--text-base);
+      padding-inline: var(--sp-1);
+    }
+    .lobby .confirmed,
+    .lobby .confirm[aria-busy='true'] {
+      font-size: var(--text-xs);
     }
   }
 </style>

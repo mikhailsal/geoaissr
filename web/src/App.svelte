@@ -311,7 +311,8 @@
       onStartMatch={handleStartMatch}
       readyAction={store.resultsAction}
       onReady={() => {
-        store.lobbyReady(view.gen);
+        if (store.connectionState === 'connected')
+          store.lobbyReady(view.gen, !view.lobbyReadyIds?.includes(view.viewerId));
       }}
     >
       {#snippet profile(close: () => void)}

@@ -439,6 +439,8 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
     showMatchStandings: settings.showMatchStandings,
     pauseEveryRounds: settings.pauseEveryRounds,
     lobbyReadyIds: lobby ? state.lobbyReadyIds : undefined,
+    lobbyCancellation: lobby ? state.lobbyCancellation : undefined,
+    lobbyCancelled: lobby && state.lobbyCancelledIds?.includes(viewerId) ? true : undefined,
     ...(lobby &&
       !state.ghostMode &&
       settings.map === 'dejavu' && { dejavuCount: state.dejavuCount ?? 0 }),
