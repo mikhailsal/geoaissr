@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { clientMessageSchema, type LobbySettingsPatch } from '../../shared/protocol.ts';
 import type { MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
 import { quotaOptions } from '../rooms/runtime-quota.ts';
 import { calculateWorstCaseMatchCost } from '../storage/quota.ts';
@@ -57,6 +58,7 @@ function fixture(
   settings: Partial<SettingsFile> = {},
   failures: Error[] = [],
   fakeMode = false,
+  clock: () => number = () => now,
 ) {
   const requests: PrepareRoundRequest[] = [];
   const saved: MatchRecord[] = [];
@@ -65,7 +67,7 @@ function fixture(
     settings: makeSettings({ map: 'dejavu', rounds: 1, ...settings }),
   });
   const shell = createRoomShell(room, {
-    now: () => now,
+    now: clock,
     matchRecords: records,
     prepareRound(request) {
       requests.push(request);
@@ -678,5 +680,271 @@ test('mixed archives count and reserve only panoramas for the running server', (
     } finally {
       shell.dispose();
     }
+  }
+});
+
+function edit(shell: RoomShell, patch: LobbySettingsPatch, playerId = 'h') {
+  return shell.dispatch({ type: 'update_lobby', playerId, patch });
+}
+
+function historical(pano: string, distance: number, heading = 0, exposedAtMs = 11000) {
+  const record = prior(pano);
+  const first = record.rounds[0];
+  const opening = first?.privateOpening;
+  const attempt = opening?.attempts[0];
+  const answer = first?.answers?.[0];
+  if (!opening || !attempt || !answer) throw new Error('Missing prior attempt');
+  attempt.exposedAtMs = exposedAtMs;
+  opening.heading = heading;
+  answer.distanceKm = distance;
+  record.matchId += `-${String(exposedAtMs)}`;
+  return record;
+}
+
+// Value: protects=wire validation and host-only replacement; fails_when=invalid nested patches mutate the lobby;
+// why_new=ephemeral filter object; seam=message parser and engine; no_claim=browser controls
+test('reject malformed filters at both boundaries and retain the accepted selection', () => {
+  const { shell } = fixture(sharedHistory());
+  try {
+    shell.dispatch(seat('g', 'guest'));
+    const valid = { minDays: 30, missOverKm: 500, people: 'majority' } as const;
+    const message = (dejavuFilters: unknown) => ({
+      type: 'update_lobby',
+      seq: 7,
+      patch: { dejavuFilters },
+    });
+    expect(clientMessageSchema.safeParse(message(valid)).success).toBe(true);
+    expect(edit(shell, { dejavuFilters: valid })).toBe('ok');
+    expect(edit(shell, { dejavuFilters: {} }, 'g')).toBe('forbidden');
+    for (const bad of [
+      null,
+      [],
+      { unknown: 1 },
+      { minDays: 0 },
+      { encounters: 1.5 },
+      { minDays: Number.MAX_SAFE_INTEGER + 1 },
+      { missOverKm: -1 },
+      { missOverKm: Infinity },
+      { confirmAfterSec: NaN },
+      { confirmAfterSec: -0.1 },
+      { wrongCountry: 1 },
+      { modes: ['ghost'] },
+      { maps: ['moving'] },
+      { people: 'half' },
+    ]) {
+      expect(clientMessageSchema.safeParse(message(bad)).success).toBe(false);
+      expect(edit(shell, { dejavuFilters: bad } as LobbySettingsPatch)).toBe('invalid');
+    }
+    expect(edit(shell, { rounds: 2 })).toBe('ok');
+    expect(shell.getView('g')).toMatchObject({
+      dejavuCount: 0,
+      dejavuUnfilteredCount: 3,
+      dejavuFilters: valid,
+    });
+    expect(shell.getState().settings).not.toHaveProperty('dejavuFilters');
+    expect(
+      edit(shell, { dejavuFilters: { people: 'all', maps: [], modes: [], wrongCountry: false } }),
+    ).toBe('ok');
+    expect(shell.getView('h').dejavuCount).toBe(3);
+    expect(edit(shell, { dejavuFilters: {} })).toBe('ok');
+    expect(shell.getView('g').dejavuFilters).toEqual({});
+  } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=destination precedence and separate Ghost availability; fails_when=Ghost or another map inherits a filter;
+// why_new=atomic combined edits; seam=lobby state and public views; no_claim=Ghost playback
+test('switching away discards even simultaneous filters, returning starts unfiltered', () => {
+  const { shell } = fixture([prior('private-location')]);
+  const dejavuFilters = { minDays: 30 };
+  try {
+    expect(edit(shell, { dejavuFilters })).toBe('ok');
+    expect(shell.getView('h').dejavuCount).toBe(0);
+    expect(edit(shell, { ghostMode: true, dejavuFilters })).toBe('ok');
+    const ghost = shell.getView('h');
+    expect(ghost.ghostMode).toBe(true);
+    expect(ghost.dejavuFilters).toBeUndefined();
+    expect(ghost.dejavuUnfilteredCount).toBeUndefined();
+    expect(shell.getState().dejavuFilters).toBeUndefined();
+    expect(edit(shell, { dejavuFilters: { encounters: 100 } })).toBe('ok');
+    expect(shell.getView('h').ghostChoices).toEqual(ghost.ghostChoices);
+    expect(edit(shell, { ghostMode: false })).toBe('ok');
+    expect(shell.getView('h')).toMatchObject({ dejavuFilters: {}, dejavuCount: 1 });
+    expect(edit(shell, { map: 'cities', dejavuFilters })).toBe('ok');
+    expect(shell.getView('h').dejavuFilters).toBeUndefined();
+    expect(edit(shell, { map: 'dejavu', dejavuFilters })).toBe('ok');
+    expect(shell.getView('h').dejavuCount).toBe(0);
+    expect(edit(shell, { map: 'standard' })).toBe('ok');
+    expect(edit(shell, { map: 'dejavu' })).toBe('ok');
+    expect(shell.getView('h').dejavuCount).toBe(1);
+  } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=counts, comparison privacy and camera scope; fails_when=filtered-out newer openings win the tie-break;
+// why_new=locked selection precedes deduplication; seam=real archives through reveal; no_claim=browser rendering
+test('locked start compares the qualifying view while lobby and preparation expose no evidence', async () => {
+  const old = historical('private-location', 1842);
+  const newer = historical('private-location', 10, 90, 12000);
+  const { shell, requests } = fixture([old, newer]);
+  const dejavuFilters = { missOverKm: 500, encounters: 2 };
+  try {
+    edit(shell, { dejavuFilters, cameraModes: ['moving'] });
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 0, dejavuUnfilteredCount: 1 });
+    for (const mode of ['blink', 'nmpz'] as const) {
+      edit(shell, { cameraModes: ['moving', mode] });
+      expect(shell.getView('h')).toMatchObject({ dejavuCount: 1, dejavuUnfilteredCount: 1 });
+    }
+    expect(JSON.stringify(shell.getView('h'))).not.toMatch(
+      /private-location|previousByProfile|seenAtMs|distanceKm|exposedAtMs/,
+    );
+    edit(shell, { cameraModes: ['nmpz'] });
+    expect(shell.dispatch(start)).toBe('ok');
+    expect(edit(shell, { dejavuFilters: {} })).toBe('forbidden');
+    expect(shell.getState().dejavuFilters).toEqual(dejavuFilters);
+    await settle();
+    expect(requests[0]?.revisit?.opening).toEqual(geometry);
+    expect(JSON.stringify(requests)).not.toMatch(/previousByProfile|distanceKm|exposedAtMs/);
+    play(shell);
+    expect(shell.getView('h').results?.entries[0]?.previous).toMatchObject({
+      seenAtMs: 11000,
+      distanceKm: 1842,
+    });
+  } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=frozen filtered replacement pool; fails_when=unavailable draws admit excluded or newly saved history;
+// why_new=both start and retry use M; seam=preparation and match writes; no_claim=provider response
+test('only two of three pass; five rounds block and unavailable replacements never relax', async () => {
+  const { shell, requests } = fixture(
+    [historical('first', 800), historical('second', 501), historical('excluded', 500)],
+    { rounds: 5 },
+    [new RevisitUnavailable(), new RevisitUnavailable()],
+  );
+  try {
+    edit(shell, { dejavuFilters: { missOverKm: 500 } });
+    const view = shell.getView('h');
+    expect(view).toMatchObject({ dejavuCount: 2, dejavuUnfilteredCount: 3 });
+    expect(view.startBlockedReasons.join(' ')).toContain('доступно 2, нужно 5');
+    expect(shell.dispatch(start)).toBe('invalid');
+    edit(shell, { rounds: 2 });
+    expect(shell.dispatch(start)).toBe('ok');
+    shell.dispatch({ type: 'match_write_result', ok: true, record: historical('late', 2000) });
+    await settle();
+    expect(requests.map((r) => r.revisit?.panoId).sort()).toEqual(['first', 'second']);
+    expect(shell.getState().phase).toBe('FINAL');
+  } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=age snapshots and dynamic start; fails_when=start trusts stale time or history changes miss the cache;
+// why_new=server time and durable records; seam=injectable shell clock; no_claim=idle polling
+test('a dynamic goal needs one filtered candidate and start rechecks the age boundary', async () => {
+  let time = 11000 + 30 * 86400000 - 1;
+  const { shell, requests } = fixture(
+    [],
+    { rounds: 5, winCondition: 'score', scoreTarget: 25000 },
+    [],
+    false,
+    () => time,
+  );
+  try {
+    edit(shell, { dejavuFilters: { minDays: 30 } });
+    shell.dispatch({ type: 'match_write_result', ok: true, record: prior('due') });
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 0, dejavuUnfilteredCount: 1 });
+    expect(shell.dispatch(start)).toBe('invalid');
+    time++;
+    expect(shell.getView('h').dejavuCount).toBe(0);
+    expect(shell.dispatch(start)).toBe('ok');
+    await settle();
+    expect(requests[0]?.revisit?.panoId).toBe('due');
+  } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=both counts across roster, region and history changes; fails_when=a cached group or stale answer survives;
+// why_new=the filtered count can change while the raw count stays fixed; seam=room shell; no_claim=storage durability
+test('a new visit changes encounter eligibility without adding a panorama', () => {
+  const { shell } = fixture([historical('seen', 800), prior('seen', 'guest'), prior('solo')]);
+  const counts = (raw: number, filtered: number) => {
+    expect(shell.getView('h')).toMatchObject({ dejavuUnfilteredCount: raw, dejavuCount: filtered });
+  };
+  try {
+    edit(shell, { dejavuFilters: { encounters: 1, people: 'all' } });
+    counts(2, 2);
+    shell.dispatch(seat('g', 'guest'));
+    counts(1, 1);
+    shell.dispatch({
+      type: 'match_write_result',
+      ok: true,
+      record: historical('seen', 50, 120, 12000),
+    });
+    counts(1, 0);
+    expect(shell.getView('g')).toMatchObject({ dejavuUnfilteredCount: 1, dejavuCount: 0 });
+    edit(shell, { region: 'country:FRA' });
+    counts(0, 0);
+    edit(shell, { region: 'world', dejavuFilters: { encounters: 1, people: 'any' } });
+    counts(1, 1);
+    shell.dispatch({ type: 'player_disconnect', playerId: 'g', explicitLeave: true });
+    counts(2, 1);
+    edit(shell, { dejavuFilters: {} });
+    counts(2, 2);
+  } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=selection and frozen comparisons; fails_when=results borrow an older pin after an answerless display;
+// why_new=independent confirmation evidence; seam=lobby through reveal; no_claim=legacy recovery
+test('a verified confirmation without an answer survives locked selection through reveal', async () => {
+  const latest = historical('same-view', 10, 0, 12000);
+  const round = latest.rounds[0];
+  if (!round) throw new Error('Expected a round');
+  delete round.answers;
+  const { shell } = fixture([historical('same-view', 1842), latest]);
+  try {
+    expect(edit(shell, { cameraModes: ['nmpz'], dejavuFilters: { missOverKm: 500 } })).toBe('ok');
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 0, dejavuUnfilteredCount: 1 });
+    expect(edit(shell, { dejavuFilters: { encounters: 2, confirmAfterSec: 0 } })).toBe('ok');
+    expect(shell.getView('h').dejavuCount).toBe(1);
+    expect(shell.dispatch(start)).toBe('ok');
+    await settle();
+    play(shell);
+    expect(shell.getView('h').results?.entries[0]?.previous).toMatchObject({
+      seenAtMs: 12000,
+      pin: null,
+      distanceKm: null,
+      outcome: 'confirmed',
+    });
+  } finally {
+    shell.dispose();
+  }
+});
+
+// Value: protects=age-filter freshness; fails_when=same-pool camera edits reuse stale counts;
+// why_new=Blink movement preserves the mode list; seam=injectable shell clock; no_claim=idle polling
+test('changing Blink movement refreshes the count at the age boundary', () => {
+  let time = 11000 + 30 * 86400000 - 1;
+  const { shell } = fixture([prior('due')], {}, [], false, () => time);
+  try {
+    expect(
+      edit(shell, {
+        cameraModes: ['blink'],
+        blinkMoveEnabled: true,
+        dejavuFilters: { minDays: 30 },
+      }),
+    ).toBe('ok');
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 0, dejavuUnfilteredCount: 1 });
+    time++;
+    expect(edit(shell, { blinkNmpz: true })).toBe('ok');
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 1, dejavuUnfilteredCount: 1 });
+  } finally {
+    shell.dispose();
   }
 });

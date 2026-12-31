@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { handlePing, acceptDiagnostics, type PendingDiagnostics } from './ws-entry.ts';
 import { displacesPendingJoin } from './ws-pending-join.ts';
 import {
@@ -316,6 +317,16 @@ function routeRawWsMessage(
   }
   const parsed = clientMessageSchema.safeParse(parsedJson);
   if (!parsed.success) {
+    if (type === 'update_lobby' && ws.data.authenticated) {
+      const edit = z
+        .object({
+          seq: z.number().int().nonnegative(),
+          patch: z.object({}).passthrough(),
+        })
+        .safeParse(parsedJson);
+      if (edit.success && 'dejavuFilters' in edit.data.patch)
+        sendJson(ws, { type: 'ack', serverNow: Date.now(), seq: edit.data.seq, result: 'invalid' });
+    }
     if (type === 'profile_login') {
       if (ws.data.authenticated) ws.close(4004, 'already_authenticated');
       else {

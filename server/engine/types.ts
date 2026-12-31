@@ -6,6 +6,7 @@ import type { GhostDraw } from './ghost-pool.ts';
 import type { GhostPlan } from './ghost-schedule.ts';
 import type { RoundTarget } from './round-target.ts';
 export type { RoundTarget } from './round-target.ts';
+import type { DejavuFilters } from '../../shared/dejavu.ts';
 import type { DejavuMatch, Revisit } from './dejavu-match.ts';
 import type { PrivateOpening, PrivateUnexposed, ViewRendered } from '../../shared/opening-view.ts';
 import type { CameraMode } from '../../shared/camera.ts';
@@ -134,6 +135,8 @@ export interface RoomState {
   ghostDraw?: GhostDraw;
   ghostPlan?: GhostPlan;
   dejavuCount?: number;
+  dejavuUnfilteredCount?: number;
+  dejavuFilters?: DejavuFilters;
   dejavuLockedOnly?: boolean;
   dejavu?: DejavuMatch;
   stopReason?: string;

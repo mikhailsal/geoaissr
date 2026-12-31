@@ -7,7 +7,7 @@ import {
 export { mapLoadedMessageSchema };
 import type { QuotaSummaryView } from './quota-view.ts';
 export type { QuotaMetricView, QuotaSummaryView } from './quota-view.ts';
-import type { Opening, Previous } from './dejavu.ts';
+import type { DejavuFilters, Opening, Previous } from './dejavu.ts';
 import type { CameraSelection as CameraOptions } from './camera.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
@@ -284,6 +284,8 @@ export type DamageSeat = Omit<NonNullable<MatchGoalResult['damage']>[number], 'r
 type ScoringRules = CountryBonusSettings & RoundGrowthSettings & MatchGoalSettings;
 export interface ClientViewState extends CameraOptions, ScoringRules, GhostView {
   dejavuCount?: number;
+  dejavuUnfilteredCount?: number;
+  dejavuFilters?: DejavuFilters;
   goalReached?: boolean;
   damage?: DamageSeat[];
   matchId: string;

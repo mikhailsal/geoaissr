@@ -104,7 +104,8 @@ export class GameStore extends GameCommands {
     const { seq } = msg;
     this.openings.acknowledge(seq);
     this.lockedMount.acknowledge(seq, msg.result === 'ok');
-    this.pendingCamera.delete(seq);
+    if (this.pendingRules.get(seq)?.dejavuFilters) this.filterError = msg.result !== 'ok';
+    this.pendingRules.delete(seq);
     this.onBotAck(msg);
     this.avatars.onAck(msg);
     this.profile.onAck(msg);
@@ -222,7 +223,8 @@ export class GameStore extends GameCommands {
     };
   }
   private clearTransientPending(): void {
-    this.pendingCamera.clear();
+    this.pendingRules.clear();
+    this.filterError = false;
     this.clearBotAction();
     this.resetResults();
     this.avatars.reset();

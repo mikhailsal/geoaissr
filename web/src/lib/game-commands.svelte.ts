@@ -11,7 +11,10 @@ import type {
   ServerMessage,
 } from '$shared/protocol';
 import type { HarnessId } from '$shared/storage-schemas';
+import { pendingAvailability } from './dejavu-availability';
 import type { GeoWsClient } from './ws-client';
+
+type PendingRules = CameraSelection & Pick<LobbySettingsPatch, 'dejavuFilters'>;
 
 const ACTION_TIMEOUT_MS = 10_000;
 // The server can wait 60 seconds for the vision process after accepting the request.
@@ -30,7 +33,8 @@ export abstract class GameCommands {
   private lobbyRequest: { seq: number; ready: boolean } | null = null;
   private resultsActionSeq: number | null = null;
   private resultsActionTimer: number | null = null;
-  protected pendingCamera = new SvelteMap<number, CameraSelection>();
+  protected pendingRules = new SvelteMap<number, PendingRules>();
+  protected filterError = $state(false);
   private pendingCards = new SvelteMap<number, (entry: RoundResultEntryView | null) => void>();
 
   private clearResultsAction(state: 'idle' | 'failed' = 'idle'): void {
@@ -149,9 +153,11 @@ export abstract class GameCommands {
   // Lobby dispatch publishes state before acknowledging the action on the same socket.
   // Keep each edit over older snapshots until its own ack, even if the dialog reopens.
   lobbyView(view: ClientViewState): ClientViewState {
-    if (!view.viewerIsHost || !this.pendingCamera.size) return view;
-    const draft = { ...view };
-    for (const edit of this.pendingCamera.values()) Object.assign(draft, edit);
+    if (!view.viewerIsHost || (!this.pendingRules.size && !this.filterError)) return view;
+    const draft = { ...view, ...(this.pendingRules.size ? pendingAvailability(view) : {}) };
+    for (const edit of this.pendingRules.values()) Object.assign(draft, edit);
+    if (this.filterError && view.map === 'dejavu' && !view.ghostMode)
+      draft.settingsNotice = 'Не удалось применить фильтры истории. Проверьте значения.';
     return draft;
   }
 
@@ -162,12 +168,14 @@ export abstract class GameCommands {
   updateLobby(patch: LobbySettingsPatch): void {
     const { sent, seq } = this.client.sendSequencedWithSeq('update_lobby', { patch });
     if (!sent) return;
-    const edit: CameraSelection = {};
+    const edit: PendingRules = {};
+    if (patch.dejavuFilters || patch.map || patch.ghostMode !== undefined) this.filterError = false;
+    if (patch.dejavuFilters) edit.dejavuFilters = patch.dejavuFilters;
     if (patch.cameraModes) edit.cameraModes = patch.cameraModes;
     if (patch.cameraShuffle !== undefined) edit.cameraShuffle = patch.cameraShuffle;
     if (patch.blinkMoveEnabled !== undefined) edit.blinkMoveEnabled = patch.blinkMoveEnabled;
     if (patch.blinkNmpz !== undefined) edit.blinkNmpz = patch.blinkNmpz;
-    if (Object.keys(edit).length) this.pendingCamera.set(seq, edit);
+    if (Object.keys(edit).length) this.pendingRules.set(seq, edit);
   }
 
   readonly checkingVisionBotIds = new SvelteMap<string, { seq: number; timer: number }>();

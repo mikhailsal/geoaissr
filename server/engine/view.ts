@@ -444,7 +444,11 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
     lobbyCancelled: lobby && lobbyReminderMuted(state, viewerId) ? true : undefined,
     ...(lobby &&
       !state.ghostMode &&
-      settings.map === 'dejavu' && { dejavuCount: state.dejavuCount ?? 0 }),
+      settings.map === 'dejavu' && {
+        dejavuCount: state.dejavuCount ?? 0,
+        dejavuUnfilteredCount: state.dejavuUnfilteredCount ?? state.dejavuCount ?? 0,
+        dejavuFilters: state.dejavuFilters ?? {},
+      }),
     pushEnabled: settings.pushEnabled,
     pushSeconds: settings.pushSeconds,
     allowBotPush: settings.allowBotPush,

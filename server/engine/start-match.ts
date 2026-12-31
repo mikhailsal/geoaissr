@@ -61,6 +61,7 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
       ? dejavuShortage(
           state.dejavuCount ?? 0,
           isDynamicGoal(state.settings) ? 1 : state.settings.rounds,
+          state.dejavuFilters,
         )
       : emptyMapRegionReason(map, region, getRegionLabelRu(region));
   if (emptyReason) reasons.push(emptyReason);
@@ -115,7 +116,11 @@ export function handleStartMatch(
   }
   const freshState: RoomState = {
     ...state,
-    ...(pool && { dejavu: structuredClone(pool), dejavuCount: undefined }),
+    ...(pool && {
+      dejavu: structuredClone(pool),
+      dejavuCount: undefined,
+      dejavuUnfilteredCount: undefined,
+    }),
     ghostLobby: undefined,
     ghostBindings: undefined,
     ghostPlan: ghostPlan && structuredClone(ghostPlan),
