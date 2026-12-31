@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.45] - 2027-01-01
+
+### Added
+
+- **Practice in «Дежавю»** Hosts can open «Фильтры истории» to choose from five adjustable presets or combine filters, such as places last seen at least 30 days ago where you missed by over 500 km. The time since the last visit applies to everyone. For the other filters, choose whether at least one player, a strict majority or everyone must meet all the conditions. The lobby shows how many shared panoramas qualify. Ghost is unchanged.
+
 ## [0.7.44] - 2026-12-25
 
 ### Changed

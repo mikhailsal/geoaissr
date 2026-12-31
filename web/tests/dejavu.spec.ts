@@ -462,3 +462,147 @@ test('a human who saw the view but timed out without a pin counts, without a mar
     await app.stop();
   }
 });
+
+async function expandHistory(settings: Locator) {
+  const filters = settings.getByTestId('dejavu-filters');
+  if ((await filters.getAttribute('open')) === null)
+    await filters.getByText('Фильтры истории', { exact: true }).click();
+  return filters;
+}
+
+// Value: protects=preset replacement and editable solo rules; fails_when=invalid edits persist or rules leak into Ghost;
+// why_new=history controls; seam=host browser with a scored attempt; no_claim=live availability
+test('solo practice replaces, edits and resets filters without changing other settings', async ({
+  page,
+}) => {
+  const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
+  try {
+    const reports = watchViewReports(page);
+    await join(page, app.hostUrl);
+    await button(page, 'Начать').click();
+    await opening(page, reports, 0, 'moving');
+    await guess(page, 85);
+    await returnToLobby(page);
+    const settings = await revisit(page);
+    const filters = await expandHistory(settings);
+    const filtered = settings.getByTestId('dejavu-filtered-count');
+    await expect(filters.getByRole('combobox')).toHaveCount(0);
+    await expect(filtered).toHaveCount(0);
+    await filters.getByRole('button', { name: 'Хорошо забытое старое' }).click();
+    await expect(filtered).toHaveText('После фильтрации: 0');
+    const days = filters.getByLabel(/Не встречались/);
+    await expect(days).toHaveValue('30');
+    await numberField(days, '-1');
+    await expect(filters.getByRole('alert')).toBeVisible();
+    await expect(days).toHaveValue('30');
+    await filters.getByRole('button', { name: 'Работа над ошибками' }).click();
+    await expect(days).toHaveValue('');
+    await expect(filters.getByLabel(/Ошибка больше/)).toHaveValue('500');
+    await filters.getByRole('button', { name: 'Урок географии' }).click();
+    await expect(filters.getByLabel('Страна не угадана')).toBeChecked();
+    await filters.getByRole('button', { name: 'Второй шанс' }).click();
+    await expect(filtered).toHaveText('После фильтрации: 1');
+    await expect(filters.getByLabel('Страна не угадана')).not.toBeChecked();
+    await numberField(filters.getByLabel('Количество встреч'), '2');
+    await expect(filtered).toHaveText('После фильтрации: 0');
+    await filters.getByRole('button', { name: 'Сбросить' }).click();
+    await expect(filtered).toHaveCount(0);
+    await expect(settings.getByTestId('rounds')).toHaveValue('1');
+    await expect(settings.getByTestId('dejavu-shortage')).toHaveCount(0);
+    await filters.getByLabel('Blink', { exact: true }).check();
+    await expect(filtered).toHaveText('После фильтрации: 0');
+    const map = settings.getByTestId('map-select');
+    await map.selectOption('ghost');
+    await expect(filters).toHaveCount(0);
+    await map.selectOption('standard');
+    await expect(filters).toHaveCount(0);
+    await map.selectOption('dejavu');
+    await expect(filters).toHaveCount(1);
+    await expect(filtered).toHaveCount(0);
+  } finally {
+    await app.stop();
+  }
+});
+
+// Value: protects=shared aggregate counts and read-only rules; fails_when=the guest can edit or sees stale selections;
+// why_new=group history settings; seam=two registered profiles; no_claim=provider availability
+test('host and guest see both counts and the same group rules', async ({ page: host, browser }) => {
+  const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
+  const guest = await browser.newPage();
+  try {
+    const first = watchViewReports(host);
+    const second = watchViewReports(guest);
+    await join(host, app.hostUrl);
+    await join(guest, app.guestUrl, 'Дима');
+    await expectLobbyPlayers(host, 2);
+    await readyInLobby(host, guest);
+    await button(host, 'Начать').click();
+    await Promise.all([opening(host, first, 0, 'moving'), opening(guest, second, 0, 'moving')]);
+    await guess(host, 90);
+    await guess(guest, 120);
+    await showFinal(host, guest);
+    await button(host, 'В лобби').click();
+    await button(guest, 'В лобби').click();
+    await expectLobbyPlayers(host, 2);
+    const settings = await revisit(host);
+    const rules = await openLobbyDialog(guest, 'Настройки партии');
+    const editor = await expandHistory(settings);
+    const reader = await expandHistory(rules);
+    await editor.getByRole('combobox').selectOption('majority');
+    await expect(reader.getByRole('combobox')).toHaveValue('majority');
+    await expect(reader.getByRole('combobox')).toBeDisabled();
+    await expect(rules.getByTestId('dejavu-filtered-count')).toHaveCount(0);
+    await editor.getByRole('button', { name: 'Все облажались' }).click();
+    await expect(reader.getByRole('combobox')).toHaveValue('all');
+    await expect(reader.getByLabel(/Ошибка больше/)).toHaveValue('1000');
+    await expect(reader.getByLabel(/Ошибка больше/)).toBeDisabled();
+    await editor.getByRole('button', { name: 'Второй шанс' }).click();
+    await expect(reader.getByRole('combobox')).toHaveValue('any');
+    await expect(rules.getByTestId('dejavu-filtered-count')).toHaveText('После фильтрации: 1');
+    await editor.getByLabel('Города', { exact: true }).check();
+    for (const dialog of [settings, rules]) {
+      await expect(dialog.getByTestId('dejavu-count')).toHaveText('Общих панорам: 1');
+      await expect(dialog.getByTestId('dejavu-filtered-count')).toHaveText('После фильтрации: 0');
+    }
+    await expect(reader.getByLabel('Города', { exact: true })).toBeChecked();
+    await expect(reader.getByLabel('Города', { exact: true })).toBeDisabled();
+    await editor.getByRole('button', { name: 'Сбросить' }).click();
+    await expect(rules.getByTestId('dejavu-filtered-count')).toHaveCount(0);
+  } finally {
+    await guest.close();
+    await app.stop();
+  }
+});
+
+// Value: protects=filtered shortage and recovery; fails_when=start uses the unfiltered pool or ignores relaxed settings;
+// why_new=two availability counts; seam=real start with fake panoramas; no_claim=provider availability
+test('a filtered shortage blocks start until the host relaxes it and reduces the round count', async ({
+  page,
+}) => {
+  const app = await startIsolatedFakeServer({ rounds: 2, shortRoundIntro: true });
+  try {
+    const reports = watchViewReports(page);
+    await join(page, app.hostUrl);
+    await seedTwoRounds(page, reports);
+    const settings = await revisit(page, 2);
+    const filters = await expandHistory(settings);
+    await numberField(filters.getByLabel(/Ответ позже/), '9999');
+    await expect(settings.getByTestId('dejavu-shortage')).toContainText('доступно 0, нужно 2');
+    await closeLobbyDialog(settings);
+    await expect(button(page, 'Начать')).toBeDisabled();
+    const again = await openLobbyDialog(page, 'Настройки партии');
+    const editor = await expandHistory(again);
+    await expect(editor.getByLabel(/Ответ позже/)).toHaveValue('9999');
+    await editor.getByRole('button', { name: 'Второй шанс' }).click();
+    await numberField(again.getByTestId('rounds'), '5');
+    await expect(again.getByTestId('dejavu-shortage')).toContainText('доступно 2, нужно 5');
+    await expect(again.getByTestId('dejavu-shortage')).toContainText('Ослабьте фильтры');
+    await numberField(again.getByTestId('rounds'), '2');
+    await expect(again.getByTestId('dejavu-shortage')).toHaveCount(0);
+    await closeLobbyDialog(again);
+    await button(page, 'Начать').click();
+    await opening(page, reports, 2, 'moving');
+  } finally {
+    await app.stop();
+  }
+});

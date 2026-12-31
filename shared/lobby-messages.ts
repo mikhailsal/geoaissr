@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dejavuFiltersSchema } from './dejavu.ts';
 import { MAP_IDS } from './maps.ts';
 import { regionIdSchema } from './region-ids.ts';
 import {
@@ -22,6 +23,7 @@ export const lobbySettingsPatchSchema = z.object({
   nmpz: z.boolean().optional(),
   blink: z.boolean().optional(),
   blinkSeconds: blinkSecondsSchema.optional(),
+  dejavuFilters: dejavuFiltersSchema.optional(),
   ghostMode: z.boolean().optional(),
   map: z.enum(MAP_IDS).optional(),
   region: regionIdSchema.optional(),

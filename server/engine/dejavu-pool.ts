@@ -1,5 +1,5 @@
 import { playedCamera } from '../../shared/camera.ts';
-import type { Camera, Opening, Previous } from '../../shared/dejavu.ts';
+import type { Camera, DejavuFilters, Opening, Previous } from '../../shared/dejavu.ts';
 import type { PrivateOpening } from '../../shared/opening-view.ts';
 import type { RegionId } from '../../shared/region-ids.ts';
 import type { LatLng } from '../../shared/score.ts';
@@ -7,6 +7,13 @@ import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { isPlaceInRegion, isoCodesOfCountryIds } from '../maps/countries.ts';
 import { uniquePinCountryId } from '../maps/country-boundaries.ts';
 import type { HistoryRecord, HistoryRound } from '../storage/legacy-openings.ts';
+
+import {
+  matchesHistory,
+  recordVisit,
+  type HistoryAttempt,
+  type PanoramaVisits,
+} from './dejavu-filters.ts';
 
 /** Never project this object; only the target and opening go to preparation. */
 export interface Candidate extends LatLng {
@@ -27,7 +34,7 @@ interface Scene {
   panoId: string;
   opening?: Opening;
   countryId?: string;
-  seen: { profileId: string; previous: Previous }[];
+  seen: { profileId: string; attempt: HistoryAttempt }[];
 }
 
 // Every interactive round before views were recorded opened facing north at zoom zero.
@@ -47,7 +54,7 @@ function viewKey(id: string, opening: Opening): string {
   ]);
 }
 
-function targetOf(round: HistoryRound, scene: Scene, region: RegionId): Target | undefined {
+function targetOf(round: HistoryRound, scene: Scene): Target | undefined {
   const { targetLat: lat, targetLng: lng, countryNameRu } = round;
   const { panoId, opening: evidence = NORTH } = scene;
   const { pitch, horizontalFov } = evidence;
@@ -59,8 +66,6 @@ function targetOf(round: HistoryRound, scene: Scene, region: RegionId): Target |
   if (synthetic(panoId) && fakeSceneIndex === undefined) return;
   const countryId = round.countryId ?? scene.countryId ?? uniquePinCountryId({ lat, lng });
   if (!countryId) return;
-  const [iso] = isoCodesOfCountryIds([countryId]);
-  if (!iso || !isPlaceInRegion(iso, { lat, lng }, region)) return;
 
   // Round for identity only. Restore the actual requested scale and direction.
   const heading = evidence.heading % 360;
@@ -109,17 +114,23 @@ function priorAnswer(
   record: HistoryRecord,
   round: HistoryRound,
   attempt: Attempt,
-): Previous | undefined {
+): HistoryAttempt | undefined {
   const participant = record.participants.find((p) => p.id === attempt.id);
-  if (!participant || participant.isAi || participant.profileId !== attempt.profileId) return;
+  if (
+    !participant ||
+    participant.isAi ||
+    participant.isGhost ||
+    participant.profileId !== attempt.profileId
+  )
+    return;
   const answer = round.answers?.find((a) => a.id === attempt.id);
-  if (!answer || answer.bot) return;
+  if (!answer || answer.bot || answer.ghost) return;
   const { lat, lng, distanceKm } = answer;
   if ((lat === null) !== (lng === null)) return;
   const pin = lat !== null && lng !== null ? { lat, lng } : null;
   if ((attempt.outcome === 'no_pin') !== (pin === null)) return;
   const camera = priorCamera(record, round.roundNumber, round.privateOpening?.camera);
-  return {
+  const previous: Previous = {
     seenAtMs: attempt.exposedAtMs,
     pin,
     distanceKm: pin ? distanceKm : null,
@@ -127,6 +138,11 @@ function priorAnswer(
     ...(attempt.outcome === 'confirmed' && { outcome: 'confirmed', elapsedMs: attempt.elapsedMs }),
     ...(attempt.outcome === 'unconfirmed' && { outcome: 'automatic' }),
     ...(attempt.outcome === 'no_pin' && { outcome: 'none' }),
+  };
+  return {
+    previous,
+    map: record.ghostMode ? 'ghost' : record.map,
+    wrongCountry: answer.correctCountry === false,
   };
 }
 
@@ -138,13 +154,17 @@ function recoveredScene(record: HistoryRecord, round: HistoryRound): Scene | und
   const camera = priorCamera(record, roundNumber);
   const movement = camera?.mode === 'blink' ? camera.movement : camera?.mode;
   const seen: Scene['seen'] = [];
-  for (const { id, lat, lng, distanceKm, bot, ghost } of round.answers ?? []) {
+  for (const { id, lat, lng, distanceKm, bot, ghost, correctCountry } of round.answers ?? []) {
     const person = record.participants.find((p) => p.id === id);
     if (!person?.profileId || person.isAi || person.isGhost || bot || ghost) continue;
     if (lat === null || lng === null) continue;
     seen.push({
       profileId: person.profileId,
-      previous: { seenAtMs: endedAtMs, pin: { lat, lng }, distanceKm, ...(camera && { camera }) },
+      attempt: {
+        previous: { seenAtMs: endedAtMs, pin: { lat, lng }, distanceKm, ...(camera && { camera }) },
+        map: record.ghostMode ? 'ghost' : record.map,
+        wrongCountry: correctCountry === false,
+      },
     });
   }
   // NMPZ picked a random heading that nothing saved.
@@ -157,8 +177,8 @@ function sceneOf(record: HistoryRecord, round: HistoryRound): Scene | undefined 
   if (!evidence) return recoveredScene(record, round);
   const { panoId, heading, pitch, horizontalFov, attempts } = evidence;
   const seen = attempts.flatMap((attempt) => {
-    const previous = priorAnswer(record, round, attempt);
-    return previous ? [{ profileId: attempt.profileId, previous }] : [];
+    const answer = priorAnswer(record, round, attempt);
+    return answer ? [{ profileId: attempt.profileId, attempt: answer }] : [];
   });
   return { panoId, opening: { heading, pitch, horizontalFov }, seen };
 }
@@ -168,7 +188,7 @@ interface Group {
   /** A recorded view beats a newer one that was lost. */
   known: boolean;
   latest: number;
-  previous: Map<string, Previous>;
+  previous: Map<string, HistoryAttempt>;
 }
 type MatchBy = 'view' | 'panorama';
 
@@ -177,27 +197,40 @@ interface Query {
   roster: ReadonlySet<string>;
   region: RegionId;
   beforeMs: number;
+  visits?: PanoramaVisits;
 }
 
 function collectRound(
   groups: Map<string, Group>,
+  record: HistoryRecord,
   round: HistoryRound,
   scene: Scene,
-  { by, roster, region, beforeMs }: Query,
+  { by, roster, region, beforeMs, visits }: Query,
 ) {
   const known = scene.opening !== undefined;
+  const eligible = scene.seen.filter(
+    ({ profileId, attempt }) => roster.has(profileId) && attempt.previous.seenAtMs < beforeMs,
+  );
+  if (!eligible.length) return;
+  const target = targetOf(round, scene);
+  if (!target) return;
+  const [iso] = isoCodesOfCountryIds([target.countryId]);
+  if (!iso) return;
+  if (visits) {
+    const roundKey = JSON.stringify([record.matchId, record.startedAt, round.roundNumber]);
+    for (const { profileId, attempt } of eligible)
+      recordVisit(visits, target.panoId, profileId, roundKey, attempt.previous.seenAtMs);
+  }
   if (by === 'view' && !known) return;
-  let target: Target | undefined;
-  for (const { profileId, previous } of scene.seen) {
-    if (!roster.has(profileId) || previous.seenAtMs >= beforeMs) continue;
-    target ??= targetOf(round, scene, region);
-    if (!target) return;
+  if (!isPlaceInRegion(iso, target, region)) return;
+  for (const { profileId, attempt } of eligible) {
+    const { previous } = attempt;
     const key = by === 'view' ? target.key : target.panoId;
     const group = groups.get(key) ?? {
       target,
       known,
       latest: -1,
-      previous: new Map<string, Previous>(),
+      previous: new Map<string, HistoryAttempt>(),
     };
     groups.set(key, group);
     if (known === group.known ? group.latest < previous.seenAtMs : known) {
@@ -206,7 +239,7 @@ function collectRound(
       group.known = known;
     }
     const last = group.previous.get(profileId);
-    if (!last || last.seenAtMs < previous.seenAtMs) group.previous.set(profileId, previous);
+    if (!last || last.previous.seenAtMs < previous.seenAtMs) group.previous.set(profileId, attempt);
   }
 }
 
@@ -228,54 +261,67 @@ function ambiguousScenes(records: readonly HistoryRecord[], beforeMs: number): S
   return conflicts;
 }
 
-function intersect(
-  by: MatchBy,
+type HistoryQuery = [
   records: readonly HistoryRecord[],
   profiles: readonly string[],
   region: RegionId,
   beforeMs: number,
   fakeMode?: boolean,
-): Candidate[] {
+];
+
+function intersect(
+  by: MatchBy,
+  [records, profiles, region, beforeMs, fakeMode]: HistoryQuery,
+  filters: DejavuFilters = {},
+) {
   const roster = new Set(profiles);
-  if (!roster.size || roster.size !== profiles.length || roster.has('')) return [];
+  const views: Candidate[] = [];
+  if (!roster.size || roster.size !== profiles.length || roster.has(''))
+    return { views, unfilteredCount: 0 };
   const conflicts = fakeMode === false ? undefined : ambiguousScenes(records, beforeMs);
   const groups = new Map<string, Group>();
+  const visits: PanoramaVisits | undefined =
+    filters.encounters || filters.minDays ? new Map() : undefined;
   for (const record of records) {
     for (const round of record.rounds) {
       const scene = sceneOf(record, round);
       if (!scene || (fakeMode !== undefined && synthetic(scene.panoId) !== fakeMode)) continue;
-      collectRound(groups, round, scene, { by, roster, region, beforeMs });
+      collectRound(groups, record, round, scene, { by, roster, region, beforeMs, visits });
     }
   }
-  const views: Candidate[] = [];
+  const common = new Set<string>();
   for (const { target, previous } of groups.values()) {
     if (previous.size !== roster.size || conflicts?.has(target.panoId)) continue;
-    views.push({ ...target, previousByProfile: Object.fromEntries(previous) });
+    common.add(target.panoId);
+    if (!matchesHistory(previous, filters, beforeMs, visits?.get(target.panoId))) continue;
+    const previousByProfile = Object.fromEntries(
+      Array.from(previous, ([id, attempt]) => [id, attempt.previous] as const),
+    );
+    views.push({ ...target, previousByProfile });
   }
-  return views;
+  return { views, unfilteredCount: common.size };
 }
 
 /** Intersect requested views, not source maps, camera modes, names or roster membership. */
-export function commonViews(
-  records: readonly HistoryRecord[],
-  profiles: readonly string[],
-  region: RegionId,
-  beforeMs: number,
-  fakeMode?: boolean,
-): Candidate[] {
-  return intersect('view', records, profiles, region, beforeMs, fakeMode);
+export function commonViews(...query: HistoryQuery): Candidate[] {
+  return intersect('view', query).views;
 }
 
-/**
- * Panoramas everyone has been in, whichever way each of them faced. Start from a view they all
- * saw if there is one, then from the latest recorded view, then facing north.
- */
-export function commonPanoramas(...query: Parameters<typeof commonViews>): Candidate[] {
+export function commonPanoramas(...query: HistoryQuery): Candidate[] {
+  return selectPanoramas('panorama', {}, ...query).remaining;
+}
+
+/** Filter locked views before tie-breaking. Free look keeps the latest panorama comparison
+ * even when a different, shared opening is preferred for presentation. */
+export function selectPanoramas(by: MatchBy, filters: DejavuFilters = {}, ...query: HistoryQuery) {
+  const { views, unfilteredCount } = intersect(by, query, filters);
+  if (by === 'view') return { remaining: distinctPanoramas(views), unfilteredCount };
   const shared = new Map(distinctPanoramas(commonViews(...query)).map((v) => [v.panoId, v]));
-  return intersect('panorama', ...query).map((panorama) => {
+  const remaining = views.map((panorama) => {
     const view = shared.get(panorama.panoId);
     return view ? { ...view, previousByProfile: panorama.previousByProfile } : panorama;
   });
+  return { remaining, unfilteredCount };
 }
 
 /** Keep the view whose least recent participant saw it most recently. */

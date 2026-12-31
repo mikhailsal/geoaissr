@@ -190,7 +190,25 @@ The place lists are built from open data and committed to the repository; no Str
 
 Choose **Карта → «Дежавю»**. **«Общих панорам»** counts distinct panoramas in the selected region that everyone has been in, even in different games and whichever way each of them faced. If any selected camera mode is NMPZ or Blink, only panoramas where everyone saw the same opening view count, because players can’t look around freely there. Solo, you use your own profile’s history. Bots don’t affect the count. With two panoramas, choose at most two rounds or widen the region. A points or last-survivor goal needs at least one panorama to start.
 
-The server rechecks the count at start and freezes the roster and history. Players can reconnect; newcomers spectate until the next match. Each panorama comes up at most once. The game skips unavailable views without spending a round. If it runs out, the match ends without a winner and the final results include any played rounds from an unfinished block.
+Open **«Фильтры истории»** below the region to practice a subset. Only the host can edit it. Leave numbers blank and lists unchecked for no restriction. Everybody sees the rules and **«Общих панорам»** (before filtering); with a filter active **«После фильтрации»** shows how many are available to play. These are server snapshots, not a live countdown. Opening the panel does not refresh them. **«Сбросить»** clears the rules, as does switching to another map or Ghost. Invalid values leave the last accepted rules in place.
+
+- **«Не встречались последние»** requires every human to have last seen the panorama at least that many full 24-hour days ago. **«Количество встреч»** requires exactly that many distinct earlier rounds for a player. Both use positive whole numbers and count across headings, regions and cameras, including visits without pins and recovered visits with lost headings. Reconnecting, moving and repeated display reports do not add visits.
+- **«Ошибка больше»** uses the final pin’s unrounded distance in km. **«Страна не угадана»** needs a pin with an explicit wrong-country verdict, even if the bonus was off. **«Ответ позже»** checks manual confirmation in seconds of active play, not a timeout or automatic pin. Distance and time accept nonnegative decimals and must be strictly exceeded.
+- **«Прошлый режим»** checks the actual camera drawn, including Blink as its own mode. **«Карта прошлой попытки»** checks the archived game’s map, counting a live player’s Ghost game separately from ordinary Déjà Vu. Any checked option within a list suffices.
+
+Free-look games test each player’s latest attempt on the panorama. With NMPZ or Blink in the selection, each shared opening is tested separately before choosing one per panorama. Comparisons use that same attempt. Missing evidence fails only the condition that needs it, never reviving an older attempt. Except for age, all enabled conditions must hold for the **same** player. In a group choose **«Хотя бы один»** (at least one, the default), **«Большинство»** (strictly more than half) or **«Все»** (everyone). Solo, only your own history matters. For example, enter 30 days and 500 km for older places you missed by more than 500 km.
+
+Presets replace only the history rules. Adjust them afterward:
+
+| Preset                | Practice selection                             |
+| --------------------- | ---------------------------------------------- |
+| Хорошо забытое старое | At least 30 days for everyone                  |
+| Работа над ошибками   | At least one miss over 500 km                  |
+| Урок географии        | At least one wrong country                     |
+| Все облажались        | Everyone missed by over 1,000 km               |
+| Второй шанс           | At least one player with exactly one encounter |
+
+With two qualifying panoramas and five rounds, relax the filters or reduce the round count to two. The server never relaxes the rules on its own, even for replacements. The server rechecks the count at start and freezes the roster and history. Players can reconnect; newcomers spectate until the next match. Each panorama comes up at most once. The game skips unavailable views without spending a round. If it runs out, the match ends without a winner and the final results include any played rounds from an unfinished block.
 
 For example, replay an NMPZ view in **«Без движения»**. You start facing the same direction at the same scale, but can now turn and zoom. In reverse, NMPZ locks the opening view, not where you last looked. The new round sets the controls, timer and Blink duration. Only the new guesses count toward the score. When only **«С движением»** and **«Без движения»** are selected, players may have started from different views. The round then opens on a view everyone saw if there is one, otherwise on the latest recorded view, or facing north if none was recorded.
 
