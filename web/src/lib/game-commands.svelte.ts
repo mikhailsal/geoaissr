@@ -26,7 +26,8 @@ export abstract class GameCommands {
   protected abstract get client(): GeoWsClient;
   resultsAction = $state<'idle' | 'pending' | 'failed'>('idle');
   returningToLobby = $state(false);
-  private failedLobbySeq: number | null = null;
+  // Retain the requested outcome after timeout so a delayed snapshot can clear the error.
+  private lobbyRequest: { seq: number; ready: boolean } | null = null;
   private resultsActionSeq: number | null = null;
   private resultsActionTimer: number | null = null;
   protected pendingCamera = new SvelteMap<number, CameraSelection>();
@@ -34,7 +35,7 @@ export abstract class GameCommands {
 
   private clearResultsAction(state: 'idle' | 'failed' = 'idle'): void {
     if (this.resultsActionTimer !== null) window.clearTimeout(this.resultsActionTimer);
-    this.failedLobbySeq = null;
+    this.lobbyRequest = null;
     this.resultsActionTimer = null;
     this.resultsActionSeq = null;
     this.resultsAction = state;
@@ -63,8 +64,9 @@ export abstract class GameCommands {
         prev.gen !== view.gen ||
         prev.viewerId !== view.viewerId ||
         prev.viewerIsHost !== view.viewerIsHost ||
-        lobbySeq === this.resultsActionSeq ||
-        lobbySeq === this.failedLobbySeq
+        (this.lobbyRequest !== null &&
+          this.lobbyRequest.seq === lobbySeq &&
+          this.lobbyRequest.ready === Boolean(view.lobbyReadyIds?.includes(view.viewerId)))
       )
         this.clearResultsAction();
       return;
@@ -126,13 +128,17 @@ export abstract class GameCommands {
       this.clearResultsAction('failed');
       return;
     }
-    this.failedLobbySeq = null;
+    const request =
+      type === 'lobby_ready' || type === 'lobby_unready'
+        ? { seq, ready: type === 'lobby_ready' }
+        : null;
+    this.lobbyRequest = request;
     this.resultsActionSeq = seq;
     this.resultsAction = 'pending';
     this.resultsActionTimer = window.setTimeout(() => {
       if (this.resultsActionSeq !== seq) return;
       this.clearResultsAction('failed');
-      if (type === 'lobby_ready' || type === 'lobby_unready') this.failedLobbySeq = seq;
+      this.lobbyRequest = request;
     }, ACTION_TIMEOUT_MS);
   }
 

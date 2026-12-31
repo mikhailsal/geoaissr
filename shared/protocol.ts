@@ -15,7 +15,9 @@ import { panoLoadedMessageSchema, viewRenderedMessageSchema } from './opening-vi
 export { panoLoadedMessageSchema, viewRenderedMessageSchema };
 import { telemetryMessageSchema } from './telemetry.ts';
 import { updateAudioPreferencesMessageSchema } from './audio-preferences.ts';
-import type { AvatarGesture, AvatarAppearance } from './avatar.ts';
+import type { AvatarGesture } from './avatar.ts';
+import type { PlayerView } from './player-view.ts';
+export type { PlayerView } from './player-view.ts';
 import {
   type DiagnosticsResponse,
   type ProfileLoginError,
@@ -212,28 +214,6 @@ export interface LobbySummary extends MatchGoalSettings {
   roundNumber: number;
   totalRounds: number;
   usedColors: (typeof PARTICIPANT_COLOR_IDS)[number][];
-}
-
-export interface PlayerView {
-  avatar?: AvatarAppearance;
-  wins6h: number;
-  id: string;
-  name: string;
-  color: (typeof PARTICIPANT_COLOR_IDS)[number];
-  /** Original profile choice when a temporary playing color resolves a collision. */
-  preferredColor?: (typeof PARTICIPANT_COLOR_IDS)[number];
-  isHost: boolean;
-  connected: boolean;
-  /** This lobby seat still has the previous match open. */
-  viewingFinal?: true;
-  isSpectator: boolean;
-  mapsError?: string;
-  panoLoaded: boolean;
-  hasPin: boolean;
-  confirmed: boolean;
-  totalScore: number;
-  answeredRounds: number;
-  totalDistanceKm: number;
 }
 
 export interface BotRoundProgressView {

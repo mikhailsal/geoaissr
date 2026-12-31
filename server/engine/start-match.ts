@@ -122,6 +122,7 @@ export function handleStartMatch(
     previousFinal: undefined,
     lobbyReadyIds: undefined,
     lobbyCancelledIds: undefined,
+    lobbyCancelledProfiles: undefined,
     lobbyCancellation: undefined,
     players: state.previousFinal
       ? Object.fromEntries(

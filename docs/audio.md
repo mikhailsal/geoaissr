@@ -79,7 +79,7 @@ the IDs of confirmed humans and successfully finished bots. This lets the client
 play a final opponent cue if that answer arrives with the results and stop the
 warning if the round ended before the deadline.
 
-A lobby «Я готов» press (on the button or the «Вы не готовы» bubble) and a «Готов»
+A lobby «Я ГОТОВ!» press (above the avatar or in the footer) and a «Готов»
 press at a manual results pause play the same cues. A newly
 ready player other than the viewer produces one opponent cue per snapshot; the
 viewer's own press plays the locked cue. Phase changes, initial snapshots and

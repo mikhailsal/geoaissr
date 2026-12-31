@@ -144,6 +144,8 @@ export interface RoomState {
   cameraSchedule?: readonly CameraMode[];
   lobbyReadyIds?: string[];
   lobbyCancelledIds?: string[];
+  /** Cancellation reminders stay muted even when the guest outlives their seat. */
+  lobbyCancelledProfiles?: string[];
   lobbyCancellation?: number;
   wins6h: { byProfileId: Record<string, number>; byBotId: Record<string, number> };
   matchId: string;

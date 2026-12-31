@@ -3,7 +3,7 @@ import { advanceGhosts, handleGhostTick } from './ghost-clock.ts';
 import { handleGhostSelection, refreshGhostLobby } from './ghost-lobby.ts';
 import { handleViewRendered } from './opening-view.ts';
 import { handleClientError, resumeRevisit } from './revisit-check.ts';
-import { handleLobbyReady } from './lobby-readiness.ts';
+import { forgetLobbySeat, handleLobbyReady } from './lobby-readiness.ts';
 import { handleProfileAction } from './profile.ts';
 import { handleBotAccounting } from './bot-accounting.ts';
 import { applyForfeit, handleEndMatch, handlePlayAgain, releaseUnreadFinal } from './final.ts';
@@ -43,8 +43,7 @@ function removePlayer(state: RoomState, playerId: string): RoomState {
     ...state,
     players,
     playerOrder: state.playerOrder.filter((id) => id !== playerId),
-    lobbyCancelledIds: state.lobbyCancelledIds?.filter((id) => id !== playerId),
-    lobbyReadyIds: state.lobbyReadyIds?.filter((id) => id !== playerId),
+    ...forgetLobbySeat(state, playerId),
   };
 }
 

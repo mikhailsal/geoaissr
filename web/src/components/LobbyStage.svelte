@@ -179,6 +179,9 @@
       {/if}
     </div>
   </header>
+  {#if !view.viewerIsHost}
+    <div class="guest-notice" inert={covered}>{@render profileNotice()}</div>
+  {/if}
   <div class="lineup">
     <div class="seats" bind:contentRect={seats} inert={covered}>
       {#each visible as p, i (p.id)}
@@ -211,9 +214,9 @@
       {/each}
     </div>
     {#if !returning}<StageLoading onCover={(value: boolean) => (covered = value)} />{/if}
-    <div class="profile-notice" inert={covered}>
-      {@render profileNotice()}
-    </div>
+    {#if view.viewerIsHost}
+      <div class="profile-notice" inert={covered}>{@render profileNotice()}</div>
+    {/if}
   </div>
   <footer class="deck" inert={covered}>
     {#if view.viewerIsHost && blocked}
@@ -241,16 +244,19 @@
       />
     </div>
     <div class="actions">
-      <LobbyActions
-        {view}
-        connected={connected && (!view.viewerIsHost || !blocked)}
-        {starting}
-        {readyAction}
-        {prompted}
-        {onOpenSettings}
-        {onStart}
-        {onReady}
-      />
+      <!-- Scope host confirmations to this connection, authority and lobby, not settings changes. -->
+      {#key view.viewerIsHost ? JSON.stringify([connected, view.gen, view.viewerId]) : null}
+        <LobbyActions
+          {view}
+          connected={connected && (!view.viewerIsHost || !blocked)}
+          {starting}
+          {readyAction}
+          {prompted}
+          {onOpenSettings}
+          {onStart}
+          {onReady}
+        />
+      {/key}
     </div>
   </footer>
   <p class="room-meta count" inert={covered}>
@@ -310,6 +316,29 @@
     align-items: center;
     gap: var(--sp-1);
     min-width: 0;
+  }
+  /* A new guest can use both actions before dismissing the profile instructions. */
+  .guest-notice :global(.save-code-notice) {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: var(--sp-2);
+    width: min(840px, calc(100% - var(--sp-4)));
+    margin: 0 auto;
+    padding: var(--sp-1) var(--sp-2);
+    font-size: var(--text-xs);
+    line-height: 1.2;
+  }
+  .guest-notice :global(p) {
+    margin: 0;
+  }
+  @media (max-width: 639px) {
+    .guest-notice :global(.save-code-notice) {
+      grid-template-columns: 1fr 1fr;
+    }
+    .guest-notice :global(p) {
+      grid-column: span 2;
+    }
   }
   .profile-notice {
     position: absolute;
@@ -397,6 +426,15 @@
     header {
       grid-column: 1 / -1;
       padding-block: var(--sp-1);
+    }
+    .scene:has(.guest-notice) {
+      grid-template-rows: auto auto 1fr auto;
+    }
+    .guest-notice {
+      grid-column: 1 / -1;
+    }
+    .scene:has(.guest-notice) .deck {
+      grid-row-start: 3;
     }
     .deck {
       grid-area: 2 / 2 / span 2;

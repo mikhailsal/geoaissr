@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { DISCONNECTED_GUEST_GRACE_MS } from '../../shared/protocol.ts';
 import { reduce } from './reduce.ts';
 import { makeRoom } from './reduce-test-fixtures.ts';
 import { projectView } from './view.ts';
@@ -72,4 +73,31 @@ test('only an actual withdrawal advances the warning and silences the cancelling
     expect(projectView(state, 'h').lobbyCancelled).toBeUndefined();
     expect(projectView(state, 'h').lobbyCancellation).toBe(revision);
   }
+});
+
+test('a cancellation follows the profile across seat expiry until the next confirmation', () => {
+  let state = room();
+  const guest = { playerId: 'g', profileId: 'profile', isHost: false };
+  state = reduce(state, { type: 'player_reconnect', ...guest }, 3).state;
+  state = reduce(state, { type: 'lobby_ready', playerId: 'g', gen: state.gen }, 4).state;
+  state = reduce(state, { type: 'lobby_unready', playerId: 'g', gen: state.gen }, 5).state;
+  state = reduce(state, { type: 'player_disconnect', playerId: 'g' }, 6).state;
+  const later = 6 + DISCONNECTED_GUEST_GRACE_MS;
+  state = reduce(state, { type: 'expire_disconnected_guest', playerId: 'g' }, later).state;
+  expect(state.players.g).toBeUndefined();
+  const join = {
+    type: 'player_join',
+    ...guest,
+    secret: 'new',
+    name: 'Guest',
+    color: 'p-2',
+  } as const;
+  const stranger = reduce(state, { ...join, profileId: 'different' }, later).state;
+  expect(projectView(stranger, 'g').lobbyCancelled).toBeUndefined();
+  state = reduce(state, { ...join, playerId: 'new' }, later).state;
+  expect(projectView(state, 'new').lobbyCancelled).toBe(true);
+  expect(projectView(state, 'new').lobbyReadyIds).toEqual([]);
+  expect(state.lobbyCancellation).toBe(1);
+  state = reduce(state, { type: 'lobby_ready', playerId: 'new', gen: state.gen }, later).state;
+  expect(projectView(state, 'new').lobbyCancelled).toBeUndefined();
 });
