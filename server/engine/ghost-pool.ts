@@ -3,7 +3,7 @@ import type { PrivateOpening } from '../../shared/opening-view.ts';
 import type { LatLng } from '../../shared/score.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { roundCamera } from './camera.ts';
-import { commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
+import { ghostViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
 import { ghostSlots, reserveGhostRounds, type GhostPlan } from './ghost-schedule.ts';
 import { occupiedSeats } from './seats.ts';
 import type { RoomState } from './types.ts';
@@ -130,7 +130,7 @@ function collect(
     if (!source || round.answers?.some((a) => a.id === id && a.ghost)) continue;
     // Use PR2's exact geometry, region and final-answer join on just this attempt.
     // Combining multiple rounds here could let a newer ineligible answer hide a valid one.
-    const [view] = commonViews(
+    const [view] = ghostViews(
       [{ ...record, rounds: [round] }],
       [profileId],
       state.settings.region,
@@ -164,7 +164,7 @@ function history(records: readonly MatchRecord[], state: RoomState, now: number)
   );
   const live = Object.values(profiles);
   if (!live.length || live.includes('') || new Set(live).size !== seats.length) return;
-  const views = commonViews(records, live, state.settings.region, now, state.fakeMode);
+  const views = ghostViews(records, live, state.settings.region, now, state.fakeMode);
   const pool: Pool = {
     profiles,
     views: new Map(views.map((view) => [view.key, view])),

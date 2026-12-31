@@ -2,7 +2,7 @@ import { selectedCameraModes } from '../../shared/camera.ts';
 import type { Opening } from '../../shared/dejavu.ts';
 import { NMPZ_FOV, NMPZ_PITCH } from '../../shared/nmpz.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
-import { commonPanoramas, commonViews, distinctPanoramas, type Candidate } from './dejavu-pool.ts';
+import { selectPanoramas, type Candidate } from './dejavu-pool.ts';
 import { refreshGhostLobby, snapshotGhosts } from './ghost-lobby.ts';
 import { drawGhost, type GhostPlan } from './ghost-schedule.ts';
 import { occupiedSeats } from './seats.ts';
@@ -14,10 +14,15 @@ export interface DejavuMatch {
   profiles: Record<string, string>;
   remaining: readonly Candidate[];
   pending?: Candidate;
+  unfilteredCount?: number;
 }
 
 function roster(state: RoomState): Record<string, string> {
-  return Object.fromEntries(occupiedSeats(state).map((p) => [p.id, p.profileId ?? '']));
+  return Object.fromEntries(
+    occupiedSeats(state)
+      .filter((p) => !p.isSpectator)
+      .map((p) => [p.id, p.profileId ?? '']),
+  );
 }
 
 /**
@@ -42,10 +47,8 @@ export function buildDejavu(
     now,
     state.fakeMode,
   ] as const;
-  const remaining = canLookAround(state)
-    ? commonPanoramas(...query)
-    : distinctPanoramas(commonViews(...query));
-  return { profiles, remaining };
+  const by = canLookAround(state) ? 'panorama' : 'view';
+  return { profiles, ...selectPanoramas(by, state.dejavuFilters, ...query) };
 }
 
 export function requiresLockedViewer(opening: Opening): boolean {
@@ -64,8 +67,14 @@ export function skipsStaticFrames(state: RoomState): boolean {
 export function withDejavuEstimate(state: RoomState, pool: DejavuMatch): RoomState {
   const count = pool.remaining.length;
   const locked = count > 0 && pool.remaining.every(({ opening }) => requiresLockedViewer(opening));
-  if (state.dejavuCount === count && state.dejavuLockedOnly === locked) return state;
-  return { ...state, dejavuCount: count, dejavuLockedOnly: locked };
+  const dejavuUnfilteredCount = pool.unfilteredCount ?? count;
+  if (
+    state.dejavuCount === count &&
+    state.dejavuLockedOnly === locked &&
+    state.dejavuUnfilteredCount === dejavuUnfilteredCount
+  )
+    return state;
+  return { ...state, dejavuCount: count, dejavuUnfilteredCount, dejavuLockedOnly: locked };
 }
 
 /** Check all compatible draws, including possible replacements for unavailable scenes. */
@@ -78,6 +87,21 @@ export function withGhostEstimate(state: RoomState, plan?: GhostPlan): RoomState
   return state.dejavuLockedOnly === locked ? state : { ...state, dejavuLockedOnly: locked };
 }
 
+// Even a same-pool camera edit must re-evaluate age filters against the current clock.
+function sameCamera(a: RoomState['settings'], b: RoomState['settings']): boolean {
+  return (
+    a.cameraModes === b.cameraModes &&
+    a.cameraShuffle === b.cameraShuffle &&
+    a.blinkMoveEnabled === b.blinkMoveEnabled &&
+    a.blinkNmpz === b.blinkNmpz &&
+    a.blinkSeconds === b.blinkSeconds &&
+    a.roundDurationSec === b.roundDurationSec &&
+    a.moveEnabled === b.moveEnabled &&
+    a.nmpz === b.nmpz &&
+    a.blink === b.blink
+  );
+}
+
 /** Cache the public count and private cost hint, never the candidate list. */
 export function refreshDejavuCount(
   state: RoomState,
@@ -86,9 +110,19 @@ export function refreshDejavuCount(
   previous?: RoomState,
 ): RoomState {
   if (state.phase !== 'LOBBY' || state.settings.map !== 'dejavu') {
-    if (state.dejavu || (state.dejavuCount === undefined && state.dejavuLockedOnly === undefined))
+    if (
+      state.dejavu ||
+      (state.dejavuCount === undefined &&
+        state.dejavuUnfilteredCount === undefined &&
+        state.dejavuLockedOnly === undefined)
+    )
       return state;
-    return { ...state, dejavuCount: undefined, dejavuLockedOnly: undefined };
+    return {
+      ...state,
+      dejavuCount: undefined,
+      dejavuUnfilteredCount: undefined,
+      dejavuLockedOnly: undefined,
+    };
   }
   if (state.ghostMode) {
     const next = refreshGhostLobby(
@@ -105,7 +139,8 @@ export function refreshDejavuCount(
     previous?.dejavuCount !== undefined &&
     previous.fakeMode === state.fakeMode &&
     previous.settings.region === state.settings.region &&
-    canLookAround(previous) === canLookAround(state) &&
+    previous.dejavuFilters === state.dejavuFilters &&
+    sameCamera(previous.settings, state.settings) &&
     (previous.players === state.players ||
       JSON.stringify(roster(previous)) === JSON.stringify(roster(state)))
   )

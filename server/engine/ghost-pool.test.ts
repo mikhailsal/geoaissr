@@ -572,3 +572,15 @@ test('open-ended play requires the actual first camera, not a full schedule, and
   if (!firstDraw) throw new Error('Missing first slot');
   expect(drawGhost(firstDraw.plan, ensureRoundCamera(state, 2), 2)).toBeUndefined();
 });
+
+// Value: protects=Ghost availability; fails_when=an answerless exposure qualifies the table for a replay;
+// why_new=ordinary Déjà Vu accepts missing answer rows; seam=Ghost eligibility; no_claim=lobby UI
+test('a verified display alone still cannot authorize a Ghost replay', () => {
+  const live = game('a');
+  const source = game('b', { also: ['a'] });
+  const round = live.rounds[0];
+  if (!round) throw new Error('Missing live round');
+  expect(first([live, source], lobby(), 'b')).toBeDefined();
+  delete round.answers;
+  expect(first([live, source], lobby(), 'b')).toBeUndefined();
+});

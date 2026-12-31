@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { dejavuShortage } from '../../../shared/dejavu.ts';
 import { isMapAvailable } from '../../../shared/map-availability.ts';
+import { pendingAvailability, snapshotShortage } from './dejavu-availability';
 import { listRegionOptions } from './region-options.ts';
 
 // Value: protects=dynamic region selection; fails_when=an empty history traps the host in a disabled selector;
@@ -13,4 +14,37 @@ test('history-only regions stay selectable even without static places', () => {
   expect(dejavuShortage(2, 3)).toContain('доступно 2, нужно 3');
   expect(dejavuShortage(1, 1)).toBeNull();
   expect(dejavuShortage(0, 1)).toContain('доступно 0, нужно 1');
+});
+
+// Value: protects=accepted availability during optimistic edits; fails_when=stale counts or blockers survive reset;
+// why_new=two counts tied to one server snapshot; seam=host lobby projection; no_claim=socket latency
+test('pending filter edits hide both counts and only the old shortage until acknowledgement', () => {
+  const accepted = {
+    map: 'dejavu' as const,
+    totalRounds: 5,
+    dejavuUnfilteredCount: 5,
+    dejavuCount: 2,
+    dejavuFilters: { encounters: 1 },
+    startBlockedReasons: ['Other blocker'],
+  };
+  const shortage = snapshotShortage(accepted);
+  if (!shortage) throw new Error('Expected filtered shortage');
+  accepted.startBlockedReasons.push(shortage);
+  const reset = { ...accepted, ...pendingAvailability(accepted), dejavuFilters: {} };
+  expect(reset.dejavuCount).toBeUndefined();
+  expect(reset.dejavuUnfilteredCount).toBeUndefined();
+  expect(reset.startBlockedReasons).toEqual(['Обновляем число общих панорам…', 'Other blocker']);
+  expect(snapshotShortage(reset)).toBeNull();
+  expect(snapshotShortage(accepted)).toBe(shortage);
+  expect(accepted.startBlockedReasons).toContain(shortage);
+  const unfiltered = { ...accepted, dejavuFilters: {}, dejavuCount: 5, startBlockedReasons: [] };
+  const applying = {
+    ...unfiltered,
+    ...pendingAvailability(unfiltered),
+    dejavuFilters: { minDays: 30 },
+  };
+  expect(applying.dejavuCount).toBeUndefined();
+  expect(applying.startBlockedReasons).toEqual(['Обновляем число общих панорам…']);
+  expect(pendingAvailability({ ...accepted, ghostMode: true })).toEqual({});
+  expect(pendingAvailability({ ...accepted, map: 'standard' })).toEqual({});
 });

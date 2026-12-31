@@ -1,3 +1,4 @@
+import { dejavuFiltersSchema } from '../../shared/dejavu.ts';
 import { roomHumanCapacity } from '../rooms/activity.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { clearGhostLobby } from './ghost-lobby.ts';
@@ -125,7 +126,9 @@ export function handleUpdateLobby(
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
 
   if ('bots' in patch) return { state, effects: [], ack: 'invalid' };
-  const { ghostMode = state.ghostMode, ...saved } = patch;
+  const { ghostMode = state.ghostMode, dejavuFilters, ...saved } = patch;
+  const filters = dejavuFiltersSchema.optional().safeParse(dejavuFilters);
+  if (!filters.success) return { state, effects: [], ack: 'invalid' };
   if (patch.ghostMode && (patch.map ?? state.settings.map) !== 'dejavu')
     return { state, effects: [], ack: 'invalid' };
   patch = saved;
@@ -170,6 +173,11 @@ export function handleUpdateLobby(
     state: {
       ...state,
       ...(ghostMode && nextSettings.map === 'dejavu' && { ghostMode: true as const }),
+      dejavuFilters:
+        nextSettings.map === 'dejavu' && !ghostMode
+          ? (filters.data ?? state.dejavuFilters)
+          : undefined,
+      dejavuUnfilteredCount: ghostMode ? undefined : state.dejavuUnfilteredCount,
       settings: nextSettings,
       cameraSchedule: planMixedCamera(nextSettings, state),
       settingsNotice: notices.join('. ') || undefined,

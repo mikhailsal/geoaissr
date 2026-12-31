@@ -3,7 +3,9 @@
   import { isDynamicGoal } from '$shared/match-goals';
   import { type GhostAction, ghostTitle, mapPatch } from '../lib/ghost';
   import GhostLobby from './GhostLobby.svelte';
-  import { dejavuShortage } from '$shared/dejavu';
+  import DejavuFilters from './DejavuFilters.svelte';
+  import { snapshotShortage } from '../lib/dejavu-availability';
+  import { hasDejavuFilters } from '$shared/dejavu';
   import { canSelectMapRegion } from '$shared/map-availability';
   import {
     MAP_DESCRIPTIONS_RU,
@@ -38,11 +40,7 @@
   const uid = $props.id();
   const canEdit = $derived(view.viewerIsHost && connected);
   const maxBlock = $derived(isDynamicGoal(view) ? MAX_MATCH_ROUNDS : view.totalRounds);
-  const shortage = $derived(
-    !view.ghostMode && view.map === 'dejavu' && view.dejavuCount !== undefined
-      ? dejavuShortage(view.dejavuCount, isDynamicGoal(view) ? 1 : view.totalRounds)
-      : null,
-  );
+  const shortage = $derived(snapshotShortage(view));
   const blockedReasons = $derived(
     view.startBlockedReasons.filter(
       (reason) => reason !== view.quota.exceedsMessage && reason !== shortage,
@@ -111,14 +109,6 @@
           ? 'Сыграйте против записанных ответов на тех же панорамах с теми же правилами камеры и временем на раунд.'
           : MAP_DESCRIPTIONS_RU[view.map]}</span
       >
-      {#if view.map === 'dejavu' && view.dejavuCount !== undefined}
-        <span aria-live="polite">
-          <span data-testid="dejavu-count">Общих панорам: {view.dejavuCount}</span>
-          {#if shortage}
-            <span class="err-msg" data-testid="dejavu-shortage">{shortage}</span>
-          {/if}
-        </span>
-      {/if}
     </label>
 
     {#if view.ghostMode}
@@ -136,6 +126,30 @@
         }}
       />
     </div>
+
+    {#if view.map === 'dejavu'}
+      <div class="field full-span">
+        {#if !view.ghostMode}
+          <DejavuFilters
+            filters={view.dejavuFilters ?? {}}
+            {canEdit}
+            {onUpdateLobby}
+            group={view.players.filter((p) => !p.isSpectator).length > 1}
+          />
+        {/if}
+        <div aria-live="polite">
+          {#if view.dejavuCount !== undefined}
+            <div data-testid="dejavu-count">
+              Общих панорам: {view.dejavuUnfilteredCount ?? view.dejavuCount}
+            </div>
+            {#if !view.ghostMode && hasDejavuFilters(view.dejavuFilters)}
+              <div data-testid="dejavu-filtered-count">После фильтрации: {view.dejavuCount}</div>
+            {/if}
+            {#if shortage}<div class="err-msg" data-testid="dejavu-shortage">{shortage}</div>{/if}
+          {/if}
+        </div>
+      </div>
+    {/if}
 
     <LobbyWinCondition {view} {canEdit} {onUpdateLobby} />
 
