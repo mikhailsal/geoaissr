@@ -380,7 +380,9 @@ const SIZES = [
 
 async function captureBefore(page: Page, state: 'none-ready' | 'last-unready'): Promise<void> {
   if (process.env.GITHUB_EVENT_NAME !== 'pull_request') return;
-  await expect(label(page, 'Дима')).toHaveText('Не готов');
+  await expect(label(page, 'Дима')).toHaveText(
+    state === 'none-ready' ? 'Не готов' : 'Вы не готовы',
+  );
   await expect(label(page, 'Картограф океана')).toHaveText(
     state === 'none-ready' ? 'Не готов' : '✓ Готов',
   );
