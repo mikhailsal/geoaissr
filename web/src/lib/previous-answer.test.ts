@@ -56,3 +56,14 @@ test('partial archive details do not imply a timeout or a new camera', () => {
     'Blink · 4 с · Время неизвестно',
   );
 });
+
+test('a verified confirmation without its final answer keeps its time but not a distance', () => {
+  const previous = { ...prior, pin: null, distanceKm: null, elapsedMs: 16400 };
+  const comparison = previousAnswer(previous, 10);
+  expect(comparison.then).toBe('Расстояние неизвестно');
+  expect(comparison.change).toBeNull();
+  expect(comparison.context).toContain('ответ на 17-й секунде');
+  expect(
+    previousAnswer({ ...previous, outcome: 'automatic', elapsedMs: undefined }, 10).context,
+  ).toContain('Автозачёт');
+});

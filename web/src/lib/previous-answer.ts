@@ -27,11 +27,15 @@ export function ghostContext(answer: GhostAnswer): string {
 
 function context(previous: Previous | GhostAnswer): string {
   const camera = mode(previous.camera);
-  if ('pin' in previous && !previous.pin) return camera;
+  if ('pin' in previous && !hasRecordedAnswer(previous)) return camera;
   if (previous.outcome === 'automatic') return `${camera} · Автозачёт`;
   if (previous.elapsedMs === undefined) return `${camera} · Время неизвестно`;
   const second = Math.max(1, Math.ceil(previous.elapsedMs / 1000));
   return `${camera} · ответ на ${second}-й секунде`;
+}
+
+function hasRecordedAnswer(previous: Previous): boolean {
+  return !!previous.pin || previous.outcome === 'confirmed' || previous.outcome === 'automatic';
 }
 
 /** Use the frozen distances, not the rounded labels or a new lookup of the location. */
@@ -41,7 +45,8 @@ export function previousAnswer(previous: Previous, currentKm: number | null) {
   const sign = delta === null || delta === 0 ? '' : delta < 0 ? '−' : '+';
   return {
     date: date.format(previous.seenAtMs),
-    then: previous.pin && before === null ? 'Расстояние неизвестно' : distance(before),
+    then:
+      hasRecordedAnswer(previous) && before === null ? 'Расстояние неизвестно' : distance(before),
     now: distance(currentKm),
     change: delta === null ? null : sign + distance(Math.abs(delta)),
     context: context(previous),

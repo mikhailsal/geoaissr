@@ -899,3 +899,30 @@ test('a new visit changes encounter eligibility without adding a panorama', () =
     shell.dispose();
   }
 });
+
+// Value: protects=selection and frozen comparisons; fails_when=results borrow an older pin after an answerless display;
+// why_new=independent confirmation evidence; seam=lobby through reveal; no_claim=legacy recovery
+test('a verified confirmation without an answer survives locked selection through reveal', async () => {
+  const latest = historical('same-view', 10, 0, 12000);
+  const round = latest.rounds[0];
+  if (!round) throw new Error('Expected a round');
+  delete round.answers;
+  const { shell } = fixture([historical('same-view', 1842), latest]);
+  try {
+    expect(edit(shell, { cameraModes: ['nmpz'], dejavuFilters: { missOverKm: 500 } })).toBe('ok');
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 0, dejavuUnfilteredCount: 1 });
+    expect(edit(shell, { dejavuFilters: { encounters: 2, confirmAfterSec: 0 } })).toBe('ok');
+    expect(shell.getView('h').dejavuCount).toBe(1);
+    expect(shell.dispatch(start)).toBe('ok');
+    await settle();
+    play(shell);
+    expect(shell.getView('h').results?.entries[0]?.previous).toMatchObject({
+      seenAtMs: 12000,
+      pin: null,
+      distanceKm: null,
+      outcome: 'confirmed',
+    });
+  } finally {
+    shell.dispose();
+  }
+});

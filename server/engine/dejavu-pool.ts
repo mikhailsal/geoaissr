@@ -110,30 +110,62 @@ export function priorCamera(
   };
 }
 
-function priorAnswer(
+/** A missing answer is not a missing render. Contradictory evidence is not a render either. */
+function finalEvidence(
   record: HistoryRecord,
   round: HistoryRound,
   attempt: Attempt,
-): HistoryAttempt | undefined {
-  const participant = record.participants.find((p) => p.id === attempt.id);
+  requireAnswer: boolean,
+) {
+  const seats = record.participants.filter((p) => p.id === attempt.id);
+  const [participant] = seats;
   if (
+    seats.length !== 1 ||
     !participant ||
     participant.isAi ||
     participant.isGhost ||
-    participant.profileId !== attempt.profileId
+    participant.profileId !== attempt.profileId ||
+    round.privateUnexposed?.attempts.some((a) => a.id === attempt.id)
   )
     return;
-  const answer = round.answers?.find((a) => a.id === attempt.id);
-  if (!answer || answer.bot || answer.ghost) return;
+  const answers = round.answers?.filter((a) => a.id === attempt.id) ?? [];
+  const [answer] = answers;
+  if (!answer) {
+    // An answer for an unknown seat could be a mis-keyed row, not a partial archive.
+    if (
+      requireAnswer ||
+      round.answers?.some((a) => !record.participants.some((p) => p.id === a.id))
+    )
+      return;
+    return { pin: null, distanceKm: null, wrongCountry: false };
+  }
+  if (answers.length !== 1 || answer.bot || answer.ghost) return;
   const { lat, lng, distanceKm } = answer;
   if ((lat === null) !== (lng === null)) return;
   const pin = lat !== null && lng !== null ? { lat, lng } : null;
   if ((attempt.outcome === 'no_pin') !== (pin === null)) return;
+  if (pin && !(Math.abs(pin.lat) <= 90 && Math.abs(pin.lng) <= 180)) return;
+  return {
+    pin,
+    distanceKm: pin ? distanceKm : null,
+    wrongCountry: answer.correctCountry === false,
+  };
+}
+
+function priorAnswer(
+  record: HistoryRecord,
+  round: HistoryRound,
+  attempt: Attempt,
+  requireAnswer: boolean,
+): HistoryAttempt | undefined {
+  const evidence = finalEvidence(record, round, attempt, requireAnswer);
+  if (!evidence) return;
+  const { pin, distanceKm, wrongCountry } = evidence;
   const camera = priorCamera(record, round.roundNumber, round.privateOpening?.camera);
   const previous: Previous = {
     seenAtMs: attempt.exposedAtMs,
     pin,
-    distanceKm: pin ? distanceKm : null,
+    distanceKm,
     ...(camera && { camera }),
     ...(attempt.outcome === 'confirmed' && { outcome: 'confirmed', elapsedMs: attempt.elapsedMs }),
     ...(attempt.outcome === 'unconfirmed' && { outcome: 'automatic' }),
@@ -142,7 +174,7 @@ function priorAnswer(
   return {
     previous,
     map: record.ghostMode ? 'ghost' : record.map,
-    wrongCountry: answer.correctCountry === false,
+    wrongCountry,
   };
 }
 
@@ -172,12 +204,16 @@ function recoveredScene(record: HistoryRecord, round: HistoryRound): Scene | und
   return { panoId, countryId, seen, ...(north && { opening: NORTH }) };
 }
 
-function sceneOf(record: HistoryRecord, round: HistoryRound): Scene | undefined {
+function sceneOf(
+  record: HistoryRecord,
+  round: HistoryRound,
+  requireAnswer: boolean,
+): Scene | undefined {
   const evidence = round.privateOpening;
   if (!evidence) return recoveredScene(record, round);
   const { panoId, heading, pitch, horizontalFov, attempts } = evidence;
   const seen = attempts.flatMap((attempt) => {
-    const answer = priorAnswer(record, round, attempt);
+    const answer = priorAnswer(record, round, attempt, requireAnswer);
     return answer ? [{ profileId: attempt.profileId, attempt: answer }] : [];
   });
   return { panoId, opening: { heading, pitch, horizontalFov }, seen };
@@ -273,6 +309,7 @@ function intersect(
   by: MatchBy,
   [records, profiles, region, beforeMs, fakeMode]: HistoryQuery,
   filters: DejavuFilters = {},
+  requireAnswer = false,
 ) {
   const roster = new Set(profiles);
   const views: Candidate[] = [];
@@ -284,7 +321,7 @@ function intersect(
     filters.encounters || filters.minDays ? new Map() : undefined;
   for (const record of records) {
     for (const round of record.rounds) {
-      const scene = sceneOf(record, round);
+      const scene = sceneOf(record, round, requireAnswer);
       if (!scene || (fakeMode !== undefined && synthetic(scene.panoId) !== fakeMode)) continue;
       collectRound(groups, record, round, scene, { by, roster, region, beforeMs, visits });
     }
@@ -305,6 +342,11 @@ function intersect(
 /** Intersect requested views, not source maps, camera modes, names or roster membership. */
 export function commonViews(...query: HistoryQuery): Candidate[] {
   return intersect('view', query).views;
+}
+
+/** Ghost still requires an archived answer for both live eligibility and replay sources. */
+export function ghostViews(...query: HistoryQuery): Candidate[] {
+  return intersect('view', query, {}, true).views;
 }
 
 export function commonPanoramas(...query: HistoryQuery): Candidate[] {

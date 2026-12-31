@@ -527,3 +527,95 @@ test('locked draws choose the best qualifying view, free look compares the lates
     0,
   );
 });
+
+// Value: protects=verified displays without archived answers; fails_when=a newer visit disappears or revives an old miss;
+// why_new=optional answer rows; seam=archive reader and both camera scopes; no_claim=browser render timing
+test('a verified no-pin display without answers replaces the earlier attempt and counts as a visit', () => {
+  const older = match('a', 1);
+  evidence(older).answer.correctCountry = false;
+  const latest = match('a', day + 1, {}, true);
+  delete evidence(latest).round.answers;
+  const records = [readArchive(latest), older];
+  for (const by of ['view', 'panorama'] as const) {
+    const query = (filters: DejavuFilters) =>
+      selectPanoramas(by, filters, records, ['a'], 'world', 31 * day);
+    for (const filter of [
+      { minDays: 30 },
+      { encounters: 1 },
+      { missOverKm: 500 },
+      { wrongCountry: true },
+      { confirmAfterSec: 0 },
+    ]) {
+      expect(query(filter)).toEqual({ unfilteredCount: 1, remaining: [] });
+    }
+    expect(
+      query({ encounters: 2, modes: ['nmpz'], maps: ['standard'] }).remaining[0]?.previousByProfile
+        .a,
+    ).toEqual({
+      seenAtMs: day + 1,
+      outcome: 'none',
+      camera: { mode: 'nmpz' },
+      pin: null,
+      distanceKm: null,
+    });
+  }
+});
+
+// Value: protects=per-view evidence and panorama-wide visits; fails_when=one missing answer hides another heading or supplies a pin;
+// why_new=partial multiplayer archive; seam=common views, filtering and comparisons; no_claim=Ghost scheduling
+test('an absent row keeps independent time evidence on its own view and never borrows a pin', () => {
+  const older = match('a', 1);
+  const otherView = match('a', 2, { heading: 90 });
+  const latest = match('a', 3);
+  const peer = match('b', 4);
+  const { round, opening } = evidence(latest);
+  const person = peer.participants[0];
+  if (!person) throw new Error('Missing peer');
+  latest.participants.push(person);
+  round.answers = [evidence(peer).answer];
+  opening.attempts.push(evidence(peer).attempt);
+  const records = [older, otherView, latest];
+  const [shared] = commonViews(records, ['a', 'b'], 'world', 10);
+  expect(shared?.previousByProfile.a).toMatchObject({
+    seenAtMs: 3,
+    outcome: 'confirmed',
+    elapsedMs: 16400,
+    pin: null,
+    distanceKm: null,
+  });
+  expect(shared?.previousByProfile.b?.distanceKm).toBe(1842);
+  expect(practice(records, { confirmAfterSec: 16, encounters: 3 })[0]?.previousByProfile.a).toEqual(
+    shared?.previousByProfile.a,
+  );
+  const miss = { missOverKm: 500, encounters: 3 };
+  expect(practice(records, miss)[0]?.opening.heading).toBe(90);
+  expect(selectPanoramas('panorama', miss, records, ['a'], 'world', 10).remaining).toHaveLength(0);
+});
+
+// Value: protects=trusted exposure boundary; fails_when=contradictions count as missing answers or recovered pins;
+// why_new=optional answer handling; seam=history joins; no_claim=storage migrations
+test('unsupported or contradictory evidence cannot qualify or change panorama-wide visits', () => {
+  const orphan = match('a', 2);
+  evidence(orphan).answer.id = 'unknown-seat';
+  const partial = match('a', 3);
+  evidence(partial).answer.lat = null;
+  const contradiction = match('a', 4);
+  evidence(contradiction).opening.attempts = [exposure('seat-4', 'a', 4, true)];
+  const mismatch = match('b', 5);
+  evidence(mismatch).attempt.profileId = 'a';
+  delete evidence(mismatch).round.answers;
+  const forged = match('a', 6);
+  evidence(forged).answer.ghost = { status: 'hit' };
+  const ambiguous = match('a', 7);
+  const { round, answer } = evidence(ambiguous);
+  round.answers = [answer, { ...answer, distanceKm: 0 }];
+  const unsupported = match('a', 8);
+  const lost = evidence(unsupported).round;
+  delete lost.privateOpening;
+  delete lost.answers;
+  const invalid = [orphan, partial, contradiction, mismatch, forged, ambiguous, unsupported];
+  expect(practice(invalid, {})).toHaveLength(0);
+  expect(
+    practice([match('a', 1), ...invalid], { encounters: 1 })[0]?.previousByProfile.a?.seenAtMs,
+  ).toBe(1);
+});

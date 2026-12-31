@@ -4,7 +4,8 @@
   import { type GhostAction, ghostTitle, mapPatch } from '../lib/ghost';
   import GhostLobby from './GhostLobby.svelte';
   import DejavuFilters from './DejavuFilters.svelte';
-  import { dejavuShortage, hasDejavuFilters } from '$shared/dejavu';
+  import { snapshotShortage } from '../lib/dejavu-availability';
+  import { hasDejavuFilters } from '$shared/dejavu';
   import { canSelectMapRegion } from '$shared/map-availability';
   import {
     MAP_DESCRIPTIONS_RU,
@@ -39,15 +40,7 @@
   const uid = $props.id();
   const canEdit = $derived(view.viewerIsHost && connected);
   const maxBlock = $derived(isDynamicGoal(view) ? MAX_MATCH_ROUNDS : view.totalRounds);
-  const shortage = $derived(
-    !view.ghostMode && view.map === 'dejavu' && view.dejavuCount !== undefined
-      ? dejavuShortage(
-          view.dejavuCount,
-          isDynamicGoal(view) ? 1 : view.totalRounds,
-          view.dejavuFilters,
-        )
-      : null,
-  );
+  const shortage = $derived(snapshotShortage(view));
   const blockedReasons = $derived(
     view.startBlockedReasons.filter(
       (reason) => reason !== view.quota.exceedsMessage && reason !== shortage,

@@ -31,9 +31,8 @@
   }
 
   function commit(field: (typeof fields)[number], input: HTMLInputElement) {
-    const next = { ...filters };
-    if (input.value === '') delete next[field];
-    else next[field] = input.valueAsNumber;
+    const { [field]: _current, ...rest } = filters;
+    const next = input.value === '' ? rest : { ...rest, [field]: input.valueAsNumber };
     if (!input.validity.valid || !dejavuFiltersSchema.safeParse(next).success) {
       input.value = String(filters[field] ?? '');
       invalid = true;
@@ -49,9 +48,21 @@
     {#if canEdit}
       <div class="choices">
         {#each Object.entries(practicePresets) as [name, preset] (name)}
-          <button type="button" class="btn" onclick={() => replace(preset)}>{name}</button>
+          <button
+            type="button"
+            class="btn"
+            onclick={() => {
+              replace(preset);
+            }}>{name}</button
+          >
         {/each}
-        <button type="button" class="btn" onclick={() => replace({})}>{labels.reset}</button>
+        <button
+          type="button"
+          class="btn"
+          onclick={() => {
+            replace({});
+          }}>{labels.reset}</button
+        >
       </div>
     {/if}
     <p class="hint">{labels.hint}</p>
@@ -68,7 +79,9 @@
             step={integer ? 1 : 'any'}
             placeholder="—"
             value={filters[field] ?? ''}
-            onchange={(e) => commit(field, e.currentTarget)}
+            onchange={(e) => {
+              commit(field, e.currentTarget);
+            }}
             onblur={(e) => {
               if (e.currentTarget.validity.badInput) commit(field, e.currentTarget);
             }}
@@ -80,7 +93,9 @@
       ><input
         type="checkbox"
         checked={filters.wrongCountry ?? false}
-        onchange={(e) => replace({ ...filters, wrongCountry: e.currentTarget.checked })}
+        onchange={(e) => {
+          replace({ ...filters, wrongCountry: e.currentTarget.checked });
+        }}
       />
       {labels.wrongCountry}</label
     >

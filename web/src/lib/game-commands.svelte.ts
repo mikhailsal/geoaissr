@@ -11,6 +11,7 @@ import type {
   ServerMessage,
 } from '$shared/protocol';
 import type { HarnessId } from '$shared/storage-schemas';
+import { pendingAvailability } from './dejavu-availability';
 import type { GeoWsClient } from './ws-client';
 
 type PendingRules = CameraSelection & Pick<LobbySettingsPatch, 'dejavuFilters'>;
@@ -124,7 +125,7 @@ export abstract class GameCommands {
   // Keep each edit over older snapshots until its own ack, even if the dialog reopens.
   lobbyView(view: ClientViewState): ClientViewState {
     if (!view.viewerIsHost || (!this.pendingRules.size && !this.filterError)) return view;
-    const draft = { ...view };
+    const draft = { ...view, ...(this.pendingRules.size ? pendingAvailability(view) : {}) };
     for (const edit of this.pendingRules.values()) Object.assign(draft, edit);
     if (this.filterError && view.map === 'dejavu' && !view.ghostMode)
       draft.settingsNotice = 'Не удалось применить фильтры истории. Проверьте значения.';

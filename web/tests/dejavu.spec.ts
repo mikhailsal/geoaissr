@@ -495,6 +495,11 @@ test('solo practice replaces, edits and resets filters without changing other se
     await numberField(days, '-1');
     await expect(filters.getByRole('alert')).toBeVisible();
     await expect(days).toHaveValue('30');
+    await numberField(days, '');
+    await expect(settings.getByTestId('dejavu-count')).toHaveText('Общих панорам: 1');
+    await expect(filtered).toHaveCount(0);
+    await filters.getByRole('button', { name: 'Хорошо забытое старое' }).click();
+    await expect(filtered).toHaveText('После фильтрации: 0');
     await filters.getByRole('button', { name: 'Работа над ошибками' }).click();
     await expect(days).toHaveValue('');
     await expect(filters.getByLabel(/Ошибка больше/)).toHaveValue('500');
@@ -506,6 +511,7 @@ test('solo practice replaces, edits and resets filters without changing other se
     await numberField(filters.getByLabel('Количество встреч'), '2');
     await expect(filtered).toHaveText('После фильтрации: 0');
     await filters.getByRole('button', { name: 'Сбросить' }).click();
+    await expect(settings.getByTestId('dejavu-count')).toHaveText('Общих панорам: 1');
     await expect(filtered).toHaveCount(0);
     await expect(settings.getByTestId('rounds')).toHaveValue('1');
     await expect(settings.getByTestId('dejavu-shortage')).toHaveCount(0);
