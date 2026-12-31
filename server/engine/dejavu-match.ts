@@ -87,6 +87,20 @@ export function withGhostEstimate(state: RoomState, plan?: GhostPlan): RoomState
   return state.dejavuLockedOnly === locked ? state : { ...state, dejavuLockedOnly: locked };
 }
 
+// Even a same-pool camera edit must re-evaluate age filters against the current clock.
+function sameCamera(a: RoomState['settings'], b: RoomState['settings']): boolean {
+  return (
+    a.cameraModes === b.cameraModes &&
+    a.cameraShuffle === b.cameraShuffle &&
+    a.blinkMoveEnabled === b.blinkMoveEnabled &&
+    a.blinkNmpz === b.blinkNmpz &&
+    a.blinkSeconds === b.blinkSeconds &&
+    a.moveEnabled === b.moveEnabled &&
+    a.nmpz === b.nmpz &&
+    a.blink === b.blink
+  );
+}
+
 /** Cache the public count and private cost hint, never the candidate list. */
 export function refreshDejavuCount(
   state: RoomState,
@@ -125,8 +139,7 @@ export function refreshDejavuCount(
     previous.fakeMode === state.fakeMode &&
     previous.settings.region === state.settings.region &&
     previous.dejavuFilters === state.dejavuFilters &&
-    previous.settings.cameraModes === state.settings.cameraModes &&
-    canLookAround(previous) === canLookAround(state) &&
+    sameCamera(previous.settings, state.settings) &&
     (previous.players === state.players ||
       JSON.stringify(roster(previous)) === JSON.stringify(roster(state)))
   )

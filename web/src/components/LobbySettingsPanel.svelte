@@ -137,8 +137,8 @@
             group={view.players.filter((p) => !p.isSpectator).length > 1}
           />
         {/if}
-        {#if view.dejavuCount !== undefined}
-          <div aria-live="polite">
+        <div aria-live="polite">
+          {#if view.dejavuCount !== undefined}
             <div data-testid="dejavu-count">
               Общих панорам: {view.dejavuUnfilteredCount ?? view.dejavuCount}
             </div>
@@ -146,8 +146,8 @@
               <div data-testid="dejavu-filtered-count">После фильтрации: {view.dejavuCount}</div>
             {/if}
             {#if shortage}<div class="err-msg" data-testid="dejavu-shortage">{shortage}</div>{/if}
-          </div>
-        {/if}
+          {/if}
+        </div>
       </div>
     {/if}
 

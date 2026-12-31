@@ -926,3 +926,25 @@ test('a verified confirmation without an answer survives locked selection throug
     shell.dispose();
   }
 });
+
+// Value: protects=age-filter freshness; fails_when=same-pool camera edits reuse stale counts;
+// why_new=Blink movement preserves the mode list; seam=injectable shell clock; no_claim=idle polling
+test('changing Blink movement refreshes the count at the age boundary', () => {
+  let time = 11000 + 30 * 86400000 - 1;
+  const { shell } = fixture([prior('due')], {}, [], false, () => time);
+  try {
+    expect(
+      edit(shell, {
+        cameraModes: ['blink'],
+        blinkMoveEnabled: true,
+        dejavuFilters: { minDays: 30 },
+      }),
+    ).toBe('ok');
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 0, dejavuUnfilteredCount: 1 });
+    time++;
+    expect(edit(shell, { blinkNmpz: true })).toBe('ok');
+    expect(shell.getView('h')).toMatchObject({ dejavuCount: 1, dejavuUnfilteredCount: 1 });
+  } finally {
+    shell.dispose();
+  }
+});
