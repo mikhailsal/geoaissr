@@ -95,6 +95,7 @@ function sameCamera(a: RoomState['settings'], b: RoomState['settings']): boolean
     a.blinkMoveEnabled === b.blinkMoveEnabled &&
     a.blinkNmpz === b.blinkNmpz &&
     a.blinkSeconds === b.blinkSeconds &&
+    a.roundDurationSec === b.roundDurationSec &&
     a.moveEnabled === b.moveEnabled &&
     a.nmpz === b.nmpz &&
     a.blink === b.blink

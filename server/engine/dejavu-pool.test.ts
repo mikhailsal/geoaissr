@@ -619,3 +619,23 @@ test('unsupported or contradictory evidence cannot qualify or change panorama-wi
     practice([match('a', 1), ...invalid], { encounters: 1 })[0]?.previousByProfile.a?.seenAtMs,
   ).toBe(1);
 });
+
+// Value: protects=recovered exposure evidence; fails_when=an invalid pin qualifies as a miss;
+// why_new=legacy answers lack display reports; seam=in-memory recovery; no_claim=archive parsing
+test('a recovered miss needs a finite pin within geographic bounds', () => {
+  const record: HistoryRecord = match('a', 1);
+  const { round, answer } = evidence(record);
+  delete round.privateOpening;
+  round.recovered = { panoId: 'provider-1', countryId: 'RUS', endedAtMs: 1 };
+  const misses = () => practice([record], { missOverKm: 500 });
+  expect(misses()).toHaveLength(1);
+  for (const pin of [
+    { lat: 91, lng: 4 },
+    { lat: 3, lng: -181 },
+    { lat: NaN, lng: 4 },
+    { lat: 3, lng: Infinity },
+  ]) {
+    Object.assign(answer, pin);
+    expect(misses()).toHaveLength(0);
+  }
+});

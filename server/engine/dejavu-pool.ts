@@ -190,6 +190,7 @@ function recoveredScene(record: HistoryRecord, round: HistoryRound): Scene | und
     const person = record.participants.find((p) => p.id === id);
     if (!person?.profileId || person.isAi || person.isGhost || bot || ghost) continue;
     if (lat === null || lng === null) continue;
+    if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) continue;
     seen.push({
       profileId: person.profileId,
       attempt: {
