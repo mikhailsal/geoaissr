@@ -47,7 +47,9 @@ export async function roomWire(page: Page) {
     },
   );
   return {
-    disconnect: () => disconnect(),
+    disconnect: () => {
+      disconnect();
+    },
     reject: () => {
       rejectNext = true;
     },
