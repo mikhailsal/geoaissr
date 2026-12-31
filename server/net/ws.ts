@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { decodeClientMessage } from './ws-decode.ts';
 import { handlePing, acceptDiagnostics, type PendingDiagnostics } from './ws-entry.ts';
 import { displacesPendingJoin } from './ws-pending-join.ts';
 import {
@@ -7,7 +7,6 @@ import {
   handleHelloMsg,
   handleJoinMsg,
   handleProfileLogin,
-  profileError,
   handleProfileEdit,
 } from './ws-auth.ts';
 import type { ServerWebSocket } from 'bun';
@@ -18,12 +17,7 @@ import { pruneAvatarTurns, relayAvatarGesture } from './avatar-gestures.ts';
 import { LockedMounts } from './ws-locked-pano.ts';
 import { handleAudioPreferences } from './ws-audio.ts';
 import { createRoundPinCollection } from './round-pins.ts';
-import {
-  MAX_WS_MESSAGE_BYTES,
-  clientMessageSchema,
-  type AckResult,
-  type ClientMessage,
-} from '../../shared/protocol.ts';
+import { type AckResult, type ClientMessage } from '../../shared/protocol.ts';
 import type { BotRunner } from '../bots/runner.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import { type RoomState } from '../engine/types.ts';
@@ -289,57 +283,6 @@ function dispatchOrderedAction(
   void pending.then(clear, clear);
 }
 
-function routeRawWsMessage(
-  ctx: CoordCtx,
-  ws: ServerWebSocket<WsClientData>,
-  raw: string | Buffer,
-): void {
-  const byteLen = typeof raw === 'string' ? Buffer.byteLength(raw, 'utf8') : raw.byteLength;
-  if (byteLen > MAX_WS_MESSAGE_BYTES) {
-    ws.close(1009, 'message_too_large');
-    return;
-  }
-  const text = typeof raw === 'string' ? raw : raw.toString('utf8');
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(text);
-  } catch {
-    return;
-  }
-  const type =
-    typeof parsedJson === 'object' && parsedJson !== null && 'type' in parsedJson
-      ? parsedJson.type
-      : undefined;
-  // Apply the per-player budget before schema validation, outside the game action queue.
-  if (type === 'telemetry') {
-    if (ws.data.authenticated) ctx.record?.(ctx, ws, { telemetry: parsedJson });
-    return;
-  }
-  const parsed = clientMessageSchema.safeParse(parsedJson);
-  if (!parsed.success) {
-    if (type === 'update_lobby' && ws.data.authenticated) {
-      const edit = z
-        .object({
-          seq: z.number().int().nonnegative(),
-          patch: z.object({}).passthrough(),
-        })
-        .safeParse(parsedJson);
-      if (edit.success && 'dejavuFilters' in edit.data.patch)
-        sendJson(ws, { type: 'ack', serverNow: Date.now(), seq: edit.data.seq, result: 'invalid' });
-    }
-    if (type === 'profile_login') {
-      if (ws.data.authenticated) ws.close(4004, 'already_authenticated');
-      else {
-        ctx.rateLimiter.recordAuthFailure(ws.data.ip);
-        profileError(ws, 'invalid_profile_token');
-      }
-    }
-    return;
-  }
-
-  routeClientMessage(ctx, ws, parsed.data);
-}
-
 function routeClientMessage(
   ctx: CoordCtx,
   ws: ServerWebSocket<WsClientData>,
@@ -482,7 +425,8 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
         opts.shell.dispatch({ type: 'player_disconnect', playerId: ws.data.playerId });
     },
     handleRawMessage: (ws, raw) => {
-      routeRawWsMessage(ctx, ws, raw);
+      const msg = decodeClientMessage(ctx, ws, raw);
+      if (msg) routeClientMessage(ctx, ws, msg);
     },
     broadcastState,
     collectRoundPins(gen) {
