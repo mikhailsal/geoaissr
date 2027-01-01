@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { dejavuShortage } from '../../../shared/dejavu.ts';
+import { serviceMessage } from '../i18n/service';
 import { isMapAvailable } from '../../../shared/map-availability.ts';
 import { pendingAvailability, snapshotShortage } from './dejavu-availability';
 import { listRegionOptions } from './region-options.ts';
@@ -29,6 +30,10 @@ test('pending filter edits hide both counts and only the old shortage until ackn
   };
   const shortage = snapshotShortage(accepted);
   if (!shortage) throw new Error('Expected filtered shortage');
+  expect(snapshotShortage(accepted, true)).toBe(serviceMessage(shortage, true));
+  expect(snapshotShortage(accepted, true)).toBe(
+    'После фильтрации доступно 2, нужно 5. Ослабьте фильтры или уменьшите число раундов.',
+  );
   accepted.startBlockedReasons.push(shortage);
   const reset = { ...accepted, ...pendingAvailability(accepted), dejavuFilters: {} };
   expect(reset.dejavuCount).toBeUndefined();

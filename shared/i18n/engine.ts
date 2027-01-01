@@ -1,8 +1,15 @@
 import { defineMessages } from './catalog.ts';
 import { vision } from './vision.ts';
+import { wire } from './wire.ts';
 
 export const engine = defineMessages({
   finished: ['finished turn', 'завершил ход'],
+  fakeFinished: ['Finished turn', 'завершил ход'],
+  launchFailed: ['launch failed', 'сбой запуска'],
+  unanswered: ['exited without answering', 'вышел без ответа'],
+  detectiveUnanswered: ['exited without an answer', 'вышел без ответа'],
+  simulationFailed: ['Simulation failed', 'сбой симуляции'],
+  detectiveSimulationFailed: ['simulation failed', 'сбой симуляции'],
   running: ['In progress', 'в процессе'],
   panoramaUnavailable: ['panorama unavailable', 'панорама недоступна'],
   roundExpired: ['Round timed out', 'истекло время раунда'],
@@ -125,15 +132,16 @@ export function quotaExceeded(
   return `${quotaLabels[metric]}: ${used} + ${requested} > ${limit}`;
 }
 
-// The quota summary joins only the exceeded metrics, always in this order.
+// Quota checks emit a reset notice, exceeded metrics, then room reservations, in that order.
 function translateQuota(message: string): string | undefined {
   const labels = [
     [quotaLabels.staticRequests, 'Static API'],
     [quotaLabels.panoLoads, 'Панорамы'],
     [quotaLabels.mapLoads, 'Карты'],
   ] as const;
-  // Allow a reset notice, the three metrics and one extra part to catch trailing text.
-  const parts = message.split('; ', labels.length + 2);
+  const suffixes = [wire.en.quotaReserved, wire.en.botLimit];
+  // Include one extra part to detect any trailing text, even on a full summary.
+  const parts = message.split('; ', 1 + labels.length + suffixes.length + 1);
   const translated: string[] = [];
   if (parts[0] === engine.en.resetRequired) {
     translated.push(engine.ru.get(engine.en.resetRequired) ?? engine.en.resetRequired);
@@ -144,6 +152,11 @@ function translateQuota(message: string): string | undefined {
     const metric = /^(Static API|Panoramas|Maps): (\d+ \+ \d+ > \d+)$/.exec(parts[0] ?? '');
     if (metric?.[1] !== english || !metric[2]) continue;
     translated.push(`${russian}: ${metric[2]}`);
+    parts.shift();
+  }
+  for (const suffix of suffixes) {
+    if (parts[0] !== suffix) continue;
+    translated.push(wire.ru.get(suffix) ?? suffix);
     parts.shift();
   }
   return parts.length ? undefined : translated.join('; ');
@@ -201,6 +214,9 @@ export function translateEngine(message: string): string | undefined {
     );
   if (history?.[1] && history[2])
     return `История побед неполная: новых записей — ${history[1]}, повреждённых — ${history[2]}.`;
+  const exit = /^process error \(exit code (-?\d+)\)$/.exec(message);
+  if (exit?.[1] && Number.isSafeInteger(Number(exit[1])) && String(Number(exit[1])) === exit[1])
+    return `ошибка процесса (код ${exit[1]})`;
   const harness = /^Harness (codex|agy|claude|api) is unavailable$/.exec(message);
   if (harness?.[1]) return `Харнесс ${harness[1]} недоступен`;
   const map = /^The host’s map failed to load: (.+)$/s.exec(message);

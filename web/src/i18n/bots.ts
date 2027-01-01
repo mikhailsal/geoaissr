@@ -1,3 +1,4 @@
+import { vision } from '../../../shared/i18n/vision';
 import { formatNumber, pluralizeRu } from './format';
 import { isRu, text } from './locale';
 
@@ -226,14 +227,10 @@ status(
   'API models only support the Intuit play style.',
   'Модели API поддерживают только стиль «Интуит».',
 );
-status(
-  'API model unavailable. Choose another model.',
-  'Модель API недоступна. Выберите другую модель.',
-);
-status(
-  'Before playing, click “Test vision” and wait for the API model to pass.',
-  'Перед игрой нажмите «Проверить зрение» и дождитесь успешной проверки модели API.',
-);
+// Stored vision checks can still contain the Russian wording from older versions.
+for (const [en, ru] of vision.ru) {
+  if (en !== vision.en.nameControls) status(en, ru);
+}
 status('Finished turn', 'завершил ход');
 status('Exited without an answer', 'вышел без ответа');
 status('In progress', 'в процессе');
@@ -256,85 +253,12 @@ status(
   'Не удалось проверить авторизацию Claude Code',
 );
 status('API connection not configured.', 'Подключение к API не настроено.');
-status('API connection disabled.', 'Подключение к API отключено.');
-status(
-  'No allowed API models support images and tools.',
-  'Нет разрешённых моделей API с поддержкой изображений и инструментов.',
-);
-status('The API rejected the key or denied access.', 'API отклонил ключ или запретил доступ.');
-status(
-  'Could not load the API catalog. Check the URL, key and OpenRouter access.',
-  'Не удалось загрузить каталог API. Проверьте адрес, ключ и доступ к OpenRouter.',
-);
-status(
-  'The API catalog is out of date. Try again later.',
-  'Каталог API устарел. Повторите проверку позже.',
-);
-status('API models are unavailable in test games.', 'В тестовой игре модели API недоступны.');
-status('Vision check canceled', 'Проверка зрения отменена');
-status('Vision check timed out.', 'Время проверки зрения истекло.');
-status(
-  'The model read the wrong code from the image.',
-  'Модель назвала неверный код с изображения.',
-);
-status(
-  'The model did not answer in the required format via observe and final_guess.',
-  'Модель не передала ответ в нужном формате через observe и final_guess.',
-);
 for (const cli of ['codex', 'claude', 'agy']) {
   status(`\`${cli}\` not found in PATH`, `\`${cli}\` не найден в PATH`);
 }
-status(
-  'Check GEOAISSR_AI_BASE_URL: use HTTPS or local HTTP, with a path ending in /v1 and no query parameters.',
-  'Проверьте GEOAISSR_AI_BASE_URL: нужен HTTPS или локальный HTTP, путь до /v1 без параметров.',
-);
-status('Set GEOAISSR_AI_KEY without spaces.', 'Укажите GEOAISSR_AI_KEY без пробелов.');
-status(
-  'Use exact IDs ending in +arena for GEOAISSR_AI_ARENA_MODELS.',
-  'Для GEOAISSR_AI_ARENA_MODELS укажите точные ID с окончанием +arena.',
-);
-status(
-  'Check GEOAISSR_AI_MODELS, GEOAISSR_AI_ARENA_MODELS and GEOAISSR_AI_FREE_MODELS: use JSON arrays of exact IDs without patterns or automatic routers.',
-  'Проверьте GEOAISSR_AI_MODELS, GEOAISSR_AI_ARENA_MODELS и GEOAISSR_AI_FREE_MODELS: нужны JSON-массивы точных ID без шаблонов и автороутеров.',
-);
 status('Vision check timed out', 'таймаут проверки зрения');
 status('No code returned', 'код не возвращён');
 status('Vision check failed', 'Ошибка проверки зрения');
-status(
-  'Could not start the API client for the vision check.',
-  'Не удалось запустить клиент API для проверки зрения.',
-);
-status(
-  'The AI service is unavailable, rejected the request or returned an invalid response.',
-  'Сервис ИИ недоступен, отклонил запрос или вернул некорректный ответ.',
-);
-status('The AI service timed out.', 'Сервис ИИ не ответил вовремя.');
-status(
-  'The AI service rate limit was reached (429).',
-  'Сервис ИИ ограничил частоту запросов (429).',
-);
-status(
-  'The API client received no confirmation from the game.',
-  'Клиент API не получил подтверждение от игры.',
-);
-status(
-  'The game did not send a valid JPEG image.',
-  'Игра не передала корректное изображение JPEG.',
-);
-status('Model context limit exceeded.', 'Превышен размер контекста модели.');
-status(
-  'The model did not make the required observe and final_guess tool calls.',
-  'Модель не выполнила требуемые вызовы инструментов observe и final_guess.',
-);
-status(
-  'The model ran out of time or steps without a final answer.',
-  'Модель исчерпала лимит времени или шагов без итогового ответа.',
-);
-status(
-  'The API client failed to start or crashed.',
-  'Клиент API не запустился или аварийно завершил работу.',
-);
-
 // Older Intuit runs and Detective runs use different wrappers for the same exit code.
 function processError(reason: string): string | undefined {
   const en = 'process error (exit code ';
@@ -351,6 +275,9 @@ export function botReason(reason: string): string {
   switch (reason) {
     case 'finished turn':
       return reasons.get('Finished turn') ?? reason;
+    case 'launch failed':
+      return reasons.get('Launch failed') ?? reason;
+    case 'exited without answering':
     case 'exited without an answer':
       return reasons.get('Exited without an answer') ?? reason;
     case 'simulation failed':

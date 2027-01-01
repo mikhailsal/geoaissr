@@ -1,6 +1,7 @@
 <script lang="ts">
   import { botCopy as ui, botReason } from '../i18n/bots';
   import { locale } from '../i18n/locale';
+  import { serviceMessage } from '../i18n/service';
   import { apiStartProblem } from '$shared/api-opponents';
   import type { ApiModelInfo, BotSlotLobbyView, HarnessCatalogEntry } from '$shared/protocol';
   import { formatSecondsOnly } from '../i18n/format';
@@ -49,7 +50,10 @@
   const panelId = $props.id();
   const selected = $derived(models.find((model) => model.id === slot.model));
   const check = $derived(currentVisionCheck(slot, availableHarnesses));
-  const problem = $derived(apiStartProblem(slot, availableHarnesses));
+  const problem = $derived.by(() => {
+    const reason = apiStartProblem(slot, availableHarnesses);
+    return reason && serviceMessage(reason);
+  });
 </script>
 
 <div class="slot-group panel">
@@ -83,7 +87,7 @@
   <div id="{panelId}-price" class="slot-hint">
     {#if selected}
       {selected.id} · {rate(selected)}
-    {:else if models.length}{problem && botReason(problem)}{:else}{ui.noApi}{/if}
+    {:else if models.length}{problem}{:else}{ui.noApi}{/if}
   </div>
   <div id="{panelId}-hint" class="slot-hint">
     {ui.apiHint}
@@ -113,7 +117,7 @@
         {ui.retryCheck}
       {:else if selected}
         {#if slot.lastVisionCheck?.passed}{ui.invalid}{/if}
-        {problem && botReason(problem)}
+        {problem}
       {/if}
     </div>
   </div>

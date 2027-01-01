@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
 import type { ClientViewState, RoundResultEntryView, ServerMessage } from '$shared/protocol';
+import { vision } from '../../../shared/i18n/vision';
+import { botReason } from './bots';
+import { EN } from './en';
+import { RUSSIAN } from './russian';
 import { localizeServerMessage, serviceMessage, statisticsFailure } from './service';
 
 const signIn = 'Sign in to your account first.';
@@ -174,7 +178,7 @@ test('round updates reuse unchanged branches and entirely unchanged snapshots', 
   const bot = source.view.active?.botProgress[0];
   if (!bot) throw new Error('Expected a bot');
   bot.status = 'aborted';
-  bot.abortReason = 'round time expired';
+  bot.abortReason = 'Round timed out';
   const view = russianSnapshot(source);
   expect(view.active?.botProgress[0]).toEqual({ ...bot, abortReason: 'истекло время раунда' });
   expect(view.bots).toBe(source.view.bots);
@@ -224,4 +228,24 @@ test('bot cards and results translate termination only, never authored text or j
   expect(entries?.[0]).toEqual(expected);
   expect(entries?.[0]?.journal).toBe(entry.journal);
   expect(entries?.[1]).toBe(human);
+});
+
+test('API admission and Detective instructions name the visible vision button', () => {
+  expect(EN.lobby.visionBtn).toBe('Check vision');
+  expect(vision.en.checkRequired).toContain(`“${EN.lobby.visionBtn}”`);
+  expect(EN.playStyle.detectiveHint).toContain(`“${EN.lobby.visionBtn}”`);
+  const russian = serviceMessage(vision.en.checkRequired, true);
+  expect(russian).toContain(`«${RUSSIAN.lobby.visionBtn}»`);
+  expect(RUSSIAN.playStyle.detectiveHint).toContain(`«${RUSSIAN.lobby.visionBtn}»`);
+  expect(botReason(russian)).toBe(vision.en.checkRequired);
+});
+
+test('English bot status labels agree for live and archived process reasons', () => {
+  expect(botReason('launch failed')).toBe('Launch failed');
+  expect(botReason('сбой запуска')).toBe('Launch failed');
+  expect(botReason('exited without answering')).toBe('Exited without an answer');
+  expect(botReason('exited without an answer')).toBe('Exited without an answer');
+  expect(botReason('вышел без ответа')).toBe('Exited without an answer');
+  expect(botReason('ошибка процесса (код -1)')).toBe('process error (exit code -1)');
+  expect(botReason('launch failed: Player')).toBe('launch failed: Player');
 });

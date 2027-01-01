@@ -73,3 +73,53 @@ test('quota warnings retain reset and metric counts without translating arbitrar
   const extra = `${costs}; ${wire.en.invalidCredentials}`;
   expect(russianServiceMessage(extra)).toBe(extra);
 });
+
+test('quota summaries accept the two optional room warnings only in preflight order', () => {
+  const reserved = 'Часть квоты занята другой комнатой. Дождитесь окончания партии.';
+  const bots =
+    'Лимит ИИ занят. Уменьшите число ботов или дождитесь завершения другой партии или проверки зрения.';
+  const costs = [
+    engine.en.resetRequired,
+    quotaExceeded('staticRequests', 9, 3, 10),
+    quotaExceeded('panoLoads', 4, 2, 5),
+    quotaExceeded('mapLoads', 1, 2, 2),
+  ].join('; ');
+  const totals =
+    'Требуется подтверждение сброса счётчика квоты; Static API: 9 + 3 > 10; Панорамы: 4 + 2 > 5; Карты: 1 + 2 > 2';
+  const full = `${costs}; ${wire.en.quotaReserved}; ${wire.en.botLimit}`;
+  expect(russianServiceMessage(full)).toBe(`${totals}; ${reserved}; ${bots}`);
+  expect(russianServiceMessage(`${costs}; ${wire.en.quotaReserved}`)).toBe(
+    `${totals}; ${reserved}`,
+  );
+  expect(russianServiceMessage(`${costs}; ${wire.en.botLimit}`)).toBe(`${totals}; ${bots}`);
+  expect(russianServiceMessage(`${wire.en.quotaReserved}; ${wire.en.botLimit}`)).toBe(
+    `${reserved}; ${bots}`,
+  );
+  for (const other of [
+    `${full}; ${wire.en.invalidCredentials}`,
+    `${costs}; ${wire.en.botLimit}; ${wire.en.quotaReserved}`,
+    `${wire.en.quotaReserved}; ${wire.en.quotaReserved}`,
+    `${wire.en.botLimit}; ${costs}`,
+  ])
+    expect(russianServiceMessage(other)).toBe(other);
+});
+
+test('process reasons cover Intuit, Detective and fake runs without translating diagnostics', () => {
+  expect(russianServiceMessage('launch failed')).toBe('сбой запуска');
+  for (const reason of ['exited without answering', 'exited without an answer'])
+    expect(russianServiceMessage(reason)).toBe('вышел без ответа');
+  for (const reason of ['finished turn', 'Finished turn'])
+    expect(russianServiceMessage(reason)).toBe('завершил ход');
+  for (const reason of ['simulation failed', 'Simulation failed'])
+    expect(russianServiceMessage(reason)).toBe('сбой симуляции');
+  for (const code of [-1, 137])
+    expect(russianServiceMessage(`process error (exit code ${code})`)).toBe(
+      `ошибка процесса (код ${code})`,
+    );
+  for (const detail of [
+    'launch failed: codex',
+    'process error (exit code 01)',
+    'process error (exit code 1): stderr',
+  ])
+    expect(russianServiceMessage(detail)).toBe(detail);
+});

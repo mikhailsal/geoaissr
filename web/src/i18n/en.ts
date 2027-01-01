@@ -119,9 +119,9 @@ export const EN = {
     advanced: 'Advanced',
     turnZeroLabel: 'Starting frames only',
     turnHint: 'A turn is one extra look or step beyond the four starting frames.',
-    visionBtn: 'Test vision',
-    visionRunning: 'Testing vision…',
-    visionNotChecked: 'Not tested with these settings',
+    visionBtn: 'Check vision',
+    visionRunning: 'Checking vision…',
+    visionNotChecked: 'Not checked with these settings',
     agyPrivacyWarning: 'Can read the host’s files. Keep secrets out of the home directory.',
     removeBot: 'Remove',
     endMatchMenu: 'End match',
@@ -203,7 +203,7 @@ export const EN = {
     eyes: 'Eyes',
     intuitHint: 'One process views the frames and places the pin.',
     detectiveHint:
-      'Two processes: the eyes describe the frames, and the brain reasons from the descriptions alone to place the pin. Both use tokens. “Test vision” checks the eyes.',
+      'Two processes: the eyes describe the frames, and the brain reasons from the descriptions alone to place the pin. Both use tokens. Select “Check vision” to test the eyes.',
     minBudgetHint: (minSec: number) => `Detective needs at least ${minSec} s`,
     detectiveNmpz:
       'In NMPZ, the eyes describe one shared frame and the brain places the pin from that description.',
