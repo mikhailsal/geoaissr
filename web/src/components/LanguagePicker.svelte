@@ -1,30 +1,39 @@
 <script lang="ts">
   import { Languages } from '@lucide/svelte';
-  import { language, setLanguage } from '../i18n/locale';
-  import { languageText } from '../i18n/shell';
+  import { language, setLanguage, type Language } from '../i18n/locale';
+  import { languageTextFor } from '../i18n/shell';
 
-  let { disabled = false, beforeReload }: { disabled?: boolean; beforeReload?: () => void } =
-    $props();
+  let {
+    disabled = false,
+    current = language,
+    onTicketChange,
+  }: {
+    disabled?: boolean;
+    current?: Language;
+    onTicketChange?: (next: Language) => void;
+  } = $props();
+  const languageText = $derived(languageTextFor(current));
   const id = $props.id();
   let failed = $state(false);
 
   function switchLanguage(select: HTMLSelectElement) {
     const next = select.value;
-    if (next === language || (next !== 'en' && next !== 'ru')) return;
+    if (next === current || (next !== 'en' && next !== 'ru')) return;
     if (setLanguage(next)) {
-      const originalUrl = location.href;
+      failed = false;
+      if (onTicketChange) {
+        onTicketChange(next);
+        return;
+      }
       try {
-        beforeReload?.();
         location.reload();
         return;
       } catch {
         // Stay on the current page if the browser blocked navigation.
-        setLanguage(language);
-        // Remove any ticket fragment restored for the failed reload.
-        if (location.href !== originalUrl) history.replaceState(history.state, '', originalUrl);
+        setLanguage(current);
       }
     }
-    select.value = language;
+    select.value = current;
     failed = true;
   }
 </script>
@@ -33,14 +42,14 @@
   <Languages size={18} aria-hidden="true" />
   <div>
     <label for={id}>{languageText.label}</label>
-    <small id="{id}-hint">{languageText.reload}</small>
+    <small id="{id}-hint">{onTicketChange ? languageText.afterForm : languageText.reload}</small>
   </div>
   <select
     {id}
     class="field-select"
     {disabled}
     aria-describedby="{id}-hint"
-    value={language}
+    value={current}
     onchange={(event) => {
       switchLanguage(event.currentTarget);
     }}

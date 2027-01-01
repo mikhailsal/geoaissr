@@ -1,6 +1,7 @@
 <script lang="ts">
   import LanguagePicker from '../components/LanguagePicker.svelte';
-  import { entryText, shellText } from '../i18n/shell';
+  import { language, type Language } from '../i18n/locale';
+  import { diagnosticTextFor, entryTextFor, shellTextFor } from '../i18n/shell';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
   import { onDestroy, tick } from 'svelte';
   import {
@@ -22,6 +23,11 @@
   onDestroy(() => {
     auth.abort();
   });
+  // A second ticket can replace the first in this document without a page load.
+  let selected = $state<Language>(document.documentElement.lang === 'ru' ? 'ru' : 'en');
+  const entryText = $derived(entryTextFor(selected));
+  const shellText = $derived(shellTextFor(selected));
+  const diagnosticText = $derived(diagnosticTextFor(selected));
   let claim = $state(false);
   const enroll = $derived(claim || ticket?.kind === 'bootstrap' || ticket?.kind === 'invite');
   const reset = $derived(ticket?.kind === 'reset');
@@ -30,7 +36,7 @@
   let accepted = $state(false);
   const showConsent = $derived(enroll && (code ? !!claimChallenge : !!ticket));
   let busy = $state(false),
-    error = $state(''),
+    failure = $state<{ reason: unknown }>(),
     notice = $state('');
   function changed(event: Event) {
     if (!(event.target instanceof HTMLInputElement) || !event.target.name) return;
@@ -52,15 +58,15 @@
     }
     if (showConsent && !accepted) return;
     busy = true;
-    error = '';
+    failure = undefined;
     notice = '';
     try {
       if (reset && ticket) {
         await api('account/reset', { token: ticket.value, password: body.password }, auth.signal);
         if (!form.isConnected) return;
         form.reset();
-        discard();
         notice = entryText.passwordChanged;
+        finish();
       } else {
         if (!body.code) delete body.code;
         if (!body.nick) delete body.nick;
@@ -74,8 +80,7 @@
         );
         if (!form.isConnected) return;
         form.reset();
-        discard();
-        await done(session);
+        if (!finish()) await done(session);
       }
     } catch (e) {
       if (!form.isConnected) return;
@@ -95,28 +100,34 @@
       } else if (claimChallenge && e instanceof RequestError && e.status === 409) {
         // Refresh the actual identity without replaying this tab's room or ticket.
         location.replace('/');
-      } else error = describeError(e);
+      } else failure = { reason: e };
     } finally {
       if (form.isConnected) busy = false;
     }
   }
   function toggle() {
     const wantClaim = !enroll;
-    discard();
+    finish();
     claim = wantClaim;
     code = '';
     accepted = false;
     claimChallenge = undefined;
-    error = '';
+    failure = undefined;
     notice = '';
   }
 
-  function restoreTicket() {
-    // Return the unconsumed ticket to the fragment for captureTicket on reload.
-    // Do not store credentials or include them in a request to the server.
-    if (!ticket) return;
-    const fragment = new URLSearchParams({ [ticket.kind]: ticket.value }).toString();
-    history.replaceState(history.state, '', `#${fragment}`);
+  function switchTicketLanguage(next: Language) {
+    selected = next;
+    document.documentElement.lang = next;
+  }
+
+  // Never reinsert a captured fragment, even temporarily. On enrollment the
+  // normal startup path recovers the newly authenticated session from /me.
+  function finish(): boolean {
+    discard();
+    if (selected === language) return false;
+    location.reload();
+    return true;
   }
 </script>
 
@@ -130,7 +141,11 @@
           ? entryText.createAccount
           : entryText.signIn}
   </h1>
-  <LanguagePicker disabled={busy} beforeReload={restoreTicket} />
+  <LanguagePicker
+    disabled={busy}
+    current={selected}
+    onTicketChange={ticket ? switchTicketLanguage : undefined}
+  />
   {#key reset ? 'reset' : enroll ? 'enroll' : 'login'}
     <form method="post" onsubmit={submit} oninput={changed}>
       {#if !reset}<label
@@ -176,7 +191,11 @@
           /></label
         >{/if}
       {#if enroll || reset}<small>{entryText.passwordLength}</small>{/if}
-      {#if showConsent}<DiagnosticsConsent bind:checked={accepted} disabled={busy} />{/if}
+      {#if showConsent}<DiagnosticsConsent
+          {diagnosticText}
+          bind:checked={accepted}
+          disabled={busy}
+        />{/if}
       <button class="btn btn-primary" disabled={busy}
         >{reset
           ? shellText.savePassword
@@ -190,11 +209,15 @@
     disabled={busy}
     onclick={() => {
       if (reset) {
-        discard();
+        finish();
         claim = false;
-        error = '';
+        failure = undefined;
       } else toggle();
     }}>{enroll || reset ? entryText.toSignIn : entryText.haveCode}</button
   >
-  {#if error}<p role="alert">{error}</p>{/if}{#if notice}<p role="status">{notice}</p>{/if}
+  {#if failure}<p role="alert">{describeError(failure.reason, selected)}</p>{/if}{#if notice}<p
+      role="status"
+    >
+      {notice}
+    </p>{/if}
 </section>

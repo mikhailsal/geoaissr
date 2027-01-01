@@ -1,6 +1,12 @@
 <script lang="ts">
-  import { diagnosticText } from '../i18n/shell';
-  let { beforeEntry = false }: { beforeEntry?: boolean } = $props();
+  import { diagnosticText as defaultText } from '../i18n/shell';
+  let {
+    beforeEntry = false,
+    diagnosticText = defaultText,
+  }: {
+    beforeEntry?: boolean;
+    diagnosticText?: typeof defaultText;
+  } = $props();
 </script>
 
 <details>

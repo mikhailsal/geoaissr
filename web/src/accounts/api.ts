@@ -1,4 +1,5 @@
-import { accountText } from '../i18n/shell';
+import { accountErrorsFor, accountText } from '../i18n/shell';
+import { language, type Language } from '../i18n/locale';
 import type { ParticipantColorId } from '$shared/colors';
 import { serviceMessage } from '../i18n/service';
 
@@ -95,8 +96,11 @@ export function captureTicket() {
   return null;
 }
 export type Ticket = ReturnType<typeof captureTicket>;
-export function describeError(e: unknown): string {
-  return e instanceof RequestError ? e.message : accountText.noConnection;
+export function describeError(e: unknown, selected: Language = language): string {
+  const errors = accountErrorsFor(selected);
+  if (!(e instanceof RequestError)) return errors.noConnection;
+  if (e.message === accountText.failedRequest) return errors.failedRequest;
+  return e.message;
 }
 
 // Cookie writes must also stay ordered across tabs. Web Locks are available
