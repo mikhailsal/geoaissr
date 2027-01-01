@@ -5,8 +5,6 @@ import { roomWire } from './lobby-readiness-wire';
 import { roomBots } from './full-room';
 import { capture } from './results-screens';
 
-const PROMPT = 'Вы не готовы. Подтвердить готовность';
-
 async function join(page: Page, url: string, nick: string, showNotice = false): Promise<void> {
   await page.goto(url);
   if ((page.viewportSize()?.width ?? 900) < 900)
@@ -23,7 +21,6 @@ async function join(page: Page, url: string, nick: string, showNotice = false): 
 
 const readyButton = (page: Page): Locator =>
   page.getByRole('button', { name: 'Я готов', exact: true });
-const prompt = (page: Page): Locator => page.getByRole('button', { name: PROMPT, exact: true });
 const label = (page: Page, nick: string): Locator =>
   page.getByRole('article', { name: nick, exact: true }).locator('.readiness');
 
@@ -81,41 +78,48 @@ test('the last guest confirms from the bubble once, retries a refusal and settle
     const held = await holdReadiness(last);
     await join(last, app.guestUrl, 'Дима');
     // Alone with the host there is nobody to hold up.
-    await expect(label(last, 'Дима')).toHaveText('Не готов');
+    await both(last, readyLabel);
+    await expectCue(last, false);
     await join(other, app.guestUrl, 'Лена');
     await expect(label(last, 'Лена')).toHaveText('Не готов');
-    await expect(prompt(last)).toHaveCount(0);
+    await both(last, readyLabel);
+    await expectCue(last, false);
     await readyButton(other).click();
-    await expect(prompt(last)).toHaveText('Вы не готовы');
+    await expectCue(last, true);
+    await both(last, readyLabel);
     await expect(last.getByText('Все ждут вас', { exact: true })).toBeVisible();
     await expect(label(last, 'Лена')).toHaveText('✓ Готов');
     for (const page of [host, other]) {
       await expect(label(page, 'Дима')).toHaveText('Не готов');
-      await expect(prompt(page)).toHaveCount(0);
+      await expect(label(page, 'Дима').getByRole('button')).toHaveCount(0);
       await expect(page.locator('.readiness')).toHaveCount(2);
     }
+    await expect(overhead(host)).toHaveCount(0);
+    await both(other, cancelLabel);
+    await expectCue(other, false);
     await host.getByRole('button', { name: 'Начать', exact: true }).click();
     const warning = host.getByRole('dialog', { name: 'Не все готовы' });
     await expect(warning).toContainText('Дима');
 
-    await prompt(last).focus();
+    await overhead(last).focus();
     await last.keyboard.press('Enter');
-    await expect(prompt(last)).toHaveCount(0);
-    await expect(last.getByRole('button', { name: 'Отправляем…', exact: true })).toBeDisabled();
+    await both(last, 'Отправляем…', true);
+    await expectCue(last, false);
     await expect(last.getByRole('group', { name: 'Начало партии' })).toBeFocused();
     await last.keyboard.press('Enter');
     await last.keyboard.press('Space');
     expect(held).toHaveLength(1);
-    await expect(last.getByRole('button', { name: 'Вы готовы', exact: true })).toHaveCount(0);
+    await expect(last.getByRole('button', { name: cancelLabel, exact: true })).toHaveCount(0);
     await expect(warning).toContainText('Дима');
 
     held[0]?.refuse();
     await expect(last.getByText('Не получилось. Повторите', { exact: true })).toBeVisible();
-    await prompt(last).focus();
+    await both(last, readyLabel);
+    await expect(overhead(last)).toBeFocused();
     await last.keyboard.press('Space');
     await expect.poll(() => held.length).toBe(2);
     held[1]?.deliver();
-    await expect(last.getByRole('button', { name: 'Вы готовы', exact: true })).toBeDisabled();
+    await both(last, cancelLabel);
     await expect(warning).toHaveCount(0);
     await expect(label(host, 'Дима')).toHaveText('✓ Готов');
   } finally {
@@ -134,19 +138,22 @@ test('the bubble answers a tap without touching the character and follows the ro
     await join(last, app.guestUrl, 'Дима');
     await join(other, app.guestUrl, 'Лена');
     await readyButton(other).click();
-    await expect(prompt(last)).toBeVisible();
+    await expectCue(last, true);
+    await both(last, readyLabel);
     // Without another ready guest the cue is stale at once.
     await other.close();
-    await expect(prompt(last)).toHaveCount(0);
+    await expectCue(last, false);
     await expect(last.getByText('Все ждут вас', { exact: true })).toHaveCount(0);
-    await expect(label(last, 'Дима')).toHaveText('Не готов');
+    await both(last, readyLabel);
 
     const third = await browser.newPage();
     await join(third, app.guestUrl, 'Марс');
     await readyButton(third).click();
+    await expectCue(last, true);
     await last.setViewportSize({ width: 375, height: 812 });
-    await prompt(last).tap();
+    await overhead(last).tap();
     await expect.poll(() => held.length).toBe(1);
+    await both(last, 'Отправляем…', true);
     await expect(last.getByRole('dialog')).toHaveCount(0);
     await expect(last.locator('article[data-gesture]')).toHaveCount(0);
     held[0]?.refuse();
@@ -155,8 +162,12 @@ test('the bubble answers a tap without touching the character and follows the ro
     await readyButton(last).click();
     await expect.poll(() => held.length).toBe(2);
     held[1]?.deliver();
-    await expect(last.getByRole('button', { name: 'Вы готовы', exact: true })).toBeDisabled();
-    await expect(label(last, 'Дима')).toHaveText('✓ Готов');
+    await both(last, cancelLabel);
+    await expect(label(third, 'Дима')).toHaveText('✓ Готов');
+    await overhead(last).tap();
+    await both(last, readyLabel);
+    await expectCue(last, false);
+    await expect(label(third, 'Дима')).toHaveText('Не готов');
     await third.close();
   } finally {
     await Promise.all([host, last].map((page) => page.context().close()));
@@ -164,7 +175,7 @@ test('the bubble answers a tap without touching the character and follows the ro
   }
 });
 
-test('a cue that ends remotely hands focus to the main button, which stays put after a refusal', async ({
+test('ending the cue remotely keeps overhead focus; the main button stays put after a refusal', async ({
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ seedBot: true });
@@ -176,9 +187,13 @@ test('a cue that ends remotely hands focus to the main button, which stays put a
     await readyButton(other).click();
     const own = last.getByRole('button', { name: 'Мой персонаж: Дима', exact: true });
     await expect(own).toHaveAccessibleDescription('Не готов');
-    await prompt(last).focus();
+    await expectCue(last, true);
+    await overhead(last).focus();
     await other.close();
-    await expect(prompt(last)).toHaveCount(0);
+    await expectCue(last, false);
+    await both(last, readyLabel);
+    await expect(overhead(last)).toBeFocused();
+    await readyButton(last).focus();
     await expect(readyButton(last)).toBeFocused();
 
     const place = await readyButton(last).boundingBox();
@@ -189,11 +204,13 @@ test('a cue that ends remotely hands focus to the main button, which stays put a
     held[0]?.refuse();
     await expect(last.getByText('Не получилось. Повторите', { exact: true })).toBeVisible();
     await expect(waiting).toHaveCount(0);
+    await expect(readyButton(last)).toBeFocused();
     expect(await readyButton(last).boundingBox()).toEqual(place);
 
     await readyButton(last).click();
     await expect.poll(() => held.length).toBe(2);
     held[1]?.deliver();
+    await both(last, cancelLabel);
     await expect(own).toHaveAccessibleDescription('Готов');
   } finally {
     await Promise.all([host, last].map((page) => page.context().close()));
@@ -242,10 +259,12 @@ test('a guest cut off from the room gets no cue until the current room asks agai
     await join(last, app.guestUrl, 'Дима');
     await join(other, app.guestUrl, 'Лена');
     await readyButton(other).click();
-    await expect(prompt(last)).toBeVisible();
+    await expectCue(last, true);
+    await both(last, readyLabel);
 
     connection.cut();
-    await expect(prompt(last)).toHaveCount(0);
+    await expectCue(last, false);
+    await both(last, readyLabel, true);
     await expect(readyButton(last)).toBeDisabled();
     await expect(label(other, 'Дима')).toHaveCount(0);
     // The room changes while the guest is away: they are no longer the last one.
@@ -253,9 +272,11 @@ test('a guest cut off from the room gets no cue until the current room asks agai
     connection.restore();
     await expect(readyButton(last)).toBeEnabled({ timeout: 15_000 });
     await expect(label(last, 'Марс')).toHaveText('Не готов');
-    await expect(prompt(last)).toHaveCount(0);
+    await both(last, readyLabel);
+    await expectCue(last, false);
     await readyButton(late).click();
-    await expect(prompt(last)).toBeVisible();
+    await expectCue(last, true);
+    await both(last, readyLabel);
   } finally {
     await late.close();
     await Promise.all([host, last, other].map((page) => page.context().close()));
@@ -270,7 +291,8 @@ test('the bubble stays by the head of its character in a room of three', async (
     await join(last, app.guestUrl, 'Дима');
     await join(other, app.guestUrl, 'Лена');
     await readyButton(other).click();
-    await expect(prompt(last)).toBeVisible();
+    await expectCue(last, true);
+    await both(last, readyLabel);
     await expect(last.getByRole('article')).toHaveCount(3);
     const own = last.getByRole('article', { name: 'Дима', exact: true });
     for (const [width, height] of [
@@ -295,7 +317,8 @@ test('the bubble stays by the head of its character in a room of three', async (
     }
     // Without motion both cues keep a steady glow.
     await last.emulateMedia({ reducedMotion: 'reduce' });
-    for (const cue of [readyButton(last), prompt(last)]) {
+    for (const cue of [readyButton(last), overhead(last)]) {
+      await expect(cue).toHaveCSS('animation-name', 'none');
       await expect(cue).not.toHaveCSS('box-shadow', 'none');
     }
   } finally {
@@ -348,7 +371,7 @@ function stageProblems(page: Page): Promise<string[]> {
 }
 
 async function expectAction(page: Page, name: string, width: number, height: number) {
-  const button = page.getByRole('button', { name, exact: true });
+  const button = footer(page).and(page.getByRole('button', { name, exact: true }));
   await expect(button).toBeVisible();
   const settings = page.getByRole('button', { name: 'Настройки партии', exact: true });
   const [action, summary] = await Promise.all([button.boundingBox(), settings.boundingBox()]);
@@ -392,7 +415,8 @@ test('the primary action keeps its place and leaves the stage clear at every siz
     await join(last, app.guestUrl, 'Дима');
     await join(other, app.guestUrl, 'Картограф океана');
     await readyButton(other).click();
-    await expect(prompt(last)).toBeVisible();
+    await expectCue(last, true);
+    await both(last, readyLabel);
     const before = new Map<number, Awaited<ReturnType<typeof expectAction>>>();
     for (const [width, height] of SIZES) {
       for (const page of [host, last]) await page.setViewportSize({ width, height });
@@ -405,7 +429,7 @@ test('the primary action keeps its place and leaves the stage clear at every siz
     }
     const glow = () =>
       Promise.all(
-        [readyButton(last), prompt(last)].map((cue) =>
+        [readyButton(last), overhead(last)].map((cue) =>
           cue.evaluate((element) => getComputedStyle(element).animationName !== 'none'),
         ),
       );
@@ -416,11 +440,17 @@ test('the primary action keeps its place and leaves the stage clear at every siz
 
     await readyButton(last).click();
     await expect.poll(() => held.length).toBe(1);
+    await both(last, 'Отправляем…', true);
     await expectSamePlace(last, 'Отправляем…', before);
     held[0]?.deliver();
-    await expectSamePlace(last, 'Вы готовы', before);
+    await both(last, cancelLabel);
+    await expectSamePlace(last, cancelLabel, before);
     await assertAxeClean(last, 'lobby with confirmed readiness');
     await capture(last, 'lobby-ready-confirmed');
+    await overhead(last).tap();
+    await both(last, readyLabel);
+    await expectCue(last, false);
+    await expectSamePlace(last, 'Я готов', before);
   } finally {
     await Promise.all([host, last, other].map((page) => page.context().close()));
     await app.stop();

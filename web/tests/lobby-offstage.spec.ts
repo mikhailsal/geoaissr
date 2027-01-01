@@ -10,7 +10,7 @@ async function enter(page: Page, invitation: string, name: string): Promise<void
   await page.getByRole('button', { name: 'Понятно', exact: true }).click();
 }
 
-async function expectStageHits(page: Page): Promise<void> {
+async function expectStageHits(page: Page, viewer: 'guest' | 'host'): Promise<void> {
   for (const [width, height] of [
     [320, 568],
     [568, 320],
@@ -47,7 +47,14 @@ async function expectStageHits(page: Page): Promise<void> {
     }
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     const actors = page.getByRole('article').getByRole('button');
-    await expect(actors).toHaveCount(14);
+    await expect(actors.and(page.locator('.figure button, button.nameplate'))).toHaveCount(14);
+    const readiness = actors.and(page.locator('button.ready-prompt'));
+    await expect(readiness).toHaveCount(viewer === 'guest' ? 1 : 0);
+    if (viewer === 'guest') {
+      await expect(readiness).toHaveText('Я готов!');
+      await expect(readiness).toBeEnabled();
+    }
+    await expect(actors).toHaveCount(viewer === 'guest' ? 15 : 14);
     const blocked = await actors.evaluateAll((buttons) =>
       buttons.flatMap((button) => {
         const rect = button.getBoundingClientRect();
@@ -107,7 +114,7 @@ test('an off-page actor leaves a gesture notice until the viewer chooses to see 
     await expect(cue('Помахать')).toBeVisible();
     await host.getByRole('button', { name: 'Смеяться', exact: true }).click();
     await expect(cue('Смеяться')).toBeVisible();
-    await expectStageHits(guest);
+    await expectStageHits(guest, 'guest');
     await expect(cue('Помахать')).toHaveCount(0);
     await expect(host.getByRole('article', { name, exact: true })).not.toHaveAttribute(
       'data-gesture',
@@ -132,7 +139,7 @@ test('an off-page actor leaves a gesture notice until the viewer chooses to see 
     await expect(cue('Смеяться')).toHaveCount(0);
     await host.getByRole('button', { name: 'Предыдущие участники' }).click();
     await card.getByRole('button', { name: 'Повернуть на 360°: ' + name }).click();
-    await expectStageHits(host);
+    await expectStageHits(host, 'host');
     await pager.getByRole('button', { name: 'Предыдущие участники' }).click();
     await expect(cue('Смеяться')).toHaveCount(0);
   } finally {

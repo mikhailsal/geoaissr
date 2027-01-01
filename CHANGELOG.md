@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.46] - 2027-01-01
+
+### Changed
+
+- **Lobby readiness** Guests can mark themselves ready or cancel from either button: above their character or below the match settings. Hosts can start with unready guests after confirming the list, but must confirm again if another guest withdraws readiness.
+
 ## [0.7.45] - 2027-01-01
 
 ### Added
