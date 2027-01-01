@@ -1,23 +1,20 @@
 <script lang="ts">
+  import { rules, dejavu, mapNotes, mapDescriptions } from '../i18n/lobby';
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
   import { isDynamicGoal } from '$shared/match-goals';
   import { type GhostAction, ghostTitle, mapPatch } from '../lib/ghost';
   import GhostLobby from './GhostLobby.svelte';
   import DejavuFilters from './DejavuFilters.svelte';
-  import { snapshotShortage } from '../lib/dejavu-availability';
+  import { snapshotShortage, shortageLabel } from '../lib/dejavu-availability';
   import { hasDejavuFilters } from '$shared/dejavu';
   import { canSelectMapRegion } from '$shared/map-availability';
-  import {
-    MAP_DESCRIPTIONS_RU,
-    MAP_IDS,
-    MAP_LABELS_RU,
-    MAP_OPTION_NOTES_RU,
-    type MapId,
-  } from '$shared/maps';
+  import { MAP_IDS, type MapId } from '$shared/maps';
+  import { mapLabel } from '../i18n/geography';
+  import { formatNumber } from '../i18n/format';
   import { REPLY_LANGUAGES, replyLanguageSchema } from '$shared/reply-languages';
   import type { RegionId } from '$shared/region-ids';
   import { MAX_MATCH_ROUNDS, PUSH_SECONDS_MAX, PUSH_SECONDS_MIN } from '$shared/storage-schemas';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { accountRoomId } from '../lib/account-room';
   import { readLobbyNumber } from '../lib/lobby-number';
   import LobbyCameraRules from './LobbyCameraRules.svelte';
@@ -60,17 +57,17 @@
 
 <section class="settings">
   <p class="hint">
-    {view.viewerIsHost ? 'Изменения применяются сразу' : 'Правила меняет хост'}
+    {view.viewerIsHost ? rules.host : rules.guest}
   </p>
   {#if view.viewerIsHost && !connected}
-    <p class="notice" role="status">Настройки доступны после восстановления связи</p>
+    <p class="notice" role="status">{rules.disconnected}</p>
   {/if}
-  {#if view.fakeMode}<p class="hint">{RU.fakeModeBadge}</p>{/if}
+  {#if view.fakeMode}<p class="hint">{UI.fakeModeBadge}</p>{/if}
   {#if view.tunnel.mode === 'local'}
-    <p class="hint" role="note">{RU.connection.localOnly}</p>
+    <p class="hint" role="note">{UI.connection.localOnly}</p>
   {/if}
   {#if view.viewerIsHost && blockedReasons.length}
-    <ul class="blocked-list" aria-label="Почему нельзя начать">
+    <ul class="blocked-list" aria-label={rules.blocked}>
       {#each blockedReasons as reason (reason)}
         <li>{reason}</li>
       {/each}
@@ -85,7 +82,7 @@
 
   <div class="settings-grid">
     <label class="field full-span">
-      <span class="lbl">{RU.lobby.mapLabel}</span>
+      <span class="lbl">{UI.lobby.mapLabel}</span>
       <select
         class="field-select"
         data-testid="map-select"
@@ -98,17 +95,15 @@
         {#each MAP_IDS as id (id)}
           {@const available = canSelectMapRegion(id, view.region)}
           <option value={id} disabled={!available && id !== view.map}>
-            {MAP_LABELS_RU[id]}{available && id === view.map
+            {mapLabel(id)}{available && id === view.map
               ? ''
-              : `: ${available ? MAP_OPTION_NOTES_RU[id] : RU.lobby.mapEmptyInRegion}`}
+              : `: ${available ? mapNotes[id] : UI.lobby.mapEmptyInRegion}`}
           </option>
         {/each}
         <option value="ghost">{ghostTitle}</option>
       </select>
       <span class="hint" data-testid="map-description"
-        >{view.ghostMode
-          ? 'Сыграйте против записанных ответов на тех же панорамах с теми же правилами камеры и временем на раунд.'
-          : MAP_DESCRIPTIONS_RU[view.map]}</span
+        >{view.ghostMode ? dejavu.ghostDescription : mapDescriptions[view.map]}</span
       >
     </label>
 
@@ -116,7 +111,7 @@
       <div class="field full-span"><GhostLobby {view} {connected} {onGhost} /></div>
     {/if}
     <div class="field full-span">
-      <span class="lbl" id={`${uid}-region`}>{RU.lobby.regionLabel}</span>
+      <span class="lbl" id={`${uid}-region`}>{UI.lobby.regionLabel}</span>
       <RegionPicker
         map={view.map}
         region={view.region}
@@ -141,12 +136,18 @@
         <div aria-live="polite">
           {#if view.dejavuCount !== undefined}
             <div data-testid="dejavu-count">
-              Общих панорам: {view.dejavuUnfilteredCount ?? view.dejavuCount}
+              {dejavu.shared}
+              {formatNumber(view.dejavuUnfilteredCount ?? view.dejavuCount)}
             </div>
             {#if !view.ghostMode && hasDejavuFilters(view.dejavuFilters)}
-              <div data-testid="dejavu-filtered-count">После фильтрации: {view.dejavuCount}</div>
+              <div data-testid="dejavu-filtered-count">
+                {dejavu.filtered}
+                {formatNumber(view.dejavuCount)}
+              </div>
             {/if}
-            {#if shortage}<div class="err-msg" data-testid="dejavu-shortage">{shortage}</div>{/if}
+            {#if shortage}<div class="err-msg" data-testid="dejavu-shortage">
+                {shortageLabel(view, shortage)}
+              </div>{/if}
           {/if}
         </div>
       </div>
@@ -154,8 +155,8 @@
 
     <LobbyWinCondition {view} {canEdit} {onUpdateLobby} />
 
-    <label class="field">
-      <span class="lbl">Пауза между раундами</span>
+    <label class="field pause">
+      <span class="lbl">{rules.pause}</span>
       <select
         class="field-select"
         disabled={!canEdit}
@@ -164,14 +165,14 @@
           onUpdateLobby({ pauseEveryRounds: Number(e.currentTarget.value) });
         }}
       >
-        <option value={1}>До продолжения ведущим</option>
-        <option value={0}>На 5 секунд</option>
-        <option value={2} disabled={maxBlock < 2}>После блока раундов</option>
+        <option value={1}>{rules.manual}</option>
+        <option value={0}>{rules.timed}</option>
+        <option value={2} disabled={maxBlock < 2}>{rules.blocks}</option>
       </select>
     </label>
     {#if view.pauseEveryRounds > 1}
       <label class="field">
-        <span class="lbl">Раундов в блоке</span>
+        <span class="lbl">{rules.blockSize}</span>
         <input
           type="number"
           class="field-input"
@@ -187,7 +188,7 @@
     {/if}
 
     <label class="field">
-      <span class="lbl">{RU.lobby.durationLabel}</span>
+      <span class="lbl">{UI.lobby.durationLabel}</span>
       <input
         type="number"
         class="field-input"
@@ -206,9 +207,9 @@
   </div>
 
   <details>
-    <summary>Дополнительные правила</summary>
+    <summary>{rules.advanced}</summary>
     <div class="settings-grid">
-      <h3 class="full-span">Очки и рейтинг</h3>
+      <h3 class="full-span">{rules.scoring}</h3>
       <LobbyScoringRules {view} {canEdit} {onUpdateLobby} />
 
       <label class="check-option full-span">
@@ -220,10 +221,10 @@
             onUpdateLobby({ showMatchStandings: e.currentTarget.checked });
           }}
         />
-        <span>{RU.lobby.showMatchStandings}</span>
+        <span>{UI.lobby.showMatchStandings}</span>
       </label>
 
-      <h3 class="full-span">Завершение раунда</h3>
+      <h3 class="full-span">{rules.ending}</h3>
       <label class="check-option full-span">
         <input
           type="checkbox"
@@ -233,12 +234,12 @@
             onUpdateLobby({ pushEnabled: e.currentTarget.checked });
           }}
         />
-        <span>{RU.lobby.pushEnabled}</span>
+        <span>{UI.lobby.pushEnabled}</span>
       </label>
 
       {#if view.pushEnabled}
         <label class="field full-span">
-          <span class="lbl">{RU.lobby.pushSecondsLabel}</span>
+          <span class="lbl">{UI.lobby.pushSecondsLabel}</span>
           <input
             type="number"
             class="field-input"
@@ -250,7 +251,7 @@
               commitNumber(e.currentTarget, 'pushSeconds', view.pushSeconds);
             }}
           />
-          <span class="hint">{RU.lobby.pushSecondsHint}</span>
+          <span class="hint">{UI.lobby.pushSecondsHint}</span>
         </label>
 
         <label class="check-option full-span">
@@ -262,12 +263,12 @@
               onUpdateLobby({ allowBotPush: e.currentTarget.checked });
             }}
           />
-          <span>{RU.lobby.allowBotPush}</span>
+          <span>{UI.lobby.allowBotPush}</span>
         </label>
       {/if}
 
       <label class="field full-span">
-        <span class="lbl" lang="en">AI reply language</span>
+        <span class="lbl">{rules.replyLanguage}</span>
         <select
           class="field-select"
           disabled={!canEdit}
@@ -284,7 +285,7 @@
 
       {#if view.bots.some((b) => b.enabled)}
         <label class="field full-span">
-          <span class="lbl">{RU.lobby.waitWindowLabel}</span>
+          <span class="lbl">{UI.lobby.waitWindowLabel}</span>
           <input
             type="number"
             class="field-input"
@@ -298,8 +299,8 @@
           />
           <span class="hint"
             >{view.pushEnabled
-              ? RU.lobby.pushedWaitWindowHint(view.pushSeconds)
-              : RU.lobby.waitWindowHint}</span
+              ? UI.lobby.pushedWaitWindowHint(view.pushSeconds)
+              : UI.lobby.waitWindowHint}</span
           >
         </label>
       {/if}
@@ -313,7 +314,7 @@
 
 {#snippet quota()}
   <div class="quota-box">
-    <span class="lbl">Квота за месяц</span>
+    <span class="lbl">{rules.quota}</span>
     <div class="quota-lines">
       <QuotaMetric kind="static" metric={view.quota.metrics.static} />
       <QuotaMetric kind="pano" metric={view.quota.metrics.pano} />
@@ -330,14 +331,14 @@
     {#if view.quota.needsResetConfirm}
       <div class="notice" role="alert">
         {#if accountRoomId()}
-          <p>Только владелец сервера может подтвердить сброс общей квоты в списке комнат.</p>
+          <p>{rules.quotaOwner}</p>
         {:else if view.viewerIsHost}
-          <p>{RU.lobby.quotaResetPrompt}</p>
+          <p>{UI.lobby.quotaResetPrompt}</p>
           <button type="button" class="btn" disabled={!canEdit} onclick={onConfirmQuotaReset}>
-            {RU.lobby.quotaResetAction}
+            {UI.lobby.quotaResetAction}
           </button>
         {:else}
-          <p>{RU.lobby.quotaResetPrompt}</p>
+          <p>{UI.lobby.quotaResetPrompt}</p>
         {/if}
       </div>
     {/if}
@@ -358,9 +359,17 @@
   }
 
   .field {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+  }
+
+  @media (max-width: 560px) {
+    .pause {
+      grid-column: 1 / -1;
+    }
   }
 
   .check-option {

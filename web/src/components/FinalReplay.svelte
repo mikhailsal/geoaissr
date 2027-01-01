@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import type { DisplayRound } from '../lib/country-bonus';
   import type { ClientViewState } from '$shared/protocol';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
@@ -71,7 +73,7 @@
     {/if}
   </ReplayMap>
   {#if !round}
-    <p class="empty">Раунды этой партии не сохранились.</p>
+    <p class="empty">{resultText.noRounds}</p>
   {/if}
 </section>
 

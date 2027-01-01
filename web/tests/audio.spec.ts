@@ -1,5 +1,6 @@
 import { openOwnProfile } from './lobby-navigation';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruContext, ruPage } from './russian-ui';
 import { readFileSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
 import type { ServerMessage } from '../../shared/protocol';
@@ -648,9 +649,9 @@ test('profile code restores audio across origins and reset persists after restar
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const alternate = await browser.newPage();
-  const other = await browser.newPage();
-  const restarted = await browser.newPage();
+  const alternate = await ruPage(browser);
+  const other = await ruPage(browser);
+  const restarted = await ruPage(browser);
   const defaults: AudioPreferences = {
     music: true,
     musicVolume: 0.6,
@@ -850,7 +851,7 @@ test('a hidden tab keeps its audio; a reconnect stops it and resumes only curren
 
 test('touch gestures unlock native audio on release without a keyboard', async ({ browser }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const context = await browser.newContext({ hasTouch: true, isMobile: true });
+  const context = await ruContext(browser, { hasTouch: true, isMobile: true });
   const page = await context.newPage();
   try {
     await observeAudio(page);

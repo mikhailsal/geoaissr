@@ -1,5 +1,6 @@
 import { closeLobbyDialog } from './lobby-navigation';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import manifest from '../../package.json' with { type: 'json' };
 
@@ -151,7 +152,7 @@ test('the lobby stage fills the viewport and keeps room details reachable', asyn
   const server = await startIsolatedFakeServer({ seedBot: true });
   const guests = await Promise.all(
     ['Марс', 'Вега'].map(async (name) => ({
-      page: await browser.newPage({ reducedMotion: 'reduce' }),
+      page: await ruPage(browser, { reducedMotion: 'reduce' }),
       name,
     })),
   );

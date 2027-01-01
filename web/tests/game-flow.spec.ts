@@ -1,6 +1,7 @@
 import { readyInLobby, expectLobbyPlayers } from './lobby-navigation';
 // Value: protects=bot card zoom preview loads fullUrl with responsive CSS limits and broken thumb suppresses zoom; fails_when=zoomed preview ignores fullUrl or CSS sizing regresses or broken thumb still renders button; why_new=game-flow verified thumb presence but omitted CSS constraints, full-res naturalWidth, and broken thumb fallback; seam=none; no_claim=does not assert visual image canvas pixels or network disconnection timing
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruContext } from './russian-ui';
 import {
   assertAxeClean,
   assertNoHorizontalOverflow,
@@ -365,8 +366,8 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await second.click();
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(first).toHaveAttribute('aria-pressed', 'false');
-  await expect(header.getByText('France', { exact: true })).toBeVisible();
-  await expect(header.getByText('France', { exact: true }).locator('img')).toHaveAttribute(
+  await expect(header.getByText('Франция', { exact: true })).toBeVisible();
+  await expect(header.getByText('Франция', { exact: true }).locator('img')).toHaveAttribute(
     'src',
     /\/fr[.-]/,
   );
@@ -384,11 +385,11 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
 test('full 2-round match satisfies T53 map telemetry, axe WCAG AA, and BotCard/Space/Esc flows', async ({
   browser,
 }) => {
-  const hostCtx = await browser.newContext({
+  const hostCtx = await ruContext(browser, {
     viewport: { width: 1280, height: 720 },
     permissions: ['clipboard-read', 'clipboard-write'],
   });
-  const guestCtx = await browser.newContext({
+  const guestCtx = await ruContext(browser, {
     viewport: { width: 1024, height: 640 },
   });
   const hostPage = await hostCtx.newPage();

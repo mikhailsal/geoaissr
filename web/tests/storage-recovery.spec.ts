@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import {
   encodeStatisticsViewer,
   statisticsViewerHeader,
@@ -29,7 +30,7 @@ test('a returning legacy player retains identity and historical results after re
   page,
   browser,
 }) => {
-  const player = await browser.newPage();
+  const player = await ruPage(browser);
   const fixture = await recoveredFixture(page, player);
   try {
     await signIn(player, fixture.url, currentPassword);
@@ -53,7 +54,7 @@ test('a returning legacy player retains identity and historical results after re
 
 // Value: protects=current credentials and retired legacy code after restore; fails_when=old credentials become usable or the current password is lost; no_claim=password-manager behavior.
 test('restored claimed account accepts only its current password', async ({ page, browser }) => {
-  const player = await browser.newPage();
+  const player = await ruPage(browser);
   const fixture = await recoveredFixture(page, player);
   try {
     const origin = new URL(fixture.url).origin;
@@ -87,7 +88,7 @@ test('a revoked host sees updated totals but cannot create a room after recovery
   page,
   browser,
 }) => {
-  const player = await browser.newPage();
+  const player = await ruPage(browser);
   const fixture = await recoveredFixture(page, player);
   try {
     await signIn(player, fixture.url, currentPassword);

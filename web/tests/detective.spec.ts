@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import type { BotSlotConfig } from '../../shared/storage-schemas';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';

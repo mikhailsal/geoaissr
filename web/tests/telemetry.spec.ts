@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TelemetryReport } from '../../shared/telemetry';
@@ -345,7 +346,7 @@ test('restored and code-based players acknowledge once each, including after res
   browser,
 }) => {
   const room = await startIsolatedFakeServer({ rounds: 1 });
-  const page = await browser.newPage({ hasTouch: true });
+  const page = await ruPage(browser, { hasTouch: true });
   try {
     writeFileSync(
       join(room.dataDir, 'profiles.json'),
@@ -392,7 +393,7 @@ test('restored and code-based players acknowledge once each, including after res
     expect(frames.length).toBeGreaterThan(sent);
     await page.close();
     await room.restart();
-    const fresh = await browser.newPage();
+    const fresh = await ruPage(browser);
     try {
       const repeat = watchEntry(fresh);
       await fresh.goto(room.baseUrl);

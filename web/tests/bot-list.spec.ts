@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import type { BotSlotConfig } from '../../shared/storage-schemas';
 import { roomBots } from './full-room';
@@ -322,7 +323,7 @@ test('only the host can manage all saved bots across stage pages, including on p
   const guests = await Promise.all(
     ['Земля', 'Марс', 'Венера', 'Сатурн'].map(async (name) => ({
       name,
-      guest: await browser.newPage({ reducedMotion: 'reduce' }),
+      guest: await ruPage(browser, { reducedMotion: 'reduce' }),
     })),
   );
   try {
@@ -551,7 +552,7 @@ test('list Add saves the last preset off and a joining human takes priority over
   browser,
 }) => {
   const room = await startIsolatedFakeServer({ bots: roomBots() });
-  const guest = await browser.newPage({ reducedMotion: 'reduce' });
+  const guest = await ruPage(browser, { reducedMotion: 'reduce' });
   try {
     await enter(page, room.hostUrl, 'Луна');
     await expect(button(page, 'Добавить ИИ')).toHaveCount(0);

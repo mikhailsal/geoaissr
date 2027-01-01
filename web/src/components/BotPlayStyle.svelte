@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import { PLAY_STYLES, type PlayStyle } from '$shared/play-style';
   import type { HarnessCatalogEntry } from '$shared/protocol';
   import type { BotSlotConfig } from '$shared/storage-schemas';
   import BotEyesPicker from './BotEyesPicker.svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { DETECTIVE_BUDGET_HINT, detectiveFrameNote, fallbackNote } from '../lib/play-style';
 
   /** The play style of a bot slot: Intuit or Detective, with what the choice means in this match. */
@@ -30,8 +32,8 @@
   const frameNote = $derived(detectiveFrameNote(slot, roundDurationSec, nmpz));
 </script>
 
-<div class="slot-group" role="group" aria-label={RU.playStyle.label}>
-  <span class="slot-label">{RU.playStyle.label}</span>
+<div class="slot-group" role="group" aria-label={UI.playStyle.label}>
+  <span class="slot-label">{UI.playStyle.label}</span>
   <div class="style-btns">
     {#each PLAY_STYLES as style (style)}
       <button
@@ -44,21 +46,19 @@
           if (selected !== style) onUpdate({ playStyle: style });
         }}
       >
-        {RU.playStyle[style]}
+        {UI.playStyle[style]}
       </button>
     {/each}
   </div>
   <span class="slot-hint">
     {#if selected === 'detective'}
-      {RU.playStyle.detectiveHint}. {DETECTIVE_BUDGET_HINT}
+      {UI.playStyle.detectiveHint}. {DETECTIVE_BUDGET_HINT}
     {:else}
-      {RU.playStyle.intuitHint}
+      {UI.playStyle.intuitHint}
     {/if}
   </span>
   {#if slot.harness === 'api' || (selected === 'detective' && availableHarnesses.some((entry) => entry.id === 'api' && entry.available && entry.apiModels?.length))}
-    <span class="slot-hint"
-      >Для API доступен только «Интуит». «Детективу» нужен CLI для мозга и глаз.</span
-    >
+    <span class="slot-hint">{ui.apiOnly}</span>
   {/if}
   {#if fallback}
     <p class="slot-warn" role="note">{fallback}</p>

@@ -45,13 +45,13 @@ test('configures compact pins and English maps', async () => {
       lng: 0,
       fillHex: '',
       inkHex: '',
-      label: 'Цель',
+      label: 'Target',
       isTarget: true,
       onClick: click,
     });
     expect(pin.type).toBe('button');
-    expect(pin.title).toBe('Цель');
-    expect(pin.ariaLabel).toBe('Цель');
+    expect(pin.title).toBe('Target');
+    expect(pin.ariaLabel).toBe('Target');
     expect(pin.style.width).toBe(pin.style.height);
     expect(pin.style.minHeight).toBe('0');
     expect(pin.style.minWidth).toBe('0');

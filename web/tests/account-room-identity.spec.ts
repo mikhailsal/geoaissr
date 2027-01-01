@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './russian-ui';
 import { enroll, startRooms } from './account-rooms-helpers';
 
 test('a delayed room restore cannot reserve a seat for a replacement cookie without Web Locks', async ({

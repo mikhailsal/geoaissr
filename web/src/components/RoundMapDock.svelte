@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { roundCopy } from '../i18n/round';
   import { ArrowDownRight, ArrowUpLeft, Map as MapIcon, Pin, PinOff, X } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { audioPlayer } from '../lib/audio-settings.svelte';
   import { attachGlobalKeys, type GlobalKeyHandlers } from '../lib/keys';
   import { MAP_SIZES, type MapSize } from '../lib/round-map-size';
@@ -131,7 +132,7 @@
   }}
 >
   <MapIcon size={18} />
-  <span>{RU.round.openMapBtn}</span>
+  <span>{UI.round.openMapBtn}</span>
 </button>
 
 <section
@@ -140,7 +141,7 @@
   class:large={desktopSize === 'large'}
   class:mobile-open={mobileMapOpen}
   inert={covered}
-  aria-label="Карта догадки"
+  aria-label={roundCopy.guessMap}
   tabindex="-1"
   bind:this={dock}
   onmouseleave={() => (mapHovered = false)}
@@ -148,7 +149,7 @@
   <div
     class="size-controls"
     role="group"
-    aria-label={RU.round.mapSize}
+    aria-label={UI.round.mapSize}
     onfocusout={(event) => {
       const next = event.relatedTarget;
       if (!mapHovered && !(next instanceof Node && event.currentTarget.contains(next))) {
@@ -159,9 +160,9 @@
     <button
       type="button"
       class="size-button"
-      aria-label={RU.round.enlargeMap}
+      aria-label={UI.round.enlargeMap}
       aria-disabled={desktopSize === 'large'}
-      title={RU.round.enlargeMap}
+      title={UI.round.enlargeMap}
       onclick={() => {
         changeSize(1);
       }}
@@ -171,9 +172,9 @@
     <button
       type="button"
       class="size-button"
-      aria-label={RU.round.shrinkMap}
+      aria-label={UI.round.shrinkMap}
       aria-disabled={desktopSize === 'small'}
-      title={RU.round.shrinkMap}
+      title={UI.round.shrinkMap}
       onclick={() => {
         changeSize(-1);
       }}
@@ -183,9 +184,9 @@
     <button
       type="button"
       class="size-button"
-      aria-label={RU.round.pinMapSize}
+      aria-label={UI.round.pinMapSize}
       aria-pressed={pinnedSize !== null}
-      title={pinnedSize ? RU.round.unpinMapSize : RU.round.pinMapSize}
+      title={pinnedSize ? UI.round.unpinMapSize : UI.round.pinMapSize}
       onclick={() => {
         togglePin(desktopSize);
       }}
@@ -202,7 +203,7 @@
 
   <div class="map-panel panel" role="group" onmouseenter={() => (mapHovered = true)}>
     <div class="mobile-sheet-head">
-      <span>Карта (M)</span>
+      <span>{roundCopy.mapShortcut}</span>
       <button
         type="button"
         class="btn"
@@ -211,7 +212,7 @@
         }}
       >
         <X size={16} />
-        <span>{RU.round.closeMapBtn}</span>
+        <span>{UI.round.closeMapBtn}</span>
       </button>
     </div>
 

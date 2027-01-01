@@ -26,7 +26,7 @@ test('a full list of presets can still have playing seats', () => {
   expect(lobbyCapacity(8, lineup(3, 12))).toEqual({
     savedFull: true,
     playing: 3,
-    seats: 'Места в партии: 11 из 12',
+    seats: 'Seats: 11 of 12',
     enableBlocked: null,
     overfull: null,
   });
@@ -36,15 +36,17 @@ test('a full lineup can start and save another bot, but not switch it on', () =>
   for (const humans of [1, 8]) {
     const capacity = lobbyCapacity(humans, lineup(12 - humans));
     expect(capacity.savedFull).toBe(false);
-    expect(capacity.seats).toBe('Места в партии: 12 из 12');
-    expect(capacity.enableBlocked).toContain('выключите другого');
+    expect(capacity.seats).toBe('Seats: 12 of 12');
+    expect(capacity.enableBlocked).toContain('disable another');
     expect(capacity.overfull).toBeNull();
   }
 });
 
 test('human seats take priority and the prompt counts only excess enabled bots', () => {
   const bots = lineup(11, 12);
-  expect(lobbyCapacity(2, bots).overfull).toBe('Не хватает мест: 1. Выключите лишних ИИ в списке.');
-  expect(lobbyCapacity(8, bots).enableBlocked).toContain('Не хватает мест: 7.');
+  expect(lobbyCapacity(2, bots).overfull).toBe(
+    'Extra seats needed: 1. Disable some opponents in the AI list.',
+  );
+  expect(lobbyCapacity(8, bots).enableBlocked).toContain('Extra seats needed: 7.');
   expect(lobbyCapacity(8, lineup(4, 12)).overfull).toBeNull();
 });

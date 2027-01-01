@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import type { JournalFrame, JournalStep } from '$shared/bot-journal';
   import { awayFromStart, frameName } from '../lib/journal-format';
 
@@ -27,9 +29,9 @@
       }}
     >
       {#if archived}
-        <span class="fallback">{frame.replay ? 'Открыть снимок' : 'Кадр недоступен'}</span>
+        <span class="fallback">{frame.replay ? ui.open : ui.missing}</span>
       {:else if failed[index]}
-        <span class="fallback">Кадр недоступен</span>
+        <span class="fallback">{ui.missing}</span>
       {:else}
         <!-- The opening grid can push the first action below the reader's lazy-load boundary.
              Warm just its first thumbnail when the steps expand, never the full frame. -->
@@ -96,7 +98,7 @@
   .loading img {
     opacity: 0;
   }
-  /* The number the report and the answers cite («кадр 5»), on its own dark tag. */
+  /* The number the report and the answers cite («{ui.frame} 5»), on its own dark tag. */
   .num {
     position: absolute;
     top: 0;

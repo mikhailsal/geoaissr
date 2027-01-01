@@ -1,5 +1,6 @@
 import { capture } from './results-screens';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import {
   appendFileSync,
   existsSync,
@@ -201,10 +202,10 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
     const strong = dialog.getByRole('heading', { name: 'Сильные страны' }).locator('..');
     const weak = dialog.getByRole('heading', { name: 'Над чем поработать' }).locator('..');
-    await expect(strong).toContainText('France');
-    await expect(weak).toContainText('Japan');
-    await expect(strong).not.toContainText('Norway');
-    await expect(dialog.getByRole('row', { name: /Города.*World/ })).toContainText('50%');
+    await expect(strong).toContainText('Франция');
+    await expect(weak).toContainText('Япония');
+    await expect(strong).not.toContainText('Норвегия');
+    await expect(dialog.getByRole('row', { name: /Города.*Весь мир/ })).toContainText('50%');
     await dialog.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
     const legacy = dialog.getByRole('button', { name: /Стандартная.*с перемещением/ });
     await expect(legacy).toHaveCount(0);
@@ -222,7 +223,7 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await inspectRecoveredPin(page, dialog, replay);
     await assertAxeClean(page, 'Legacy replay');
     await replay.getByRole('button', { name: /^Раунд 2/ }).click();
-    await expect(replay.getByText('Germany', { exact: true })).toBeVisible();
+    await expect(replay.getByText('Германия', { exact: true })).toBeVisible();
     await expect(replay.getByText(explanation, { exact: true })).toHaveCount(0);
     await expect(page.getByText(explanation, { exact: true })).toHaveCount(0);
   } finally {
@@ -280,22 +281,22 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
     await page.route('**/api/statistics/matches/*', (route) => route.fulfill({ status: 503 }), {
       times: 1,
     });
-    await pins.getByRole('button', { name: /Самый большой выигрыш.*Germany/ }).click();
+    await pins.getByRole('button', { name: /Самый большой выигрыш.*Германия/ }).click();
     await dialog.getByRole('button', { name: 'Повторить' }).click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
     await expect(dialog.locator('.replay-slot')).toBeFocused();
-    await expect(replay.getByRole('button', { name: /Раунд 2 · Germany/ })).toHaveAttribute(
+    await expect(replay.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     await dialog.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
-    await expect(replay.getByRole('button', { name: /Раунд 1 · Chad/ })).toHaveAttribute(
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await replay.getByRole('button', { name: /Раунд 2 · Germany/ }).click();
-    await replay.getByRole('button', { name: /Раунд 1 · Chad/ }).click();
-    await expect(replay.getByRole('button', { name: /Раунд 1 · Chad/ })).toHaveAttribute(
+    await replay.getByRole('button', { name: /Раунд 2 · Германия/ }).click();
+    await replay.getByRole('button', { name: /Раунд 1 · Чад/ }).click();
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -353,7 +354,7 @@ for (const [label, delta] of [
       }
       if (delta === -200) {
         await pins.getByRole('button', { name: /Самая большая потеря/ }).click();
-        await expect(dialog.getByRole('button', { name: /Раунд 2 · Germany/ })).toHaveAttribute(
+        await expect(dialog.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
           'aria-pressed',
           'true',
         );
@@ -434,7 +435,7 @@ test('country results and opponent comparisons explain shared rounds at phone wi
     await select.selectOption({ label: 'Архивный ИИ · ИИ' });
     await expect(comparison).toContainText('Вы впереди: 12');
     await comparison.getByText('Разница по всем странам', { exact: false }).click();
-    await expect(comparison).toContainText('Norway');
+    await expect(comparison).toContainText('Норвегия');
     await expect(dialog.getByRole('heading', { name: 'Какие страны вы путаете' })).toBeVisible();
     await assertAxeClean(page, 'Mobile country and opponent comparisons');
     await dialog
@@ -550,7 +551,7 @@ test('the overview changes the game range independently of the metric and opens 
     await points.last().click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
     await expect(
-      replay.getByRole('button', { name: 'Раунд 1 · Norway', exact: true }),
+      replay.getByRole('button', { name: 'Раунд 1 · Норвегия', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     const games = dialog.getByRole('complementary', { name: 'Выбор партии' });
     await expect(games).toBeInViewport();
@@ -561,7 +562,7 @@ test('the overview changes the game range independently of the metric and opens 
       .nth(1)
       .click();
     await expect(
-      replay.getByRole('button', { name: 'Раунд 1 · Japan', exact: true }),
+      replay.getByRole('button', { name: 'Раунд 1 · Япония', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     await expect(games.getByRole('button', { pressed: true })).toContainText('Архивный ИИ');
     await expect(dialog.getByRole('button', { name: 'Профиль', exact: true })).toBeInViewport();
@@ -637,10 +638,10 @@ test('expanded comparisons keep the most positive and negative countries in sepa
     await panel.getByText('Разница по всем странам', { exact: false }).click();
     const ahead = panel.getByRole('heading', { name: 'Где вы впереди' }).locator('..');
     const behind = panel.getByRole('heading', { name: 'Где вы отстаёте' }).locator('..');
-    await expect(ahead.getByRole('listitem')).toHaveText([/Italy/, /Germany/]);
-    await expect(behind.getByRole('listitem')).toHaveText([/Canada/, /Japan/]);
+    await expect(ahead.getByRole('listitem')).toHaveText([/Италия/, /Германия/]);
+    await expect(behind.getByRole('listitem')).toHaveText([/Канада/, /Япония/]);
     await expect(panel.getByRole('heading', { name: 'Поровну' }).locator('..')).toContainText(
-      'France',
+      'Франция',
     );
     expect((await ahead.boundingBox())?.x).toBeLessThan((await behind.boundingBox())?.x ?? 0);
     await panel.evaluate((node) => {

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { displayPlayers } from '../lib/statistics';
+  import { stats } from '../i18n/statistics';
+
   import type { StatisticsMatch, StatisticsOverview, StatisticsUpdate } from '$shared/statistics';
   import type { StatisticsData } from '../lib/statistics-data.svelte';
   import StatisticsMatches from './StatisticsMatches.svelte';
@@ -23,21 +26,22 @@
     onOpen: (id: string) => void;
     onUpdate: (update: StatisticsUpdate) => void;
   } = $props();
+  const players = $derived(displayPlayers(overview.players));
 </script>
 
 {#if !excluded}
   <select
     class="player-select"
-    aria-label="Чьи результаты"
+    aria-label={stats.whoseResults}
     value={data.playerId}
     disabled={data.saving}
     onchange={(event) => {
       data.selectPlayer(event.currentTarget.value);
     }}
   >
-    {#each overview.players as player (player.id)}
+    {#each players as player (player.id)}
       <option value={player.id}>
-        {player.name} · {player.id === 'self' ? 'Вы' : player.isAi ? 'ИИ' : 'Игрок'}
+        {player.name} · {player.id === 'self' ? stats.you : player.isAi ? stats.ai : stats.player}
       </option>
     {/each}
   </select>
@@ -58,7 +62,7 @@
 {:else if !excluded}
   <StatisticsPlayers
     disabled={data.saving}
-    players={overview.players}
+    {players}
     playerId={data.playerId}
     selectPlayer={data.selectPlayer}
   />

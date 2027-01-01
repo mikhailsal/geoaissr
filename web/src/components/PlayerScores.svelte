@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import { ghostName } from '../lib/ghost';
   import { getParticipantColor } from '$shared/colors';
   import type { FinalEntryView } from '$shared/protocol';
   import TeamScores from './TeamScores.svelte';
-  import { formatNumberRu, formatScorePercentRu } from '../i18n/format';
+  import { formatNumber, formatScorePercent } from '../i18n/format';
 
   let {
     players,
@@ -25,17 +27,21 @@
   const capacity = $derived(BigInt(limit) * BigInt(players.length));
   const earned = $derived(players.reduce((sum, player) => sum + BigInt(player.totalScore), 0n));
   function percentage(points: number | bigint, possible: number | bigint) {
-    return (scope === 'archive' ? '≈' : '') + formatScorePercentRu(points, possible);
+    return (scope === 'archive' ? '≈' : '') + formatScorePercent(points, possible);
   }
   const summary = $derived(
-    `Всего набрано ${formatNumberRu(earned)} из ${formatNumberRu(capacity)} (${percentage(earned, capacity)}). Серым показаны недобранные очки.`,
+    resultText.scoreSummary(
+      formatNumber(earned),
+      formatNumber(capacity),
+      percentage(earned, capacity),
+    ),
   );
 </script>
 
 <section
   class:compact
   class:mixed={!!teams}
-  aria-label={scope === 'round' ? 'Сводка за раунд' : 'Очки за партию'}
+  aria-label={scope === 'round' ? resultText.roundSummary : resultText.matchScore}
 >
   {#if scope !== 'round'}
     <div class="legend">
@@ -43,7 +49,8 @@
         <div style:--player={`var(${getParticipantColor(entry.color).cssVar})`}>
           <span title={ghostName(entry)}>{ghostName(entry)}</span>
           {#if !teams}<b
-              >{formatNumberRu(entry.totalScore)} <small>из {formatNumberRu(limit)}</small></b
+              >{formatNumber(entry.totalScore)}
+              <small>{resultText.of} {formatNumber(limit)}</small></b
             >{/if}
           <strong>{percentage(entry.totalScore, limit)}</strong>
         </div>
@@ -59,21 +66,21 @@
           class="track"
           style:background-color={`var(${getParticipantColor(entry.color).cssVar})`}
           style:width={`${(100 * entry.totalScore) / Number(capacity)}%`}
-          title={`${ghostName(entry)} · ${formatNumberRu(entry.totalScore)} · ${percentage(entry.totalScore, limit)}`}
+          title={`${ghostName(entry)} · ${formatNumber(entry.totalScore)} · ${percentage(entry.totalScore, limit)}`}
         ></i>
       {/each}
     </div>
   {/if}
   {#if players.length > 1}
     <div class="combined">
-      <span>Все вместе</span>
-      <b>{formatNumberRu(earned)} <small>из {formatNumberRu(capacity)}</small></b>
+      <span>{resultText.combined}</span>
+      <b>{formatNumber(earned)} <small>{resultText.of} {formatNumber(capacity)}</small></b>
       <strong>{percentage(earned, capacity)}</strong>
     </div>
   {/if}
 </section>
 {#if scope === 'archive'}
-  <small>Шкала приблизительная. В этой партии лимит бонуса за страну не записан.</small>
+  <small>{resultText.approximate}</small>
 {/if}
 
 <style>

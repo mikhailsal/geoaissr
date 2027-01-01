@@ -4,7 +4,7 @@
   import type { Opening } from '$shared/dejavu';
   import { NMPZ_FOV, NMPZ_PITCH, type NmpzFrameView } from '$shared/nmpz';
   import { PANO_LOAD_TIMEOUT_MS } from '$shared/round-timing';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { subscribeMapsAuthFailure } from '../lib/maps-loader';
   import { mountNmpzPanorama } from '../lib/nmpz-panorama';
   import type { StreetViewImagery } from '../lib/street-view-imagery';
@@ -84,7 +84,7 @@
 {#if locked && !showPanorama}
   <!-- The bot JPEG is narrower. Never substitute it or acknowledge a failed load. -->
   <div class="frame" class:covered>
-    <p class="panel" role="alert">{browserMapsKey ? RU.round.panoError : RU.round.mapsBlocked}</p>
+    <p class="panel" role="alert">{browserMapsKey ? UI.round.panoError : UI.round.mapsBlocked}</p>
   </div>
 {:else if !locked && frame.tilePlan && !failed}
   <div class="frame" class:covered>
@@ -116,7 +116,7 @@
     }}
   />
   {#if (frame.panoramaId || frame.tilePlan || frame.hdUnavailable) && !covered}
-    <p class="quality-note panel" role="status">{RU.round.nmpzHdFallback}</p>
+    <p class="quality-note panel" role="status">{UI.round.nmpzHdFallback}</p>
   {/if}
 {/if}
 

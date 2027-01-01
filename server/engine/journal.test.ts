@@ -118,9 +118,9 @@ const OLD_RECORD = {
   rounds: [
     {
       roundNumber: 1,
-      targetLat: 1,
-      targetLng: 2,
-      countryName: 'Russia',
+      targetLat: 55.7558,
+      targetLng: 37.6173,
+      countryNameRu: 'Россия',
       humanWaitMs: null,
       bots: [],
       facts: 'old field',
@@ -131,5 +131,7 @@ const OLD_RECORD = {
 };
 
 test('an old persisted record with legacy reasoning fields and no journal still parses', () => {
-  expect(matchRecordSchema.safeParse(OLD_RECORD).success).toBe(true);
+  const result = matchRecordSchema.safeParse(OLD_RECORD);
+  expect(result.success).toBe(true);
+  expect(result.data).toMatchObject({ map: 'standard', rounds: [{ countryName: 'Russia' }] });
 });

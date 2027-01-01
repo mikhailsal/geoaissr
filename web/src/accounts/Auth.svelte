@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LanguagePicker from '../components/LanguagePicker.svelte';
+  import { entryText, shellText } from '../i18n/shell';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
   import { onDestroy, tick } from 'svelte';
   import {
@@ -58,7 +60,7 @@
         if (!form.isConnected) return;
         form.reset();
         discard();
-        notice = 'Пароль изменён. Войдите с новым паролем.';
+        notice = entryText.passwordChanged;
       } else {
         if (!body.code) delete body.code;
         if (!body.nick) delete body.nick;
@@ -108,22 +110,32 @@
     error = '';
     notice = '';
   }
+
+  function restoreTicket() {
+    // Return the unconsumed ticket to the fragment for captureTicket on reload.
+    // Do not store credentials or include them in a request to the server.
+    if (!ticket) return;
+    const url = new URL(location.href);
+    url.hash = new URLSearchParams({ [ticket.kind]: ticket.value }).toString();
+    history.replaceState(history.state, '', url);
+  }
 </script>
 
 <section class="panel account-card">
   <h1 class="display-title">
     {reset
-      ? 'Сброс пароля'
+      ? entryText.resetPassword
       : ticket?.kind === 'bootstrap'
-        ? 'Первый владелец'
+        ? entryText.firstOwner
         : enroll
-          ? 'Создать аккаунт'
-          : 'Вход в GeoAIssr'}
+          ? entryText.createAccount
+          : entryText.signIn}
   </h1>
+  <LanguagePicker disabled={busy} beforeReload={restoreTicket} />
   {#key reset ? 'reset' : enroll ? 'enroll' : 'login'}
     <form method="post" onsubmit={submit} oninput={changed}>
       {#if !reset}<label
-          >Логин<input
+          >{entryText.username}<input
             class="field-input"
             name="login"
             readonly={busy}
@@ -134,7 +146,7 @@
           /></label
         >{/if}
       <label
-        >{enroll || reset ? 'Новый пароль' : 'Пароль'}<input
+        >{enroll || reset ? shellText.newPassword : entryText.password}<input
           class="field-input"
           name="password"
           readonly={busy}
@@ -146,7 +158,7 @@
         /></label
       >
       {#if enroll && ticket?.kind !== 'invite'}<label
-          >Код профиля{ticket ? ' (необязательно)' : ''}<input
+          >{shellText.profileCode}{ticket ? entryText.optional : ''}<input
             name="code"
             bind:value={code}
             readonly={busy}
@@ -156,7 +168,7 @@
           /></label
         >{/if}
       {#if enroll && ticket}<label
-          >Имя в игре (необязательно)<input
+          >{entryText.optionalName}<input
             class="field-input"
             name="nick"
             readonly={busy}
@@ -164,10 +176,14 @@
             autocomplete="nickname"
           /></label
         >{/if}
-      {#if enroll || reset}<small>Пароль: от 8 до 256 символов.</small>{/if}
+      {#if enroll || reset}<small>{entryText.passwordLength}</small>{/if}
       {#if showConsent}<DiagnosticsConsent bind:checked={accepted} disabled={busy} />{/if}
       <button class="btn btn-primary" disabled={busy}
-        >{reset ? 'Сохранить пароль' : enroll ? 'Создать аккаунт' : 'Войти'}</button
+        >{reset
+          ? shellText.savePassword
+          : enroll
+            ? entryText.createAccount
+            : shellText.signIn}</button
       >
     </form>{/key}
   <button
@@ -179,7 +195,7 @@
         claim = false;
         error = '';
       } else toggle();
-    }}>{enroll || reset ? 'Ко входу' : 'У меня есть код профиля'}</button
+    }}>{enroll || reset ? entryText.toSignIn : entryText.haveCode}</button
   >
   {#if error}<p role="alert">{error}</p>{/if}{#if notice}<p role="status">{notice}</p>{/if}
 </section>

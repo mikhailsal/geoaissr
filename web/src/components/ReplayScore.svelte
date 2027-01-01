@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { formatNumberRu } from '../i18n/format';
+  import { stats } from '../i18n/statistics';
+
+  import { formatNumber } from '../i18n/format';
 
   let {
     total,
@@ -13,16 +15,16 @@
 <span class="scores">
   {#if total !== undefined}
     <strong class="total"
-      ><span class="sr-only">Счёт после раунда </span>{formatNumberRu(total)}</strong
+      ><span class="sr-only">{stats.scoreAfter} </span>{formatNumber(total)}</strong
     >
   {:else}
-    <span class="unavailable" title="Накопленный счёт недоступен">
-      <span aria-hidden="true">—</span><span class="sr-only">Накопленный счёт недоступен</span>
+    <span class="unavailable" title={stats.noScore}>
+      <span aria-hidden="true">—</span><span class="sr-only">{stats.noScore}</span>
     </span>
   {/if}
   {#if earned !== undefined}
-    <span class="earned" title="Очки за раунд"
-      ><span class="sr-only">За раунд </span>+{formatNumberRu(earned)}</span
+    <span class="earned" title={stats.roundPoints}
+      ><span class="sr-only">{stats.thisRound} </span>+{formatNumber(earned)}</span
     >
   {/if}
 </span>

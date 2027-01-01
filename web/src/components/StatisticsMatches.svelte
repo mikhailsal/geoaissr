@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import { ghostName } from '../lib/ghost';
   import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
   import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
@@ -36,7 +38,7 @@
 <section
   class="matches"
   class:compact={selectedId !== null}
-  aria-label={excluded ? 'Исключённые' : 'Прошлые игры'}
+  aria-label={excluded ? stats.excluded : stats.history}
 >
   {#each matches as game (game.id)}
     {@const opponents = game.participants
@@ -54,17 +56,17 @@
       >
         <span class="line"
           ><strong>{formatMatchDate(game.endedAt)}</strong>
-          <b><span class="sr-only">Моё место</span>{formatStatsPlace(game, 'viewer')}</b>
+          <b><span class="sr-only">{stats.myRank}: </span>{formatStatsPlace(game, 'viewer')}</b>
         </span>
-        <span class="opponents" title={opponents}>{opponents || 'Одиночная игра'}</span>
+        <span class="opponents" title={opponents}>{opponents || stats.solo}</span>
         {#if rounds}<small>{rounds}</small>{/if}
-        <small>{formatStatsMode(game)}{game.roundGrowth ? ' · с ростом очков' : ''}</small>
+        <small>{formatStatsMode(game)}{game.roundGrowth ? stats.growth : ''}</small>
       </button>
       <StatisticsMatchMenu {game} {excluded} {disabled} {onUpdate} />
     </div>
   {/each}
   {#if moreError}
-    <p class="page-error" role="alert">Не удалось загрузить следующую страницу.</p>
+    <p class="page-error" role="alert">{stats.nextError}</p>
   {/if}
   {#if hasMore}
     <button
@@ -74,7 +76,7 @@
         onMore();
       }}
     >
-      {loadingMore ? 'Загружаем…' : 'Показать ещё'}
+      {loadingMore ? stats.loading : stats.showMore}
     </button>
   {/if}
 </section>

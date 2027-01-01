@@ -1,5 +1,6 @@
 import { openLobbyDialog } from './lobby-navigation';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruContext, ruPage } from './russian-ui';
 import { assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string) {
@@ -18,8 +19,8 @@ test('host and guest see configured quota metrics', async ({ browser }) => {
     quotaCeilings: { staticRequests: 200, panoLoads: 100, mapLoads: 100 },
     initialQuota: { staticRequests: 0, panoLoads: 100, mapLoads: 20 },
   });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, 'Host');
     await join(guest, server.guestUrl, 'Guest');
@@ -56,7 +57,7 @@ test('host and guest see configured quota metrics', async ({ browser }) => {
 // Value: protects=keyboard focus, Escape, tap toggle and outside dismissal of quota details; fails_when=details cannot be opened or dismissed on these input paths; no_claim=does not emulate a physical touch device
 test('quota details support keyboard and touch dismissal', async ({ browser }) => {
   const server = await startIsolatedFakeServer();
-  const context = await browser.newContext({
+  const context = await ruContext(browser, {
     hasTouch: true,
     viewport: { width: 390, height: 844 },
   });
@@ -95,7 +96,7 @@ for (const exceeded of [false, true]) {
       quotaCeilings: { staticRequests: 1000, panoLoads: 1000, mapLoads: 1000 },
       initialQuota: { staticRequests: 1, panoLoads: exceeded ? 1001 : 10, mapLoads: 1 },
     });
-    const page = await browser.newPage({ hasTouch: true });
+    const page = await ruPage(browser, { hasTouch: true });
     try {
       await join(page, server.hostUrl, 'Host');
       const dialog = await openLobbyDialog(page, 'Настройки партии');

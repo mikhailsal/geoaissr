@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { countryLabel } from '../i18n/geography';
   import { countryFlag } from '../lib/country-flags';
 
   let { name }: { name: string } = $props();
   const flag = $derived(countryFlag(name));
 </script>
 
-{#if flag}<img data-country-flag src={flag} alt="" width="24" height="18" />{/if}{name}
+{#if flag}<img data-country-flag src={flag} alt="" width="24" height="18" />{/if}{countryLabel(
+  name,
+)}
 
 <style>
   img {

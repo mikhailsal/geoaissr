@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import type { BotSlotConfig } from '$shared/storage-schemas';
-  import { PERSONALITY_LABELS, RU } from '../i18n/ru';
+  import { PERSONALITY_LABELS, UI } from '../i18n/messages';
   import { DETECTIVE_BUDGET_HINT, minBudgetSec } from '../lib/play-style';
 
   /** The rarely changed settings of a bot slot: frame size, round budget and tone. */
@@ -26,10 +28,10 @@
 </script>
 
 <details class="advanced">
-  <summary>{RU.lobby.advanced}</summary>
+  <summary>{UI.lobby.advanced}</summary>
   <div class="adv-grid">
     <label class="field">
-      <span class="lbl">Размер снимка</span>
+      <span class="lbl">{ui.size}</span>
       <select
         class="field-select"
         disabled={!isHost}
@@ -45,7 +47,7 @@
     </label>
 
     <label class="field">
-      <span class="lbl">Бюджет раунда (с)</span>
+      <span class="lbl">{ui.budget}</span>
       <input
         type="number"
         class="field-input"
@@ -66,7 +68,7 @@
     </label>
 
     <label class="field">
-      <span class="lbl">Характер</span>
+      <span class="lbl">{ui.personality}</span>
       <select
         class="field-select"
         disabled={!isHost}
@@ -82,13 +84,13 @@
     </label>
 
     <label class="field">
-      <span class="lbl">Свой тон (до 200 символов)</span>
+      <span class="lbl">{ui.tone}</span>
       <input
         type="text"
         class="field-input"
         maxlength={200}
         disabled={!isHost}
-        placeholder="Например: любит дорожные знаки"
+        placeholder={ui.example}
         bind:value={draftPersonality}
         onblur={commitPersonalityText}
         onkeydown={(e) => {

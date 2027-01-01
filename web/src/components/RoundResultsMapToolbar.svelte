@@ -1,14 +1,16 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import PreviousToggle from './PreviousToggle.svelte';
   import type { DisplayRound } from '../lib/country-bonus';
   import { goalLabel, roundTitle } from '../lib/match-goal';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
   import CountryBonus from './CountryBonus.svelte';
   import PinFeedback from './PinFeedback.svelte';
-  import { formatDistanceRu, formatPointsRu } from '../i18n/format';
+  import { formatDistance, formatPoints } from '../i18n/format';
   import CountryName from './CountryName.svelte';
   import type { ClientViewState } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import ReplayLocationLinks from './ReplayLocationLinks.svelte';
 
   let {
@@ -33,7 +35,7 @@
         <RoundGrowthTag roundNumber={view.roundNumber} settings={view} />
       </h1>
       <div class="location">
-        <span class="sr-only">{RU.results.correctCountry}</span>
+        <span class="sr-only">{UI.results.correctCountry}</span>
         <CountryName name={result.countryName} />
         {#if result.entries.some((entry) => entry.previous)}
           <PreviousToggle bind:checked={showPrevious} />
@@ -43,12 +45,12 @@
     {#if mine}
       <div class="personal">
         <div class="score">
-          Ваш результат
-          <strong>{formatPointsRu(mine.roundScore)}</strong>
+          {resultText.yourScore}
+          <strong>{formatPoints(mine.roundScore)}</strong>
           {#if mine.distanceKm !== null}
-            <span>{formatDistanceRu(mine.distanceKm)} до цели</span>
+            <span>{formatDistance(mine.distanceKm)} {resultText.fromTarget}</span>
           {:else}
-            <span>{RU.results.noHumanAnswer}</span>
+            <span>{UI.results.noHumanAnswer}</span>
           {/if}
         </div>
         <CountryBonus entry={mine} />

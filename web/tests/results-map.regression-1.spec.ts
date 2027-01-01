@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ServerMessage } from '../../shared/protocol';
 import { startIsolatedFakeServer } from './helpers';
 import { reachResults } from './results-fixture';
@@ -69,8 +70,8 @@ test('Google results map only fits the round once and keeps its camera on readin
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 2 });
-  const host = await browser.newPage({ reducedMotion: 'no-preference' });
-  const guest = await browser.newPage({ reducedMotion: 'no-preference' });
+  const host = await ruPage(browser, { reducedMotion: 'no-preference' });
+  const guest = await ruPage(browser, { reducedMotion: 'no-preference' });
   try {
     await observeGoogleCamera(host);
     await observeGoogleCamera(guest);

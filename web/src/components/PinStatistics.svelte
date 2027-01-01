@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+  import { locale } from '../i18n/locale';
+
   import CountryName from './CountryName.svelte';
   import { ChevronRight } from '@lucide/svelte';
   import type { PinComparison, PinHighlight, PinStatistics } from '$shared/statistics';
-  import { formatDistanceRu, formatRoundsRu, formatPointsRu } from '../i18n/format';
+  import { formatNumber, formatDistance, formatRounds, formatPoints } from '../i18n/format';
 
   let {
     changes,
@@ -13,23 +16,23 @@
     comparison?: PinComparison;
     onReplay: (highlight: PinHighlight) => void;
   } = $props();
-  const number = new Intl.NumberFormat('ru', {
+  const number = new Intl.NumberFormat(locale, {
     signDisplay: 'exceptZero',
     maximumFractionDigits: 1,
   });
   const net = $derived(BigInt(comparison?.totalChange ?? '0'));
   const total = $derived(
     Number.isSafeInteger(Number(net))
-      ? `${net > 0n ? '+' : ''}${formatPointsRu(Number(net))}`
-      : `${number.format(net)} очк.`,
+      ? `${net > 0n ? '+' : ''}${formatPoints(Number(net))}`
+      : `${number.format(net)} ${stats.pts}`,
   );
   const gain = $derived(changes.pointsImproved);
   const count = $derived(changes.pointRounds);
   const distance = $derived(changes.averageDistanceChangeKm);
   const outcomes = $derived([
-    { label: 'Последняя лучше', value: gain },
-    { label: 'Очки равны', value: comparison?.ties ?? 0 },
-    { label: 'Первая лучше', value: comparison?.firstWins ?? 0 },
+    { label: stats.finalBetter, value: gain },
+    { label: stats.equalScore, value: comparison?.ties ?? 0 },
+    { label: stats.firstBetter, value: comparison?.firstWins ?? 0 },
   ]);
 </script>
 
@@ -41,28 +44,29 @@
       onReplay(item);
     }}
   >
-    <span>{label}<small><CountryName name={item.country} /> · Раунд {item.roundNumber}</small></span
+    <span
+      >{label}<small><CountryName name={item.country} /> · {stats.round} {item.roundNumber}</small
+      ></span
     >
     <strong>{number.format(item.pointsChange)}</strong>
     <ChevronRight size={18} aria-hidden="true" />
   </button>
 {/snippet}
 
-<section class="panel" aria-label="Перемещения метки">
-  <h2>Первая или последняя метка?</h2>
+<section class="panel" aria-label={stats.pinMoves}>
+  <h2>{stats.pinTitle}</h2>
   {#if distance === null}
     <p>
-      Пока нет раундов с записанным перемещением метки. Здесь появится сравнение, когда вы измените
-      ответ.
+      {stats.noMoves}
     </p>
   {:else}
     {#if comparison && changes.averagePointsChange !== null}
-      <p>Только раунды, где вы меняли ответ. Считаем разницу: последняя метка минус первая.</p>
+      <p>{stats.pinNote}</p>
       <div class="verdict">
         <strong class:positive={net > 0n} class:negative={net < 0n}>
-          {net > 0n ? 'Последняя выгоднее' : net < 0n ? 'Первая выгоднее' : 'По сумме ничья'}
+          {net > 0n ? stats.finalWins : net < 0n ? stats.firstWins : stats.tiedOverall}
         </strong>
-        <span>{total} за {formatRoundsRu(count)}</span>
+        <span>{total} {stats.over} {formatRounds(count)}</span>
       </div>
       <div class="outcomes">
         {#each outcomes as { label, value } (label)}
@@ -71,36 +75,38 @@
             <span class="track" aria-hidden="true"
               ><span style:width={`${(100 * value) / count}%`}></span></span
             >
-            <strong>{value}</strong>
+            <strong>{formatNumber(value)}</strong>
           </div>
         {/each}
       </div>
       <p>
-        Очков стало больше: <strong>{Math.round((100 * gain) / count)}%</strong> ({gain} из {count})
+        {stats.improved}: <strong>{Math.round((100 * gain) / count)}%</strong> ({formatNumber(gain)}
+        {stats.outOf}
+        {formatNumber(count)})
       </p>
       <p>
-        Очки по правилам партии: <strong>{number.format(changes.averagePointsChange)}</strong> в среднем
-        за раунд со сменой метки.
+        {stats.pinPoints}: <strong>{number.format(changes.averagePointsChange)}</strong>
+        {stats.pinAverage}
       </p>
     {:else}
-      <p>В этих партиях сохранились расстояния, но не разница в очках.</p>
+      <p>{stats.noPinScores}</p>
     {/if}
     <p>
       {#if Math.abs(distance) < 0.0005}
-        В среднем расстояние до цели не изменилось
+        {stats.sameDistance}
       {:else}
-        Последняя метка в среднем на <strong>{formatDistanceRu(Math.abs(distance))}</strong>
-        {distance < 0 ? 'ближе к цели' : 'дальше от цели'}
+        {stats.finalDistance} <strong>{formatDistance(Math.abs(distance))}</strong>
+        {distance < 0 ? stats.closer : stats.farther}
       {/if}
-      ({formatRoundsRu(changes.rounds)}).
+      ({formatRounds(changes.rounds)}).
     </p>
     {#if count > 0 && count < changes.rounds}
-      <p>Для части раундов известны только расстояния.</p>
+      <p>{stats.onlyDistance}</p>
     {/if}
     {#if comparison?.best || comparison?.worst}
-      <div class="highlights" role="group" aria-label="Открыть разбор раунда">
-        {#if comparison.best}{@render highlight('Самый большой выигрыш', comparison.best)}{/if}
-        {#if comparison.worst}{@render highlight('Самая большая потеря', comparison.worst)}{/if}
+      <div class="highlights" role="group" aria-label={stats.reviewRound}>
+        {#if comparison.best}{@render highlight(stats.biggestGain, comparison.best)}{/if}
+        {#if comparison.worst}{@render highlight(stats.biggestLoss, comparison.worst)}{/if}
       </div>
     {/if}
   {/if}

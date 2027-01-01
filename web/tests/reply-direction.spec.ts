@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './russian-ui';
 import type { ServerMessage } from '../../shared/protocol';
 import { openResults } from './bot-journal-fixture';
 import { startIsolatedFakeServer } from './helpers';

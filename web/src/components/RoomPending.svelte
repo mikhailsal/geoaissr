@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { roomText } from '../i18n/shell';
   import type { Snippet } from 'svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import InlineState from './InlineState.svelte';
 
   interface Props {
@@ -39,12 +40,12 @@
   {#if failed || stalled}
     <InlineState
       variant="error"
-      message={failed ? RU.connection.reconnectFailed : 'Комната не отвечает'}
-      actionLabel={RU.join.retry}
+      message={failed ? UI.connection.reconnectFailed : roomText.notResponding}
+      actionLabel={UI.join.retry}
       onAction={retry}
     />
   {:else}
-    <InlineState variant="loading" message="Подключаемся к комнате…" />
+    <InlineState variant="loading" message={roomText.connecting} />
   {/if}
   {#if delayed || failed || stalled}
     {@render roomBack?.()}

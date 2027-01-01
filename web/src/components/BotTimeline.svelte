@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import { onDestroy } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { Eye, Move, ScanEye } from '@lucide/svelte';
@@ -66,12 +68,12 @@
 </script>
 
 {#if thumbs.length}
-  {#if ordered[0]?.action === 'observe'}<h4>Старт · Осмотр по сторонам (observe)</h4>{/if}
-  <div class="timeline" role="list" aria-label="Снимки, которые видел бот">
+  {#if ordered[0]?.action === 'observe'}<h4>{ui.observe}</h4>{/if}
+  <div class="timeline" role="list" aria-label={ui.seen}>
     {#each ordered as thumb, index (`${thumb.thumbUrl}-${index}`)}
       <div class="thumb-item" role="listitem">
         {#if broken[thumb.thumbUrl]}<div class="thumb-fallback">
-            Снимки этого раунда уже удалены
+            {ui.expired}
           </div>
         {:else}
           <button
@@ -84,7 +86,7 @@
           >
             <img
               src={thumb.thumbUrl}
-              alt={`Ход ${thumb.turn}: ${thumb.label}`}
+              alt={`${ui.turn} ${thumb.turn}: ${thumb.label}`}
               onerror={() => {
                 markBroken(thumb.thumbUrl);
                 if (thumb.fullUrl) markBroken(thumb.fullUrl);
@@ -95,20 +97,19 @@
         <div class="detail">
           <strong class="action">
             {#if thumb.action === 'observe'}<ScanEye size={16} aria-hidden="true" />{thumb.label}
-            {:else if thumb.action === 'look'}<Eye size={16} aria-hidden="true" />{thumb.turn} · Осмотр
-              (look)
-            {:else}<Move size={16} aria-hidden="true" />{thumb.turn} · Перемещение (move){/if}
+            {:else if thumb.action === 'look'}<Eye size={16} aria-hidden="true" />{thumb.turn} · {ui.look}
+            {:else}<Move size={16} aria-hidden="true" />{thumb.turn} · {ui.move}{/if}
           </strong>
           {#if thumb.params}
             <div class="params">
-              <span>азимут {thumb.params.heading}°</span>
-              {#if thumb.params.pitch}<span>наклон {thumb.params.pitch}°</span>{/if}
+              <span>{ui.heading} {thumb.params.heading}°</span>
+              {#if thumb.params.pitch}<span>{ui.pitch} {thumb.params.pitch}°</span>{/if}
               {#if thumb.params.fov !== undefined}<span
-                  >зум {formatZoom(thumb.params.fov)}× (fov {thumb.params.fov}°)</span
+                  >{ui.zoom} {formatZoom(thumb.params.fov)}× (fov {thumb.params.fov}°)</span
                 >{/if}
-              {#if thumb.params.step !== undefined}<span>шаг {thumb.params.step}</span>{/if}
+              {#if thumb.params.step !== undefined}<span>{ui.step} {thumb.params.step}</span>{/if}
               {#if thumb.params.distanceM !== undefined}<span
-                  >проезд {thumb.params.distanceM} м</span
+                  >{ui.drive} {thumb.params.distanceM} {ui.metres}</span
                 >{/if}
             </div>
           {/if}

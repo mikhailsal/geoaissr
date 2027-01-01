@@ -1,3 +1,4 @@
+import './i18n/locale';
 import { mount } from 'svelte';
 import './styles/global.css';
 import { installFlagPreviews } from './lib/flag-preview';

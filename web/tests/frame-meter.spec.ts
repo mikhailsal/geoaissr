@@ -1,5 +1,6 @@
 import { closeLobbyDialog } from './lobby-navigation';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import {
   assertAxeClean,
   assertNoHorizontalOverflow,
@@ -217,7 +218,7 @@ test('the meter leaves the header controls of a lobby with two stage pages in pl
 }) => {
   const room = await startIsolatedFakeServer({ seedBot: true });
   const pages = await Promise.all(
-    Array.from({ length: 4 }, () => browser.newPage({ reducedMotion: 'reduce' })),
+    Array.from({ length: 4 }, () => ruPage(browser, { reducedMotion: 'reduce' })),
   );
   const [host, ...guests] = pages as [Page, ...Page[]];
   const join = async (page: Page, invitation: string, name: string): Promise<void> => {

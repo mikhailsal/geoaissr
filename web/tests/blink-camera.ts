@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
+import { ruPage } from './russian-ui';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
@@ -87,7 +88,7 @@ export async function withBlinkRound(
   play: (guest: Page, wire: Cutoff) => Promise<void>,
 ): Promise<void> {
   const server = await startIsolatedFakeServer({ rounds: 2, shortRoundIntro: true });
-  const guest = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: true });
+  const guest = await ruPage(browser, { viewport: { width: 1280, height: 720 }, hasTouch: true });
   try {
     const wire = await controlCutoff(guest);
     await join(host, server.hostUrl, 'Оля');

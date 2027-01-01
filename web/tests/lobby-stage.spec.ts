@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { defaultAvatar } from '../../shared/avatar';
 import { roomBots } from './full-room';
 import { startIsolatedFakeServer } from './helpers';

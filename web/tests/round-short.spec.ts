@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import { openRoundRoster } from './round-roster';
 
@@ -15,7 +16,7 @@ test('short desktop keeps each HP line reachable below the wrapped heading', asy
       await document.fonts.ready;
     });
     await expect(page.locator('.round-header .location')).toContainText(
-      'Democratic Republic of the Congo',
+      'Демократическая Республика Конго',
     );
     const locationBottom = await page
       .locator('.round-header .location')

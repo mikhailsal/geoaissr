@@ -81,7 +81,7 @@ test('region choices use canonical Natural Earth names even when ISO display nam
   for (const { region, name } of choices) {
     expect(name.trim()).not.toBe('');
     expect(name).toBe(getRegionLabel(region));
-    expect(name).toBe(getCountryOfRegion(region)?.name);
+    expect(getCountryOfRegion(region)?.name).toBe(name);
   }
   expect(getRegionLabel('country:ZZZ')).toBe('country:ZZZ');
 });

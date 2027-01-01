@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { ArrowLeftRight } from '@lucide/svelte';
   import type { AvatarGesture } from '$shared/avatar';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
@@ -11,20 +12,20 @@
   const sets: { id: string; label: string; gestures: readonly AvatarGesture[] }[] = [
     {
       id: 'emotes',
-      label: 'эмоции',
+      label: lobby.showEmotes,
       gestures: ['gg', 'laugh', 'cheer', 'wave', 'think', 'joy', 'cool', 'clap', 'box'],
     },
     {
       id: 'stunts',
-      label: 'трюки',
+      label: lobby.showStunts,
       gestures: ['spin', 'jump', 'flip', 'kick', 'split', 'dance', 'squat', 'jacks', 'prisyadka'],
     },
   ];
   let page = $state(0);
-  const other = $derived('Показать ' + (sets[1 - page]?.label ?? ''));
+  const other = $derived(sets[1 - page]?.label ?? '');
 </script>
 
-<div class="gestures" role="group" aria-label="Жесты" data-page={sets[page]?.id}>
+<div class="gestures" role="group" aria-label={lobby.gestures} data-page={sets[page]?.id}>
   {#each sets as set (set.id)}
     <div class="set" data-set={set.id}>
       {#each set.gestures as g (g)}

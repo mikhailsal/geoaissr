@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wardrobe } from '../i18n/wardrobe';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { OrbitGesture } from '../lib/orbit/types';
   import { nextSpin } from '../lib/orbit/spin';
@@ -106,19 +107,17 @@
 <div class="turntable">
   <OrbitAvatar
     {appearance}
-    label={(preview ? 'Предпросмотр: ' : 'Аватар ') + name}
+    label={(preview ? wardrobe.preview : wardrobe.avatar) + name}
     gesture={dragYaw !== null && motion ? withoutTurning(motion) : motion}
     yaw={facingYaw + (dragYaw ?? restingYaw)}
     followPointer={preview || followPointer}
     {paused}
   />
-  <span class="sr-only" id={instructions}
-    >Поверните перетаскиванием или стрелками. С Shift шаг составляет один градус.</span
-  >
+  <span class="sr-only" id={instructions}>{wardrobe.instructions}</span>
   <button
     type="button"
-    aria-label={'Повернуть на 360°: ' + name}
-    title="Перетащите, чтобы повернуть персонажа. Нажмите для полного оборота."
+    aria-label={wardrobe.rotate + name}
+    title={wardrobe.turnHint}
     aria-describedby={instructions}
     class:dragging={dragYaw !== null}
     onpointerdown={start}

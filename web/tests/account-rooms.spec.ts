@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { enroll, expectNoRoomBar, startRooms, watchRoomBar } from './account-rooms-helpers';
 import { startIsolatedFakeServer } from './helpers';
@@ -371,7 +372,7 @@ test('invited player returns to a reserved seat and sees the directory after clo
   browser,
 }) => {
   const server = await startRooms();
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await enroll(page, server.url, 'owner');
     await page.getByRole('button', { name: 'Пригласить игрока' }).click();
@@ -465,7 +466,7 @@ test('owner grants hosting and resets an invited account without sharing credent
   browser,
 }) => {
   const server = await startRooms();
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await enroll(page, server.url, 'owner');
     await page.getByRole('button', { name: 'Пригласить игрока' }).click();

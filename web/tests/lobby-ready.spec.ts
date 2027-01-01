@@ -1,5 +1,6 @@
 // The lobby's primary action and the cue for the last guest everyone waits for (#180).
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { test, ruContext, ruPage } from './russian-ui';
 import { assertAxeClean, startIsolatedFakeServer, type StartedFakeApp } from './helpers';
 import { roomWire } from './lobby-readiness-wire';
 import { roomBots } from './full-room';
@@ -63,7 +64,7 @@ async function holdReadiness(page: Page): Promise<HeldRequest[]> {
 async function openRoom(browser: Browser, app: StartedFakeApp): Promise<[Page, Page, Page]> {
   // axe needs pages of an explicit context.
   const open = async (hasTouch: boolean): Promise<Page> =>
-    (await browser.newContext({ hasTouch })).newPage();
+    (await ruContext(browser, { hasTouch })).newPage();
   const [host, last, other] = [await open(false), await open(true), await open(false)];
   await join(host, app.hostUrl, 'Оля');
   return [host, last, other];
@@ -146,7 +147,7 @@ test('the bubble answers a tap without touching the character and follows the ro
     await expect(last.getByText('Все ждут вас', { exact: true })).toHaveCount(0);
     await both(last, readyLabel);
 
-    const third = await browser.newPage();
+    const third = await ruPage(browser);
     await join(third, app.guestUrl, 'Марс');
     await readyButton(third).click();
     await expectCue(last, true);
@@ -253,7 +254,7 @@ test('a guest cut off from the room gets no cue until the current room asks agai
 }) => {
   const app = await startIsolatedFakeServer({ seedBot: true });
   const [host, last, other] = await openRoom(browser, app);
-  const late = await browser.newPage();
+  const late = await ruPage(browser);
   try {
     const connection = await controlConnection(last);
     await join(last, app.guestUrl, 'Дима');
@@ -856,8 +857,8 @@ test('only the same host in the same connected lobby can use a checked warning',
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ bots: [] });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     const wire = await roomWire(host);
     await join(host, app.hostUrl, 'Оля');

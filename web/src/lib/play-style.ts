@@ -7,7 +7,7 @@ import {
   type RoleSlot,
   type StyleSlot,
 } from '../../../shared/play-style';
-import { RU } from '../i18n/ru';
+import { UI } from '../i18n/messages';
 
 const INTUIT_MIN_BUDGET_SEC = 60;
 
@@ -16,7 +16,7 @@ export function minBudgetSec(slot: StyleSlot): number {
   return slot.playStyle === 'detective' ? DETECTIVE_MIN_BUDGET_SEC : INTUIT_MIN_BUDGET_SEC;
 }
 
-export const DETECTIVE_BUDGET_HINT = RU.playStyle.minBudgetHint(DETECTIVE_MIN_BUDGET_SEC);
+export const DETECTIVE_BUDGET_HINT = UI.playStyle.minBudgetHint(DETECTIVE_MIN_BUDGET_SEC);
 
 /** The style the slot will really play in a match with this round duration. */
 export function playedStyle(slot: StyleSlot, roundDurationSec: number): PlayStyle {
@@ -27,7 +27,7 @@ export function playedStyle(slot: StyleSlot, roundDurationSec: number): PlayStyl
 export function fallbackNote(slot: StyleSlot, roundDurationSec: number): string | null {
   const { fallback } = resolvePlayStyle(slot, roundDurationSec);
   if (fallback === 'budget') {
-    return RU.playStyle.fallbackBudget(roundDurationSec, DETECTIVE_MIN_BUDGET_SEC);
+    return UI.playStyle.fallbackBudget(roundDurationSec, DETECTIVE_MIN_BUDGET_SEC);
   }
   return null;
 }
@@ -39,17 +39,17 @@ export function detectiveFrameNote(
   nmpz?: boolean,
 ): string | null {
   return nmpz && playedStyle(slot, roundDurationSec) === 'detective'
-    ? RU.playStyle.detectiveNmpz
+    ? UI.playStyle.detectiveNmpz
     : null;
 }
 
 /**
- * The style part of a bot's line in the lobby: « · Детектив», with the eyes' harness and model
+ * The style part of a bot's line in the lobby: “ · Detective”, with the eyes' harness and model
  * when they differ from the brain's. Empty for a bot that plays Intuit in this match.
  */
 export function styleSuffix(slot: RoleSlot & StyleSlot, roundDurationSec: number): string {
   if (playedStyle(slot, roundDurationSec) !== 'detective') return '';
-  if (!eyesDiffer(slot)) return ` · ${RU.playStyle.detective}`;
+  if (!eyesDiffer(slot)) return ` · ${UI.playStyle.detective}`;
   const eyes = eyesModel(slot);
-  return ` · ${RU.playStyle.detective}, ${RU.playStyle.eyes.toLowerCase()}: ${eyes.harness} · ${eyes.model}`;
+  return ` · ${UI.playStyle.detective}, ${UI.playStyle.eyes.toLowerCase()}: ${eyes.harness} · ${eyes.model}`;
 }
