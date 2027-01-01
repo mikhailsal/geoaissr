@@ -8,9 +8,11 @@ import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-sch
 import { encodeStatisticsViewer, statisticsViewerHeader } from '../../shared/statistics.ts';
 import type { StatisticsMatchDetail, StatisticsOverview } from '../../shared/statistics.ts';
 import { makeThumb } from '../bots/thumbs.ts';
+import { addThumbToJournal } from '../engine/journal.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
+import { createFakeLocationService } from '../location.ts';
 import { createProfileArchive } from '../rooms/profile-archive.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
 import { ProfileStore } from '../storage/profiles.ts';
@@ -366,29 +368,29 @@ test('an NMPZ observation survives the live cache in match history', async () =>
       quotaManager: quota,
       thumbStore: thumbs,
     });
-    const target = {
-      panoId: 'still',
-      lat: 48.85,
-      lng: 2.35,
-      countryId: 'FRA',
-      countryName: 'France',
+    const target = await createFakeLocationService().prepareRoundLocation({
       map: 'standard',
-      region: 'world',
-      fakeSceneIndex: 1,
-    } as const;
+      region: 'country:FRA',
+      excludeCountryIds: [],
+    });
     const dimensions = { width: 448, height: 252 };
     const nmpzFrame = await images.prepareNmpzFrame(target, dimensions, () => true);
     if (!nmpzFrame) throw new Error('No prepared frame');
     const [view] = await images.getObserveViews({ target: { ...target, nmpzFrame }, size: 256 });
     if (!view) throw new Error('No observation');
-    const record = {
-      ...matchRecord(owner.profileId, view.thumbId),
-      nmpz: true,
-      moveEnabled: false,
-    } as const;
-    const step = record.rounds[0]?.answers?.[0]?.bot?.journal?.steps[0];
-    if (!step) throw new Error('Missing journal');
-    step.frames = [makeThumb(0, 'observe', view)];
+    const record = matchRecord(owner.profileId, view.thumbId);
+    record.nmpz = true;
+    record.moveEnabled = false;
+    record.region = target.region;
+    const round = record.rounds[0];
+    const step = round?.answers?.[0]?.bot?.journal?.steps[0];
+    const [observation] = addThumbToJournal([], makeThumb(0, 'observe', view), 0);
+    if (!round || !step || !observation) throw new Error('Missing journal');
+    round.targetLat = target.lat;
+    round.targetLng = target.lng;
+    round.countryId = target.countryId;
+    round.fakeSceneIndex = target.fakeSceneIndex;
+    step.frames = observation.frames;
     const file = path.join(dir, 'matches.jsonl');
     await appendMatchRecord(file, record);
     thumbs.clear();
