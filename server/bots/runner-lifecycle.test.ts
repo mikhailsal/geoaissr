@@ -144,8 +144,8 @@ test('runner records paid tool parameters and requests effective fov', async () 
           const response = await fetch(base + '/tool/' + name, {method:'POST', headers:{authorization:'Bearer '+token,'content-type':'application/json'}, body:JSON.stringify(body)});
           if ((await response.json()).isError) process.exit(1);
         }
-        await call('look', {heading:359.6,pitch:4.6,zoom:3,hypothesis:'Проверяю знак',current_guess:{lat:1,lng:2}});
-        await call('move', {heading:90.4,hypothesis:'Проверяю дорогу',current_guess:{lat:1,lng:2}});
+        await call('look', {heading:359.6,pitch:4.6,zoom:3,hypothesis:'Checking the sign',current_guess:{lat:1,lng:2}});
+        await call('move', {heading:90.4,hypothesis:'Checking the road',current_guess:{lat:1,lng:2}});
         await fetch(base + '/tool/final_guess', {method:'POST', headers:{authorization:'Bearer '+token,'content-type':'application/json'}, body:JSON.stringify({lat:1,lng:2,finding:'secret-clue',base64:'PRIVATE_IMAGE_DATA'})});
         await call('final_guess', {lat:1,lng:2,finding:'Test clue',summary:'Test'});
       `,
@@ -167,9 +167,14 @@ test('runner records paid tool parameters and requests effective fov', async () 
         action: 'look',
         turn: 1,
         params: { heading: 0, pitch: 5, fov: 30 },
-        hypothesis: 'Проверяю знак',
+        hypothesis: 'Checking the sign',
       },
-      { action: 'move', turn: 2, params: { heading: 90, step: 1 }, hypothesis: 'Проверяю дорогу' },
+      {
+        action: 'move',
+        turn: 2,
+        params: { heading: 90, step: 1 },
+        hypothesis: 'Checking the road',
+      },
     ]);
     const lookUrl = new URL(urls[0] ?? 'http://invalid');
     expect(lookUrl.searchParams.get('heading')).toBe('0');

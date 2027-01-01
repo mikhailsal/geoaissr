@@ -23,7 +23,7 @@ test('NMPZ eval cancelled while preparing the image skips launch and cleans up',
     settings,
     runName: 'abort',
     repeat: 1,
-    sample: { id: 'test', lat: 51, lng: 21, countryNameRu: 'Польша' },
+    sample: { id: 'test', lat: 51, lng: 21, countryName: 'Poland' },
   };
   try {
     // Positive control: observe a real dry-run launch, never a CLI or provider.

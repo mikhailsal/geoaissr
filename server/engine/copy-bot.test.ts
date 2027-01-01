@@ -146,7 +146,7 @@ test('copy rechecks unavailable eyes; later source results apply only to the ori
     disabledReason: 'stale',
   });
   const copied = reduce(state, command).state;
-  expect(copied.settings.bots[1]?.disabledReason).toBe('Глаза детектива: не авторизован');
+  expect(copied.settings.bots[1]?.disabledReason).toBe('Detective eyes: не авторизован');
   const checked = reduce(copied, {
     type: 'update_bot_vision_check',
     botId: source.id,

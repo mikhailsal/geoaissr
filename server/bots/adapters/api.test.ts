@@ -51,9 +51,9 @@ test('API launch uses only the resolved route, with both credentials and prompt 
 });
 
 test('a missing route or Detective role never launches the API child', () => {
-  expect(() => buildApiLaunchSpec(options, () => undefined)).toThrow('недоступна');
+  expect(() => buildApiLaunchSpec(options, () => undefined)).toThrow('unavailable');
   for (const role of ['brain', 'eyes'] as const) {
-    expect(() => buildApiLaunchSpec({ ...options, role }, () => route)).toThrow('Интуит');
+    expect(() => buildApiLaunchSpec({ ...options, role }, () => route)).toThrow('Intuit');
   }
 });
 

@@ -162,16 +162,16 @@ test('the result card of a Detective shows the report, the exchanges and both pr
     await page.getByRole('button', { name: 'почему?' }).first().click();
     const card = page.locator('.bot-card');
     await expect(card.getByRole('heading', { name: /Шерлок/ })).toContainText('Детектив');
-    await expect(card.getByText(/^Я не видел кадров/)).toBeVisible();
+    await expect(card.getByText(/^I saw no frames/)).toBeVisible();
     await expect(card.getByText('Уверенность: уверен в стране')).toBeVisible();
-    await expect(card.getByText(/^Решающий признак: Разметка и столбы/)).toBeVisible();
+    await expect(card.getByText(/^Решающий признак: Road markings and poles/)).toBeVisible();
     await expect(card.getByText('Мозг не видел кадров — только ответы глаз')).toBeVisible();
 
     await card.getByRole('button', { name: 'Ход за ходом (4 шага)' }).click();
     const report = card.getByRole('region', { name: 'Отчёт глаз' });
     await expect(report.getByRole('heading', { name: 'Текст дословно' })).toBeVisible();
     await expect(report.getByText(/«MAGAZIN 24».*\(кадр 2\)/)).toBeVisible();
-    await expect(report.getByText(/Сторона движения: правая.*\(кадр 1\)/)).toBeVisible();
+    await expect(report.getByText(/Driving side: right.*\(кадр 1\)/)).toBeVisible();
     await expect(report.getByRole('heading', { name: 'Необычное' })).toHaveCount(0);
 
     await expect(card.getByRole('heading', { name: 'Запрос 1', exact: true })).toBeVisible();
@@ -179,14 +179,16 @@ test('the result card of a Detective shows the report, the exchanges and both pr
     await expect(
       card.getByRole('heading', { name: 'Запрос 3 · контрольная проверка' }),
     ).toBeVisible();
-    await expect(card.getByText('МОЗГ Прочитать: вывеска над входом, кадр 2')).toBeVisible();
-    await expect(card.getByText(/МОЗГ Проехать 400 м на 0° и описать: указатели/)).toBeVisible();
+    await expect(card.getByText('МОЗГ Прочитать: sign above the entrance, frame 2')).toBeVisible();
+    await expect(
+      card.getByText(/МОЗГ Проехать 400 м на 0° и описать: direction signs/),
+    ).toBeVisible();
     await expect(
       card.getByText(/ГЛАЗА MAGAZIN 24 \| \+00 555 0100 \(уверенно · кадр 2\)/),
     ).toBeVisible();
     await expect(card.getByText('ГЛАЗА неразборчиво', { exact: true })).toBeVisible();
     await expect(
-      card.getByText(/ГЛАЗА Обочина из светлого гравия\. \(неуверенно · кадр \d+\)/),
+      card.getByText(/ГЛАЗА The shoulder is light gravel\. \(неуверенно · кадр \d+\)/),
     ).toBeVisible();
 
     // Frames carry the number the report and the answers cite; the drive made frame 6.

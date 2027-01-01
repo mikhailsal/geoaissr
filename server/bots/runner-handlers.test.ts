@@ -41,7 +41,7 @@ const FRAME: RenderedBotImage = {
   thumbUrl: '/thumb/t1',
   fullId: 'f1',
   fullUrl: '/thumb/f1',
-  label: 'кадр',
+  label: 'frame',
 };
 
 /**
@@ -116,7 +116,7 @@ test('Blink cancels a step during a road lookup or frame request', async () => {
     );
     const start = road.tracker.getPosition();
     const reply = await road.handlers.executeMove({ heading: 90 }, new AbortController().signal);
-    expect(reply.text).toContain('по памяти');
+    expect(reply.text).toContain('from memory');
     expect(reply.images).toBeUndefined();
     expect(road.frameHeadings).toHaveLength(stage === 'lookup' ? 0 : 1);
     expect(road.tracker.getPosition()).toEqual(start);
@@ -135,7 +135,7 @@ test('a long move frames the road it took and a short step keeps the asked headi
 
   const far = await handlers.executeMove({ heading: 70, distance_m: 500 }, signal);
   expect(far.isError).not.toBe(true);
-  expect(far.text).toContain('Дальний ход');
+  expect(far.text).toContain('Long move');
   expect(Math.abs((frameHeadings[1] ?? 0) - 90)).toBeLessThan(5);
 
   const thumbs = events
@@ -157,7 +157,7 @@ test('a round that ends during a move requests no frame and moves nobody', async
     { heading: 90, distance_m: 1500 },
     midWalk.signal,
   );
-  expect(farReply).toEqual({ text: 'Раунд уже завершён.', isError: true });
+  expect(farReply).toEqual({ text: 'The round has already ended.', isError: true });
   expect(far.frameHeadings).toHaveLength(0);
   expect(far.tracker.getPosition().panoId).toBe(START.panoId);
 
@@ -167,7 +167,7 @@ test('a round that ends during a move requests no frame and moves nobody', async
     lastLookup.abort();
   });
   const nearReply = await near.handlers.executeMove({ heading: 90 }, lastLookup.signal);
-  expect(nearReply).toEqual({ text: 'Раунд уже завершён.', isError: true });
+  expect(nearReply).toEqual({ text: 'The round has already ended.', isError: true });
   expect(near.frameHeadings).toHaveLength(0);
   expect(near.tracker.getPosition().steps).toBe(0);
   expect(near.events).toHaveLength(0);

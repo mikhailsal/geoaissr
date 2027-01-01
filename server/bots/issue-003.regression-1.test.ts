@@ -25,14 +25,14 @@ test('harness receives time on success and error', async () => {
       getRemainingTimeSec: () => remaining,
     },
   });
-  expect((await q.dispatch('observe', {})).text).toContain('42 с');
+  expect((await q.dispatch('observe', {})).text).toContain('Time left: 42 s.');
   remaining = 5;
   const error = await q.dispatch('look', { heading: 999 });
   expect(error.isError).toBe(true);
-  expect(error.text).toContain('5 с');
+  expect(error.text).toContain('Time left: 5 s.');
   expect(error.text).toContain('final_guess');
   const look = await q.dispatch('look', { heading: 90 });
-  expect(look.text).toContain('5 с');
+  expect(look.text).toContain('Time left: 5 s.');
   expect(look.text).toContain('final_guess');
 });
 
