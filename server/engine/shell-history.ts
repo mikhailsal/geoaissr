@@ -26,6 +26,8 @@ export function applyShellEvent(
       out.state,
       { type: 'bot_wins_reset_result', botId, at, ok: true },
       now,
+      deps.recalculateQuotaSummary,
+      records,
     ).state;
     out.effects = out.effects.filter((effect) => effect !== reset);
   }
