@@ -549,7 +549,7 @@ function exactBotGuess(state: RoomState, botId: string): EngineEvent {
   return {
     type: 'bot_guess_recorded',
     ...botRound(state, botId),
-    guess: { lat, lng, explanation: 'Итог' },
+    guess: { lat, lng, explanation: 'Summary' },
     finalized: true,
   };
 }

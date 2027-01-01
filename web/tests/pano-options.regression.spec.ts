@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createServer } from 'vite';
@@ -262,7 +263,7 @@ testPanorama(
 testPanorama(
   'NMPZ converts the shared HD bounds into CSS pixels on high-DPI screens',
   async ({ browser, fixtureUrl }) => {
-    const page = await browser.newPage({
+    const page = await ruPage(browser, {
       viewport: { width: 1280, height: 720 },
       deviceScaleFactor: 2,
     });

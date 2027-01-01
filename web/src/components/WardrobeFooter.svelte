@@ -1,8 +1,6 @@
 <script lang="ts">
-  /**
-   * The footer of the character modal. The look is a draft: «Сохранить образ» or «Отмена».
-   * The AI settings apply on every change, so their tab says so and ends with «Готово».
-   */
+  import { wardrobe } from '../i18n/wardrobe';
+  // Looks are drafts; AI settings apply immediately.
   interface Props {
     tab: 'appearance' | 'profile' | 'bot';
     readOnly: boolean;
@@ -15,13 +13,17 @@
   let { tab, readOnly, pending, error, onClose, onSave }: Props = $props();
   const autosaved = $derived(tab === 'bot' && !readOnly);
   const closeLabel = $derived(
-    tab === 'appearance' && !readOnly ? 'Отмена' : autosaved ? 'Готово' : 'Закрыть',
+    tab === 'appearance' && !readOnly
+      ? wardrobe.cancel
+      : autosaved
+        ? wardrobe.done
+        : wardrobe.close,
   );
 </script>
 
 <footer>
   {#if tab === 'appearance' && error}<span class="error" role="alert">{error}</span>{/if}
-  {#if autosaved}<span class="autosave">Изменения сохраняются сразу</span>{/if}
+  {#if autosaved}<span class="autosave">{wardrobe.autosave}</span>{/if}
   <button type="button" class="btn" class:btn-primary={autosaved} onclick={onClose}
     >{closeLabel}</button
   >
@@ -29,7 +31,7 @@
       type="button"
       class="btn btn-primary"
       disabled={readOnly || pending}
-      onclick={onSave}>{pending ? 'Сохранение…' : 'Сохранить образ'}</button
+      onclick={onSave}>{pending ? wardrobe.saving : wardrobe.save}</button
     >
   {/if}
 </footer>

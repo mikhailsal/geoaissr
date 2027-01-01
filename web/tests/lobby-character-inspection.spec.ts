@@ -1,5 +1,6 @@
 import { openBotWardrobe, openOwnProfile } from './lobby-navigation';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string) {
@@ -19,8 +20,8 @@ test('foreign wardrobe, profile and AI settings show the owner’s controls and 
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, 'Луна');
     await join(guest, server.guestUrl, 'Саша');

@@ -1,28 +1,31 @@
 <script lang="ts">
+  import { stats, opponentColor } from '../i18n/statistics';
+  import { locale } from '../i18n/locale';
+  import { compareCountries, displayPlayers } from '../lib/statistics';
+
   import CountryName from './CountryName.svelte';
-  import { getParticipantColor } from '$shared/colors';
   import type { OpponentComparison, RoundComparison, StatisticsPlayer } from '$shared/statistics';
-  import { formatNumberRu, formatRoundsRu } from '../i18n/format';
+  import { formatNumber, formatPercent, formatRounds } from '../i18n/format';
 
   let { comparisons, players }: { comparisons: OpponentComparison[]; players: StatisticsPlayer[] } =
     $props();
   const groups = [
-    { id: 'all', name: 'Все соперники' },
-    { id: 'people', name: 'Только люди' },
-    { id: 'bots', name: 'Только ИИ' },
+    { id: 'all', name: stats.allOpponents },
+    { id: 'people', name: stats.humans },
+    { id: 'bots', name: stats.bots },
   ];
   const options = $derived.by(() => {
     const available = new Set(comparisons.map((c) => c.opponentId));
-    const peers = players.filter((p) => available.has(p.id));
-    const label = (p: StatisticsPlayer) => (p.isAi ? `${p.name} · ИИ` : p.name);
+    const peers = displayPlayers(players).filter((p) => available.has(p.id));
+    const label = (p: StatisticsPlayer) => (p.isAi ? `${p.name} · ${stats.ai}` : p.name);
     const labels = peers.map((p) => {
       const name = label(p);
       const matches = peers.filter((other) => label(other) === name);
       if (matches.length === 1 && !groups.some((group) => group.name === name))
         return { id: p.id, name };
-      const color = getParticipantColor(p.color).labelRu;
+      const color = opponentColor(p.color);
       const same = matches.filter((other) => other.color === p.color);
-      const suffix = same.length > 1 ? ` №${same.indexOf(p) + 1}` : '';
+      const suffix = same.length > 1 ? ` ${stats.playerNumber}${same.indexOf(p) + 1}` : '';
       return { id: p.id, name: `${name} · ${color}${suffix}` };
     });
     return [...groups.filter((g) => available.has(g.id)), ...labels];
@@ -34,7 +37,7 @@
       (a, b) =>
         sortableDifference(b) - sortableDifference(a) ||
         b.rounds - a.rounds ||
-        (a.country || '').localeCompare(b.country || '', 'en'),
+        compareCountries(a.country || stats.unknownCountry, b.country || stats.unknownCountry),
     ),
   );
   const ranked = $derived(countries.filter((c) => c.rounds >= 3));
@@ -44,7 +47,7 @@
   const trails = $derived(visible.filter((c) => difference(c) < 0).reverse());
   const ties = $derived(countries.filter((c) => difference(c) === 0));
   const unavailable = $derived(countries.filter((c) => !Number.isFinite(difference(c))));
-  const signed = new Intl.NumberFormat('ru', {
+  const signed = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 1,
     signDisplay: 'exceptZero',
   });
@@ -60,9 +63,7 @@
     const gap = difference(row);
     if (!Number.isFinite(gap)) return '—';
     return Math.abs(gap) > 0 && Math.abs(gap) < 0.1
-      ? gap < 0
-        ? '−<0,1'
-        : '+<0,1'
+      ? `${gap < 0 ? '−' : '+'}<${formatPercent(0.1)}`
       : signed.format(gap);
   }
 </script>
@@ -72,12 +73,12 @@
     {#each list as row (row.country)}
       <li>
         <span
-          ><CountryName name={row.country || 'Страна неизвестна'} /><small
-            >{formatRoundsRu(row.rounds)}</small
+          ><CountryName name={row.country || stats.unknownCountry} /><small
+            >{formatRounds(row.rounds)}</small
           ></span
         >
         <strong class:positive={difference(row) > 0} class:negative={difference(row) < 0}
-          >{delta(row)} очк.</strong
+          >{delta(row)} {stats.pts}</strong
         >
       </li>
     {/each}
@@ -88,37 +89,37 @@
   <div class="rankings">
     {#if leads.length}
       <div>
-        <h3>Где вы впереди</h3>
+        <h3>{stats.leading}</h3>
         {@render rows(expanded ? leads : leads.slice(0, 3))}
       </div>
     {/if}
     {#if trails.length}
       <div class="trails">
-        <h3>Где вы отстаёте</h3>
+        <h3>{stats.trailing}</h3>
         {@render rows(expanded ? trails : trails.slice(0, 3))}
       </div>
     {/if}
     {#if expanded && ties.length}
       <div class="neutral">
-        <h3>Поровну</h3>
+        <h3>{stats.tied}</h3>
         {@render rows(ties)}
       </div>
     {/if}
     {#if expanded && unavailable.length}
       <div class="neutral">
-        <h3>Нет данных для сравнения</h3>
+        <h3>{stats.noComparisons}</h3>
         {@render rows(unavailable)}
       </div>
     {/if}
   </div>
 {/snippet}
 
-<section class="panel" aria-label="Сравнение с соперниками">
+<section class="panel" aria-label={stats.comparison}>
   <header>
-    <h2>Вы и соперники</h2>
+    <h2>{stats.youVs}</h2>
     {#if current}
       <label
-        >С кем сравнить
+        >{stats.compareWith}
         <select bind:value={selected}>
           {#each options as option (option.id)}<option value={option.id}>{option.name}</option
             >{/each}
@@ -127,52 +128,53 @@
     {/if}
   </header>
   {#if current}
-    <p>Сравниваем очки за точность в одних и тех же раундах. Без бонусов и роста.</p>
+    <p>{stats.compareNote}</p>
     <div aria-live="polite" aria-atomic="true">
       <div class="numbers">
         <div>
-          Разница за раунд<strong
+          {stats.gap}<strong
             class:positive={difference(current) > 0}
-            class:negative={difference(current) < 0}>{delta(current)} очк.</strong
+            class:negative={difference(current) < 0}>{delta(current)} {stats.pts}</strong
           >
         </div>
-        <div>Вы в среднем<strong>{formatNumberRu(current.myAverage)}</strong></div>
+        <div>{stats.yourAverage}<strong>{formatNumber(current.myAverage)}</strong></div>
         <div>
           {groups.some((g) => g.id === selected)
-            ? 'Соперники в среднем'
-            : 'Соперник в среднем'}<strong>{formatNumberRu(current.theirAverage)}</strong>
+            ? stats.opponentsAverage
+            : stats.opponentAverage}<strong>{formatNumber(current.theirAverage)}</strong>
         </div>
       </div>
       <p class="rounds">
-        Общих раундов: <b>{current.rounds}</b> · Вы впереди: <b>{current.ahead}</b> · Поровну:
-        <b>{current.rounds - current.ahead - current.behind}</b>
-        · Вы позади: <b>{current.behind}</b>
+        {stats.commonRounds}: <b>{formatNumber(current.rounds)}</b> · {stats.ahead}:
+        <b>{formatNumber(current.ahead)}</b>
+        · {stats.tied}:
+        <b>{formatNumber(current.rounds - current.ahead - current.behind)}</b>
+        · {stats.behind}: <b>{formatNumber(current.behind)}</b>
       </p>
     </div>
     <p>
-      Берём только раунды, где ответили вы и хотя бы один выбранный соперник. Если их несколько,
-      сравниваем со средним за этот раунд.
+      {stats.sharedNote}
     </p>
     {#if !expanded}
       {#if leads.length || trails.length}
         {@render rankings()}
-        <small>Разница в среднем за раунд. В подборках — от 3 общих раундов в стране.</small>
+        <small>{stats.gapThreshold}</small>
       {:else if !ranked.length}
-        <p>Чтобы выделить сильные стороны, нужно хотя бы 3 общих раунда в одной стране.</p>
+        <p>{stats.needShared}</p>
       {:else if ranked.every((row) => difference(row) === 0)}<p>
-          В странах с 3 и более общими раундами средний результат одинаковый.
+          {stats.sharedTies}
         </p>{/if}
     {/if}
     <details bind:open={expanded}>
-      <summary>Разница по всем странам ({countries.length})</summary>
+      <summary>{stats.gapByCountry} ({countries.length})</summary>
       {#if expanded}
-        <small>Разница в среднем за раунд.</small>
+        <small>{stats.avgGap}</small>
         {@render rankings()}
       {/if}
     </details>
   {:else}
     <p>
-      Сравнение появится, когда вы и соперник поставите метки в одном раунде и завершите партию.
+      {stats.noShared}
     </p>
   {/if}
 </section>

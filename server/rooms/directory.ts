@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { randomUUID } from 'node:crypto';
 import { roomHumanCapacity } from './activity.ts';
 import { hasTerminalControlCharacters } from '../../shared/display-name.ts';
@@ -64,13 +65,11 @@ export class Directory {
     };
   }
   create(actor: Account, name: string) {
-    if (!actor.canHost) throw new HttpError(403, 'Нет права создавать комнаты.');
+    if (!actor.canHost) throw new HttpError(403, wire.en.cannotHost);
     if (!name.trim() || name.trim().length > 60 || hasTerminalControlCharacters(name))
-      throw new HttpError(400, 'Введите название комнаты до 60 символов.');
-    if (this.current(actor.profileId))
-      throw new HttpError(409, 'Сначала выйдите из текущей комнаты.');
-    if (this.rooms.size + this.closing.size >= 8)
-      throw new HttpError(409, 'Все комнаты заняты. Попробуйте позже.');
+      throw new HttpError(400, wire.en.invalidRoomName);
+    if (this.current(actor.profileId)) throw new HttpError(409, wire.en.leaveFirst);
+    if (this.rooms.size + this.closing.size >= 8) throw new HttpError(409, wire.en.roomLimit);
     const id = randomUUID(),
       ownerId = actor.profileId;
     const runtime = this.factory(id, ownerId, name.trim());
@@ -86,7 +85,7 @@ export class Directory {
   join(actor: Account, roomId: string) {
     const r = this.require(roomId);
     const current = this.current(actor.profileId);
-    if (current && current !== r) throw new HttpError(409, 'Сначала выйдите из текущей комнаты.');
+    if (current && current !== r) throw new HttpError(409, wire.en.leaveFirst);
     const { phase, players } = r.runtime.shell.getState();
     // Reclaiming an explicitly vacated seat could reload an already counted panorama.
     if (
@@ -94,18 +93,17 @@ export class Directory {
       phase !== 'FINAL' &&
       Object.values(players).some((p) => p.profileId === actor.profileId && p.leftRoom)
     )
-      throw new HttpError(409, 'Вы вышли из комнаты. Вернуться можно после окончания партии.');
+      throw new HttpError(409, wire.en.leftRoom);
     const occupants = this.occupants(r);
     if (
       !occupants.has(actor.profileId) &&
       occupants.size >= roomHumanCapacity(r.runtime.shell.getState())
     )
-      throw new HttpError(409, 'Комната заполнена.');
+      throw new HttpError(409, wire.en.roomFull);
     r.members.set(actor.profileId, Date.now() + 30_000);
   }
   leave(actor: Account, r: Room) {
-    if (actor.profileId === r.ownerId)
-      throw new HttpError(409, 'Ведущий должен закрыть свою комнату.');
+    if (actor.profileId === r.ownerId) throw new HttpError(409, wire.en.hostMustClose);
     if (!r.members.delete(actor.profileId)) return;
     this.disconnect(r.id, actor.profileId);
     const state = r.runtime.shell.getState();
@@ -128,7 +126,7 @@ export class Directory {
   }
   require(id: string) {
     const room = this.rooms.get(id);
-    if (!room) throw new HttpError(404, 'Комната закрыта или не существует.');
+    if (!room) throw new HttpError(404, wire.en.roomClosed);
     return room;
   }
   acknowledgeRevocation(profileId: string, roomId: string) {

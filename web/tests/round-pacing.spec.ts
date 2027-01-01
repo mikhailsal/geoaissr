@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { formatNumberRu } from '../src/i18n/format';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
+import { russianFormat } from '../src/i18n/format';
 import { submitAt } from './results-fixture';
 import { startIsolatedFakeServer } from './helpers';
 import {
@@ -8,6 +9,8 @@ import {
   openLobbyDialog,
   readyInLobby,
 } from './lobby-navigation';
+
+const { formatNumber } = russianFormat;
 
 async function join(page: Page, url: string, nick: string): Promise<void> {
   await page.goto(url);
@@ -62,7 +65,7 @@ test('block mode previews a round, pauses for replay, and finishes a short last 
     await expect(table).toContainText('Оля');
     await expect(table.getByRole('cell')).toHaveText([
       '1',
-      formatNumberRu(10_000),
+      formatNumber(10_000),
       '1 (первый блок или новый участник)',
     ]);
     const menu = page.getByRole('button', { name: 'Меню хоста' });
@@ -76,7 +79,7 @@ test('block mode previews a round, pauses for replay, and finishes a short last 
     await first.click();
     await expect(first).toHaveAttribute('aria-pressed', 'true');
     const perRound = replay.getByRole('table', { name: 'Результаты раунда 1', exact: true });
-    await expect(perRound.getByRole('cell')).toHaveText([formatNumberRu(5000), '0 м', '—']);
+    await expect(perRound.getByRole('cell')).toHaveText([formatNumber(5000), '0 м', '—']);
     await page.getByRole('button', { name: 'Дальше', exact: true }).click();
     await guess(page);
     await expect(page.getByText('Скоро — итоги партии')).toBeVisible();
@@ -90,8 +93,8 @@ test('a connected guest can cancel the host start question by marking ready', as
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
@@ -148,7 +151,7 @@ async function inspectBlockJournal(page: Page, replay: Locator): Promise<void> {
   await why.click();
   const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
   const journal = reader.getByRole('article', { name: 'Мысли Клод' });
-  await expect(journal).toContainText('Раунд 1 · Russia');
+  await expect(journal).toContainText('Раунд 1 · Россия');
   await expect(journal.locator('.bot-story')).toContainText('Russia');
   await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
   await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
@@ -181,7 +184,7 @@ async function inspectBlockJournal(page: Page, replay: Locator): Promise<void> {
   const zoom = replay.getByRole('button', { name: 'Приблизить карту' });
   for (let i = 0; i < 6; i++) await zoom.click();
   await replay.getByTestId('offline-results-map').locator('canvas').click();
-  await expect(journal).toContainText('Раунд 1 · Russia');
+  await expect(journal).toContainText('Раунд 1 · Россия');
   await expect(journal.locator('.bot-story')).toContainText('Russia');
   await close.click();
   await expect(journal).toHaveCount(0);
@@ -313,8 +316,8 @@ test('the automatic deadline resets scrolled results and defers winner focus for
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
-  const host = await browser.newPage({ reducedMotion: 'reduce' });
-  const guest = await browser.newPage({ reducedMotion: 'reduce' });
+  const host = await ruPage(browser, { reducedMotion: 'reduce' });
+  const guest = await ruPage(browser, { reducedMotion: 'reduce' });
   try {
     await submitAt(host, [{ lat: 55.7558, lng: 37.6173 }]);
     await join(host, server.hostUrl, 'Оля');

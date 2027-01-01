@@ -7,7 +7,7 @@ export function printRemoteOwnerInvite(guestUrl: string, localHostUrl: string): 
   const ownerUrl = new URL(guestUrl);
   ownerUrl.searchParams.set('entry', 'owner');
   ownerUrl.hash = new URL(localHostUrl).hash;
-  console.log(`Удалённый вход хоста (только для владельца): ${ownerUrl.href}`);
+  console.log(`Remote host login (owner only): ${ownerUrl.href}`);
 }
 
 /**
@@ -21,12 +21,12 @@ export function clientBuildLines(build: PagesBuild | null | undefined): string[]
   if (!build || build.state === 'published') return [];
   if (build.state === 'unreachable') {
     return [
-      'Клиент:             GitHub Pages не ответил; пока это так, файлы игры раздаёт этот компьютер',
+      'Client:             GitHub Pages did not respond; this computer is serving the game files for now',
     ];
   }
   return [
-    `Клиент:             Внимание: сборки ${build.id.slice(0, 8)} нет на GitHub Pages, файлы игры раздаёт этот компьютер`,
-    '                    -> на свежем main без своих правок так быть не должно: выполните `git pull` и `bun install`, затем запустите start снова',
+    `Client:             Warning: build ${build.id.slice(0, 8)} is missing from GitHub Pages; this computer is serving the game files`,
+    '                    -> This is unexpected on a clean, up-to-date main. Run `git pull` and `bun install`, then run start again.',
   ];
 }
 
@@ -40,7 +40,7 @@ export function logClientBuild(logger: Pick<ServerLogger, 'log'>, build: PagesBu
     logger.log('client_build', { ...build });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    console.warn(`Журнал:             не удалось записать сведения о сборке клиента (${reason})`);
+    console.warn(`Log:                could not record client build details (${reason})`);
   }
 }
 
@@ -56,34 +56,34 @@ export function printStartupBanner(opts: {
   const sec = Math.max(1, Math.round(opts.elapsedMs / 1000));
   const readyLabel =
     opts.tunnel.mode === 'local'
-      ? `Сервер готов за ${sec} с (локальный режим --no-tunnel)`
+      ? `Server ready in ${sec} s (local mode, --no-tunnel)`
       : opts.tunnel.status === 'ready'
-        ? `Ссылка готова за ${sec} с`
-        : `Внимание: ${opts.tunnel.errorReason ?? 'ссылка ещё проверяется'}`;
+        ? `Link ready in ${sec} s`
+        : `Warning: ${opts.tunnel.errorReason ?? 'still checking the link'}`;
   const availableNames = opts.harnesses.filter((h) => h.available).map((h) => h.id);
   console.log('\n=== geoaissr ===');
-  if (opts.fakeMode) console.log('Режим: ТЕСТОВЫЙ (--fake, без ключей Google и туннеля)');
-  console.log(`Ссылка хоста:       ${opts.hostUrl}`);
+  if (opts.fakeMode) console.log('Mode: TEST (--fake, no Google keys or tunnel)');
+  console.log(`Host link:          ${opts.hostUrl}`);
   if (opts.tunnel.inviteUrl) {
     if (opts.tunnel.mode !== 'local' && opts.tunnel.status === 'ready') {
       printRemoteOwnerInvite(opts.tunnel.inviteUrl, opts.hostUrl);
     }
-    console.log(`Приглашение гостям: ${opts.tunnel.inviteUrl}`);
+    console.log(`Guest invitation:   ${opts.tunnel.inviteUrl}`);
   }
-  console.log(`Статус:             ${readyLabel}`);
+  console.log(`Status:             ${readyLabel}`);
   for (const line of clientBuildLines(opts.clientBuild)) console.log(line);
-  console.log(`Квота за месяц:     ${opts.quotaLine}`);
+  console.log(`Monthly quota:      ${opts.quotaLine}`);
   console.log(
-    `Харнессы ИИ:        ${availableNames.length > 0 ? availableNames.join(', ') : 'нет доступных'}`,
+    `AI harnesses:       ${availableNames.length > 0 ? availableNames.join(', ') : 'none available'}`,
   );
   console.log('================\n');
 }
 
 export function printTunnelUpdate(status: TunnelStatusView, hostUrl: string): void {
   if (status.status === 'error') {
-    console.warn('Туннель: ' + (status.errorReason ?? 'ошибка подключения'));
+    console.warn('Tunnel: ' + (status.errorReason ?? 'connection failed'));
   } else if (status.status === 'ready' && status.inviteUrl) {
-    console.log(`\nНовый адрес приглашения: ${status.inviteUrl}`);
+    console.log(`\nNew invitation link: ${status.inviteUrl}`);
     printRemoteOwnerInvite(status.inviteUrl, hostUrl);
   }
 }

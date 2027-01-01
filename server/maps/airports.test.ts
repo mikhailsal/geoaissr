@@ -129,7 +129,7 @@ test('airports map gives up after 90 lookups when no panorama is inside a zone',
       () => 'resolved',
       (err: unknown) => (err instanceof Error ? err.message : String(err)),
     );
-  expect(outcome).toContain('карта «Аэропорты мира», регион «World», 90 попыток');
+  expect(outcome).toContain('map “World Airports”, region “World”, 90 attempts');
   expect(requests.length).toBe(90);
 });
 

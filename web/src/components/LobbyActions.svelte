@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { Settings2 } from '@lucide/svelte';
   import type { ClientViewState, ConfirmedReaders } from '$shared/protocol';
+  import { regionLabel } from '../i18n/geography';
   import { getRegionLabel } from '$shared/regions';
-  import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
+  import { formatRounds, formatSecondsOnly } from '../i18n/format';
   import { mapTitle as mapLabel } from '../lib/ghost';
   import { goalLabel } from '../lib/match-goal';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import CountryName from './CountryName.svelte';
   import LobbyReadyFooter from './LobbyReadyFooter.svelte';
 
@@ -30,9 +32,9 @@
   } = $props();
 
   const formatId = $props.id();
-  const mapTitle = $derived(`${mapLabel(view)} · ${getRegionLabel(view.region)}`);
+  const mapTitle = $derived(`${mapLabel(view)} · ${regionLabel(view.region)}`);
   const gameFormat = $derived(
-    `${goalLabel(view) || formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
+    `${goalLabel(view) || formatRounds(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
   );
 </script>
 
@@ -42,16 +44,16 @@
     class="action-area"
     class:guest={!view.viewerIsHost}
     role="group"
-    aria-label={RU.lobby.actionArea}
+    aria-label={UI.lobby.actionArea}
     tabindex="-1"
   >
     <button
       type="button"
       class="btn match-settings"
       aria-haspopup="dialog"
-      aria-label="Настройки партии"
+      aria-label={lobby.settings}
       aria-describedby={formatId}
-      title="Настройки партии"
+      title={lobby.settings}
       onclick={onOpenSettings}
     >
       <Settings2 size={18} aria-hidden="true" />

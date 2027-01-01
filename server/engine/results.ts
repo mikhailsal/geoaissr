@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { scoreGhostsForRound } from './ghost-results.ts';
 import { scoredComparison } from './result-comparisons.ts';
 import { archiveOpening } from './opening-view.ts';
@@ -44,7 +45,7 @@ export function closeThinkingBot(
   timeoutReason: { abort: string; termination: string },
 ): BotRoundState {
   if (hasFinalGuess(bot)) {
-    return { ...bot, status: 'done', terminationReason: 'завершил ход', finishedAt: now };
+    return { ...bot, status: 'done', terminationReason: engine.en.finished, finishedAt: now };
   }
   return {
     ...bot,

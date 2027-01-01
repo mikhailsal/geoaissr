@@ -75,21 +75,21 @@ test('host can compare reported hardware, renderer and duration-weighted rates b
     '3840×2160',
     'DPR 2',
     '1920×980',
-    '120 Гц',
-    'ядер: 2',
-    'WebGL2: нет',
-    'OffscreenCanvas: да',
+    '120 Hz',
+    'cores: 2',
+    'WebGL2: no',
+    'OffscreenCanvas: yes',
     'CPU',
     'no_webgl2',
     'Example GPU',
-    'воркеров: 1',
-    'аватаров 4',
+    'workers: 1',
+    'avatars: 4',
     '320×320',
   ])
     expect(out).toContain(detail);
-  expect(out).toMatch(/Лобби .*50\.0.*20\.0/);
-  expect(out).toMatch(/Раунд .*60\.0.*аватар 0\.0/);
-  expect(out).toMatch(/Результаты .*аватар —/);
+  expect(out).toMatch(/Lobby .*50\.0.*20\.0/);
+  expect(out).toMatch(/Round .*60\.0.*avatar 0\.0/);
+  expect(out).toMatch(/Results .*avatar —/);
   expect(out).not.toContain('Old');
 });
 
@@ -107,7 +107,7 @@ test('both connection and player identify sessions, including Maps-only sessions
   ]);
   expect(out.match(/Саша/g)).toHaveLength(3);
   expect(out).toContain('×2 · Google Maps / maps_js: gm_authFailure');
-  expect(out.indexOf('Лобби')).toBeLessThan(out.indexOf('CPU'));
+  expect(out.indexOf('Lobby')).toBeLessThan(out.indexOf('CPU'));
   expect(out).not.toMatch(/private|pasted/);
 });
 
@@ -130,10 +130,10 @@ test('skip malformed and oversized lines, collapse sanitized errors and never du
     failure,
     failure,
   ]);
-  expect(out).toContain('×6 · Раунд / worker: Worker failed');
+  expect(out).toContain('×6 · Round / worker: Worker failed');
   expect(out).not.toMatch(/abcdef|pasted|FPS|31m/);
   expect(out).not.toContain('\u001b');
-  expect(summary(['bad'])).toContain('Нет данных');
+  expect(summary(['bad'])).toContain('No data');
 });
 
 test('retain only the most recent connections', () => {
@@ -173,8 +173,8 @@ test('a returning connection retains diagnostics from before 50 intervening conn
   expect(blocks[0]).toContain('Саша');
   expect(blocks[0]).toContain('Firefox 143');
   expect(blocks[0]).toContain('Example GPU');
-  expect(blocks[0]).toContain('×2 · Раунд / worker: TypeError');
-  expect(blocks[0]).toMatch(/Лобби .*50\.0.*20\.0.*аватаров 3/);
+  expect(blocks[0]).toContain('×2 · Round / worker: TypeError');
+  expect(blocks[0]).toMatch(/Lobby .*50\.0.*20\.0.*avatars: 3/);
   expect(blocks[1]).toContain('Player 49 ');
   expect(blocks[49]).toContain('Player 1 ');
   expect(out).not.toMatch(/Player 0 |Invalid/);
@@ -204,7 +204,7 @@ test('logger to CLI: Unicode names and short player tags distinguish namesakes a
     expect(tags[1]).toBe(tags[2]);
     expect(out).not.toMatch(/private|second/);
     expect(out).toContain(
-      '×2 · Раунд / error: TypeError\n    at draw (avatar.js:15:3)\n    at render (main.js:7:8)',
+      '×2 · Round / error: TypeError\n    at draw (avatar.js:15:3)\n    at render (main.js:7:8)',
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -228,8 +228,8 @@ test('group errors by all sanitized frames but display only three without URLs o
       ].join('\n'),
     });
   const out = summary([failure('one.test', 7), failure('two.test', 7), failure('one.test', 9)]);
-  expect(out).toContain('×2 · Раунд / worker: TypeError');
-  expect(out).toContain('×1 · Раунд / worker: TypeError');
+  expect(out).toContain('×2 · Round / worker: TypeError');
+  expect(out).toContain('×1 · Round / worker: TypeError');
   expect(out.match(/at draw \(avatar\.js:1:2\)/g)).toHaveLength(2);
   expect(out).toContain('at frame (worker.js:5:6)');
   expect(out).not.toMatch(/init\.js|https|\.test|path|abcdef|token|31m|pasted/);

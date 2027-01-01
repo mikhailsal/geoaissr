@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import GhostBadge from './GhostBadge.svelte';
   import type { ClientViewState } from '$shared/protocol';
-  import { formatNumberRu } from '../i18n/format';
+  import { formatNumber } from '../i18n/format';
   import DamageResult from './DamageResult.svelte';
   import ReadyMark from './ReadyMark.svelte';
 
@@ -10,7 +12,7 @@
   interface Props {
     standings: MatchStandings;
     view: ClientViewState;
-    /** Humans who pressed «Готов» on this results screen. */
+    /** Humans who pressed Ready on this results screen. */
     readyIds: readonly string[];
   }
 
@@ -21,9 +23,11 @@
   <table class="results-table" data-testid="match-standings-table">
     <thead>
       <tr>
-        <th aria-label="Место в партии">#</th>
-        <th>Участник</th>
-        <th class="num-col">{view.winCondition === 'damage' ? 'Очки' : 'Всего'}</th>
+        <th aria-label={resultText.matchRank}>#</th>
+        <th>{resultText.player}</th>
+        <th class="num-col"
+          >{view.winCondition === 'damage' ? resultText.points : resultText.total}</th
+        >
       </tr>
     </thead>
     <tbody>
@@ -44,7 +48,7 @@
               />
             {/if}
           </td>
-          <td class="num-col"><strong>{formatNumberRu(entry.totalScore)}</strong></td>
+          <td class="num-col"><strong>{formatNumber(entry.totalScore)}</strong></td>
         </tr>
       {/each}
     </tbody>

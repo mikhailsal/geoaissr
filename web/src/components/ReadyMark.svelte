@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 </script>
 
-<!-- Marks a player in a list who has pressed «Готов». -->
-<span class="ready-mark">✓ {RU.results.readyMark}</span>
+<!-- Marks a player in a list who has pressed Ready. -->
+<span class="ready-mark">✓ {UI.results.readyMark}</span>
 
 <style>
   .ready-mark {

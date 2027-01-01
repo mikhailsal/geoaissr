@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import { ghostName } from '../lib/ghost';
   import type { ResultStanding } from '../lib/match-results';
   import type { ReplayStandings } from '../lib/replay-standings';
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from '../lib/keys';
-  import { formatPointsRu } from '../i18n/format';
+  import { formatPoints } from '../i18n/format';
   let {
     standings,
     rounds,
@@ -38,10 +40,10 @@
   }
 </script>
 
-<section class="panel race" aria-label="Места после раундов">
-  <h2>Место после каждого раунда</h2>
+<section class="panel race" aria-label={resultText.ranks}>
+  <h2>{resultText.rankHistory}</h2>
   <div class="body">
-    <div class="plot" bind:clientWidth={width} role="region" aria-label="График мест">
+    <div class="plot" bind:clientWidth={width} role="region" aria-label={resultText.chart}>
       <svg
         viewBox={`0 0 ${width} ${height + 30}`}
         preserveAspectRatio="none"
@@ -73,7 +75,7 @@
         {/each}
         {#each rounds as rn, i (rn)}
           {#if i === rounds.length - 1 || (i % labelStep === 0 && rounds.length - 1 - i >= labelStep)}
-            <span class="round" style:left={`${x(i)}px`}>Р{rn}</span>
+            <span class="round" style:left={`${x(i)}px`}>{resultText.shortRound}{rn}</span>
           {/if}
         {/each}
         {#each tracks as { player, ranks } (player.id)}
@@ -85,7 +87,7 @@
                 style:--line-color={`var(--${player.color})`}
                 style:left={`${x(i)}px`}
                 style:top={`${y(rank)}px`}
-                title={`${ghostName(player)} · раунд ${rounds[i]} · место ${rank}`}
+                title={resultText.chartPoint(ghostName(player), rounds[i] ?? i + 1, rank)}
               ></span>
             {/if}
           {/each}
@@ -96,7 +98,7 @@
       class="podium-grid"
       style:--step={`${step}px`}
       role="group"
-      aria-label="Выделить игрока на графике"
+      aria-label={resultText.highlight}
     >
       {#each standings as row (row.id)}
         <button
@@ -109,7 +111,7 @@
           }}
         >
           {ghostName(row)}<span class="sr-only">
-            · Место {row.rank}, {formatPointsRu(row.totalScore)}</span
+            · {resultText.rank} {row.rank}, {formatPoints(row.totalScore)}</span
           >
         </button>
       {/each}

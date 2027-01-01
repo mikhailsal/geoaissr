@@ -33,7 +33,7 @@ function loading(times: Times, withBot = false): RoomState {
       playerId: 'h',
       secret: 'secret',
       isHost: true,
-      name: 'Хост',
+      name: 'Host',
       color: 'p-1',
     },
     100,
@@ -276,7 +276,7 @@ test('only a surviving AI final with permission cuts the virtual window during r
     gen: state.gen,
     roundNumber: 1,
     botId,
-    guess: { ...pin, explanation: 'Итог' },
+    guess: { ...pin, explanation: 'Summary' },
   } as const;
   const now = start + 50_000;
   const draft = reduce(state, { ...event, finalized: false }, now - 1);
@@ -303,7 +303,7 @@ test('only a surviving AI final with permission cuts the virtual window during r
       roundNumber: 1,
       botId,
       aborted: false,
-      reason: 'готово',
+      reason: 'done',
     },
     now + 1,
   ).state;

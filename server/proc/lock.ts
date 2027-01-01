@@ -188,7 +188,7 @@ export function acquireDataDirLock(lockFile: string): DataDirLock {
     if (holder.alive && holder.pid !== undefined) {
       throw new GeoError({
         code: 'GEO_ALREADY_RUNNING',
-        causeDetail: `обнаружен активный сервер (PID ${holder.pid}, ${lockFile})`,
+        causeDetail: `found a running server (PID ${holder.pid}, ${lockFile})`,
       });
     }
     tryReapStaleLock(lockFile);
@@ -197,7 +197,7 @@ export function acquireDataDirLock(lockFile: string): DataDirLock {
   throw new GeoError({
     code: 'GEO_ALREADY_RUNNING',
     causeDetail: finalHolder.pid
-      ? `обнаружен активный сервер (PID ${finalHolder.pid}, ${lockFile})`
-      : `не удалось захватить блокировку ${lockFile}`,
+      ? `found a running server (PID ${finalHolder.pid}, ${lockFile})`
+      : `could not acquire lock ${lockFile}`,
   });
 }

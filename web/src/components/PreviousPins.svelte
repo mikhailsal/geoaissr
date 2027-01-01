@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previousCopy } from '../i18n/round';
   import type { LatLng } from '$shared/score';
   import { layoutPreviousPins, type PreviousPin, type Project } from '../lib/previous-pins';
 
@@ -66,7 +67,7 @@
     <button
       type="button"
       data-testid="previous-marker"
-      aria-label={`Прошлый ответ: ${pin.name} · ${pin.result} · ${pin.context}`}
+      aria-label={`${previousCopy.pin}: ${pin.name} · ${pin.result} · ${pin.context}`}
       class:selected={pin.id === selectedId || pin.id === active}
       style:left={`${position.x}px`}
       style:top={`${position.y}px`}

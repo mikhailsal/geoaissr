@@ -1,3 +1,4 @@
+import { harnessUnavailable } from '../../shared/i18n/engine.ts';
 import {
   botNameFromModel,
   isAutoBotName,
@@ -98,14 +99,14 @@ export function defaultSlotName(
 ): string {
   if (slot.harness !== 'api') return botNameFromModel(slot.model);
   for (let index = 1; ; index++) {
-    const name = `Штурман №${index}`;
+    const name = `Navigator #${index}`;
     if (!bots.some((bot) => bot.name === name)) return name;
   }
 }
 
 export function hasDefaultSlotName(slot: BotSlotConfig): boolean {
   return slot.harness === 'api'
-    ? /^Штурман №[1-9]\d*$/u.test(slot.name)
+    ? /^(?:Navigator #|Штурман №)[1-9]\d*$/u.test(slot.name)
     : isAutoBotName(slot.name, slot.model);
 }
 
@@ -142,7 +143,7 @@ export function mergeBotSlotPatch(
   const activeEntry = availableHarnesses.find((h) => h.id === next.harness);
   if (!activeEntry || !activeEntry.available) {
     next.enabled = false;
-    next.disabledReason = activeEntry?.reason ?? `Харнесс ${next.harness} недоступен`;
+    next.disabledReason = activeEntry?.reason ?? harnessUnavailable(next.harness);
   } else {
     next.disabledReason = undefined;
     if (typeof patch.harness === 'string') {

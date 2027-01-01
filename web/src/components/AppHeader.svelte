@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { Compass } from '@lucide/svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import VersionMeter from './VersionMeter.svelte';
 
   let { children }: { children: Snippet } = $props();
@@ -11,7 +11,7 @@
   <div class="bar">
     <div class="brand">
       <Compass size={32} aria-hidden="true" color="var(--paint)" />
-      <strong>{RU.appName}</strong>
+      <strong>{UI.appName}</strong>
       <VersionMeter />
     </div>
     {@render children()}

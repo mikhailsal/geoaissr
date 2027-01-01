@@ -1,5 +1,6 @@
 import { openLobbyDialog } from './lobby-navigation';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './russian-ui';
 import { assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
 // Regression: ISSUE-004 — quota readings looked like selected toggle buttons.

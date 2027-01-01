@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import type { ParticipantColorId } from '../../shared/colors';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import type { StatisticsMatchDetail } from '../../shared/statistics';

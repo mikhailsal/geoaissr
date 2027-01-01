@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { decodeClientMessage } from './ws-decode.ts';
 import { handlePing, acceptDiagnostics, type PendingDiagnostics } from './ws-entry.ts';
 import { displacesPendingJoin } from './ws-pending-join.ts';
@@ -168,7 +169,7 @@ function handleAuthenticatedAction(
   playerId: string,
 ): void | Promise<void> {
   if (displacesPendingJoin(ctx, msg, playerId)) {
-    const reason = 'В комнату входит игрок. Дождитесь входа и отключите лишних ИИ.';
+    const reason = wire.en.playerJoining;
     acknowledgeAction(ws, playerId, msg.seq, 'invalid', undefined, reason);
     return;
   }
@@ -268,7 +269,7 @@ function dispatchOrderedAction(
         msg.seq,
         'rate_limited',
         durableType,
-        'Слишком много изменений. Повторите через пару секунд.',
+        wire.en.tooManyChanges,
         retryAfterMs,
       );
       return;

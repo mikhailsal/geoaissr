@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import {
   allowEntry,
   finishAuthentication,
@@ -78,10 +79,9 @@ export function profileError(
     code,
     message: {
       profile_store_unavailable: STORE_UNAVAILABLE,
-      room_full: 'Комната заполнена. Попробуйте войти позже.',
-      host_required:
-        'Для входа хоста нужен код профиля хоста или личная ссылка из терминала сервера.',
-      invalid_profile_token: 'Неверный код профиля.',
+      room_full: wire.en.roomFullRetry,
+      host_required: wire.en.hostRequired,
+      invalid_profile_token: wire.en.invalidProfileCode,
     }[code],
   });
   ws.close(4003, code);
@@ -237,7 +237,7 @@ function validInvitation(ctx: CoordCtx, ws: ServerWebSocket<WsClientData>, token
     type: 'hello_error',
     serverNow: Date.now(),
     code: 'invalid_token',
-    message: 'Недействительная ссылка приглашения.',
+    message: wire.en.invalidInvite,
   });
   ws.close(4003, 'invalid_token');
   return false;
@@ -421,7 +421,7 @@ export async function handleJoinMsg(
     return;
   const sendJoinErr = joinError(ws, msg);
   if (!msg.diagnosticsAccepted) {
-    sendJoinErr('diagnostics_required', 'Для входа подтвердите отправку диагностики.');
+    sendJoinErr('diagnostics_required', wire.en.joinDiagnostics);
     return;
   }
   if (!ctx.profiles.isAvailable()) {
@@ -429,19 +429,16 @@ export async function handleJoinMsg(
     return;
   }
   if (msg.profileId && ctx.profiles.getById(msg.profileId)) {
-    sendJoinErr(
-      'profile_token_required',
-      'Этот профиль уже зарегистрирован. Войдите по коду профиля на главной странице.',
-    );
+    sendJoinErr('profile_token_required', wire.en.profileRegistered);
     return;
   }
   const nick = msg.nick.trim();
   if (!nick || nick.length > MAX_NICK_LEN) {
-    sendJoinErr('bad_nick', 'Имя должно быть от 1 до 20 символов.');
+    sendJoinErr('bad_nick', wire.en.invalidName);
     return;
   }
   if (!checkNewJoinEligibility(ctx.shell.getState(), ws.data.role, ctx.pendingJoinRoles.values())) {
-    sendJoinErr('room_full', 'Комната заполнена. Попробуйте войти позже.');
+    sendJoinErr('room_full', wire.en.roomFullRetry);
     return;
   }
   let profile: StoredProfile;

@@ -1,7 +1,8 @@
 import { statisticsViewerHeader } from '../../shared/statistics';
 import { capture } from './results-screens';
 import { historicalWin } from '../../test/fixtures/returning-profile';
-import { expect, test, type Page, type Locator } from '@playwright/test';
+import { expect, type Page, type Locator } from '@playwright/test';
+import { test } from './russian-ui';
 import { enroll, startRooms, submitLegacyClaim } from './account-rooms-helpers';
 
 // /ship: Value: protects=opening and exiting statistics from an empty directory;

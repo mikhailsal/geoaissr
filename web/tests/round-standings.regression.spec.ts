@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, name: string): Promise<void> {

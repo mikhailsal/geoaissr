@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roundCopy } from '../i18n/round';
   import { Navigation } from '@lucide/svelte';
   import { onDestroy } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -9,7 +10,7 @@
   import { FAKE_OPENING, INTERACTIVE_OPENING } from '../lib/opening-view';
   import { matchesCamera, streetViewImagery } from '../lib/street-view-imagery';
   import type { ReadyFrame } from '../lib/visible-frame';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   type StreetView = NonNullable<Awaited<ReturnType<typeof mountReusableStreetView>>>;
 
@@ -193,7 +194,7 @@
       imagery?.stop();
       onFrame?.(null);
       stopPreload?.();
-      panoErr = RU.round.panoError;
+      panoErr = UI.round.panoError;
       hadPanoError = true;
       onClientError('pano', status, `StreetView status: ${status}`);
       return;
@@ -222,8 +223,8 @@
     pendingBlinkRound = null;
     imagery?.stop();
     onFrame?.(null);
-    const msg = err instanceof Error ? err.message : RU.round.panoError;
-    panoErr = RU.round.panoError;
+    const msg = err instanceof Error ? err.message : UI.round.panoError;
+    panoErr = UI.round.panoError;
     hadPanoError = true;
     onClientError('maps_js', 'street_view_load', msg);
   }
@@ -232,7 +233,7 @@
     const element = googleHost;
     if (fakeMode || locked || !element || !panoId) return;
     if (!browserMapsKey) {
-      panoErr = RU.round.mapsBlocked;
+      panoErr = UI.round.mapsBlocked;
       hadPanoError = true;
       onClientError('maps_js', 'missing_key', 'Missing browser Maps key');
       return;
@@ -335,7 +336,7 @@
         class="pano-focus-layer"
         tabindex="0"
         role="application"
-        aria-label="Уличная панорама"
+        aria-label={roundCopy.panorama}
         onkeydown={(e) => {
           if (e.key === 'ArrowLeft') rotateBy(-15);
           if (e.key === 'ArrowRight') rotateBy(15);
@@ -361,7 +362,7 @@
         <div class="fake-move-controls">
           <button type="button" class="btn" onclick={() => (fakeStep += 1)}>
             <Navigation size={16} />
-            <span>Шаг вперёд</span>
+            <span>{roundCopy.step}</span>
           </button>
           <button
             type="button"
@@ -370,7 +371,7 @@
               rotateBy(-45);
             }}
           >
-            Повернуть
+            {roundCopy.turn}
           </button>
         </div>
       {/if}

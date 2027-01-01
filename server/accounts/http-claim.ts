@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { createHmac, randomBytes } from 'node:crypto';
 import type { StoredProfile } from '../../shared/storage-schemas.ts';
 import { DiagnosticsRequired, type Enrollment } from './store.ts';
@@ -5,7 +6,7 @@ import { HttpError } from './http-request.ts';
 
 const lifetime = 15 * 60;
 const limit = 1024;
-const stale = () => new HttpError(409, 'Попытка регистрации устарела. Проверьте текущий аккаунт.');
+const stale = () => new HttpError(409, wire.en.claimExpired);
 
 export class PendingClaim extends DiagnosticsRequired {
   constructor(

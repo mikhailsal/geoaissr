@@ -15,7 +15,7 @@ import {
 import { ProfileSession } from './profile-session.svelte';
 import { subscribeMapsAuthFailure } from './maps-loader';
 import { GeoWsClient, type WsClientCallbacks } from './ws-client';
-import { RU } from '../i18n/ru';
+import { UI } from '../i18n/messages';
 export type AuthScreenError =
   | 'no_token'
   | 'update_required'
@@ -463,7 +463,7 @@ export class GameStore extends GameCommands {
 
   reportClientError(source: 'maps_js' | 'pano' | 'map', code: string, message: string): void {
     if (source === 'maps_js' && code !== 'OK') {
-      this.mapsJsFatalError ??= RU.round.mapsBlocked;
+      this.mapsJsFatalError ??= UI.round.mapsBlocked;
     }
     this.wsClient.sendSequenced('client_error', {
       source,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roomText, shellText } from '../i18n/shell';
   import { onMount } from 'svelte';
   import LeaveWarning from './LeaveWarning.svelte';
   import { ArrowRight, Crown, Earth, Plus, RotateCcw, UsersRound } from '@lucide/svelte';
@@ -52,7 +53,7 @@
   const visible = $derived(
     others.filter((room) => !availableOnly || !!seated || room.players < room.capacity),
   );
-  const fallback = $derived('Комната · ' + account.nick);
+  const fallback = $derived(`${shellText.room} · ${account.nick}`);
   const previous = $derived(previousRoomName(account.profileId));
   let draft = $state<string>();
   function editDraft(value: string) {
@@ -66,11 +67,11 @@
   const name = $derived(draft ?? (previous || fallback));
   let preparing = $state(false);
   const phases: Record<string, string> = {
-    LOBBY: 'Лобби',
-    ROUND_LOADING: 'Подготовка',
-    ROUND_ACTIVE: 'Идёт раунд',
-    ROUND_RESULTS: 'Итоги раунда',
-    FINAL: 'Финал',
+    LOBBY: roomText.lobby,
+    ROUND_LOADING: roomText.loading,
+    ROUND_ACTIVE: roomText.active,
+    ROUND_RESULTS: roomText.results,
+    FINAL: roomText.final,
   };
   let busy = $state(false),
     error = $state('');
@@ -117,33 +118,34 @@
 <div role="status" class="revocation">
   {#if revokedName}
     <p class="panel account-card">
-      Комната «{revokedName}» закрыта: у ведущего отозваны права хоста.
+      {roomText.revoked(revokedName)}
     </p>
   {/if}
 </div>
 {#if account.isOwner && directory?.needsResetConfirm}
   <section class="panel account-card">
-    <h2>Сброс квоты для всех комнат</h2>
+    <h2>{roomText.resetQuota}</h2>
     <p>
-      Расход за месяц может быть неполным. Перед подтверждением сверьте расход в Google Cloud
-      Console.
+      {roomText.usageWarning}
     </p>
-    <button class="btn" disabled={busy} onclick={confirmQuotaReset}>Подтвердить сброс квоты</button>
+    <button class="btn" disabled={busy} onclick={confirmQuotaReset}>{roomText.confirmReset}</button>
   </section>
 {/if}
 {#snippet phase(room: Room)}
-  <span class="phase" class:playing={room.phase !== 'LOBBY'}>{phases[room.phase] ?? 'Игра'}</span>
+  <span class="phase" class:playing={room.phase !== 'LOBBY'}
+    >{phases[room.phase] ?? roomText.game}</span
+  >
 {/snippet}
 {#snippet occupancy(room: Room)}
   <span class="occupancy"
     ><UsersRound size={18} aria-hidden="true" /><span
-      ><span class="sr-only">Игроки:</span> {room.players}/{room.capacity}</span
+      ><span class="sr-only">{roomText.players}</span> {room.players}/{room.capacity}</span
     ></span
   >
 {/snippet}
 {#snippet roomName()}
   <label
-    >Название комнаты<input
+    >{roomText.name}<input
       class="field-input"
       name="name"
       maxlength={60}
@@ -157,9 +159,9 @@
   >
   <div class="hint">
     {#if name === previous && previous !== '' && previous !== fallback}
-      Последнее название
+      {roomText.previousName}
     {:else if name === fallback}
-      По вашему имени
+      {roomText.basedOnName}
     {:else}
       {name.length}/60
     {/if}
@@ -168,35 +170,35 @@
         type="button"
         onclick={() => {
           editDraft(fallback);
-        }}><RotateCcw size={16} aria-hidden="true" />По умолчанию</button
+        }}><RotateCcw size={16} aria-hidden="true" />{roomText.defaultName}</button
       >
     {:else if previous && previous !== fallback}
       <button
         type="button"
         onclick={() => {
           editDraft(previous);
-        }}><RotateCcw size={16} aria-hidden="true" />Последнее</button
+        }}><RotateCcw size={16} aria-hidden="true" />{roomText.previous}</button
       >
     {/if}
   </div>
 {/snippet}
 
 {#if !directory}
-  <p role="status">Загрузка комнат…</p>
+  <p role="status">{roomText.loadingRooms}</p>
 {:else}
   {#if seated || canHost || !others.length}
     <article class="panorama panel">
       <img class="landscape" src={sunset} alt="" />
       <div class="intro">
         {#if seated}
-          <p class="eyebrow">Ваша комната</p>
+          <p class="eyebrow">{roomText.yourRoom}</p>
           <h2>{seated.name}</h2>
           <div class="meta">
             {@render phase(seated)}
             <span class="host"
               ><Crown size={18} aria-hidden="true" />{seated.ownerId === account.profileId
-                ? 'Вы — хост'
-                : 'Хост · ' + seated.host}</span
+                ? roomText.youHost
+                : `${roomText.host} · ${seated.host}`}</span
             >
             {@render occupancy(seated)}
           </div>
@@ -205,25 +207,25 @@
           {/if}
           <div class="actions">
             <a class="btn btn-primary" onclick={onReturn} href={roomUrl(seated.id)}
-              >Вернуться в комнату <ArrowRight size={20} aria-hidden="true" /></a
+              >{roomText.returnToRoom} <ArrowRight size={20} aria-hidden="true" /></a
             >
             <RoomActions room={seated} {account} seated {exit} />
           </div>
         {:else if canHost}
-          <p class="eyebrow">Новая комната</p>
-          <h2>Куда поедем?</h2>
+          <p class="eyebrow">{roomText.newRoom}</p>
+          <h2>{roomText.whereTo}</h2>
           <form method="post" onsubmit={create}>
             {@render roomName()}
             <button
               class="btn btn-primary"
               disabled={busy || !name.trim() || !!directory.activeRoomId}
-              >Создать комнату <ArrowRight size={20} aria-hidden="true" /></button
+              >{roomText.create} <ArrowRight size={20} aria-hidden="true" /></button
             >
           </form>
         {:else}
-          <p class="eyebrow">Комнаты</p>
-          <h2>Пока нет открытых комнат</h2>
-          <p>Когда хост создаст комнату, она появится здесь.</p>
+          <p class="eyebrow">{shellText.rooms}</p>
+          <h2>{roomText.noOpen}</h2>
+          <p>{roomText.emptyHint}</p>
         {/if}
         {#if error}<p role="alert">{error}</p>{/if}
       </div>
@@ -233,19 +235,19 @@
   {#if seated || canHost || others.length}
     <section class="rooms">
       <div class="list-head">
-        <h2>{seated ? 'Другие комнаты' : 'Открытые комнаты'} <span>{visible.length}</span></h2>
+        <h2>{seated ? roomText.others : roomText.open} <span>{visible.length}</span></h2>
         {#if seated && canHost}
           <button
             class="btn"
             aria-haspopup="dialog"
             onclick={() => {
               preparing = true;
-            }}><Plus size={20} aria-hidden="true" />Новая комната</button
+            }}><Plus size={20} aria-hidden="true" />{roomText.newRoom}</button
           >
           {#if preparing}
             {@const owned = seated.ownerId === account.profileId}
             <LobbyDialog
-              title="Новая комната"
+              title={roomText.newRoom}
               onClose={() => {
                 preparing = false;
               }}
@@ -253,7 +255,7 @@
               <div class="prepare">
                 {@render roomName()}
                 <p>
-                  Чтобы создать новую комнату, {owned ? 'закройте' : 'покиньте'} «{seated.name}».
+                  {roomText.createHint(owned, seated.name)}
                 </p>
                 {#if !owned}<LeaveWarning phase={seated.phase} />{/if}
                 <button
@@ -264,7 +266,7 @@
                     void exit(owned ? 'close' : 'leave', seated.id, {
                       onConfirmed: () => dialog?.close(),
                     });
-                  }}>{owned ? 'Закрыть комнату' : 'Покинуть комнату'}</button
+                  }}>{owned ? shellText.closeRoom : shellText.leaveRoom}</button
                 >
               </div>
             </LobbyDialog>
@@ -275,7 +277,7 @@
             aria-pressed={availableOnly}
             onclick={() => {
               availableOnly = !availableOnly;
-            }}>Есть места</button
+            }}>{roomText.available}</button
           >
         {/if}
       </div>
@@ -290,17 +292,15 @@
                 <h3>{room.name}</h3>
                 <div class="spread">
                   <span class="host"
-                    ><Avatar name={room.host} colorId={cover.color} size="sm" /> Хост · {room.host}</span
+                    ><Avatar name={room.host} colorId={cover.color} size="sm" />
+                    {roomText.host} · {room.host}</span
                   >
                   {#if canEnterRoom(directory, room)}
-                    <a
-                      class="enter"
-                      href={roomUrl(room.id)}
-                      aria-label="Войти в комнату «{room.name}»"
+                    <a class="enter" href={roomUrl(room.id)} aria-label={roomText.join(room.name)}
                       ><ArrowRight size={20} aria-hidden="true" /></a
                     >
                   {:else if room.players >= room.capacity}
-                    <span class="full">Нет свободных мест</span>
+                    <span class="full">{roomText.full}</span>
                   {/if}
                   <RoomActions {room} {account} seated={false} {exit} />
                 </div>
@@ -310,24 +310,21 @@
         </div>
         {#if seated}
           <p class="reserved">
-            Ваше место сохранено. Чтобы войти в другую комнату, {seated.ownerId ===
-            account.profileId
-              ? 'закройте'
-              : 'покиньте'} текущую.
+            {roomText.reserved(seated.ownerId === account.profileId)}
           </p>
         {/if}
       {:else}
         <div class="empty">
           <Earth size={30} aria-hidden="true" />
           {#if !others.length}
-            <p>{seated ? 'Других комнат пока нет' : 'Пока нет открытых комнат'}</p>
+            <p>{seated ? roomText.noOthers : roomText.noOpen}</p>
           {:else}
-            <p>Нет комнат со свободными местами</p>
+            <p>{roomText.noneAvailable}</p>
             <button
               class="btn"
               onclick={() => {
                 availableOnly = false;
-              }}>Показать все</button
+              }}>{roomText.showAll}</button
             >
           {/if}
         </div>

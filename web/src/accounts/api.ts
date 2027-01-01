@@ -1,4 +1,6 @@
+import { accountText } from '../i18n/shell';
 import type { ParticipantColorId } from '$shared/colors';
+import { serviceMessage } from '../i18n/service';
 
 export interface Account {
   color: ParticipantColorId;
@@ -62,7 +64,7 @@ export async function api<T = unknown>(
     const message =
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
-        : 'Не удалось выполнить запрос. Проверьте данные и попробуйте ещё раз.';
+        : accountText.failedRequest;
     const code =
       data && typeof data === 'object' && 'code' in data && typeof data.code === 'string'
         ? data.code
@@ -74,7 +76,7 @@ export async function api<T = unknown>(
       typeof data.claimChallenge === 'string'
         ? data.claimChallenge
         : undefined;
-    throw new RequestError(res.status, message, code, claimChallenge);
+    throw new RequestError(res.status, serviceMessage(message), code, claimChallenge);
   }
   return (await res.json()) as T;
 }
@@ -94,7 +96,7 @@ export function captureTicket() {
 }
 export type Ticket = ReturnType<typeof captureTicket>;
 export function describeError(e: unknown): string {
-  return e instanceof RequestError ? e.message : 'Нет связи с сервером. Попробуйте ещё раз.';
+  return e instanceof RequestError ? e.message : accountText.noConnection;
 }
 
 // Cookie writes must also stay ordered across tabs. Web Locks are available

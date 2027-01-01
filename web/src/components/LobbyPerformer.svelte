@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { Clock3, Eye, Settings2, Shirt, Trophy, WifiOff } from '@lucide/svelte';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { ParticipantColorId } from '$shared/colors';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { gestureLabels } from '../lib/lobby-avatars.svelte';
   import type { OrbitGesture } from '../lib/orbit/types';
   import type { LobbyReadiness as Readiness } from '../lib/lobby-readiness';
@@ -65,24 +66,24 @@
   const name = $derived(member.slotLabel ?? member.name);
   const action = $derived(
     self
-      ? `Мой персонаж: ${name}`
+      ? `${lobby.character}: ${name}`
       : member.ai
-        ? `Настройки ИИ: ${name}`
-        : `Открыть гардероб: ${name}`,
+        ? `${lobby.aiSettings}: ${name}`
+        : `${lobby.wardrobe}: ${name}`,
   );
   const noteId = $props.id();
   const away = $derived(!member.available);
   const status = $derived(
     away
       ? member.ai
-        ? 'Выключен'
-        : 'Не в сети'
+        ? lobby.disabled
+        : lobby.offline
       : member.viewingFinal
-        ? RU.lobby.viewingFinal
+        ? UI.lobby.viewingFinal
         : undefined,
   );
   const description = $derived(
-    [status, member.note, readiness && RU.lobby[readiness]].filter(Boolean).join('. '),
+    [status, member.note, readiness && UI.lobby[readiness]].filter(Boolean).join('. '),
   );
   // Even groups leave one seat empty in the next odd layout. Only the viewer is centered.
   const layout = $derived(count % 2 === 0 ? count + 1 : count);
@@ -92,14 +93,14 @@
   // In three rows the right rear seat rejoins the middle pair.
   const inner = $derived(position === 3 || (position === 4 && (!outer || narrowSix)));
   const facingYaw = $derived(-side * (inner ? 0.17 : 0.36));
-  const caption = $derived(
-    member.slotLabel ??
-      `${member.name} · ${self ? 'Вы' : member.ai ? 'ИИ' : member.isHost ? 'Хост' : 'Игрок'}`,
+  const role = $derived(
+    self ? lobby.you : member.ai ? lobby.ai : member.isHost ? lobby.host : lobby.player,
   );
+  const caption = $derived(member.slotLabel ?? `${member.name} · ${role}`);
 </script>
 
 <article
-  aria-label={member.isGhost ? `Призрак: ${name}` : name}
+  aria-label={member.isGhost ? `${lobby.ghost}: ${name}` : name}
   data-testid={member.isGhost ? 'ghost-performer' : undefined}
   class="performer group-{layout}"
   class:lead={position === 0}
@@ -133,7 +134,7 @@
   </div>
   {#if member.isGhost}
     <span class="nameplate"><span>{name}</span></span>
-    <span class="wins-plate" data-testid="ghost-badge">Призрак</span>
+    <span class="wins-plate" data-testid="ghost-badge">{lobby.ghost}</span>
   {:else}
     <button
       type="button"
@@ -154,7 +155,7 @@
     {#if description}
       <span id={noteId} class="sr-only">{description}</span>
     {/if}
-    <div class="wins-plate" role="img" aria-label={`Побед за 6 часов: ${member.wins6h} — ${name}`}>
+    <div class="wins-plate" role="img" aria-label={lobby.wins(member.wins6h, name)}>
       <Trophy size={14} aria-hidden="true" /><span aria-hidden="true">{member.wins6h}</span>
     </div>
   {/if}

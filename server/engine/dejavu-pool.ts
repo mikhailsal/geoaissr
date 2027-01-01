@@ -1,5 +1,6 @@
 import { playedCamera } from '../../shared/camera.ts';
 import type { Camera, DejavuFilters, Opening, Previous } from '../../shared/dejavu.ts';
+import { canonicalCountryName } from '../../shared/legacy-countries.ts';
 import type { PrivateOpening } from '../../shared/opening-view.ts';
 import type { RegionId } from '../../shared/region-ids.ts';
 import type { LatLng } from '../../shared/score.ts';
@@ -77,7 +78,8 @@ function targetOf(round: HistoryRound, scene: Scene): Target | undefined {
     lat,
     lng,
     countryId,
-    countryName,
+    // The opening or land pin may supply an ID that was absent when the match was imported.
+    countryName: canonicalCountryName(countryId, countryName) ?? countryName,
     fakeSceneIndex: fakeSceneIndex ?? 0,
   };
 }

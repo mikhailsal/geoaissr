@@ -25,7 +25,7 @@ function parsePositiveInt(val: string, flag: string, min: number, max: number): 
   if (!Number.isInteger(n) || n < min || n > max) {
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
-      causeDetail: `Флаг ${flag} требует целое число от ${min} до ${max} (получено «${val}»)`,
+      causeDetail: `${flag} requires an integer from ${min} to ${max} (got “${val}”)`,
     });
   }
   return n;
@@ -75,14 +75,14 @@ export function parseStartArgs(
     } else if (REMOVED_SETTING_FLAGS.has(arg)) {
       throw new GeoError({
         code: 'GEO_INVALID_ARGS',
-        causeDetail: `Флага ${arg} больше нет: раунды, карту, регион, время раунда и передвижение задаёт хост в лобби`,
+        causeDetail: `The ${arg} flag has been removed: the host sets the round count, map, region, round duration and movement in the lobby`,
       });
     } else if (VALUE_FLAGS.has(arg)) {
       const val = argv[i + 1];
       if (!val || val.startsWith('--')) {
         throw new GeoError({
           code: 'GEO_INVALID_ARGS',
-          causeDetail: `Не задано значение для флага ${arg}`,
+          causeDetail: `Missing value for ${arg}`,
         });
       }
       i += 1;
@@ -90,15 +90,15 @@ export function parseStartArgs(
     } else {
       throw new GeoError({
         code: 'GEO_INVALID_ARGS',
-        causeDetail: `Неизвестный аргумент командной строки: «${arg}»`,
+        causeDetail: `Unknown command-line argument: “${arg}”`,
       });
     }
   }
   if (opts.noTunnel && opts.publicUrl) {
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
-      causeDetail: 'Флаги --public-url и --no-tunnel несовместимы: выберите один режим',
-      fix: 'уберите --no-tunnel для проверки собственного публичного адреса или уберите --public-url',
+      causeDetail: 'Cannot combine --public-url and --no-tunnel: choose one mode',
+      fix: 'remove --no-tunnel to check your own public URL or remove --public-url',
     });
   }
   return opts;
@@ -119,7 +119,7 @@ export function resolveGoogleEnvKeys(
   if (missing.length > 0) {
     throw new GeoError({
       code: 'GEO_ENV_KEY_MISSING',
-      causeDetail: `Не заданы ключи в .env / окружении: ${missing.join(', ')}`,
+      causeDetail: `Keys missing from .env or the environment: ${missing.join(', ')}`,
     });
   }
   return { browserKey, serverKey };
@@ -137,7 +137,7 @@ export async function assertPortAvailable(port: number): Promise<void> {
   } catch (err) {
     throw new GeoError({
       code: 'GEO_PORT_BUSY',
-      causeDetail: `Порт 127.0.0.1:${port} уже занят (${err instanceof Error ? err.message : String(err)})`,
+      causeDetail: `Port 127.0.0.1:${port} is already in use (${err instanceof Error ? err.message : String(err)})`,
     });
   }
 }

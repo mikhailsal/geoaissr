@@ -24,8 +24,8 @@ import { createQuotaManager } from '../server/storage/quota.ts';
 const key = 'fixture-provider-credential';
 const model = 'fixture/native:free';
 const digits = '7823';
-const answer = { lat: 0, lng: 0, summary: digits, finding: 'Вижу код.' };
-const guess = { lat: 12, lng: 34, summary: 'Я выбрал побережье.', finding: 'Вижу море.' };
+const answer = { lat: 0, lng: 0, summary: digits, finding: 'I see the code.' };
+const guess = { lat: 12, lng: 34, summary: 'I chose the coast.', finding: 'I see the sea.' };
 const slot: BotSlotConfig = {
   id: 'b1',
   name: 'API',

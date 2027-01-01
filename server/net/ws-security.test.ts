@@ -568,7 +568,7 @@ test('check_bot_vision emits vision_check_result on completion and on mid-check 
     expect(midEditVision?.type).toBe('vision_check_result');
     if (midEditVision?.type === 'vision_check_result') {
       expect(midEditVision.passed).toBe(false);
-      expect(midEditVision.message).toContain('изменились');
+      expect(midEditVision.message).toContain('changed');
     }
     host.ws.close();
   } finally {

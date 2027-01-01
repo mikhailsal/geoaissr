@@ -52,7 +52,7 @@ function makeLobby(quotaSummary: QuotaSummaryView): RoomState {
   });
   return reduce(
     base,
-    { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's', name: 'Host', color: 'p-1', isHost: true },
     1,
   ).state;
 }
@@ -83,7 +83,7 @@ test('start_match re-reads live quota instead of the cached lobby summary', () =
     logRoundEnd: () => undefined,
   });
   // Quota got exhausted (e.g. by pano loads) after the last lobby edit.
-  live = makeSummary({ sufficient: false, exceedsMessage: 'Панорамы: 4000 + 4 > 4000' });
+  live = makeSummary({ sufficient: false, exceedsMessage: 'Panoramas: 4000 + 4 > 4000' });
   expect(shell.dispatch({ type: 'start_match', playerId: 'h' })).toBe('invalid');
   expect(shell.getState().phase).toBe('LOBBY');
   live = makeSummary();

@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+  import { countryLabel } from '../i18n/geography';
   import { onMount, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { X } from '@lucide/svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { dismissOnBackdrop } from '../lib/dialog';
   import { JournalDetails, liveJournalBudget, type ReaderProps } from '../lib/journal-reader';
   import { focusableJournalScroll, lockJournalPage, wrapJournalFocus } from '../lib/journal-modal';
@@ -78,25 +80,25 @@
 
 <dialog
   class="journal-reader"
-  aria-label="Рассуждения ИИ"
+  aria-label={ui.reasoning}
   bind:this={dialog}
   use:dismissOnBackdrop
   onclose={dismiss}
   onkeydown={wrapJournalFocus}
 >
   {#if bot}
-    <article class="bot-card" aria-label={`Мысли ${bot.entry.name}`}>
+    <article class="bot-card" aria-label={`${ui.thoughts} ${bot.entry.name}`}>
       <header>
         <div class="heading">
           <div class="identity">
-            <h2>Рассуждения ИИ</h2>
-            <span>Раунд {roundNumber}{country ? ` · ${country}` : ''}</span>
+            <h2>{ui.reasoning}</h2>
+            <span>{ui.round} {roundNumber}{country ? ` · ${countryLabel(country)}` : ''}</span>
           </div>
           <button
             bind:this={closeButton}
             type="button"
             class="btn close-btn"
-            aria-label={RU.results.hideWhyBtn}
+            aria-label={UI.results.hideWhyBtn}
             onclick={() => {
               dialog.close();
             }}
@@ -128,17 +130,17 @@
                 bind:diagnostics
               />
             {:else if card === null}
-              <p role="status">{RU.final.botCardFailed}</p>
+              <p role="status">{UI.final.botCardFailed}</p>
               <button
                 type="button"
                 class="btn"
                 onclick={() => {
                   closeButton.focus({ preventScroll: true });
                   void details.request(bot, roundNumber, loadBotCard, true);
-                }}>Повторить</button
+                }}>{ui.retry}</button
               >
             {:else}
-              <p role="status">{RU.final.botCardPending}</p>
+              <p role="status">{UI.final.botCardPending}</p>
             {/if}
           {/key}
         </div>

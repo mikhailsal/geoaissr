@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import { Coins } from '@lucide/svelte';
   import type { BotAccounting } from '$shared/bot-results';
-  import { formatNumberRu } from '../i18n/format';
+  import { formatNumber } from '../i18n/format';
   import { roleTokensLine } from '../lib/detective-format';
   import { formatApiPrice } from '../lib/price';
   import { createPopoverInteraction } from '../lib/popover-interaction.svelte';
@@ -26,14 +28,14 @@
 <div
   class="accounting"
   role="group"
-  aria-label="Расход бота"
+  aria-label={ui.usage}
   bind:this={root}
   onpointerenter={popover.pointerEnter}
   onpointerleave={popover.pointerLeave}
 >
   <button
     type="button"
-    aria-label="Расход токенов и оценка стоимости"
+    aria-label={ui.tokens}
     aria-expanded={popover.open}
     aria-controls="bot-accounting-details"
     onfocus={popover.focus}
@@ -41,7 +43,7 @@
     onclick={popover.toggle}
   >
     <Coins size={16} aria-hidden="true" />
-    {entry.tokenUsage ? formatNumberRu(entry.tokenUsage.totalTokens) : 'н/д'} · {formatApiPrice(
+    {entry.tokenUsage ? formatNumber(entry.tokenUsage.totalTokens) : ui.unknownValue} · {formatApiPrice(
       entry.costUsd,
     )}
   </button>
@@ -51,23 +53,30 @@
       id="bot-accounting-details"
       class="details"
       role="region"
-      aria-label="Расход токенов и оценка стоимости"
+      aria-label={ui.tokens}
     >
-      <strong>API-цена для справки</strong>
-      <span>Input: {entry.tokenUsage ? formatNumberRu(entry.tokenUsage.inputTokens) : 'н/д'}</span>
-      <span>Output: {entry.tokenUsage ? formatNumberRu(entry.tokenUsage.outputTokens) : 'н/д'}</span
+      <strong>{ui.reference}</strong>
+      <span
+        >Input: {entry.tokenUsage
+          ? formatNumber(entry.tokenUsage.inputTokens)
+          : ui.unknownValue}</span
+      >
+      <span
+        >Output: {entry.tokenUsage
+          ? formatNumber(entry.tokenUsage.outputTokens)
+          : ui.unknownValue}</span
       >
       <span
         >Cached: {entry.tokenUsage
-          ? formatNumberRu(entry.tokenUsage.cachedInputTokens)
-          : 'н/д'}</span
+          ? formatNumber(entry.tokenUsage.cachedInputTokens)
+          : ui.unknownValue}</span
       >
       {#if roleLine}
         <span>{roleLine}</span>
       {/if}
       <span
-        >Модель: {entry.matchedModelId ?? 'н/д'}{entry.isApproximateMatch
-          ? ' (приблизительное совпадение)'
+        >{ui.model}: {entry.matchedModelId ?? ui.unknownValue}{entry.isApproximateMatch
+          ? ui.approx
           : ''}</span
       >
     </div>

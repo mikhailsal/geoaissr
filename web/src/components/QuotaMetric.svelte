@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+  import { locale } from '../i18n/locale';
   import { Image, Map, Navigation, Layers } from '@lucide/svelte';
   import type { QuotaMetricView } from '$shared/protocol';
   import { createPopoverInteraction } from '../lib/popover-interaction.svelte';
@@ -13,14 +15,20 @@
   };
   let root: HTMLDivElement;
   const popover = createPopoverInteraction(() => root);
-  let verdict = $derived(
+  const number = new Intl.NumberFormat(locale);
+  const projection = $derived(
+    metric.status === 'danger'
+      ? stats.quotaDanger
+      : metric.status === 'warn'
+        ? stats.quotaWarn
+        : stats.quotaOK,
+  );
+  const verdict = $derived(
     metric.used >= metric.ceiling
-      ? 'Лимит исчерпан'
-      : metric.status === 'danger'
-        ? `Риск превышения (~${metric.projectedMonth} / ${metric.ceiling})`
-        : metric.status === 'warn'
-          ? `На грани лимита (~${metric.projectedMonth} / ${metric.ceiling})`
-          : `Укладываемся в месяц (~${metric.projectedMonth} / ${metric.ceiling})`,
+      ? stats.limitReached
+      : metric.projectedMonth === null
+        ? stats.noData
+        : `${projection} (~${number.format(metric.projectedMonth)} / ${number.format(metric.ceiling)})`,
   );
 
   function showDetails(panel: HTMLDivElement) {
@@ -70,7 +78,7 @@
     class:ok={metric.status === 'ok'}
     class:warn={metric.status === 'warn'}
     class:danger={metric.status === 'danger'}
-    aria-label={`${names[kind]}: ${metric.percent}%`}
+    aria-label={`${names[kind]}: ${number.format(metric.percent)}%`}
     aria-expanded={popover.open}
     aria-controls="quota-{kind}"
     onfocus={popover.focus}
@@ -82,7 +90,7 @@
       {:else if kind === 'pano'}<Navigation size={17} aria-hidden="true" />
       {:else if kind === 'tiles'}<Layers size={17} aria-hidden="true" />
       {:else}<Map size={17} aria-hidden="true" />{/if}
-      <span>{metric.percent}%</span>
+      <span>{number.format(metric.percent)}%</span>
     </span>
     <meter
       aria-label={names[kind]}
@@ -101,9 +109,11 @@
       aria-label={names[kind]}
     >
       <strong>{names[kind]}</strong>
-      <span>{metric.used} / {metric.ceiling}</span>
+      <span>{number.format(metric.used)} / {number.format(metric.ceiling)}</span>
       {#if metric.used > 0}
-        <span>~{metric.dailyAvg} / сутки</span>
+        <span
+          >{#if metric.dailyAvg !== null}~{number.format(metric.dailyAvg)} / {stats.day}{:else}{stats.noData}{/if}</span
+        >
         <span>{verdict}</span>
       {/if}
     </div>

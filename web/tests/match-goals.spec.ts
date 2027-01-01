@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
-import { formatNumberRu } from '../src/i18n/format';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
+import { russianFormat } from '../src/i18n/format';
 import { roundMapReady, startIsolatedFakeServer, type StartedFakeApp } from './helpers';
 import {
   closeLobbyDialog,
@@ -11,6 +12,8 @@ import { showFinal, submitAt } from './results-fixture';
 import { capture } from './results-screens';
 import { openRoundRoster } from './round-roster';
 import { countRoundRows } from './round-density';
+
+const { formatNumber } = russianFormat;
 
 const moscow = { lat: 55.7558, lng: 37.6173 };
 const paris = { lat: 48.8566, lng: 2.3522 };
@@ -88,16 +91,16 @@ test('score waits for both answers and breaks a tie in an extra round', async ({
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await start(app, host, guest, 'score');
-    await expect(host.getByTestId('live-goal')).toContainText(`До ${formatNumberRu(5000)} очков`);
+    await expect(host.getByTestId('live-goal')).toContainText(`До ${formatNumber(5000)} очков`);
     await guess(host);
     await guess(guest);
     await expect(host.getByText('У лидеров поровну — игра продолжается')).toBeVisible();
     for (const name of ['Оля', 'Дима']) {
       await expect(host.getByRole('row').filter({ hasText: name })).toContainText(
-        formatNumberRu(5000),
+        formatNumber(5000),
       );
     }
     await nextRound(host, guest);
@@ -105,7 +108,7 @@ test('score waits for both answers and breaks a tie in an extra round', async ({
     await guess(guest);
     await showFinal(host, guest);
     await expect(host.locator('.winner-line')).toHaveText('Победил: Оля');
-    await expect(host.locator('.winner strong')).toContainText(formatNumberRu(10_000));
+    await expect(host.locator('.winner strong')).toContainText(formatNumber(10_000));
   } finally {
     await guest.close();
     await app.stop();
@@ -117,10 +120,10 @@ function hp(page: Page, name: string) {
 }
 
 async function expectFirstHit(page: Page): Promise<void> {
-  await expect(hp(page, 'Оля')).toHaveText(`${formatNumberRu(7500)} HP`);
+  await expect(hp(page, 'Оля')).toHaveText(`${formatNumber(7500)} HP`);
   const hit = hp(page, 'Дима');
-  await expect(hit.getByText(`${formatNumberRu(2500)} HP`, { exact: true })).toBeVisible();
-  await expect(hit.getByText(`−${formatNumberRu(5000)} HP`, { exact: true })).toBeVisible();
+  await expect(hit.getByText(`${formatNumber(2500)} HP`, { exact: true })).toBeVisible();
+  await expect(hit.getByText(`−${formatNumber(5000)} HP`, { exact: true })).toBeVisible();
 }
 
 async function expectBothRowsInView(page: Page): Promise<void> {
@@ -164,10 +167,10 @@ test('damage survives a refresh, clamps lethal loss and replays the earlier HP',
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
-  const guest = await browser.newPage({ reducedMotion: 'reduce' });
+  const guest = await ruPage(browser, { reducedMotion: 'reduce' });
   try {
     await start(app, host, guest, 'damage');
-    await expect(host.getByTestId('live-goal')).toContainText(`${formatNumberRu(7500)} HP`);
+    await expect(host.getByTestId('live-goal')).toContainText(`${formatNumber(7500)} HP`);
     const pause = await host.addStyleTag({
       content: '[data-testid="damage-result"] .trail { animation-play-state: paused !important; }',
     });
@@ -185,11 +188,11 @@ test('damage survives a refresh, clamps lethal loss and replays the earlier HP',
     await expectFirstHit(guest);
     await nextRound(host, guest);
     await roundMapReady(guest);
-    await expect(guest.getByTestId('live-goal')).toContainText(`${formatNumberRu(2500)} HP`);
+    await expect(guest.getByTestId('live-goal')).toContainText(`${formatNumber(2500)} HP`);
     const bars = guest.getByTestId('live-health');
     await expect(bars).toHaveCount(2);
     for (const health of [7500, 2500]) {
-      const rail = bars.filter({ hasText: `${formatNumberRu(health)} HP` });
+      const rail = bars.filter({ hasText: `${formatNumber(health)} HP` });
       await expect(rail.locator('.health-bar')).toBeVisible();
     }
     await capture(guest, 'damage-play');
@@ -198,17 +201,17 @@ test('damage survives a refresh, clamps lethal loss and replays the earlier HP',
     const knockout = hp(host, 'Дима');
     await expect(knockout).toContainText('Нокаут · Р2');
     await expect(knockout.getByText('0 HP', { exact: true })).toBeVisible();
-    await expect(knockout.getByText(`−${formatNumberRu(2500)} HP`, { exact: true })).toBeVisible();
+    await expect(knockout.getByText(`−${formatNumber(2500)} HP`, { exact: true })).toBeVisible();
     await expect(host.getByText('Победитель: Оля', { exact: true })).toBeVisible();
     await expectBothRowsInView(host);
     await showFinal(host, guest);
     await expect(host.locator('.winner-line')).toHaveText('Победил: Оля');
-    await expect(host.locator('.winner strong')).toContainText(`${formatNumberRu(7500)} HP`);
+    await expect(host.locator('.winner strong')).toContainText(`${formatNumber(7500)} HP`);
     await capture(host, 'damage-final');
     const replay = host.getByRole('region', { name: 'Разбор партии' });
     await replay.getByRole('button', { name: /^Раунд 1/ }).click();
     const answer = replay.locator('.answer').filter({ hasText: 'Дима' });
-    await expect(answer).toContainText(`${formatNumberRu(2500)} HP`);
+    await expect(answer).toContainText(`${formatNumber(2500)} HP`);
     await replay.getByRole('button', { name: /^Раунд 2/ }).click();
     await expect(answer).toContainText('Нокаут');
   } finally {

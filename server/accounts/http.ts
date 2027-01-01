@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { createHmac } from 'node:crypto';
 import { StorageError } from '../storage/identity.ts';
 import type { RateLimiter } from '../net/rate-limit.ts';
@@ -24,9 +25,9 @@ const prefix = '/api/account/';
 const credentialRoutes = new Set(['login', 'enroll', 'password', 'reset']);
 const sessionRoutes = new Set(['activity', 'logout', 'logout-all', 'diagnostics']);
 const adminRoutes = new Set(['invite', 'revoke-invite', 'host', 'issue-reset']);
-const noLogin = () => new HttpError(401, 'Сначала войдите в аккаунт.');
-const denied = () => new HttpError(403, 'Недостаточно прав.');
-const busy = () => new HttpError(429, 'Слишком много попыток. Попробуйте позже.');
+const noLogin = () => new HttpError(401, wire.en.signIn);
+const denied = () => new HttpError(403, wire.en.denied);
+const busy = () => new HttpError(429, wire.en.tooManyAttempts);
 
 async function administer(opts: Options, actor: Account, route: string, body: Body) {
   const { accounts } = opts;
@@ -41,7 +42,7 @@ async function administer(opts: Options, actor: Account, route: string, body: Bo
   const target = text(body, 'profileId');
   if (route === 'issue-reset') return reply({ token: await accounts.issueReset(id, target) });
   const grant = body.canHost;
-  if (typeof grant !== 'boolean') throw new HttpError(400, 'Укажите право на создание комнат.');
+  if (typeof grant !== 'boolean') throw new HttpError(400, wire.en.hostPermission);
   await accounts.setHost(id, target, grant);
   if (!grant) opts.onHostRevoked(target);
   return reply({ ok: true });
@@ -58,7 +59,7 @@ function sessionView(accounts: Accounts, actor: Identity) {
     : { account: actor.account, diagnosticsChallenge: challenge(actor) };
 }
 
-const stale = () => new HttpError(409, 'Сеанс изменился. Проверьте, в какой аккаунт вы вошли.');
+const stale = () => new HttpError(409, wire.en.sessionChanged);
 
 async function confirmDiagnostics(
   accounts: Accounts,
@@ -76,7 +77,7 @@ async function confirmDiagnostics(
   } catch (error) {
     if (!current()) throw stale();
     if (error instanceof StorageError) throw error;
-    throw new HttpError(503, 'Не удалось сохранить согласие. Попробуйте ещё раз.');
+    throw new HttpError(503, wire.en.consentSaveFailed);
   }
   if (!current()) throw stale();
   return reply({ account: accounts.get(profileId) });
@@ -135,8 +136,7 @@ async function credentials(
     return reply(
       {
         accountCreated: true,
-        error:
-          'Аккаунт создан, но войти не удалось. Перейдите ко входу и введите выбранные логин и пароль.',
+        error: wire.en.accountCreated,
         code: error instanceof StorageError ? error.code : undefined,
         blocker: error instanceof StorageError ? error.blocker : undefined,
       },
@@ -169,7 +169,7 @@ function failure(route: string, error: unknown) {
   if (error instanceof DiagnosticsRequired)
     return reply(
       {
-        error: 'Для входа требуется согласие на отправку диагностики.',
+        error: wire.en.diagnosticsRequired,
         code: 'diagnostics_required',
         claimChallenge: error instanceof PendingClaim ? error.claimChallenge : undefined,
       },
@@ -179,19 +179,18 @@ function failure(route: string, error: unknown) {
   if (error instanceof StorageError)
     return reply(
       {
-        error: 'Не удалось сохранить изменения. Сообщите владельцу сервера.',
+        error: wire.en.saveFailed,
         code: error.code,
         blocker: error.blocker,
       },
       503,
     );
   if (error instanceof HttpError) return reply({ error: error.message }, error.status);
-  if (route === 'login') return reply({ error: 'Неверный логин или пароль.' }, 401);
-  if (route === 'enroll')
-    return reply({ error: 'Регистрация не удалась. Проверьте логин, пароль и код.' }, 400);
+  if (route === 'login') return reply({ error: wire.en.invalidCredentials }, 401);
+  if (route === 'enroll') return reply({ error: wire.en.enrollmentFailed }, 400);
   if (route === 'reset' || route === 'password')
-    return reply({ error: 'Не удалось изменить пароль. Проверьте данные.' }, 400);
-  return reply({ error: 'Не удалось выполнить запрос.' }, 400);
+    return reply({ error: wire.en.passwordChangeFailed }, 400);
+  return reply({ error: wire.en.requestFailed }, 400);
 }
 
 function createHandler(
@@ -210,7 +209,7 @@ function createHandler(
     const ip = rateLimiter.extractClientIp(req, socketIp);
     try {
       if (route === 'me' || route === 'players') {
-        if (req.method !== 'GET') throw new HttpError(405, 'Ожидается GET.');
+        if (req.method !== 'GET') throw new HttpError(405, wire.en.getRequired);
         const actor = route === 'me' ? session(req, route) : identify(req);
         if (!actor) throw noLogin();
         if (route === 'me') return reply(sessionView(accounts, actor));
@@ -218,9 +217,9 @@ function createHandler(
         return reply({ players: accounts.list() });
       }
       if (!credentialRoutes.has(route) && !adminRoutes.has(route) && !sessionRoutes.has(route))
-        throw new HttpError(404, 'Адрес не найден.');
-      if (req.method !== 'POST') throw new HttpError(405, 'Ожидается POST.');
-      if (!allowedOrigin(req)) throw new HttpError(403, 'Запрос с этого адреса запрещён.');
+        throw new HttpError(404, wire.en.addressNotFound);
+      if (req.method !== 'POST') throw new HttpError(405, wire.en.postRequired);
+      if (!allowedOrigin(req)) throw new HttpError(403, wire.en.originDenied);
       if (!sessionRoutes.has(route) && rateLimiter.isBlocked(ip)) throw busy();
       const body = await readObject(req);
       const actor = session(req);

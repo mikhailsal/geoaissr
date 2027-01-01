@@ -81,7 +81,7 @@ async function seed() {
 function expectPending(shell: RoomShell) {
   const view = shell.getView(playerId);
   expect(view.dejavuCount).toBeUndefined();
-  expect(view.startBlockedReasons.join(' ')).toContain('Сохраняем результаты');
+  expect(view.startBlockedReasons.join(' ')).toContain('Saving match results');
   expect(shell.dispatch(start)).toBe('invalid');
   expect(shell.getState().phase).toBe('LOBBY');
 }

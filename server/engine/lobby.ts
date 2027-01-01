@@ -1,3 +1,4 @@
+import { engine, growthNotice } from '../../shared/i18n/engine.ts';
 import { dejavuFiltersSchema } from '../../shared/dejavu.ts';
 import { roomHumanCapacity } from '../rooms/activity.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
@@ -58,7 +59,7 @@ export function newBotDefaults(state: RoomState): {
     harness: first?.id ?? 'claude',
     model: first?.models[0] ?? 'claude-haiku-5-5',
     enabled: false,
-    disabledReason: first?.reason ?? 'нет доступных харнессов',
+    disabledReason: first?.reason ?? engine.en.noHarness,
   };
 }
 
@@ -72,7 +73,7 @@ function enforceMinRoundWithBots(settings: SettingsFile): {
   }
   return {
     settings: { ...settings, roundDurationSec: 60 },
-    notice: 'Длительность раунда поднята до 60 с: минимальное время при игре с ИИ',
+    notice: engine.en.raisedDuration,
   };
 }
 
@@ -86,7 +87,7 @@ function clampRoundGrowthStart(settings: SettingsFile, notices: string[]): Setti
   if (settings.roundGrowthStartRound <= last) return settings;
   // With one round there is no round to grow; the lobby hint says so instead.
   if (settings.roundGrowthEnabled && last === settings.rounds) {
-    notices.push(`Рост очков начнётся с раунда ${last}: это последний раунд партии`);
+    notices.push(growthNotice(last));
   }
   return { ...settings, roundGrowthStartRound: last };
 }
@@ -144,14 +145,14 @@ export function handleUpdateLobby(
   const notices: string[] = [];
   if (hasEnabledBot && requestedDuration < 60) {
     requestedDuration = 60;
-    notices.push('Длительность раунда не может быть меньше 60 с при включённых ИИ');
+    notices.push(engine.en.minDuration);
   }
 
   // A country this build does not know (a stale client, a forged message) keeps the old region.
   let region = state.settings.region;
   if (patch.region !== undefined) {
     if (isKnownRegion(patch.region)) region = patch.region;
-    else notices.push('Такого региона нет в этой версии игры. Обновите страницу');
+    else notices.push(engine.en.missingRegion);
   }
   const goal = { ...state.settings, ...patch };
   const pauseEveryRounds = isDynamicGoal(goal)

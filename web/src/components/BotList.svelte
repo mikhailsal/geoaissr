@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { botCopy as ui, botReason } from '../i18n/bots';
+
   import { Plus, Square, SquareCheck } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { addOffHint, lobbyCapacity } from '../lib/lobby-number';
   import { MAX_SAVED_BOTS, type ClientViewState } from '$shared/protocol';
   import { eyesModel } from '$shared/play-style';
   import { formatSecondsOnly } from '../i18n/format';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { fallbackNote } from '../lib/play-style';
   import { currentVisionCheck } from './bot-list-vision';
   import LobbyDialog from './LobbyDialog.svelte';
@@ -109,14 +111,10 @@
       errorMessage.scrollIntoView({ block: 'nearest' });
     } else if (kind === 'add' || kind === 'copy') {
       announcement =
-        kind === 'copy'
-          ? 'Копия создана. ИИ выключен.'
-          : bots.at(-1)?.enabled
-            ? 'ИИ добавлен.'
-            : 'ИИ добавлен и выключен.';
+        kind === 'copy' ? ui.copyCreated : bots.at(-1)?.enabled ? ui.added : ui.addedOff;
       focusRow(bots.length - 1);
     } else if (kind === 'remove') {
-      announcement = 'ИИ удалён.';
+      announcement = ui.removed;
     } else if (button.disabled) {
       button.closest('li')?.querySelector<HTMLButtonElement>('.settings')?.focus();
     } else {
@@ -125,10 +123,10 @@
   });
 </script>
 
-<LobbyDialog title="Список ИИ" {onClose} onCancel={cancel}>
+<LobbyDialog title={ui.list} {onClose} onCancel={cancel}>
   <div class="summary">
     <div aria-live="polite" aria-atomic="true">
-      <p>Играют: {capacity.playing} · Сохранено: {bots.length} из {MAX_SAVED_BOTS}</p>
+      <p>{ui.counts(capacity.playing, bots.length, MAX_SAVED_BOTS)}</p>
       <p class:warning={capacity.overfull !== null}>{capacity.seats}</p>
     </div>
     <button
@@ -142,13 +140,12 @@
         announcement = '';
         submitted = { kind: 'add', button: add };
         onAdd();
-      }}><Plus size={18} aria-hidden="true" />Добавить ИИ</button
+      }}><Plus size={18} aria-hidden="true" />{ui.add}</button
     >
   </div>
   {#if full}
     <p id={limitId} class="limit">
-      Сохранено максимум ИИ: {MAX_SAVED_BOTS}. Чтобы добавить или скопировать ИИ, удалите одного из
-      списка.
+      {ui.maxSaved(MAX_SAVED_BOTS)}
     </p>
   {/if}
   {#if capacity.enableBlocked}
@@ -157,18 +154,18 @@
     </p>
     {#if !full}<p id={addHintId} class="limit">{addOffHint}</p>{/if}
   {:else}
-    <p class="limit">Выключенные ИИ не занимают мест в партии.</p>
+    <p class="limit">{ui.noSeatsUsed}</p>
   {/if}
   <p role="status" class="sr-only">{announcement}</p>
   {#if !connected || error}
     <p class="warning" bind:this={errorMessage} role="alert">
-      {connected ? error : 'Нет соединения'}
+      {connected ? error : ui.offline}
     </p>
   {/if}
   <ul bind:this={list}>
     {#each bots as bot, index (bot.id)}
       {@const label = bots.some((other) => other.id !== bot.id && other.name === bot.name)
-        ? `ИИ №${index + 1} · ${bot.name}`
+        ? `${ui.duplicate(index + 1)} · ${bot.name}`
         : bot.name}
       {@const blocked = !bot.enabled && capacity.enableBlocked !== null}
       {@const check = currentVisionCheck(bot, view.availableHarnesses)}
@@ -179,14 +176,14 @@
             <strong>{label}</strong>
             <p class="model">
               {#if bot.harness === 'api'}API ·
-              {/if}{bot.model} · {#if bot.playStyle === 'detective'}{RU.playStyle.detective} · {RU
-                  .playStyle.eyes}: {eyesModel(bot).model}{:else}{RU.playStyle.intuit}{/if}
+              {/if}{bot.model} · {#if bot.playStyle === 'detective'}{UI.playStyle.detective} · {UI
+                  .playStyle.eyes}: {eyesModel(bot).model}{:else}{UI.playStyle.intuit}{/if}
             </p>
           </div>
           <button
             class="btn toggle"
             type="button"
-            aria-label={`Участвует: ${label}`}
+            aria-label={`${ui.playing}: ${label}`}
             aria-pressed={bot.enabled}
             disabled={busy || blocked}
             aria-describedby={blocked ? seatId : undefined}
@@ -200,15 +197,15 @@
             {:else}
               <Square size={18} aria-hidden="true" />
             {/if}
-            Участвует</button
+            {ui.playing}</button
           >
         </div>
-        {#if blocked}<p class="warning">Нет места в партии. Выключите другого ИИ.</p>{/if}
+        {#if blocked}<p class="warning">{ui.full}</p>{/if}
         {#if fallback}<p class="model">{fallback}</p>{/if}
-        {#if bot.disabledReason}<p class="warning">{bot.disabledReason}</p>{/if}
+        {#if bot.disabledReason}<p class="warning">{botReason(bot.disabledReason)}</p>{/if}
         <div class="bottom">
           {#if confirming === bot.id}
-            <p id={questionId}>Удалить ИИ „{label}“?</p>
+            <p id={questionId}>{ui.confirm(label)}</p>
             <div class="actions">
               <button
                 class="btn cancel"
@@ -217,7 +214,7 @@
                 type="button"
                 onclick={() => {
                   void setConfirmation(null);
-                }}>Отмена</button
+                }}>{ui.cancel}</button
               >
               <button
                 class="btn btn-danger"
@@ -228,59 +225,59 @@
                   announcement = '';
                   submitted = { kind: 'remove', button: event.currentTarget };
                   onRemove(bot.id);
-                }}>Удалить</button
+                }}>{ui.remove}</button
               >
             </div>
           {:else}
             <p class="vision" aria-live="polite">
-              {#if checkingVisionBotIds.has(bot.id)}{RU.lobby.visionRunning}
-              {:else if !check}Зрение: не проверено
+              {#if checkingVisionBotIds.has(bot.id)}{UI.lobby.visionRunning}
+              {:else if !check}{ui.visionUnknown}
               {:else if check.passed}<span class="passed"
-                  >Зрение: проверено за {formatSecondsOnly(check.elapsedMs / 1000)}</span
+                  >{ui.visionTime} {formatSecondsOnly(check.elapsedMs / 1000)}</span
                 >
-              {:else}<span class="warning">Зрение: ошибка</span>{/if}
+              {:else}<span class="warning">{ui.visionError}</span>{/if}
             </p>
             <div class="actions">
               <button
                 class="btn settings"
                 type="button"
-                aria-label={`Настройки: ${label}`}
+                aria-label={`${ui.settings}: ${label}`}
                 onclick={(event) => {
                   if (!pending || submitted?.kind !== 'remove') {
                     selected = { id: bot.id, index };
                     confirming = null;
                   }
                   onEdit(event, bot.id);
-                }}>Настройки</button
+                }}>{ui.settings}</button
               >
               <button
                 class="btn"
                 type="button"
-                aria-label={`Копировать: ${label}`}
+                aria-label={`${ui.copy}: ${label}`}
                 disabled={busy || full}
                 aria-describedby={full ? limitId : undefined}
                 onclick={(event) => {
                   announcement = '';
                   submitted = { kind: 'copy', button: event.currentTarget };
                   onCopy(bot.id);
-                }}>Копировать</button
+                }}>{ui.copy}</button
               >
               <button
                 class="btn remove"
                 type="button"
-                aria-label={`Удалить: ${label}`}
+                aria-label={`${ui.remove}: ${label}`}
                 disabled={busy}
                 onclick={() => {
                   selected = { id: bot.id, index };
                   void setConfirmation(bot.id);
-                }}>Удалить</button
+                }}>{ui.remove}</button
               >
             </div>
           {/if}
         </div>
       </li>
     {:else}
-      <li>В списке пока нет ИИ.</li>
+      <li>{ui.empty}</li>
     {/each}
   </ul>
 </LobbyDialog>

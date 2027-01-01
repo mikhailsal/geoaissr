@@ -29,8 +29,7 @@
     "web/tests/**/*.ts",
     "web/src/**/*.test.ts",
     "web/src/accounts/leave-warning.ts",
-    "web/src/i18n/format.ts",
-    "web/src/i18n/ru.ts",
+    "web/src/i18n/*.ts",
     "web/src/lib/camera-geometry.ts",
     "web/src/lib/clock.ts",
     "web/src/lib/country-flag-index.ts",
@@ -98,6 +97,7 @@
     "web/src/lib/street-view-imagery.ts",
     "web/src/lib/visible-frame.ts",
     "web/src/lib/team-score-scale.ts",
-    "web/src/lib/trail-camera.ts"
+    "web/src/lib/trail-camera.ts",
+    "web/src/lib/wardrobe/catalog.ts"
   ]
 }

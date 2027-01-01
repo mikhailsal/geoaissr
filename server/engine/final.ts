@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { exhausted } from './dejavu-match.ts';
 import { forfeitDamage, isLastRound } from './goals.ts';
 import { planMixedCamera } from './camera.ts';
@@ -34,7 +35,7 @@ export function finishForfeitIfDecided(state: RoomState, now: number): ReduceOut
   const waiting = state.phase === 'ROUND_RESULTS' && state.results?.awaitingPlayers;
   if ((state.phase === 'ROUND_LOADING' || waiting) && isLastRound(state)) {
     return finishMatch(state, now, [
-      { type: 'stop_all_bots', reason: 'партия завершена' },
+      { type: 'stop_all_bots', reason: engine.en.matchEnded },
       { type: 'clear_round_images' },
     ]);
   }
@@ -80,7 +81,7 @@ export function handleEndMatch(state: RoomState, playerId: string, now: number):
 
   return {
     ...finishMatch(state, now, [
-      { type: 'stop_all_bots', reason: 'партия завершена хостом' },
+      { type: 'stop_all_bots', reason: engine.en.hostEnded },
       { type: 'clear_round_images' },
     ]),
     ack: 'ok',
@@ -136,10 +137,10 @@ export function finishExhausted(state: RoomState, now: number): ReduceOutput {
     roundNumber,
     loadingOrActive: null,
     damageForfeits: forfeits && Object.fromEntries(forfeits),
-    stopReason: 'Общие панорамы «Дежавю» закончились. Партия завершена без победителя.',
+    stopReason: engine.en.exhausted,
   };
   return finishMatch(stopped, now, [
-    { type: 'stop_all_bots', reason: 'партия завершена' },
+    { type: 'stop_all_bots', reason: engine.en.matchEnded },
     { type: 'clear_round_images' },
   ]);
 }

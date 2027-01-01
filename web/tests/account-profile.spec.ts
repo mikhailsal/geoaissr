@@ -1,5 +1,6 @@
 import { capture } from './results-screens';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './russian-ui';
 import { enroll, startRooms } from './account-rooms-helpers';
 import { closeLobbyDialog } from './lobby-navigation';
 

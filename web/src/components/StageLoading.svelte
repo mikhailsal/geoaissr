@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { onMount, tick } from 'svelte';
 
   let { onCover }: { onCover: (covered: boolean) => void } = $props();
@@ -76,22 +77,15 @@
 
 <span hidden bind:this={anchor}></span>
 {#if message}
-  <div
-    class="loading-screen"
-    use:isolate
-    tabindex="-1"
-    role="group"
-    aria-label="Загрузка персонажей"
-  >
+  <div class="loading-screen" use:isolate tabindex="-1" role="group" aria-label={lobby.loading}>
     <div role="status">
       <span class="orbit" aria-hidden="true"></span>
-      <strong>Загружаем персонажей</strong>
-      <progress value={ready} max={Math.max(total, 1)} aria-label="Готовность персонажей"
-      ></progress>
-      {#if total}<span>{ready} из {total}</span>{/if}
+      <strong>{lobby.loadingTitle}</strong>
+      <progress value={ready} max={Math.max(total, 1)} aria-label={lobby.progress}></progress>
+      {#if total}<span>{lobby.count(ready, total)}</span>{/if}
     </div>
     {#if slow}<button type="button" class="btn" onclick={() => (dismissed = true)}
-        >Открыть лобби</button
+        >{lobby.open}</button
       >{/if}
   </div>
 {/if}

@@ -1,3 +1,4 @@
+import { accountText, shellText } from '../i18n/shell';
 import { api, RequestError, withSessionLock, type Account } from './api';
 
 export type EndSession = (
@@ -58,10 +59,10 @@ export function createSessionActivity(expired: () => void) {
         // Another tab may have switched the shared cookie since the last poll.
         const { account } = await api<{ account: Account | null }>('account/me', undefined, signal);
         if (account?.profileId !== profileId) {
-          throw new RequestError(409, 'Аккаунт изменился. Обновите страницу.');
+          throw new RequestError(409, accountText.changed);
         }
         const result = await api<{ ok: boolean }>(`account/${action}`, body, signal);
-        if (!result.ok) throw new RequestError(500, 'Не удалось завершить сеанс.');
+        if (!result.ok) throw new RequestError(500, shellText.sessionFailed);
       });
       if (!signal.aborted) location.replace('/');
     } catch (error) {

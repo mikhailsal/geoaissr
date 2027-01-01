@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { botCopy as ui, botReason } from '../i18n/bots';
+  import { locale } from '../i18n/locale';
+  import { serviceMessage } from '../i18n/service';
   import { apiStartProblem } from '$shared/api-opponents';
   import type { ApiModelInfo, BotSlotLobbyView, HarnessCatalogEntry } from '$shared/protocol';
   import { formatSecondsOnly } from '../i18n/format';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import type { VisionToast } from '../lib/game-store.svelte';
   import { currentVisionCheck } from './bot-list-vision';
 
@@ -29,30 +32,33 @@
   }: Props = $props();
 
   const groups = [
-    { source: 'free', label: 'OpenRouter · бесплатно' },
+    { source: 'free', label: ui.openRouter },
     { source: 'arena', label: 'Arena' },
-    { source: 'configured', label: 'Добавлены владельцем' },
+    { source: 'configured', label: ui.configured },
   ] as const;
-  const dollars = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 6 });
+  const dollars = new Intl.NumberFormat(locale, { maximumSignificantDigits: 6 });
   const price = (value: number | undefined) =>
     value === undefined ? '—' : `$${dollars.format(value)}`;
 
   function rate(model: ApiModelInfo): string {
     const { inputUsdPerMillion: input, outputUsdPerMillion: output } = model;
-    if (model.source === 'free') return 'бесплатно';
-    if (input === undefined && output === undefined) return 'цена неизвестна';
-    return `вход ${price(input)} · выход ${price(output)} за 1 млн токенов`;
+    if (model.source === 'free') return ui.free;
+    if (input === undefined && output === undefined) return ui.unknownPrice;
+    return ui.rate(price(input), price(output));
   }
 
   const panelId = $props.id();
   const selected = $derived(models.find((model) => model.id === slot.model));
   const check = $derived(currentVisionCheck(slot, availableHarnesses));
-  const problem = $derived(apiStartProblem(slot, availableHarnesses));
+  const problem = $derived.by(() => {
+    const reason = apiStartProblem(slot, availableHarnesses);
+    return reason && serviceMessage(reason);
+  });
 </script>
 
 <div class="slot-group panel">
   <label class="slot-field">
-    <span class="slot-label">Модель API</span>
+    <span class="slot-label">{ui.apiModel}</span>
     <select
       class="field-select"
       disabled={!isHost || !models.length || isCheckingVision}
@@ -64,7 +70,7 @@
       }}
     >
       {#if !selected}
-        <option value={slot.model} disabled>{slot.model} — недоступна</option>
+        <option value={slot.model} disabled>{slot.model} — {ui.unavailable}</option>
       {/if}
       {#each groups as group (group.source)}
         {@const choices = models.filter((model) => model.source === group.source)}
@@ -81,12 +87,11 @@
   <div id="{panelId}-price" class="slot-hint">
     {#if selected}
       {selected.id} · {rate(selected)}
-    {:else if models.length}{problem}{:else}Нет доступных моделей API. Выберите CLI или выключите
-      бота.{/if}
+    {:else if models.length}{problem}{:else}{ui.noApi}{/if}
   </div>
   <div id="{panelId}-hint" class="slot-hint">
-    До старта модель должна прочитать код на картинке и вызвать инструменты через API.
-    {#if selected && selected.source !== 'free'}Проверка и игра могут быть платными.{/if}
+    {ui.apiHint}
+    {#if selected && selected.source !== 'free'}{ui.paid}{/if}
   </div>
   <div class="actions">
     <button
@@ -97,21 +102,21 @@
       aria-describedby="{panelId}-hint {panelId}-status"
       onclick={onCheckVision}
     >
-      {isCheckingVision ? RU.lobby.visionRunning : RU.lobby.visionBtn}
+      {isCheckingVision ? UI.lobby.visionRunning : UI.lobby.visionBtn}
     </button>
     <div class="status" id="{panelId}-status" role="status">
       {#if !isCheckingVision && visionToast && !visionToast.passed && visionToast.message !== check?.error}
-        <div class="error">Последняя попытка: {visionToast.message}</div>
+        <div class="error">{ui.last}: {botReason(visionToast.message)}</div>
       {/if}
       {#if isCheckingVision}
-        Проверяем зрение и вызов инструментов…
+        {ui.checking}
       {:else if check?.passed && !problem}
-        <strong>Проверка пройдена</strong> за {formatSecondsOnly(check.elapsedMs / 1000)}.
+        <strong>{ui.passed}</strong> {ui.elapsed} {formatSecondsOnly(check.elapsedMs / 1000)}.
       {:else if check && !check.passed}
-        <span class="error">{check.error || 'Проверка не пройдена.'}</span>
-        До старта повторите проверку или выберите другую модель.
+        <span class="error">{botReason(check.error || ui.failed)}</span>
+        {ui.retryCheck}
       {:else if selected}
-        {#if slot.lastVisionCheck?.passed}Предыдущая проверка больше не действует.{/if}
+        {#if slot.lastVisionCheck?.passed}{ui.invalid}{/if}
         {problem}
       {/if}
     </div>

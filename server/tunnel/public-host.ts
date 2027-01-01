@@ -18,13 +18,13 @@ export function parsePublicOrigin(val: string): string {
   } catch {
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
-      causeDetail: 'Некорректный URL для --public-url',
+      causeDetail: 'Invalid URL for --public-url',
     });
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
-      causeDetail: `--public-url должен начинаться с http:// или https://`,
+      causeDetail: `--public-url must start with http:// or https://`,
     });
   }
   if (
@@ -37,14 +37,14 @@ export function parsePublicOrigin(val: string): string {
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
       causeDetail:
-        '--public-url должен указывать на корень сайта без учётных данных, параметров запроса и фрагмента',
+        '--public-url must point to the site root without credentials, query parameters or a fragment',
     });
   }
   if (isLocalHost(parsed.hostname)) {
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
       causeDetail:
-        'Укажите доступный гостям адрес --public-url или используйте --no-tunnel для локальной игры',
+        'Set --public-url to an address guests can reach or use --no-tunnel to play locally',
     });
   }
   return parsed.origin;

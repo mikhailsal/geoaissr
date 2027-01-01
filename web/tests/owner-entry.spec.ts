@@ -1,5 +1,6 @@
 import { expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 
 function ownerEntry(invite: string, origin: string): string {
@@ -73,7 +74,7 @@ test('remote entry accepts the existing local owner profile code and identifies 
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const remote = await browser.newPage();
+  const remote = await ruPage(browser);
   try {
     await page.goto(server.hostUrl);
     await register(page, 'Владелец');

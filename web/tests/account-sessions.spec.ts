@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { enroll, startRooms } from './account-rooms-helpers';
 
 const activity = '**/api/account/activity';
@@ -93,7 +94,7 @@ test('visible returns and input renew the session, unlike hidden loads, polls an
   browser,
 }) => {
   const server = await startRooms();
-  const page = await browser.newPage({ hasTouch: true });
+  const page = await ruPage(browser, { hasTouch: true });
   try {
     await page.clock.install();
     await enroll(page, server.url, 'owner');
@@ -135,8 +136,8 @@ test('single logout leaves another browser signed in, failed logout-all does not
   browser,
 }) => {
   const server = await startRooms();
-  const second = await browser.newPage();
-  const guest = await browser.newPage();
+  const second = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await enroll(page, server.url, 'owner');
     await page.getByRole('button', { name: 'Пригласить игрока' }).click();

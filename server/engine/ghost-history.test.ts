@@ -76,7 +76,7 @@ function pendingLobby() {
       type: 'player_join',
       playerId: 'host',
       profileId: 'host-profile',
-      name: 'Хост',
+      name: 'Host',
       secret: 's',
       color: 'p-1',
       isHost: true,

@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { roundCopy } from '../i18n/round';
   import { MAX_ROUND_SCORE, applyRoundGrowth, roundGrowthFactor } from '$shared/score';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
-  import { formatPercentRu } from '../i18n/format';
-  import { RU } from '../i18n/ru';
+  import { formatPercent } from '../i18n/format';
+  import { UI } from '../i18n/messages';
 
   // A replay of a match without growth has no settings to pass.
   let {
@@ -18,11 +19,11 @@
   <span
     class="growth"
     data-testid="round-growth-tag"
-    title={RU.round.growthTitle(applyRoundGrowth(MAX_ROUND_SCORE, roundNumber, settings))}
+    title={UI.round.growthTitle(applyRoundGrowth(MAX_ROUND_SCORE, roundNumber, settings))}
   >
-    {#if compact}<span class="sr-only">очки&nbsp;</span>+{formatPercentRu(
+    {#if compact}<span class="sr-only">{roundCopy.points}&nbsp;</span>+{formatPercent(
         (factor - 1) * 100,
-      )}%{:else}{RU.round.growthTag(factor)}{/if}
+      )}%{:else}{UI.round.growthTag(factor)}{/if}
   </span>
 {/if}
 

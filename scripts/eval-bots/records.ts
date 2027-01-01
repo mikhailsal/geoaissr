@@ -20,14 +20,14 @@ export interface StepText {
  * `reason` of the `bot_finished` event the runner emits when no bot process could be started
  * (see `dispatchBotLaunchFailure` in server/bots/process.ts). It is infrastructure, not a result.
  */
-export const LAUNCH_FAILURE_REASON = 'сбой запуска';
+export const LAUNCH_FAILURE_REASON = 'launch failed';
 
 /**
  * Start of the `bot_finished` reason for a CLI that exited with a non-zero code (see
  * `reportBotExit` in server/bots/process.ts). With no tool call before it, the model never
  * played (missing credentials, a bad launch option): infrastructure, not a result.
  */
-export const PROCESS_ERROR_REASON_PREFIX = 'ошибка процесса';
+export const PROCESS_ERROR_REASON_PREFIX = 'process error';
 
 /** Tool-call audit counted from the runner's dispatch diagnostics; null when not observable. */
 export interface ToolAudit {

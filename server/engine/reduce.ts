@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { advanceGhosts, handleGhostTick } from './ghost-clock.ts';
 import { handleGhostSelection, refreshGhostLobby } from './ghost-lobby.ts';
@@ -214,10 +215,10 @@ function handleDeadlineTick(
   if (event.kind === 'results') return handleResultsDeadline(state, now);
   if (state.phase !== 'ROUND_ACTIVE' || !state.loadingOrActive) return { state, effects: [] };
   if (event.kind === 'round') {
-    return finishActiveRoundToResults(state, now, 'истекло время раунда');
+    return finishActiveRoundToResults(state, now, engine.en.roundExpired);
   }
   if (event.kind === 'wait') {
-    return finishActiveRoundToResults(state, now, 'истекло окно ожидания ИИ');
+    return finishActiveRoundToResults(state, now, engine.en.waitExpired);
   }
   const botId = event.botId;
   const bot = botId ? state.loadingOrActive.bots[botId] : undefined;
@@ -229,8 +230,8 @@ function handleDeadlineTick(
       bots: {
         ...state.loadingOrActive.bots,
         [botId]: closeThinkingBot(bot, now, {
-          abort: 'истек бюджет времени бота',
-          termination: 'истек бюджет времени',
+          abort: engine.en.botExpired,
+          termination: engine.en.budgetExpired,
         }),
       },
     },
@@ -291,7 +292,7 @@ function handleMiscStateEvent(state: RoomState, event: EngineEvent): ReduceOutpu
     case 'bot_wins_reset_result': {
       if (!event.ok)
         return {
-          state: { ...state, winsWarning: 'Не удалось сохранить сброс побед ИИ.' },
+          state: { ...state, winsWarning: engine.en.resetWinsFailed },
           effects: [],
         };
       const bots = state.settings.bots.map((b) =>

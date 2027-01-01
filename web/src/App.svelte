@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountText, shellText } from './i18n/shell';
   import { accountRoomId } from './lib/account-room';
   function profileLogout() {
     if (!accountRoomId()) {
@@ -187,21 +188,21 @@
   {#if store.showCodeNotice}
     <div class="save-code-notice panel" role="status">
       <p>
-        <strong>Профиль создан. Вы уже в игре.</strong>
-        Сохраните код профиля, если хотите войти с другого устройства или по новой ссылке.
+        <strong>{accountText.created}</strong>
+        {accountText.keepCode}
       </p>
       <button
         class="btn"
         onclick={(event) => {
           if (lobby) lobby.openProfile(event);
           else openProfile(event);
-        }}>Показать код</button
+        }}>{accountText.showCode}</button
       ><button
         class="btn"
         onclick={() => {
           store.showCodeNotice = false;
           if (view?.phase === 'LOBBY') window.scrollTo(0, 0);
-        }}>Понятно</button
+        }}>{shellText.gotIt}</button
       >
     </div>
   {/if}
@@ -236,7 +237,7 @@
 
 <div class="app-shell">
   {#if hasProfile && !inGamePhase}<button type="button" class="btn owner-menu" onclick={openProfile}
-      >Профиль</button
+      >{shellText.profile}</button
     >{/if}
   {#if inGamePhase && view && view.phase !== 'LOBBY'}
     {@render profileNotice()}
