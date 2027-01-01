@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { decodeClientMessage } from './ws-decode.ts';
 import { handlePing, acceptDiagnostics, type PendingDiagnostics } from './ws-entry.ts';
 import { displacesPendingJoin } from './ws-pending-join.ts';
 import {
@@ -7,7 +7,6 @@ import {
   handleHelloMsg,
   handleJoinMsg,
   handleProfileLogin,
-  profileError,
   handleProfileEdit,
 } from './ws-auth.ts';
 import type { ServerWebSocket } from 'bun';
@@ -18,12 +17,7 @@ import { pruneAvatarTurns, relayAvatarGesture } from './avatar-gestures.ts';
 import { LockedMounts } from './ws-locked-pano.ts';
 import { handleAudioPreferences } from './ws-audio.ts';
 import { createRoundPinCollection } from './round-pins.ts';
-import {
-  MAX_WS_MESSAGE_BYTES,
-  clientMessageSchema,
-  type AckResult,
-  type ClientMessage,
-} from '../../shared/protocol.ts';
+import { type AckResult, type ClientMessage } from '../../shared/protocol.ts';
 import type { BotRunner } from '../bots/runner.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import { type RoomState } from '../engine/types.ts';
@@ -78,6 +72,7 @@ export interface WsClientData {
   authenticatedAt: number | null;
   pendingAction?: Promise<void>;
   pendingActionCount?: number;
+  lobbySeq?: number;
   pendingProfileEnrollment?: boolean;
   browserId?: string;
   pendingDiagnostics?: PendingDiagnostics;
@@ -231,10 +226,18 @@ function handleAuthenticatedAction(
   }
 
   if (msg.type === 'client_error') ctx.record?.(ctx, ws, { maps: msg });
-  const mappedResult =
-    msg.type === 'avatar_gesture' || msg.type === 'avatar_spin' || msg.type === 'avatar_turn'
-      ? relayAvatarGesture(ctx, ws, playerId, msg)
-      : dispatchEngineClientMessage(ctx.shell, playerId, msg);
+  // Dispatch publishes the changed snapshot synchronously, before the ack. Correlate it
+  // only on this socket; a retry must not settle on another request's broadcast.
+  if (msg.type === 'lobby_ready' || msg.type === 'lobby_unready') ws.data.lobbySeq = msg.seq;
+  let mappedResult: AckResult;
+  try {
+    mappedResult =
+      msg.type === 'avatar_gesture' || msg.type === 'avatar_spin' || msg.type === 'avatar_turn'
+        ? relayAvatarGesture(ctx, ws, playerId, msg)
+        : dispatchEngineClientMessage(ctx.shell, playerId, msg);
+  } finally {
+    ws.data.lobbySeq = undefined;
+  }
   acknowledgeAction(ws, playerId, msg.seq, mappedResult);
 }
 
@@ -282,57 +285,6 @@ function dispatchOrderedAction(
     ws.data.pendingActionCount = (ws.data.pendingActionCount ?? 1) - 1;
   };
   void pending.then(clear, clear);
-}
-
-function routeRawWsMessage(
-  ctx: CoordCtx,
-  ws: ServerWebSocket<WsClientData>,
-  raw: string | Buffer,
-): void {
-  const byteLen = typeof raw === 'string' ? Buffer.byteLength(raw, 'utf8') : raw.byteLength;
-  if (byteLen > MAX_WS_MESSAGE_BYTES) {
-    ws.close(1009, 'message_too_large');
-    return;
-  }
-  const text = typeof raw === 'string' ? raw : raw.toString('utf8');
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(text);
-  } catch {
-    return;
-  }
-  const type =
-    typeof parsedJson === 'object' && parsedJson !== null && 'type' in parsedJson
-      ? parsedJson.type
-      : undefined;
-  // Apply the per-player budget before schema validation, outside the game action queue.
-  if (type === 'telemetry') {
-    if (ws.data.authenticated) ctx.record?.(ctx, ws, { telemetry: parsedJson });
-    return;
-  }
-  const parsed = clientMessageSchema.safeParse(parsedJson);
-  if (!parsed.success) {
-    if (type === 'update_lobby' && ws.data.authenticated) {
-      const edit = z
-        .object({
-          seq: z.number().int().nonnegative(),
-          patch: z.object({}).passthrough(),
-        })
-        .safeParse(parsedJson);
-      if (edit.success && 'dejavuFilters' in edit.data.patch)
-        sendJson(ws, { type: 'ack', serverNow: Date.now(), seq: edit.data.seq, result: 'invalid' });
-    }
-    if (type === 'profile_login') {
-      if (ws.data.authenticated) ws.close(4004, 'already_authenticated');
-      else {
-        ctx.rateLimiter.recordAuthFailure(ws.data.ip);
-        profileError(ws, 'invalid_profile_token');
-      }
-    }
-    return;
-  }
-
-  routeClientMessage(ctx, ws, parsed.data);
 }
 
 function routeClientMessage(
@@ -439,6 +391,7 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
         type: 'state',
         serverNow: now,
         version: versionRef.value,
+        lobbySeq: s.data.lobbySeq,
         view: opts.shell.getView(s.data.playerId ?? '__unjoined__'),
       });
     }
@@ -476,7 +429,8 @@ export function createWsRoomCoordinator(opts: WsRoomCoordinatorOptions): WsRoomC
         opts.shell.dispatch({ type: 'player_disconnect', playerId: ws.data.playerId });
     },
     handleRawMessage: (ws, raw) => {
-      routeRawWsMessage(ctx, ws, raw);
+      const msg = decodeClientMessage(ctx, ws, raw);
+      if (msg) routeClientMessage(ctx, ws, msg);
     },
     broadcastState,
     collectRoundPins(gen) {

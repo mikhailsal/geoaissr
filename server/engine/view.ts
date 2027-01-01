@@ -1,3 +1,4 @@
+import { lobbyReminderMuted } from './lobby-readiness.ts';
 import { ghostView } from './ghost-lobby.ts';
 import { hideGhostResults, privateGhostMatch, revealedEntries } from './ghost-reveal.ts';
 import { archivedCamera, cameraView } from './camera.ts';
@@ -439,6 +440,8 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
     showMatchStandings: settings.showMatchStandings,
     pauseEveryRounds: settings.pauseEveryRounds,
     lobbyReadyIds: lobby ? state.lobbyReadyIds : undefined,
+    lobbyCancellation: lobby ? state.lobbyCancellation : undefined,
+    lobbyCancelled: lobby && lobbyReminderMuted(state, viewerId) ? true : undefined,
     ...(lobby &&
       !state.ghostMode &&
       settings.map === 'dejavu' && {

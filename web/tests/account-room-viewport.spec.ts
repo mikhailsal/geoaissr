@@ -126,6 +126,18 @@ async function exitFromRound(owner: Page, guest: Page) {
   await expect(guest.getByRole('link', { name: 'Вернуться в комнату' })).toHaveCount(0);
 }
 
+async function createLobby(page: Page, guest: Page, url: string) {
+  await enroll(page, url, 'owner');
+  await page.getByRole('button', { name: 'Пригласить игрока' }).click();
+  await enroll(guest, await page.getByLabel('Одноразовая ссылка').inputValue(), 'player');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Название комнаты').fill('Атлас');
+  await page.getByRole('button', { name: 'Создать комнату' }).click();
+  const start = page.getByRole('button', { name: 'Начать', exact: true });
+  await expect(start).toBeVisible();
+  return start;
+}
+
 // Value: protects=room controls and full-height play for both roles; fails_when=the room bar
 // displaces the game or hides an action; why_new=single-game fixtures have no account navigation;
 // seam=isolated fake rooms; no_claim=live Street View.
@@ -136,14 +148,7 @@ test('room navigation fits the lobby and live round for the owner and player', a
   const server = await startRooms();
   const guest = await browser.newPage();
   try {
-    await enroll(page, server.url, 'owner');
-    await page.getByRole('button', { name: 'Пригласить игрока' }).click();
-    await enroll(guest, await page.getByLabel('Одноразовая ссылка').inputValue(), 'player');
-    await page.keyboard.press('Escape');
-    await page.getByLabel('Название комнаты').fill('Атлас');
-    await page.getByRole('button', { name: 'Создать комнату' }).click();
-    const start = page.getByRole('button', { name: 'Начать', exact: true });
-    await expect(start).toBeVisible();
+    const start = await createLobby(page, guest, server.url);
     await guest.goto(page.url());
     await Promise.all([checkActions(page, true, 'lobby'), checkActions(guest, false, 'lobby')]);
     await readyInLobby(page, guest);
@@ -156,6 +161,63 @@ test('room navigation fits the lobby and live round for the owner and player', a
     await Promise.all([checkActions(page, true, 'round'), checkActions(guest, false, 'round')]);
     await checkDirectoryRecovery(guest);
     await exitFromRound(page, guest);
+  } finally {
+    await guest.close();
+    await server.stop();
+  }
+});
+
+async function expectLobbyBanner(guest: Page, text: string) {
+  const banner = guest.locator('.status-banner');
+  await expect(banner).toContainText(text);
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 375, height: 812 },
+    { width: 812, height: 375 },
+  ]) {
+    await guest.setViewportSize(viewport);
+    await expectViewport(guest);
+    await expect(banner).toBeInViewport({ ratio: 1 });
+    await expect(guest.locator('.ready-prompt')).toBeInViewport({ ratio: 1 });
+    await expect(guest.locator('.ready-footer button')).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        banner.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const header = document.querySelector('.scene header')?.getBoundingClientRect();
+          const action = document.querySelector('.ready-prompt')?.getBoundingClientRect();
+          const deck = document.querySelector('.deck')?.getBoundingClientRect();
+          return (
+            header &&
+            action &&
+            deck &&
+            header.bottom <= box.top &&
+            box.bottom <= Math.min(action.top, deck.top)
+          );
+        }),
+      )
+      .toBe(true);
+  }
+}
+
+test('account lobby warnings fit between the room header and guest controls', async ({
+  page,
+  browser,
+}) => {
+  const server = await startRooms();
+  const guest = await browser.newPage();
+  try {
+    await createLobby(page, guest, server.url);
+    await guest.goto(page.url());
+    await expect(guest.locator('.ready-prompt')).toBeEnabled();
+    await page.close();
+    await expectLobbyBanner(guest, 'Хост отключился');
+    await guest.locator('.ready-prompt').click();
+    await expect(guest.locator('.ready-footer button')).toContainText('Отменить');
+    await guest.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expectLobbyBanner(guest, 'Переподключаемся');
+    await expect(guest.locator('.ready-prompt')).toBeDisabled();
+    await expect(guest.locator('.ready-footer button')).toBeDisabled();
   } finally {
     await guest.close();
     await server.stop();

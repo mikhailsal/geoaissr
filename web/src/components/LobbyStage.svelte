@@ -19,7 +19,7 @@
   import LobbyPerformer from './LobbyPerformer.svelte';
   import VersionMeter from './VersionMeter.svelte';
   let {
-    headerHeight = $bindable(0),
+    statusBanner,
     view,
     avatars,
     connected,
@@ -36,7 +36,7 @@
     profileNotice,
     menu,
   }: {
-    headerHeight?: number;
+    statusBanner: Snippet<[ClientViewState]>;
     view: ClientViewState;
     avatars: LobbyAvatars;
     connected: boolean;
@@ -50,7 +50,7 @@
     onStart: (confirmed?: ConfirmedReaders) => void;
     onReady: () => void;
     readyAction: 'idle' | 'pending' | 'failed';
-    profileNotice: Snippet;
+    profileNotice: Snippet | undefined;
     menu: Snippet;
   } = $props();
 
@@ -128,9 +128,8 @@
     if (actingBot && !actor) actingBot = '';
   });
 
-  // A remote lineup change can remove a focused performer or the entire pager. The prompt also
-  // disappears without a new view, as soon as its request is on the way.
-  const focusable = $derived({ visible, prompted });
+  // Roster changes remove performers; a pending request disables both actions.
+  const focusable = $derived({ visible, readyAction, connected });
   $effect.pre(() => {
     if (focusable.visible.length && !revealFocus && scene) keepStageFocus(scene);
   });
@@ -156,7 +155,7 @@
 </script>
 
 <section bind:this={scene} class="scene" aria-label="Сцена лобби">
-  <header bind:clientHeight={headerHeight} inert={covered}>
+  <header inert={covered}>
     <div class="brand">
       <h1>{RU.appName}</h1>
       <VersionMeter showFigures />
@@ -180,13 +179,23 @@
       {/if}
     </div>
   </header>
+  <!-- Keep connection warnings in flow, clear of the header and overhead action. -->
+  <div class="stage-notices">
+    {@render statusBanner(view)}
+    {#if !view.viewerIsHost && profileNotice}
+      <div class="guest-notice" inert={covered}>{@render profileNotice()}</div>
+    {/if}
+  </div>
   <div class="lineup">
     <div class="seats" bind:contentRect={seats} inert={covered}>
       {#each visible as p, i (p.id)}
         <LobbyPerformer
           member={p}
           readiness={lobbyReadiness(view, p.id)}
-          onReady={prompted && p.id === view.viewerId ? onReady : undefined}
+          onReady={p.id === view.viewerId ? onReady : undefined}
+          {prompted}
+          {connected}
+          pending={readyAction === 'pending'}
           position={i}
           count={visible.length}
           {narrowSix}
@@ -209,9 +218,9 @@
       {/each}
     </div>
     {#if !returning}<StageLoading onCover={(value: boolean) => (covered = value)} />{/if}
-    <div class="profile-notice" inert={covered}>
-      {@render profileNotice()}
-    </div>
+    {#if view.viewerIsHost && profileNotice}
+      <div class="profile-notice" inert={covered}>{@render profileNotice()}</div>
+    {/if}
   </div>
   <footer class="deck" inert={covered}>
     {#if view.viewerIsHost && blocked}
@@ -239,16 +248,19 @@
       />
     </div>
     <div class="actions">
-      <LobbyActions
-        {view}
-        connected={connected && (!view.viewerIsHost || !blocked)}
-        {starting}
-        {readyAction}
-        {prompted}
-        {onOpenSettings}
-        {onStart}
-        {onReady}
-      />
+      <!-- Scope host confirmations to this connection, authority and lobby, not settings changes. -->
+      {#key view.viewerIsHost ? JSON.stringify([connected, view.gen, view.viewerId]) : null}
+        <LobbyActions
+          {view}
+          connected={connected && (!view.viewerIsHost || !blocked)}
+          {starting}
+          {readyAction}
+          {prompted}
+          {onOpenSettings}
+          {onStart}
+          {onReady}
+        />
+      {/key}
     </div>
   </footer>
   <p class="room-meta count" inert={covered}>
@@ -308,6 +320,29 @@
     align-items: center;
     gap: var(--sp-1);
     min-width: 0;
+  }
+  /* A new guest can use both actions before dismissing the profile instructions. */
+  .guest-notice :global(.save-code-notice) {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: var(--sp-2);
+    width: min(840px, calc(100% - var(--sp-4)));
+    margin: 0 auto;
+    padding: var(--sp-1) var(--sp-2);
+    font-size: var(--text-xs);
+    line-height: 1.2;
+  }
+  .guest-notice :global(p) {
+    margin: 0;
+  }
+  @media (max-width: 639px) {
+    .guest-notice :global(.save-code-notice) {
+      grid-template-columns: 1fr 1fr;
+    }
+    .guest-notice :global(p) {
+      grid-column: span 2;
+    }
   }
   .profile-notice {
     position: absolute;
@@ -390,14 +425,17 @@
     .scene {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(252px, 40%);
-      grid-template-rows: auto 1fr auto;
+      grid-template-rows: auto auto 1fr auto;
     }
     header {
       grid-column: 1 / -1;
       padding-block: var(--sp-1);
     }
+    .stage-notices {
+      grid-column: 1 / -1;
+    }
     .deck {
-      grid-area: 2 / 2 / span 2;
+      grid-area: 3 / 2 / span 2;
       grid-template-columns: minmax(0, 1fr);
       align-content: end;
       gap: var(--sp-1);

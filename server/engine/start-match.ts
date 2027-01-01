@@ -68,14 +68,35 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
   return reasons;
 }
 
+type StartMatchEvent = Extract<EngineEvent, { type: 'start_match' }>;
+
+function startConfirmationError(
+  state: RoomState,
+  { confirmedReaders, legacyLobby }: StartMatchEvent,
+): 'invalid' | 'forbidden' | undefined {
+  if (confirmedReaders && confirmedReaders.gen !== state.gen) {
+    return 'invalid';
+  }
+  // Legacy tabs cannot silently skip a guest who deliberately withdrew readiness.
+  const checkGuests = !legacyLobby || state.lobbyCancellation !== undefined;
+  const currentWarning = (confirmedReaders?.cancellation ?? 0) === (state.lobbyCancellation ?? 0);
+  const unconfirmed = Object.values(state.players).some(
+    (p) =>
+      p.connected &&
+      (p.finalViewerId || (checkGuests && !p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
+      (!currentWarning || !confirmedReaders?.playerIds.includes(p.id)),
+  );
+  return unconfirmed ? 'forbidden' : undefined;
+}
+
 export function handleStartMatch(
   state: RoomState,
-  { playerId, confirmedReaders, legacyLobby }: Extract<EngineEvent, { type: 'start_match' }>,
+  event: StartMatchEvent,
   now: number,
   records: readonly MatchRecord[],
   refreshQuota?: (state: RoomState) => RoomState['quotaSummary'],
 ): ReduceOutput {
-  const host = state.players[playerId];
+  const host = state.players[event.playerId];
   if (!host?.isHost) return { state, effects: [], ack: 'forbidden' };
   if (state.phase !== 'LOBBY' || host.finalViewerId) return { state, effects: [], ack: 'invalid' };
   const ghostPlan = state.ghostMode ? snapshotGhosts(state, records, now) : undefined;
@@ -99,18 +120,8 @@ export function handleStartMatch(
   if (computeStartBlockedReasons(state).length > 0) {
     return { state, effects: [], ack: 'invalid' };
   }
-  if (confirmedReaders && confirmedReaders.gen !== state.gen) {
-    return { state, effects: [], ack: 'invalid' };
-  }
-  const unconfirmed = Object.values(state.players).some(
-    (p) =>
-      p.connected &&
-      (p.finalViewerId || (!legacyLobby && !p.isHost && !state.lobbyReadyIds?.includes(p.id))) &&
-      !confirmedReaders?.playerIds.includes(p.id),
-  );
-  if (unconfirmed) {
-    return { state, effects: [], ack: 'forbidden' };
-  }
+  const rejection = startConfirmationError(state, event);
+  if (rejection) return { state, effects: [], ack: rejection };
   const freshState: RoomState = {
     ...state,
     ...(pool && {
@@ -123,6 +134,9 @@ export function handleStartMatch(
     ghostPlan: ghostPlan && structuredClone(ghostPlan),
     previousFinal: undefined,
     lobbyReadyIds: undefined,
+    lobbyCancelledIds: undefined,
+    lobbyCancelledProfiles: undefined,
+    lobbyCancellation: undefined,
     players: state.previousFinal
       ? Object.fromEntries(
           Object.entries(state.players).map(([id, p]) => [id, { ...p, finalViewerId: undefined }]),

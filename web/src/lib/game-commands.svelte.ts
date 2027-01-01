@@ -29,6 +29,8 @@ export abstract class GameCommands {
   protected abstract get client(): GeoWsClient;
   resultsAction = $state<'idle' | 'pending' | 'failed'>('idle');
   returningToLobby = $state(false);
+  // Retain the requested outcome after timeout so a delayed snapshot can clear the error.
+  private lobbyRequest: { seq: number; ready: boolean } | null = null;
   private resultsActionSeq: number | null = null;
   private resultsActionTimer: number | null = null;
   protected pendingRules = new SvelteMap<number, PendingRules>();
@@ -37,6 +39,7 @@ export abstract class GameCommands {
 
   private clearResultsAction(state: 'idle' | 'failed' = 'idle'): void {
     if (this.resultsActionTimer !== null) window.clearTimeout(this.resultsActionTimer);
+    this.lobbyRequest = null;
     this.resultsActionTimer = null;
     this.resultsActionSeq = null;
     this.resultsAction = state;
@@ -47,13 +50,32 @@ export abstract class GameCommands {
     this.clearResultsAction(result === 'ok' ? 'idle' : 'failed');
   }
 
-  protected onResultsView(prev: ClientViewState | null, view: ClientViewState): void {
+  protected onResultsView(
+    prev: ClientViewState | null,
+    view: ClientViewState,
+    lobbySeq?: number,
+  ): void {
     if (prev?.phase !== view.phase) {
       this.returningToLobby = prev?.phase === 'FINAL' && view.phase === 'LOBBY';
       this.clearPendingCards();
     }
     if (this.resultsAction === 'idle') return;
-    const readyIds = view.lobbyReadyIds ?? view.results?.readyIds;
+    if (view.phase === 'LOBBY') {
+      // Broadcasts from other sockets and previous attempts can update the roster, but
+      // cannot release the buttons while this attempt is still in flight.
+      if (
+        prev?.phase !== view.phase ||
+        prev.gen !== view.gen ||
+        prev.viewerId !== view.viewerId ||
+        prev.viewerIsHost !== view.viewerIsHost ||
+        (this.lobbyRequest !== null &&
+          this.lobbyRequest.seq === lobbySeq &&
+          this.lobbyRequest.ready === Boolean(view.lobbyReadyIds?.includes(view.viewerId)))
+      )
+        this.clearResultsAction();
+      return;
+    }
+    const readyIds = view.results?.readyIds;
     if (
       prev?.phase !== view.phase ||
       prev.roundNumber !== view.roundNumber ||
@@ -101,7 +123,7 @@ export abstract class GameCommands {
   }
 
   private sendResultsAction(
-    type: 'next_round' | 'ready_next' | 'play_again' | 'lobby_ready',
+    type: 'next_round' | 'ready_next' | 'play_again' | 'lobby_ready' | 'lobby_unready',
     fields: Record<string, unknown>,
   ): void {
     if (this.resultsAction === 'pending') return;
@@ -110,10 +132,17 @@ export abstract class GameCommands {
       this.clearResultsAction('failed');
       return;
     }
+    const request =
+      type === 'lobby_ready' || type === 'lobby_unready'
+        ? { seq, ready: type === 'lobby_ready' }
+        : null;
+    this.lobbyRequest = request;
     this.resultsActionSeq = seq;
     this.resultsAction = 'pending';
     this.resultsActionTimer = window.setTimeout(() => {
-      if (this.resultsActionSeq === seq) this.clearResultsAction('failed');
+      if (this.resultsActionSeq !== seq) return;
+      this.clearResultsAction('failed');
+      this.lobbyRequest = request;
     }, ACTION_TIMEOUT_MS);
   }
 
@@ -277,8 +306,8 @@ export abstract class GameCommands {
     this.sendResultsAction('next_round', { roundNumber, force });
   }
 
-  lobbyReady(gen: number): void {
-    this.sendResultsAction('lobby_ready', { gen });
+  lobbyReady(gen: number, ready = true): void {
+    this.sendResultsAction(ready ? 'lobby_ready' : 'lobby_unready', { gen });
   }
 
   readyNext(roundNumber: number, matchId: string): void {

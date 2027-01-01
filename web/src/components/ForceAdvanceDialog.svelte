@@ -5,6 +5,7 @@
 
   let {
     waiting,
+    cancellation,
     connected,
     question,
     goLabel,
@@ -12,6 +13,7 @@
     onContinue,
   }: {
     waiting: PlayerView[];
+    cancellation?: number;
     connected: boolean;
     question: (players: PlayerView[]) => string;
     goLabel: string;
@@ -21,7 +23,7 @@
 
   let confirmed = $state(false);
   const roster = $derived(
-    JSON.stringify(waiting.map(({ id, viewingFinal }) => [id, viewingFinal])),
+    JSON.stringify([cancellation, waiting.map(({ id, viewingFinal }) => [id, viewingFinal])]),
   );
   $effect(() => {
     // A confirmation is for the players listed when the host checked the box.
