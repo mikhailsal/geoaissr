@@ -5,13 +5,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { matchRecordSchema } from '../../shared/storage-schemas.ts';
 import { resolveAppPaths } from '../paths.ts';
+import { Barrier } from './barrier.ts';
+import { normalizeMatch } from './match-migration.ts';
 import { appendMatchRecord, readMatchRecords } from './matches.ts';
 import { checkValue, isNewer } from './preflight-schemas.ts';
 import { normalizedInventory, validateFiles } from './preflight.ts';
 import { copySnapshot, snapshot } from './snapshots.ts';
 import { player, record, viewer } from './statistics-fixtures.ts';
 import { getStatisticsMatch, getStatisticsOverview } from './statistics.ts';
-import { writers } from './write-contract.ts';
+import { installGuard, writers } from './write-contract.ts';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -50,33 +52,119 @@ function legacy(countryNameRu: string, fields: Record<string, unknown> = {}) {
   return { ...old, version: 2, rounds: [{ ...round, countryNameRu, ...fields }] };
 }
 
-test('mixed v2 and v3 history counts one country and one confusion across replays and pins', async () => {
-  const { matchesFile } = archive();
-  const old = legacy('Франция');
-  const bytes = JSON.stringify(old);
-  writeFileSync(matchesFile, bytes);
-  await appendMatchRecord(matchesFile, game('11'));
-  const lines = readFileSync(matchesFile, 'utf8').trimEnd().split('\n');
-  expect(lines[0]).toBe(bytes);
-  const appended: unknown = JSON.parse(lines[1] ?? '');
-  expect(appended).toMatchObject({ version: 3, rounds: [{ countryName: 'France' }] });
-  expect(lines[1]).not.toContain('countryNameRu');
-  const { records, skippedInvalid, skippedNewer } = readMatchRecords(matchesFile);
-  expect([records.length, skippedInvalid, skippedNewer]).toEqual([2, 0, 0]);
-  expect(records[0]).toEqual(game('10'));
-  const stats = getStatisticsOverview(records, viewer, 'self', 0);
-  expect(stats?.countries).toMatchObject([
-    { country: 'France', rounds: 2, mixups: [{ country: 'Germany', count: 2 }] },
-  ]);
-  expect(stats?.comparisons?.find((row) => row.opponentId === 'all')?.countries).toMatchObject([
-    { country: 'France', rounds: 2 },
-  ]);
-  const best = stats?.pinComparison?.best;
-  expect(best).toMatchObject({ country: 'France', pointsChange: 100 });
-  if (!best) throw new Error('Expected the v2 highlight');
-  expect(getStatisticsMatch(records, viewer.profileId, best.matchId)?.rounds[0]?.countryName).toBe(
+for (const source of ['v3 import', 'v2 append']) {
+  test(`mixed v2 history and ${source} count one country and one confusion across replays and pins`, async () => {
+    const { matchesFile } = archive();
+    const old = legacy('Франция');
+    const bytes = JSON.stringify(old);
+    const current = game('11');
+    if (source === 'v3 import')
+      writeFileSync(matchesFile, `${bytes}\n${JSON.stringify(current)}\n`);
+    else {
+      writeFileSync(matchesFile, bytes);
+      await appendMatchRecord(matchesFile, current);
+    }
+    const lines = readFileSync(matchesFile, 'utf8').trimEnd().split('\n');
+    expect(lines[0]).toBe(bytes);
+    const appended: unknown = JSON.parse(lines[1] ?? '');
+    if (source === 'v3 import') {
+      expect(appended).toMatchObject({ version: 3, rounds: [{ countryName: 'France' }] });
+      expect(lines[1]).not.toContain('countryNameRu');
+    } else {
+      expect(appended).toMatchObject({ version: 2, rounds: [{ countryNameRu: 'Франция' }] });
+      expect(lines[1]).not.toContain('"countryName"');
+    }
+    const { records, skippedInvalid, skippedNewer } = readMatchRecords(matchesFile);
+    expect([records.length, skippedInvalid, skippedNewer]).toEqual([2, 0, 0]);
+    expect(records[0]).toEqual(game('10'));
+    expect(records[1]).toEqual(current);
+    const stats = getStatisticsOverview(records, viewer, 'self', 0);
+    expect(stats?.countries).toMatchObject([
+      { country: 'France', rounds: 2, mixups: [{ country: 'Germany', count: 2 }] },
+    ]);
+    expect(stats?.comparisons?.find((row) => row.opponentId === 'all')?.countries).toMatchObject([
+      { country: 'France', rounds: 2 },
+    ]);
+    const best = stats?.pinComparison?.best;
+    expect(best).toMatchObject({ country: 'France', pointsChange: 100 });
+    if (!best) throw new Error('Expected the v2 highlight');
+    expect(
+      getStatisticsMatch(records, viewer.profileId, best.matchId)?.rounds[0]?.countryName,
+    ).toBe('France');
+  });
+}
+
+test('the guard sees the exact v2 append and inventory retains legacy labels and journals', async () => {
+  const paths = archive();
+  const { map: _map, ...row } = legacy('Германия');
+  const answer = row.rounds[0]?.answers?.[1];
+  if (!answer) throw new Error('Expected a second answer');
+  const journal = { steps: [], summary: 'Вижу знак «Берлин»' };
+  answer.bot = { journal };
+  const first = { ...row, participants: [], version: 1, region: 'airports' };
+  const second = { ...legacy('unmapped'), participants: [] };
+  const bytes = `${JSON.stringify(first)}\r\n${JSON.stringify(second)}`;
+  writeFileSync(paths.matchesFile, bytes);
+  const historical = [{ ...first, version: 2, map: 'airports', region: 'world' }, second];
+  expect(normalizedInventory(paths).matches).toEqual(historical);
+
+  const current = { ...game('11'), participants: [] };
+  const round = current.rounds[0];
+  if (!round) throw new Error('Expected a round');
+  round.countryName = 'United States of America';
+  const { countryName: _name, ...rest } = round;
+  const disk = { ...current, version: 2, rounds: [{ ...rest, countryNameRu: 'США' }] };
+  const guarded: unknown[] = [];
+  const release = installGuard(paths, {
+    barrier: new Barrier(),
+    beforeProfile() {},
+    beforeEnrollment: () => Promise.resolve(),
+    project(store, value) {
+      guarded.push({ store, value });
+      return value;
+    },
+  });
+  try {
+    await appendMatchRecord(paths.matchesFile, current);
+  } finally {
+    release();
+  }
+  expect(guarded).toEqual([{ store: 'matches', value: disk }]);
+  expect(readFileSync(paths.matchesFile, 'utf8').startsWith(`${bytes}\n`)).toBe(true);
+  expect(validateFiles(paths).matches).toEqual([first, second, disk]);
+  expect(normalizedInventory(paths).matches).toEqual([...historical, disk]);
+  const { records } = readMatchRecords(paths.matchesFile);
+  expect(records.map((match) => match.rounds[0]?.countryName)).toEqual([
+    'Germany',
     'France',
-  );
+    'United States of America',
+  ]);
+  expect(records[0]?.rounds[0]?.answers?.[1]?.bot?.journal).toEqual(journal);
+  expect(records[2]).toEqual(current);
+});
+
+test('append preserves an unmapped label verbatim but refuses a lossy readback before writing', async () => {
+  const { matchesFile } = archive();
+  const current = game('11');
+  const round = current.rounds[0];
+  if (!round) throw new Error('Expected a round');
+  round.countryName = '  Unknown  ';
+  round.targetLat = 0;
+  round.targetLng = 0;
+  await appendMatchRecord(matchesFile, current);
+  const bytes = readFileSync(matchesFile, 'utf8');
+  const written: unknown = JSON.parse(bytes);
+  expect(written).toMatchObject({ version: 2, rounds: [{ countryNameRu: '  Unknown  ' }] });
+  expect(readMatchRecords(matchesFile).records).toEqual([current]);
+  const conflict = game('12');
+  const invalid = conflict.rounds[0];
+  if (!invalid) throw new Error('Expected a round');
+  invalid.countryId = 'DEU';
+  for (const bad of [conflict, { ...current, unexpected: true }]) {
+    const error = await appendMatchRecord(matchesFile, bad).catch((e: unknown) => e);
+    expect(error).toMatchObject({ blocker: 'write_rejected' });
+    expect(readFileSync(matchesFile, 'utf8')).toBe(bytes);
+  }
 });
 
 test('v1 splits the airports map before upgrading the country and preserves journal text', () => {
@@ -148,7 +236,7 @@ test('lossless preflight rejects stale, conflicting or dropped fields without ch
   expect(isNewer('matches', current)).toBe(false);
   expect(isNewer('matches', { version: 4 })).toBe(true);
   expect(isNewer('settings', { version: 3 })).toBe(true);
-  expect(writers().find((w) => w.store === 'matches')?.format).toBe('v1+v2+v3');
+  expect(writers().find((w) => w.store === 'matches')?.format).toBe('v1+v2');
 });
 
 test('snapshot copies legacy bytes; restored preflight and the history reader agree on the target fallback', () => {
@@ -181,5 +269,7 @@ test('snapshot copies legacy bytes; restored preflight and the history reader ag
   expect(validateFiles(dest).matches).toEqual([old]);
   const { records } = readMatchRecords(dest.matchesFile);
   expect(records).toMatchObject([{ version: 3, rounds: [{ countryName: 'France' }] }]);
-  expect(normalizedInventory(dest).matches).toEqual(records);
+  const inventory = normalizedInventory(dest).matches;
+  expect(inventory).toEqual([old]);
+  expect(inventory.map(normalizeMatch)).toEqual(records);
 });

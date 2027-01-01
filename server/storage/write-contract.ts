@@ -8,7 +8,7 @@ import { buildFiles, byteOrder, digest, fail, hashSchema } from './identity.ts';
 
 const formats = {
   profiles: 'v1+v2',
-  matches: 'v1+v2+v3',
+  matches: 'v1+v2',
   settings: 'v1+v2',
   harness: 'v1',
   quota: 'v1+reset',

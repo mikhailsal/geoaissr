@@ -92,6 +92,18 @@ function playedFixtures(first: StoredProfile, second: StoredProfile) {
   return matches;
 }
 
+// All exercise rounds use Russia. Pin the exact stable disk representation independently of
+// the writer so a changed label, version or discarded field still fails the exercise.
+function diskFixture(record: MatchRecord) {
+  requireCondition(record.version === MATCH_RECORD_VERSION);
+  const countryNameRu = new Intl.DisplayNames('ru', { type: 'region' }).of('RU');
+  const rounds = record.rounds.map(({ countryName, ...round }) => {
+    requireCondition(countryName === 'Russia');
+    return { ...round, countryNameRu };
+  });
+  return { ...record, version: 2, rounds };
+}
+
 function snapshot(
   paths: AppPaths,
   result: Pick<Result, 'stage' | 'ownerId' | 'retiredCode' | 'playerIds'>,
@@ -104,7 +116,7 @@ function snapshot(
     .split(/\r?\n/)
     .filter((line) => line.trim().length > 0)
     .map((line): unknown => JSON.parse(line) as unknown);
-  requireCondition(canonical(rawMatches) === canonical(archive.records));
+  requireCondition(canonical(rawMatches) === canonical(archive.records.map(diskFixture)));
   const statistics = [result.ownerId, ...result.playerIds].map((id) => {
     const profile = profiles.getById(id);
     requireCondition(profile);

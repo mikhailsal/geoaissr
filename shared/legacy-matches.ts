@@ -8,7 +8,7 @@ export function splitLegacyRegion(region: unknown): { map: string; region: unkno
   return region === 'airports' ? { map: 'airports', region: 'world' } : { map: 'standard', region };
 }
 
-/** Version 2 added the map; version 3 stores canonical English country names. */
+/** Version 2 added the map. The version 3 domain model uses canonical English country names. */
 export const MATCH_RECORD_VERSION = 3;
 
 /** Adapt only the versioned fields. Preflight must still see every other stored key. */

@@ -44,26 +44,45 @@ export function archivedCountryName(id: string): string | undefined {
   return byIso.get(iso) ?? (territories.includes(iso) ? english.of(iso) : undefined);
 }
 
+function addUnique(index: Map<string, string | null>, key: string, value: string) {
+  // An ambiguous label must not silently pick whichever country came last.
+  index.set(key, index.has(key) && index.get(key) !== value ? null : value);
+}
+
 function legacyNames() {
   const russian = new Intl.DisplayNames('ru', { type: 'region', fallback: 'none' });
   const names = new Map<string, string | null>();
-  function add(label: string | undefined, name: string | undefined) {
-    if (!label || !name) return;
-    // An ambiguous label must not silently pick whichever country came last.
-    names.set(label, names.has(label) && names.get(label) !== name ? null : name);
+  const labels = new Map<string, string | null>();
+  const original = new Map(legacyLabels.map(([label, id]) => [id, label]));
+  for (const { name, id, iso } of REGION_COUNTRIES) {
+    addUnique(names, name, name);
+    const label = original.get(id) ?? (/^[A-Z]{2}$/.test(iso) ? russian.of(iso) : undefined);
+    if (!label) continue;
+    addUnique(names, label, name);
+    addUnique(labels, name, label);
   }
-  for (const [label, id] of legacyLabels) add(label, byId.get(id));
-  for (const name of byId.values()) add(name, name);
   for (const iso of [...byIso.keys(), ...territories]) {
     if (!/^[A-Z]{2}$/.test(iso)) continue;
     const name = archivedCountryName(`iso:${iso}`);
-    add(russian.of(iso), name);
-    add(english.of(iso), name);
+    if (!name) continue;
+    const ru = russian.of(iso);
+    const en = english.of(iso);
+    if (ru) addUnique(names, ru, name);
+    if (en) addUnique(names, en, name);
+    if (ru && !byIso.has(iso)) addUnique(labels, name, ru);
   }
-  return names;
+  return { names, labels };
 }
 
-let names: ReturnType<typeof legacyNames> | undefined;
+let index: ReturnType<typeof legacyNames> | undefined;
+
+/** Prefer the historical polygon or territory label only if it resolves back to this name. */
+export function legacyCountryLabel(name: string): string {
+  index ??= legacyNames();
+  const label = index.labels.get(name);
+  return label && index.names.get(label) === name ? label : name;
+}
+
 export type TargetCountry = (target: LatLng) => string | undefined;
 
 export function upgradeCountry(round: unknown, atTarget?: TargetCountry): unknown {
@@ -74,8 +93,8 @@ export function upgradeCountry(round: unknown, atTarget?: TargetCountry): unknow
   if (typeof countryNameRu !== 'string') return null;
   const { countryId, targetLat: lat, targetLng: lng } = rest;
   const known = typeof countryId === 'string' ? archivedCountryName(countryId) : undefined;
-  names ??= legacyNames();
-  const label = known ?? names.get(countryNameRu);
+  index ??= legacyNames();
+  const label = known ?? index.names.get(countryNameRu);
   const countryName =
     label ??
     (typeof lat === 'number' &&

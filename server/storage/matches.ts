@@ -1,3 +1,6 @@
+import { legacyCountryLabel } from '../../shared/legacy-countries.ts';
+import { canonical, fail } from './identity.ts';
+import { validateWrite } from './preflight.ts';
 import { normalizeMatch } from './match-migration.ts';
 import { asyncWrite, checkWrite } from './write-contract.ts';
 import { readFileSync } from 'node:fs';
@@ -11,14 +14,34 @@ import {
 
 const pending = new Map<string, Promise<void>>();
 
+// The stable writer contract is v2. Check the serialized row, not just the in-memory model:
+// an ID or target fallback could otherwise change a label on the next read.
+function encodeMatch(record: MatchRecord) {
+  const current = matchRecordSchema.parse(record);
+  const line = JSON.stringify({
+    ...current,
+    version: 2,
+    rounds: current.rounds.map(({ countryName, ...round }) => ({
+      ...round,
+      countryNameRu: legacyCountryLabel(countryName),
+    })),
+  });
+  const raw: unknown = JSON.parse(line);
+  validateWrite('matches', raw);
+  const expected: unknown = JSON.parse(JSON.stringify(record));
+  const restored = matchRecordSchema.parse(normalizeMatch(raw));
+  if (canonical(restored) !== canonical(expected)) fail('write_rejected');
+  return { line, raw };
+}
+
 export async function appendMatchRecord(matchesFile: string, record: MatchRecord): Promise<void> {
-  const validated = matchRecordSchema.parse(normalizeMatch(record));
+  const { line, raw } = encodeMatch(record);
   const key = path.resolve(matchesFile);
   const write = (pending.get(key) ?? Promise.resolve())
     .catch(() => undefined)
     .then(() =>
       asyncWrite(key, async () => {
-        checkWrite(key, 'matches', record);
+        checkWrite(key, 'matches', raw);
         await mkdir(path.dirname(key), { recursive: true });
         const file = await open(key, 'a+');
         try {
@@ -31,7 +54,7 @@ export async function appendMatchRecord(matchesFile: string, record: MatchRecord
             if (bytesRead !== 1) throw new Error('Could not read the match archive tail');
             if (tail[0] !== 0x0a) separator = '\n';
           }
-          await file.appendFile(`${separator}${JSON.stringify(validated)}\n`, 'utf8');
+          await file.appendFile(`${separator}${line}\n`, 'utf8');
         } finally {
           await file.close();
         }
