@@ -1,5 +1,10 @@
 import { tick } from 'svelte';
 
+// Confirmation can restore focus to the opposite action while Enter is still held.
+export function preventReadyRepeat(event: KeyboardEvent): void {
+  if (event.repeat && event.key === 'Enter') event.preventDefault();
+}
+
 function focusOwner(stage: HTMLElement, lost: Element): HTMLElement | null {
   if (lost.matches('.ready-prompt, .ready-footer button')) {
     return (

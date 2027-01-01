@@ -445,6 +445,13 @@
       padding-inline: var(--sp-1);
     }
   }
+  /* When trophies move beside the plinth, keep the lead's emote on the other side. */
+  @container (max-height: 269px) or ((max-height: 467px) and (max-width: 559px)) {
+    .crowded.prompting .action-cue:not(:empty) {
+      right: auto;
+      left: 0;
+    }
+  }
   /* With less than two full rows of height, dock trophies beside the plinth. */
   @container (max-height: 269px) {
     .crowded {

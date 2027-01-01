@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { preventReadyRepeat } from '../lib/stage-focus';
   import type { ClientViewState, PlayerView } from '$shared/protocol';
   import { RU } from '../i18n/ru';
   import ForceAdvanceDialog from './ForceAdvanceDialog.svelte';
@@ -106,6 +107,7 @@
       aria-label={lobby && !iAmReady && !pending ? RU.lobby.readyBtn : undefined}
       disabled={!connected || (!lobby && iAmReady) || pending}
       aria-busy={pending}
+      onkeydown={lobby ? preventReadyRepeat : undefined}
       onclick={onReady}
     >
       {#if pending}{pendingLabel}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { preventReadyRepeat } from '../lib/stage-focus';
   import { RU } from '../i18n/ru';
   import type { LobbyReadiness } from '../lib/lobby-readiness';
 
@@ -25,6 +26,7 @@
     class:confirmed={state === 'ready'}
     disabled={!connected || pending}
     aria-busy={pending}
+    onkeydown={preventReadyRepeat}
     onclick={onReady}
   >
     {#if pending}{RU.results.readyPending}

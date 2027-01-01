@@ -229,11 +229,15 @@ function handleAuthenticatedAction(
   // Dispatch publishes the changed snapshot synchronously, before the ack. Correlate it
   // only on this socket; a retry must not settle on another request's broadcast.
   if (msg.type === 'lobby_ready' || msg.type === 'lobby_unready') ws.data.lobbySeq = msg.seq;
-  const mappedResult =
-    msg.type === 'avatar_gesture' || msg.type === 'avatar_spin' || msg.type === 'avatar_turn'
-      ? relayAvatarGesture(ctx, ws, playerId, msg)
-      : dispatchEngineClientMessage(ctx.shell, playerId, msg);
-  ws.data.lobbySeq = undefined;
+  let mappedResult: AckResult;
+  try {
+    mappedResult =
+      msg.type === 'avatar_gesture' || msg.type === 'avatar_spin' || msg.type === 'avatar_turn'
+        ? relayAvatarGesture(ctx, ws, playerId, msg)
+        : dispatchEngineClientMessage(ctx.shell, playerId, msg);
+  } finally {
+    ws.data.lobbySeq = undefined;
+  }
   acknowledgeAction(ws, playerId, msg.seq, mappedResult);
 }
 

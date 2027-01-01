@@ -89,8 +89,8 @@ The timer recording is longer than its 15 counted seconds: the final hit is at
 +15.048 seconds, followed by its decay. Reaching zero and entering results let
 that source finish naturally; they do not restart it. Answering or ending a
 round before expiry cancels its now-inapplicable personal warning. Short event
-tails also finish across normal screen transitions. Muting, leaving the game,
-disconnecting or hiding the tab still stops playback immediately.
+tails also finish across normal screen transitions. Muting, leaving the game
+or disconnecting still stops playback immediately.
 
 The full swoosh is requested before the screen DOM updates. Loading and active
 play share the round screen, so revealing the panorama after 3–2–1 uses only its
@@ -130,7 +130,7 @@ Successor starts and current-source stops are scheduled at the same exact
 repeats complete loops while the next load is retried. A late load waits for the
 next complete loop boundary instead of cutting the audible iteration.
 
-Muting music, hiding the tab or losing the connection pauses the queue and saves
+Muting music or losing the connection pauses the queue and saves
 the audible track and its position. Resuming continues that position. Match
 final stops the queue; returning to the lobby restores its single Suspense loop.
 Each new match starts its own queue from suspense.

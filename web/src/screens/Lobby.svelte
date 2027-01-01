@@ -22,8 +22,8 @@
   import Statistics from './Statistics.svelte';
 
   interface Props {
-    headerHeight?: number;
-    profileNotice: Snippet;
+    statusBanner: Snippet<[ClientViewState]>;
+    profileNotice: Snippet | undefined;
     roomActions?: Snippet;
     view: ClientViewState;
     avatars: LobbyAvatars;
@@ -53,7 +53,7 @@
   }
 
   let {
-    headerHeight = $bindable(0),
+    statusBanner,
     profileNotice,
     roomActions,
     view,
@@ -182,7 +182,7 @@
 
 <main bind:this={stageRoot}>
   <LobbyStage
-    bind:headerHeight
+    {statusBanner}
     {view}
     {avatars}
     {connected}

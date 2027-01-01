@@ -19,7 +19,7 @@
   import LobbyPerformer from './LobbyPerformer.svelte';
   import VersionMeter from './VersionMeter.svelte';
   let {
-    headerHeight = $bindable(0),
+    statusBanner,
     view,
     avatars,
     connected,
@@ -36,7 +36,7 @@
     profileNotice,
     menu,
   }: {
-    headerHeight?: number;
+    statusBanner: Snippet<[ClientViewState]>;
     view: ClientViewState;
     avatars: LobbyAvatars;
     connected: boolean;
@@ -50,7 +50,7 @@
     onStart: (confirmed?: ConfirmedReaders) => void;
     onReady: () => void;
     readyAction: 'idle' | 'pending' | 'failed';
-    profileNotice: Snippet;
+    profileNotice: Snippet | undefined;
     menu: Snippet;
   } = $props();
 
@@ -155,7 +155,7 @@
 </script>
 
 <section bind:this={scene} class="scene" aria-label="Сцена лобби">
-  <header bind:clientHeight={headerHeight} inert={covered}>
+  <header inert={covered}>
     <div class="brand">
       <h1>{RU.appName}</h1>
       <VersionMeter showFigures />
@@ -179,9 +179,13 @@
       {/if}
     </div>
   </header>
-  {#if !view.viewerIsHost}
-    <div class="guest-notice" inert={covered}>{@render profileNotice()}</div>
-  {/if}
+  <!-- Keep connection warnings in flow, clear of the header and overhead action. -->
+  <div class="stage-notices">
+    {@render statusBanner(view)}
+    {#if !view.viewerIsHost && profileNotice}
+      <div class="guest-notice" inert={covered}>{@render profileNotice()}</div>
+    {/if}
+  </div>
   <div class="lineup">
     <div class="seats" bind:contentRect={seats} inert={covered}>
       {#each visible as p, i (p.id)}
@@ -214,7 +218,7 @@
       {/each}
     </div>
     {#if !returning}<StageLoading onCover={(value: boolean) => (covered = value)} />{/if}
-    {#if view.viewerIsHost}
+    {#if view.viewerIsHost && profileNotice}
       <div class="profile-notice" inert={covered}>{@render profileNotice()}</div>
     {/if}
   </div>
@@ -421,23 +425,17 @@
     .scene {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(252px, 40%);
-      grid-template-rows: auto 1fr auto;
+      grid-template-rows: auto auto 1fr auto;
     }
     header {
       grid-column: 1 / -1;
       padding-block: var(--sp-1);
     }
-    .scene:has(.guest-notice) {
-      grid-template-rows: auto auto 1fr auto;
-    }
-    .guest-notice {
+    .stage-notices {
       grid-column: 1 / -1;
     }
-    .scene:has(.guest-notice) .deck {
-      grid-row-start: 3;
-    }
     .deck {
-      grid-area: 2 / 2 / span 2;
+      grid-area: 3 / 2 / span 2;
       grid-template-columns: minmax(0, 1fr);
       align-content: end;
       gap: var(--sp-1);

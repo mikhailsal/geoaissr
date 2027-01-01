@@ -55,7 +55,6 @@
   const session = useAccount();
   let roundSettings = $state<{ show(): void; isOpen(): boolean }>();
   let hudHeight = $state(0);
-  let lobbyHeaderHeight = $state(0);
   let pinnedMapSize = $state<MapSize | null>(null);
   let lobby = $state<{ openProfile: (event: MouseEvent) => void }>();
   let afterProfileSave: (() => void) | undefined;
@@ -208,6 +207,29 @@
   {/if}
 {/snippet}
 
+{#snippet statusBanner(current: ClientViewState)}
+  <div
+    class="global-banner"
+    class:lobby-status={current.phase === 'LOBBY'}
+    class:round-status={roomActions &&
+      (current.phase === 'ROUND_LOADING' || current.phase === 'ROUND_ACTIVE')}
+    style:--hud-height={`${hudHeight}px`}
+  >
+    <StatusBanner
+      connectionState={store.connectionState}
+      reconnectAttempt={store.reconnectAttempt}
+      backOnline={store.backOnline}
+      hostConnected={current.hostConnected}
+      hostHasJoined={current.players.some((player) => player.isHost)}
+      tunnelChanged={current.tunnel.changedSinceStart}
+      onRetryConnect={handleRetryConnect}
+    />
+    {#if current.winsWarning}
+      <p class="wins-warning panel" role="alert">{current.winsWarning}</p>
+    {/if}
+  </div>
+{/snippet}
+
 {#if roomActions && !inGamePhase && !pending}
   <div class="room-bar panel">{@render gameActions()}</div>
 {/if}
@@ -216,29 +238,9 @@
   {#if hasProfile && !inGamePhase}<button type="button" class="btn owner-menu" onclick={openProfile}
       >Профиль</button
     >{/if}
-  {#if inGamePhase && view}
-    {#if view.phase !== 'LOBBY'}{@render profileNotice()}{/if}
-    <div
-      class="global-banner"
-      class:lobby-status={roomActions && view.phase === 'LOBBY'}
-      class:round-status={roomActions &&
-        (view.phase === 'ROUND_LOADING' || view.phase === 'ROUND_ACTIVE')}
-      style:--hud-height={`${hudHeight}px`}
-      style:--lobby-header-height={`${lobbyHeaderHeight}px`}
-    >
-      <StatusBanner
-        connectionState={store.connectionState}
-        reconnectAttempt={store.reconnectAttempt}
-        backOnline={store.backOnline}
-        hostConnected={view.hostConnected}
-        hostHasJoined={view.players.some((player) => player.isHost)}
-        tunnelChanged={view.tunnel.changedSinceStart}
-        onRetryConnect={handleRetryConnect}
-      />
-      {#if view.winsWarning}
-        <p class="wins-warning panel" role="alert">{view.winsWarning}</p>
-      {/if}
-    </div>
+  {#if inGamePhase && view && view.phase !== 'LOBBY'}
+    {@render profileNotice()}
+    {@render statusBanner(view)}
   {/if}
 
   {#if retainedPano !== null && retainedPano !== livePanoKey()}
@@ -280,10 +282,10 @@
   {:else if view.phase === 'LOBBY'}
     <Lobby
       bind:this={lobby}
-      bind:headerHeight={lobbyHeaderHeight}
+      {statusBanner}
       roomActions={roomActions ? gameActions : undefined}
       view={store.lobbyView(view)}
-      {profileNotice}
+      profileNotice={store.showCodeNotice ? profileNotice : undefined}
       avatars={store.avatars}
       returning={store.returningToLobby}
       connected={store.connectionState === 'connected'}
@@ -474,8 +476,9 @@
     top: calc(var(--hud-height) + 2 * var(--sp-3));
   }
   .lobby-status {
-    top: var(--lobby-header-height);
-    z-index: 27;
+    position: static;
+    transform: none;
+    margin-inline: auto;
   }
   .app-shell:has(:global(.menu-popover)) .round-status {
     z-index: 27;

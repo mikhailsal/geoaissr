@@ -266,6 +266,8 @@ test('a guest cut off from the room gets no cue until the current room asks agai
     await expectCue(last, false);
     await both(last, readyLabel, true);
     await expect(readyButton(last)).toBeDisabled();
+    await expect(last.locator('.status-banner')).toContainText('Переподключаемся');
+    await expect.poll(() => actionProblems(last)).toEqual([]);
     await expect(label(other, 'Дима')).toHaveCount(0);
     // The room changes while the guest is away: they are no longer the last one.
     await join(late, app.guestUrl, 'Марс');
@@ -573,6 +575,40 @@ test('with just the host a guest can alternate buttons and cancel in either dire
   }
 });
 
+test('holding Enter through a confirmation sends one command per press on either action', async ({
+  browser,
+}) => {
+  const app = await startIsolatedFakeServer({ bots: [] });
+  const [host, guest, other] = await openRoom(browser, app);
+  try {
+    const commands: string[] = [];
+    guest.on('websocket', (socket) =>
+      socket.on('framesent', ({ payload }) => {
+        const { type } = JSON.parse(payload.toString()) as { type: string };
+        if (type === 'lobby_ready' || type === 'lobby_unready') commands.push(type);
+      }),
+    );
+    await join(guest, app.guestUrl, 'Дима');
+    for (const [button, confirmed, expected] of [
+      [overhead(guest), cancelLabel, ['lobby_ready']],
+      [footer(guest), readyLabel, ['lobby_ready', 'lobby_unready']],
+    ] as const) {
+      await button.focus();
+      await guest.keyboard.down('Enter');
+      await both(guest, confirmed);
+      await expect(button).toBeFocused();
+      // A second down without an up sets KeyboardEvent.repeat on the restored toggle.
+      await guest.keyboard.down('Enter');
+      await guest.keyboard.up('Enter');
+      await both(guest, confirmed);
+      expect(commands).toEqual(expected);
+    }
+  } finally {
+    await Promise.all([host, guest, other].map((page) => page.context().close()));
+    await app.stop();
+  }
+});
+
 /** Delay cancellations in both directions, including a snapshot that outlives its ack. */
 async function holdCancellations(page: Page) {
   const requests: { deliver: () => void; refuse: () => void }[] = [];
@@ -696,13 +732,21 @@ async function verifyRestoredCancellation(
   await expect(guest.locator('article[data-gesture]')).toHaveCount(0);
 }
 
-function actionProblems(page: Page) {
-  return page.locator('.seats').evaluate((seats) => {
+function actionProblems(page: Page, waving = false) {
+  return page.locator('.seats').evaluate((seats, requireWave) => {
     const button = seats.querySelector('.ready-prompt');
     const figure = seats.querySelector('.lead .figure')?.getBoundingClientRect();
     if (!button || !figure) return ['missing action'];
     const box = button.getBoundingClientRect();
     const issues: string[] = [];
+    const lineup = seats.getBoundingClientRect();
+    if (
+      box.left < Math.max(0, lineup.left) - 0.5 ||
+      box.right > Math.min(innerWidth, lineup.right) + 0.5 ||
+      box.top < Math.max(0, lineup.top) - 0.5 ||
+      box.bottom > Math.min(innerHeight, lineup.bottom) + 0.5
+    )
+      issues.push('outside lineup or viewport');
     const lead = seats.querySelector('.lead');
     if (lead && seats.querySelectorAll('article').length === 3) {
       const feet = figure.bottom - 0.05 * lead.getBoundingClientRect().height;
@@ -713,20 +757,26 @@ function actionProblems(page: Page) {
     if (Math.abs(box.left + box.width / 2 - figure.left - figure.width / 2) > 2)
       issues.push('off center');
     if (box.bottom > figure.top + 0.5) issues.push('covers headwear');
+    const overlaps = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right - 0.5 &&
+      a.right > b.left + 0.5 &&
+      a.top < b.bottom - 0.5 &&
+      a.bottom > b.top + 0.5;
     const obstacles =
-      '.save-code-notice, .nameplate, .action-cue:not(:empty), .gesture-strip button, .stage-pages button, .wins-plate, .docked .readiness, .figure button';
+      '.scene header, .scene header button, .status-banner, .wins-warning, .save-code-notice, .nameplate, .action-cue:not(:empty), .gesture-strip button, .stage-pages button, .wins-plate, .docked .readiness, .figure button';
     for (const item of document.querySelectorAll(obstacles)) {
-      const other = item.getBoundingClientRect();
-      if (
-        box.left < other.right - 0.5 &&
-        box.right > other.left + 0.5 &&
-        box.top < other.bottom - 0.5 &&
-        box.bottom > other.top + 0.5
-      )
-        issues.push(item.className);
+      if (overlaps(box, item.getBoundingClientRect())) issues.push(item.className);
+    }
+    if (requireWave) {
+      const cue = seats
+        .querySelector('.lead[data-gesture="wave"] .action-cue:not(:empty)')
+        ?.getBoundingClientRect();
+      const trophy = lead?.querySelector('.wins-plate')?.getBoundingClientRect();
+      if (!cue?.width || !trophy?.width) issues.push('missing wave or trophy');
+      else if (overlaps(cue, trophy)) issues.push('wave covers trophy');
     }
     return issues;
-  });
+  }, waving);
 }
 
 const matrix = [
@@ -762,7 +812,13 @@ for (const [width, height] of matrix) {
       await both(guest, readyLabel);
       await expect.poll(() => stageProblems(guest)).toEqual([]);
       await expect.poll(() => actionProblems(guest)).toEqual([]);
+      await expect(guest.getByRole('article')).toHaveCount(7);
+      const idle = await positions(guest);
+      await guest.getByRole('button', { name: 'Помахать', exact: true }).click();
+      await expect.poll(() => actionProblems(guest, true)).toEqual([]);
+      await stillInPlace(guest, idle);
       await guest.getByRole('button', { name: 'Понятно', exact: true }).click();
+      await expect(guest.locator('.guest-notice')).toHaveCount(0);
       await join(other, app.guestUrl, 'Лена');
       await expect(label(guest, 'Лена')).toHaveText('Не готов');
       await both(guest, readyLabel);
@@ -869,6 +925,7 @@ test('reconnect reconciles a cancellation applied while the reply was lost', asy
   const app = await startIsolatedFakeServer({ bots: [] });
   const [host, guest, other] = await openRoom(browser, app);
   try {
+    await guest.clock.install();
     const wire = await roomWire(guest);
     await join(guest, app.guestUrl, 'Дима');
     await join(other, app.guestUrl, 'Лена');
@@ -882,10 +939,20 @@ test('reconnect reconciles a cancellation applied while the reply was lost', asy
     await footer(guest).tap();
     await expect(label(host, 'Дима')).toHaveText('Не готов');
     await both(guest, 'Отправляем…', true);
+    // Freeze the request deadline. Only allow the first reconnect timer to fire.
+    await guest.clock.pauseAt(new Date(await guest.evaluate(() => Date.now() + 1000)));
     wire.disconnect();
+    await expect(guest.locator('.status-banner')).toContainText('Переподключаемся');
+    await both(guest, cancelLabel, true);
+    await guest.clock.fastForward(1001);
     await expect(footer(guest)).toBeEnabled({ timeout: 15_000 });
     await both(guest, readyLabel);
     await expectCue(guest, false);
+    const failure = guest.getByText('Не получилось. Повторите', { exact: true });
+    await expect(failure).toHaveCount(0);
+    await guest.clock.fastForward(10_001);
+    await expect(failure).toHaveCount(0);
+    await both(guest, readyLabel);
   } finally {
     await Promise.all([host, guest, other].map((p) => p.context().close()));
     await app.stop();
