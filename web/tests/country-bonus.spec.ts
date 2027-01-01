@@ -39,7 +39,8 @@ function bonusRounds() {
   ];
   return guesses.map(({ target, ...pin }, index) => ({
     roundNumber: index + 1,
-    countryNameRu: index === 1 ? 'Чили' : 'Франция',
+    countryId: index === 1 ? 'CHL' : 'FRA',
+    countryName: index === 1 ? 'Chile' : 'France',
     targetLat: target.lat,
     targetLng: target.lng,
     humanWaitMs: null,
@@ -142,7 +143,7 @@ test('past games distinguish a Chile miss, capped hit, grown award and rounded h
     const stats = await openArchive(page, server);
     const matrix = stats.getByRole('region', { name: 'Очки по раундам' });
     const cells = matrix.getByRole('row').filter({ hasText: 'Нина' }).getByRole('cell');
-    const chile = matrix.getByRole('button', { name: /Открыть разбор.*Чили.*Р2/ });
+    const chile = matrix.getByRole('button', { name: /Открыть разбор.*Chile.*Р2/ });
     await expect(chile.locator('[data-country-flag]')).toBeVisible();
     await expect(cells.nth(1).locator('.earned')).toHaveText(/За раунд\s*\+4\s?500$/);
     await expectZero(cells.nth(1), capped);
@@ -158,7 +159,7 @@ test('past games distinguish a Chile miss, capped hit, grown award and rounded h
     await expect(
       replay
         .locator('.countries strong')
-        .filter({ hasText: 'Чили' })
+        .filter({ hasText: 'Chile' })
         .locator('[data-country-flag]'),
     ).toBeVisible();
     await expect(answer).toContainText('12 569 км');

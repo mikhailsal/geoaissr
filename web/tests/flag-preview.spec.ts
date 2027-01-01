@@ -81,9 +81,9 @@ async function chooseJapan(page: Page) {
   const trigger = settings.getByTestId('region-select');
   await trigger.click();
   const search = settings.getByTestId('region-search');
-  await search.fill('Япония');
+  await search.fill('Japan');
   await expect(settings.getByTestId('region-options').getByRole('option').first()).toHaveText(
-    'Япония',
+    'Japan',
   );
   await search.press('Enter');
   await expect(trigger).toHaveAttribute('data-value', 'country:JPN');
@@ -127,7 +127,7 @@ async function panViewport(flag: Locator) {
 
 async function scrollOption(page: Page) {
   const list = page.getByTestId('region-options');
-  const flag = list.getByRole('option', { name: 'Германия', exact: true }).locator('img');
+  const flag = list.getByRole('option', { name: 'Germany', exact: true }).locator('img');
   const search = page.getByTestId('region-search');
   const openCentered = async () => {
     await flag.evaluate((el) => {
@@ -201,7 +201,7 @@ test('scrolling during a flag press cancels only that press', async ({ page }) =
     const trigger = settings.getByTestId('region-select');
     await trigger.press('ArrowDown');
     const list = settings.getByTestId('region-options');
-    const option = list.getByRole('option', { name: 'Германия', exact: true });
+    const option = list.getByRole('option', { name: 'Germany', exact: true });
     const flag = option.locator('img');
     await flag.evaluate((img) => {
       img.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -234,7 +234,7 @@ test('region flag disappears on the first small scroll and releases the picker',
     const settings = await openLobbyDialog(page, 'Настройки партии');
     await settings.getByTestId('region-select').click();
     const list = settings.getByTestId('region-options');
-    const flag = list.getByRole('option', { name: 'Германия', exact: true }).locator('img');
+    const flag = list.getByRole('option', { name: 'Germany', exact: true }).locator('img');
     await flag.evaluate(async (el: HTMLImageElement) => {
       await document.fonts.ready;
       el.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -272,7 +272,7 @@ test('region flag disappears on the first small scroll and releases the picker',
       expect(top - before).toBeCloseTo(-offset, 1);
       await expect(search).toBeFocused();
     }
-    await list.getByRole('option', { name: 'Германия', exact: true }).click();
+    await list.getByRole('option', { name: 'Germany', exact: true }).click();
     const trigger = settings.getByTestId('region-select');
     await expect(trigger).toHaveAttribute('data-value', 'country:DEU');
     await expect(trigger).toBeFocused();
@@ -284,9 +284,9 @@ test('region flag disappears on the first small scroll and releases the picker',
 async function filterRetainedOption(search: Locator) {
   const page = search.page();
   const options = page.getByTestId('region-options').getByRole('option');
-  await search.fill('Австр');
-  await expect(options).toHaveText(['Австралия', 'Австрия']);
-  const flag = options.filter({ hasText: 'Австрия' }).locator('img');
+  await search.fill('Austr');
+  await expect(options).toHaveText(['Australia', 'Austria']);
+  const flag = options.filter({ hasText: 'Austria' }).locator('img');
   const list = page.getByTestId('region-options');
   await list.evaluate((el) => {
     el.addEventListener(
@@ -308,8 +308,8 @@ async function filterRetainedOption(search: Locator) {
   await expectPreview(flag);
   await expect(search).toBeFocused();
   const top = await flag.evaluate((el) => el.getBoundingClientRect().top);
-  await page.keyboard.insertText('и');
-  await expect(options).toHaveText(['Австрия']);
+  await page.keyboard.insertText('i');
+  await expect(options).toHaveText(['Austria']);
   expect(await flag.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(top);
   await expectPreview(flag);
   await dismiss(page);
@@ -389,7 +389,7 @@ test.describe('Touch input', () => {
       await join(page, app.hostUrl);
       const settings = await chooseJapan(page);
       const trigger = settings.getByTestId('region-select');
-      await expect(trigger).toHaveAccessibleName(/Япония/);
+      await expect(trigger).toHaveAccessibleName(/Japan/);
       await trigger.locator('img').tap();
       await expectPreview(trigger.locator('img'));
       await expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -404,21 +404,21 @@ test.describe('Touch input', () => {
       const search = settings.getByTestId('region-search');
       await expect(search).toBeFocused();
       await filterRetainedOption(search);
-      await search.fill('Германия');
-      const option = settings.getByRole('option', { name: 'Германия', exact: true });
+      await search.fill('Germany');
+      const option = settings.getByRole('option', { name: 'Germany', exact: true });
       const flag = option.locator('img');
       await flag.tap();
       await expectPreview(flag);
       await expect(search).toBeFocused();
-      await search.fill('Япония');
+      await search.fill('Japan');
       await expect(page.getByTestId('flag-preview')).toHaveCount(0);
       // The option and trigger share a flag URL but are distinct preview anchors.
-      const japan = settings.getByRole('option', { name: 'Япония', exact: true }).locator('img');
+      const japan = settings.getByRole('option', { name: 'Japan', exact: true }).locator('img');
       await japan.tap();
       await expectPreview(japan);
       await switchToJapanTrigger(trigger, search);
       await dismiss(page);
-      await search.fill('Германия');
+      await search.fill('Germany');
       await flag.tap();
       await expectPreview(flag);
       await dismiss(page);
@@ -668,15 +668,15 @@ test('flags release panorama input on shutter exit and keep replay opt-in', asyn
 async function archiveMatrix(dialog: Locator) {
   const page = dialog.page();
   const matrix = dialog.getByRole('region', { name: 'Очки по раундам' });
-  const territory = matrix.getByRole('button', { name: /Гуам · Р4/ }).locator('img');
+  const territory = matrix.getByRole('button', { name: /Guam · Р4/ }).locator('img');
   await expect(territory).toHaveAttribute('src', /\/gu(?:-[\w-]+)?\.svg$/);
-  const first = dialog.getByRole('button', { name: 'Раунд 1 · Япония', exact: true });
+  const first = dialog.getByRole('button', { name: 'Раунд 1 · Japan', exact: true });
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await inspect(territory);
   await expect(first).toHaveAttribute('aria-pressed', 'true');
 
   await page.setViewportSize({ width: 320, height: 720 });
-  const flag = matrix.getByRole('button', { name: /Япония · Р1/ }).locator('img');
+  const flag = matrix.getByRole('button', { name: /Japan · Р1/ }).locator('img');
   await flag.evaluate((el) => {
     const scroll = el.closest('.table-scroll');
     if (!scroll) throw new Error('Missing matrix scrollport');

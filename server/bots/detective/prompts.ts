@@ -11,7 +11,7 @@ import { buildToneLine } from '../prompt.ts';
 /** Start prompts of the two Detective roles, filled in from `server/bots/prompts/`. */
 
 export interface DetectivePromptOptions {
-  regionLabelRu: string;
+  regionLabel: string;
   replyLanguage?: ReplyLanguage;
   regionDiagonalKm: number;
   budgetSec: number;
@@ -26,7 +26,7 @@ export interface DetectivePromptOptions {
 
 export function buildDetectiveBrainPrompt(opts: DetectivePromptOptions): string {
   return loadPrompt('detective-brain.txt', {
-    regionLabel: opts.regionLabelRu,
+    regionLabel: opts.regionLabel,
     replyLanguage: replyLanguageName(opts.replyLanguage ?? 'en'),
     regionDiagonalKm: Math.round(opts.regionDiagonalKm),
     budgetSec: opts.budgetSec,

@@ -35,7 +35,7 @@ export function record(hour: string, participants: Participant[]): MatchRecord {
         roundNumber: 1,
         targetLat: 48.86,
         targetLng: 2.35,
-        countryNameRu: 'Франция',
+        countryName: 'France',
         humanWaitMs: null,
         bots: [],
         answers: participants.map(({ id }) => ({
@@ -66,7 +66,7 @@ export function personalGames() {
   }
   const first = finished.rounds[0];
   if (!first?.answers) throw new Error('Missing sample answers');
-  first.countryNameRu = 'Италия';
+  first.countryName = 'Italy';
   for (const answer of first.answers) {
     answer.roundScore = 1000;
     answer.distanceKm = 100;

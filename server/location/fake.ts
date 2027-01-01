@@ -189,7 +189,7 @@ function toTarget(scene: FakeScene, map: MapId, region: RegionId): RoundTarget {
     lat: scene.lat,
     lng: scene.lng,
     countryId: country.id,
-    countryNameRu: country.nameRu,
+    countryName: country.name,
     map,
     region,
     fakeSceneIndex: scene.fakeSceneIndex,

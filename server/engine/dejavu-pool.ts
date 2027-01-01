@@ -1,5 +1,6 @@
 import { playedCamera } from '../../shared/camera.ts';
 import type { Camera, DejavuFilters, Opening, Previous } from '../../shared/dejavu.ts';
+import { canonicalCountryName } from '../../shared/legacy-countries.ts';
 import type { PrivateOpening } from '../../shared/opening-view.ts';
 import type { RegionId } from '../../shared/region-ids.ts';
 import type { LatLng } from '../../shared/score.ts';
@@ -21,7 +22,7 @@ export interface Candidate extends LatLng {
   panoId: string;
   opening: Opening;
   countryId: string;
-  countryNameRu: string;
+  countryName: string;
   fakeSceneIndex: number;
   previousByProfile: Record<string, Previous>;
 }
@@ -55,7 +56,7 @@ function viewKey(id: string, opening: Opening): string {
 }
 
 function targetOf(round: HistoryRound, scene: Scene): Target | undefined {
-  const { targetLat: lat, targetLng: lng, countryNameRu } = round;
+  const { targetLat: lat, targetLng: lng, countryName } = round;
   const { panoId, opening: evidence = NORTH } = scene;
   const { pitch, horizontalFov } = evidence;
   const { fakeSceneIndex } = round;
@@ -77,7 +78,8 @@ function targetOf(round: HistoryRound, scene: Scene): Target | undefined {
     lat,
     lng,
     countryId,
-    countryNameRu,
+    // The opening or land pin may supply an ID that was absent when the match was imported.
+    countryName: canonicalCountryName(countryId, countryName) ?? countryName,
     fakeSceneIndex: fakeSceneIndex ?? 0,
   };
 }

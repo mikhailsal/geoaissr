@@ -4,7 +4,20 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { legacyCountryLabel } from '../../shared/legacy-countries';
 import type { BotSlotConfig, MatchRecord } from '../../shared/storage-schemas';
+
+// Keep test builders on the current model, but seed legacy histories in the v2 disk format.
+export function legacyMatchJson(match: MatchRecord): string {
+  return JSON.stringify({
+    ...match,
+    version: 2,
+    rounds: match.rounds.map(({ countryName, ...round }) => ({
+      ...round,
+      countryNameRu: legacyCountryLabel(countryName),
+    })),
+  });
+}
 
 export interface StartedFakeApp {
   baseUrl: string;
@@ -198,7 +211,7 @@ function seedFixtureFiles(configDir: string, dataDir: string, opts?: FakeServerO
     );
     writeFileSync(
       path.join(dataDir, 'matches.jsonl'),
-      opts.initialMatches.map((r) => JSON.stringify(r)).join('\n') + '\n',
+      opts.initialMatches.map(legacyMatchJson).join('\n') + '\n',
       'utf8',
     );
   }

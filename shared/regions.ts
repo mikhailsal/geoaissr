@@ -23,7 +23,7 @@ export interface RegionPolygon {
 export interface RegionCountry {
   id: string;
   iso: string;
-  nameRu: string;
+  name: string;
   polygons: RegionPolygon[];
 }
 
@@ -40,14 +40,14 @@ export const REGION_COUNTRIES: readonly RegionCountry[] = dataset.countries;
 
 const COUNTRY_BY_ID = new Map(REGION_COUNTRIES.map((country) => [country.id, country]));
 
-export const AREA_REGION_LABELS_RU: Readonly<Record<AreaRegionId, string>> = {
-  world: 'Весь мир',
-  europe: 'Европа',
-  asia: 'Азия',
-  north_america: 'Северная Америка',
-  south_america: 'Южная Америка',
-  africa: 'Африка',
-  oceania: 'Океания',
+export const AREA_REGION_LABELS: Readonly<Record<AreaRegionId, string>> = {
+  world: 'World',
+  europe: 'Europe',
+  asia: 'Asia',
+  north_america: 'North America',
+  south_america: 'South America',
+  africa: 'Africa',
+  oceania: 'Oceania',
 };
 
 /**
@@ -68,18 +68,18 @@ export function isKnownRegion(region: RegionId): boolean {
   return isAreaRegionId(region) || getCountryOfRegion(region) !== null;
 }
 
-export function getRegionLabelRu(region: RegionId): string {
-  if (isAreaRegionId(region)) return AREA_REGION_LABELS_RU[region];
-  return getCountryOfRegion(region)?.nameRu ?? region;
+export function getRegionLabel(region: RegionId): string {
+  if (isAreaRegionId(region)) return AREA_REGION_LABELS[region];
+  return getCountryOfRegion(region)?.name ?? region;
 }
 
-/** Every country as a region choice, sorted by its Russian name. */
-export function listCountryRegions(): { region: CountryRegionId; nameRu: string }[] {
-  const collator = new Intl.Collator('ru');
+/** Every country as a region choice, sorted by its English name. */
+export function listCountryRegions(): { region: CountryRegionId; name: string }[] {
+  const collator = new Intl.Collator('en');
   return REGION_COUNTRIES.map((country) => ({
     region: countryRegionId(country.id),
-    nameRu: country.nameRu,
-  })).sort((a, b) => collator.compare(a.nameRu, b.nameRu));
+    name: country.name,
+  })).sort((a, b) => collator.compare(a.name, b.name));
 }
 
 /** The distance scale of scoring: the diagonal of the box around the region. */

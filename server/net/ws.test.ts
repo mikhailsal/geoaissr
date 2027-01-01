@@ -89,7 +89,7 @@ function setupTestServer(
         lat: 55,
         lng: 37,
         countryId: '643-eu',
-        countryNameRu: 'Россия',
+        countryName: 'Russia',
         map: 'standard',
         region: 'world',
         fakeSceneIndex: 0,

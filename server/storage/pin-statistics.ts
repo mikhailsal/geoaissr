@@ -31,7 +31,7 @@ export function getPinStatistics(
         const highlight = (): PinHighlight => ({
           matchId: matchKey(record),
           roundNumber: round.roundNumber,
-          country: round.countryNameRu,
+          country: round.countryName,
           pointsChange: delta,
         });
         if (delta > (comparison.best?.pointsChange ?? 0)) comparison.best = highlight();

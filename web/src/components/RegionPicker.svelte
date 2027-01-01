@@ -9,7 +9,7 @@
   import { tick } from 'svelte';
   import type { MapId } from '$shared/maps';
   import type { RegionId } from '$shared/region-ids';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { getRegionLabel } from '$shared/regions';
   import { RU } from '../i18n/ru';
   import { filterRegionOptions, listRegionOptions, type RegionOption } from '../lib/region-options';
 
@@ -145,7 +145,7 @@
     }}
     onkeydown={handleTriggerKey}
   >
-    <span class="value" id={`${id}-value`}><CountryName name={getRegionLabelRu(region)} /></span>
+    <span class="value" id={`${id}-value`}><CountryName name={getRegionLabel(region)} /></span>
     <ChevronDown size={16} aria-hidden="true" />
   </button>
 

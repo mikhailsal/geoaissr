@@ -40,7 +40,7 @@ const TARGET: RoundTarget = {
   lat: 48.8566,
   lng: 2.3522,
   countryId: '250',
-  countryNameRu: 'Франция',
+  countryName: 'France',
   map: 'standard',
   region: 'world',
   fakeSceneIndex: 0,
@@ -132,7 +132,7 @@ test('active view leaks neither target coordinates nor other players pins or bot
   expect(guestView.phase).toBe('ROUND_ACTIVE');
   expect(serialized).not.toContain('48.8566');
   expect(serialized).not.toContain('2.3522');
-  expect(serialized).not.toContain('Франция');
+  expect(serialized).not.toContain('France');
   expect(serialized).not.toContain('48.85');
   expect(serialized).not.toContain('Секретная мысль');
   expect(guestView.active?.myPin).toBeNull();
@@ -231,7 +231,7 @@ test('round results reveal bot details while the final snapshot only carries rep
   expect(s.phase).toBe('ROUND_RESULTS');
 
   const resView = projectView(s, 'h');
-  expect(resView.results?.countryNameRu).toBe('Франция');
+  expect(resView.results?.countryName).toBe('France');
   expect(resView.results).toMatchObject({
     completion: { finishedAt: 5000, confirmedIds: ['h', botId] },
   });
@@ -252,7 +252,7 @@ test('round results reveal bot details while the final snapshot only carries rep
   expect(finalView.final?.rounds).toHaveLength(1);
   expect(finalView.final?.rounds[0]).toMatchObject({
     roundNumber: 1,
-    countryNameRu: 'Франция',
+    countryName: 'France',
     targetLat: 48.8566,
     targetLng: 2.3522,
   });

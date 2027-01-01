@@ -14,7 +14,7 @@ import {
   findCountryAtPoint,
   getCountryOfRegion,
   getRegionDiagonalKm,
-  getRegionLabelRu,
+  getRegionLabel,
   getWeightedCountriesForRegion,
   isKnownRegion,
   listCountryRegions,
@@ -54,11 +54,25 @@ test('all 7 area regions have expected constant diagonals and a map does not cha
   expect(getRegionDiagonalKm('world')).toBe(REGION_DIAGONALS_KM.world);
 });
 
-test('findCountryAtPoint resolves Russian NAME_RU for major locations', () => {
-  expect(findCountryAtPoint({ lat: 55.7558, lng: 37.6173 })?.nameRu).toBe('Россия');
-  expect(findCountryAtPoint({ lat: 48.8566, lng: 2.3522 })?.nameRu).toBe('Франция');
-  expect(findCountryAtPoint({ lat: 35.6762, lng: 139.6503 })?.nameRu).toBe('Япония');
-  expect(findCountryAtPoint({ lat: -22.9068, lng: -43.1729 })?.nameRu).toBe('Бразилия');
+test('findCountryAtPoint resolves English NAME_EN for major locations', () => {
+  expect(findCountryAtPoint({ lat: 55.7558, lng: 37.6173 })?.name).toBe('Russia');
+  expect(findCountryAtPoint({ lat: 48.8566, lng: 2.3522 })?.name).toBe('France');
+  expect(findCountryAtPoint({ lat: 35.6762, lng: 139.6503 })?.name).toBe('Japan');
+  expect(findCountryAtPoint({ lat: -22.9068, lng: -43.1729 })?.name).toBe('Brazil');
+});
+
+// Value: protects=consistent country names across point lookup, region labels and the lobby;
+// fails_when=an ISO display name replaces Natural Earth NAME_EN; seam=none; no_claim=territories outside the dataset
+test('region choices use canonical Natural Earth names even when ISO display names differ', () => {
+  const choices = listCountryRegions();
+  expect(getRegionLabel('country:USA')).toBe('United States of America');
+  expect(getRegionLabel('country:CZE')).toBe('Czech Republic');
+  for (const { region, name } of choices) {
+    expect(name.trim()).not.toBe('');
+    expect(name).toBe(getRegionLabel(region));
+    expect(getCountryOfRegion(region)?.name).toBe(name);
+  }
+  expect(getRegionLabel('country:ZZZ')).toBe('country:ZZZ');
 });
 
 // Value: protects=a point in an enclave resolves to the enclave; fails_when=Lesotho resolves to South Africa, whose outline has no hole, and a round there is labelled with the wrong country;
@@ -123,7 +137,7 @@ test('lobby patch and settings schemas accept maps and regions and reject unknow
   expect(settingsFileSchema.safeParse({ ...complete, version: 1 }).success).toBe(false);
 });
 
-// Value: protects=a one-country region resolves to its country, its Russian name and its own scoring scale; fails_when=a country region falls back to the world scale or an unknown country is taken as known;
+// Value: protects=a one-country region resolves to its country, its English name and its own scoring scale; fails_when=a country region falls back to the world scale or an unknown country is taken as known;
 // why_new=regions were a fixed list of areas; seam=none; no_claim=sampling inside the country (ids and scale only)
 test('a one-country region knows its country, its name and its scale', () => {
   expect(countryRegionId('FRA')).toBe('country:FRA');
@@ -133,9 +147,9 @@ test('a one-country region knows its country, its name and its scale', () => {
   expect(isKnownRegion('country:FRA')).toBe(true);
   expect(isKnownRegion('country:ZZZ')).toBe(false);
   expect(isKnownRegion('asia')).toBe(true);
-  expect(getCountryOfRegion('country:JPN')?.nameRu).toBe('Япония');
-  expect(getRegionLabelRu('country:JPN')).toBe('Япония');
-  expect(getRegionLabelRu('world')).toBe('Весь мир');
+  expect(getCountryOfRegion('country:JPN')?.name).toBe('Japan');
+  expect(getRegionLabel('country:JPN')).toBe('Japan');
+  expect(getRegionLabel('world')).toBe('World');
   const japan = getRegionDiagonalKm('country:JPN');
   expect(japan).toBeGreaterThan(2000);
   expect(japan).toBeLessThan(4500);
@@ -168,16 +182,18 @@ test('a one-country region leaves out an overseas part on another continent', ()
   expect(trimmed.map((country) => country.id)).toEqual(['FRA']);
 });
 
-// Value: protects=the lobby's country list holds every country once, sorted by its Russian name; fails_when=a country is missing, repeated or the list is in dataset order;
+// Value: protects=the lobby's country list holds every country once, sorted by its English name; fails_when=a country is missing, repeated or the list is in dataset order;
 // why_new=the lobby had no country list; seam=none; no_claim=how the select renders it
-test('the list of country regions is complete and sorted by Russian name', () => {
+test('the list of country regions is complete and sorted by English name', () => {
   const list = listCountryRegions();
   expect(list.length).toBe(REGION_COUNTRIES.length);
   expect(new Set(list.map((entry) => entry.region)).size).toBe(list.length);
   expect(list.every((entry) => isKnownRegion(entry.region))).toBe(true);
-  const names = list.map((entry) => entry.nameRu);
-  expect(names).toEqual([...names].sort(new Intl.Collator('ru').compare));
-  expect(names.indexOf('Австралия')).toBeLessThan(names.indexOf('Япония'));
+  const names = list.map((entry) => entry.name);
+  expect(names).toEqual([...names].sort(new Intl.Collator('en').compare));
+  expect(names).toContain('Australia');
+  expect(names).toContain('Japan');
+  expect(names.indexOf('Australia')).toBeLessThan(names.indexOf('Japan'));
 });
 
 // Value: protects=every map has a name and a description, and a bot is told the map except on the standard one; fails_when=a map is added without texts or the standard prompt gains words;
@@ -214,7 +230,7 @@ test('map availability tells an empty combination from a full one', () => {
   expect(isMapAvailable('north', 'country:FIN')).toBe(true);
   expect(isMapAvailable('retro', 'country:EGY')).toBe(false);
   expect(isMapAvailable('retro', 'europe')).toBe(true);
-  expect(emptyMapRegionReason('highlands', 'europe', 'Европа')).toBe(
-    'На карте «Высокогорье» нет мест в регионе «Европа»: выберите другую карту или регион',
+  expect(emptyMapRegionReason('highlands', 'europe', 'Europe')).toBe(
+    'На карте «Высокогорье» нет мест в регионе «Europe»: выберите другую карту или регион',
   );
 });

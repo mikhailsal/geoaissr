@@ -28,7 +28,7 @@
     roundNumber: number;
     targetLat: number;
     targetLng: number;
-    countryNameRu: string;
+    countryName: string;
     entries: readonly MapEntry[];
     selectedEntryId: string | null;
     revealNowCount: number;
@@ -45,7 +45,7 @@
     roundNumber,
     targetLat,
     targetLng,
-    countryNameRu,
+    countryName,
     entries,
     selectedEntryId,
     revealNowCount,
@@ -128,7 +128,7 @@
     });
     out.push({
       id: '__target__',
-      label: countryNameRu,
+      label: countryName,
       lat: targetLat,
       lng: targetLng,
       fillHex: '',
@@ -189,7 +189,7 @@
     if (offline || !controller) return;
     const sameMap = drawn?.on === controller && drawn.fitKey === fitKey;
     const overlayKey = JSON.stringify([
-      countryNameRu,
+      countryName,
       selectedEntryId,
       visibleEntries.map((e) => [e.id, e.lat, e.lng, e.color, e.name, e.isGhost]),
     ]);
@@ -213,7 +213,7 @@
       };
     });
     controller.render(
-      { lat: targetLat, lng: targetLng, label: countryNameRu },
+      { lat: targetLat, lng: targetLng, label: countryName },
       pins,
       selectedEntryId,
       sameMap ? undefined : [...withCoordsWorstFirst, ...previousPins],

@@ -121,7 +121,7 @@
     {#if inspection.opening && inspectedRound && bots.length}
       <JournalReader
         {...inspection.opening}
-        country={inspectedRound.countryNameRu}
+        country={inspectedRound.countryName}
         bots={bots.map((entry) => ({ kind: 'live' as const, entry }))}
         {loadBotCard}
         onClose={() => {

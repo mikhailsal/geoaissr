@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_AUDIO_PREFERENCES } from '../../shared/audio-preferences';
 import type { ParticipantColorId } from '../../shared/colors';
-import type { BotSlotConfig, MatchRecord } from '../../shared/storage-schemas';
+import {
+  MATCH_RECORD_VERSION,
+  type BotSlotConfig,
+  type MatchRecord,
+} from '../../shared/storage-schemas';
 import { assertAxeClean, openRoundMenu, startIsolatedFakeServer } from './helpers';
 
 const PROFILE_ID = 'a676dfca-4d53-4b64-83c4-aaf373546aa9';
@@ -99,7 +103,7 @@ function bot(id: string, name: string, color: ParticipantColorId): BotSlotConfig
 function win(id: string, winnerId: string, isAi: boolean): MatchRecord {
   const endedAt = new Date(Date.now() - 60_000).toISOString();
   return {
-    version: 2,
+    version: MATCH_RECORD_VERSION,
     matchId: id,
     startedAt: endedAt,
     endedAt,

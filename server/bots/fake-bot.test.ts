@@ -16,7 +16,7 @@ const target = {
   lng: 2,
   panoId: 'p',
   countryId: 'iso:FR',
-  countryNameRu: 'Legacy country label',
+  countryName: 'France',
   fakeSceneIndex: 0,
 } as RoundTarget;
 const slot = { id: 'b1', harness: 'claude', imageSize: 256, personalityPreset: 'neutral' };

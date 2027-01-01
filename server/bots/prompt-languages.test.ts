@@ -2,11 +2,11 @@ import { expect, test } from 'bun:test';
 import { REPLY_LANGUAGES, type ReplyLanguage } from '../../shared/reply-languages.ts';
 import { buildDetectiveBrainPrompt, buildDetectiveEyesPrompt } from './detective/prompts.ts';
 import { buildBotRoundPrompt } from './prompt.ts';
-import { describePlayAreaRu } from './runner-types.ts';
+import { describePlayArea } from './runner-types.ts';
 
 const base = {
   botName: 'Bot',
-  regionLabelRu: describePlayAreaRu({ map: 'standard', region: 'world' }),
+  regionLabel: describePlayArea({ map: 'standard', region: 'world' }),
   regionDiagonalKm: 15000,
   budgetSec: 120,
   personalityPreset: 'scientist',

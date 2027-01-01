@@ -18,14 +18,17 @@ import {
   profilesFileSchema,
   type MatchRecord,
 } from '../../shared/storage-schemas';
-import { assertAxeClean, startIsolatedFakeServer, type StartedFakeApp } from './helpers';
+import {
+  assertAxeClean,
+  legacyMatchJson,
+  startIsolatedFakeServer,
+  type StartedFakeApp,
+} from './helpers';
+import { bot, explanation, point, seedBotLog } from './statistics-bot-log';
 import { seedCharacterWins } from './statistics-wins';
 import { clickArchivedPin } from './statistics-map';
 
-const bot = { id: 'history-bot', name: 'Архивный ИИ', color: 'p-4', isAi: true } as const;
-const point = { lat: 32, lng: 24 };
 const target = { lat: 21, lng: 7 };
-const explanation = 'Я выбрал эту точку по форме дорожных знаков.';
 
 async function joinHost(page: Page, url: string): Promise<void> {
   await page.goto(url);
@@ -69,7 +72,8 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
     rounds: [
       {
         roundNumber: 1,
-        countryNameRu: 'Чад',
+        countryId: 'TCD',
+        countryName: 'Chad',
         targetLat: target.lat,
         targetLng: target.lng,
         humanWaitMs: null,
@@ -91,7 +95,8 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
       },
       {
         roundNumber: 2,
-        countryNameRu: 'Германия',
+        countryId: 'DEU',
+        countryName: 'Germany',
         targetLat: 52.52,
         targetLng: 13.405,
         humanWaitMs: null,
@@ -99,32 +104,8 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
       },
     ],
   };
-  appendFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
+  appendFileSync(path.join(server.dataDir, 'matches.jsonl'), legacyMatchJson(match) + '\n');
   return { logFile: seedBotLog(server.dataDir, match), match };
-}
-
-function seedBotLog(dataDir: string, match: MatchRecord): string {
-  const logTime = new Date(Date.parse(match.endedAt) - 1000).toISOString();
-  const logDir = path.join(dataDir, 'logs');
-  mkdirSync(logDir, { recursive: true });
-  const logFile = path.join(logDir, `${logTime.slice(0, 10)}.jsonl`);
-  writeFileSync(
-    logFile,
-    JSON.stringify({
-      event: 'bot_tool_call',
-      ts: logTime,
-      data: {
-        matchId: match.matchId,
-        roundNumber: 1,
-        slotId: bot.id,
-        tool: 'final_guess',
-        ok: true,
-        durationMs: 1,
-        args: { ...point, summary: explanation, finding: 'На втором кадре видны дорожные знаки.' },
-      },
-    }) + '\n',
-  );
-  return logFile;
 }
 
 function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
@@ -132,7 +113,8 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
   if (!first) throw new Error('Missing replay fixture round');
   const matches = Array.from({ length: 12 }, (_, index): MatchRecord => {
     const endedAt = Date.parse(base.endedAt) + (index + 1) * 120_000;
-    const country = index < 6 ? 'Франция' : index < 11 ? 'Япония' : 'Норвегия';
+    const [countryId, countryName]: [string, string] =
+      index < 6 ? ['FRA', 'France'] : index < 11 ? ['JPN', 'Japan'] : ['NOR', 'Norway'];
     const score = index < 6 ? 4130 : index < 11 ? 1120 : 4500;
     const participants = base.participants.map((p) => ({ ...p, totalScore: score }));
     return {
@@ -146,7 +128,8 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
       rounds: [
         {
           ...first,
-          countryNameRu: country,
+          countryId,
+          countryName,
           answers: participants.map((p) => ({
             id: p.id,
             lat: index < 6 ? point.lat : 52.52,
@@ -218,10 +201,10 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     const dialog = page.getByRole('dialog', { name: 'Статистика', exact: true });
     const strong = dialog.getByRole('heading', { name: 'Сильные страны' }).locator('..');
     const weak = dialog.getByRole('heading', { name: 'Над чем поработать' }).locator('..');
-    await expect(strong).toContainText('Франция');
-    await expect(weak).toContainText('Япония');
-    await expect(strong).not.toContainText('Норвегия');
-    await expect(dialog.getByRole('row', { name: /Города.*Весь мир/ })).toContainText('50%');
+    await expect(strong).toContainText('France');
+    await expect(weak).toContainText('Japan');
+    await expect(strong).not.toContainText('Norway');
+    await expect(dialog.getByRole('row', { name: /Города.*World/ })).toContainText('50%');
     await dialog.getByRole('button', { name: 'Прошлые игры', exact: true }).click();
     const legacy = dialog.getByRole('button', { name: /Стандартная.*с перемещением/ });
     await expect(legacy).toHaveCount(0);
@@ -239,7 +222,7 @@ test('legacy replay shows the entire roster and restores a verified bot answer',
     await inspectRecoveredPin(page, dialog, replay);
     await assertAxeClean(page, 'Legacy replay');
     await replay.getByRole('button', { name: /^Раунд 2/ }).click();
-    await expect(replay.getByText('Германия', { exact: true })).toBeVisible();
+    await expect(replay.getByText('Germany', { exact: true })).toBeVisible();
     await expect(replay.getByText(explanation, { exact: true })).toHaveCount(0);
     await expect(page.getByText(explanation, { exact: true })).toHaveCount(0);
   } finally {
@@ -272,7 +255,7 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
         privatePinFeedback: { pointsChange: 300, bestEarlierGain: 0 },
       },
     ];
-    writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
+    writeFileSync(path.join(server.dataDir, 'matches.jsonl'), legacyMatchJson(match) + '\n');
     await server.restart();
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto(server.hostUrl);
@@ -297,22 +280,22 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
     await page.route('**/api/statistics/matches/*', (route) => route.fulfill({ status: 503 }), {
       times: 1,
     });
-    await pins.getByRole('button', { name: /Самый большой выигрыш.*Германия/ }).click();
+    await pins.getByRole('button', { name: /Самый большой выигрыш.*Germany/ }).click();
     await dialog.getByRole('button', { name: 'Повторить' }).click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
     await expect(dialog.locator('.replay-slot')).toBeFocused();
-    await expect(replay.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
+    await expect(replay.getByRole('button', { name: /Раунд 2 · Germany/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     await dialog.getByRole('button', { name: /Стандартная.*с перемещением/ }).click();
-    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Chad/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await replay.getByRole('button', { name: /Раунд 2 · Германия/ }).click();
-    await replay.getByRole('button', { name: /Раунд 1 · Чад/ }).click();
-    await expect(replay.getByRole('button', { name: /Раунд 1 · Чад/ })).toHaveAttribute(
+    await replay.getByRole('button', { name: /Раунд 2 · Germany/ }).click();
+    await replay.getByRole('button', { name: /Раунд 1 · Chad/ }).click();
+    await expect(replay.getByRole('button', { name: /Раунд 1 · Chad/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -353,7 +336,7 @@ for (const [label, delta] of [
         second.answers = [
           { ...answer, privatePinFeedback: { pointsChange: delta, bestEarlierGain: -delta } },
         ];
-      writeFileSync(history, JSON.stringify(match) + '\n');
+      writeFileSync(history, legacyMatchJson(match) + '\n');
       await server.restart();
       await page.goto(server.hostUrl);
       await page.getByRole('button', { name: 'Статистика', exact: true }).click();
@@ -370,7 +353,7 @@ for (const [label, delta] of [
       }
       if (delta === -200) {
         await pins.getByRole('button', { name: /Самая большая потеря/ }).click();
-        await expect(dialog.getByRole('button', { name: /Раунд 2 · Германия/ })).toHaveAttribute(
+        await expect(dialog.getByRole('button', { name: /Раунд 2 · Germany/ })).toHaveAttribute(
           'aria-pressed',
           'true',
         );
@@ -451,7 +434,7 @@ test('country results and opponent comparisons explain shared rounds at phone wi
     await select.selectOption({ label: 'Архивный ИИ · ИИ' });
     await expect(comparison).toContainText('Вы впереди: 12');
     await comparison.getByText('Разница по всем странам', { exact: false }).click();
-    await expect(comparison).toContainText('Норвегия');
+    await expect(comparison).toContainText('Norway');
     await expect(dialog.getByRole('heading', { name: 'Какие страны вы путаете' })).toBeVisible();
     await assertAxeClean(page, 'Mobile country and opponent comparisons');
     await dialog
@@ -567,7 +550,7 @@ test('the overview changes the game range independently of the metric and opens 
     await points.last().click();
     const replay = dialog.getByRole('region', { name: 'Разбор партии' });
     await expect(
-      replay.getByRole('button', { name: 'Раунд 1 · Норвегия', exact: true }),
+      replay.getByRole('button', { name: 'Раунд 1 · Norway', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     const games = dialog.getByRole('complementary', { name: 'Выбор партии' });
     await expect(games).toBeInViewport();
@@ -578,7 +561,7 @@ test('the overview changes the game range independently of the metric and opens 
       .nth(1)
       .click();
     await expect(
-      replay.getByRole('button', { name: 'Раунд 1 · Япония', exact: true }),
+      replay.getByRole('button', { name: 'Раунд 1 · Japan', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     await expect(games.getByRole('button', { pressed: true })).toContainText('Архивный ИИ');
     await expect(dialog.getByRole('button', { name: 'Профиль', exact: true })).toBeInViewport();
@@ -617,17 +600,18 @@ test('expanded comparisons keep the most positive and negative countries in sepa
     const { match } = seedLegacyMatch(server);
     const first = match.rounds[0];
     if (!first) throw new Error('Missing round');
-    const cases: [string, number][] = [
-      ['Италия', 3000],
-      ['Япония', 10],
-      ['Германия', 1000],
-      ['Канада', 0],
-      ['Франция', 40],
+    const cases: [string, string, number][] = [
+      ['ITA', 'Italy', 3000],
+      ['JPN', 'Japan', 10],
+      ['DEU', 'Germany', 1000],
+      ['CAN', 'Canada', 0],
+      ['FRA', 'France', 40],
     ];
-    const rounds = cases.map(([countryNameRu, km], i) => ({
+    const rounds = cases.map(([countryId, countryName, km], i) => ({
       ...first,
       roundNumber: i + 1,
-      countryNameRu,
+      countryId,
+      countryName,
       bots: [],
       answers: match.participants.map((p) => ({
         id: p.id,
@@ -653,10 +637,10 @@ test('expanded comparisons keep the most positive and negative countries in sepa
     await panel.getByText('Разница по всем странам', { exact: false }).click();
     const ahead = panel.getByRole('heading', { name: 'Где вы впереди' }).locator('..');
     const behind = panel.getByRole('heading', { name: 'Где вы отстаёте' }).locator('..');
-    await expect(ahead.getByRole('listitem')).toHaveText([/Италия/, /Германия/]);
-    await expect(behind.getByRole('listitem')).toHaveText([/Канада/, /Япония/]);
+    await expect(ahead.getByRole('listitem')).toHaveText([/Italy/, /Germany/]);
+    await expect(behind.getByRole('listitem')).toHaveText([/Canada/, /Japan/]);
     await expect(panel.getByRole('heading', { name: 'Поровну' }).locator('..')).toContainText(
-      'Франция',
+      'France',
     );
     expect((await ahead.boundingBox())?.x).toBeLessThan((await behind.boundingBox())?.x ?? 0);
     await panel.evaluate((node) => {
@@ -673,26 +657,27 @@ function seedWideMatrix(server: StartedFakeApp, humansOnly = false) {
   const { match } = seedLegacyMatch(server);
   const [host, rival] = match.participants;
   if (!host || !rival) throw new Error('Missing seats');
-  const names = [
-    'Сербия',
-    'Индия',
-    'Бразилия',
-    'Чехия',
-    'Испания',
-    'Италия',
-    'Перу',
-    'Монголия',
-    'Канада',
-    'США',
+  const names: [string, string][] = [
+    ['SRB', 'Serbia'],
+    ['IND', 'India'],
+    ['BRA', 'Brazil'],
+    ['CZE', 'Czech Republic'],
+    ['ESP', 'Spain'],
+    ['ITA', 'Italy'],
+    ['PER', 'Peru'],
+    ['MNG', 'Mongolia'],
+    ['CAN', 'Canada'],
+    ['USA', 'United States of America'],
   ];
   const seats = [
     host,
     rival,
     { ...rival, name: 'Артемона', id: 'third', color: 'p-3' as const, isAi: false },
   ];
-  const rounds = names.map((countryNameRu, i) => ({
+  const rounds = names.map(([countryId, countryName], i) => ({
     roundNumber: i + 1,
-    countryNameRu,
+    countryId,
+    countryName,
     targetLat: 50,
     targetLng: 40,
     humanWaitMs: null,
@@ -729,7 +714,7 @@ function seedWideMatrix(server: StartedFakeApp, humansOnly = false) {
     wide.humanVsAi = { visible: false, humansTotal: 0, aiTotal: 0 };
     delete wide.countryBonus;
   }
-  writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(wide) + '\n');
+  writeFileSync(path.join(server.dataDir, 'matches.jsonl'), legacyMatchJson(wide) + '\n');
 }
 
 test('ten rounds fit the desktop archive with aligned scores, bonuses and two team tracks', async ({

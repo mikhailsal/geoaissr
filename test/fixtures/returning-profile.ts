@@ -35,7 +35,7 @@ export function historicalWin(profile: StoredProfile): MatchRecord {
         roundNumber: 1,
         targetLat: 55,
         targetLng: 37,
-        countryNameRu: 'Россия',
+        countryName: 'Russia',
         humanWaitMs: 10,
         bots: [],
       },

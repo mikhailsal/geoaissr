@@ -48,7 +48,7 @@ function match(rounds: number, extra: Partial<MatchRecord> = {}): MatchRecord {
       roundNumber: i + 1,
       targetLat: 55.7558 + i / 100,
       targetLng: 37.6173,
-      countryNameRu: 'Россия',
+      countryName: 'Russia',
       humanWaitMs: null,
       bots: [],
       answers: people.map((profileId) => ({

@@ -9,7 +9,7 @@
     formatStatsRounds,
     type TrendRange,
   } from '../lib/statistics';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { getRegionLabel } from '$shared/regions';
   import CountryName from './CountryName.svelte';
 
   let {
@@ -36,7 +36,7 @@
       .filter((c) => c.rounds >= 3 && c.averageScore !== null)
       .sort(
         (a, b) =>
-          (b.averageScore ?? 0) - (a.averageScore ?? 0) || a.country.localeCompare(b.country, 'ru'),
+          (b.averageScore ?? 0) - (a.averageScore ?? 0) || a.country.localeCompare(b.country, 'en'),
       )
       .slice(0, 5),
   );
@@ -194,7 +194,7 @@
         <span class="info">
           <small>{formatMatchDate(game.endedAt)}</small>
           <strong
-            >{formatStatsMode(game)} · <CountryName name={getRegionLabelRu(game.region)} /></strong
+            >{formatStatsMode(game)} · <CountryName name={getRegionLabel(game.region)} /></strong
           >
           <span>{formatStatsRounds(game)}</span>
           <span

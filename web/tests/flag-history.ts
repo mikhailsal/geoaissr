@@ -70,7 +70,8 @@ export async function seedFlagHistory(app: StartedFakeApp) {
     },
     rounds: rounds.map((roundNumber) => ({
       roundNumber,
-      countryNameRu: roundNumber === 4 ? 'Гуам' : 'Япония',
+      countryId: roundNumber === 4 ? 'iso:GU' : 'JPN',
+      countryName: roundNumber === 4 ? 'Guam' : 'Japan',
       targetLat: 35.676,
       targetLng: 139.65,
       humanWaitMs: null,

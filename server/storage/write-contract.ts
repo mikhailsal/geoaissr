@@ -37,6 +37,8 @@ export function writers(): Writer[] {
         file.startsWith('shared/') ||
         file.startsWith('server/accounts/') ||
         file === 'server/cli/storage-adapter.ts' ||
+        file === 'server/maps/country-boundaries.ts' ||
+        file === 'server/maps/country-boundaries.data.json.gz' ||
         (file.startsWith('server/storage/') &&
           !file.startsWith('server/storage/migrations/') &&
           !file.endsWith('.test.ts') &&

@@ -187,6 +187,6 @@ export function drawRevisit(
 
 /** Preparation never gets a comparison, participant ID, or source record. */
 export function revisitTarget(candidate: Candidate): Revisit {
-  const { panoId, opening, lat, lng, countryId, countryNameRu, fakeSceneIndex } = candidate;
-  return { panoId, opening: { ...opening }, lat, lng, countryId, countryNameRu, fakeSceneIndex };
+  const { panoId, opening, lat, lng, countryId, countryName, fakeSceneIndex } = candidate;
+  return { panoId, opening: { ...opening }, lat, lng, countryId, countryName, fakeSceneIndex };
 }

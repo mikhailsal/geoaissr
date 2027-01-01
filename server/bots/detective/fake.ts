@@ -1,6 +1,5 @@
 import type { BotTokenUsage } from '../../../shared/bot-results.ts';
 import type { RoundTarget } from '../../engine/types.ts';
-import { isoCodesOfCountryIds } from '../../maps/countries.ts';
 import { cleanupBotHandle } from '../process.ts';
 import type { Question } from './broker.ts';
 import { reportRoleUsage, runIds, type DetectiveRun } from './run.ts';
@@ -182,11 +181,7 @@ export async function runFakeBrain(run: DetectiveRun, stepDelayMs: number): Prom
     await call('ask', ask);
   }
   await pause(stepDelayMs);
-  const [iso = target.countryId] = isoCodesOfCountryIds([target.countryId]);
-  const country =
-    iso && /^[A-Z]{2}$/u.test(iso)
-      ? (new Intl.DisplayNames('en', { type: 'region' }).of(iso) ?? iso)
-      : 'this region';
+  const country = target.countryName;
   const summary = `I saw no frames. From my partner’s report and answers I settled on ${country} and rechecked the decisive clue.`;
   await call('final_guess', {
     ...near(target, 0.4),

@@ -96,7 +96,7 @@ export function buildInitialSettings(opts: {
 export function formatRoundEndForTerminal(info: {
   roundNumber: number;
   totalRounds?: number;
-  target: { countryNameRu: string };
+  target: { countryName: string };
   answeredNames: string[];
   abortedBots: Array<{ name: string; reason: string }>;
 }): string {
@@ -107,7 +107,7 @@ export function formatRoundEndForTerminal(info: {
   );
   const abortStr = aborted.length > 0 ? ` | оборваны: ${aborted.join(', ')}` : '';
   const total = info.totalRounds === undefined ? '' : `/${info.totalRounds}`;
-  return `Раунд ${info.roundNumber}${total} (${info.target.countryNameRu}): ответили ${answered}${abortStr}`;
+  return `Раунд ${info.roundNumber}${total} (${info.target.countryName}): ответили ${answered}${abortStr}`;
 }
 
 export function collectHarnessVersionWarnings(

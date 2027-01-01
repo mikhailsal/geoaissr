@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ClientViewState, ServerMessage } from '../../shared/protocol';
-import type { MatchRecord } from '../../shared/storage-schemas';
+import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 import { showFinal } from './results-fixture';
@@ -56,7 +56,7 @@ function archive(mode: 'moving' | 'stationary', players: Past[]): MatchRecord {
         };
   });
   return {
-    version: 2,
+    version: MATCH_RECORD_VERSION,
     matchId: `private-source-${mode}`,
     map: 'standard',
     region: 'world',
@@ -73,7 +73,7 @@ function archive(mode: 'moving' | 'stationary', players: Past[]): MatchRecord {
         humanWaitMs: null,
         bots: [],
         countryId: moving ? 'RUS' : 'FRA',
-        countryNameRu: moving ? 'Россия' : 'Франция',
+        countryName: moving ? 'Russia' : 'France',
         targetLat: moving ? 55.7558 : 48.8566,
         targetLng: moving ? 37.6173 : 2.3522,
         fakeSceneIndex: moving ? 0 : 1,
@@ -412,8 +412,8 @@ test('a mixed block withholds the first ghost and distinguishes unknown timing f
     const replay = page.getByRole('region', { name: 'Разбор блока' });
     const rounds = replay.getByRole('group', { name: 'Раунд', exact: true });
     for (const [country, label] of [
-      ['Россия', 'С движением · Время неизвестно'],
-      ['Франция', 'Без движения · Автозачёт'],
+      ['Russia', 'С движением · Время неизвестно'],
+      ['France', 'Без движения · Автозачёт'],
     ] as const) {
       await rounds.getByRole('button', { name: new RegExp(`^Раунд [12] · ${country}$`) }).click();
       await expect(replay.getByTestId('ghost-answer')).toHaveText(label);

@@ -10,7 +10,7 @@ import {
   renderPromptTemplate,
 } from './prompt-files.ts';
 import { buildBotRoundPrompt } from './prompt.ts';
-import { describePlayAreaRu } from './runner-types.ts';
+import { describePlayArea } from './runner-types.ts';
 
 test('variables, blocks with else, nested blocks and comments render as plain text', () => {
   const template = [
@@ -82,7 +82,7 @@ test('a prompt file is read again on every call, so an edit applies to the next 
 
 const INTUIT = {
   botName: 'Claude Haiku 5.5',
-  regionLabelRu: 'Europe',
+  regionLabel: 'Europe',
   moveLimit: 4,
   budgetSec: 120,
   personalityPreset: 'neutral',
@@ -90,7 +90,7 @@ const INTUIT = {
 } as const;
 
 const BRAIN = {
-  regionLabelRu: 'World',
+  regionLabel: 'World',
   regionDiagonalKm: 20015.1,
   budgetSec: 120,
   personalityPreset: 'neutral',
@@ -205,21 +205,21 @@ test('the eyes on agy are told to open the frame files, and only those', () => {
 // Value: protects=a bot is told the map of the match, and the standard map's prompt carries no extra words; fails_when=the map note is dropped, or the standard prompt changes and old eval runs stop being comparable;
 // why_new=a match had no map; seam=none; no_claim=what a model does with the note
 test('the prompt names the map of the match, except the standard one', () => {
-  expect(describePlayAreaRu({ map: 'standard', region: 'world' })).toBe('World');
-  expect(describePlayAreaRu({ map: 'standard', region: 'country:JPN' })).toBe('Japan');
-  expect(describePlayAreaRu({ map: 'capitals', region: 'europe' })).toBe(
+  expect(describePlayArea({ map: 'standard', region: 'world' })).toBe('World');
+  expect(describePlayArea({ map: 'standard', region: 'country:JPN' })).toBe('Japan');
+  expect(describePlayArea({ map: 'capitals', region: 'europe' })).toBe(
     'Europe; map “Capitals”: national capitals only',
   );
   const base = { ...INTUIT, moveEnabled: false, deliveryMode: 'mcp' as const };
   const standard = buildBotRoundPrompt({
     ...base,
-    regionLabelRu: describePlayAreaRu({ map: 'standard', region: 'europe' }),
+    regionLabel: describePlayArea({ map: 'standard', region: 'europe' }),
   });
   expect(standard).toContain('(match region: Europe).');
   expect(standard).not.toContain('map “');
   const airports = buildBotRoundPrompt({
     ...base,
-    regionLabelRu: describePlayAreaRu({ map: 'airports', region: 'europe' }),
+    regionLabel: describePlayArea({ map: 'airports', region: 'europe' }),
   });
   expect(airports).toContain(
     '(match region: Europe; map “World Airports”: within 5 km of an airport with scheduled flights).',
@@ -228,7 +228,7 @@ test('the prompt names the map of the match, except the standard one', () => {
     ...BRAIN,
     moveLimit: 4,
     canMove: true,
-    regionLabelRu: describePlayAreaRu({ map: 'north', region: 'world' }),
+    regionLabel: describePlayArea({ map: 'north', region: 'world' }),
   });
   expect(brain).toContain('match region: World; map “North”: only north of 60°');
 });

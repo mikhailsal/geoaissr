@@ -58,7 +58,7 @@ function humanKey(player: Participant): string {
 
 function compareRows(a: WinTableRow, b: WinTableRow) {
   return (
-    b.wins - a.wins || b.wins / b.games - a.wins / a.games || a.name.localeCompare(b.name, 'ru')
+    b.wins - a.wins || b.wins / b.games - a.wins / a.games || a.name.localeCompare(b.name, 'en')
   );
 }
 

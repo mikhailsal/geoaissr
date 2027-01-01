@@ -233,15 +233,15 @@ function matchTotals(
     const answers = round.answers ?? (participant.isAi ? legacyAnswers(round) : []);
     const answer = answers.find((entry) => entry.id === participant.id);
     if (!answer) continue;
-    const country = countries.get(round.countryNameRu) ?? countrySample();
+    const country = countries.get(round.countryName) ?? countrySample();
     if (answer.distanceKm !== null) {
       const points = accuracy.add(answer.distanceKm, diagonal);
       country.distances.push(answer.distanceKm);
-      if (points !== null) compare?.(round.countryNameRu, points, answers);
-      if (opponents) countMixup(country.mixups, round.countryNameRu, answer);
+      if (points !== null) compare?.(round.countryName, points, answers);
+      if (opponents) countMixup(country.mixups, round.countryName, answer);
     }
     addAnswer(country.totals, answer);
-    countries.set(round.countryNameRu, country);
+    countries.set(round.countryName, country);
     addAnswer(totals, answer);
   }
   const complete =
@@ -298,7 +298,7 @@ function selectPlayers(
   }
   return [
     own,
-    ...[...peers.values()].sort((a, b) => b.games - a.games || a.name.localeCompare(b.name, 'ru')),
+    ...[...peers.values()].sort((a, b) => b.games - a.games || a.name.localeCompare(b.name, 'en')),
   ];
 }
 
@@ -468,7 +468,7 @@ export function getStatisticsMatch(
         camera: playedCamera(record, round.roundNumber),
         targetLat: round.targetLat,
         targetLng: round.targetLng,
-        countryNameRu: round.countryNameRu,
+        countryName: round.countryName,
         answers: answers.map((answer) => {
           const recovered = answer.bot?.journal
             ? undefined

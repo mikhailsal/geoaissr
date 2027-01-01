@@ -1,3 +1,4 @@
+import { MATCH_RECORD_VERSION, upgradeLegacyMatchRecord } from './legacy-matches.ts';
 import { validGhostRecord, matchParticipantSummarySchema } from './ghost-record.ts';
 import { ghostAnswerSchema } from './ghost.ts';
 import { previousSchema } from './dejavu.ts';
@@ -233,14 +234,6 @@ export function createDefaultSettings(): SettingsFile {
   };
 }
 
-/**
- * Version 1 kept the airports map among the regions. Used for the settings file and for match
- * records: both stored `region` the same way.
- */
-export function splitLegacyRegion(region: unknown): { map: string; region: unknown } {
-  return region === 'airports' ? { map: 'airports', region: 'world' } : { map: 'standard', region };
-}
-
 export const quotaFileSchema = z.object({
   version: z.literal(1),
   month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -336,25 +329,14 @@ export const matchRoundRecordSchema = z.object({
   roundNumber: z.number().int().positive(),
   targetLat: z.number(),
   targetLng: z.number(),
-  countryNameRu: z.string(),
+  countryName: z.string(),
   humanWaitMs: z.number().int().nonnegative().nullable(),
   bots: z.array(botRoundTelemetrySchema),
   answers: z.array(archivedAnswerSchema).optional(),
 });
 
-export { matchParticipantSummarySchema };
-
-/** Version of a line in `matches.jsonl`. Version 2 added the map. */
-export const MATCH_RECORD_VERSION = 2;
-
-/** A version 1 line had no map: the airports map was stored as its region. */
-function upgradeLegacyMatchRecord(raw: unknown): unknown {
-  if (typeof raw !== 'object' || raw === null || !('version' in raw) || raw.version !== 1) {
-    return raw;
-  }
-  const legacy = raw as Record<string, unknown>;
-  return { ...legacy, ...splitLegacyRegion(legacy.region), version: MATCH_RECORD_VERSION };
-}
+export { matchParticipantSummarySchema, MATCH_RECORD_VERSION };
+export { splitLegacyRegion } from './legacy-matches.ts';
 
 const positiveRound = z.number().int().positive();
 const damageStandingSchema: z.ZodType<DamageStanding> = z
@@ -429,7 +411,7 @@ const currentMatchRecordSchema = z.object({
 
 /** Reads a line of any supported version and gives it back in the current one. */
 export const matchRecordSchema = z.preprocess(
-  upgradeLegacyMatchRecord,
+  (raw) => upgradeLegacyMatchRecord(raw),
   currentMatchRecordSchema.refine(validGoalResult).refine(validGhostRecord),
 );
 

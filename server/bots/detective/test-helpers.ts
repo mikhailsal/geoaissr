@@ -15,7 +15,7 @@ export const TARGET: RoundTarget = {
   lat: 35,
   lng: 139,
   countryId: 'JP',
-  countryNameRu: 'Япония',
+  countryName: 'Japan',
   map: 'standard',
   region: 'world',
   fakeSceneIndex: 0,

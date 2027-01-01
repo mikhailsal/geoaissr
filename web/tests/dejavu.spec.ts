@@ -349,7 +349,7 @@ test('two distinct views block a three-round start and reveal both comparisons o
     const replay = page.getByRole('region', { name: 'Разбор блока' });
     await expect(replay).toBeVisible();
     const rounds = replay.getByRole('group', { name: 'Раунд', exact: true });
-    for (const country of ['Россия', 'Франция']) {
+    for (const country of ['Russia', 'France']) {
       await rounds.getByRole('button', { name: new RegExp(`^Раунд [12] · ${country}$`) }).click();
       await expect(replay.getByTestId('previous-answer')).toContainText(
         /С движением · ответ на \d+-й секунде/,

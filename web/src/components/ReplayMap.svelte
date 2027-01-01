@@ -58,7 +58,7 @@
   const bestEarlierGain = $derived(
     entries.find((entry) => entry.pinFeedback)?.pinFeedback?.bestEarlierGain ?? 0,
   );
-  const countries = $derived([...new Set(rounds.map((item) => item.countryNameRu))]);
+  const countries = $derived([...new Set(rounds.map((item) => item.countryName))]);
   const cameras = $derived([
     ...new Set(rounds.flatMap(({ camera }) => (camera ? [formatRoundCamera(camera)] : []))),
   ]);
@@ -105,7 +105,7 @@
               <button
                 type="button"
                 class="btn"
-                aria-label={`Раунд ${item.roundNumber} · ${item.countryNameRu}`}
+                aria-label={`Раунд ${item.roundNumber} · ${item.countryName}`}
                 aria-pressed={round.roundNumber === item.roundNumber}
                 onclick={() => {
                   onSelectRound(item.roundNumber);
@@ -136,7 +136,7 @@
         <div class="answer-location">
           <div class="countries">
             {#each countries as name (name)}
-              <strong class:hidden={name !== round.countryNameRu}><CountryName {name} /></strong>
+              <strong class:hidden={name !== round.countryName}><CountryName {name} /></strong>
             {/each}
           </div>
           {#if cameras.length}
@@ -165,7 +165,7 @@
         roundNumber={round.roundNumber}
         targetLat={round.targetLat}
         targetLng={round.targetLng}
-        countryNameRu={round.countryNameRu}
+        countryName={round.countryName}
         {entries}
         {showPrevious}
         {selectedEntryId}

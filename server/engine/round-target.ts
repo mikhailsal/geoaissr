@@ -12,7 +12,7 @@ export interface RoundTarget {
   lat: number;
   lng: number;
   countryId: string;
-  countryNameRu: string;
+  countryName: string;
   map: MapId;
   region: RegionId;
   fakeSceneIndex: number;

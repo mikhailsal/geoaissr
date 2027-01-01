@@ -3,7 +3,7 @@ import { getRegionDiagonalKm } from '../../../shared/regions.ts';
 import { getHarnessAdapter } from '../adapters/index.ts';
 import { logBotDiagnostic } from '../diagnostics.ts';
 import { cleanupBotHandle, dispatchBotLaunchFailure, maskDiagnostics } from '../process.ts';
-import { describePlayAreaRu } from '../runner-types.ts';
+import { describePlayArea } from '../runner-types.ts';
 import { attachAgyAudits } from './isolation.ts';
 import { spawnRole, type RoleExit, type RoleProcess } from './procs.ts';
 import { buildDetectiveBrainPrompt, buildDetectiveEyesPrompt } from './prompts.ts';
@@ -168,7 +168,7 @@ export function startDetectiveProcesses(run: DetectiveRun, graceMs = EYES_GRACE_
   const models = roleModels(slot);
   const brainPrompt = buildDetectiveBrainPrompt({
     ...shared,
-    regionLabelRu: describePlayAreaRu(target),
+    regionLabel: describePlayArea(target),
     regionDiagonalKm: getRegionDiagonalKm(target.region),
     budgetSec: slot.budgetSec,
     replyLanguage: params.replyLanguage,

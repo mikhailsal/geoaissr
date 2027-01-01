@@ -8,7 +8,7 @@ const TARGET: RoundTarget = {
   lat: 48.85,
   lng: 2.35,
   countryId: 'FRA',
-  countryNameRu: 'Франция',
+  countryName: 'France',
   map: 'cities',
   region: 'europe',
   fakeSceneIndex: 0,

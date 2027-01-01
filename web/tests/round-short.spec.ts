@@ -14,6 +14,9 @@ test('short desktop keeps each HP line reachable below the wrapped heading', asy
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
+    await expect(page.locator('.round-header .location')).toContainText(
+      'Democratic Republic of the Congo',
+    );
     const locationBottom = await page
       .locator('.round-header .location')
       .evaluate((el) => el.getBoundingClientRect().bottom);

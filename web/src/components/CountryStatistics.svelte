@@ -6,7 +6,7 @@
   const sorted = $derived(
     [...countries].sort(
       (a, b) =>
-        (b.averageScore ?? 0) - (a.averageScore ?? 0) || a.country.localeCompare(b.country, 'ru'),
+        (b.averageScore ?? 0) - (a.averageScore ?? 0) || a.country.localeCompare(b.country, 'en'),
     ),
   );
   const ranked = $derived(sorted.filter((c) => c.rounds >= 3));
@@ -17,7 +17,7 @@
       .flatMap((row) =>
         row.mixups.map((m) => ({ target: row.country, attempts: row.countryAttempts, ...m })),
       )
-      .sort((a, b) => b.count - a.count || a.target.localeCompare(b.target, 'ru')),
+      .sort((a, b) => b.count - a.count || a.target.localeCompare(b.target, 'en')),
   );
   function times(n: number) {
     return pluralizeRu(n, 'раз', 'раза', 'раз');

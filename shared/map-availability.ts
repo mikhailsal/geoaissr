@@ -38,8 +38,8 @@ export function canSelectMapRegion(map: MapId, region: RegionId): boolean {
 export function emptyMapRegionReason(
   map: MapId,
   region: RegionId,
-  regionLabelRu: string,
+  regionLabel: string,
 ): string | null {
   if (isMapAvailable(map, region)) return null;
-  return `На карте «${MAP_LABELS_RU[map]}» нет мест в регионе «${regionLabelRu}»: выберите другую карту или регион`;
+  return `На карте «${MAP_LABELS_RU[map]}» нет мест в регионе «${regionLabel}»: выберите другую карту или регион`;
 }

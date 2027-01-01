@@ -1,6 +1,6 @@
 import { MAP_LABELS_RU, type MapId } from '../../shared/maps.ts';
 import type { RegionId } from '../../shared/region-ids.ts';
-import { getRegionLabelRu } from '../../shared/regions.ts';
+import { getRegionLabel } from '../../shared/regions.ts';
 import { RevisitUnavailable, type Revisit, type RoundTarget } from '../engine/types.ts';
 import { GeoError } from '../errors.ts';
 import { getCoveredCountries } from '../maps/coverage.ts';
@@ -62,7 +62,7 @@ const NOTHING_PLAYED: RecentPlaces = { has: () => false, add: () => undefined };
 
 export class EmptyMapRegionError extends Error {
   constructor(map: MapId, region: RegionId) {
-    super(`На карте «${MAP_LABELS_RU[map]}» нет мест в регионе «${getRegionLabelRu(region)}»`);
+    super(`На карте «${MAP_LABELS_RU[map]}» нет мест в регионе «${getRegionLabel(region)}»`);
     this.name = 'EmptyMapRegionError';
   }
 }
@@ -197,7 +197,7 @@ export function createLocationService(opts: {
       return hit.target;
     }
     throw new Error(
-      `Не удалось найти уличную панораму Google: карта «${MAP_LABELS_RU[map]}», регион «${getRegionLabelRu(region)}», ${budget} попыток`,
+      `Не удалось найти уличную панораму Google: карта «${MAP_LABELS_RU[map]}», регион «${getRegionLabel(region)}», ${budget} попыток`,
     );
   }
 
