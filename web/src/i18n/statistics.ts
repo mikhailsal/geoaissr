@@ -1,6 +1,5 @@
 import { formatNumber, pluralizeRu } from './format';
 import { isRu, text } from './locale';
-import { getParticipantColor, type ParticipantColorId } from '../../../shared/colors';
 
 export const stats = {
   title: text('Statistics', 'Статистика'),
@@ -375,21 +374,3 @@ export const stats = {
   },
   place: (rank: number) => (isRu ? `${rank}-е место` : `Rank ${formatNumber(rank)}`),
 };
-
-const colors: Record<ParticipantColorId, string> = {
-  'p-1': 'orange',
-  'p-2': 'raspberry',
-  'p-3': 'lilac',
-  'p-4': 'purple',
-  'p-5': 'blue',
-  'p-6': 'teal',
-  'p-7': 'emerald',
-  'p-8': 'lime',
-  'p-9': 'brown',
-  'p-10': 'gray',
-  'p-11': 'pink',
-  'p-12': 'sky blue',
-};
-export function opponentColor(id: ParticipantColorId): string {
-  return isRu ? getParticipantColor(id).labelRu : colors[id];
-}

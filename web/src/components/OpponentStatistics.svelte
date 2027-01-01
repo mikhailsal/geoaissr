@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { stats, opponentColor } from '../i18n/statistics';
+  import { stats } from '../i18n/statistics';
+  import { participantColorLabel } from '../i18n/wardrobe';
   import { locale } from '../i18n/locale';
   import { compareCountries, displayPlayers } from '../lib/statistics';
 
@@ -23,7 +24,7 @@
       const matches = peers.filter((other) => label(other) === name);
       if (matches.length === 1 && !groups.some((group) => group.name === name))
         return { id: p.id, name };
-      const color = opponentColor(p.color);
+      const color = participantColorLabel(p.color);
       const same = matches.filter((other) => other.color === p.color);
       const suffix = same.length > 1 ? ` ${stats.playerNumber}${same.indexOf(p) + 1}` : '';
       return { id: p.id, name: `${name} · ${color}${suffix}` };
