@@ -41,7 +41,7 @@ function setup(dir: string) {
     onStateChanged: () => undefined,
     collectRoundPins: () => undefined,
   });
-  const finished = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<undefined>();
   runner = createBotRunner({
     runDir: paths.runDir,
     childrenFile: paths.childrenFile,
@@ -50,7 +50,7 @@ function setup(dir: string) {
     locationService,
     dispatch: (event) => {
       shell.dispatch(event);
-      if (event.type === 'bot_finished') finished.resolve();
+      if (event.type === 'bot_finished') finished.resolve(undefined);
     },
     buildCustomLaunchSpec: ({ prompt }) => ({
       cmd: [process.execPath, '-e', "await Bun.write('prompt.txt', await Bun.stdin.text());"],

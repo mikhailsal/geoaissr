@@ -21,7 +21,9 @@ function errorRelay() {
     nmpz: false,
   };
   return {
-    close: () => api.close(),
+    close() {
+      api.close();
+    },
     send(message: string) {
       text = message;
       return relay(

@@ -3,8 +3,8 @@ import { clientMessageSchema } from './protocol.ts';
 import { REPLY_LANGUAGES, replyLanguageName, replyLanguageSchema } from './reply-languages.ts';
 import { createDefaultSettings, settingsFileSchema } from './storage-schemas.ts';
 
-function updateLanguage(replyLanguage: unknown) {
-  return { type: 'update_lobby', seq: 1, patch: { replyLanguage } };
+function updateLanguage<T>(replyLanguage: T) {
+  return { type: 'update_lobby' as const, seq: 1, patch: { replyLanguage } };
 }
 
 // Value: protects=the complete menu on the wire; fails_when=an ID is stripped, duplicated or cannot reach a prompt.
