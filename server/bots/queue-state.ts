@@ -24,7 +24,7 @@ export interface FindingRecord {
   currentGuess?: CurrentGuess;
 }
 
-export const BLINK_EXPIRED = 'Время просмотра панорамы вышло. Дальше отвечай по памяти.';
+export const BLINK_EXPIRED = 'Panorama viewing time is up. Answer from memory.';
 
 export interface BotSessionHandlers {
   blinkExpired?: () => boolean;
@@ -85,7 +85,7 @@ export interface QueueState {
 
 export function recordQueueFailure(st: QueueState, baseMsg: string): ToolResponsePayload {
   st.failedCalls += 1;
-  return { text: `${baseMsg}\nХод не списан.`, isError: true };
+  return { text: `${baseMsg}\nNo turn spent.`, isError: true };
 }
 
 export async function awaitRoundStart(st: QueueState): Promise<boolean> {

@@ -10,7 +10,14 @@ code.
 | `nmpz.txt`            | Intuit in NMPZ: it observes the shared still and guesses without moving.     |
 | `detective-eyes.txt`  | The eyes of a Detective bot: they see the frames and describe them.          |
 
-The prompts are written in Russian, like everything else a bot or a player reads.
+All prompts are in English. In Intuit, NMPZ and Detective brain prompts, `{{replyLanguage}}`
+expands to the English name of the host's **AI reply language** (default: English) from
+`shared/reply-languages.ts`. Only the reply instruction changes. The choice applies at the next
+launch and does not depend on the interface language. Keep text quoted from a frame verbatim.
+
+The Detective eyes never receive this variable. The brain's requests to the eyes and the eyes'
+reports and answers stay in English so the server can enforce the rules below. Fake bots
+always reply in English.
 
 ## Editing
 
@@ -41,7 +48,7 @@ bot shows up as failed in the round, and the host's diagnostics name the file an
 example `Prompt template detective-brain.txt: unknown variable {{budgetSecs}}`. Nothing is sent to
 a model in that case. Fix the file and the next round picks it up.
 
-`bun run test` renders every file for every setting, so a broken tag also fails the test suite.
+`bun run test` renders every file for every setting and reply language, so a broken tag also fails the test suite.
 
 ## What is not in these files
 
@@ -49,7 +56,7 @@ a model in that case. Fix the file and the next round picks it up.
   tool schemas in `shared/bot-tools.ts` and `shared/detective-tools.ts`.
 - **Replies of the tools** (for example the text that comes back with a frame, or the reminder
   about the control check) live in `server/bots/` and `server/bots/detective/`.
-- **The vision check prompt** («Проверить зрение») lives in `server/bots/prompt.ts`: it must match
+- **The vision check prompt** (“Vision self-check”) lives in `server/bots/prompt.ts`: it must match
   the checker, so it is not meant for tuning.
 
 ## Rules the Detective prompts depend on
@@ -57,12 +64,13 @@ a model in that case. Fix the file and the next round picks it up.
 The server enforces a few rules whatever the prompt says, and the prompts describe them to the
 models. Keep the text and the rules in step:
 
-- The brain never receives an image. Its requests name a topic to look at; a request with `?` or
-  the particle «ли», or one that names a country, a city or a people, is refused.
+- The brain never receives an image. Its requests name a topic to look at; the server refuses requests with
+  `?`, requests starting with an auxiliary or question word (such as “is”, “can” or “which”),
+  and requests naming a country, city or people.
 - The eyes never name a place. Place words in their own words are replaced with `[…]` before the
   brain reads them; text copied from a frame inside «…» is kept as it is.
 - The report has seven sections with fixed keys (`texts`, `road`, `vehicles`, `poles_signs`,
-  `buildings`, `nature`, `unusual`). The lines «Сторона движения:», «Дорога идёт:» and «Солнце:»
+  `buildings`, `nature`, `unusual`). The lines “Driving side:”, “Road runs:” and “Sun:”
   are a convention between the two prompts only: both files name them, so change them together.
 - The eyes may spend at most three paid actions before the report, and every ask of the brain
   waits up to 30 seconds for the answer (45 with a drive).

@@ -11,6 +11,7 @@ import { MAX_SAVED_BOTS, type LobbySettingsPatch } from '../../shared/protocol.t
 import type { FrameSize } from '../../shared/nmpz.ts';
 import { apiRoleProblem } from '../../shared/play-style.ts';
 import { apiModelCheckId } from './bot-eligibility.ts';
+import { replyLanguageSchema } from '../../shared/reply-languages.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
 import {
   cameraSelectionFields,
@@ -125,7 +126,12 @@ export function handleUpdateLobby(
   const player = state.players[playerId];
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
 
-  if ('bots' in patch) return { state, effects: [], ack: 'invalid' };
+  if (
+    'bots' in patch ||
+    ('replyLanguage' in patch && !replyLanguageSchema.safeParse(patch.replyLanguage).success)
+  ) {
+    return { state, effects: [], ack: 'invalid' };
+  }
   const { ghostMode = state.ghostMode, dejavuFilters, ...saved } = patch;
   const filters = dejavuFiltersSchema.optional().safeParse(dejavuFilters);
   if (!filters.success) return { state, effects: [], ack: 'invalid' };

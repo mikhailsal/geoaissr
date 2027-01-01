@@ -2,43 +2,39 @@ import path from 'node:path';
 import sharp from 'sharp';
 import type { BotImageSize } from '../../shared/bot-tools.ts';
 
-const FONT_CY = path.resolve(
-  import.meta.dir,
-  '../../node_modules/@fontsource-variable/onest/files/onest-cyrillic-wght-normal.woff2',
-);
 const FONT_LAT = path.resolve(
   import.meta.dir,
   '../../node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2',
 );
 
-const CARDINALS_RU = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'] as const;
+const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 
 export function normalizeHeadingDeg(heading: number): number {
   const mod = ((Math.round(heading) % 360) + 360) % 360;
   return mod;
 }
 
-export function headingToCardinalRu(heading: number): string {
+export function headingToCardinal(heading: number): string {
   const deg = ((heading % 360) + 360) % 360;
   const idx = Math.floor((deg + 22.5) / 45) % 8;
-  return CARDINALS_RU[idx] ?? 'С';
+  return CARDINALS[idx] ?? 'N';
 }
 
 export function formatImageLabel(
   action: 'observe' | 'look' | 'move',
   heading: number,
   step?: number,
-): { prefixCy: string; degLat: string; dirCy: string; fullText: string } {
+): { prefix: string; degrees: string; direction: string; fullText: string } {
   const deg = normalizeHeadingDeg(heading);
-  const dirCy = headingToCardinalRu(deg);
-  const prefixCy =
-    action === 'observe' ? 'Старт:' : action === 'look' ? 'Взгляд:' : `Шаг ${step ?? 1}:`;
-  const degLat = `${deg}°`;
+  const direction = headingToCardinal(deg);
+  const prefix =
+    action === 'observe' ? 'Start:' : action === 'look' ? 'Look:' : `Step ${step ?? 1}:`;
+  const degrees = `${deg}°`;
   return {
-    prefixCy,
-    degLat,
-    dirCy,
-    fullText: `${prefixCy} ${degLat} ${dirCy}`,
+    prefix,
+    degrees,
+    direction,
+    fullText: `${prefix} ${degrees} ${direction}`,
   };
 }
 
@@ -46,16 +42,12 @@ function escapePango(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-async function renderTextPng(
-  text: string,
-  fontfile: string,
-  colorHex: string,
-  pangoSize: number,
-): Promise<Buffer> {
+async function renderTextPng(text: string, colorHex: string, pangoSize: number): Promise<Buffer> {
   return sharp({
     text: {
       text: `<span foreground="${colorHex}" size="${pangoSize}">${escapePango(text)}</span>`,
-      fontfile,
+      font: 'Onest',
+      fontfile: FONT_LAT,
       rgba: true,
       dpi: 96,
     },
@@ -67,13 +59,13 @@ async function renderTextPng(
 export async function annotateStreetViewImage(
   rawBuffer: Buffer,
   size: BotImageSize,
-  parts: { prefixCy: string; degLat: string; dirCy: string },
+  parts: { prefix: string; degrees: string; direction: string },
 ): Promise<Buffer> {
   const pangoSize = size <= 256 ? 13_500 : size <= 400 ? 15_500 : 17_500;
   const [prefixPng, degPng, dirPng] = await Promise.all([
-    renderTextPng(parts.prefixCy, FONT_CY, '#F4F1EA', pangoSize),
-    renderTextPng(parts.degLat, FONT_LAT, '#FFD23F', pangoSize),
-    renderTextPng(parts.dirCy, FONT_CY, '#FFD23F', pangoSize),
+    renderTextPng(parts.prefix, '#F4F1EA', pangoSize),
+    renderTextPng(parts.degrees, '#FFD23F', pangoSize),
+    renderTextPng(parts.direction, '#FFD23F', pangoSize),
   ]);
 
   const [mPrefix, mDeg, mDir] = await Promise.all([

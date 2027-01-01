@@ -21,6 +21,7 @@ import type { DamageStanding } from './match-goals.ts';
 import { MAP_IDS } from './maps.ts';
 import { PLAY_STYLES } from './play-style.ts';
 import { regionIdSchema } from './region-ids.ts';
+import { replyLanguageSchema } from './reply-languages.ts';
 
 export { AREA_REGION_IDS, type AreaRegionId, type RegionId } from './region-ids.ts';
 
@@ -183,6 +184,7 @@ export const settingsFileSchema = z.object({
   map: z.enum(MAP_IDS),
   /** Narrows the map to the world, a continent or one country. */
   region: regionIdSchema,
+  replyLanguage: replyLanguageSchema.default('en'),
   aiWaitWindowSec: z.number().int().min(0).max(120),
   /** Absent in older settings files: show standings after each completed round. */
   showMatchStandings: z.boolean().default(true),
@@ -218,6 +220,7 @@ export function createDefaultSettings(): SettingsFile {
     moveEnabled: true,
     map: 'standard',
     region: 'world',
+    replyLanguage: 'en',
     aiWaitWindowSec: 20,
     showMatchStandings: true,
     pauseEveryRounds: 1,

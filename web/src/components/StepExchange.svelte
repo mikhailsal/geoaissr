@@ -10,10 +10,10 @@
   {#each requests as request (request.n)}
     {@const answer = answerLine(request)}
     <li>
-      <p><span class="who">{BRAIN_TAG}</span> {requestLine(request)}</p>
+      <p><span class="who">{BRAIN_TAG}</span> <bdi dir="auto">{requestLine(request)}</bdi></p>
       <p class:status={!answer.answered}>
         <span class="who">{EYES_TAG}</span>
-        {answer.text}
+        <bdi dir="auto">{answer.text}</bdi>
         {#if answer.meta}<span class="meta">({answer.meta})</span>{/if}
       </p>
     </li>

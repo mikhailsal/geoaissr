@@ -88,12 +88,14 @@ function buildVisionQueue(digits: string, visionState: VisionState, size: BotIma
       executeObserve: async () => {
         const buf = await renderVisionDigitsImage(digits, size);
         return {
-          text: 'Тестовое изображение с 4-значным кодом.',
+          text: 'Test image with a four-digit code.',
           images: [{ name: 'vision.jpg', base64: buf.toString('base64'), mimeType: 'image/jpeg' }],
         };
       },
-      executeLook: () => Promise.resolve({ text: 'Недоступно в проверке зрения', isError: true }),
-      executeMove: () => Promise.resolve({ text: 'Недоступно в проверке зрения', isError: true }),
+      executeLook: () =>
+        Promise.resolve({ text: 'Unavailable during the vision check.', isError: true }),
+      executeMove: () =>
+        Promise.resolve({ text: 'Unavailable during the vision check.', isError: true }),
       onGuess: (g) => {
         if (visionState.native) return;
         if ([g.explanation, g.summary].some((text) => text?.includes(digits))) {

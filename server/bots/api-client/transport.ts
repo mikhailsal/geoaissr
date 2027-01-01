@@ -37,16 +37,16 @@ export const launchSchema = z
 export type Launch = z.infer<typeof launchSchema>;
 
 const failures = {
-  launch: 'Не удалось запустить ИИ через API.',
-  provider: 'Сервис ИИ недоступен или вернул неверный ответ.',
-  timeout: 'Сервис ИИ не ответил вовремя.',
-  limited: 'Сервис ИИ ограничил частоту запросов (429).',
+  launch: 'Could not start the AI via the API.',
+  provider: 'The AI service is unavailable or returned an invalid response.',
+  timeout: 'The AI service did not respond in time.',
+  limited: 'The AI service rate limit was reached (429).',
   relay:
-    'Нет подтверждения от игры. Не повторяйте действие с новым идентификатором. [GEO_BOT_BRIDGE_UNREACHABLE]',
-  frame: 'Игра не передала корректный кадр JPEG.',
-  context: 'Превышен размер контекста ИИ.',
-  calls: 'ИИ не смог вызвать инструмент по правилам игры.',
-  end: 'ИИ исчерпал лимит раунда без окончательной догадки.',
+    'No confirmation from the game. Do not retry the action with a new ID. [GEO_BOT_BRIDGE_UNREACHABLE]',
+  frame: 'The game did not send a valid JPEG frame.',
+  context: 'The AI context limit was exceeded.',
+  calls: 'The AI could not make a valid tool call.',
+  end: 'The AI reached the round limit without a final guess.',
 };
 
 export class ClientFailure extends Error {

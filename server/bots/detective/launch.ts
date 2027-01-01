@@ -79,7 +79,7 @@ function roleEndpoint(
         return reply;
       } catch (err) {
         error = err instanceof Error ? err.message : String(err);
-        return errorReply(`Внутренняя ошибка сервера: ${error}`);
+        return errorReply(`Internal server error: ${error}`);
       } finally {
         logBotDiagnostic(ctx.logger, 'bot_tool_call', {
           matchId,

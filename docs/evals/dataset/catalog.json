@@ -2,117 +2,117 @@
   "features": [
     {
       "id": "driving_side",
-      "ru": "Сторона движения",
+      "en": "Driving side",
       "values": [
-        { "id": "left", "ru": "Левостороннее" },
-        { "id": "right", "ru": "Правостороннее" },
-        { "id": "not_visible", "ru": "Не видно" }
+        { "id": "left", "en": "Left-hand traffic" },
+        { "id": "right", "en": "Right-hand traffic" },
+        { "id": "not_visible", "en": "Not visible" }
       ]
     },
     {
       "id": "script",
-      "ru": "Письменность",
+      "en": "Script",
       "values": [
-        { "id": "latin", "ru": "Латиница" },
-        { "id": "cyrillic", "ru": "Кириллица" },
-        { "id": "greek", "ru": "Греческая" },
-        { "id": "arabic", "ru": "Арабская" },
-        { "id": "hebrew", "ru": "Иврит" },
-        { "id": "devanagari", "ru": "Деванагари" },
-        { "id": "bengali", "ru": "Бенгальская" },
-        { "id": "gurmukhi", "ru": "Гурмукхи" },
-        { "id": "gujarati", "ru": "Гуджарати" },
-        { "id": "dravidian", "ru": "Дравидийская" },
-        { "id": "sinhala", "ru": "Сингальская" },
-        { "id": "thai", "ru": "Тайская" },
-        { "id": "lao", "ru": "Лаосская" },
-        { "id": "khmer", "ru": "Кхмерская" },
-        { "id": "burmese", "ru": "Бирманская" },
-        { "id": "han", "ru": "Иероглифы хань" },
-        { "id": "japanese", "ru": "Японская" },
-        { "id": "hangul", "ru": "Хангыль" },
-        { "id": "georgian", "ru": "Грузинская" },
-        { "id": "armenian", "ru": "Армянская" },
-        { "id": "ethiopic", "ru": "Эфиопская" },
-        { "id": "other", "ru": "Другая" },
-        { "id": "none_visible", "ru": "Текста нет" },
-        { "id": "unreadable", "ru": "Не разобрать" }
+        { "id": "latin", "en": "Latin" },
+        { "id": "cyrillic", "en": "Cyrillic" },
+        { "id": "greek", "en": "Greek" },
+        { "id": "arabic", "en": "Arabic" },
+        { "id": "hebrew", "en": "Hebrew" },
+        { "id": "devanagari", "en": "Devanagari" },
+        { "id": "bengali", "en": "Bengali" },
+        { "id": "gurmukhi", "en": "Gurmukhi" },
+        { "id": "gujarati", "en": "Gujarati" },
+        { "id": "dravidian", "en": "Dravidian" },
+        { "id": "sinhala", "en": "Sinhala" },
+        { "id": "thai", "en": "Thai" },
+        { "id": "lao", "en": "Lao" },
+        { "id": "khmer", "en": "Khmer" },
+        { "id": "burmese", "en": "Burmese" },
+        { "id": "han", "en": "Han characters" },
+        { "id": "japanese", "en": "Japanese" },
+        { "id": "hangul", "en": "Hangul" },
+        { "id": "georgian", "en": "Georgian" },
+        { "id": "armenian", "en": "Armenian" },
+        { "id": "ethiopic", "en": "Ethiopic" },
+        { "id": "other", "en": "Other" },
+        { "id": "none_visible", "en": "No visible text" },
+        { "id": "unreadable", "en": "Unreadable" }
       ]
     },
     {
       "id": "centre_line",
-      "ru": "Осевая линия",
+      "en": "Centre line",
       "values": [
-        { "id": "white_solid", "ru": "Белая сплошная" },
-        { "id": "white_dashed", "ru": "Белая прерывистая" },
-        { "id": "yellow_solid", "ru": "Жёлтая сплошная" },
-        { "id": "yellow_dashed", "ru": "Жёлтая прерывистая" },
-        { "id": "double_yellow", "ru": "Двойная жёлтая" },
-        { "id": "double_white", "ru": "Двойная белая" },
-        { "id": "none", "ru": "Нет" },
-        { "id": "not_visible", "ru": "Не видно" }
+        { "id": "white_solid", "en": "Solid white" },
+        { "id": "white_dashed", "en": "Dashed white" },
+        { "id": "yellow_solid", "en": "Solid yellow" },
+        { "id": "yellow_dashed", "en": "Dashed yellow" },
+        { "id": "double_yellow", "en": "Double yellow" },
+        { "id": "double_white", "en": "Double white" },
+        { "id": "none", "en": "None" },
+        { "id": "not_visible", "en": "Not visible" }
       ]
     },
     {
       "id": "pole_material",
-      "ru": "Материал столбов",
+      "en": "Pole material",
       "values": [
-        { "id": "wood", "ru": "Дерево" },
-        { "id": "concrete", "ru": "Бетон" },
-        { "id": "metal", "ru": "Металл" },
-        { "id": "none_visible", "ru": "Столбов нет" }
+        { "id": "wood", "en": "Wood" },
+        { "id": "concrete", "en": "Concrete" },
+        { "id": "metal", "en": "Metal" },
+        { "id": "none_visible", "en": "No visible poles" }
       ]
     },
     {
       "id": "plate_colour",
-      "ru": "Цвет номеров",
+      "en": "Licence plate colour",
       "values": [
-        { "id": "white", "ru": "Белые" },
-        { "id": "yellow", "ru": "Жёлтые" },
-        { "id": "white_front_yellow_rear", "ru": "Спереди белые, сзади жёлтые" },
-        { "id": "black", "ru": "Чёрные" },
-        { "id": "blue", "ru": "Синие" },
-        { "id": "other", "ru": "Другие" },
-        { "id": "not_visible", "ru": "Не видно" }
+        { "id": "white", "en": "White" },
+        { "id": "yellow", "en": "Yellow" },
+        { "id": "white_front_yellow_rear", "en": "White front, yellow rear" },
+        { "id": "black", "en": "Black" },
+        { "id": "blue", "en": "Blue" },
+        { "id": "other", "en": "Other" },
+        { "id": "not_visible", "en": "Not visible" }
       ]
     },
     {
       "id": "vegetation",
-      "ru": "Растительность",
+      "en": "Vegetation",
       "values": [
-        { "id": "tropical", "ru": "Тропическая" },
-        { "id": "temperate_deciduous", "ru": "Лиственная умеренная" },
-        { "id": "coniferous", "ru": "Хвойная" },
-        { "id": "mediterranean", "ru": "Средиземноморская" },
-        { "id": "arid", "ru": "Засушливая" },
-        { "id": "grassland", "ru": "Травяная" },
-        { "id": "urban_sparse", "ru": "Городская, скудная" },
-        { "id": "snow", "ru": "Снег" }
+        { "id": "tropical", "en": "Tropical" },
+        { "id": "temperate_deciduous", "en": "Temperate deciduous" },
+        { "id": "coniferous", "en": "Coniferous" },
+        { "id": "mediterranean", "en": "Mediterranean" },
+        { "id": "arid", "en": "Arid" },
+        { "id": "grassland", "en": "Grassland" },
+        { "id": "urban_sparse", "en": "Sparse urban vegetation" },
+        { "id": "snow", "en": "Snow" }
       ]
     },
     {
       "id": "soil_colour",
-      "ru": "Цвет почвы",
+      "en": "Soil colour",
       "values": [
-        { "id": "red", "ru": "Красная" },
-        { "id": "brown", "ru": "Коричневая" },
-        { "id": "grey", "ru": "Серая" },
-        { "id": "yellow_sand", "ru": "Жёлтый песок" },
-        { "id": "black", "ru": "Чёрная" },
-        { "id": "not_visible", "ru": "Не видно" }
+        { "id": "red", "en": "Red" },
+        { "id": "brown", "en": "Brown" },
+        { "id": "grey", "en": "Grey" },
+        { "id": "yellow_sand", "en": "Yellow sand" },
+        { "id": "black", "en": "Black" },
+        { "id": "not_visible", "en": "Not visible" }
       ]
     },
     {
       "id": "roof_type",
-      "ru": "Тип крыши",
+      "en": "Roof type",
       "values": [
-        { "id": "flat", "ru": "Плоская" },
-        { "id": "pitched_tile", "ru": "Скатная, черепица" },
-        { "id": "pitched_metal", "ru": "Скатная, металл" },
-        { "id": "pitched_slate_shingle", "ru": "Скатная, сланец или гонт" },
-        { "id": "thatch", "ru": "Солома" },
-        { "id": "dome", "ru": "Купол" },
-        { "id": "none_visible", "ru": "Крыш не видно" }
+        { "id": "flat", "en": "Flat" },
+        { "id": "pitched_tile", "en": "Pitched tile" },
+        { "id": "pitched_metal", "en": "Pitched metal" },
+        { "id": "pitched_slate_shingle", "en": "Pitched slate or shingle" },
+        { "id": "thatch", "en": "Thatched" },
+        { "id": "dome", "en": "Dome" },
+        { "id": "none_visible", "en": "No visible roofs" }
       ]
     }
   ]

@@ -4,6 +4,7 @@ import {
   type PersonalityPreset,
 } from '../../../shared/bot-tools.ts';
 import { MAX_REQUESTS, PRE_REPORT_ACTIONS } from '../../../shared/detective-tools.ts';
+import { replyLanguageName, type ReplyLanguage } from '../../../shared/reply-languages.ts';
 import { loadPrompt } from '../prompt-files.ts';
 import { buildToneLine } from '../prompt.ts';
 
@@ -11,6 +12,7 @@ import { buildToneLine } from '../prompt.ts';
 
 export interface DetectivePromptOptions {
   regionLabelRu: string;
+  replyLanguage?: ReplyLanguage;
   regionDiagonalKm: number;
   budgetSec: number;
   /** Paid camera actions of the eyes in the round. */
@@ -25,6 +27,7 @@ export interface DetectivePromptOptions {
 export function buildDetectiveBrainPrompt(opts: DetectivePromptOptions): string {
   return loadPrompt('detective-brain.txt', {
     regionLabel: opts.regionLabelRu,
+    replyLanguage: replyLanguageName(opts.replyLanguage ?? 'en'),
     regionDiagonalKm: Math.round(opts.regionDiagonalKm),
     budgetSec: opts.budgetSec,
     maxRequests: MAX_REQUESTS,

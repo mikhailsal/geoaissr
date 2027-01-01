@@ -3,6 +3,7 @@ import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import type { BotGuessData, EngineEvent, RoundTarget } from '../engine/types.ts';
 import type { BotImageService } from '../images/bot-image-service.ts';
 import type { ServerLogger } from '../log.ts';
+import { isoCodesOfCountryIds } from '../maps/countries.ts';
 import type { BotToolApiServer } from './api.ts';
 import { cleanupBotHandle, type ActiveBotHandle } from './process.ts';
 import { dispatchObserveThumbs, makeThumb } from './thumbs.ts';
@@ -60,28 +61,33 @@ function finishFakeBot(
   dispatch: Dispatch,
   turn: number,
 ): void {
-  const summary = `Я увидел дорожную разметку и ландшафт, характерный для ${target.countryNameRu}, проверил соседние версии и остановился на этой точке.`;
+  const [iso] = isoCodesOfCountryIds([target.countryId]);
+  const country =
+    iso && /^[A-Z]{2}$/.test(iso)
+      ? (new Intl.DisplayNames('en', { type: 'region' }).of(iso) ?? iso)
+      : 'this region';
+  const summary = `I saw road markings and terrain typical of ${country}, considered nearby alternatives and chose this point.`;
   const offset = slot.harness === 'claude' ? 0.4 : slot.harness === 'codex' ? -0.6 : 0.9;
   const guess: BotGuessData = {
     lat: clampLat(target.lat + offset),
     lng: target.lng + offset,
     explanation: summary,
     summary,
-    quip: slot.personalityPreset === 'braggart' ? 'Легчайшая точка!' : 'Проверяю ориентиры.',
+    quip: slot.personalityPreset === 'braggart' ? 'Too easy!' : 'Checking landmarks.',
   };
   dispatchFinding(
     dispatch,
     ids,
     turn,
     turn < 2
-      ? `На кадре видны знаки и разметка, которые подтверждают версию: ${target.countryNameRu}.`
-      : `Шаг по дороге показал знаки и разметку, которые подтверждают версию: ${target.countryNameRu}.`,
+      ? `The signs and road markings in the frame support my guess: ${country}.`
+      : `A step down the road revealed signs and markings that support my guess: ${country}.`,
     {
       shifts: [
         {
-          version: target.countryNameRu,
+          version: country,
           effect: 'stronger',
-          because: 'Знаки совпали с разметкой.',
+          because: 'The signs matched the road markings.',
         },
       ],
     },
@@ -101,7 +107,7 @@ function finishFakeBot(
     roundNumber: ids.roundNumber,
     botId: slot.id,
     aborted: false,
-    reason: 'завершил ход',
+    reason: 'Finished turn',
   });
 }
 
@@ -198,18 +204,18 @@ export async function runFakeBotSequence(opts: FakeSequenceOptions): Promise<voi
     kind: 'look',
     previous: {
       finding:
-        'На стартовых кадрах видны дорога и местный ландшафт; климат не похож на соседние зоны.',
+        'The starting frames show the road and surrounding landscape. The climate looks different from nearby areas.',
       shifts: [
         {
-          version: 'Другая климатическая зона',
+          version: 'Another climate zone',
           effect: 'weaker',
-          because: 'Растительность не та.',
+          because: 'The vegetation does not match.',
         },
       ],
       point: near(1.5),
     },
     hypothesis:
-      'Приближаю дорожные детали: если разметка местная, версия остаётся, иначе её надо ослабить.',
+      'I will zoom in on the road. Local markings would support my guess; different markings would weaken it.',
     params: { heading: 90, pitch: 0, fov: 60 },
     render: () => opts.imageService.getLookView({ ...common, heading: 90, pitch: 0, fov: 60 }),
   });
@@ -224,15 +230,19 @@ export async function runFakeBotSequence(opts: FakeSequenceOptions): Promise<voi
     kind: canMove ? 'move' : 'look',
     previous: {
       finding:
-        'Приближение показало разметку и знаки местного образца; соседняя страна не подходит.',
+        'Zooming in revealed local markings and signs that rule out the neighbouring country.',
       shifts: [
-        { version: 'Соседняя страна', effect: 'excluded', because: 'Знаки другого образца.' },
+        {
+          version: 'Neighbouring country',
+          effect: 'excluded',
+          because: 'The signs have a different design.',
+        },
       ],
       point: near(0.5),
     },
     hypothesis: canMove
-      ? 'Иду вдоль дороги: новый знак подтвердит или опровергнет текущую версию.'
-      : 'Смотрю в другую сторону: новый знак подтвердит или опровергнет текущую версию.',
+      ? 'I will follow the road. Another sign could confirm or rule out my guess.'
+      : 'I will look the other way. Another sign could confirm or rule out my guess.',
     params: canMove ? { heading: 0, step: 1 } : { heading: 270, pitch: 0, fov: 60 },
     render: () =>
       canMove
@@ -291,7 +301,7 @@ export function startMonitoredFakeBot(opts: {
         roundNumber,
         botId: slot.id,
         aborted: true,
-        reason: 'сбой имитации',
+        reason: 'Simulation failed',
         diagnosticsTail: tail,
       });
     })

@@ -7,9 +7,9 @@ export function buildApiLaunchSpec(
   opts: BotLaunchOptions,
   resolve: typeof resolveApiRoute = resolveApiRoute,
 ): BotLaunchSpec {
-  if (opts.role) throw new Error('Для API доступен только стиль «Интуит».');
+  if (opts.role) throw new Error('API models only support the Intuit play style.');
   const route = resolve(opts.model);
-  if (!route) throw new Error('Модель API недоступна. Обновите список моделей.');
+  if (!route) throw new Error('API model unavailable. Refresh the model list.');
   return {
     cmd: [
       process.execPath,
@@ -43,7 +43,7 @@ export const apiAdapter: HarnessAdapter = {
     apiCatalogEntry() ?? {
       id: 'api',
       available: false,
-      reason: 'Подключение к API не настроено.',
+      reason: 'API connection not configured.',
       readsOwnerFiles: false,
       models: [],
     },

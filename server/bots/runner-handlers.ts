@@ -40,7 +40,7 @@ async function runLookTool(
     });
     const images = toImageBlocks([view]);
     if (blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
-    if (signal.aborted) return { text: 'Раунд уже завершён.', isError: true };
+    if (signal.aborted) return { text: 'The round has already ended.', isError: true };
     ctx.dispatch({
       type: 'bot_thumb_added',
       matchId: params.matchId,
@@ -64,14 +64,14 @@ async function runLookTool(
 
 /** Reply of a successful move: a short step keeps its old text, a long move reports the road. */
 export function moveReplyText(label: string, res: MoveResult, far: boolean): string {
-  if (!far) return `Перемещение выполнено (${label}).`;
-  const base = `Дальний ход: пройдено около ${res.travelledM ?? 0} м по дороге, кадр смотрит по ходу движения (${label}).`;
-  if (res.stop === 'road_end') return `${base} Дальше в эту сторону панорам нет.`;
+  if (!far) return `Move completed (${label}).`;
+  const base = `Long move: travelled about ${res.travelledM ?? 0} m along the road. The frame faces the direction of travel (${label}).`;
+  if (res.stop === 'road_end') return `${base} No more panoramas in this direction.`;
   if (res.stop === 'search_limit') {
-    return `${base} Сервер остановился раньше заданного расстояния: дорога слишком извилистая.`;
+    return `${base} The server stopped short of the requested distance: the road is too winding.`;
   }
   if (res.stop === 'lookup_failed') {
-    return `${base} Сервер остановился раньше заданного расстояния: запрос следующей панорамы не удался.`;
+    return `${base} The server stopped short of the requested distance: the next panorama request failed.`;
   }
   return base;
 }
@@ -94,11 +94,11 @@ async function runMoveTool(
       signal,
       ...(args.distance_m !== undefined ? { distanceM: args.distance_m } : {}),
     });
-    if (!res.ok) return { text: res.message ?? 'Тупик', isError: true };
+    if (!res.ok) return { text: res.message ?? 'Dead end', isError: true };
     if (roundOver() || blinkExpired?.()) {
       // Skip the billed frame if the camera closed during the last lookup.
       tracker.restorePosition(prevPos);
-      return { text: roundOver() ? 'Раунд уже завершён.' : BLINK_EXPIRED, isError: true };
+      return { text: roundOver() ? 'The round has already ended.' : BLINK_EXPIRED, isError: true };
     }
     // A short step keeps looking where the bot asked; a long move looks along the road it took.
     const viewHeading = far ? (res.headingDeg ?? args.heading) : args.heading;
@@ -114,7 +114,7 @@ async function runMoveTool(
       });
       const images = toImageBlocks([view]);
       if (blinkExpired?.()) throw new Error(BLINK_EXPIRED);
-      if (roundOver()) throw new Error('Раунд уже завершён.');
+      if (roundOver()) throw new Error('The round has already ended.');
       ctx.dispatch({
         type: 'bot_thumb_added',
         matchId: params.matchId,
@@ -184,7 +184,7 @@ export function buildRoundHandlers(
         if (deps.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
         dispatchObserveThumbs(ctx.dispatch, ids, 0, views);
         return {
-          text: `${target.nmpzFrame ? `Общий кадр NMPZ. Азимут: ${target.nmpzFrame.heading}°` : 'Стартовые 4 кадра (С, В, Ю, З)'}. Регион: ${describePlayAreaRu(target)}, макс. масштаб D ≈ ${Math.round(getRegionDiagonalKm(target.region))} км.`,
+          text: `${target.nmpzFrame ? `Shared NMPZ frame. Heading: ${target.nmpzFrame.heading}°` : '4 starting frames (N, E, S, W)'}. Region: ${describePlayAreaRu(target)}, maximum scale D ≈ ${Math.round(getRegionDiagonalKm(target.region))} km.`,
           images,
         };
       } catch (err) {

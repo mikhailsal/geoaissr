@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dejavuFiltersSchema } from './dejavu.ts';
 import { MAP_IDS } from './maps.ts';
 import { regionIdSchema } from './region-ids.ts';
+import { replyLanguageSchema } from './reply-languages.ts';
 import {
   MAX_MATCH_ROUNDS,
   blinkSecondsSchema,
@@ -27,6 +28,7 @@ export const lobbySettingsPatchSchema = z.object({
   ghostMode: z.boolean().optional(),
   map: z.enum(MAP_IDS).optional(),
   region: regionIdSchema.optional(),
+  replyLanguage: replyLanguageSchema.optional(),
   aiWaitWindowSec: z.number().int().min(0).max(120).optional(),
   showMatchStandings: z.boolean().optional(),
   pauseEveryRounds: pauseEveryRoundsSchema.optional(),

@@ -18,7 +18,7 @@ export const findingTextSchema = z
   .min(1)
   .max(FINDING_MAX_LEN)
   .describe(
-    'Что показали ПРЕДЫДУЩИЕ кадры (до этого вызова): конкретный признак и как он меняет версии',
+    'What the PREVIOUS frames showed before this call: a specific clue and how it changes the possibilities',
   );
 
 export const shiftSchema = z
@@ -28,16 +28,16 @@ export const shiftSchema = z
       .trim()
       .min(1)
       .max(SHIFT_VERSION_MAX_LEN)
-      .describe('Версия: страна или регион'),
+      .describe('Candidate country or region'),
     effect: z
       .enum(SHIFT_EFFECTS)
-      .describe('excluded — исключена, weaker — слабее, stronger — сильнее'),
+      .describe('excluded: ruled out; weaker: less likely; stronger: more likely'),
     because: z
       .string()
       .trim()
       .min(1)
       .max(SHIFT_BECAUSE_MAX_LEN)
-      .describe('Какой видимый признак это меняет и почему'),
+      .describe('Which visible clue changed your assessment and why'),
   })
   .strict();
 export type Shift = z.infer<typeof shiftSchema>;
@@ -45,7 +45,7 @@ export type Shift = z.infer<typeof shiftSchema>;
 export const shiftsSchema = z
   .array(shiftSchema)
   .max(SHIFTS_MAX)
-  .describe('Необязательно: как находка сдвинула версии (не больше 3)');
+  .describe('Optional: how the finding changed your assessment of up to three candidates');
 
 export const currentGuessSchema = z
   .object({
@@ -53,7 +53,7 @@ export const currentGuessSchema = z
     lng: z.number().finite(),
   })
   .strict()
-  .describe('Твоя лучшая точка прямо сейчас');
+  .describe('Your best point right now');
 export type CurrentGuess = z.infer<typeof currentGuessSchema>;
 
 export const summarySchema = z
@@ -61,7 +61,9 @@ export const summarySchema = z
   .trim()
   .min(1)
   .max(SUMMARY_MAX_LEN)
-  .describe('Итог от первого лица: что увидел, как менялись версии, почему эта точка');
+  .describe(
+    'First-person summary: what you saw, how your thinking changed and why you chose this point',
+  );
 
 export const FINDING_STATES = ['pending', 'recorded', 'missing', 'round-ended'] as const;
 export type FindingState = (typeof FINDING_STATES)[number];
@@ -147,7 +149,7 @@ export const journalStepSchema = z.object({
   shifts: z.array(shiftSchema).optional(),
   /** The bot's best point after seeing this step (it arrives with the next call). */
   currentGuess: currentGuessSchema.optional(),
-  /** The accepted call carried no `current_guess`: the card says «новая точка не записана». */
+  /** The accepted call carried no `current_guess`: the card says “no new point recorded”. */
   pointMissing: z.boolean().optional(),
   /** Great-circle km from the previous recorded point; absent for the first point. */
   movedKm: z.number().nonnegative().optional(),

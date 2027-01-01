@@ -29,12 +29,14 @@
   {/if}
   <div class="text">
     {#if step.report}<StepReport lines={step.report} />{/if}
-    {#if step.reason}<p><span class="label">Зачем:</span> {step.reason}</p>{/if}
+    {#if step.reason}<p>
+        <span class="label">Зачем:</span> <bdi dir="auto">{step.reason}</bdi>
+      </p>{/if}
     {#if step.requests?.length}<StepExchange requests={step.requests} />{/if}
     {#if finding}
       <p class:placeholder={finding.placeholder}>
         {#if finding.placeholder}{finding.text}{:else}<span class="label">Вывод:</span>
-          {finding.text}{/if}
+          <bdi dir="auto">{finding.text}</bdi>{/if}
       </p>
     {/if}
     {#if step.shifts?.length}
@@ -42,7 +44,7 @@
         {#each step.shifts as shift, index (`${shift.version}-${index}`)}
           <li>
             <strong class={`effect ${shift.effect}`}>{shiftLabel(shift.effect)}</strong>
-            {shift.version} — {shift.because}
+            <bdi dir="auto">{shift.version}</bdi> — <bdi dir="auto">{shift.because}</bdi>
           </li>
         {/each}
       </ul>

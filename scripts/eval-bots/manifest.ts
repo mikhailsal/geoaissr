@@ -8,7 +8,7 @@ export const SPOT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export const evalSampleSchema = z.object({
   id: z.string().regex(SPOT_ID_PATTERN, 'spot id must match ^[a-z0-9][a-z0-9-]{0,63}$'),
-  countryNameRu: z.string().trim().min(1),
+  countryName: z.string().trim().min(1),
   lat: z.number().finite().min(-90).max(90),
   lng: z.number().finite().min(-180).max(180),
   imagePaths: z
@@ -105,9 +105,9 @@ function parseManifest(
 }
 
 const BUILTIN_SAMPLES: EvalSampleItem[] = [
-  { id: 'sample-warsaw', countryNameRu: 'Польша', lat: 52.2297, lng: 21.0122 },
-  { id: 'sample-tokyo', countryNameRu: 'Япония', lat: 35.6762, lng: 139.6503 },
-  { id: 'sample-milan', countryNameRu: 'Италия', lat: 45.4642, lng: 9.19 },
+  { id: 'sample-warsaw', countryName: 'Poland', lat: 52.2297, lng: 21.0122 },
+  { id: 'sample-tokyo', countryName: 'Japan', lat: 35.6762, lng: 139.6503 },
+  { id: 'sample-milan', countryName: 'Italy', lat: 45.4642, lng: 9.19 },
 ];
 
 export interface LoadedDataset {

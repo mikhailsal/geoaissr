@@ -9,6 +9,7 @@ import type { QuotaSummaryView } from './quota-view.ts';
 export type { QuotaMetricView, QuotaSummaryView } from './quota-view.ts';
 import type { DejavuFilters, Opening, Previous } from './dejavu.ts';
 import type { CameraSelection as CameraOptions } from './camera.ts';
+import type { ReplyLanguage } from './reply-languages.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
 import { panoLoadedMessageSchema, viewRenderedMessageSchema } from './opening-view.ts';
@@ -305,6 +306,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules, GhostView 
   blinkSeconds?: number;
   map: MapId;
   region: RegionId;
+  replyLanguage: ReplyLanguage;
   aiWaitWindowSec: number;
   showMatchStandings: boolean;
   pauseEveryRounds: number;

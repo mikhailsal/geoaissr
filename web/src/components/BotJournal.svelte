@@ -88,12 +88,14 @@
 <section class="journal" aria-label="Рассказ бота">
   <div class="summary-block">
     <p class="caption">Рассказ бота</p>
-    <p class="summary bot-story" class:placeholder={!summary}>
+    <p dir="auto" class="summary bot-story" class:placeholder={!summary}>
       {summary || (legacy ? 'Объяснение не сохранилось.' : NO_SUMMARY_TEXT)}
       {#if entry.usedDraft}<span class="draft">Черновик</span>{/if}
     </p>
     {#if confidence}<p class="verdict">{confidence}</p>{/if}
-    {#if journal?.clue}<p class="verdict">Решающий признак: {journal.clue}</p>{/if}
+    {#if journal?.clue}<p class="verdict">
+        Решающий признак: <bdi dir="auto">{journal.clue}</bdi>
+      </p>{/if}
     {#if journal?.style === 'detective'}<p class="verdict">
         {journal.isolation === 'unconfirmed' ? RU.playStyle.isolationUnconfirmed : BRAIN_BLIND_NOTE}
       </p>{/if}

@@ -56,7 +56,7 @@ async function source(opts: Options, camera: Camera, signal: AbortSignal) {
     redirect: 'error',
     signal,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mapType: 'streetview', language: 'ru-RU', region: 'US' }),
+    body: JSON.stringify({ mapType: 'streetview', language: 'en-US', region: 'US' }),
   });
   if (!post.ok || !camera.stillWanted()) return;
   const { session } = z.object({ session: z.string().min(1) }).parse(await post.json());

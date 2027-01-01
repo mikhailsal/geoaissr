@@ -14,6 +14,7 @@
     MAP_OPTION_NOTES_RU,
     type MapId,
   } from '$shared/maps';
+  import { REPLY_LANGUAGES, replyLanguageSchema } from '$shared/reply-languages';
   import type { RegionId } from '$shared/region-ids';
   import { MAX_MATCH_ROUNDS, PUSH_SECONDS_MAX, PUSH_SECONDS_MIN } from '$shared/storage-schemas';
   import { RU } from '../i18n/ru';
@@ -264,6 +265,22 @@
           <span>{RU.lobby.allowBotPush}</span>
         </label>
       {/if}
+
+      <label class="field full-span">
+        <span class="lbl" lang="en">AI reply language</span>
+        <select
+          class="field-select"
+          disabled={!canEdit}
+          value={view.replyLanguage}
+          onchange={(e) => {
+            onUpdateLobby({ replyLanguage: replyLanguageSchema.parse(e.currentTarget.value) });
+          }}
+        >
+          {#each REPLY_LANGUAGES as language (language.id)}
+            <option value={language.id} lang={language.id} dir="auto">{language.nativeName}</option>
+          {/each}
+        </select>
+      </label>
 
       {#if view.bots.some((b) => b.enabled)}
         <label class="field full-span">

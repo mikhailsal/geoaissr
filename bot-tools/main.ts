@@ -59,7 +59,7 @@ function buildContentBlocks(
     }
     content.push({
       type: 'text',
-      text: `Снимки сохранены в файлы рабочей директории (прочитайте их через read_file): ${savedPaths.join(', ')}`,
+      text: `Images saved in the working directory (read them with read_file): ${savedPaths.join(', ')}`,
     });
     return content;
   }
@@ -92,7 +92,7 @@ async function main(): Promise<void> {
       (toolName === 'look' || toolName === 'move') &&
       !paidToolFields.operation_id.safeParse(args.operation_id).success
     ) {
-      const text = 'Укажите operation_id (1–64 знака: A–Z, a–z, 0–9, _, -). Ход не списан.';
+      const text = 'Provide operation_id (1–64 characters: A–Z, a–z, 0–9, _, -). No turn spent.';
       return { content: [{ type: 'text', text }], isError: true };
     }
     try {
