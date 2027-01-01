@@ -2,6 +2,17 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.47] - 2027-01-01
+
+### Changed
+
+- **Interface language (#106)** The game now opens in English by default. You can switch to Russian before signing in or in settings outside active play. The page reloads and your browser remembers your choice.
+- **Country statistics** Older rounds with recognized Russian country names now count alongside new rounds for the same country, including in the lists of countries you confuse. Past match journals keep their original text.
+
+### Added
+
+- **AI reply language** Hosts can choose from 19 languages in the lobby, independently of each player’s interface. Replies default to English. Changes take effect the next time bots launch. The Detective’s visual reports stay in English.
+
 ## [0.7.46] - 2027-01-01
 
 ### Changed
