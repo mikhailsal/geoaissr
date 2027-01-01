@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { matchRecordSchema } from '../../shared/storage-schemas.ts';
+import { commonViews } from '../engine/dejavu-pool.ts';
 import { resolveAppPaths } from '../paths.ts';
 import { Barrier } from './barrier.ts';
 import { normalizeMatch } from './match-migration.ts';
@@ -51,6 +52,84 @@ function legacy(countryNameRu: string, fields: Record<string, unknown> = {}) {
   const { countryName: _name, ...round } = first;
   return { ...old, version: 2, rounds: [{ ...round, countryNameRu, ...fields }] };
 }
+
+for (const source of ['a US region alias', 'an unmapped label without an ID']) {
+  test(`a v3 opening with ${source} can be replayed and appended losslessly`, async () => {
+    const { matchesFile } = archive();
+    const imported = game('10');
+    const round = imported.rounds[0];
+    if (!round) throw new Error('Expected an opening');
+    const alias = source === 'a US region alias';
+    const canonical = 'United States of America';
+    if (alias) round.countryId = 'USA';
+    round.countryName = alias ? 'United States' : '  Unknown  ';
+    round.targetLat = 48;
+    round.targetLng = -110;
+    round.privateOpening = {
+      panoId: 'imported',
+      heading: 0,
+      pitch: 0,
+      horizontalFov: 180,
+      roundDurationSec: 60,
+      attempts: [
+        {
+          id: 'seat',
+          profileId: viewer.profileId,
+          exposedAtMs: 1,
+          outcome: 'confirmed',
+          clockShortened: false,
+        },
+      ],
+    };
+    const bytes = JSON.stringify(imported);
+    expect(checkValue('matches', imported)).toBe(true);
+    writeFileSync(matchesFile, bytes);
+    const { records } = readMatchRecords(matchesFile);
+    expect(records[0]?.rounds[0]).toEqual({
+      ...round,
+      countryName: alias ? canonical : '  Unknown  ',
+    });
+    const [view] = commonViews(records, [viewer.profileId], 'world', 2);
+    if (!view) throw new Error('Expected a replay candidate');
+    expect(view).toMatchObject({ countryId: 'USA', countryName: canonical });
+
+    const replay = game('11');
+    replay.map = 'dejavu';
+    const next = replay.rounds[0];
+    if (!next) throw new Error('Expected a replay round');
+    next.countryId = view.countryId;
+    next.countryName = view.countryName;
+    next.targetLat = view.lat;
+    next.targetLng = view.lng;
+    await appendMatchRecord(matchesFile, replay);
+    const lines = readFileSync(matchesFile, 'utf8').trimEnd().split('\n');
+    expect(lines[0]).toBe(bytes);
+    const appended: unknown = JSON.parse(lines[1] ?? '');
+    expect(appended).toMatchObject({ version: 2, rounds: [{ countryNameRu: 'США' }] });
+    expect(readMatchRecords(matchesFile).records).toEqual([...records, replay]);
+  });
+}
+
+test('v3 accepts exact aliases but keeps ID precedence and strict preflight', () => {
+  const current = game('10');
+  const round = current.rounds[0];
+  if (!round) throw new Error('Expected a round');
+  const alias = { ...round, countryName: 'United States' };
+  const conflict = { ...alias, countryId: 'DEU' };
+  const match = {
+    ...current,
+    plannedRounds: 2,
+    playedRounds: 2,
+    rounds: [alias, { ...conflict, roundNumber: 2 }],
+  };
+  expect(matchRecordSchema.parse(match).rounds.map((r) => r.countryName)).toEqual([
+    'United States of America',
+    'Germany',
+  ]);
+  for (const fields of [{ countryName: 1 }, { countryNameRu: 'Germany' }, { unexpected: true }]) {
+    expect(checkValue('matches', { ...current, rounds: [{ ...conflict, ...fields }] })).toBe(false);
+  }
+});
 
 for (const source of ['v3 import', 'v2 append']) {
   test(`mixed v2 history and ${source} count one country and one confusion across replays and pins`, async () => {

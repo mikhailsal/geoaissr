@@ -87,6 +87,14 @@ export function legacyCountryLabel(name: string): string {
 
 export type TargetCountry = (target: LatLng) => string | undefined;
 
+/** A recorded ID outranks a display name. Only exact, unambiguous aliases are usable without it. */
+export function canonicalCountryName(countryId: unknown, name: string): string | undefined {
+  const known = typeof countryId === 'string' ? archivedCountryName(countryId) : undefined;
+  if (known) return known;
+  index ??= legacyNames();
+  return index.names.get(name) ?? undefined;
+}
+
 export function upgradeCountry(round: unknown, atTarget?: TargetCountry): unknown {
   if (!round || typeof round !== 'object' || !('countryNameRu' in round) || 'countryName' in round)
     return null;
@@ -94,11 +102,8 @@ export function upgradeCountry(round: unknown, atTarget?: TargetCountry): unknow
   const { countryNameRu, ...rest } = fields;
   if (typeof countryNameRu !== 'string') return null;
   const { countryId, targetLat: lat, targetLng: lng } = rest;
-  const known = typeof countryId === 'string' ? archivedCountryName(countryId) : undefined;
-  index ??= legacyNames();
-  const label = known ?? index.names.get(countryNameRu);
   const countryName =
-    label ??
+    canonicalCountryName(countryId, countryNameRu) ??
     (typeof lat === 'number' &&
     typeof lng === 'number' &&
     Math.abs(lat) <= 90 &&

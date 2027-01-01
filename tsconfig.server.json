@@ -97,6 +97,7 @@
     "web/src/lib/street-view-imagery.ts",
     "web/src/lib/visible-frame.ts",
     "web/src/lib/team-score-scale.ts",
-    "web/src/lib/trail-camera.ts"
+    "web/src/lib/trail-camera.ts",
+    "web/src/lib/wardrobe/catalog.ts"
   ]
 }

@@ -12,9 +12,9 @@ test('history-only regions stay selectable even without static places', () => {
   const options = listRegionOptions('dejavu', 'world');
   expect(options.find((o) => o.region === 'country:FRA')?.available).toBe(true);
   expect(options.every((o) => o.available)).toBe(true);
-  expect(dejavuShortage(2, 3)).toContain('2 available, 3 required');
+  expect(dejavuShortage(2, 3)).toContain('доступно 2, нужно 3');
   expect(dejavuShortage(1, 1)).toBeNull();
-  expect(dejavuShortage(0, 1)).toContain('0 available, 1 required');
+  expect(dejavuShortage(0, 1)).toContain('доступно 0, нужно 1');
 });
 
 // Value: protects=accepted availability during optimistic edits; fails_when=stale counts or blockers survive reset;

@@ -115,9 +115,8 @@
     // Return the unconsumed ticket to the fragment for captureTicket on reload.
     // Do not store credentials or include them in a request to the server.
     if (!ticket) return;
-    const url = new URL(location.href);
-    url.hash = new URLSearchParams({ [ticket.kind]: ticket.value }).toString();
-    history.replaceState(history.state, '', url);
+    const fragment = new URLSearchParams({ [ticket.kind]: ticket.value }).toString();
+    history.replaceState(history.state, '', `#${fragment}`);
   }
 </script>
 
