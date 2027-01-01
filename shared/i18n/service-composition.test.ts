@@ -40,6 +40,29 @@ test('map failure details remain opaque even when they are complete system messa
   );
 });
 
+test('startup settings notices keep their English wire text and localize only as complete messages', () => {
+  expect(engine.en.corruptSettings).toBe(
+    'settings.json is corrupt (.bad). Loaded default settings.',
+  );
+  expect(russianServiceMessage(engine.en.corruptSettings)).toBe(
+    'Файл settings.json повреждён (.bad). Загружены настройки по умолчанию.',
+  );
+  expect(engine.en.newerSettings).toBe(
+    'A newer version of geoaissr created settings.json. Using defaults without overwriting the file.',
+  );
+  expect(russianServiceMessage(engine.en.newerSettings)).toBe(
+    'Файл settings.json создан в более новой версии geoaissr. Используются настройки по умолчанию. Файл не будет перезаписан.',
+  );
+  expect(engine.en.savedHarnessUnavailable).toBe(
+    'Some saved AI slots were disabled because the selected harness is unavailable.',
+  );
+  expect(russianServiceMessage(engine.en.savedHarnessUnavailable)).toBe(
+    'Некоторые сохранённые слоты ИИ отключены, так как выбранный харнесс недоступен.',
+  );
+  const diagnostic = `Warning: ${engine.en.corruptSettings}`;
+  expect(russianServiceMessage(diagnostic)).toBe(diagnostic);
+});
+
 test('settings corrections retain all notices, including a two-sentence region notice', () => {
   const notices = [engine.en.minDuration, engine.en.missingRegion, growthNotice(4)].join('. ');
   expect(russianServiceMessage(notices)).toBe(
