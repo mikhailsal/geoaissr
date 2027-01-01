@@ -275,3 +275,14 @@ test('English bot status labels agree for live and archived process reasons', ()
   expect(botReason('ошибка процесса (код -1)')).toBe('process error (exit code -1)');
   expect(botReason('launch failed: Player')).toBe('launch failed: Player');
 });
+
+test('saved CLI vision failures translate only the exact wrapper and keep redacted stderr', () => {
+  const saved = 'Харнесс не считал код 4291';
+  const english = 'The harness could not read code 4291';
+  const detail = 'provider: key=[REDACTED] — Харнесс не считал код 1234';
+  expect(botReason(saved)).toBe(english);
+  expect(botReason(`${saved}: ${detail}`)).toBe(`${english}: ${detail}`);
+  expect(botReason(detail)).toBe(detail);
+  expect(botReason(`${saved}0`)).toBe(`${saved}0`);
+  expect(botReason(`${saved} failed`)).toBe(`${saved} failed`);
+});

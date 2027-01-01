@@ -116,7 +116,9 @@ function withoutTranslations(path: string, text: string): string {
       for (const span of node.templateSpans) mask(span.literal);
     }
     if (path.startsWith('shared/')) {
-      ts.forEachChild(node, (child) => visit(child));
+      ts.forEachChild(node, (child) => {
+        visit(child);
+      });
       return;
     }
     if (ts.isCallExpression(node)) {
@@ -143,10 +145,14 @@ function withoutTranslations(path: string, text: string): string {
       node.expression.getText(file) === 'isRu' &&
       ts.isReturnStatement(node.thenStatement)
     ) {
-      ts.forEachChild(node, (child) => visit(child, child === node.thenStatement));
+      ts.forEachChild(node, (child) => {
+        visit(child, child === node.thenStatement);
+      });
       return;
     }
-    ts.forEachChild(node, (child) => visit(child, russian));
+    ts.forEachChild(node, (child) => {
+      visit(child, russian);
+    });
   }
   visit(file);
   return chars.join('');

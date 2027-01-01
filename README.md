@@ -27,7 +27,7 @@ A multiplayer geography guessing game for up to 12 participants, including 1–8
 
 ### Language
 
-The interface defaults to English. Choose Russian or switch back to English under **Interface language** before signing in or in your profile or account settings outside an active match. Changing the language reloads the page. The browser saves your choice in local storage (`geoaissr.uiLanguage`) for this site only. A new tunnel hostname or another browser starts in English.
+The interface defaults to English. Choose Russian or switch back to English under **Interface language** before signing in or in your profile or account settings outside an active match. Changing the language normally reloads the page. If you opened a one-time sign-up, invite or password-reset link, the form switches languages immediately in memory. The page reloads only after successful sign-in or enrollment, without restoring the link’s URL fragment. The browser saves your choice in local storage (`geoaissr.uiLanguage`) for this site only. A new tunnel hostname or another browser starts in English.
 
 Only the host can change **AI reply language** in the lobby under **Match settings → Additional rules**. It defaults to English for all AI opponents, regardless of each player’s interface language. See [AI opponents](#ai-opponents) for when the setting takes effect.
 

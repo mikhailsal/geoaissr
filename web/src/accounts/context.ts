@@ -5,6 +5,7 @@ import type { EndSession } from './session';
 interface AccountContext {
   endSession: EndSession;
   readonly account: Account | null;
+  readonly hasRetainedPano: boolean;
   readonly directory: Directory | null;
   readonly onReturn?: (event: MouseEvent) => void;
   refresh: () => Promise<void>;

@@ -11,6 +11,22 @@ export const engine = defineMessages({
   simulationFailed: ['Simulation failed', 'сбой симуляции'],
   detectiveSimulationFailed: ['simulation failed', 'сбой симуляции'],
   running: ['In progress', 'в процессе'],
+  googleKeyDenied: [
+    'Google rejected the server key (REQUEST_DENIED)',
+    'Google отклонил серверный ключ (REQUEST_DENIED)',
+  ],
+  googleQuota: [
+    'Google Maps Platform quota exceeded (OVER_QUERY_LIMIT / 429)',
+    'Превышена квота Google Maps Platform (OVER_QUERY_LIMIT / 429)',
+  ],
+  googleUnreachable: [
+    'Google Street View is unreachable: three consecutive requests failed to reach the service',
+    'Не удалось связаться с Google Street View после трёх попыток подряд',
+  ],
+  quotaCeiling: [
+    'the app has reached its monthly quota limit',
+    'Приложение исчерпало месячную квоту',
+  ],
   panoramaUnavailable: ['panorama unavailable', 'панорама недоступна'],
   roundExpired: ['Round timed out', 'истекло время раунда'],
   waitExpired: ['AI wait time expired', 'истекло окно ожидания ИИ'],
@@ -123,6 +139,34 @@ export function harnessUnavailable(harness: string): string {
   return `Harness ${harness} is unavailable`;
 }
 
+const eyesPrefix = 'Detective eyes: ';
+
+export function detectiveEyesProblem(reason: string): string {
+  return eyesPrefix + reason;
+}
+
+// Only harness diagnostics can occur inside the eyes wrapper, not arbitrary service messages.
+const harnessReasons = defineMessages({
+  codexUnavailable: ['Harness codex is unavailable', 'Харнесс codex недоступен'],
+  codexMissing: ['`codex` not found in PATH', '`codex` не найден в PATH'],
+  codexVersion: ['Failed to run `codex --version`', 'Не удалось выполнить `codex --version`'],
+  agyUnavailable: ['Harness agy is unavailable', 'Харнесс agy недоступен'],
+  agyMissing: ['`agy` not found in PATH', '`agy` не найден в PATH'],
+  agyVersion: ['Failed to run `agy --version`', 'Не удалось выполнить `agy --version`'],
+  claudeUnavailable: ['Harness claude is unavailable', 'Харнесс claude недоступен'],
+  claudeMissing: ['`claude` not found in PATH', '`claude` не найден в PATH'],
+  claudeVersion: ['Failed to run `claude --version`', 'Не удалось выполнить `claude --version`'],
+  apiUnavailable: ['Harness api is unavailable', 'Харнесс api недоступен'],
+  claudeLogin: ['Not signed in to Claude Code CLI', 'Нет входа в Claude Code CLI'],
+  codexLogin: ['Not signed in to Codex CLI', 'Нет входа в Codex CLI'],
+  claudeSession: ['Claude Code session is not authenticated', 'Сессия Claude Code не авторизована'],
+  codexSession: ['Codex CLI session is not authenticated', 'Сессия Codex CLI не авторизована'],
+  claudeAuth: [
+    'Could not verify Claude Code authentication',
+    'Не удалось проверить авторизацию Claude Code',
+  ],
+});
+
 export function botProblem(name: string, reason?: string): string {
   return reason
     ? `AI opponent “${name}”: ${reason}`
@@ -229,8 +273,12 @@ export function translateEngine(message: string): string | undefined {
   const exit = /^process error \(exit code (-?\d+)\)$/.exec(message);
   if (exit?.[1] && Number.isSafeInteger(Number(exit[1])) && String(Number(exit[1])) === exit[1])
     return `ошибка процесса (код ${exit[1]})`;
-  const harness = /^Harness (codex|agy|claude|api) is unavailable$/.exec(message);
-  if (harness?.[1]) return `Харнесс ${harness[1]} недоступен`;
+  if (message.startsWith(eyesPrefix)) {
+    const reason = message.slice(eyesPrefix.length);
+    return `Глаза детектива: ${harnessReasons.ru.get(reason) ?? reason}`;
+  }
+  const harness = harnessReasons.ru.get(message);
+  if (harness) return harness;
   const map = /^The host’s map failed to load: (.+)$/s.exec(message);
   if (map?.[1]) return `Карта у хоста не загрузилась: ${map[1]}`;
   return translateBot(message) ?? translateSettings(message) ?? translateQuota(message);

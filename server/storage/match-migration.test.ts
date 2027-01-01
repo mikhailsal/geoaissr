@@ -85,10 +85,12 @@ for (const source of ['a US region alias', 'an unmapped label without an ID']) {
     expect(checkValue('matches', imported)).toBe(true);
     writeFileSync(matchesFile, bytes);
     const { records } = readMatchRecords(matchesFile);
-    expect(records[0]?.rounds[0]).toEqual({
+    // Without a land resolver the schema alone must retain the unmapped label.
+    expect(matchRecordSchema.parse(imported).rounds[0]).toEqual({
       ...round,
       countryName: alias ? canonical : '  Unknown  ',
     });
+    expect(records[0]?.rounds[0]).toEqual({ ...round, countryName: canonical });
     const [view] = commonViews(records, [viewer.profileId], 'world', 2);
     if (!view) throw new Error('Expected a replay candidate');
     expect(view).toMatchObject({ countryId: 'USA', countryName: canonical });
@@ -106,7 +108,11 @@ for (const source of ['a US region alias', 'an unmapped label without an ID']) {
     expect(lines[0]).toBe(bytes);
     const appended: unknown = JSON.parse(lines[1] ?? '');
     expect(appended).toMatchObject({ version: 2, rounds: [{ countryNameRu: 'США' }] });
-    expect(readMatchRecords(matchesFile).records).toEqual([...records, replay]);
+    const history = readMatchRecords(matchesFile).records;
+    expect(history).toEqual([...records, replay]);
+    expect(getStatisticsOverview(history, viewer, 'self', 0)?.countries).toMatchObject([
+      { country: canonical, rounds: 2 },
+    ]);
   });
 }
 

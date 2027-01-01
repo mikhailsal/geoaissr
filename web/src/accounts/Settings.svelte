@@ -177,7 +177,9 @@
       {#if editing}
         <ProfileEditor {name} {color} pending={busy} {error} onSave={save} />
       {:else}
-        {#if canEdit}<LanguagePicker disabled={busy} />{/if}
+        {#if canEdit && !session?.hasRetainedPano}
+          <LanguagePicker disabled={busy} />
+        {/if}
         <DiagnosticsInfo />
         {#if canEdit}
           <button type="button" class="btn" disabled={busy} onclick={edit}

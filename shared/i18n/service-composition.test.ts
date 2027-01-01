@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { harnessProblem } from '../play-style.ts';
 import {
   botProblem,
   engine,
@@ -145,4 +146,44 @@ test('process reasons cover Intuit, Detective and fake runs without translating 
     'process error (exit code 1): stderr',
   ])
     expect(russianServiceMessage(detail)).toBe(detail);
+});
+
+test('Detective eyes localize only recognized harness reasons inside the wrapper', () => {
+  const slot = {
+    playStyle: 'detective',
+    harness: 'claude',
+    model: 'brain',
+    effort: 'high',
+    eyes: { harness: 'codex', model: 'eyes' },
+  } as const;
+  const brain = { id: 'claude', available: true } as const;
+  expect(harnessProblem(slot, [brain])).toBe('Detective eyes: Harness codex is unavailable');
+  for (const [reason, translated] of [
+    ['Harness codex is unavailable', 'Харнесс codex недоступен'],
+    ['Not signed in to Codex CLI', 'Нет входа в Codex CLI'],
+    ['`codex` not found in PATH', '`codex` не найден в PATH'],
+    ['Codex CLI session is not authenticated', 'Сессия Codex CLI не авторизована'],
+    [wire.en.invalidCredentials, wire.en.invalidCredentials],
+    ['stderr: unknown\n  diagnostic', 'stderr: unknown\n  diagnostic'],
+  ] as const) {
+    const problem = harnessProblem(slot, [brain, { id: 'codex', available: false, reason }]);
+    expect(problem).toBe(`Detective eyes: ${reason}`);
+    expect(russianServiceMessage(problem ?? '')).toBe(`Глаза детектива: ${translated}`);
+  }
+});
+
+test('round preparation messages retain Google status codes and leave provider details alone', () => {
+  for (const [message, translated] of [
+    [engine.en.googleKeyDenied, 'Google отклонил серверный ключ (REQUEST_DENIED)'],
+    [engine.en.googleQuota, 'Превышена квота Google Maps Platform (OVER_QUERY_LIMIT / 429)'],
+    [
+      engine.en.googleUnreachable,
+      'Не удалось связаться с Google Street View после трёх попыток подряд',
+    ],
+    [engine.en.quotaCeiling, 'Приложение исчерпало месячную квоту'],
+  ] as const) {
+    expect(russianServiceMessage(message)).toBe(translated);
+    const diagnostic = `HTTP failure: ${message}`;
+    expect(russianServiceMessage(diagnostic)).toBe(diagnostic);
+  }
 });

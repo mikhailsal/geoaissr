@@ -171,6 +171,9 @@
     get account() {
       return account;
     },
+    get hasRetainedPano() {
+      return retainedPano !== null;
+    },
     get directory() {
       return directory;
     },

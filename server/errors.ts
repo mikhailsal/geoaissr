@@ -1,3 +1,5 @@
+import { engine } from '../shared/i18n/engine.ts';
+
 export type ErrorClass = 'usage' | 'environment' | 'dependency' | 'unexpected';
 export type ExitCode = 1 | 2 | 3 | 70;
 
@@ -166,7 +168,7 @@ export const ERROR_REGISTRY: Record<ErrorCode, ErrorRegistryEntry> = {
     code: 'GEO_GOOGLE_KEY_DENIED',
     errorClass: 'dependency',
     exitCode: 3,
-    whatTemplate: 'Google rejected the server key (REQUEST_DENIED)',
+    whatTemplate: engine.en.googleKeyDenied,
     fixTemplate:
       'check the key, Street View Static API activation and billing in Cloud Console, then run `bun run doctor` again',
     docAnchor: 'docs/errors.md#GEO_GOOGLE_KEY_DENIED',
@@ -175,7 +177,7 @@ export const ERROR_REGISTRY: Record<ErrorCode, ErrorRegistryEntry> = {
     code: 'GEO_GOOGLE_QUOTA',
     errorClass: 'dependency',
     exitCode: 3,
-    whatTemplate: 'Google Maps Platform quota exceeded (OVER_QUERY_LIMIT / 429)',
+    whatTemplate: engine.en.googleQuota,
     fixTemplate:
       'check daily quotas in Cloud Console and current usage in quota.json; retry after the quota resets',
     docAnchor: 'docs/errors.md#GEO_GOOGLE_QUOTA',
@@ -184,8 +186,7 @@ export const ERROR_REGISTRY: Record<ErrorCode, ErrorRegistryEntry> = {
     code: 'GEO_GOOGLE_UNREACHABLE',
     errorClass: 'dependency',
     exitCode: 3,
-    whatTemplate:
-      'Google Street View is unreachable: three consecutive requests failed to reach the service',
+    whatTemplate: engine.en.googleUnreachable,
     fixTemplate:
       'check your internet connection and restart the round; it is safe to retry because these requests use no quota',
     docAnchor: 'docs/errors.md#GEO_GOOGLE_UNREACHABLE',
@@ -211,7 +212,7 @@ export const ERROR_REGISTRY: Record<ErrorCode, ErrorRegistryEntry> = {
     code: 'GEO_QUOTA_CEILING',
     errorClass: 'dependency',
     exitCode: 3,
-    whatTemplate: 'the app has reached its monthly quota limit',
+    whatTemplate: engine.en.quotaCeiling,
     fixTemplate:
       'reduce the number of rounds, bots or moves in the lobby and start the match again',
     docAnchor: 'docs/errors.md#GEO_QUOTA_CEILING',

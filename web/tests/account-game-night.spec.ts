@@ -7,6 +7,7 @@ import {
   statisticsViewerHeader,
   type StatisticsOverview,
 } from '../../shared/statistics';
+import type { Directory } from '../src/accounts/api';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { enroll, startRooms, submitLegacyClaim } from './account-rooms-helpers';
 import { openRoundMenu, roundMapReady } from './helpers';
@@ -94,11 +95,24 @@ async function visitDirectory(page: Page, game: ReturnType<typeof observe>) {
   const original = await canvas.evaluateHandle((node) => node);
   const generation = game.generation();
   await expect.poll(game.panoLoads).toBe(1);
+  // A stale lobby snapshot must not offer a reload while the panorama is retained.
+  const endpoint = new URL('/api/rooms', page.url()).href;
+  await page.route(endpoint, async (route) => {
+    const response = await route.fetch();
+    const data = (await response.json()) as Directory;
+    for (const room of data.rooms) room.phase = 'LOBBY';
+    await route.fulfill({ response, json: data });
+  });
+  const snapshot = page.waitForResponse(endpoint);
   // The account shortcut must also return to the same billable panorama.
   await openRoundMenu(page);
   await page.getByRole('link', { name: 'К комнатам' }).click();
   const rooms = page.getByRole('dialog', { name: 'Комнаты' });
+  await snapshot;
   await rooms.getByRole('button', { name: /^Аккаунт ·/ }).click();
+  await expect(rooms.getByRole('link', { name: 'К комнате', exact: true })).toBeVisible();
+  await expect(rooms.getByRole('combobox', { name: 'Язык интерфейса' })).toHaveCount(0);
+  await page.unroute(endpoint);
   await rooms.getByRole('link', { name: 'К комнате', exact: true }).click();
   await expect(rooms).toBeHidden();
   expect(await canvas.evaluate((node, first) => node === first, original)).toBe(true);

@@ -1,4 +1,4 @@
-import { vision } from '../../../shared/i18n/vision';
+import { translateVision, vision } from '../../../shared/i18n/vision';
 import { formatNumber, pluralizeRu } from './format';
 import { isRu, text } from './locale';
 
@@ -271,6 +271,15 @@ function processError(reason: string): string | undefined {
   return `${text(en, ru)}${raw})`;
 }
 
+// Accept only an exact round trip through the CLI failure template, including redacted stderr.
+function savedVisionFailure(reason: string): string | undefined {
+  if (isRu) return undefined;
+  const code = / [1-9]\d{3}(?=: |$)/.exec(reason);
+  if (!code) return undefined;
+  const english = `The harness could not read code${reason.slice(code.index)}`;
+  return translateVision(english) === reason ? english : undefined;
+}
+
 export function botReason(reason: string): string {
   switch (reason) {
     case 'finished turn':
@@ -283,7 +292,7 @@ export function botReason(reason: string): string {
     case 'simulation failed':
       return reasons.get('Simulation failed') ?? reason;
     default:
-      return reasons.get(reason) ?? processError(reason) ?? reason;
+      return reasons.get(reason) ?? processError(reason) ?? savedVisionFailure(reason) ?? reason;
   }
 }
 

@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
+import { engine } from '../../shared/i18n/engine.ts';
+import { russianServiceMessage } from '../../shared/i18n/service.ts';
 import { clientMessageSchema, type LobbySettingsPatch } from '../../shared/protocol.ts';
 import type { MatchRecord, SettingsFile } from '../../shared/storage-schemas.ts';
+import { GeoError } from '../errors.ts';
 import { quotaOptions } from '../rooms/runtime-quota.ts';
 import { calculateWorstCaseMatchCost } from '../storage/quota.ts';
 import { reduce } from './reduce.ts';
@@ -946,5 +949,26 @@ test('changing Blink movement refreshes the count at the age boundary', () => {
     expect(shell.getView('h')).toMatchObject({ dejavuCount: 1, dejavuUnfilteredCount: 1 });
   } finally {
     shell.dispose();
+  }
+});
+
+test('preparation errors reach the loading snapshot as localizable English messages', async () => {
+  for (const [code, english] of [
+    ['GEO_GOOGLE_KEY_DENIED', engine.en.googleKeyDenied],
+    ['GEO_GOOGLE_QUOTA', engine.en.googleQuota],
+    ['GEO_GOOGLE_UNREACHABLE', engine.en.googleUnreachable],
+    ['GEO_QUOTA_CEILING', engine.en.quotaCeiling],
+  ] as const) {
+    const failure = new GeoError({ code, causeDetail: 'private diagnostic' });
+    const { shell } = fixture([prior('a')], {}, [failure]);
+    try {
+      expect(shell.dispatch(start)).toBe('ok');
+      await settle();
+      const message = shell.getView('h').loading?.prepError;
+      expect(message).toBe(english);
+      expect(russianServiceMessage(message ?? '')).toBe(engine.ru.get(english));
+    } finally {
+      shell.dispose();
+    }
   }
 });

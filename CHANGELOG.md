@@ -6,7 +6,7 @@ Notable changes to this locally run application are recorded here. Releases are 
 
 ### Changed
 
-- **Interface language (#106)** The game now opens in English by default. You can switch to Russian before signing in or in settings outside active play. The page reloads and your browser remembers your choice.
+- **Interface language (#106)** The game now opens in English by default. You can switch to Russian before signing in or in settings outside active play. Your browser remembers your choice and normally reloads the page. One-time sign-up, invite and password-reset forms switch languages in memory and reload only after successful sign-in or enrollment, without restoring the URL fragment.
 - **Country statistics** Older rounds with recognized Russian country names now count alongside new rounds for the same country, including in the lists of countries you confuse. Past match journals keep their original text.
 
 ### Added

@@ -11,7 +11,7 @@ The image: **asphalt and road markings**. The panorama and the map fill the whol
 
 ## Language
 
-Examples below use the English default. Offer **Interface language** before sign-in and in settings outside active play. Switching between English and Russian saves the choice in this browser (`geoaissr.uiLanguage`) and reloads the page. Leave room for both translations, including on narrow screens.
+Examples below use the English default. Offer **Interface language** before sign-in and in settings outside active play. Switching between English and Russian saves the choice in this browser (`geoaissr.uiLanguage`) and normally reloads the page. On a pending one-time sign-up, invite or password-reset link, update the form in memory without reloading. Reload after successful sign-in or enrollment without restoring the URL fragment. Leave room for both translations, including on narrow screens.
 
 **AI reply language** belongs to the host’s match settings, not the browser. It defaults to English and affects the next bot launch. Detective requests and eyes reports stay in English. Render replies as plain text with `dir="auto"` and allow font fallback for scripts outside the bundled fonts. Never translate quoted frame text, player names or past journal entries.
 

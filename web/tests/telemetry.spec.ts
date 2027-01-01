@@ -317,6 +317,7 @@ const guest = {
 
 async function pendingEntry(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Подтвердите вход' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Язык интерфейса' })).toBeDisabled();
   const box = page.getByTestId('diagnostics-consent');
   await expect(box).not.toBeChecked();
   await page.getByRole('button', { name: 'О диагностике' }).tap();
@@ -381,6 +382,11 @@ test('restored and code-based players acknowledge once each, including after res
     await expect(page.getByLabel('Код профиля')).toBeVisible();
     const sent = frames.length;
     expect(sent).toBeGreaterThan(0);
+    await byCode(page, guest.profileToken);
+    await expect(page.getByRole('heading', { name: 'Подтвердите вход' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Язык интерфейса' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Язык интерфейса' })).toBeEnabled();
     await byCode(page, guest.profileToken);
     await pendingEntry(page);
     await expect(page.getByText(host.nick, { exact: true })).toHaveCount(0);

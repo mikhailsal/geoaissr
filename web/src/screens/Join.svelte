@@ -139,7 +139,7 @@
         <span class="fake-tag">{UI.fakeModeBadge}</span>
       {/if}
     </header>
-    <LanguagePicker disabled={joinPending} />
+    <LanguagePicker disabled={joinPending || authState === 'checking' || !!challenge} />
 
     {#if viewportNarrow && !dismissNarrow}
       <div class="narrow-box" role="note">
