@@ -12,6 +12,7 @@
     const next = select.value;
     if (next === language || (next !== 'en' && next !== 'ru')) return;
     if (setLanguage(next)) {
+      const originalUrl = location.href;
       try {
         beforeReload?.();
         location.reload();
@@ -19,6 +20,8 @@
       } catch {
         // Stay on the current page if the browser blocked navigation.
         setLanguage(language);
+        // Remove any ticket fragment restored for the failed reload.
+        if (location.href !== originalUrl) history.replaceState(history.state, '', originalUrl);
       }
     }
     select.value = language;
@@ -38,7 +41,9 @@
     {disabled}
     aria-describedby="{id}-hint"
     value={language}
-    onchange={(event) => switchLanguage(event.currentTarget)}
+    onchange={(event) => {
+      switchLanguage(event.currentTarget);
+    }}
   >
     <option value="en" lang="en">{languageText.english}</option>
     <option value="ru" lang="ru">{languageText.russian}</option>
