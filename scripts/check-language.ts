@@ -123,19 +123,79 @@ function testFixture(path: string, line: string): boolean {
   return [...rest.matchAll(/\p{Script=Cyrillic}+/gu)].every((match) => names.has(match[0]));
 }
 
+// Only the expected literal of an explicitly translated result may be Russian.
+function withoutTranslatedExpectations(path: string, text: string): string {
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
+  let result = text;
+  function visit(node: ts.Node): void {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const { expression: assertion, name } = node.expression;
+      const expected = node.arguments[0];
+      if (
+        name.text === 'toBe' &&
+        ts.isCallExpression(assertion) &&
+        assertion.expression.getText(file) === 'expect' &&
+        expected &&
+        (ts.isStringLiteral(expected) || ts.isTemplateExpression(expected)) &&
+        translatedCall(path, assertion.arguments[0], file)
+      ) {
+        const start = expected.getStart(file);
+        const end = expected.getEnd();
+        result =
+          result.slice(0, start) +
+          result.slice(start, end).replace(/[^\n]/g, ' ') +
+          result.slice(end);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return result;
+}
+
+function translatedCall(
+  path: string,
+  actual: ts.Expression | undefined,
+  file: ts.SourceFile,
+): boolean {
+  if (!actual || !ts.isCallExpression(actual)) return false;
+  if (path === 'server/engine/messages.test.ts')
+    return actual.expression.getText(file) === 'translateEngine';
+  return (
+    actual.expression.getText(file) === 'snapshotShortage' &&
+    actual.arguments[1]?.kind === ts.SyntaxKind.TrueKeyword
+  );
+}
+
 function withoutData(path: string, text: string): string {
   switch (path) {
+    case 'server/engine/journal.test.ts':
+      return text.replace("countryNameRu: 'Россия'", '');
+    case 'server/engine/messages.test.ts':
+    case 'web/src/lib/dejavu-options.test.ts':
+      return withoutTranslatedExpectations(path, text);
+    case 'web/src/i18n/service.ts':
+      // Statistics is the only inline translation, after the English early return.
+      return text.replace(
+        [
+          'if (!russian) return `Statistics ${operation} returned ${status}`;',
+          "  return operation === 'request'",
+          '    ? `Запрос статистики вернул код ${status}`',
+          '    : `Обновление статистики вернуло код ${status}`;',
+        ].join('\n'),
+        (block) => block.replace(/[^\n]/g, ''),
+      );
     case 'docs/evals/dataset/ATTRIBUTION.md':
     case 'docs/evals/dataset/manifest.json':
       return text.replace('Пятиэтажки на Фестивальной улице (24477717211).jpg', '');
     case 'shared/reply-languages.ts':
       return text.replace("nativeName: 'Українська'", '').replace("nativeName: 'Русский'", '');
     case 'shared/bot-tools.ts':
-      return text.replace(/^  'ИИ (?:Клод|Кодекс|Агент|[123])',$/gm, '');
+      return text.replace(/^ {2}'ИИ (?:Клод|Кодекс|Агент|[123])',$/gm, '');
     case 'server/engine/bot-slot-patch.ts':
-      return text.replace(String.raw`/^(?:Navigator #|Штурман №)[1-9]\d*$/u`, '');
+      return text.replace('/^(?:Navigator #|Штурман №)[1-9]\\d*$/u', '');
     case 'shared/legacy-countries.ts':
-      return text.replace(/^  \['[^']+', '[A-Z]{3}'\],$/gm, '');
+      return text.replace(/^ {2}\['[^']+', '[A-Z]{3}'\],$/gm, '');
     case 'shared/colors.ts':
     case 'shared/detective-report.ts':
       return text.replace(/\b(?:labelRu|ru): '[^']*'/g, '');
@@ -143,7 +203,7 @@ function withoutData(path: string, text: string): string {
       // The English look names live in web/src/i18n/wardrobe.ts.
       return text.replace(/"label": "[^"]*"/g, '');
     case 'shared/dejavu.ts':
-      return text.replace(/^  '[^']+': \{/gm, '');
+      return text.replace(/^ {2}'[^']+': \{/gm, '');
     case 'shared/maps.ts':
       return text.replace(
         /^export (?:const MAP_\w+_RU:|function getMapPromptNoteRu\()[\s\S]*?^\}/gm,

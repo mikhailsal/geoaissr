@@ -40,7 +40,7 @@ test('legacy data and native names do not exempt the rest of the file', () => {
     ['shared/reply-languages.ts', "nativeName: 'Русский', nativeName: 'Українська'"],
     ['shared/legacy-countries.ts', "  ['США', 'USA'],"],
     ['shared/bot-tools.ts', "  'ИИ Агент',"],
-    ['server/engine/bot-slot-patch.ts', String.raw`/^(?:Navigator #|Штурман №)[1-9]\d*$/u`],
+    ['server/engine/bot-slot-patch.ts', '/^(?:Navigator #|Штурман №)[1-9]\\d*$/u'],
     ['shared/colors.ts', "labelRu: 'синий'"],
     ['shared/detective-report.ts', "ru: 'Дорога'"],
     ['docs/evals/dataset/manifest.json', 'Пятиэтажки на Фестивальной улице (24477717211).jpg'],
@@ -73,4 +73,48 @@ test('only root history files are historical exceptions', () => {
   expect(languageIssues('CHANGELOG.md', 'История')).toEqual([]);
   expect(languageIssues('PLAN.md', 'История')).toEqual([]);
   expect(languageIssues('docs/PLAN.md', 'История')).toEqual([1]);
+});
+
+test('statistics translations require the English fallback and leave other lines checked', () => {
+  const path = 'web/src/i18n/service.ts';
+  const source = [
+    '  if (!russian) return `Statistics ${operation} returned ${status}`;',
+    "  return operation === 'request'",
+    '    ? `Запрос статистики вернул код ${status}`',
+    '    : `Обновление статистики вернуло код ${status}`;',
+    "const unrelated = 'Ошибка';",
+  ].join('\n');
+  expect(languageIssues(path, source)).toEqual([5]);
+  expect(languageIssues(path, source.replace('!russian', 'russian'))).toEqual([3, 4, 5]);
+  expect(languageIssues(path, source.replace('Statistics', 'Статистика'))).toContain(1);
+  expect(
+    languageIssues(
+      'web/src/i18n/service.test.ts',
+      "expect(botReason('сбой запуска')).toBe('Launch failed');",
+    ),
+  ).toEqual([]);
+});
+
+test('only explicitly translated assertions may expect Russian messages', () => {
+  const engine = `expect(translateEngine(reason)).toBe(
+    'Ошибка',
+  );
+  expect(reason).toBe('Ошибка');
+  expect(translateEngine('Ошибка')).toBe('Ошибка');`;
+  expect(languageIssues('server/engine/messages.test.ts', engine)).toEqual([4, 5]);
+  const shortage = `expect(snapshotShortage(view, true)).toBe('Ошибка');
+    expect(snapshotShortage(view)).toBe('Ошибка');
+    expect(snapshotShortage(view, false)).toBe('Ошибка');`;
+  expect(languageIssues('web/src/lib/dejavu-options.test.ts', shortage)).toEqual([2, 3]);
+});
+
+test('legacy slot recognition and journal migration do not allow Russian defaults', () => {
+  const slot = '  ? /^(?:Navigator #|Штурман №)[1-9]\\d*$/u.test(slot.name)';
+  expect(
+    languageIssues('server/engine/bot-slot-patch.ts', `${slot}\nconst name = 'Штурман №1';`),
+  ).toEqual([2]);
+  const record = `countryNameRu: 'Россия',
+    countryName: 'Россия',
+    countryNameRu: 'Россия', finding: 'Дорога',`;
+  expect(languageIssues('server/engine/journal.test.ts', record)).toEqual([2, 3]);
 });
