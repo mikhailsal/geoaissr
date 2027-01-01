@@ -88,6 +88,16 @@ By default, AI opponents use CLI tools that are already installed and signed in 
 
 As host, open **AI list** below the lobby stage to see every saved opponent, its model, play style and vision check result. Add or remove opponents there and switch them on or off for the match. You can save 12 opponents. Only opponents switched on for the match appear on stage and take a seat. You can still edit or re-enable the others in **AI list**. At **12/12** saved, remove one before adding or copying another.
 
+**Upgrading from 0.7.47 or earlier?** In account rooms, record your room-only AI settings privately **before closing the old room or stopping the server**. Closing the room, shutdown or restart deletes the temporary files. Upgrading does not import them. Recreate those edits in **AI list** after upgrading. Match history cannot recover a deleted configuration.
+
+In `--rooms` from 0.7.48, your AI list belongs to your host profile on this installation, not the room name or browser. Successful edits save immediately, even without a match. Sign in with the same profile to use the list in new rooms after a restart or compatible upgrade. Guests cannot edit it. Other hosts have independent lists. Match settings stay with the room. Single-room mode is unchanged.
+
+Your first room copies the installation defaults once, including custom and switched-off opponents. The installation owner gets every slot. Other hosts get only slots that use no API for either the main model or Detective eyes. Edits never change the defaults. Removing every opponent leaves an empty list. Historical wins still follow bot IDs, including IDs shared by hosts who started with the same defaults. A win reset changes only your list’s cutoff.
+
+Each room checks model availability again. An unavailable opponent sits out without losing its settings or your last on/off choice. If a save fails, the last saved list stands. If the server cannot read your list, it refuses to open your room rather than replacing the list. Ask the operator to investigate before retrying.
+
+Validated backups and restores include the lists under `GEOAISSR_DATA_DIR/bot-libraries/`, not live rooms. Verify a snapshot before migration. Follow the [operator guide](docs/rooms-migration.md) for stable promotion and recovery.
+
 People get priority in the lobby. With eight people, four seats remain for AI. If someone joins after you fill the seats, switch off enough opponents to start. You can still add an opponent with no seat available. It starts switched off.
 
 Use **Copy** to try a different effort or play style without changing the original. The copy keeps the settings and appearance but has its own entry in the character standings, so you can compare it with the original. Players in a match get distinct colors even when their saved preferences overlap. Custom names get a numbered suffix. Automatic names follow the model, and the lobby numbers matching names for display. The copy starts switched off with no wins or vision check result. Open **Settings** to adjust it and run the vision check, then switch it on when ready.
