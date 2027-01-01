@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { quotaOptions } from '../rooms/runtime-quota.ts';
 import type { createStreetViewTiles } from '../images/street-view-tiles.ts';
@@ -59,10 +60,9 @@ export function buildInitialSettings(opts: {
   let settingsNotice: string | undefined;
 
   if (outcome.status === 'unreadable') {
-    settingsNotice = 'settings.json is corrupt (.bad). Loaded default settings.';
+    settingsNotice = engine.en.corruptSettings;
   } else if (outcome.status === 'newer_version') {
-    settingsNotice =
-      'A newer version of geoaissr created settings.json. Using defaults without overwriting the file.';
+    settingsNotice = engine.en.newerSettings;
   }
 
   // A hand-edited file may leave the growth start past the last round.
@@ -84,8 +84,7 @@ export function buildInitialSettings(opts: {
   });
   const disabledAny = sanitizedBots.some((b, idx) => !b.enabled && Boolean(prevBots[idx]?.enabled));
   if (disabledAny && !settingsNotice) {
-    settingsNotice =
-      'Some saved AI slots were disabled because the selected harness is unavailable.';
+    settingsNotice = engine.en.savedHarnessUnavailable;
   }
   if (sanitizedBots.some((b) => b.enabled) && settings.roundDurationSec < 60) {
     settings.roundDurationSec = 60;

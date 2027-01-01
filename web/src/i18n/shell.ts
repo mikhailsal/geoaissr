@@ -1,90 +1,114 @@
 import type { AudioKind } from '../../../shared/audio-preferences';
-import { isRu, text } from './locale';
+import { isRu, language, text, type Language } from './locale';
 
-export const languageText = {
-  label: text('Interface language', 'Язык интерфейса'),
-  reload: text('Reloads the page', 'Страница перезагрузится'),
-  russian: 'Русский',
-  english: 'English',
-  failed: text(
-    'Could not save your language. Allow site storage and try again.',
-    'Не удалось сохранить язык. Разрешите сайту хранить данные и попробуйте ещё раз.',
-  ),
-};
+// One-use links stay in memory while Auth switches languages without a page load.
+function translator(selected: Language) {
+  return (en: string, ru: string) => (selected === 'ru' ? ru : en);
+}
 
-export const shellText = {
-  profile: text('Profile', 'Профиль'),
-  account: text('Account', 'Аккаунт'),
-  close: text('Close', 'Закрыть'),
-  signOut: text('Sign out', 'Выйти'),
-  signIn: text('Sign in', 'Войти'),
-  confirmSignIn: text('Confirm sign-in', 'Подтвердите вход'),
-  profileCode: text('Profile code', 'Код профиля'),
-  newPassword: text('New password', 'Новый пароль'),
-  savePassword: text('Save password', 'Сохранить пароль'),
-  sessionFailed: text('Could not end the session.', 'Не удалось завершить сеанс.'),
-  rooms: text('Rooms', 'Комнаты'),
-  room: text('Room', 'Комната'),
-  backToRooms: text('Back to rooms', 'К комнатам'),
-  leaveRoom: text('Leave room', 'Покинуть комнату'),
-  closeRoom: text('Close room', 'Закрыть комнату'),
-  loading: text('Loading…', 'Загрузка…'),
-  gotIt: text('Got it', 'Понятно'),
-};
+export function languageTextFor(selected: Language) {
+  const text = translator(selected);
+  return {
+    label: text('Interface language', 'Язык интерфейса'),
+    reload: text('Reloads the page', 'Страница перезагрузится'),
+    afterForm: text(
+      'Reloads after you finish or leave this form',
+      'Страница перезагрузится после отправки формы или выхода из неё',
+    ),
+    russian: 'Русский',
+    english: 'English',
+    failed: text(
+      'Could not save your language. Allow site storage and try again.',
+      'Не удалось сохранить язык. Разрешите сайту хранить данные и попробуйте ещё раз.',
+    ),
+  };
+}
 
-export const entryText = {
-  passwordChanged: text(
-    'Password changed. Sign in with your new password.',
-    'Пароль изменён. Войдите с новым паролем.',
-  ),
-  resetPassword: text('Reset password', 'Сброс пароля'),
-  firstOwner: text('First owner', 'Первый владелец'),
-  createAccount: text('Create account', 'Создать аккаунт'),
-  signIn: text('Sign in to GeoAIssr', 'Вход в GeoAIssr'),
-  username: text('Username', 'Логин'),
-  password: text('Password', 'Пароль'),
-  optional: text(' (optional)', ' (необязательно)'),
-  optionalName: text('In-game name (optional)', 'Имя в игре (необязательно)'),
-  passwordLength: text('Password: 8 to 256 characters.', 'Пароль: от 8 до 256 символов.'),
-  toSignIn: text('Back to sign-in', 'Ко входу'),
-  haveCode: text('I have a profile code', 'У меня есть код профиля'),
-  hostRequired: text(
-    'To sign in as the host, use the host profile code or the private link from the server terminal.',
-    'Для входа хоста нужен код профиля хоста или личная ссылка из терминала сервера.',
-  ),
-  invalidCode: text('Invalid profile code.', 'Неверный код профиля.'),
-  unavailable: text(
-    'Profiles are temporarily unavailable. Try again later.',
-    'Профили временно недоступны. Попробуйте позже.',
-  ),
-  refresh: text(
-    'Reload the page to continue signing in.',
-    'Обновите страницу, чтобы продолжить вход.',
-  ),
-  name: text('In-game name:', 'Игровое имя:'),
-  codeLogin: text('Sign in with a code', 'Войти по коду'),
-  returnToProfile: text(
-    'Enter your code to return to your profile.',
-    'Введите код, если хотите вернуться в свой профиль.',
-  ),
-  savedCode: text(
-    'Enter your saved profile code. To create a new profile, open an invitation link.',
-    'Введите сохранённый код профиля. Для нового профиля откройте ссылку приглашения.',
-  ),
-  codeLength: text(
-    'Enter the 32 hexadecimal characters of your code.',
-    'Введите 32 шестнадцатеричных символа кода.',
-  ),
-  backToProfile: text('Back to profile setup', 'Назад к созданию профиля'),
-  newProfile: text('Create a new profile', 'Создать новый профиль'),
-  retry: text('Try again', 'Попробовать снова'),
-  hostSignIn: text('Host sign-in', 'Вход для хоста'),
-  codeHint: text(
-    'You only need a code to sign in to an existing profile.',
-    'Код нужен только для входа в существующий профиль.',
-  ),
-  placeholder: text('e.g. Alex', 'Например, Оля'),
-};
+export const languageText = languageTextFor(language);
+
+export function shellTextFor(selected: Language) {
+  const text = translator(selected);
+  return {
+    profile: text('Profile', 'Профиль'),
+    account: text('Account', 'Аккаунт'),
+    close: text('Close', 'Закрыть'),
+    signOut: text('Sign out', 'Выйти'),
+    signIn: text('Sign in', 'Войти'),
+    confirmSignIn: text('Confirm sign-in', 'Подтвердите вход'),
+    profileCode: text('Profile code', 'Код профиля'),
+    newPassword: text('New password', 'Новый пароль'),
+    savePassword: text('Save password', 'Сохранить пароль'),
+    sessionFailed: text('Could not end the session.', 'Не удалось завершить сеанс.'),
+    rooms: text('Rooms', 'Комнаты'),
+    room: text('Room', 'Комната'),
+    backToRooms: text('Back to rooms', 'К комнатам'),
+    leaveRoom: text('Leave room', 'Покинуть комнату'),
+    closeRoom: text('Close room', 'Закрыть комнату'),
+    loading: text('Loading…', 'Загрузка…'),
+    gotIt: text('Got it', 'Понятно'),
+  };
+}
+
+export const shellText = shellTextFor(language);
+
+export function entryTextFor(selected: Language) {
+  const text = translator(selected);
+  return {
+    passwordChanged: text(
+      'Password changed. Sign in with your new password.',
+      'Пароль изменён. Войдите с новым паролем.',
+    ),
+    resetPassword: text('Reset password', 'Сброс пароля'),
+    firstOwner: text('First owner', 'Первый владелец'),
+    createAccount: text('Create account', 'Создать аккаунт'),
+    signIn: text('Sign in to GeoAIssr', 'Вход в GeoAIssr'),
+    username: text('Username', 'Логин'),
+    password: text('Password', 'Пароль'),
+    optional: text(' (optional)', ' (необязательно)'),
+    optionalName: text('In-game name (optional)', 'Имя в игре (необязательно)'),
+    passwordLength: text('Password: 8 to 256 characters.', 'Пароль: от 8 до 256 символов.'),
+    toSignIn: text('Back to sign-in', 'Ко входу'),
+    haveCode: text('I have a profile code', 'У меня есть код профиля'),
+    hostRequired: text(
+      'To sign in as the host, use the host profile code or the private link from the server terminal.',
+      'Для входа хоста нужен код профиля хоста или личная ссылка из терминала сервера.',
+    ),
+    invalidCode: text('Invalid profile code.', 'Неверный код профиля.'),
+    unavailable: text(
+      'Profiles are temporarily unavailable. Try again later.',
+      'Профили временно недоступны. Попробуйте позже.',
+    ),
+    refresh: text(
+      'Reload the page to continue signing in.',
+      'Обновите страницу, чтобы продолжить вход.',
+    ),
+    name: text('In-game name:', 'Игровое имя:'),
+    codeLogin: text('Sign in with a code', 'Войти по коду'),
+    returnToProfile: text(
+      'Enter your code to return to your profile.',
+      'Введите код, если хотите вернуться в свой профиль.',
+    ),
+    savedCode: text(
+      'Enter your saved profile code. To create a new profile, open an invitation link.',
+      'Введите сохранённый код профиля. Для нового профиля откройте ссылку приглашения.',
+    ),
+    codeLength: text(
+      'Enter the 32 hexadecimal characters of your code.',
+      'Введите 32 шестнадцатеричных символа кода.',
+    ),
+    backToProfile: text('Back to profile setup', 'Назад к созданию профиля'),
+    newProfile: text('Create a new profile', 'Создать новый профиль'),
+    retry: text('Try again', 'Попробовать снова'),
+    hostSignIn: text('Host sign-in', 'Вход для хоста'),
+    codeHint: text(
+      'You only need a code to sign in to an existing profile.',
+      'Код нужен только для входа в существующий профиль.',
+    ),
+    placeholder: text('e.g. Alex', 'Например, Оля'),
+  };
+}
+
+export const entryText = entryTextFor(language);
 
 export const roomText = {
   seatLost: text(
@@ -162,6 +186,20 @@ export const roomText = {
       : `Your seat is reserved. To join another room, ${owned ? 'close' : 'leave'} your current room first.`,
 };
 
+export function accountErrorsFor(selected: Language) {
+  const text = translator(selected);
+  return {
+    failedRequest: text(
+      'Request failed. Check your details and try again.',
+      'Не удалось выполнить запрос. Проверьте данные и попробуйте ещё раз.',
+    ),
+    noConnection: text(
+      'Cannot reach the server. Try again.',
+      'Нет связи с сервером. Попробуйте ещё раз.',
+    ),
+  };
+}
+
 export const accountText = {
   created: text('Profile created. You’re in the game.', 'Профиль создан. Вы уже в игре.'),
   keepCode: text(
@@ -169,14 +207,7 @@ export const accountText = {
     'Сохраните код профиля, если хотите войти с другого устройства или по новой ссылке.',
   ),
   showCode: text('Show code', 'Показать код'),
-  failedRequest: text(
-    'Request failed. Check your details and try again.',
-    'Не удалось выполнить запрос. Проверьте данные и попробуйте ещё раз.',
-  ),
-  noConnection: text(
-    'Cannot reach the server. Try again.',
-    'Нет связи с сервером. Попробуйте ещё раз.',
-  ),
+  ...accountErrorsFor(language),
   changed: text(
     'The account has changed. Reload the page.',
     'Аккаунт изменился. Обновите страницу.',
@@ -278,48 +309,53 @@ export const menuText = {
   openPanorama: text('Open panorama in Google Maps', 'открыть панораму в Google Maps'),
 };
 
-export const diagnosticText = {
-  consent: text(
-    'I agree to send diagnostics to the game server',
-    'Согласен на отправку диагностики на сервер игры',
-  ),
-  about: text('About diagnostics', 'О диагностике'),
-  summary: text(
-    'To improve game stability and performance, the browser sends information about errors, frame rates, your browser, operating system and hardware to the server. This data is linked to your in-game name. Creating a room does not give you access to it.',
-    'Для улучшения стабильности и производительности игры на сервер отправляются сведения об ошибках, частоте кадров, браузере, операционной системе и оборудовании. Данные связаны с вашим игровым именем. Создание комнаты не даёт доступа к этим данным.',
-  ),
-  more: text('Learn more', 'Подробнее'),
-  title: text('Diagnostics', 'Диагностика'),
-  required: text(
-    'You must share diagnostics to play. After you join a room, your browser sends reports to the game server. The server links them to your in-game name and player ID. Creating a room does not give you access to this data. External analytics services do not receive it.',
-    'Отправка диагностики обязательна для игры. После входа в комнату браузер отправляет отчёты на сервер игры. Сервер связывает их с вашим игровым именем и ID игрока. Создание комнаты не даёт доступа к этим данным. Внешние сервисы аналитики их не получают.',
-  ),
-  logged: text('The server logs:', 'Сервер сохраняет в журналах:'),
-  errors: text(
-    'Game version, game screen, error descriptions and short stack traces, worker failures, fallback to the main thread and loss of WebGL context.',
-    'Версию игры, игровой экран, описания ошибок и короткие трассировки вызовов, сбои фоновых потоков, переход на основной поток и потерю контекста WebGL.',
-  ),
-  frames: text(
-    'Frame rate summaries for the page and the slowest avatar on each game screen, the number of visible avatars and the rendering area size. Individual frames are not saved.',
-    'Сводки частоты кадров страницы и самого медленного аватара по игровым экранам, число видимых аватаров и размер области отрисовки. Отдельные кадры не сохраняются.',
-  ),
-  system: text(
-    'Browser and version, operating system, screen and window sizes, pixel density, display refresh rate, number of logical processors and reduced motion preference.',
-    'Браузер и его версию, операционную систему, размеры экрана и окна, плотность пикселей, частоту обновления экрана, число логических процессоров и настройку уменьшения движения.',
-  ),
-  rendering: text(
-    'WebGL2 and OffscreenCanvas support, avatar rendering mode, reason for switching to CPU rendering, graphics card name if available and number of worker threads.',
-    'Поддержку WebGL2 и OffscreenCanvas, режим отрисовки аватаров, причину перехода на процессор, название видеокарты, если оно доступно, и число фоновых потоков.',
-  ),
-  maps: text(
-    'The game reports Google Maps errors separately to alert other players. The server records the source and a limited error code.',
-    'Об ошибках Google Карт игра сообщает отдельно, чтобы другие игроки знали о сбое. Сервер записывает источник и ограниченный код ошибки.',
-  ),
-  retention: text(
-    'The server does not delete logs automatically. They remain on the server until its owner deletes them.',
-    'Сервер не удаляет журналы автоматически. Они хранятся, пока их не удалит владелец сервера.',
-  ),
-};
+export function diagnosticTextFor(selected: Language) {
+  const text = translator(selected);
+  return {
+    consent: text(
+      'I agree to send diagnostics to the game server',
+      'Согласен на отправку диагностики на сервер игры',
+    ),
+    about: text('About diagnostics', 'О диагностике'),
+    summary: text(
+      'To improve game stability and performance, the browser sends information about errors, frame rates, your browser, operating system and hardware to the server. This data is linked to your in-game name. Creating a room does not give you access to it.',
+      'Для улучшения стабильности и производительности игры на сервер отправляются сведения об ошибках, частоте кадров, браузере, операционной системе и оборудовании. Данные связаны с вашим игровым именем. Создание комнаты не даёт доступа к этим данным.',
+    ),
+    more: text('Learn more', 'Подробнее'),
+    title: text('Diagnostics', 'Диагностика'),
+    required: text(
+      'You must share diagnostics to play. After you join a room, your browser sends reports to the game server. The server links them to your in-game name and player ID. Creating a room does not give you access to this data. External analytics services do not receive it.',
+      'Отправка диагностики обязательна для игры. После входа в комнату браузер отправляет отчёты на сервер игры. Сервер связывает их с вашим игровым именем и ID игрока. Создание комнаты не даёт доступа к этим данным. Внешние сервисы аналитики их не получают.',
+    ),
+    logged: text('The server logs:', 'Сервер сохраняет в журналах:'),
+    errors: text(
+      'Game version, game screen, error descriptions and short stack traces, worker failures, fallback to the main thread and loss of WebGL context.',
+      'Версию игры, игровой экран, описания ошибок и короткие трассировки вызовов, сбои фоновых потоков, переход на основной поток и потерю контекста WebGL.',
+    ),
+    frames: text(
+      'Frame rate summaries for the page and the slowest avatar on each game screen, the number of visible avatars and the rendering area size. Individual frames are not saved.',
+      'Сводки частоты кадров страницы и самого медленного аватара по игровым экранам, число видимых аватаров и размер области отрисовки. Отдельные кадры не сохраняются.',
+    ),
+    system: text(
+      'Browser and version, operating system, screen and window sizes, pixel density, display refresh rate, number of logical processors and reduced motion preference.',
+      'Браузер и его версию, операционную систему, размеры экрана и окна, плотность пикселей, частоту обновления экрана, число логических процессоров и настройку уменьшения движения.',
+    ),
+    rendering: text(
+      'WebGL2 and OffscreenCanvas support, avatar rendering mode, reason for switching to CPU rendering, graphics card name if available and number of worker threads.',
+      'Поддержку WebGL2 и OffscreenCanvas, режим отрисовки аватаров, причину перехода на процессор, название видеокарты, если оно доступно, и число фоновых потоков.',
+    ),
+    maps: text(
+      'The game reports Google Maps errors separately to alert other players. The server records the source and a limited error code.',
+      'Об ошибках Google Карт игра сообщает отдельно, чтобы другие игроки знали о сбое. Сервер записывает источник и ограниченный код ошибки.',
+    ),
+    retention: text(
+      'The server does not delete logs automatically. They remain on the server until its owner deletes them.',
+      'Сервер не удаляет журналы автоматически. Они хранятся, пока их не удалит владелец сервера.',
+    ),
+  };
+}
+
+export const diagnosticText = diagnosticTextFor(language);
 
 export const soundText = {
   resetSettings: text('Reset sound settings', 'Сбросить настройки звука'),

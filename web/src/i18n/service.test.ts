@@ -1,10 +1,17 @@
 import { expect, test } from 'bun:test';
 import type { ClientViewState, RoundResultEntryView, ServerMessage } from '$shared/protocol';
+import { engine } from '../../../shared/i18n/engine';
 import { vision } from '../../../shared/i18n/vision';
+import { describeError, RequestError } from '../accounts/api';
 import { botReason } from './bots';
 import { EN } from './en';
 import { RUSSIAN } from './russian';
-import { localizeServerMessage, serviceMessage, statisticsFailure } from './service';
+import {
+  localizeServerMessage,
+  matchStopReason,
+  serviceMessage,
+  statisticsFailure,
+} from './service';
 
 const signIn = 'Sign in to your account first.';
 const signInRu = 'Сначала войдите в аккаунт.';
@@ -47,15 +54,35 @@ test('account messages match in full and statistics failures retain HTTP status'
   expect(statisticsFailure('update', 412, true)).toBe('Обновление статистики вернуло код 412');
 });
 
+test('a pending account link can redisplay the same server error in either language', () => {
+  const failure = new RequestError(401, signIn);
+  expect(describeError(failure, 'ru')).toBe(signInRu);
+  expect(describeError(failure, 'en')).toBe(signIn);
+  expect(failure.message).toBe(signIn);
+  const offline = new TypeError('Failed to fetch');
+  expect(describeError(offline, 'ru')).toBe('Нет связи с сервером. Попробуйте ещё раз.');
+  expect(describeError(offline, 'en')).toBe('Cannot reach the server. Try again.');
+});
+
+test('live and archived exhaustion reasons follow the interface language', () => {
+  const english = engine.en.exhausted;
+  const russian = 'Общие панорамы «Дежавю» закончились. Партия завершена без победителя.';
+  for (const reason of [english, russian]) {
+    expect(matchStopReason(reason, false)).toBe(english);
+    expect(matchStopReason(reason, true)).toBe(russian);
+  }
+  expect(matchStopReason('Unknown stop reason', true)).toBe('Unknown stop reason');
+});
+
 test('authentication errors and replayed acknowledgments keep codes and retry metadata', () => {
   const common = { serverNow: 123, message: signIn };
-  const errors: ServerMessage[] = [
+  const errors = [
     { ...common, type: 'hello_error', code: 'invalid_token' },
     { ...common, type: 'join_error', code: 'nick_taken', seq: 1, lobbySummary: null },
     { ...common, type: 'profile_login_error', code: 'host_required' },
     { ...common, type: 'diagnostics_error' },
     { ...common, type: 'ack', seq: 2, result: 'rate_limited', retryAfterMs: 900 },
-  ];
+  ] satisfies ServerMessage[];
   for (const error of errors) {
     const before = structuredClone(error);
     expect(localizeServerMessage(error, false)).toBe(error);
@@ -183,17 +210,16 @@ test('round updates reuse unchanged branches and entirely unchanged snapshots', 
   expect(view.active?.botProgress[0]).toEqual({ ...bot, abortReason: 'истекло время раунда' });
   expect(view.bots).toBe(source.view.bots);
   expect(view.quota).toBe(source.view.quota);
-  const loading = snapshot({
-    loading: {
-      waitingFor: [timeout],
-      startedLoadingAt: 1,
-      countdownStartsAt: null,
-      countdownSeconds: null,
-      prepError: timeout,
-    },
-  });
+  const loadingState = {
+    waitingFor: [timeout],
+    startedLoadingAt: 1,
+    countdownStartsAt: null,
+    countdownSeconds: null,
+    prepError: timeout,
+  };
+  const loading = snapshot({ loading: loadingState });
   expect(russianSnapshot(loading).loading).toEqual({
-    ...loading.view.loading,
+    ...loadingState,
     prepError: timeoutRu,
   });
 });

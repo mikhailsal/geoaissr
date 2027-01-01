@@ -28,6 +28,18 @@ export const engine = defineMessages({
     'В следующем раунде счёт может превысить предел точности. Матч завершится без победителя.',
   ],
   noHarness: ['No harnesses available', 'нет доступных харнессов'],
+  corruptSettings: [
+    'settings.json is corrupt (.bad). Loaded default settings.',
+    'Файл settings.json повреждён (.bad). Загружены настройки по умолчанию.',
+  ],
+  newerSettings: [
+    'A newer version of geoaissr created settings.json. Using defaults without overwriting the file.',
+    'Файл settings.json создан в более новой версии geoaissr. Используются настройки по умолчанию. Файл не будет перезаписан.',
+  ],
+  savedHarnessUnavailable: [
+    'Some saved AI slots were disabled because the selected harness is unavailable.',
+    'Некоторые сохранённые слоты ИИ отключены, так как выбранный харнесс недоступен.',
+  ],
   raisedDuration: [
     'Round duration increased to 60 seconds, the minimum when playing with AI',
     'Длительность раунда поднята до 60 с: минимальное время при игре с ИИ',

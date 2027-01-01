@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { accountErrorsFor, diagnosticTextFor, entryTextFor, shellTextFor } from '../src/i18n/shell';
 import { startRooms } from './account-rooms-helpers';
 import { assertNoHorizontalOverflow, roundMapReady, startIsolatedFakeServer } from './helpers';
 import { capture } from './results-screens';
@@ -44,6 +45,146 @@ test('account sign-in offers both languages before authentication', async ({ pag
     await capture(page, 'language-account-ru');
     await switchLanguage(page, 'en');
     await expect(password).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
+
+async function switchTicket(page: Page, link: string, next: Language) {
+  const url = new URL(link);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  const secret = hash.get('bootstrap') ?? hash.get('invite') ?? hash.get('reset');
+  if (!secret) throw new Error('Missing fake ticket');
+  url.hash = '';
+  await expect(page).toHaveURL(url.href);
+  // Even a transient replaceState restoring the fragment would expose the ticket.
+  let navigated = false;
+  const track = () => {
+    navigated = true;
+  };
+  page.on('framenavigated', track);
+  await picker(page, next === 'en' ? 'ru' : 'en').selectOption(next);
+  await expectEntry(page, next);
+  page.off('framenavigated', track);
+  expect(navigated).toBe(false);
+  expect(page.url()).toBe(url.href);
+  const state = await page.evaluate(
+    (value) => ({
+      language: localStorage.getItem('geoaissr.uiLanguage'),
+      exposed: JSON.stringify([
+        localStorage,
+        sessionStorage,
+        history.state,
+        document.cookie,
+        window.name,
+      ]).includes(value),
+    }),
+    secret,
+  );
+  expect(state).toEqual({ language: next, exposed: false });
+}
+
+async function enrollWithSwitch(page: Page, link: string, login: string) {
+  await page.goto(link);
+  await expectEntry(page, 'en');
+  const owner = login === 'owner';
+  await expect(
+    page.getByRole('heading', { name: owner ? 'First owner' : 'Create account' }),
+  ).toBeVisible();
+  await page.getByLabel('Username').fill(login);
+  await page.getByLabel('New password').fill('synthetic-ticket-password');
+  const consent = page.getByTestId('diagnostics-consent');
+  await consent.check();
+  if (owner) {
+    await page.route('**/api/account/enroll', (route) => route.abort(), { times: 1 });
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('alert')).toHaveText(accountErrorsFor('en').noConnection);
+  }
+  await switchTicket(page, link, 'ru');
+  const labels = entryTextFor('ru');
+  await expect(
+    page.getByRole('heading', { name: owner ? labels.firstOwner : labels.createAccount }),
+  ).toBeVisible();
+  await expect(page.getByLabel(labels.username)).toHaveValue(login);
+  await expect(consent).toHaveAccessibleName(diagnosticTextFor('ru').consent);
+  await expect(consent).toBeChecked();
+  if (owner) await expect(page.getByRole('alert')).toHaveText(accountErrorsFor('ru').noConnection);
+  await Promise.all([
+    page.waitForEvent('domcontentloaded'),
+    page.getByRole('button', { name: labels.createAccount }).click(),
+  ]);
+  await expect(
+    page.getByRole('heading', { name: shellTextFor('ru').rooms, exact: true }),
+  ).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('');
+}
+
+async function issueLink(owner: Page, profileId?: string) {
+  const { origin } = new URL(owner.url());
+  const route = profileId ? 'issue-reset' : 'invite';
+  const response = await owner.request.post(`${origin}/api/account/${route}`, {
+    headers: { origin },
+    data: profileId ? { profileId } : {},
+  });
+  await expect(response).toBeOK();
+  const { token } = (await response.json()) as { token: string };
+  return `${origin}/#${profileId ? 'reset' : 'invite'}=${encodeURIComponent(token)}`;
+}
+
+test('bootstrap, invite and reset stay usable without exposing their tickets on language change', async ({
+  page: owner,
+  browser,
+}) => {
+  const server = await startRooms();
+  const guest = await browser.newPage();
+  try {
+    await enrollWithSwitch(owner, server.url, 'owner');
+    await enrollWithSwitch(guest, await issueLink(owner), 'guest');
+    const me = await guest.request.get(new URL('/api/account/me', server.url).href);
+    await expect(me).toBeOK();
+    const { account } = (await me.json()) as { account: { profileId: string } };
+    const link = await issueLink(owner, account.profileId);
+    await guest.goto('about:blank');
+    await guest.goto(link);
+    await expectEntry(guest, 'ru');
+    await expect(
+      guest.getByRole('heading', { name: entryTextFor('ru').resetPassword }),
+    ).toBeVisible();
+    await switchTicket(guest, link, 'en');
+    await expect(guest.getByRole('heading', { name: 'Reset password' })).toBeVisible();
+    await expect(guest.getByLabel('Username')).toHaveCount(0);
+    const password = 'synthetic-new-ticket-password';
+    await guest.getByLabel('New password').fill(password);
+    await Promise.all([
+      guest.waitForEvent('domcontentloaded'),
+      guest.getByRole('button', { name: 'Save password' }).click(),
+    ]);
+    await expectEntry(guest, 'en');
+    await guest.getByLabel('Username').fill('guest');
+    await guest.getByLabel('Password', { exact: true }).fill(password);
+    await guest.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(guest.getByRole('heading', { name: 'Rooms', exact: true })).toBeVisible();
+    expect(new URL(guest.url()).hash).toBe('');
+  } finally {
+    await guest.close();
+    await server.stop();
+  }
+});
+
+test('leaving a switched reset form reloads sign-in without the fragment', async ({ page }) => {
+  const server = await startRooms();
+  try {
+    const link = new URL('/#reset=synthetic-discard', server.url).href;
+    await page.goto(link);
+    await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible();
+    await switchTicket(page, link, 'ru');
+    await Promise.all([
+      page.waitForEvent('domcontentloaded'),
+      page.getByRole('button', { name: entryTextFor('ru').toSignIn }).click(),
+    ]);
+    await expectEntry(page, 'ru');
+    await expect(page.getByLabel(entryTextFor('ru').password, { exact: true })).toBeVisible();
+    expect(new URL(page.url()).hash).toBe('');
   } finally {
     await server.stop();
   }

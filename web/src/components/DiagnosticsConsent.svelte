@@ -1,10 +1,17 @@
 <script lang="ts">
-  import { diagnosticText } from '../i18n/shell';
+  import { diagnosticText as defaultText } from '../i18n/shell';
   import { Info } from '@lucide/svelte';
   import DiagnosticsInfo from './DiagnosticsInfo.svelte';
 
-  let { checked = $bindable(), disabled = false }: { checked: boolean; disabled?: boolean } =
-    $props();
+  let {
+    checked = $bindable(),
+    disabled = false,
+    diagnosticText = defaultText,
+  }: {
+    checked: boolean;
+    disabled?: boolean;
+    diagnosticText?: typeof defaultText;
+  } = $props();
   const tipId = $props.id();
   let open = $state(false);
   let trigger: HTMLButtonElement;
@@ -52,7 +59,7 @@
       {diagnosticText.summary}
     </div>
   </div>
-  <DiagnosticsInfo beforeEntry />
+  <DiagnosticsInfo beforeEntry {diagnosticText} />
 </div>
 
 <style>
