@@ -12,8 +12,8 @@ test('a round that gets shorter cuts the outstanding ask and leaves time for the
   t.session.deadlineMoved();
   const reply = await asked;
   expect(Date.now() - started).toBeLessThan(5000);
-  expect(reply.text).toContain('напарник не ответил вовремя');
-  expect(reply.text).toContain('Немедленно вызови final_guess');
+  expect(reply.text).toContain('your partner did not answer in time');
+  expect(reply.text).toContain('Call final_guess immediately');
   expect(t.session.state.broker.hasPending()).toBe(false);
   const final = await t.session.call('brain', 'final_guess', FINAL);
   expect(final.isError).toBeUndefined();
@@ -32,7 +32,7 @@ test('a round that gets shorter wakes a brain that waits for the report', async 
   const reply = await briefing;
   expect(Date.now() - started).toBeLessThan(5000);
   expect(reply.isError).toBe(true);
-  expect(reply.text).toContain('Немедленно вызови final_guess');
+  expect(reply.text).toContain('Call final_guess immediately');
 });
 
 // Value: protects=no Detective guess is final before the round has started; fails_when=a brain that calls final_guess during loading freezes its answer before the eyes see a frame; why_new=only briefing waited for the start; seam=none; no_claim=what a model does while it waits.

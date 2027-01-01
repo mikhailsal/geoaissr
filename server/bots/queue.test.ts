@@ -49,7 +49,7 @@ test('only successful look and move consume turns', async () => {
   // Next look blocked
   const over = await q.dispatch('look', { heading: 180 });
   expect(over.isError).toBe(true);
-  expect(over.text).toContain('Лимит ходов');
+  expect(over.text).toContain('Turn limit');
 });
 
 test('observe blocks on waitObserveRelease until released and final_guess stays free', async () => {
@@ -89,7 +89,7 @@ test('observe blocks on waitObserveRelease until released and final_guess stays 
   const g = await q.dispatch('final_guess', {
     lat: 55.75,
     lng: 190,
-    summary: 'Дорожные знаки',
+    summary: 'Road signs',
   });
   expect(g.isError).toBeUndefined();
   expect(recordedLat).toBe(55.75);
@@ -142,7 +142,7 @@ test('checkpoints stay free, final is accepted at the limit and closes the queue
     (await q.dispatch('look', { heading: 0, current_guess: { lat: 1, lng: 190 } })).isError,
   ).toBeUndefined();
   expect(
-    (await q.dispatch('final_guess', { lat: 3, lng: 0, summary: 'Дорога' })).isError,
+    (await q.dispatch('final_guess', { lat: 3, lng: 0, summary: 'Road' })).isError,
   ).toBeUndefined();
   expect((await q.dispatch('look', { heading: 0 })).isError).toBe(true);
   expect(guesses).toEqual([
@@ -256,7 +256,7 @@ test('move passes distance_m through, clamped to the advertised range', async ()
 
   const bad = await q.dispatch('move', { heading: 90, distance_m: -50 });
   expect(bad.isError).toBe(true);
-  expect(bad.text).toContain('Ход не списан');
+  expect(bad.text).toContain('No turn spent');
   expect(turns).toBe(4);
 });
 
@@ -291,8 +291,8 @@ test('NMPZ rejects direct camera tool calls but allows observing and guessing', 
       await q.dispatch('final_guess', {
         lat: 1,
         lng: 2,
-        finding: 'В кадре дорога',
-        summary: 'Я вижу дорогу',
+        finding: 'The frame shows a road',
+        summary: 'I see a road',
       })
     ).isError,
   ).toBeUndefined();
@@ -317,12 +317,12 @@ test('Blink blocks cached and in-flight frames while keeping final_guess open', 
     }),
   });
   expect((await q.dispatch('observe', {})).text).toContain('observe-ok');
-  expect((await q.dispatch('look', { heading: 0 })).text).toContain('по памяти');
-  expect((await q.dispatch('observe', {})).text).toContain('по памяти');
-  expect((await q.dispatch('move', { heading: 90 })).text).toContain('по памяти');
+  expect((await q.dispatch('look', { heading: 0 })).text).toContain('from memory');
+  expect((await q.dispatch('observe', {})).text).toContain('from memory');
+  expect((await q.dispatch('move', { heading: 90 })).text).toContain('from memory');
   expect(q.getTurnsUsed()).toBe(0);
   expect(q.getFailedCalls()).toBe(0);
-  await q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Горы', finding: 'Горы' });
+  await q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Mountains', finding: 'Mountains' });
   expect(answered).toBe(true);
 });
 
@@ -348,8 +348,8 @@ test('Blink releases a queued final guess without waiting for the first image', 
     }),
   });
   const observe = q.dispatch('observe', {});
-  const guess = q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Горы' });
-  expect((await observe).text).toContain('по памяти');
+  const guess = q.dispatch('final_guess', { lat: 40, lng: 20, summary: 'Mountains' });
+  expect((await observe).text).toContain('from memory');
   expect((await guess).isError).toBeUndefined();
   expect(answered).toBe(true);
   expect(q.getTurnsUsed()).toBe(0);
@@ -408,14 +408,14 @@ test('paid retries and refusals get live time and their own audit without a chec
     queue.dispatch('move', next),
     queue.dispatch('move', args),
   ]);
-  expect(first.text).toContain('Осталось времени: 45 с.');
+  expect(first.text).toContain('Time left: 45 s.');
   remaining = 10;
   const replay = await queue.dispatch('move', args);
-  expect(replay.text).toContain('move-ok\nОсталось времени: 10 с. Немедленно');
+  expect(replay.text).toContain('move-ok\nTime left: 10 s. Submit your best guess immediately');
   remaining = 5;
   const refused = await queue.dispatch('move', conflict);
   expect(refused.isError).toBe(true);
-  expect(refused.text).toContain('Осталось времени: 5 с. Немедленно');
+  expect(refused.text).toContain('Time left: 5 s. Submit your best guess immediately');
   expect(audits.map((a) => [a.args, a.disposition, a.checkpointSaved])).toEqual([
     [args, 'queued', true],
     [args, 'replayed', false],
@@ -440,7 +440,7 @@ test('bad IDs and overflow fail closed without evicting earlier paid results', a
     hypothesis: 'x'.repeat(16_385),
   });
   expect(oversized.isError).toBe(true);
-  expect(oversized.text).toContain('Слишком длинный запрос');
+  expect(oversized.text).toContain('Request too long');
   expect(queue.getTurnsUsed()).toBe(0);
   const first = await look('first');
   expect(first.text).toContain('look-ok');
@@ -501,8 +501,8 @@ test('Blink NMPZ denies even cached observations after cutoff while keeping gues
   const final = await q.dispatch('final_guess', {
     lat: 40,
     lng: 20,
-    summary: 'Горы',
-    finding: 'Горы',
+    summary: 'Mountains',
+    finding: 'Mountains',
   });
   expect(final.isError).toBeUndefined();
 });

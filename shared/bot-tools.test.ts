@@ -60,8 +60,8 @@ test('final_guess carries summary and finding, not the old reasoning fields', ()
 
 test('ingress keeps coordinates and bounds the text', () => {
   expect(
-    parseGuessInput({ lat: 12, lng: 190, summary: ' я вижу ', finding: ' знак ', shifts: 'bad' }),
-  ).toEqual({ lat: 12, lng: -170, explanation: 'я вижу', summary: 'я вижу', finding: 'знак' });
+    parseGuessInput({ lat: 12, lng: 190, summary: ' I see ', finding: ' sign ', shifts: 'bad' }),
+  ).toEqual({ lat: 12, lng: -170, explanation: 'I see', summary: 'I see', finding: 'sign' });
   expect(parseGuessInput({ lat: 91, lng: 0 })).toBeUndefined();
   expect(parseGuessInput({ lat: 0, lng: Infinity })).toBeUndefined();
 });
@@ -71,8 +71,8 @@ test('ingress keeps over-long summary and finding text, cut to the cap', () => {
   const parsed = parseGuessInput({
     lat: 1,
     lng: 2,
-    summary: 'я'.repeat(700),
-    finding: 'з'.repeat(700),
+    summary: 'é'.repeat(700),
+    finding: 'ñ'.repeat(700),
   });
   expect(parsed?.summary).toHaveLength(600);
   expect(parsed?.finding).toHaveLength(600);

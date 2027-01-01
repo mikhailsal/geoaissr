@@ -80,8 +80,8 @@ test('neither Detective role may use API, even on budget fallback', () => {
     { ...detective, eyes: cli },
     { ...detective, ...cli, eyes: { harness: slot.harness, model } },
   ]) {
-    expect(apiStartProblem(bot, catalog)).toContain('Интуит');
-    expect(roundHarnessProblem(bot, 60, catalog)).toContain('Интуит');
+    expect(apiStartProblem(bot, catalog)).toContain('Intuit');
+    expect(roundHarnessProblem(bot, 60, catalog)).toContain('Intuit');
   }
 });
 

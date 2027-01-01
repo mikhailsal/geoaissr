@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { BrokerBusyError, createBroker, type Question } from './broker.ts';
 
 const Q: Question[] = [
-  { kind: 'describe', topic: 'дорожная разметка' },
-  { kind: 'text', target: 'вывеска' },
+  { kind: 'describe', topic: 'road markings' },
+  { kind: 'text', target: 'sign' },
 ];
 
 function idSeq(): () => string {
@@ -19,9 +19,9 @@ test('an answer settles the request once and a second answer is dropped as late'
   const asked = broker.ask(Q, 5000);
   const req = await broker.nextRequest(1000);
   expect(req?.id).toBe('r1');
-  expect(broker.answer('r1', [{ n: 1, value: 'белая осевая', frame: 2, confidence: 'sure' }])).toBe(
-    'settled',
-  );
+  expect(
+    broker.answer('r1', [{ n: 1, value: 'white centre line', frame: 2, confidence: 'sure' }]),
+  ).toBe('settled');
   const outcome = await asked;
   expect(outcome.settledBy).toBe('answer');
   expect(outcome.items.map((i) => i.status)).toEqual(['answered', 'timeout']);
@@ -33,7 +33,7 @@ test('an answer settles the request once and a second answer is dropped as late'
 
 test('abstentions are reported as abstained, not answered', async () => {
   const broker = createBroker({ newId: idSeq() });
-  const drive: Question = { kind: 'drive', heading: 0, distance_m: 400, topic: 'указатели' };
+  const drive: Question = { kind: 'drive', heading: 0, distance_m: 400, topic: 'direction signs' };
   const asked = broker.ask([...Q, drive], 5000);
   broker.answer('r1', [
     { n: 1, value: 'not_visible', frame: null },

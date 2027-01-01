@@ -22,7 +22,7 @@ function fixedRound(blinkExpired?: () => boolean) {
                   thumbUrl: url,
                   fullId: 'shared',
                   fullUrl: url,
-                  label: 'Азимут 127°',
+                  label: 'Heading 127°',
                 },
               ]
             : [],
@@ -44,7 +44,7 @@ test('an NMPZ Detective observes one still, exchanges descriptions, and guesses'
   const { session, log, url, jpeg } = fixedRound();
   try {
     const still = await session.call('eyes', 'observe', {});
-    expect(still.text).toContain('Кадр 1 — общий кадр NMPZ. Азимут: 127°');
+    expect(still.text).toContain('Frame 1 — shared NMPZ frame. Heading: 127°');
     expect(still.images).toEqual([
       { name: 'frame-1.jpg', base64: jpeg.toString('base64'), mimeType: 'image/jpeg' },
     ]);
@@ -52,21 +52,21 @@ test('an NMPZ Detective observes one still, exchanges descriptions, and guesses'
     for (const tool of ['look', 'move']) {
       expect(await session.call('eyes', tool, { heading: 90 })).toMatchObject({
         isError: true,
-        text: 'В NMPZ доступен только общий кадр.',
+        text: 'Only the shared frame is available in NMPZ.',
       });
     }
     expect((await session.call('brain', 'observe', {})).isError).toBe(true);
     expect(
       (
         await session.call('eyes', 'report', {
-          sections: { road: [{ text: 'Белая прерывистая осевая линия', frame: 1 }] },
+          sections: { road: [{ text: 'Dashed white centre line', frame: 1 }] },
         })
       ).isError,
     ).toBeUndefined();
     const brief = await session.call('brain', 'briefing', {});
-    expect(brief.text).toContain('Белая прерывистая осевая линия (кадр 1)');
+    expect(brief.text).toContain('Dashed white centre line (frame 1)');
     expect(brief.images).toBeUndefined();
-    const drive = { kind: 'drive', heading: 90, distance_m: 400, topic: 'дорожные указатели' };
+    const drive = { kind: 'drive', heading: 90, distance_m: 400, topic: 'road signs' };
     expect((await session.call('brain', 'ask', { ...ASK, requests: [drive] })).isError).toBe(true);
     const asked = session.call('brain', 'ask', {
       ...ASK,
@@ -74,20 +74,20 @@ test('an NMPZ Detective observes one still, exchanges descriptions, and guesses'
       requests: [ASK.requests[0]],
     });
     const next = await session.call('eyes', 'next_request', {});
-    expect(next.text).toContain('Отвечай только по кадру 1');
-    expect(next.text).not.toContain('приблизь');
+    expect(next.text).toContain('Answer only from frame 1');
+    expect(next.text).not.toContain('zoom');
     const request = session.state.broker.current();
     if (!request) throw new Error('Missing Detective request');
     expect(
       (
         await session.call('eyes', 'answer', {
           request_id: request.id,
-          answers: [{ n: 1, value: 'Светлые прямоугольные номера', confidence: 'sure', frame: 1 }],
+          answers: [{ n: 1, value: 'Light rectangular plates', confidence: 'sure', frame: 1 }],
         })
       ).isError,
     ).toBeUndefined();
     const answer = await asked;
-    expect(answer.text).toContain('Светлые прямоугольные номера');
+    expect(answer.text).toContain('Light rectangular plates');
     expect(answer.images).toBeUndefined();
     expect((await session.call('brain', 'final_guess', FINAL)).isError).toBeUndefined();
     expect(session.submittedGuess()).toBe(true);
@@ -119,11 +119,11 @@ test('Blink NMPZ closes the shared frame but still lets the Detective report and
     expect(late.isError).toBe(true);
     expect(late.images).toBeUndefined();
     const report = await session.call('eyes', 'report', {
-      sections: { road: [{ text: 'Белая разметка', frame: 1 }] },
+      sections: { road: [{ text: 'White markings', frame: 1 }] },
     });
     expect(report.isError).toBeUndefined();
     const brief = await session.call('brain', 'briefing', {});
-    expect(brief.text).toContain('Белая разметка');
+    expect(brief.text).toContain('White markings');
     expect(brief.images).toBeUndefined();
     expect((await session.call('brain', 'final_guess', FINAL)).isError).toBeUndefined();
     expect(log.frames).toHaveLength(1);

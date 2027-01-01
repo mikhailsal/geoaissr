@@ -5,7 +5,7 @@ import { migrateSavedBotSlot } from './shared.ts';
 
 const SAVED: BotSlotConfig = {
   id: 'slot-1',
-  name: 'Сыщик',
+  name: 'Sleuth',
   color: 'p-4',
   harness: 'claude',
   model: 'sonnet',

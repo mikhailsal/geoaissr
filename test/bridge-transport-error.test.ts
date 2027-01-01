@@ -12,7 +12,7 @@ test('transport error result carries the recovery line and a registered code', (
   const res = transportErrorResult('observe');
   expect(res.isError).toBe(true);
   const text = res.content[0]?.text ?? '';
-  expect(text).toContain('Повторите вызов один раз');
+  expect(text).toContain('Retry the call once');
   expect(text).toContain('final_guess');
   expect(text).toContain(`[${BRIDGE_UNREACHABLE_CODE}]`);
   expect(ERROR_CODES).toContain(BRIDGE_UNREACHABLE_CODE);
@@ -22,8 +22,8 @@ test('transport error result carries the recovery line and a registered code', (
 test('a paid call is not told to repeat itself after a transport failure', () => {
   for (const tool of ['look', 'move']) {
     const text = transportErrorResult(tool).content[0]?.text ?? '';
-    expect(text).not.toContain('Повторите вызов');
-    expect(text).toContain('не повторяйте');
+    expect(text).not.toContain('Retry the call');
+    expect(text).toContain('do not retry');
     expect(text).toContain('final_guess');
     expect(text).toContain(`[${BRIDGE_UNREACHABLE_CODE}]`);
   }
@@ -36,10 +36,8 @@ test('the recovery line names only tools the role has', () => {
     expect(text).not.toContain('final_guess');
     expect(text).toContain(`[${BRIDGE_UNREACHABLE_CODE}]`);
   }
-  expect(transportErrorResult('look', 'eyes').content[0]?.text).toContain('не повторяйте');
-  expect(transportErrorResult('answer', 'eyes').content[0]?.text).toContain(
-    'Повторите вызов один раз',
-  );
+  expect(transportErrorResult('look', 'eyes').content[0]?.text).toContain('do not retry');
+  expect(transportErrorResult('answer', 'eyes').content[0]?.text).toContain('Retry the call once');
   // The brain ends the round itself, like the camera bot.
   expect(transportErrorResult('ask', 'brain').content[0]?.text).toContain('final_guess');
 });

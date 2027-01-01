@@ -413,7 +413,7 @@ test('a Detective whose eyes harness is gone blocks the start and is disabled on
   const split = patchBot(room, botId, { eyes: { harness: 'codex' } });
   const gone = {
     ...split,
-    availableHarnesses: [CLAUDE, { ...CODEX, available: false, reason: 'codex не найден' }],
+    availableHarnesses: [CLAUDE, { ...CODEX, available: false, reason: 'codex not found' }],
   };
   // The lobby names the bot, as it does for a missing brain harness, and the match does not start.
   const reasons = computeStartBlockedReasons(gone);
@@ -426,7 +426,7 @@ test('a Detective whose eyes harness is gone blocks the start and is disabled on
   const edited = patchBot(gone, botId, { name: 'Сыщик' });
   expect(edited.settings.bots[0]).toMatchObject({
     enabled: false,
-    disabledReason: 'Глаза детектива: codex не найден',
+    disabledReason: 'Detective eyes: codex not found',
   });
   expect(computeStartBlockedReasons(edited)).toEqual([]);
   // A Detective in a round too short for it plays Intuit and needs only the brain's harness.

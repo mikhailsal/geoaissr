@@ -11,7 +11,7 @@ const SOURCE = {
 
 const OLD_ENTRY = {
   id: 'a',
-  countryNameRu: 'Польша',
+  countryName: 'Poland',
   lat: 1,
   lng: 2,
   imagePaths: ['0.jpg', '1.jpg', '2.jpg', '3.jpg'],

@@ -13,10 +13,10 @@ import {
 } from './detective-tools.ts';
 
 const ASK = {
-  hypothesis: 'Япония или Корея',
-  finding: 'Вывески на кандзи',
+  hypothesis: 'Japan or Korea',
+  finding: 'Signs in kanji',
   current_guess: { lat: 35.6, lng: 139.7 },
-  requests: [{ kind: 'describe', topic: 'номера машин' }],
+  requests: [{ kind: 'describe', topic: 'licence plates' }],
 };
 
 test('the brain never gets camera tools and the eyes never get ask or final_guess', () => {
@@ -35,13 +35,13 @@ test('in NMPZ the eyes receive one still and the brain cannot ask for a drive', 
     'next_request',
     'answer',
   ]);
-  expect(getDetectiveToolDefinitions('eyes', true, true)[0]?.description).toContain('кадр 1');
+  expect(getDetectiveToolDefinitions('eyes', true, true)[0]?.description).toContain('frame 1');
   expect(getDetectiveToolNames('brain', true, true)).toEqual(['briefing', 'ask', 'final_guess']);
   const ask = getDetectiveToolDefinitions('brain', true, true).find((tool) => tool.name === 'ask');
   expect(ask).toBeDefined();
   expect(JSON.stringify(ask?.inputSchema)).not.toContain('"drive"');
   expect(JSON.stringify(ask?.inputSchema)).toContain('"text"');
-  expect(ask?.description).not.toContain('проезд');
+  expect(ask?.description).not.toContain('drive');
 });
 
 test('an ask takes 1 to 5 requests of known kinds and refuses extra keys', () => {
@@ -50,10 +50,15 @@ test('an ask takes 1 to 5 requests of known kinds and refuses extra keys', () =>
   const six = Array.from({ length: MAX_REQUESTS + 1 }, () => ASK.requests[0]);
   expect(detectiveAskSchema.safeParse({ ...ASK, requests: six }).success).toBe(false);
   expect(
-    detectiveAskSchema.safeParse({ ...ASK, requests: [{ kind: 'zoom', topic: 'знак' }] }).success,
+    detectiveAskSchema.safeParse({ ...ASK, requests: [{ kind: 'zoom', topic: 'sign' }] }).success,
   ).toBe(false);
   expect(detectiveAskSchema.safeParse({ ...ASK, extra: 1 }).success).toBe(false);
-  const drive = { kind: 'drive', heading: 90, distance_m: 200, topic: 'указатели у перекрёстка' };
+  const drive = {
+    kind: 'drive',
+    heading: 90,
+    distance_m: 200,
+    topic: 'direction signs at the junction',
+  };
   expect(detectiveAskSchema.safeParse({ ...ASK, requests: [drive] }).success).toBe(true);
   expect(
     detectiveAskSchema.safeParse({ ...ASK, requests: [{ ...drive, distance_m: 0 }] }).success,
@@ -86,13 +91,13 @@ test('a move needs a finite heading in range and an optional far-move distance',
   expect(eyesMoveSchema.safeParse({ heading: 10, distance_m: 1e9 }).success).toBe(false);
 });
 
-test('a topic that is a question is refused: a mark or the particle as a word', () => {
-  expect(hasQuestionForm('есть ли столбы')).toBe(true);
-  expect(hasQuestionForm('Видно ли дорогу')).toBe(true);
-  expect(hasQuestionForm('столбы?')).toBe(true);
-  expect(hasQuestionForm('столбы и знаки')).toBe(false);
-  // «ли» inside a word is not the particle.
-  expect(hasQuestionForm('фонари и деревья, пилотки, лиственница')).toBe(false);
+test('a topic that is a question is refused: a mark or an opening auxiliary', () => {
+  expect(hasQuestionForm('are there poles')).toBe(true);
+  expect(hasQuestionForm('Is the road visible')).toBe(true);
+  expect(hasQuestionForm('poles?')).toBe(true);
+  expect(hasQuestionForm('poles and signs')).toBe(false);
+  // An auxiliary inside a word is not a question.
+  expect(hasQuestionForm('islands and trees, doors, cans')).toBe(false);
 });
 
 test('final extras are lenient: a bad value counts as missing, a long clue is cut', () => {

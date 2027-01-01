@@ -4,19 +4,19 @@ import {
   annotateStreetViewImage,
   createThumb,
   formatImageLabel,
-  headingToCardinalRu,
+  headingToCardinal,
 } from './label.ts';
 
-test('headingToCardinalRu maps 8 sectors cleanly including wraparound', () => {
-  expect(headingToCardinalRu(0)).toBe('С');
-  expect(headingToCardinalRu(45)).toBe('СВ');
-  expect(headingToCardinalRu(90)).toBe('В');
-  expect(headingToCardinalRu(135)).toBe('ЮВ');
-  expect(headingToCardinalRu(180)).toBe('Ю');
-  expect(headingToCardinalRu(225)).toBe('ЮЗ');
-  expect(headingToCardinalRu(270)).toBe('З');
-  expect(headingToCardinalRu(315)).toBe('СЗ');
-  expect(headingToCardinalRu(-90)).toBe('З');
+test('headingToCardinal maps 8 sectors cleanly including wraparound', () => {
+  expect(headingToCardinal(0)).toBe('N');
+  expect(headingToCardinal(45)).toBe('NE');
+  expect(headingToCardinal(90)).toBe('E');
+  expect(headingToCardinal(135)).toBe('SE');
+  expect(headingToCardinal(180)).toBe('S');
+  expect(headingToCardinal(225)).toBe('SW');
+  expect(headingToCardinal(270)).toBe('W');
+  expect(headingToCardinal(315)).toBe('NW');
+  expect(headingToCardinal(-90)).toBe('W');
 });
 
 test('annotateStreetViewImage resizes accurately, strips EXIF/XMP, and creates <=15KB thumb', async () => {
@@ -28,7 +28,7 @@ test('annotateStreetViewImage resizes accurately, strips EXIF/XMP, and creates <
     .toBuffer();
 
   const label = formatImageLabel('observe', 90);
-  expect(label.fullText).toBe('Старт: 90° В');
+  expect(label.fullText).toBe('Start: 90° E');
 
   const out256 = await annotateStreetViewImage(rawWithExif, 256, label);
   const meta256 = await sharp(out256).metadata();

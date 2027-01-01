@@ -69,7 +69,7 @@ function getText(res: McpToolCallResult): string {
 }
 
 const STEP = {
-  finding: 'На стартовых кадрах дорожная разметка и архитектура похожи на Россию.',
+  finding: 'The road markings and architecture in the starting frames suggest Russia.',
   current_guess: { lat: 55.7, lng: 37.6 },
 };
 
@@ -81,7 +81,7 @@ async function runNormalScenario(
     heading: 90,
     pitch: 0,
     fov: 60,
-    hypothesis: 'Проверяю дорожные знаки.',
+    hypothesis: 'Checking road signs.',
   };
   // The first attempt omits the finding once to exercise the correction path.
   const bounced = await callTool('look', {
@@ -94,9 +94,9 @@ async function runNormalScenario(
   await callTool('final_guess', {
     lat: 55.75,
     lng: 37.61,
-    finding: 'Знаки на кириллице подтверждают версию.',
-    summary: 'Я увидел кириллические знаки и архитектуру центральной части страны.',
-    quip: 'Уверенная догадка!',
+    finding: 'Cyrillic signs support my guess.',
+    summary: 'I saw Cyrillic signs and architecture typical of the central part of the country.',
+    quip: 'Confident guess!',
   });
 }
 
@@ -115,17 +115,17 @@ async function runInvalidArgsScenario(
   const badLat = await callTool('final_guess', {
     lat: 120,
     lng: 10,
-    summary: 'Плохая широта',
-    finding: 'Нет',
+    summary: 'Invalid latitude',
+    finding: 'No',
   });
   if (!badLat.isError) throw new Error('expected isError on out-of-range lat');
 
   const okGuess = await callTool('final_guess', {
     lat: 50.1,
     lng: 14.4,
-    summary: 'А'.repeat(700),
-    finding: 'Б'.repeat(700),
-    quip: 'Б'.repeat(180),
+    summary: 'A'.repeat(700),
+    finding: 'B'.repeat(700),
+    quip: 'B'.repeat(180),
   });
   if (okGuess.isError) throw new Error(`unexpected guess error: ${getText(okGuess)}`);
 }
@@ -143,8 +143,8 @@ async function runParallelScenario(
   await callTool('final_guess', {
     lat: 48.85,
     lng: 2.35,
-    finding: 'Параллельные запросы упёрлись в лимит.',
-    summary: 'Параллельные запросы корректно уперлись в лимит одного хода.',
+    finding: 'Concurrent requests hit the limit.',
+    summary: 'Concurrent requests correctly hit the one-turn limit.',
   });
 }
 
@@ -170,8 +170,8 @@ export async function runFakeHarnessScenario(opts: {
       await conn.callTool('final_guess', {
         lat: 52.52,
         lng: 13.4,
-        finding: 'Кадры показали городскую застройку.',
-        summary: 'Я успел отправить догадку до аварийного выхода.',
+        finding: 'The frames showed urban development.',
+        summary: 'I submitted my guess before the crash.',
       });
       return 1;
     }

@@ -365,7 +365,7 @@ for (const runtime of ['account room', 'standalone']) {
       images.clearRound();
       quota.observe({ ...loading, gen: loading.gen + 1, roundNumber: 2 });
       pending.resolve(new Response(null, { status: 503 }));
-      expect(await oldLook).toMatchObject({ message: 'Подготовка раунда отменена' });
+      expect(await oldLook).toMatchObject({ message: 'Round preparation cancelled' });
       // Even an ordinary request started after cache invalidation cannot use the new hold.
       expect(await look()).toMatchObject({ code: 'GEO_QUOTA_CEILING' });
       expect(calls).toBe(1);
