@@ -28,7 +28,7 @@ function detectiveSlot(pair: DetectivePair): BotSlotConfig {
   const sameAsBrain = pair.eyes.harness === pair.brain.harness && eyesModel === brainModel;
   return {
     id: `detective-${pair.brain.harness}-${pair.eyes.harness}`,
-    name: 'Детектив',
+    name: 'Detective',
     color: 'p-4',
     harness: pair.brain.harness,
     model: brainModel,

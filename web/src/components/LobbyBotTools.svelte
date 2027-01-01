@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { MAX_SAVED_BOTS } from '$shared/protocol';
 
   let {
@@ -21,7 +22,7 @@
 <button
   type="button"
   class="btn"
-  aria-label="Список ИИ"
+  aria-label={lobby.aiList}
   aria-describedby={full ? capacityId : undefined}
   aria-haspopup="dialog"
   onclick={(event) => {
@@ -29,24 +30,24 @@
     onOpen();
   }}
 >
-  Список ИИ{#if full}
+  {lobby.aiList}{#if full}
     · {savedCount}/{MAX_SAVED_BOTS}{/if}
 </button>
 {#if full}
-  <span hidden id={capacityId}>Сохранено ИИ: {savedCount} из {MAX_SAVED_BOTS}</span>
+  <span hidden id={capacityId}>{lobby.saved} {lobby.count(savedCount, MAX_SAVED_BOTS)}</span>
 {/if}
 {#if bots.length}
   <select
     class="field-select"
-    aria-label="Жесты персонажа"
+    aria-label={lobby.characterGestures}
     value={actorId}
     onchange={(event) => {
       onSelect(event.currentTarget.value);
     }}
   >
-    <option value="">Мой персонаж</option>
+    <option value="">{lobby.character}</option>
     {#each bots as bot (bot.id)}
-      <option value={bot.id}>{bot.slotLabel ?? `ИИ · ${bot.name}`}</option>
+      <option value={bot.id}>{bot.slotLabel ?? `${lobby.ai} · ${bot.name}`}</option>
     {/each}
   </select>
 {/if}

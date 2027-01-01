@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roomText } from '../i18n/shell';
   import type { ClientViewState } from '$shared/protocol';
   import { healthAtStake } from './leave-warning';
 
@@ -8,9 +9,8 @@
 <!-- The directory reports the phase but not the win condition or remaining health. -->
 {#if phase !== 'LOBBY' && phase !== 'FINAL' && (!view || healthAtStake(view))}
   <small>
-    В режиме «Последний выживший» выход из комнаты до конца матча обнулит здоровье без возможности
-    восстановления.
-    {#if view}«К комнатам» сохранит ваше место.{/if}
+    {roomText.leaveWarning}
+    {#if view}{roomText.keepSeat}{/if}
   </small>
 {/if}
 

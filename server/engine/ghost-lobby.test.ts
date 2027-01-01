@@ -55,7 +55,7 @@ function game(names: string[]): MatchRecord {
       {
         roundNumber: 1,
         countryId: 'RUS',
-        countryNameRu: 'Россия',
+        countryName: 'Russia',
         targetLat: 55.75,
         targetLng: 37.62,
         humanWaitMs: null,
@@ -198,7 +198,7 @@ test('ghost starts wait for the archive even with an eligible selection', () => 
   const state = add(lobby(), 'Offline');
   expect(computeStartBlockedReasons(state)).toEqual([]);
   expect(computeStartBlockedReasons(state, true)).toEqual([
-    'Сохраняем результаты партии. Дождитесь обновления «Дежавю».',
+    'Saving match results. Wait for Déjà Vu to update.',
   ]);
 });
 

@@ -54,7 +54,7 @@ export function botNameFromModel(model: string): string {
     }
     words.push(formatModelWord(part));
   }
-  return words.join(' ').slice(0, BOT_NAME_MAX_LEN).trim() || 'ИИ';
+  return words.join(' ').slice(0, BOT_NAME_MAX_LEN).trim() || 'AI';
 }
 
 /** Default names from earlier versions; a bot still carrying one counts as not renamed. */
@@ -98,8 +98,8 @@ export const PRESET_CONFIGS: Record<Exclude<DifficultyPreset, 'custom'>, PresetC
 
 export const personalityTextSchema = z
   .string()
-  .max(PERSONALITY_MAX_LEN, `Текст характера не длиннее ${PERSONALITY_MAX_LEN} символов`)
-  .refine((val) => !/[\r\n]/.test(val), 'Текст характера не должен содержать переводы строки');
+  .max(PERSONALITY_MAX_LEN, `Personality text must be at most ${PERSONALITY_MAX_LEN} characters`)
+  .refine((val) => !/[\r\n]/.test(val), 'Personality text must not contain line breaks');
 
 /** The caller knows this ID even if the entire MCP reply is lost. */
 export const paidToolFields = {
@@ -109,7 +109,7 @@ export const paidToolFields = {
     .max(64)
     .regex(/^[A-Za-z0-9_-]+$/)
     .describe(
-      'Новый ID для каждого действия и исправления (например, a1, a2). Только при потере ответа сохрани ID и все аргументы исходного вызова.',
+      'Use a new ID for each action and correction (e.g. a1, a2). Only reuse the ID if the reply was lost, and then repeat all original arguments exactly.',
     ),
 };
 
@@ -120,7 +120,7 @@ const hypothesisSchema = z
   .trim()
   .min(1)
   .max(300)
-  .describe('Что проверяю этим действием и что будет значить каждый исход');
+  .describe('What I am testing with this action and what each outcome would mean');
 
 /** Journal fields of every paid action; the queue accepts them leniently and asks once. */
 const stepJournalShape = {
@@ -131,14 +131,14 @@ const stepJournalShape = {
 
 export const lookInputSchema = z
   .object({
-    heading: z.number().finite().min(0).max(360).describe('Азимут взгляда в градусах (0–360)'),
+    heading: z.number().finite().min(0).max(360).describe('Viewing direction in degrees (0–360)'),
     pitch: z.number().finite().min(-90).max(90).default(0),
     fov: z
       .number()
       .finite()
       .optional()
-      .describe('Угол обзора: 90 обычный, 20–45 приближение, 120 широкий'),
-    zoom: z.number().finite().min(1).max(9).optional().describe('Приближение; fov имеет приоритет'),
+      .describe('Field of view in degrees: 90 for normal, 20–45 to zoom in, 120 for wide angle'),
+    zoom: z.number().finite().min(1).max(9).optional().describe('Zoom level; fov takes precedence'),
     hypothesis: hypothesisSchema,
     ...stepJournalShape,
   })
@@ -155,7 +155,12 @@ export function clampMoveDistanceM(distanceM: number): number {
 
 export const moveInputSchema = z
   .object({
-    heading: z.number().finite().min(0).max(360).describe('Азимут движения по дороге (0–360)'),
+    heading: z
+      .number()
+      .finite()
+      .min(0)
+      .max(360)
+      .describe('Direction of travel along the road in degrees (0–360)'),
     distance_m: z
       .number()
       .finite()
@@ -163,7 +168,7 @@ export const moveInputSchema = z
       .max(MOVE_DISTANCE_MAX_M)
       .optional()
       .describe(
-        `Дальний ход: сколько метров проехать по дороге (${MOVE_DISTANCE_MIN_M}–${MOVE_DISTANCE_MAX_M}). Без этого поля — один короткий шаг около 20 м`,
+        `Long move: distance to travel along the road in metres (${MOVE_DISTANCE_MIN_M}–${MOVE_DISTANCE_MAX_M}). Omit for a short step of about 20 m`,
       ),
     hypothesis: hypothesisSchema,
     ...stepJournalShape,
@@ -245,33 +250,33 @@ export function toToolJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> 
 }
 
 const JOURNAL_NOTE =
-  ' finding — что показал ПРЕДЫДУЩИЙ кадр (после observe обязательно); hypothesis — зачем это следующее действие; current_guess — твоя лучшая точка сейчас.';
+  ' finding: what the PREVIOUS frame showed (required after observe); hypothesis: why take this next action; current_guess: your best point now.';
 
 export function getBotToolDefinitions(moveEnabled = true, nmpz = false): BotToolDefinition[] {
   const tools: BotToolDefinition[] = [
     {
       name: 'observe',
       description: nmpz
-        ? 'Получить один общий кадр NMPZ. Бесплатно.'
-        : 'Получить 4 стартовых снимка панорамы (север, восток, юг, запад). Бесплатно, ход не тратит.',
+        ? 'Get the single shared NMPZ frame. Free.'
+        : 'Get four starting panorama views (north, east, south, west). Free; costs no turns.',
       inputSchema: toToolJsonSchema(observeInputSchema),
     },
     {
       name: 'look',
-      description: `Повернуть или приблизить камеру в заданном направлении (heading, pitch, fov). Стоит 1 ход.${JOURNAL_NOTE}`,
+      description: `Turn or zoom the camera in the specified direction (heading, pitch, fov). Costs 1 turn.${JOURNAL_NOTE}`,
       inputSchema: toToolJsonSchema(lookInputSchema.extend(paidToolFields)),
     },
     {
       name: 'move',
       description: moveEnabled
-        ? `Пройти по дороге в сторону heading и получить новый снимок. Без distance_m — короткий шаг около 20 м; с distance_m — дальний ход до ${MOVE_DISTANCE_MAX_M} м: сервер едет по дороге от панорамы к панораме и останавливается раньше, если дорога кончилась. Шаг и дальний ход стоят одинаково: 1 ход.${JOURNAL_NOTE}`
-        : 'Движение по панораме выключено в этой партии (вызов вернёт ошибку без списания хода).',
+        ? `Follow the road in the direction given by heading and get a new frame. Omit distance_m for a short step of about 20 m or set it for a long move of up to ${MOVE_DISTANCE_MAX_M} m. The server follows the road from panorama to panorama and stops early if the road ends. Either move costs 1 turn.${JOURNAL_NOTE}`
+        : 'Movement is disabled for this match. Calling move returns an error without spending a turn.',
       inputSchema: toToolJsonSchema(moveInputSchema.extend(paidToolFields)),
     },
     {
       name: 'final_guess',
       description:
-        'Записать окончательную догадку: lat, lng, summary от первого лица и finding — что показал ПОСЛЕДНИЙ кадр (shifts необязательны, как у look). Бесплатно.',
+        'Submit a final guess: lat, lng, a first-person summary and a finding describing the LAST frame (shifts are optional, as for look). Free.',
       inputSchema: toToolJsonSchema(finalGuessInputSchema),
     },
   ];
@@ -283,5 +288,5 @@ export function formatToolZodError(err: z.ZodError): string {
     const field = issue.path.length > 0 ? issue.path.join('.') : 'input';
     return `- ${field}: ${issue.message}`;
   });
-  return `Неверные аргументы инструмента:\n${lines.join('\n')}\nХод не списан.`;
+  return `Invalid tool arguments:\n${lines.join('\n')}\nNo turn spent.`;
 }

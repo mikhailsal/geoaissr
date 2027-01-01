@@ -11,12 +11,12 @@ function recoveryAdvice(toolName: string, role: DetectiveRole | undefined): stri
   // The eyes have no final_guess: they can only answer from what they already saw, or stop.
   if (role === 'eyes') {
     return paid
-      ? 'Ход мог быть уже списан, не повторяйте его: отвечайте по кадрам, которые уже получены.'
-      : 'Повторите вызов один раз; если ошибка повторится — завершите работу.';
+      ? 'The turn may already have been spent; do not retry the call. Answer using the frames you already have.'
+      : 'Retry the call once. If the error recurs, stop.';
   }
   return paid
-    ? 'Ход мог быть уже списан, не повторяйте его: отправьте лучшую точку через final_guess.'
-    : 'Повторите вызов один раз; если ошибка повторится — вызовите final_guess.';
+    ? 'The turn may already have been spent; do not retry the call. Submit your best point via final_guess.'
+    : 'Retry the call once. If the error recurs, call final_guess.';
 }
 
 /**
@@ -37,7 +37,7 @@ export function transportErrorResult(
     content: [
       {
         type: 'text',
-        text: `Нет связи с сервером игры. ${advice} [${BRIDGE_UNREACHABLE_CODE}]`,
+        text: `Cannot reach the game server. ${advice} [${BRIDGE_UNREACHABLE_CODE}]`,
       },
     ],
     isError: true,

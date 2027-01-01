@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+  import { countryLabel } from '../i18n/geography';
+
   import PreviousToggle from './PreviousToggle.svelte';
   import type { Snippet } from 'svelte';
   import CountryName from './CountryName.svelte';
@@ -7,8 +10,8 @@
   import type { FinalRoundEntryView } from '$shared/final-results';
   import { haversineDistanceKm, roundGrowthFactor } from '$shared/score';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
-  import { formatDistanceRu } from '../i18n/format';
-  import { formatRoundCamera, RU } from '../i18n/ru';
+  import { formatDistance } from '../i18n/format';
+  import { formatRoundCamera, UI } from '../i18n/messages';
   import type { RoundLabel } from '../lib/match-results';
   import ReplayLocationLinks from './ReplayLocationLinks.svelte';
   import ResultsMap from './ResultsMap.svelte';
@@ -32,7 +35,7 @@
   let {
     children,
     titleId,
-    title = 'Разбор партии',
+    title = stats.replay,
     subtitle,
     rounds,
     round,
@@ -58,7 +61,7 @@
   const bestEarlierGain = $derived(
     entries.find((entry) => entry.pinFeedback)?.pinFeedback?.bestEarlierGain ?? 0,
   );
-  const countries = $derived([...new Set(rounds.map((item) => item.countryNameRu))]);
+  const countries = $derived([...new Set(rounds.map((item) => item.countryName))]);
   const cameras = $derived([
     ...new Set(rounds.flatMap(({ camera }) => (camera ? [formatRoundCamera(camera)] : []))),
   ]);
@@ -78,11 +81,11 @@
       return [
         {
           id,
-          name: isAi ? name : 'Вы',
+          name: isAi ? name : stats.you,
           points: guessTrail,
           colorHex: getParticipantColor(color).hex,
-          firstDistance: formatDistanceRu(haversineDistanceKm(first, target)),
-          lastDistance: formatDistanceRu(haversineDistanceKm(last, target)),
+          firstDistance: formatDistance(haversineDistanceKm(first, target)),
+          lastDistance: formatDistance(haversineDistanceKm(last, target)),
         },
       ];
     });
@@ -100,12 +103,12 @@
       </div>
       {#if round}
         <div class="controls">
-          <div class="rounds" role="group" aria-label="Раунд">
+          <div class="rounds" role="group" aria-label={stats.round}>
             {#each rounds as item (item.roundNumber)}
               <button
                 type="button"
                 class="btn"
-                aria-label={`Раунд ${item.roundNumber} · ${item.countryNameRu}`}
+                aria-label={`${stats.round} ${item.roundNumber} · ${countryLabel(item.countryName)}`}
                 aria-pressed={round.roundNumber === item.roundNumber}
                 onclick={() => {
                   onSelectRound(item.roundNumber);
@@ -120,13 +123,13 @@
             type="button"
             class="btn trail-toggle"
             disabled={!hasTrails}
-            aria-label="Показать ход догадок"
+            aria-label={stats.showTrails}
             aria-pressed={trailsVisible}
-            title={hasTrails ? undefined : 'В этом раунде нет данных о перемещениях меток'}
+            title={hasTrails ? undefined : stats.noTrailData}
             onclick={() => (showTrails = !showTrails)}
           >
-            <span class:hidden={!hasTrails}>Показать ход догадок</span>
-            <span class:hidden={hasTrails}>Нет перемещений</span>
+            <span class:hidden={!hasTrails}>{stats.showTrails}</span>
+            <span class:hidden={hasTrails}>{stats.noTrails}</span>
           </button>
         </div>
       {/if}
@@ -136,7 +139,7 @@
         <div class="answer-location">
           <div class="countries">
             {#each countries as name (name)}
-              <strong class:hidden={name !== round.countryNameRu}><CountryName {name} /></strong>
+              <strong class:hidden={name !== round.countryName}><CountryName {name} /></strong>
             {/each}
           </div>
           {#if cameras.length}
@@ -148,7 +151,7 @@
           {/if}
           {#if maxGrowth > 1}
             <div class="bonus">
-              <span class="hidden">{RU.round.growthTag(maxGrowth)}</span>
+              <span class="hidden">{UI.round.growthTag(maxGrowth)}</span>
               <RoundGrowthTag roundNumber={round.roundNumber} settings={growth} />
             </div>
           {/if}
@@ -165,7 +168,7 @@
         roundNumber={round.roundNumber}
         targetLat={round.targetLat}
         targetLng={round.targetLng}
-        countryNameRu={round.countryNameRu}
+        countryName={round.countryName}
         {entries}
         {showPrevious}
         {selectedEntryId}
@@ -180,8 +183,8 @@
       {/if}
       {#if trailsVisible}
         <div class="legend">
-          <p>Расстояние до ответа: от первой метки (кружок) до итоговой.</p>
-          <ul aria-label="Ход догадок">
+          <p>{stats.trailNote}</p>
+          <ul aria-label={stats.trails}>
             {#each availableTrails as trail (trail.id)}
               <li>
                 <span class="swatch" aria-hidden="true" style:background-color={trail.colorHex}
@@ -195,7 +198,7 @@
     </div>
     {#if children}
       <div class="answers">
-        <h3>Счёт после раунда</h3>
+        <h3>{stats.scoreAfter}</h3>
         {@render children()}
       </div>
     {/if}

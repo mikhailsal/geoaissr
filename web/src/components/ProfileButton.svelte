@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shellText } from '../i18n/shell';
   import { ChevronDown } from '@lucide/svelte';
   import type { ParticipantColorId } from '$shared/colors';
   import Avatar from './Avatar.svelte';
@@ -19,8 +20,8 @@
   type="button"
   class="btn profile"
   aria-haspopup="dialog"
-  aria-label={login ? `Аккаунт · ${name} @${login}` : 'Профиль'}
-  title={login ? 'Аккаунт' : 'Профиль'}
+  aria-label={login ? `${shellText.account} · ${name} @${login}` : shellText.profile}
+  title={login ? shellText.account : shellText.profile}
   {onclick}
 >
   <Avatar {name} colorId={color} />

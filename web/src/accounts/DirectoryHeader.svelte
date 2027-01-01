@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shellText } from '../i18n/shell';
   import { Gamepad2 } from '@lucide/svelte';
   import AppHeader from '../components/AppHeader.svelte';
   import StatisticsButton from '../components/StatisticsButton.svelte';
@@ -8,7 +9,7 @@
 </script>
 
 <AppHeader>
-  <h1><Gamepad2 size={20} aria-hidden="true" />Комнаты</h1>
+  <h1><Gamepad2 size={20} aria-hidden="true" />{shellText.rooms}</h1>
   <StatisticsButton onclick={onStats} />
   <HeaderProfile directory />
 </AppHeader>

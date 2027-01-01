@@ -1,3 +1,4 @@
+import { vision } from '../../shared/i18n/vision.ts';
 import { randomInt } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -88,12 +89,14 @@ function buildVisionQueue(digits: string, visionState: VisionState, size: BotIma
       executeObserve: async () => {
         const buf = await renderVisionDigitsImage(digits, size);
         return {
-          text: 'Тестовое изображение с 4-значным кодом.',
+          text: 'Test image with a four-digit code.',
           images: [{ name: 'vision.jpg', base64: buf.toString('base64'), mimeType: 'image/jpeg' }],
         };
       },
-      executeLook: () => Promise.resolve({ text: 'Недоступно в проверке зрения', isError: true }),
-      executeMove: () => Promise.resolve({ text: 'Недоступно в проверке зрения', isError: true }),
+      executeLook: () =>
+        Promise.resolve({ text: 'Unavailable during the vision check.', isError: true }),
+      executeMove: () =>
+        Promise.resolve({ text: 'Unavailable during the vision check.', isError: true }),
       onGuess: (g) => {
         if (visionState.native) return;
         if ([g.explanation, g.summary].some((text) => text?.includes(digits))) {
@@ -158,25 +161,22 @@ function visionResult(
 ): { passed: boolean; message: string } {
   const aborted = signal?.aborted === true;
   if (state.native) {
-    if (aborted) return { passed: false, message: 'Проверка зрения отменена' };
-    if (!exit) return { passed: false, message: 'Время проверки зрения истекло.' };
+    if (aborted) return { passed: false, message: vision.en.cancelled };
+    if (!exit) return { passed: false, message: vision.en.expired };
     if (exit.signal !== null || exit.code !== 0) {
       return {
         passed: false,
         message: visionFailureMessage(exit.signal === null ? exit.code : null),
       };
     }
-    if (state.sawDigits)
-      return { passed: true, message: 'Модель прочитала код и вызвала инструменты.' };
+    if (state.sawDigits) return { passed: true, message: vision.en.passed };
     return {
       passed: false,
-      message: state.wrongDigits
-        ? 'Модель назвала неверный код с изображения.'
-        : 'Модель не передала ответ в нужном формате через observe и final_guess.',
+      message: state.wrongDigits ? vision.en.wrongCode : vision.en.invalidAnswer,
     };
   }
-  if (state.sawDigits) return { passed: true, message: `Зрение подтверждено (${digits})` };
-  return { passed: false, message: aborted ? 'Проверка зрения отменена' : cliFailure() };
+  if (state.sawDigits) return { passed: true, message: `Vision confirmed (${digits})` };
+  return { passed: false, message: aborted ? vision.en.cancelled : cliFailure() };
 }
 
 function logVisionUsage(
@@ -212,14 +212,14 @@ export async function runVisionCheck(opts: {
   if (problem) return { passed: false, elapsedMs: 0, message: problem };
   const native = opts.slot.harness === 'api';
   if (opts.fakeMode && native) {
-    return { passed: false, elapsedMs: 0, message: 'В тестовой игре модели API недоступны.' };
+    return { passed: false, elapsedMs: 0, message: vision.en.fakeApi };
   }
   const digits = String(randomInt(1000, 10000));
   if (opts.fakeMode) {
-    return { passed: true, elapsedMs: 15, message: `Код ${digits} распознан (fake)` };
+    return { passed: true, elapsedMs: 15, message: `Code ${digits} recognized (fake)` };
   }
   if (opts.signal?.aborted) {
-    return { passed: false, elapsedMs: 0, message: 'Проверка зрения отменена' };
+    return { passed: false, elapsedMs: 0, message: vision.en.cancelled };
   }
   const workDir = joinUnder(opts.runDir, `vision-${opts.slot.id}-${t0}`);
   const visionState = { native, observed: false, sawDigits: false, wrongDigits: false };
@@ -255,7 +255,7 @@ export async function runVisionCheck(opts: {
     await proc.stop(500);
     if (parser) await proc.drained;
     const result = visionResult(visionState, digits, exit, opts.signal, () =>
-      withCliError(`Харнесс не считал код ${digits}`, proc.getStderr(), token),
+      withCliError(`The harness could not read code ${digits}`, proc.getStderr(), token),
     );
     if (parser) logVisionUsage(opts.logger, opts.slot, parser, result.passed);
     return { ...result, elapsedMs: Date.now() - t0 };

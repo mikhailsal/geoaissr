@@ -1,6 +1,6 @@
 <script lang="ts">
   import { preventReadyRepeat } from '../lib/stage-focus';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import type { LobbyReadiness } from '../lib/lobby-readiness';
 
   let {
@@ -29,15 +29,15 @@
     onkeydown={preventReadyRepeat}
     onclick={onReady}
   >
-    {#if pending}{RU.results.readyPending}
-    {:else if state === 'ready'}{RU.lobby.cancelReady}
-    {:else}{RU.lobby.readyAction}{/if}
+    {#if pending}{UI.results.readyPending}
+    {:else if state === 'ready'}{UI.lobby.cancelReady}
+    {:else}{UI.lobby.readyAction}{/if}
   </button>
 {:else if state === 'ready'}
   <!-- The nameplate describes the same status to screen readers. -->
-  <span class="status ready-mark" aria-hidden="true">✓ {RU.lobby.ready}</span>
+  <span class="status ready-mark" aria-hidden="true">✓ {UI.lobby.ready}</span>
 {:else}
-  <span class="status unready" aria-hidden="true">{RU.lobby.unready}</span>
+  <span class="status unready" aria-hidden="true">{UI.lobby.unready}</span>
 {/if}
 
 <style>

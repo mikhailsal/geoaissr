@@ -17,7 +17,7 @@ test('execution ids are 10 hex chars, deterministic for fixed inputs and random 
 });
 
 test('nothing a bot can see (prompt, tools, paths, match id) names the spot or its country', () => {
-  const spot = { id: 'poland-warsaw-01', country: 'Польша', label: 'Warsaw' };
+  const spot = { id: 'poland-warsaw-01', country: 'Poland', label: 'Warsaw' };
   const id = makeExecutionId('baseline-v0.3.0', spot.id, 1);
   const paths = executionPaths('/tmp/geo-eval-1', id);
   const visible = [
@@ -40,7 +40,7 @@ test('nothing a bot can see (prompt, tools, paths, match id) names the spot or i
 // Value: protects=reports fingerprint the actual NMPZ prompt and tools instead of the four-frame mode; fails_when=both modes fingerprint the same inputs; seam=production prompt builder and tools.
 test('NMPZ fingerprints the one-frame prompt and observe/guess tools', () => {
   const opts = { harness: 'claude', moveLimit: 0, budgetSec: 60 } as const;
-  expect(buildEvalPrompt({ ...opts, nmpz: true })).toContain('единственный кадр');
+  expect(buildEvalPrompt({ ...opts, nmpz: true })).toContain('single Google Street View frame');
   const tools = JSON.parse(evalToolListJson(true)) as { name: string }[];
   expect(tools.map((tool) => tool.name)).toEqual(['observe', 'final_guess']);
   expect(promptHash({ ...opts, nmpz: true })).not.toBe(promptHash(opts));

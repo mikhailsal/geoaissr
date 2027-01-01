@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 import { capture } from './results-screens';

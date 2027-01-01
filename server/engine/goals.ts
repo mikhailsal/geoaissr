@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import {
   evaluateGoal,
   isDynamicGoal,
@@ -71,8 +72,7 @@ export function scoreLimitNotice(
   // With nondecreasing round maxima, ordinary games need no extra history scan.
   if (maximum * (state.roundNumber + 1) <= Number.MAX_SAFE_INTEGER) return;
   const safeTotal = Number.MAX_SAFE_INTEGER - maximum;
-  const notice =
-    'В следующем раунде счёт может превысить предел точности. Матч завершится без победителя.';
+  const notice = engine.en.scoreLimit;
   const { humans, ai } = state.humanVsAiTotal;
   if (humans > safeTotal || ai > safeTotal) return notice;
 

@@ -109,6 +109,7 @@ const STEPS: Step[] = [
   { name: 'svelte-check', cmd: ['bunx', 'svelte-check', '--tsconfig', './tsconfig.web.json'] },
   { name: 'check-size', cmd: ['bun', 'run', 'scripts/check-size.ts'] },
   { name: 'check-colors', cmd: ['bun', 'run', 'scripts/check-colors.ts'] },
+  { name: 'check-language', cmd: ['bun', 'run', 'scripts/check-language.ts'] },
 ];
 
 /** Runs one step with its output buffered, so parallel steps do not interleave. */

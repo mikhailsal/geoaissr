@@ -1,4 +1,4 @@
-import { REGION_COUNTRIES } from '$shared/regions';
+import { countryFlagIndex } from './country-flag-index';
 import northernCyprus from '../components/flags/cyn.svg';
 import somaliland from '../components/flags/sol.svg';
 
@@ -16,18 +16,10 @@ const flags = new Map<string, string>([
   ['CYN', northernCyprus],
   ['SOL', somaliland],
 ]);
-const names = new Intl.DisplayNames(['ru'], { type: 'region' });
-const byName = new Map<string, string>();
 for (const [path, url] of Object.entries(assets)) {
-  const iso = path.slice(-6, -4).toUpperCase();
-  flags.set(iso, url);
-  // Point maps also reach territories outside the polygon dataset.
-  byName.set(names.of(iso) ?? iso, url);
+  flags.set(path.slice(-6, -4).toUpperCase(), url);
 }
-for (const country of REGION_COUNTRIES) {
-  const url = flags.get(country.iso);
-  if (url) byName.set(country.nameRu, url);
-}
+const byName = countryFlagIndex(flags);
 
 export function countryFlag(name: string): string | undefined {
   return byName.get(name);

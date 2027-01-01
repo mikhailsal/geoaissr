@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { roomBots } from './full-room';
 import { assertNoHorizontalOverflow, roundMapReady, startIsolatedFakeServer } from './helpers';
 import { capture } from './results-screens';
@@ -105,7 +106,7 @@ async function inspectReplay(page: Page, scope: Page | Locator, label: string): 
     'true',
   );
   await expect(reader.getByRole('tab', { name: 'Поиск 10', selected: true })).toBeVisible();
-  await expect(reader.getByText(/^Я увидел/u)).toBeVisible();
+  await expect(reader.getByText(/^I saw/u)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(reader).toHaveCount(0);
   await expect(bot).toBeFocused();

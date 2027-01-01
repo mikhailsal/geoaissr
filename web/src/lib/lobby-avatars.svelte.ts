@@ -1,3 +1,4 @@
+import { lobby } from '../i18n/lobby';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import {
   GESTURE_INTERVAL_MS,
@@ -5,31 +6,12 @@ import {
   type AvatarGesture,
 } from '../../../shared/avatar';
 import type { ClientViewState, ServerMessage } from '$shared/protocol';
-import { RU } from '../i18n/ru';
+import { UI } from '../i18n/messages';
 import { motionEnd, nextMotion, withoutTurning } from './orbit/timeline';
 import type { OrbitGesture } from './orbit/types';
 import type { GeoWsClient } from './ws-client';
 
-export const gestureLabels: Record<AvatarGesture, string> = {
-  gg: 'Отличная игра',
-  laugh: 'Смеяться',
-  cheer: 'Праздновать',
-  wave: 'Помахать',
-  think: 'Задуматься',
-  joy: 'Слёзы радости',
-  cool: 'Показать класс',
-  clap: 'Аплодисменты',
-  box: 'Бокс',
-  spin: 'Поворот на 360°',
-  jump: 'Прыжок',
-  flip: 'Сальто',
-  kick: 'Вертушка',
-  split: 'Шпагат',
-  dance: 'Танец',
-  squat: 'Приседания',
-  jacks: 'Звёздочка',
-  prisyadka: 'Вприсядку',
-};
+export { gestureLabels } from '../i18n/lobby';
 
 export class LobbyAvatars {
   playing = $state<Record<string, OrbitGesture | undefined>>({});
@@ -145,7 +127,7 @@ export class LobbyAvatars {
 
   save(view: ClientViewState, avatar: AvatarAppearance, botId?: string): Promise<string | null> {
     const me = view.players.find((p) => p.id === view.viewerId);
-    if (!me || this.saveRequest) return Promise.resolve('Сохранение пока недоступно.');
+    if (!me || this.saveRequest) return Promise.resolve(lobby.saveUnavailable);
     const res = botId
       ? this.client.sendSequencedWithSeq('update_bot', { botId, patch: { avatar } })
       : this.client.sendSequencedWithSeq('update_profile', {
@@ -153,7 +135,7 @@ export class LobbyAvatars {
           color: me.preferredColor ?? me.color,
           avatar,
         });
-    if (!res.sent) return Promise.resolve(RU.join.serverUnreachable);
+    if (!res.sent) return Promise.resolve(UI.join.serverUnreachable);
     return new Promise((finish) => {
       this.saveRequest = { seq: res.seq, finish };
     });
@@ -176,9 +158,7 @@ export class LobbyAvatars {
       return;
     }
     if (this.saveRequest?.seq !== msg.seq) return;
-    this.saveRequest.finish(
-      msg.result === 'ok' ? null : msg.message || 'Не удалось сохранить аватар.',
-    );
+    this.saveRequest.finish(msg.result === 'ok' ? null : msg.message || lobby.saveFailed);
     this.saveRequest = null;
   }
 
@@ -187,7 +167,7 @@ export class LobbyAvatars {
     this.cooldown = undefined;
     this.gestureSeq = null;
     this.pendingGestures.length = 0;
-    this.saveRequest?.finish(RU.join.serverUnreachable);
+    this.saveRequest?.finish(UI.join.serverUnreachable);
     this.saveRequest = null;
     for (const timer of this.timers.values()) window.clearTimeout(timer);
     this.timers.clear();

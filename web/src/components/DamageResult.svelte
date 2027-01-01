@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import { onMount, untrack } from 'svelte';
   import { quadInOut } from 'svelte/easing';
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import type { DamageSeat } from '$shared/protocol';
   import { DEFAULT_STARTING_HEALTH } from '$shared/storage-schemas';
-  import { formatNumberRu } from '../i18n/format';
+  import { formatNumber } from '../i18n/format';
   import HealthBar from './HealthBar.svelte';
 
   let {
@@ -151,12 +153,12 @@
     <div class="numbers">
       <span
         class="hp"
-        data-start={hit ? `${formatNumberRu(seat.health + seat.damage)} HP` : undefined}
+        data-start={hit ? `${formatNumber(seat.health + seat.damage)} HP` : undefined}
       >
-        <span>{formatNumberRu(seat.health + Math.ceil(seat.damage * (1 - progress)))} HP</span>
+        <span>{formatNumber(seat.health + Math.ceil(seat.damage * (1 - progress)))} HP</span>
       </span>
       {#if seat.damage}
-        <b class:animated>−{formatNumberRu(seat.damage)} HP</b>
+        <b class:animated>−{formatNumber(seat.damage)} HP</b>
       {/if}
     </div>
     {#if seat.eliminatedRound}
@@ -164,14 +166,14 @@
         class="out"
         class:pending={round && !seat.forfeitedRound && progress < 1}
         class:knockout={hit && !seat.forfeitedRound && (!round || progress === 1)}
-        >{seat.forfeitedRound ? 'Выход' : 'Нокаут'} · Р{seat.eliminatedRound}</span
+        >{seat.forfeitedRound ? resultText.left : resultText.knockout} · {resultText.shortRound}{seat.eliminatedRound}</span
       >
       {#if total !== undefined && contestScore !== undefined && total !== contestScore}
-        <span>До выбытия: {formatNumberRu(contestScore)}</span>
+        <span>{resultText.beforeElimination}: {formatNumber(contestScore)}</span>
       {/if}
     {/if}
   {:else}
-    <span>Вне зачёта</span>
+    <span>{resultText.notRanked}</span>
   {/if}
 </div>
 

@@ -79,7 +79,7 @@ function match(
         fakeSceneIndex,
         targetLat: 55.7558,
         targetLng: 37.6173,
-        countryNameRu: 'Неизвестно',
+        countryName: 'Unknown',
         humanWaitMs: null,
         bots: [],
         privateOpening: opening,

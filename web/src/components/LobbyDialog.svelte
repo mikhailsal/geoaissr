@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { onMount, type Snippet } from 'svelte';
   import { X } from '@lucide/svelte';
   import { dismissOnBackdrop } from '../lib/dialog';
@@ -28,7 +29,7 @@
     <button
       class="btn"
       type="button"
-      aria-label="Закрыть"
+      aria-label={lobby.close}
       onclick={() => {
         dialog.close();
       }}><X size={19} aria-hidden="true" /></button

@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { goals } from '../i18n/lobby';
   import type { BotRoundProgressView, DamageSeat, PlayerView } from '$shared/protocol';
   import { DEFAULT_STARTING_HEALTH } from '$shared/storage-schemas';
-  import { formatNumberRu } from '../i18n/format';
+  import { formatNumber } from '../i18n/format';
   import HealthBar from './HealthBar.svelte';
   import { Check } from '@lucide/svelte';
   import Avatar from './Avatar.svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   interface Props {
     players: readonly PlayerView[];
@@ -29,10 +30,10 @@
     {@const entry = damage.find((d) => d.id === id)}
     <span class="vitals" data-testid="live-health">
       {#if entry}
-        <span class="number">{formatNumberRu(entry.health)} HP</span>
+        <span class="number">{formatNumber(entry.health)} HP</span>
         <HealthBar health={entry.health} maximum={startingHealth} />
       {:else}
-        <span class="number">Вне зачёта</span>
+        <span class="number">{goals.unranked}</span>
         <span class="unranked" aria-hidden="true"></span>
       {/if}
     </span>
@@ -43,7 +44,7 @@
   class="rail panel"
   class:combat={!!damage}
   class:dense={visibleHumans.length + botProgress.length >= 7}
-  aria-label="Участники раунда"
+  aria-label={goals.participants}
 >
   <ul class="list">
     {#each visibleHumans as p (p.id)}
@@ -56,13 +57,13 @@
           <span class="name">{p.name}</span>
           <span class="status" class:done={p.confirmed} class:offline={!p.connected}>
             {#if !p.connected}
-              {RU.lobby.offlineTag}
+              {UI.lobby.offlineTag}
             {:else if !p.panoLoaded}
-              {RU.round.loadingTag}
+              {UI.round.loadingTag}
             {:else if p.confirmed}
-              {RU.round.answeredTag}
+              {UI.round.answeredTag}
             {:else}
-              ищет…
+              {goals.searching}
             {/if}
           </span>
         </div>
@@ -81,12 +82,13 @@
           <span class="name">{bot.name}</span>
           <span class="status" class:done={botDone} class:aborted={bot.status === 'aborted'}>
             {#if botDone}
-              {RU.round.answeredTag}
+              {UI.round.answeredTag}
             {:else if bot.status === 'aborted'}
-              {RU.round.abortedTag}
+              {UI.round.abortedTag}
             {:else}
-              {#if bot.playStyle === 'detective'}{RU.playStyle.detective.toLowerCase()} ·{/if}
-              ход {bot.turnsUsed}/{bot.moveLimit}
+              {#if bot.playStyle === 'detective'}{UI.playStyle.detective.toLowerCase()} ·{/if}
+              {goals.turn}
+              {bot.turnsUsed}/{bot.moveLimit}
             {/if}
           </span>
         </div>

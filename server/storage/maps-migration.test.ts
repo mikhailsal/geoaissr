@@ -120,22 +120,22 @@ const V1_RECORD = {
 
 // Value: protects=match history written before the map existed is still read, with the airports map recovered from its old region; fails_when=version 1 lines are skipped as invalid and the win counters reset;
 // why_new=match records had one version; seam=none; no_claim=the wins counter itself (reader only)
-test('version 1 match records are read as version 2 with their map', () => {
+test('version 1 match records are read as version 3 with their map', () => {
   withTempDir((dir) => {
     const file = path.join(dir, 'matches.jsonl');
     const lines = [
       { ...V1_RECORD, region: 'asia' },
       { ...V1_RECORD, matchId: 'old-airports', region: 'airports' },
       { ...V1_RECORD, version: 2, matchId: 'new', map: 'cities', region: 'country:JPN' },
-      { ...V1_RECORD, version: 3, matchId: 'future' },
+      { ...V1_RECORD, version: 4, matchId: 'future' },
       { ...V1_RECORD, matchId: 'broken', region: 'atlantis' },
     ];
     writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
     const read = readMatchRecords(file);
     expect(read.records.map((r) => [r.matchId, r.version, r.map, r.region])).toEqual([
-      ['old-match', 2, 'standard', 'asia'],
-      ['old-airports', 2, 'airports', 'world'],
-      ['new', 2, 'cities', 'country:JPN'],
+      ['old-match', 3, 'standard', 'asia'],
+      ['old-airports', 3, 'airports', 'world'],
+      ['new', 3, 'cities', 'country:JPN'],
     ]);
     expect(read.skippedNewer).toBe(1);
     expect(read.skippedInvalid).toBe(1);

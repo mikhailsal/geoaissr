@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 
@@ -33,7 +34,7 @@ test('the host picks a map and a country and the round is played there', async (
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await join(page, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
@@ -223,7 +224,7 @@ test('a country flag reserves its space at phone and desktop widths', async ({ p
   }
 });
 
-// Value: protects=the result pairs Botswana with its own flag; fails_when=the Russian label maps to a missing or incorrect flag;
+// Value: protects=the result pairs Botswana with its own flag; fails_when=the canonical label maps to a missing or incorrect flag;
 // why_new=the server border fixture cannot load Vite flag assets; seam=fake one-country round; no_claim=live metadata.
 test('the Botswana result displays the Botswana flag', async ({ page }) => {
   const server = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });

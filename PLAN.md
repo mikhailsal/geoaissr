@@ -4,6 +4,8 @@
 
 Status: approved by the owner on 2026-11-13 after the `/autoplan` review (CEO, design, DX, engineering). Plan author: Claude, from the owner's description of 2026-11-13.
 
+> Current note (#106): The interface now defaults to English. Each browser can switch to Russian on reload. The host sets AI reply language separately. The original plan below records the earlier design.
+
 ## 1. Task
 
 Three friends play GeoGuessr in the "whoever scores more points wins" mode. With just three of them it gets boring, and there are no new players. They need their own game of the same genre in which up to three AI opponents join the three humans. The AIs make their guesses through the owner's local harnesses and their subscriptions: `codex`, `claude`, `agy` (Antigravity). `gemini-cli` is not used (outdated, owner's decision).

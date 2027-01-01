@@ -23,7 +23,7 @@ function makeRoom(settings: Partial<SettingsFile> = {}): RoomState {
   });
   return reduce(
     room,
-    { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
 }
@@ -58,7 +58,7 @@ test('a patch with an unknown country keeps the old region and tells the host', 
   );
   expect(out.state.settings.region).toBe('asia');
   expect(out.state.settings.map).toBe('cities');
-  expect(out.state.settingsNotice).toContain('Такого региона нет');
+  expect(out.state.settingsNotice).toContain('This region is not available');
   const known = reduce(
     s,
     { type: 'update_lobby', playerId: 'h', patch: { region: 'country:JPN' } },
@@ -72,7 +72,7 @@ test('a patch with an unknown country keeps the old region and tells the host', 
     bots: [
       {
         id: 'b1',
-        name: 'Бот',
+        name: 'Bot',
         color: 'p-1',
         enabled: true,
         harness: 'claude',
@@ -94,8 +94,8 @@ test('a patch with an unknown country keeps the old region and tells the host', 
   );
   expect(both.state.settings.roundDurationSec).toBe(60);
   expect(both.state.settings.region).toBe('asia');
-  expect(both.state.settingsNotice).toContain('не может быть меньше 60 с');
-  expect(both.state.settingsNotice).toContain('Такого региона нет');
+  expect(both.state.settingsNotice).toContain('cannot be shorter than 60 seconds');
+  expect(both.state.settingsNotice).toContain('This region is not available');
 });
 
 // Value: protects=a match cannot start on a map that has no places in the chosen region, and the host reads why; fails_when=the start goes through and the round search fails after the countdown;
@@ -104,7 +104,7 @@ test('an empty map and region combination blocks the start with a reason', () =>
   const s = makeRoom({ map: 'highlands', region: 'europe' });
   const view = projectView(s, 'h');
   expect(view.startBlockedReasons).toEqual([
-    'На карте «Высокогорье» нет мест в регионе «Европа»: выберите другую карту или регион',
+    'The “Highlands” map has no locations in “Europe”. Choose another map or region.',
   ]);
   const blocked = reduce(s, { type: 'start_match', playerId: 'h' }, 300);
   expect(blocked.ack).toBe('invalid');
@@ -123,7 +123,7 @@ const TARGET: RoundTarget = {
   lat: -12.05,
   lng: -77.04,
   countryId: 'PER',
-  countryNameRu: 'Перу',
+  countryName: 'Peru',
   map: 'capitals',
   region: 'south_america',
   fakeSceneIndex: 0,
@@ -159,7 +159,7 @@ test('a match asks for rounds of its map and records the map', () => {
   const effect = done.effects.find((effect) => effect.type === 'append_match_record');
   if (!effect) throw new Error('missing match record');
   const record = buildMatchRecord(effect.match, effect.endedAt);
-  expect(record.version).toBe(2);
+  expect(record.version).toBe(3);
   expect(record.map).toBe('capitals');
   expect(record.region).toBe('south_america');
 });

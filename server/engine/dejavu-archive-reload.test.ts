@@ -107,7 +107,13 @@ async function seedArchive(file: string) {
   // Write a pre-map row directly: the current writer upgrades version 1 before appending.
   const { map: _map, ...legacy } = record;
   const rounds = record.rounds.map(
-    ({ privateOpening: _view, countryId: _country, fakeSceneIndex: _index, ...round }) => round,
+    ({
+      privateOpening: _view,
+      countryId: _country,
+      countryName: _name,
+      fakeSceneIndex: _index,
+      ...round
+    }) => ({ ...round, countryNameRu: 'Россия' }),
   );
   appendFileSync(file, `${JSON.stringify({ ...legacy, version: 1, matchId: 'legacy', rounds })}\n`);
 }
@@ -123,6 +129,7 @@ test('a restarted room replays a shared opening and keeps its original compariso
     const { records, warning } = loadWinsHistory(file, createServerLogger(dir));
     expect(warning).toBeUndefined();
     expect(records.map((r) => r.matchId)).toEqual(['seed', 'legacy']);
+    expect(records[1]?.rounds[0]?.countryName).toBe('Russia');
     expect(records[1]?.rounds[0]?.privateOpening).toBeUndefined();
     expect(records[0]?.rounds[0]).toMatchObject({
       countryId: target.countryId,

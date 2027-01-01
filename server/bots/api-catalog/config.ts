@@ -1,3 +1,4 @@
+import { vision } from '../../../shared/i18n/vision.ts';
 import { isIPv4, isIPv6 } from 'node:net';
 
 export type ApiEnv = Record<string, string | undefined>;
@@ -64,13 +65,11 @@ export function readConfig(env: ApiEnv): CatalogConfig | string | undefined {
   } = env;
   if ([base, key, free, arena, configured].every((v) => v === undefined)) return;
   const baseUrl = apiBase(base ?? '');
-  if (!baseUrl)
-    return 'Проверьте GEOAISSR_AI_BASE_URL: нужен HTTPS или локальный HTTP, путь до /v1 без параметров.';
-  if (!key || !/^[!-~]+$/.test(key)) return 'Укажите GEOAISSR_AI_KEY без пробелов.';
+  if (!baseUrl) return vision.en.baseUrl;
+  if (!key || !/^[!-~]+$/.test(key)) return vision.en.key;
   try {
     const arenaIds = modelIds(arena);
-    if (arenaIds && [...arenaIds].some((id) => !id.endsWith('+arena')))
-      return 'Для GEOAISSR_AI_ARENA_MODELS укажите точные ID с окончанием +arena.';
+    if (arenaIds && [...arenaIds].some((id) => !id.endsWith('+arena'))) return vision.en.arenaIds;
     return {
       baseUrl,
       key,
@@ -79,6 +78,6 @@ export function readConfig(env: ApiEnv): CatalogConfig | string | undefined {
       configured: modelIds(configured) ?? new Set(),
     };
   } catch {
-    return 'Проверьте GEOAISSR_AI_MODELS, GEOAISSR_AI_ARENA_MODELS и GEOAISSR_AI_FREE_MODELS: нужны JSON-массивы точных ID без шаблонов и автороутеров.';
+    return vision.en.modelIds;
   }
 }

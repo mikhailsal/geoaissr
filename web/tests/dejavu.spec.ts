@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ClientMessage } from '../../shared/protocol';
 import { haversineDistanceKm, type LatLng } from '../../shared/score';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
@@ -409,7 +410,7 @@ test('a human who saw the view but timed out without a pin counts, without a mar
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const hostReports = watchViewReports(host);
     const guestReports = watchViewReports(guest);
@@ -534,7 +535,7 @@ test('solo practice replaces, edits and resets filters without changing other se
 // why_new=group history settings; seam=two registered profiles; no_claim=provider availability
 test('host and guest see both counts and the same group rules', async ({ page: host, browser }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const first = watchViewReports(host);
     const second = watchViewReports(guest);

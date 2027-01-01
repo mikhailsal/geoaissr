@@ -1,3 +1,4 @@
+import { engine, growthNotice } from '../../shared/i18n/engine.ts';
 import { dejavuFiltersSchema } from '../../shared/dejavu.ts';
 import { roomHumanCapacity } from '../rooms/activity.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
@@ -11,6 +12,7 @@ import { MAX_SAVED_BOTS, type LobbySettingsPatch } from '../../shared/protocol.t
 import type { FrameSize } from '../../shared/nmpz.ts';
 import { apiRoleProblem } from '../../shared/play-style.ts';
 import { apiModelCheckId } from './bot-eligibility.ts';
+import { replyLanguageSchema } from '../../shared/reply-languages.ts';
 import { isKnownRegion } from '../../shared/regions.ts';
 import {
   cameraSelectionFields,
@@ -57,7 +59,7 @@ export function newBotDefaults(state: RoomState): {
     harness: first?.id ?? 'claude',
     model: first?.models[0] ?? 'claude-haiku-5-5',
     enabled: false,
-    disabledReason: first?.reason ?? 'нет доступных харнессов',
+    disabledReason: first?.reason ?? engine.en.noHarness,
   };
 }
 
@@ -71,7 +73,7 @@ function enforceMinRoundWithBots(settings: SettingsFile): {
   }
   return {
     settings: { ...settings, roundDurationSec: 60 },
-    notice: 'Длительность раунда поднята до 60 с: минимальное время при игре с ИИ',
+    notice: engine.en.raisedDuration,
   };
 }
 
@@ -85,7 +87,7 @@ function clampRoundGrowthStart(settings: SettingsFile, notices: string[]): Setti
   if (settings.roundGrowthStartRound <= last) return settings;
   // With one round there is no round to grow; the lobby hint says so instead.
   if (settings.roundGrowthEnabled && last === settings.rounds) {
-    notices.push(`Рост очков начнётся с раунда ${last}: это последний раунд партии`);
+    notices.push(growthNotice(last));
   }
   return { ...settings, roundGrowthStartRound: last };
 }
@@ -125,7 +127,12 @@ export function handleUpdateLobby(
   const player = state.players[playerId];
   if (!player?.isHost) return { state, effects: [], ack: 'forbidden' };
 
-  if ('bots' in patch) return { state, effects: [], ack: 'invalid' };
+  if (
+    'bots' in patch ||
+    ('replyLanguage' in patch && !replyLanguageSchema.safeParse(patch.replyLanguage).success)
+  ) {
+    return { state, effects: [], ack: 'invalid' };
+  }
   const { ghostMode = state.ghostMode, dejavuFilters, ...saved } = patch;
   const filters = dejavuFiltersSchema.optional().safeParse(dejavuFilters);
   if (!filters.success) return { state, effects: [], ack: 'invalid' };
@@ -138,14 +145,14 @@ export function handleUpdateLobby(
   const notices: string[] = [];
   if (hasEnabledBot && requestedDuration < 60) {
     requestedDuration = 60;
-    notices.push('Длительность раунда не может быть меньше 60 с при включённых ИИ');
+    notices.push(engine.en.minDuration);
   }
 
   // A country this build does not know (a stale client, a forged message) keeps the old region.
   let region = state.settings.region;
   if (patch.region !== undefined) {
     if (isKnownRegion(patch.region)) region = patch.region;
-    else notices.push('Такого региона нет в этой версии игры. Обновите страницу');
+    else notices.push(engine.en.missingRegion);
   }
   const goal = { ...state.settings, ...patch };
   const pauseEveryRounds = isDynamicGoal(goal)

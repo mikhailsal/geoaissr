@@ -10,6 +10,6 @@ test('the API price rounds to three decimals', () => {
 
 test('a zero price is shown as zero and a missing price as unavailable', () => {
   expect(formatApiPrice(0)).toBe('~$0.000');
-  expect(formatApiPrice(undefined)).toBe('н/д');
-  expect(formatApiPrice(null)).toBe('н/д');
+  expect(formatApiPrice(undefined)).toBe('N/A');
+  expect(formatApiPrice(null)).toBe('N/A');
 });

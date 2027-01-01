@@ -19,11 +19,11 @@ import {
 function checkCodexAuth(probe: CommandProbe): { ok: boolean; reason?: string } {
   const login = probe('codex', ['login', 'status'], 4000);
   if (login.status !== 0) {
-    return { ok: false, reason: 'Не выполнен вход в Codex CLI' };
+    return { ok: false, reason: 'Not signed in to Codex CLI' };
   }
   const combined = `${login.stdout}\n${login.stderr}`;
   if (/not logged in|please sign in|logged out/i.test(combined)) {
-    return { ok: false, reason: 'Сессия Codex CLI не авторизована' };
+    return { ok: false, reason: 'Codex CLI session is not authenticated' };
   }
   return { ok: true };
 }
@@ -68,22 +68,22 @@ export const codexAdapter: HarnessAdapter = {
     const meta = getHarnessMeta('codex');
     const ver = probe(meta.binary, ['--version'], 3000);
     if (!ver.found) {
-      return formatUnavailable(meta, 'CLI `codex` не найден в PATH', 'codex login');
+      return formatUnavailable(meta, '`codex` not found in PATH', 'codex login');
     }
     if (ver.status !== 0) {
-      return formatUnavailable(meta, 'Ошибка запуска `codex --version`', 'codex login');
+      return formatUnavailable(meta, 'Failed to run `codex --version`', 'codex login');
     }
     const tup = parseSemverTuple(ver.stdout);
     const versionWarning =
       tup && tup[0] === 0 && tup[1] < 100
-        ? `Рекомендуется codex-cli >= 0.100 (обнаружено ${tup.join('.')})`
+        ? `Recommended: codex-cli >= 0.100 (found ${tup.join('.')})`
         : undefined;
 
     const auth = checkCodexAuth(probe);
     if (!auth.ok) {
       return formatUnavailable(
         meta,
-        auth.reason ?? 'Нет авторизации Codex CLI',
+        auth.reason ?? 'Codex CLI is not authenticated',
         'codex login',
         versionWarning,
       );

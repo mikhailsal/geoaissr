@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { matchOutcome } from './match-outcome.ts';
 import { BOT_NAME_MAX_LEN } from '../../shared/bot-tools.ts';
 import { MAX_SAVED_BOTS } from '../../shared/participant-limits.ts';
@@ -58,7 +59,7 @@ function humanKey(player: Participant): string {
 
 function compareRows(a: WinTableRow, b: WinTableRow) {
   return (
-    b.wins - a.wins || b.wins / b.games - a.wins / a.games || a.name.localeCompare(b.name, 'ru')
+    b.wins - a.wins || b.wins / b.games - a.wins / a.games || a.name.localeCompare(b.name, 'en')
   );
 }
 
@@ -102,18 +103,18 @@ function publicRows(
   safeAlias: (name: string) => boolean,
 ) {
   const used = new Set<string>();
-  if (grouping === 'models') used.add('Неизвестная модель');
+  if (grouping === 'models') used.add(engine.en.unknownModel);
   for (const [key, { model, isAi }] of tallies) {
     if (model && !privateModels.has(model)) used.add(model);
-    if (!isAi && grouping === 'characters') used.add(names.get(key)?.[0] ?? 'Игрок');
+    if (!isAi && grouping === 'characters') used.add(names.get(key)?.[0] ?? engine.en.player);
   }
   const nextSuffix = new Map<string, number>();
   function botLabel(key: string, model: string | undefined) {
     if (grouping === 'models') {
-      if (!model) return 'Неизвестная модель';
+      if (!model) return engine.en.unknownModel;
       if (!privateModels.has(model)) return model;
     }
-    const base = names.get(key)?.find(safeAlias) ?? 'Бот';
+    const base = names.get(key)?.find(safeAlias) ?? engine.en.bot;
     let label = base;
     let n = nextSuffix.get(base) ?? 2;
     while (used.has(label)) label = `${base} №${n++}`;
@@ -124,7 +125,7 @@ function publicRows(
   const all: WinTableRow[] = [];
   const withOthers: WinTableRow[] = [];
   for (const [key, { model, all: counts, withOthers: filtered, ...player }] of tallies) {
-    const name = player.isAi ? botLabel(key, model) : (names.get(key)?.[0] ?? 'Игрок');
+    const name = player.isAi ? botLabel(key, model) : (names.get(key)?.[0] ?? engine.en.player);
     all.push({ name, ...player, ...counts });
     if (filtered.games) withOthers.push({ name, ...player, ...filtered });
   }

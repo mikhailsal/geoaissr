@@ -14,7 +14,7 @@ function target(lat: number, lng: number): RoundTarget {
     lat,
     lng,
     countryId: 'FRA',
-    countryNameRu: 'Франция',
+    countryName: 'France',
     map: 'standard',
     region: 'world',
     fakeSceneIndex: 0,
@@ -24,7 +24,7 @@ function target(lat: number, lng: number): RoundTarget {
 function sampled(over: Partial<SampledRound>): SampledRound {
   return {
     countryId: 'FRA',
-    countryNameRu: 'Франция',
+    countryName: 'France',
     lat: 0,
     lng: 0,
     nearestTownKm: 1,
@@ -136,15 +136,15 @@ test('describeRound marks the middle of the Sahara as outside any settlement', (
 // why_new=there was no maps-sample test at all; seam=none; no_claim=real round data (inline rounds)
 test('summarize computes shares, medians, means and country counts', () => {
   const rounds = [
-    sampled({ countryNameRu: 'Франция', nearestTownKm: 1, lookups: 2, seconds: 1 }),
+    sampled({ countryName: 'France', nearestTownKm: 1, lookups: 2, seconds: 1 }),
     sampled({
-      countryNameRu: 'Италия',
+      countryName: 'Italy',
       nearestTownKm: 9,
       inSettlement: false,
       lookups: 4,
       seconds: 5,
     }),
-    sampled({ countryNameRu: 'Италия', nearestTownKm: null, inSettlement: false, seconds: 3 }),
+    sampled({ countryName: 'Italy', nearestTownKm: null, inSettlement: false, seconds: 3 }),
   ];
   const summary = summarize({ ...empty, rounds, failures: ['no coverage'] });
   expect(summary).toMatchObject({
@@ -159,8 +159,8 @@ test('summarize computes shares, medians, means and country counts', () => {
     slowestRoundSeconds: 5,
   });
   expect(summary.countries).toEqual([
-    { nameRu: 'Италия', rounds: 2 },
-    { nameRu: 'Франция', rounds: 1 },
+    { name: 'Italy', rounds: 2 },
+    { name: 'France', rounds: 1 },
   ]);
 });
 

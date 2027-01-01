@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { updateProfileMessageSchema } from '../../shared/profile-messages.ts';
 import { serveRoundTile } from '../images/street-view-tiles.ts';
 import type { ServerWebSocket } from 'bun';
@@ -123,13 +124,12 @@ class RoomHttp {
   private async editProfile(id: string, body: Record<string, unknown>) {
     const { roomId, ...fields } = body;
     const room = this.directory.current(id);
-    if (roomId !== room?.id)
-      throw new HttpError(409, 'Комната изменилась. Откройте профиль заново.');
+    if (roomId !== room?.id) throw new HttpError(409, wire.en.roomChanged);
     const phase = room?.runtime.shell.getState().phase;
     if (room && phase !== 'LOBBY' && phase !== 'FINAL')
-      throw new HttpError(409, 'Имя и цвет можно изменить после окончания партии.');
+      throw new HttpError(409, wire.en.profileLocked);
     const parsed = directoryProfile.safeParse(fields);
-    if (!parsed.success) throw new HttpError(400, 'Проверьте имя и цвет профиля.');
+    if (!parsed.success) throw new HttpError(400, wire.en.invalidProfile);
     // Do not let a second tab enter a room with a stale profile during the write.
     this.editing.add(id);
     try {
@@ -167,10 +167,11 @@ class RoomHttp {
   ) {}
   upgrade(req: Request, url: URL, ip: string) {
     const actor = this.auth.identify(req);
-    if (!actor || !this.auth.allowedOrigin(req)) return reply({ error: 'Требуется вход.' }, 403);
+    if (!actor || !this.auth.allowedOrigin(req))
+      return reply({ error: wire.en.signInRequired }, 403);
     const room = this.directory.current(actor.account.profileId);
     if (!room || url.searchParams.get('room') !== room.id)
-      return reply({ error: 'Сначала войдите в комнату.' }, 403);
+      return reply({ error: wire.en.joinFirst }, 403);
     const gate = room.runtime.wsCoordinator.canAcceptUpgrade(ip);
     if (!gate.ok) return reply({ error: gate.message }, gate.status);
     return { roomId: room.id, profileId: actor.account.profileId, sessionId: actor.sessionId };
@@ -195,14 +196,14 @@ class RoomHttp {
     return this.dispatch(req, url, ip).catch((e: unknown) =>
       e instanceof HttpError
         ? reply({ error: e.message }, e.status)
-        : reply({ error: 'Не удалось выполнить запрос.' }, 500),
+        : reply({ error: wire.en.requestFailed }, 500),
     );
   }
   private async statistics(profileId: string, req: Request, url: URL, ip?: string) {
     if (req.method !== 'GET' && (req.method !== 'POST' || !this.auth.allowedOrigin(req)))
-      throw new HttpError(403, 'Запрос запрещён.');
+      throw new HttpError(403, wire.en.forbidden);
     const profile = this.opts.profiles.getById(profileId);
-    if (!profile) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (!profile) throw new HttpError(401, wire.en.signIn);
     const sessionValid = () => this.auth.identify(req)?.account.profileId === profileId;
     const room = this.directory.current(profileId);
     const result = room
@@ -212,7 +213,7 @@ class RoomHttp {
   }
   private async dispatch(req: Request, url: URL, ip?: string) {
     const actor = this.auth.identify(req)?.account;
-    if (!actor) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (!actor) throw new HttpError(401, wire.en.signIn);
     if (url.pathname.startsWith('/api/statistics'))
       return this.statistics(actor.profileId, req, url, ip);
     if (req.method === 'GET') {
@@ -231,27 +232,25 @@ class RoomHttp {
             headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' },
           });
       }
-      throw new HttpError(404, 'Адрес не найден.');
+      throw new HttpError(404, wire.en.addressNotFound);
     }
     if (req.method !== 'POST' || !this.auth.allowedOrigin(req))
-      throw new HttpError(403, 'Запрос запрещён.');
+      throw new HttpError(403, wire.en.forbidden);
     const body = await readObject(req);
     const fresh = this.auth.identify(req)?.account;
-    if (!fresh) throw new HttpError(401, 'Сначала войдите в аккаунт.');
+    if (!fresh) throw new HttpError(401, wire.en.signIn);
     if (
       url.pathname === '/api/rooms/join' &&
       body.expectedProfileId !== undefined &&
       body.expectedProfileId !== fresh.profileId
     )
-      throw new HttpError(412, 'Аккаунт изменился. Обновите страницу.');
+      throw new HttpError(412, wire.en.accountChanged);
     if (url.pathname === '/api/rooms/confirm-quota-reset') {
-      if (!fresh.isOwner)
-        throw new HttpError(403, 'Только владелец сервера может подтвердить сброс квоты.');
+      if (!fresh.isOwner) throw new HttpError(403, wire.en.quotaOwnerOnly);
       const quota = this.opts.quotaManager;
-      if (!quota.needsResetConfirm()) throw new HttpError(409, 'Сброс квоты не требуется.');
+      if (!quota.needsResetConfirm()) throw new HttpError(409, wire.en.quotaResetNotNeeded);
       quota.confirmReset();
-      if (quota.needsResetConfirm())
-        throw new HttpError(500, 'Не удалось сохранить подтверждение сброса квоты.');
+      if (quota.needsResetConfirm()) throw new HttpError(500, wire.en.quotaResetFailed);
       refreshRoomQuotas(quota);
       return reply({ ok: true });
     }
@@ -259,7 +258,7 @@ class RoomHttp {
       ['/api/rooms/profile', '/api/rooms/create', '/api/rooms/join'].includes(url.pathname) &&
       this.editing.has(fresh.profileId)
     )
-      throw new HttpError(409, 'Профиль сохраняется.');
+      throw new HttpError(409, wire.en.profileSaving);
     if (url.pathname === '/api/rooms/profile') return this.editProfile(fresh.profileId, body);
     if (url.pathname === '/api/rooms/create')
       return reply({ roomId: this.directory.create(fresh, text(body, 'name')) });
@@ -277,11 +276,11 @@ class RoomHttp {
         break;
       case '/api/rooms/close':
         if (!fresh.isOwner && r.ownerId !== fresh.profileId)
-          throw new HttpError(403, 'Только ведущий может закрыть комнату.');
+          throw new HttpError(403, wire.en.closeHostOnly);
         await this.directory.close(r);
         break;
       default:
-        throw new HttpError(404, 'Адрес не найден.');
+        throw new HttpError(404, wire.en.addressNotFound);
     }
     return reply({ ok: true });
   }

@@ -7,7 +7,7 @@ import type { RoomState } from './types.ts';
 import { projectView } from './view.ts';
 
 // Equidistant pins south (Montana) and north (Canada) have identical base scores.
-const target = { lat: 48, lng: -110, countryId: 'USA', countryNameRu: 'США' };
+const target = { lat: 48, lng: -110, countryId: 'USA', countryName: 'United States of America' };
 const rounds = [
   { hit: 46.5865, miss: 49.4135, base: 4500, grownBase: 4500, bonus: 0 },
   // 4499 → 4500 before growth; after 5% growth the difference is 4725 − 4723.
@@ -51,14 +51,14 @@ function swapPins(state: RoomState, botId: string, humanLat: number, botLat: num
     {
       type: 'bot_guess_recorded',
       ...bot,
-      guess: { ...humanPin, explanation: 'Граница' },
+      guess: { ...humanPin, explanation: 'Border' },
       finalized: false,
     },
     at + 100,
   ).state;
   const guessed = reduce(
     draft,
-    { type: 'bot_guess_recorded', ...bot, guess: { ...botPin, explanation: 'Равнина' } },
+    { type: 'bot_guess_recorded', ...bot, guess: { ...botPin, explanation: 'Plain' } },
     at + 200,
   ).state;
   const done = reduce(

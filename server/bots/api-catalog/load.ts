@@ -1,3 +1,4 @@
+import { vision } from '../../../shared/i18n/vision.ts';
 import { z } from 'zod';
 import type { HarnessCatalogEntry } from '../../../shared/protocol.ts';
 import { readConfig, type ApiEnv } from './config.ts';
@@ -106,7 +107,7 @@ export async function loadCatalog(
     const apiModels = eligibleModels(config, routes, upstream);
     if (!apiModels.length)
       return {
-        entry: unavailable('Нет разрешённых моделей API с поддержкой изображений и инструментов.'),
+        entry: unavailable(vision.en.empty),
       };
     return {
       connection: { baseUrl, key },
@@ -121,11 +122,7 @@ export async function loadCatalog(
   } catch (err) {
     // Fetch errors, provider messages and malformed responses can echo credentials or the URL.
     return {
-      entry: unavailable(
-        err instanceof KeyRejected
-          ? 'API отклонил ключ или запретил доступ.'
-          : 'Не удалось загрузить каталог API. Проверьте адрес, ключ и доступ к OpenRouter.',
-      ),
+      entry: unavailable(err instanceof KeyRejected ? vision.en.denied : vision.en.loadFailed),
     };
   }
 }

@@ -71,7 +71,7 @@ function fixture(profile: StoredProfile, id: string): MatchRecord {
         roundNumber: 1,
         targetLat: 55,
         targetLng: 37,
-        countryNameRu: 'Россия',
+        countryName: 'Russia',
         humanWaitMs: 10,
         bots: [],
       },
@@ -92,10 +92,35 @@ function playedFixtures(first: StoredProfile, second: StoredProfile) {
   return matches;
 }
 
+// All exercise rounds use Russia. Pin the exact stable disk representation independently of
+// the writer so a changed label, version or discarded field still fails the exercise.
+const countryNameRu = new Intl.DisplayNames('ru', { type: 'region' }).of('RU');
+
+function diskFixture(record: MatchRecord) {
+  requireCondition(z.literal(MATCH_RECORD_VERSION).safeParse(record.version).success);
+  const rounds = record.rounds.map(({ countryName, ...round }) => {
+    requireCondition(countryName === 'Russia' && countryNameRu);
+    return { ...round, countryNameRu };
+  });
+  return { ...record, version: 2, rounds };
+}
+
+// The previous adapter exchanges v2 records and uses their labels in every statistics
+// country field. Translate only these validated fields, never values from the peer.
+function interchangeStatistics(statistics: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(statistics, (key, value: unknown) => {
+      if (key !== 'country') return value;
+      requireCondition(value === 'Russia' && countryNameRu);
+      return countryNameRu;
+    }),
+  ) as unknown;
+}
+
 function snapshot(
   paths: AppPaths,
   result: Pick<Result, 'stage' | 'ownerId' | 'retiredCode' | 'playerIds'>,
-): Result {
+): { domain: Result; interchange: Result } {
   const profiles = new ProfileStore(paths.profilesFile);
   requireCondition(profiles.isAvailable());
   const archive = readMatchRecords(paths.matchesFile);
@@ -104,17 +129,22 @@ function snapshot(
     .split(/\r?\n/)
     .filter((line) => line.trim().length > 0)
     .map((line): unknown => JSON.parse(line) as unknown);
-  requireCondition(canonical(rawMatches) === canonical(archive.records));
+  const matches = archive.records.map(diskFixture);
+  requireCondition(canonical(rawMatches) === canonical(matches));
   const statistics = [result.ownerId, ...result.playerIds].map((id) => {
     const profile = profiles.getById(id);
     requireCondition(profile);
     return getStatisticsOverview(archive.records, profile, 'self', 0);
   });
-  return {
+  const domain = {
     ...result,
     profiles: JSON.parse(readFileSync(paths.profilesFile, 'utf8')) as unknown,
     matches: archive.records,
     statistics: serialized(statistics),
+  };
+  return {
+    domain,
+    interchange: { ...domain, matches, statistics: interchangeStatistics(statistics) },
   };
 }
 
@@ -176,19 +206,22 @@ async function seed(paths: AppPaths): Promise<Result> {
     bootstrap,
   });
   requireCondition(account.profileId === legacy.profileId);
-  const result = snapshot(paths, {
+  const { domain, interchange } = snapshot(paths, {
     stage: 'seed',
     ownerId: account.profileId,
     retiredCode: legacy.profileToken,
     playerIds: [],
   });
-  await authenticate(paths, result);
-  return result;
+  requireCondition(
+    canonical(domain.matches) === canonical([fixture(legacy, 'exercise-historical')]),
+  );
+  await authenticate(paths, domain);
+  return interchange;
 }
 
 async function play(paths: AppPaths, previous: Result): Promise<Result> {
   requireCondition(previous.stage === 'seed' && previous.playerIds.length === 0);
-  requireCondition(canonical(snapshot(paths, previous)) === canonical(previous));
+  requireCondition(canonical(snapshot(paths, previous).interchange) === canonical(previous));
   await authenticate(paths, previous);
   const profiles = new ProfileStore(paths.profilesFile);
   const accounts = new AccountStore(profiles, bootstrap);
@@ -220,14 +253,14 @@ async function play(paths: AppPaths, previous: Result): Promise<Result> {
   for (const record of playedFixtures(edited, opponent)) {
     await appendMatchRecord(paths.matchesFile, record);
   }
-  const result = snapshot(paths, {
+  const { domain, interchange } = snapshot(paths, {
     ...previous,
     stage: 'play',
     playerIds: players.map((p) => p.profileId),
   });
-  await authenticate(paths, result);
-  validateScenario(paths, result);
-  return result;
+  await authenticate(paths, domain);
+  validateScenario(paths, domain);
+  return interchange;
 }
 
 /** Run only on a disposable synthetic pair; the returned value travels over private stdio. */
@@ -241,8 +274,9 @@ export async function exercise(
   requireCondition(parsed.success);
   if (phase === 'play') return play(paths, parsed.data);
   requireCondition(parsed.data.stage === 'play' && parsed.data.playerIds.length === 2);
-  requireCondition(canonical(snapshot(paths, parsed.data)) === canonical(parsed.data));
+  const { domain, interchange } = snapshot(paths, parsed.data);
+  requireCondition(canonical(interchange) === canonical(parsed.data));
   await authenticate(paths, parsed.data);
-  validateScenario(paths, parsed.data);
+  validateScenario(paths, domain);
   return parsed.data;
 }

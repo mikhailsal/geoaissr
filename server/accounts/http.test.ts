@@ -232,7 +232,7 @@ test('credential failures are generic, counted and blocked before the store is c
   for (let i = 0; i < 31; i++) {
     const res = await request('login', { login: 'unregistered', password });
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: 'Неверный логин или пароль.' });
+    expect(await res.json()).toEqual({ error: 'Invalid username or password.' });
   }
   expect((await request('login', { login: 'another', password })).status).toBe(429);
   expect(calls).toBe(31);
@@ -437,7 +437,7 @@ test('committed enrollment reports sign-in recovery and a failed switch keeps th
   expect(await response.json()).toMatchObject({
     accountCreated: true,
     error:
-      'Аккаунт создан, но войти не удалось. Перейдите ко входу и введите выбранные логин и пароль.',
+      'Your account was created, but sign-in failed. Go to the sign-in page and enter the username and password you chose.',
     code: 'GEO_STORAGE_INCOMPATIBLE',
     blocker: 'write_rejected',
   });

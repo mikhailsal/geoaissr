@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import { liveRound } from '../lib/country-bonus';
   import type { Snippet } from 'svelte';
   import { lobbyAppearance } from '$shared/avatar';
@@ -14,7 +16,7 @@
   import FinalMatrix from '../components/FinalMatrix.svelte';
   import { House } from '@lucide/svelte';
   import ResultsActions from '../components/ResultsActions.svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { audioPlayer } from '../lib/audio-settings.svelte';
   import { matchWinners } from '../lib/match-results';
   import { buildReplayStandings, orderReplayEntries } from '../lib/replay-standings';
@@ -96,7 +98,7 @@
   <main class="final-page">
     <FinalSummary {viewerWon} {fin} {roundNums} {replayStandings} {appearance} />
     {#if view.matchWriteError}
-      <p class="warn-line" role="status">{RU.final.matchWriteErr}</p>
+      <p class="warn-line" role="status">{UI.final.matchWriteErr}</p>
     {/if}
     {#if fin.standings.length && fin.playedRounds}
       <MatchScores
@@ -121,7 +123,7 @@
     {#if inspection.opening && inspectedRound && bots.length}
       <JournalReader
         {...inspection.opening}
-        country={inspectedRound.countryNameRu}
+        country={inspectedRound.countryName}
         bots={bots.map((entry) => ({ kind: 'live' as const, entry }))}
         {loadBotCard}
         onClose={() => {
@@ -140,29 +142,30 @@
       />
     {/if}
 
-    <section class="panel profile-controls" aria-label="Профиль и победы ИИ">
+    <section class="panel profile-controls" aria-label={resultText.profile}>
       {#if me}
         <div class="profile-row">
           <Avatar name={me.name} colorId={me.color} wins6h={me.wins6h} />
           <span>{me.name}</span>
-          <button type="button" class="btn" onclick={onEditProfile}>Изменить профиль</button>
+          <button type="button" class="btn" onclick={onEditProfile}>{resultText.editProfile}</button
+          >
         </div>
       {/if}
       {#if view.viewerIsHost}{#each view.bots as bot (bot.id)}<button
             type="button"
             class="btn"
-            aria-label={`Сбросить победы ${bot.name}`}
+            aria-label={`${resultText.resetWins} ${bot.name}`}
             onclick={() => {
               onResetBotWins(bot.id);
-            }}>Сбросить победы {bot.name}</button
+            }}>{resultText.resetWins} {bot.name}</button
           >{/each}{/if}
     </section>
     <ResultsActions>
       <div class="buttons">
         <footer class="final-footer">
           <span class="failure" role="status">
-            {#if actionState === 'failed'}{RU.results.actionFailed}{/if}
-            {#if pending}<span class="sr-only">{RU.final.lobbyPending}</span>{/if}
+            {#if actionState === 'failed'}{UI.results.actionFailed}{/if}
+            {#if pending}<span class="sr-only">{UI.final.lobbyPending}</span>{/if}
           </span>
           <button
             type="button"
@@ -173,8 +176,8 @@
               onPlayAgain(view.gen);
             }}
             ><House size={18} aria-hidden="true" />{pending
-              ? RU.final.lobbyPending
-              : RU.final.backToLobby}</button
+              ? UI.final.lobbyPending
+              : UI.final.backToLobby}</button
           >
         </footer>
       </div>

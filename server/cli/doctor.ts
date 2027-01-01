@@ -42,16 +42,16 @@ export function parseDoctorArgs(argv: readonly string[]): DoctorCliFlags {
     } else if (a === '--public-url') {
       const next = argv[i + 1];
       if (!next || next.startsWith('--')) {
-        throw new Error('Флаг --public-url требует адрес https://...');
+        throw new Error('--public-url requires a URL (https://...)');
       }
       i += 1;
       flags.publicUrl = parsePublicOrigin(next);
     } else {
-      throw new Error(`Неизвестный флаг doctor: ${a}`);
+      throw new Error(`Unknown doctor flag: ${a}`);
     }
   }
   if (flags.noTunnel && flags.publicUrl) {
-    throw new Error('Флаги --no-tunnel и --public-url несовместимы');
+    throw new Error('Cannot combine --no-tunnel and --public-url');
   }
   return flags;
 }
@@ -60,19 +60,19 @@ export function classifyMapsJsErrorCode(errorCode: string): string {
   const clean = errorCode.trim();
   const map: Record<string, string> = {
     RefererNotAllowedMapError:
-      'Добавьте *.trycloudflare.com/*, http://localhost:*/* (и адрес из --public-url) в HTTP referrers браузерного ключа в Cloud Console -> Credentials.',
+      'In Cloud Console -> Credentials, add *.trycloudflare.com/*, http://localhost:*/* and the address from --public-url to the HTTP referrers for the browser key.',
     ApiNotActivatedMapError:
-      'Включите Maps JavaScript API в Google Cloud Console -> APIs & Services -> Library.',
+      'Enable the Maps JavaScript API in Google Cloud Console -> APIs & Services -> Library.',
     InvalidKeyMapError:
-      'Проверьте значение GOOGLE_MAPS_BROWSER_KEY в .env — ключ недействителен или скопирован с пробелом.',
+      'Check GOOGLE_MAPS_BROWSER_KEY in .env. The key is invalid or contains an extra space.',
     BillingNotEnabledMapError:
-      'Подключите биллинг в Google Cloud Console -> Billing (бесплатный лимит не срабатывает без привязанной карты).',
+      'Enable billing in Google Cloud Console -> Billing. The free allowance requires a payment card on file.',
     OverQuotaMapError:
-      'Превышена суточная или месячная квота Maps JavaScript API; проверьте Cloud Console -> Quotas.',
+      'Daily or monthly Maps JavaScript API quota exceeded. Check Cloud Console -> Quotas.',
   };
   return (
     map[clean] ??
-    `Ошибка Google Maps JS (${clean || 'unknown'}): проверьте ключ GOOGLE_MAPS_BROWSER_KEY, включённый Maps JavaScript API, биллинг и список referrer в Cloud Console.`
+    `Google Maps JS error (${clean || 'unknown'}): check GOOGLE_MAPS_BROWSER_KEY, Maps JavaScript API activation, billing and the referrer list in Cloud Console.`
   );
 }
 
@@ -86,7 +86,7 @@ export function interpretMetadataProbeResponse(
     return {
       ok: true,
       code: 'GOOGLE_SERVER_KEY_OK',
-      what: `Серверный ключ Google прошёл metadata-проверку (${statusText})`,
+      what: `Google server key passed the metadata check (${statusText})`,
       fix: '',
     };
   }
@@ -94,8 +94,8 @@ export function interpretMetadataProbeResponse(
     return {
       ok: false,
       code: 'GEO_GOOGLE_QUOTA',
-      what: `Серверный ключ достиг лимита квоты (OVER_QUERY_LIMIT${safeErr ? `: ${safeErr}` : ''})`,
-      fix: 'Проверьте суточную квоту Street View Static API в Cloud Console -> Quotas (рекомендуется 500 req/day).',
+      what: `The server key has reached its quota (OVER_QUERY_LIMIT${safeErr ? `: ${safeErr}` : ''})`,
+      fix: 'Check the daily Street View Static API quota in Cloud Console -> Quotas (recommended: 500 requests/day).',
     };
   }
   const lower = safeErr.toLowerCase();
@@ -103,39 +103,39 @@ export function interpretMetadataProbeResponse(
     return {
       ok: false,
       code: 'GEO_GOOGLE_KEY_DENIED',
-      what: `Street View Static API не активирован (${safeErr})`,
-      fix: 'Включите Street View Static API в Cloud Console -> APIs & Services -> Library и повторите `bun run doctor`.',
+      what: `Street View Static API is not enabled (${safeErr})`,
+      fix: 'Enable Street View Static API in Cloud Console -> APIs & Services -> Library, then run `bun run doctor` again.',
     };
   }
   if (lower.includes('billing')) {
     return {
       ok: false,
       code: 'GEO_GOOGLE_KEY_DENIED',
-      what: `Не подключён биллинг Cloud Console (${safeErr})`,
-      fix: 'Привяжите платёжный аккаунт в Cloud Console -> Billing (бесплатный лимит 10 000 запросов/мес действует только с биллингом).',
+      what: `Billing is not enabled in Cloud Console (${safeErr})`,
+      fix: 'Link a billing account in Cloud Console -> Billing. The free allowance of 10,000 requests/month requires billing.',
     };
   }
   if (lower.includes('expired') || lower.includes('invalid')) {
     return {
       ok: false,
       code: 'GEO_GOOGLE_KEY_DENIED',
-      what: `Некорректный серверный ключ Google (${safeErr})`,
-      fix: 'Проверьте GOOGLE_MAPS_SERVER_KEY в .env (без кавычек и лишних пробелов) или создайте новый ключ.',
+      what: `Invalid Google server key (${safeErr})`,
+      fix: 'Check GOOGLE_MAPS_SERVER_KEY in .env (no quotes or extra spaces) or create a new key.',
     };
   }
   if (lower.includes('referer') || lower.includes('restriction') || lower.includes('ip')) {
     return {
       ok: false,
       code: 'GEO_GOOGLE_KEY_DENIED',
-      what: `Ограничения серверного ключа блокируют запрос (${safeErr})`,
-      fix: 'На серверном ключе оставьте только API-ограничение Street View Static API и уберите ограничение HTTP referrer.',
+      what: `Server key restrictions block the request (${safeErr})`,
+      fix: 'Restrict the server key to Street View Static API only and remove the HTTP referrer restriction.',
     };
   }
   return {
     ok: false,
     code: 'GEO_GOOGLE_KEY_DENIED',
-    what: `Серверный ключ отклонён (${statusText || 'REQUEST_DENIED'}${safeErr ? `: ${safeErr}` : ''})`,
-    fix: 'Проверьте по порядку: 1) ключ скопирован целиком, 2) включён Street View Static API, 3) подключён биллинг, 4) API-ограничение разрешает Street View Static API.',
+    what: `Server key rejected (${statusText || 'REQUEST_DENIED'}${safeErr ? `: ${safeErr}` : ''})`,
+    fix: 'Check in order: 1) you copied the entire key, 2) Street View Static API is enabled, 3) billing is active, 4) the API restriction allows Street View Static API.',
   };
 }
 
@@ -162,7 +162,7 @@ function checkBunAndKeys(
     level: 'required',
     ok: bunOk,
     what: `Bun ${bunVersion}`,
-    fix: bunOk ? '' : 'Обновите Bun до >= 1.4.2 (`curl -fsSL https://bun.sh/install | bash`)',
+    fix: bunOk ? '' : 'Upgrade to Bun 1.4.2 or later (`curl -fsSL https://bun.sh/install | bash`)',
     context: `required>=1.4.2, current=${bunVersion}`,
   });
 
@@ -174,24 +174,24 @@ function checkBunAndKeys(
     ok: Boolean(browserKey && serverKey),
     what:
       browserKey && serverKey
-        ? 'Ключи Google заданы в окружении / .env'
-        : 'Отсутствуют GOOGLE_MAPS_BROWSER_KEY или GOOGLE_MAPS_SERVER_KEY',
+        ? 'Google keys are set in the environment or .env'
+        : 'Missing GOOGLE_MAPS_BROWSER_KEY or GOOGLE_MAPS_SERVER_KEY',
     fix:
       browserKey && serverKey
         ? ''
-        : 'Скопируйте .env.example в .env и заполните оба ключа по инструкции README «How to get Google Maps Platform keys»',
+        : 'Copy .env.example to .env and set both keys as described in the README under “How to get Google Maps Platform keys”',
     context: `browserKey=${browserKey ? 'set' : 'missing'}, serverKey=${serverKey ? 'set' : 'missing'}`,
   });
 
   const refRule = flags.publicUrl
     ? `${flags.publicUrl}/*`
-    : '*.trycloudflare.com/* и http://localhost:*/*';
+    : '*.trycloudflare.com/* and http://localhost:*/*';
   checks.push({
     code: 'BROWSER_KEY_GUIDANCE',
     level: 'info',
     ok: true,
-    what: `Ограничение referrer для браузерного ключа: ${refRule}`,
-    fix: `Cloud Console -> Credentials -> браузерный ключ -> HTTP referrers: добавьте ${refRule}; дневные лимиты: Maps JS 500/день, Dynamic Pano 250/день, Static 500/день`,
+    what: `Browser key referrer restriction: ${refRule}`,
+    fix: `Cloud Console -> Credentials -> browser key -> HTTP referrers: add ${refRule}; daily limits: Maps JS 500/day, Dynamic Pano 250/day, Static 500/day`,
     context: `monthlyFree: static=${QUOTA_FREE_MONTHLY.staticRequests}, pano=${QUOTA_FREE_MONTHLY.panoLoads}, map=${QUOTA_FREE_MONTHLY.mapLoads}`,
   });
   return checks;
@@ -206,8 +206,8 @@ async function checkServerKeyLive(
       code: 'GEO_GOOGLE_KEY_DENIED',
       level: 'required',
       ok: false,
-      what: 'Проверка серверного ключа пропущена (ключ не задан)',
-      fix: 'Укажите GOOGLE_MAPS_SERVER_KEY в .env',
+      what: 'Skipped server key check (key not set)',
+      fix: 'Set GOOGLE_MAPS_SERVER_KEY in .env',
       context: 'metadata=skipped',
     };
   }
@@ -234,8 +234,8 @@ async function checkServerKeyLive(
       code: 'GEO_GOOGLE_KEY_DENIED',
       level: 'required',
       ok: false,
-      what: `Сетевая ошибка при проверке серверного ключа (${safeMsg})`,
-      fix: 'Проверьте доступность maps.googleapis.com и повторите `bun run doctor`',
+      what: `Network error while checking the server key (${safeMsg})`,
+      fix: 'Check that maps.googleapis.com is reachable and run `bun run doctor` again',
       context: 'network_error',
     };
   }
@@ -265,14 +265,14 @@ function checkHarnesses(
       level: 'required',
       ok: anyOk,
       what: anyOk
-        ? `Доступные харнессы ИИ: ${harnesses
+        ? `Available AI harnesses: ${harnesses
             .filter((h) => h.available)
             .map((h) => h.id)
             .join(', ')}`
-        : 'Нет доступных ИИ-харнессов',
+        : 'No AI harnesses available',
       fix: anyOk
         ? ''
-        : 'Настройте API или войдите хотя бы в один CLI: `claude auth login`, `codex login` или `agy`',
+        : 'Configure the API or sign in to at least one CLI: `claude auth login`, `codex login` or `agy`',
       context: `available=${harnesses.filter((h) => h.available).length}/${harnesses.length}`,
     },
   ];
@@ -281,19 +281,19 @@ function checkHarnesses(
     const curVer = h.available ? readHarnessVersion(probe, h.id) : null;
     const prevVer = verified[h.id]?.cliVersion;
     const mismatch = Boolean(curVer && prevVer && curVer !== prevVer);
-    const privacyNote = h.readsOwnerFiles ? '; читает файлы владельца' : '';
-    const modelsNote = `модели: ${h.models.slice(0, 4).join(', ')}`;
+    const privacyNote = h.readsOwnerFiles ? '; reads owner files' : '';
+    const modelsNote = `models: ${h.models.slice(0, 4).join(', ')}`;
     items.push({
       code: `HARNESS_${h.id.toUpperCase()}`,
       level: 'warning',
       ok: h.available && !mismatch,
       what: h.available
-        ? `${h.id}: готов (${curVer ?? 'версия неизвестна'}${privacyNote}, ${modelsNote})${mismatch ? ` — расхождение с проверенной версией ${prevVer}` : ''}`
-        : `${h.id}: ${h.reason ?? 'недоступен'}`,
+        ? `${h.id}: ready (${curVer ?? 'version unknown'}${privacyNote}, ${modelsNote})${mismatch ? ` — differs from verified version ${prevVer}` : ''}`
+        : `${h.id}: ${h.reason ?? 'unavailable'}`,
       fix: !h.available
-        ? (h.fixCommand ?? `Установите/войдите в ${h.id}`)
+        ? (h.fixCommand ?? `Install or sign in to ${h.id}`)
         : mismatch
-          ? 'Запустите `bun run test:harness` после обновления CLI'
+          ? 'Run `bun run test:harness` after upgrading the CLI'
           : '',
       context: `available=${h.available}, readsOwnerFiles=${h.readsOwnerFiles}`,
     });
@@ -329,8 +329,8 @@ function checkDevTools(
       code: 'DEV_SHELLCHECK',
       level: 'warning',
       ok: Boolean(sc),
-      what: sc ? `shellcheck найден (${sc})` : 'shellcheck не найден (нужен только для разработки)',
-      fix: sc ? '' : 'Для разработки: `sudo apt install shellcheck` или `brew install shellcheck`',
+      what: sc ? `Found shellcheck (${sc})` : 'shellcheck not found (only needed for development)',
+      fix: sc ? '' : 'For development: `sudo apt install shellcheck` or `brew install shellcheck`',
       context: 'devOnly=true',
     },
     {
@@ -338,9 +338,9 @@ function checkDevTools(
       level: 'warning',
       ok: pwOk,
       what: pwOk
-        ? 'Браузеры Playwright найдены'
-        : 'Браузеры Playwright не найдены (нужны только для E2E)',
-      fix: pwOk ? '' : 'Для разработки: `bunx playwright install chromium`',
+        ? 'Found Playwright browsers'
+        : 'Playwright browsers not found (only needed for E2E tests)',
+      fix: pwOk ? '' : 'For development: `bunx playwright install chromium`',
       context: 'devOnly=true',
     },
   ];
@@ -360,14 +360,14 @@ function checkStorageAndDevTools(
     level: 'required',
     ok: skipTunnel || Boolean(cfPath),
     what: skipTunnel
-      ? 'cloudflared (пропущено из-за --no-tunnel / --public-url)'
+      ? 'cloudflared (skipped because of --no-tunnel or --public-url)'
       : cfPath
-        ? `cloudflared найден (${cfPath})`
-        : 'cloudflared не найден в PATH',
+        ? `Found cloudflared (${cfPath})`
+        : 'cloudflared not found in PATH',
     fix:
       skipTunnel || cfPath
         ? ''
-        : 'Установите cloudflared или запускайте с `--no-tunnel` / `--public-url`',
+        : 'Install cloudflared or start with `--no-tunnel` or `--public-url`',
     context: `path=${cfPath ?? 'missing'}`,
   });
 
@@ -379,9 +379,9 @@ function checkStorageAndDevTools(
     level: 'warning',
     ok: settingsOk,
     what: settingsOk
-      ? `Настройки: OK (${paths.settingsFile})`
-      : `Настройки (${sOutcome.status}): будут использованы значения по умолчанию`,
-    fix: sOutcome.status === 'newer_version' ? 'Обновите geoaissr (`git pull && bun install`)' : '',
+      ? `Settings: OK (${paths.settingsFile})`
+      : `Settings (${sOutcome.status}): using defaults`,
+    fix: sOutcome.status === 'newer_version' ? 'Update geoaissr (`git pull && bun install`)' : '',
     context: `status=${sOutcome.status}`,
   });
 
@@ -392,8 +392,8 @@ function checkStorageAndDevTools(
       code: 'QUOTA_STATUS',
       level: 'warning',
       ok: !qm.needsResetConfirm(),
-      what: `Квота за ${q.month} (UTC): ${formatQuotaUsageLine(buildQuotaSummaryForRoom(qm))}`,
-      fix: qm.needsResetConfirm() ? 'Подтвердите сброс счётчика квоты в лобби хоста' : '',
+      what: `Quota for ${q.month} (UTC): ${formatQuotaUsageLine(buildQuotaSummaryForRoom(qm))}`,
+      fix: qm.needsResetConfirm() ? 'Confirm the quota counter reset in the host lobby' : '',
       context: `resetNeeded=${qm.needsResetConfirm()}`,
     });
   } catch (err) {
@@ -401,8 +401,8 @@ function checkStorageAndDevTools(
       code: 'GEO_QUOTA_NEWER',
       level: 'required',
       ok: false,
-      what: err instanceof Error ? err.message : 'Ошибка чтения quota.json',
-      fix: 'Обновите geoaissr до новой версии',
+      what: err instanceof Error ? err.message : 'Could not read quota.json',
+      fix: 'Update geoaissr to a newer version',
       context: 'quota=error',
     });
   }
@@ -436,11 +436,11 @@ export async function runDoctorChecks(
       level: 'required',
       ok: entry.available,
       what: entry.available
-        ? `API: каталог получен, доступно моделей: ${entry.models.length}. Доступ к генерации не проверен.`
-        : `API: ${entry.reason ?? 'каталог недоступен'}`,
+        ? `API: catalog loaded, models available: ${entry.models.length}. Generation access has not been tested.`
+        : `API: ${entry.reason ?? 'catalog unavailable'}`,
       fix: entry.available
-        ? 'Перед игрой нажмите «Проверить зрение» для выбранной модели.'
-        : 'Проверьте локальные настройки API и права ключа.',
+        ? 'Click “Check vision” for the selected model before playing.'
+        : 'Check the local API settings and key permissions.',
       context: `models=${entry.models.length}`,
     });
   }
@@ -456,9 +456,7 @@ function printHumanReport(checks: readonly DoctorCheckItem[], ok: boolean): void
     console.log(`${mark} ${c.what}`);
     if (c.fix) console.log(`       -> ${c.fix}`);
   }
-  console.log(
-    ok ? '\ndoctor: все обязательные проверки пройдены.' : '\ndoctor: есть критические проблемы.',
-  );
+  console.log(ok ? '\ndoctor: all required checks passed.' : '\ndoctor: critical issues found.');
 }
 
 async function main(): Promise<void> {

@@ -30,7 +30,7 @@ test('NMPZ cycles the spot quadrants while keeping one fixed widescreen image pe
       id: 'sample',
       lat: 51,
       lng: 21,
-      countryNameRu: 'Польша',
+      countryName: 'Poland',
       headingDeg: 350,
       imagePaths: paths,
     };

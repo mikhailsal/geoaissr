@@ -1,7 +1,9 @@
 <script lang="ts">
+  import LanguagePicker from './LanguagePicker.svelte';
+  import { accountText, shellText } from '../i18n/shell';
   import { hasTerminalControlCharacters } from '$shared/display-name';
-  import { RU } from '../i18n/ru';
-  import { formatProfileToken } from '../lib/profile';
+  import { UI } from '../i18n/messages';
+  import { formatProfileToken, hasStoredProfileToken } from '../lib/profile';
   import { untrack } from 'svelte';
   import type { ParticipantColorId } from '$shared/colors';
   import ParticipantColorPicker from './ParticipantColorPicker.svelte';
@@ -35,6 +37,13 @@
   const invalidName = $derived(!publicOnly && hasTerminalControlCharacters(nick));
   let selected = $state(untrack(() => color));
   let copyMessage = $state('');
+  let reloadBlocked = $state(false);
+
+  function guardLanguageChange(): boolean {
+    reloadBlocked = !!profileToken && !hasStoredProfileToken(profileToken);
+    return !reloadBlocked;
+  }
+
   let nameInput = $state<HTMLInputElement>();
   export function focusName(): void {
     nameInput?.focus();
@@ -48,9 +57,13 @@
       onSave?.(nick.trim(), selected);
   }}
 >
+  {#if !publicOnly && editable && onLogout}
+    <LanguagePicker disabled={pending} onBeforeChange={guardLanguageChange} />
+    {#if reloadBlocked}<p role="alert">{shellText.copyBeforeReload}</p>{/if}
+  {/if}
   {#if !publicOnly && profileToken}
     <label
-      >Код профиля<input
+      >{shellText.profileCode}<input
         class="field-input"
         readonly
         value={formatProfileToken(profileToken)}
@@ -65,17 +78,17 @@
       onclick={async () => {
         try {
           await navigator.clipboard.writeText(formatProfileToken(profileToken));
-          copyMessage = 'Код скопирован.';
+          copyMessage = accountText.copied;
         } catch {
-          copyMessage = 'Не удалось скопировать. Выделите код и скопируйте вручную.';
+          copyMessage = accountText.copyFailed;
         }
-      }}>Скопировать код</button
+      }}>{accountText.copyCode}</button
     >
     {#if copyMessage}<p role="status">{copyMessage}</p>{/if}
   {/if}
   {#if editable}
     <label
-      >Имя<input
+      >{accountText.name}<input
         class="field-input"
         aria-invalid={invalidName}
         aria-describedby={invalidName ? 'profile-name-error' : undefined}
@@ -87,9 +100,9 @@
         required
       /></label
     >
-    {#if invalidName}<p id="profile-name-error" role="status">{RU.join.invalidName}</p>{/if}
+    {#if invalidName}<p id="profile-name-error" role="status">{UI.join.invalidName}</p>{/if}
     <ParticipantColorPicker
-      legend="Цвет"
+      legend={accountText.color}
       selected={publicOnly ? color : selected}
       disabled={publicOnly}
       onSelect={(next: ParticipantColorId) => (selected = next)}
@@ -97,12 +110,13 @@
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   <div class="actions">
-    {#if onClose}<button type="button" class="btn" onclick={onClose}>Закрыть</button>{/if}
+    {#if onClose}<button type="button" class="btn" onclick={onClose}>{shellText.close}</button>{/if}
     {#if editable}<button
         class="btn btn-primary"
-        disabled={publicOnly || pending || invalidName || !nick.trim()}>Сохранить</button
+        disabled={publicOnly || pending || invalidName || !nick.trim()}>{accountText.save}</button
       >{/if}
-    {#if !publicOnly && onLogout}<button type="button" class="btn" onclick={onLogout}>Выйти</button
+    {#if !publicOnly && onLogout}<button type="button" class="btn" onclick={onLogout}
+        >{shellText.signOut}</button
       >{/if}
   </div>
 </form>

@@ -42,7 +42,7 @@ test('a move with no road ahead fails and keeps the position', async () => {
   const before = tracker.getPosition();
   const res = await tracker.stepToward(270, { distanceM: 500 });
   expect(res.ok).toBe(false);
-  expect(res.message).toContain('Ход не списан');
+  expect(res.message).toContain('No turn spent');
   expect(tracker.getPosition()).toEqual(before);
 });
 
@@ -79,20 +79,18 @@ test('a move is refused when the match has movement off', async () => {
 test('the move reply tells a short step from a long move and names an early stop', () => {
   const position = { ...initial, steps: 1 };
   const base = { ok: true, position, travelledM: 430, headingDeg: 40 };
-  expect(moveReplyText('Шаг 1: 90° В', { ok: true, position }, false)).toBe(
-    'Перемещение выполнено (Шаг 1: 90° В).',
+  expect(moveReplyText('Step 1: 90° E', { ok: true, position }, false)).toBe(
+    'Move completed (Step 1: 90° E).',
   );
-  const reached = moveReplyText('Шаг 1: 40° СВ', { ...base, stop: 'reached' }, true);
-  expect(reached).toContain('около 430 м');
-  expect(reached).not.toContain('Дальше');
+  const reached = moveReplyText('Step 1: 40° NE', { ...base, stop: 'reached' }, true);
+  expect(reached).toContain('about 430 m');
+  expect(reached).not.toContain('No more');
   expect(moveReplyText('x', { ...base, stop: 'road_end' }, true)).toContain(
-    'Дальше в эту сторону панорам нет',
+    'No more panoramas in this direction',
   );
-  expect(moveReplyText('x', { ...base, stop: 'search_limit' }, true)).toContain(
-    'остановился раньше',
-  );
+  expect(moveReplyText('x', { ...base, stop: 'search_limit' }, true)).toContain('stopped short');
   expect(moveReplyText('x', { ...base, stop: 'lookup_failed' }, true)).toContain(
-    'запрос следующей панорамы не удался',
+    'the next panorama request failed',
   );
 });
 
@@ -116,7 +114,7 @@ test('an ended round moves nobody and a stalled search is not called a missing r
   });
   const before = tracker.getPosition();
   const ended = await tracker.stepToward(90, { distanceM: 1500, signal: round.signal });
-  expect(ended).toEqual({ ok: false, position: before, message: 'Раунд уже завершён.' });
+  expect(ended).toEqual({ ok: false, position: before, message: 'The round has already ended.' });
   expect(tracker.getPosition()).toEqual(before);
 
   let clock = 0;
@@ -136,7 +134,7 @@ test('an ended round moves nobody and a stalled search is not called a missing r
   });
   const res = await stalled.stepToward(90, { distanceM: 500 });
   expect(res.ok).toBe(false);
-  expect(res.message).toContain('не успел');
-  expect(res.message).toContain('Ход не списан');
-  expect(res.message).not.toContain('не найдена');
+  expect(res.message).toContain('timed out');
+  expect(res.message).toContain('No turn spent');
+  expect(res.message).not.toContain('No adjacent road panorama');
 });

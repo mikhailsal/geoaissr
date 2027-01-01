@@ -1,7 +1,9 @@
 import { canSelectMapRegion } from '../../../shared/map-availability';
 import type { MapId } from '../../../shared/maps';
-import { AREA_REGION_IDS, type RegionId } from '../../../shared/region-ids';
-import { AREA_REGION_LABELS_RU, listCountryRegions } from '../../../shared/regions';
+import { AREA_REGION_IDS, countryRegionId, type RegionId } from '../../../shared/region-ids';
+import { REGION_COUNTRIES } from '../../../shared/regions';
+import { countryLabel, regionLabel } from '../i18n/geography';
+import { locale } from '../i18n/locale';
 
 export interface RegionOption {
   region: RegionId;
@@ -11,7 +13,11 @@ export interface RegionOption {
   available: boolean;
 }
 
-const COUNTRY_REGIONS = listCountryRegions();
+const collator = new Intl.Collator(locale);
+const COUNTRY_REGIONS = REGION_COUNTRIES.map(({ id, name }) => ({
+  region: countryRegionId(id),
+  label: countryLabel(name),
+})).sort((a, b) => collator.compare(a.label, b.label));
 
 /**
  * The regions the picker offers for a map. Every area is listed, greyed out when the map has no
@@ -22,27 +28,27 @@ const COUNTRY_REGIONS = listCountryRegions();
 export function listRegionOptions(map: MapId, current: RegionId): RegionOption[] {
   const areas = AREA_REGION_IDS.map((region): RegionOption => ({
     region,
-    label: AREA_REGION_LABELS_RU[region],
+    label: regionLabel(region),
     kind: 'area',
     available: canSelectMapRegion(map, region),
   }));
   const countries = COUNTRY_REGIONS.map((country): RegionOption => ({
     region: country.region,
-    label: country.nameRu,
+    label: country.label,
     kind: 'country',
     available: canSelectMapRegion(map, country.region),
   })).filter((option) => option.available || option.region === current);
   return [...areas, ...countries];
 }
 
-/** Lower case, «ё» as «е», outer spaces dropped: what a typed query and a name are compared by. */
+/** Ignore accents, case and outer spaces without altering the displayed name. */
 export function normalizeSearch(text: string): string {
-  return text.trim().toLowerCase().replaceAll('ё', 'е');
+  return text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 }
 
 /**
  * The options whose name contains the typed text; names that start with it come first. A word
- * inside a name counts as a start too, so «корея» finds «Южная Корея» ahead of a mere substring.
+ * inside a name counts as a start too, so “korea” finds “South Korea” ahead of a mere substring.
  */
 export function filterRegionOptions(
   options: readonly RegionOption[],

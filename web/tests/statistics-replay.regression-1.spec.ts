@@ -1,5 +1,6 @@
 import { capture } from './results-screens';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import {
   appendFileSync,
   existsSync,
@@ -18,14 +19,17 @@ import {
   profilesFileSchema,
   type MatchRecord,
 } from '../../shared/storage-schemas';
-import { assertAxeClean, startIsolatedFakeServer, type StartedFakeApp } from './helpers';
+import {
+  assertAxeClean,
+  legacyMatchJson,
+  startIsolatedFakeServer,
+  type StartedFakeApp,
+} from './helpers';
+import { bot, explanation, point, seedBotLog } from './statistics-bot-log';
 import { seedCharacterWins } from './statistics-wins';
 import { clickArchivedPin } from './statistics-map';
 
-const bot = { id: 'history-bot', name: 'Архивный ИИ', color: 'p-4', isAi: true } as const;
-const point = { lat: 32, lng: 24 };
 const target = { lat: 21, lng: 7 };
-const explanation = 'Я выбрал эту точку по форме дорожных знаков.';
 
 async function joinHost(page: Page, url: string): Promise<void> {
   await page.goto(url);
@@ -69,7 +73,8 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
     rounds: [
       {
         roundNumber: 1,
-        countryNameRu: 'Чад',
+        countryId: 'TCD',
+        countryName: 'Chad',
         targetLat: target.lat,
         targetLng: target.lng,
         humanWaitMs: null,
@@ -91,7 +96,8 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
       },
       {
         roundNumber: 2,
-        countryNameRu: 'Германия',
+        countryId: 'DEU',
+        countryName: 'Germany',
         targetLat: 52.52,
         targetLng: 13.405,
         humanWaitMs: null,
@@ -99,32 +105,8 @@ function seedLegacyMatch(server: StartedFakeApp): { logFile: string; match: Matc
       },
     ],
   };
-  appendFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
+  appendFileSync(path.join(server.dataDir, 'matches.jsonl'), legacyMatchJson(match) + '\n');
   return { logFile: seedBotLog(server.dataDir, match), match };
-}
-
-function seedBotLog(dataDir: string, match: MatchRecord): string {
-  const logTime = new Date(Date.parse(match.endedAt) - 1000).toISOString();
-  const logDir = path.join(dataDir, 'logs');
-  mkdirSync(logDir, { recursive: true });
-  const logFile = path.join(logDir, `${logTime.slice(0, 10)}.jsonl`);
-  writeFileSync(
-    logFile,
-    JSON.stringify({
-      event: 'bot_tool_call',
-      ts: logTime,
-      data: {
-        matchId: match.matchId,
-        roundNumber: 1,
-        slotId: bot.id,
-        tool: 'final_guess',
-        ok: true,
-        durationMs: 1,
-        args: { ...point, summary: explanation, finding: 'На втором кадре видны дорожные знаки.' },
-      },
-    }) + '\n',
-  );
-  return logFile;
 }
 
 function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
@@ -132,7 +114,8 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
   if (!first) throw new Error('Missing replay fixture round');
   const matches = Array.from({ length: 12 }, (_, index): MatchRecord => {
     const endedAt = Date.parse(base.endedAt) + (index + 1) * 120_000;
-    const country = index < 6 ? 'Франция' : index < 11 ? 'Япония' : 'Норвегия';
+    const [countryId, countryName]: [string, string] =
+      index < 6 ? ['FRA', 'France'] : index < 11 ? ['JPN', 'Japan'] : ['NOR', 'Norway'];
     const score = index < 6 ? 4130 : index < 11 ? 1120 : 4500;
     const participants = base.participants.map((p) => ({ ...p, totalScore: score }));
     return {
@@ -146,7 +129,8 @@ function seedOverviewMatches(server: StartedFakeApp, base: MatchRecord): void {
       rounds: [
         {
           ...first,
-          countryNameRu: country,
+          countryId,
+          countryName,
           answers: participants.map((p) => ({
             id: p.id,
             lat: index < 6 ? point.lat : 52.52,
@@ -272,7 +256,7 @@ test('mobile stats explain accuracy and open the second round from a pin highlig
         privatePinFeedback: { pointsChange: 300, bestEarlierGain: 0 },
       },
     ];
-    writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(match) + '\n');
+    writeFileSync(path.join(server.dataDir, 'matches.jsonl'), legacyMatchJson(match) + '\n');
     await server.restart();
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto(server.hostUrl);
@@ -353,7 +337,7 @@ for (const [label, delta] of [
         second.answers = [
           { ...answer, privatePinFeedback: { pointsChange: delta, bestEarlierGain: -delta } },
         ];
-      writeFileSync(history, JSON.stringify(match) + '\n');
+      writeFileSync(history, legacyMatchJson(match) + '\n');
       await server.restart();
       await page.goto(server.hostUrl);
       await page.getByRole('button', { name: 'Статистика', exact: true }).click();
@@ -617,17 +601,18 @@ test('expanded comparisons keep the most positive and negative countries in sepa
     const { match } = seedLegacyMatch(server);
     const first = match.rounds[0];
     if (!first) throw new Error('Missing round');
-    const cases: [string, number][] = [
-      ['Италия', 3000],
-      ['Япония', 10],
-      ['Германия', 1000],
-      ['Канада', 0],
-      ['Франция', 40],
+    const cases: [string, string, number][] = [
+      ['ITA', 'Italy', 3000],
+      ['JPN', 'Japan', 10],
+      ['DEU', 'Germany', 1000],
+      ['CAN', 'Canada', 0],
+      ['FRA', 'France', 40],
     ];
-    const rounds = cases.map(([countryNameRu, km], i) => ({
+    const rounds = cases.map(([countryId, countryName, km], i) => ({
       ...first,
       roundNumber: i + 1,
-      countryNameRu,
+      countryId,
+      countryName,
       bots: [],
       answers: match.participants.map((p) => ({
         id: p.id,
@@ -673,26 +658,27 @@ function seedWideMatrix(server: StartedFakeApp, humansOnly = false) {
   const { match } = seedLegacyMatch(server);
   const [host, rival] = match.participants;
   if (!host || !rival) throw new Error('Missing seats');
-  const names = [
-    'Сербия',
-    'Индия',
-    'Бразилия',
-    'Чехия',
-    'Испания',
-    'Италия',
-    'Перу',
-    'Монголия',
-    'Канада',
-    'США',
+  const names: [string, string][] = [
+    ['SRB', 'Serbia'],
+    ['IND', 'India'],
+    ['BRA', 'Brazil'],
+    ['CZE', 'Czech Republic'],
+    ['ESP', 'Spain'],
+    ['ITA', 'Italy'],
+    ['PER', 'Peru'],
+    ['MNG', 'Mongolia'],
+    ['CAN', 'Canada'],
+    ['USA', 'United States of America'],
   ];
   const seats = [
     host,
     rival,
     { ...rival, name: 'Артемона', id: 'third', color: 'p-3' as const, isAi: false },
   ];
-  const rounds = names.map((countryNameRu, i) => ({
+  const rounds = names.map(([countryId, countryName], i) => ({
     roundNumber: i + 1,
-    countryNameRu,
+    countryId,
+    countryName,
     targetLat: 50,
     targetLng: 40,
     humanWaitMs: null,
@@ -729,7 +715,7 @@ function seedWideMatrix(server: StartedFakeApp, humansOnly = false) {
     wide.humanVsAi = { visible: false, humansTotal: 0, aiTotal: 0 };
     delete wide.countryBonus;
   }
-  writeFileSync(path.join(server.dataDir, 'matches.jsonl'), JSON.stringify(wide) + '\n');
+  writeFileSync(path.join(server.dataDir, 'matches.jsonl'), legacyMatchJson(wide) + '\n');
 }
 
 test('ten rounds fit the desktop archive with aligned scores, bonuses and two team tracks', async ({

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { watchViewReports } from './view-reports';
 import type { ClientViewState, ServerMessage } from '../../shared/protocol';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
@@ -196,7 +197,7 @@ test('NMPZ shows one device-pixel frame to both browsers and keeps it fixed mid-
   page: host,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 2, shortRoundIntro: true });
-  const guest = await browser.newPage({
+  const guest = await ruPage(browser, {
     viewport: { width: 360, height: 690 },
     deviceScaleFactor: 2,
   });
@@ -271,7 +272,7 @@ test('NMPZ projects identical synthetic HD tiles at 1x and 2x without reselectin
     shortRoundIntro: true,
     nmpzTiles: true,
   });
-  const guest = await browser.newPage({
+  const guest = await ruPage(browser, {
     viewport: { width: 640, height: 400 },
     deviceScaleFactor: 2,
   });

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { participantColorLabel } from '../i18n/wardrobe';
+  import LanguagePicker from '../components/LanguagePicker.svelte';
+  import { entryText, shellText } from '../i18n/shell';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
   import { hasTerminalControlCharacters } from '$shared/display-name';
   import { untrack } from 'svelte';
@@ -9,7 +12,7 @@
   import InlineState from '../components/InlineState.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
   import { normalizeProfileToken } from '../lib/profile';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   interface Props {
     role: 'host' | 'guest' | null;
@@ -93,23 +96,23 @@
   const authErrorText = $derived.by(() => {
     switch (authError) {
       case 'host_required':
-        return 'Для входа хоста нужен код профиля хоста или личная ссылка из терминала сервера.';
+        return entryText.hostRequired;
       case 'no_token':
         return '';
       case 'invalid_profile_token':
-        return 'Неверный код профиля.';
+        return entryText.invalidCode;
       case 'profile_store_unavailable':
-        return 'Профили временно недоступны. Попробуйте позже.';
+        return entryText.unavailable;
       case 'update_required':
-        return 'Обновите страницу, чтобы продолжить вход.';
+        return entryText.refresh;
       case 'invalid_token':
-        return RU.join.invalidLink;
+        return UI.join.invalidLink;
       case 'replaced_tab':
-        return RU.connection.replacedTab;
+        return UI.connection.replacedTab;
       case 'room_full':
-        return RU.join.roomFull;
+        return UI.join.roomFull;
       default:
-        return RU.join.serverUnreachable;
+        return UI.join.serverUnreachable;
     }
   });
 
@@ -129,44 +132,47 @@
   <section class="join-card panel" aria-labelledby="join-title">
     <header class="brand-head">
       <div>
-        <h1 id="join-title" class="display-title brand">{RU.appName}</h1>
+        <h1 id="join-title" class="display-title brand">{UI.appName}</h1>
         <VersionMeter />
       </div>
       {#if fakeMode}
-        <span class="fake-tag">{RU.fakeModeBadge}</span>
+        <span class="fake-tag">{UI.fakeModeBadge}</span>
       {/if}
     </header>
+    <LanguagePicker disabled={joinPending || authState === 'checking' || !!challenge} />
 
     {#if viewportNarrow && !dismissNarrow}
       <div class="narrow-box" role="note">
-        <p>{RU.join.narrowWarning}</p>
+        <p>{UI.join.narrowWarning}</p>
         <button type="button" class="btn" onclick={() => (dismissNarrow = true)}>
-          {RU.join.enterAnyway}
+          {UI.join.enterAnyway}
         </button>
       </div>
     {:else if challenge}
       {#key challenge.challenge}
-        <h2 tabindex="-1" bind:this={confirmTitle}>Подтвердите вход</h2>
-        <p class="identity">Игровое имя: <strong>{challenge.nick}</strong></p>
+        <h2 tabindex="-1" bind:this={confirmTitle}>{shellText.confirmSignIn}</h2>
+        <p class="identity">{entryText.name} <strong>{challenge.nick}</strong></p>
         <form class="join-form" onsubmit={handleConfirmation}>
           {#if joinError}<p class="err-msg" role="alert">{joinError.message}</p>{/if}
           <DiagnosticsConsent bind:checked={accepted} disabled={joinPending} />
           <button type="submit" class="btn btn-primary" disabled={!accepted || joinPending}>
-            {joinPending ? RU.join.submitting : RU.join.submitEnter}
+            {joinPending ? UI.join.submitting : UI.join.submitEnter}
           </button>
         </form>
-        <button type="button" class="btn" disabled={joinPending} onclick={onLogout}>Выйти</button>
+        <button type="button" class="btn" disabled={joinPending} onclick={onLogout}
+          >{shellText.signOut}</button
+        >
       {/key}
     {:else if authState === 'checking'}
-      <InlineState variant="loading" message={RU.join.checkingLink} />
+      <InlineState variant="loading" message={UI.join.checkingLink} />
     {:else if loginMode}
-      <h2>Войти по коду</h2>
-      {#if savedProfile}<button class="btn" onclick={onLogout}>Выйти</button>{/if}
+      <h2>{entryText.codeLogin}</h2>
+      {#if savedProfile}<button class="btn" onclick={onLogout}>{shellText.signOut}</button>{/if}
       {#if joinError}<p role="alert">{joinError.message}</p>{/if}
       <p>
         {canRegister && authError !== 'invalid_token'
-          ? 'Введите код, если хотите вернуться в свой профиль.'
-          : 'Введите сохранённый код профиля. Для нового профиля откройте ссылку приглашения.'}
+          ? entryText.returnToProfile
+          : entryText.savedCode}
       </p>
       {#if authErrorText}<p class="err-msg" role="alert">{authErrorText}</p>{/if}
       <form
@@ -177,7 +183,7 @@
         }}
       >
         <label class="field"
-          ><span class="lbl">Код профиля</span><input
+          ><span class="lbl">{shellText.profileCode}</span><input
             class="field-input"
             type="text"
             autocomplete="off"
@@ -187,10 +193,10 @@
           /></label
         >
         {#if profileCode && !normalizeProfileToken(profileCode)}<p class="err-msg">
-            Введите 32 шестнадцатеричных символа кода.
+            {entryText.codeLength}
           </p>{/if}
         <button class="btn btn-primary" disabled={!normalizeProfileToken(profileCode)}
-          >Войти по коду</button
+          >{entryText.codeLogin}</button
         >
       </form>
       {#if canRegister && authError !== 'invalid_token'}
@@ -205,12 +211,12 @@
             profileCode = '';
             hasRegistrationDraft = false;
             onNewProfile();
-          }}>{hasRegistrationDraft ? 'Назад к созданию профиля' : 'Создать новый профиль'}</button
+          }}>{hasRegistrationDraft ? entryText.backToProfile : entryText.newProfile}</button
         >
       {/if}
       {#if authError === 'unreachable' || authError === 'profile_store_unavailable' || authError === 'room_full'}<button
           class="btn"
-          onclick={onRetry}>Попробовать снова</button
+          onclick={onRetry}>{entryText.retry}</button
         >{/if}
     {:else if authState === 'error'}
       <InlineState
@@ -219,20 +225,20 @@
         actionLabel={['unreachable', 'profile_store_unavailable', 'room_full'].includes(
           authError ?? '',
         )
-          ? RU.join.retry
+          ? UI.join.retry
           : undefined}
         onAction={onRetry}
       />
     {:else}
       {#if role === 'host'}
-        <h2>Вход для хоста</h2>
-        <p>Код нужен только для входа в существующий профиль.</p>
+        <h2>{entryText.hostSignIn}</h2>
+        <p>{entryText.codeHint}</p>
       {:else}
-        <h2>Создать новый профиль</h2>
+        <h2>{entryText.newProfile}</h2>
       {/if}
       <form class="join-form" onsubmit={handleSubmit}>
         <label class="field">
-          <span class="lbl">{RU.join.nameLabel}</span>
+          <span class="lbl">{UI.join.nameLabel}</span>
           <input
             bind:this={nickInput}
             type="text"
@@ -241,17 +247,17 @@
             required
             aria-invalid={invalidName}
             aria-describedby="join-name-hint"
-            placeholder="Например, Оля"
+            placeholder={entryText.placeholder}
             bind:value={nick}
           />
           <span id="join-name-hint" class="hint"
-            >{invalidName ? RU.join.invalidName : RU.join.nameHint}</span
+            >{invalidName ? UI.join.invalidName : UI.join.nameHint}</span
           >
         </label>
 
         <fieldset class="color-group">
-          <legend class="lbl">{RU.join.colorLabel}</legend>
-          <div class="swatches" role="radiogroup" aria-label={RU.join.colorLabel}>
+          <legend class="lbl">{UI.join.colorLabel}</legend>
+          <div class="swatches" role="radiogroup" aria-label={UI.join.colorLabel}>
             {#each PARTICIPANT_COLORS as c (c.id)}
               <button
                 type="button"
@@ -260,7 +266,7 @@
                 style="background-color: var({c.cssVar}); color: var({c.inkToken});"
                 role="radio"
                 aria-checked={selectedColor === c.id}
-                aria-label={c.labelRu}
+                aria-label={participantColorLabel(c.id)}
                 onclick={() => (selectedColor = c.id)}
               >
                 {#if selectedColor === c.id}✓{/if}
@@ -280,9 +286,9 @@
           disabled={!accepted || !trimNick || invalidName || joinPending}
         >
           {#if joinPending}
-            {RU.join.submitting}
+            {UI.join.submitting}
           {:else}
-            {RU.join.submitEnter}
+            {UI.join.submitEnter}
           {/if}
         </button>
       </form>
@@ -293,7 +299,7 @@
           hasRegistrationDraft = true;
           accepted = false;
           onCodeLogin();
-        }}>Войти по коду</button
+        }}>{entryText.codeLogin}</button
       >
     {/if}
   </section>

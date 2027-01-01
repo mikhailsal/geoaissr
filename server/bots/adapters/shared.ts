@@ -82,7 +82,7 @@ export const defaultCommandProbe: CommandProbe = (binary, args, timeoutMs = 4000
       found: false,
       status: null,
       stdout: '',
-      stderr: `Бинарник «${binary}» не найден в PATH`,
+      stderr: `Executable “${binary}” not found in PATH`,
     };
   }
   const env = buildSanitizedChildEnv();

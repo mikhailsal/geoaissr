@@ -1,4 +1,7 @@
+import { accountErrorsFor, accountText } from '../i18n/shell';
+import { language, type Language } from '../i18n/locale';
 import type { ParticipantColorId } from '$shared/colors';
+import { serviceMessage } from '../i18n/service';
 
 export interface Account {
   color: ParticipantColorId;
@@ -62,7 +65,7 @@ export async function api<T = unknown>(
     const message =
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
-        : 'Не удалось выполнить запрос. Проверьте данные и попробуйте ещё раз.';
+        : accountText.failedRequest;
     const code =
       data && typeof data === 'object' && 'code' in data && typeof data.code === 'string'
         ? data.code
@@ -93,8 +96,11 @@ export function captureTicket() {
   return null;
 }
 export type Ticket = ReturnType<typeof captureTicket>;
-export function describeError(e: unknown): string {
-  return e instanceof RequestError ? e.message : 'Нет связи с сервером. Попробуйте ещё раз.';
+export function describeError(e: unknown, selected: Language = language): string {
+  const errors = accountErrorsFor(selected);
+  if (!(e instanceof RequestError)) return errors.noConnection;
+  if (e.message === accountText.failedRequest) return errors.failedRequest;
+  return serviceMessage(e.message, selected === 'ru');
 }
 
 // Cookie writes must also stay ordered across tabs. Web Locks are available

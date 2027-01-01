@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import { longName, openRoundRoster } from './round-roster';
 

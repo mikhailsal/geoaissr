@@ -108,7 +108,7 @@ test('formatStderrTail keeps last 50 lines and formatRoundTerminalSummary format
       roundIndex: 2,
       totalRounds: 5,
       answeredNames: ['Миша', 'Клод'],
-      abortedBots: [{ name: 'Кодекс', reason: 'лимит времени' }],
+      abortedBots: [{ name: 'Кодекс', reason: 'time limit' }],
     }),
-  ).toBe('раунд 2/5: ответили [Миша, Клод]; оборваны: Кодекс (лимит времени)');
+  ).toBe('round 2/5: answered: [Миша, Клод]; aborted: Кодекс (time limit)');
 });

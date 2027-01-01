@@ -1,6 +1,6 @@
 <script lang="ts">
   import googleMaps from '../assets/google-maps-white.svg';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { onMount } from 'svelte';
   import type { NmpzTilePlan } from '$shared/nmpz-tiles';
   import { PANO_LOAD_TIMEOUT_MS } from '$shared/round-timing';
@@ -45,7 +45,7 @@
 </script>
 
 <div class="picture" class:pending={!painted} style:width={fitNmpzWidth(plan)}>
-  <div role="img" aria-label={RU.round.nmpzFrame}>
+  <div role="img" aria-label={UI.round.nmpzFrame}>
     <canvas
       bind:this={canvas}
       data-testid="nmpz-tiles"
@@ -59,7 +59,7 @@
       <img src={googleMaps} alt="Google Maps" />
       <span>{plan.credits.copyright}</span>
       <a href={plan.credits.reportProblemLink} target="_blank" rel="noopener noreferrer"
-        >{RU.round.nmpzReport}</a
+        >{UI.round.nmpzReport}</a
       >
     </div>
   {/if}

@@ -15,10 +15,10 @@ export type { BotRunner } from './runner-types.ts';
 
 function launchSlot(
   ctx: RunnerCtx,
-  { matchId, gen, roundNumber, target, moveEnabled, styleFallbacks }: RoundLaunch,
+  { matchId, gen, roundNumber, target, moveEnabled, replyLanguage, styleFallbacks }: RoundLaunch,
   slot: RoundLaunch['bots'][number],
 ): void {
-  const params = { matchId, gen, roundNumber, target, slot, moveEnabled };
+  const params = { matchId, gen, roundNumber, target, slot, moveEnabled, replyLanguage };
   const reason = styleFallbacks?.[slot.id];
   if (reason) {
     logBotDiagnostic(ctx.logger, 'bot_style_fallback', {
@@ -41,7 +41,7 @@ function launchSlot(
 }
 
 const closedVisionCheck = () =>
-  Promise.resolve({ passed: false, elapsedMs: 0, message: 'Сервер останавливается' });
+  Promise.resolve({ passed: false, elapsedMs: 0, message: 'The server is shutting down' });
 
 /** Runs one vision check and tracks it so `close()` can abort and await it. */
 function startVisionCheck(

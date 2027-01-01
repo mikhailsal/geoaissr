@@ -18,7 +18,7 @@ const TARGET: RoundTarget = {
   lat: 55.75,
   lng: 37.61,
   countryId: '643-eu',
-  countryNameRu: 'Россия',
+  countryName: 'Russia',
   map: 'standard',
   region: 'world',
   fakeSceneIndex: 0,
@@ -59,7 +59,7 @@ function makeRoom(
   });
   return reduce(
     base,
-    { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
 }
@@ -130,9 +130,9 @@ test('a round long enough runs the Detective; a shorter one runs the same bot as
 });
 
 test('a patch opens an exchange step, fills it in and never drops what the step has', () => {
-  const request = { n: 1, kind: 'describe' as const, text: 'разметка' };
+  const request = { n: 1, kind: 'describe' as const, text: 'road markings' };
   const pending = [{ ...request, status: 'pending' as const }];
-  let journal = patchJournalStep([], 1, { reason: 'версии', requests: pending }, 500);
+  let journal = patchJournalStep([], 1, { reason: 'hypotheses', requests: pending }, 500);
   expect(journal).toEqual([
     {
       index: 1,
@@ -140,13 +140,13 @@ test('a patch opens an exchange step, fills it in and never drops what the step 
       frames: [],
       findingState: 'pending',
       atMs: 500,
-      reason: 'версии',
+      reason: 'hypotheses',
       requests: pending,
     },
   ]);
-  const settled = [{ ...request, status: 'answered' as const, value: 'белая', frame: 2 }];
+  const settled = [{ ...request, status: 'answered' as const, value: 'white', frame: 2 }];
   journal = patchJournalStep(journal, 1, { requests: settled }, 900);
-  expect(journal[0]).toMatchObject({ reason: 'версии', atMs: 500, requests: settled });
+  expect(journal[0]).toMatchObject({ reason: 'hypotheses', atMs: 500, requests: settled });
   // Step 0 opened by a patch is the observe step, and steps stay in index order.
   journal = patchJournalStep(journal, 0, { report: [] }, 950);
   expect(journal.map((s) => [s.index, s.kind])).toEqual([
@@ -162,48 +162,52 @@ test('the result card of a Detective carries the style, the exchanges, the confi
   const feed = (event: EngineEvent, now: number): void => {
     s = reduce(s, event, now).state;
   };
-  const thumb = { turn: 0, action: 'observe' as const, n: 1, label: 'С', thumbUrl: '/t1.jpg' };
+  const thumb = { turn: 0, action: 'observe' as const, n: 1, label: 'N', thumbUrl: '/t1.jpg' };
   feed({ type: 'bot_thumb_added', ...ids, thumb }, 11_000);
-  const report = [{ section: 'road' as const, text: 'Сторона движения: правая', frame: 1 }];
+  const report = [{ section: 'road' as const, text: 'Driving side: right', frame: 1 }];
   feed({ type: 'bot_step_patched', ...ids, turn: 0, patch: { report } }, 12_000);
   const requests = [
     {
       n: 1,
       kind: 'text' as const,
-      text: 'вывеска',
+      text: 'sign',
       status: 'abstained' as const,
       value: 'unreadable',
     },
   ];
   feed(
-    { type: 'bot_step_patched', ...ids, turn: 1, patch: { reason: 'версии', requests } },
+    { type: 'bot_step_patched', ...ids, turn: 1, patch: { reason: 'hypotheses', requests } },
     13_000,
   );
   feed(
-    { type: 'bot_finding', ...ids, turn: 0, findingState: 'recorded', finding: 'отчёт' },
+    { type: 'bot_finding', ...ids, turn: 0, findingState: 'recorded', finding: 'report' },
     13_000,
   );
   const guess = {
     lat: 55.8,
     lng: 37.5,
-    explanation: 'итог',
-    summary: 'итог',
+    explanation: 'summary',
+    summary: 'summary',
     confidence: 'region' as const,
-    clue: 'Разметка.',
+    clue: 'Road markings.',
   };
   feed({ type: 'bot_guess_recorded', ...ids, guess, finalized: true }, 14_000);
   feed({ type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 55.7, lng: 37.6 }, 15_000);
-  feed({ type: 'bot_finished', ...ids, aborted: false, reason: 'завершил ход' }, 16_000);
+  feed({ type: 'bot_finished', ...ids, aborted: false, reason: 'finished turn' }, 16_000);
   expect(s.phase).toBe('ROUND_RESULTS');
   const journal = s.results?.entries.find((e) => e.id === botId)?.journal;
-  expect(journal).toMatchObject({ style: 'detective', confidence: 'region', clue: 'Разметка.' });
+  expect(journal).toMatchObject({
+    style: 'detective',
+    confidence: 'region',
+    clue: 'Road markings.',
+  });
   expect(journal?.steps.map((step) => [step.index, step.kind, step.atMs])).toEqual([
     [0, 'observe', 1000],
     [1, 'ask', 3000],
   ]);
-  expect(journal?.steps[0]).toMatchObject({ report, finding: 'отчёт' });
+  expect(journal?.steps[0]).toMatchObject({ report, finding: 'report' });
   expect(journal?.steps[0]?.frames[0]).toMatchObject({ n: 1, action: 'observe' });
-  expect(journal?.steps[1]).toMatchObject({ reason: 'версии', requests });
+  expect(journal?.steps[1]).toMatchObject({ reason: 'hypotheses', requests });
 });
 
 /** A Detective round in play with the bot's guess recorded as final or as a checkpoint. */
@@ -215,7 +219,7 @@ function roundWithGuess(finalized: boolean): {
   const { room, botId } = withBot(120);
   const started = startRound(patchBot(room, botId, { playStyle: 'detective' })).room;
   const ids = { matchId: 'm1', gen: started.gen, roundNumber: 1, botId };
-  const guess = { lat: 55.8, lng: 37.5, explanation: 'итог', summary: 'итог' };
+  const guess = { lat: 55.8, lng: 37.5, explanation: 'summary', summary: 'summary' };
   const withGuess = reduce(
     started,
     { type: 'bot_guess_recorded', ...ids, guess, finalized },
@@ -231,14 +235,14 @@ test('the round end counts a bot with its final guess as done and one with a che
   const done = reduce(answered.room, { ...tick, gen: answered.ids.gen }, 130_000);
   expect(done.state.phase).toBe('ROUND_RESULTS');
   const card = done.state.results?.entries.find((e) => e.id === answered.botId);
-  expect(card?.terminationReason).toBe('завершил ход');
+  expect(card?.terminationReason).toBe('finished turn');
   const aborted = done.effects.flatMap((e) => ('abortedBots' in e ? e.abortedBots : []));
   expect(aborted).toEqual([]);
 
   const draft = roundWithGuess(false);
   const late = reduce(draft.room, { ...tick, gen: draft.ids.gen }, 130_000);
   const lateCard = late.state.results?.entries.find((e) => e.id === draft.botId);
-  expect(lateCard?.terminationReason).toBe('истекло время раунда');
+  expect(lateCard?.terminationReason).toBe('Round timed out');
   expect(late.effects.flatMap((e) => ('abortedBots' in e ? e.abortedBots : []))).toHaveLength(1);
 });
 
@@ -271,7 +275,7 @@ test('the bot budget ending stops the processes of an answered bot without calli
   );
   expect(out.state.loadingOrActive?.bots[botId]).toMatchObject({
     status: 'done',
-    terminationReason: 'завершил ход',
+    terminationReason: 'finished turn',
     finishedAt: 100_000,
   });
   expect(out.state.loadingOrActive?.bots[botId]?.abortReason).toBeUndefined();
@@ -291,7 +295,7 @@ test('the bot budget ending stops the processes of an answered bot without calli
   );
   expect(cut.state.loadingOrActive?.bots[draft.botId]).toMatchObject({
     status: 'aborted',
-    terminationReason: 'истек бюджет времени',
+    terminationReason: 'Time budget expired',
   });
 });
 
@@ -304,7 +308,7 @@ const CODEX: HarnessCatalogEntry = {
 const AGY_MISSING: HarnessCatalogEntry = {
   id: 'agy',
   available: false,
-  reason: 'agy не найден',
+  reason: 'agy not found',
   readsOwnerFiles: true,
   models: [],
 };
@@ -315,7 +319,7 @@ function detectiveLobby(): { room: RoomState; botId: string } {
   return { room: patchBot(room, botId, { playStyle: 'detective' }), botId };
 }
 
-// Value: protects=the host's choice of where the eyes of a Detective run; fails_when=the eyes land on a missing harness, lose their model on an unrelated edit, or keep a model after «как у мозга»; why_new=the eyes had no settings of their own; seam=none; no_claim=how the picker renders.
+// Value: protects=the host's choice of where the eyes of a Detective run; fails_when=the eyes land on a missing harness, lose their model on an unrelated edit, or keep a model after “same as brain”; why_new=the eyes had no settings of their own; seam=none; no_claim=how the picker renders.
 test('the eyes move to a harness of their own, keep their model and come back to the brain', () => {
   const { room, botId } = detectiveLobby();
   const onCodex = patchBot(room, botId, { eyes: { harness: 'codex' } });
@@ -385,7 +389,7 @@ test('the eyes of a Detective get their own effort, and a check at the old one s
   expect(medium.settings.bots[0]?.lastVisionCheck).toBeUndefined();
 });
 
-// Value: protects=«Проверить зрение» results stay tied to the CLI that ran them; fails_when=the eyes move to another harness that lists the same model id and the old check still shows as passed; why_new=the stored check names no harness and only the model was compared; seam=none; no_claim=how a real agy install names its models.
+// Value: protects=“Check vision” results stay tied to the CLI that ran them; fails_when=the eyes move to another harness that lists the same model id and the old check still shows as passed; why_new=the stored check names no harness and only the model was compared; seam=none; no_claim=how a real agy install names its models.
 test('a vision check does not follow the eyes to another harness with the same model id', () => {
   const agy: HarnessCatalogEntry = { ...AGY_MISSING, available: true, models: ['haiku'] };
   const { room, botId } = withBot(120, [CLAUDE, CODEX, agy]);
@@ -413,12 +417,12 @@ test('a Detective whose eyes harness is gone blocks the start and is disabled on
   const split = patchBot(room, botId, { eyes: { harness: 'codex' } });
   const gone = {
     ...split,
-    availableHarnesses: [CLAUDE, { ...CODEX, available: false, reason: 'codex не найден' }],
+    availableHarnesses: [CLAUDE, { ...CODEX, available: false, reason: 'codex not found' }],
   };
   // The lobby names the bot, as it does for a missing brain harness, and the match does not start.
   const reasons = computeStartBlockedReasons(gone);
   expect(reasons).toHaveLength(1);
-  expect(reasons[0]).toMatch(/^ИИ-бот «.+» недоступен в текущей среде$/);
+  expect(reasons[0]).toMatch(/^AI opponent “.+” is unavailable in this environment$/);
   const start = reduce(gone, { type: 'start_match', playerId: 'h' }, 1000);
   expect(start.ack).toBe('invalid');
   expect(start.effects.some((e) => e.type === 'start_bot_processes')).toBe(false);
@@ -426,7 +430,7 @@ test('a Detective whose eyes harness is gone blocks the start and is disabled on
   const edited = patchBot(gone, botId, { name: 'Сыщик' });
   expect(edited.settings.bots[0]).toMatchObject({
     enabled: false,
-    disabledReason: 'Глаза детектива: codex не найден',
+    disabledReason: 'Detective eyes: codex not found',
   });
   expect(computeStartBlockedReasons(edited)).toEqual([]);
   // A Detective in a round too short for it plays Intuit and needs only the brain's harness.
@@ -440,7 +444,7 @@ test('a brain that could open the frames is marked on the result card', () => {
   const s = reduce(
     reduce(marked, { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 1, lng: 1 }, 21_000)
       .state,
-    { type: 'bot_finished', ...ids, aborted: false, reason: 'завершил ход' },
+    { type: 'bot_finished', ...ids, aborted: false, reason: 'finished turn' },
     22_000,
   ).state;
   const journal = s.results?.entries.find((e) => e.id === botId)?.journal;
@@ -452,7 +456,7 @@ test('a brain that could open the frames is marked on the result card', () => {
       { type: 'submit_guess', playerId: 'h', roundNumber: 1, lat: 1, lng: 1 },
       21_000,
     ).state,
-    { type: 'bot_finished', ...clean.ids, aborted: false, reason: 'завершил ход' },
+    { type: 'bot_finished', ...clean.ids, aborted: false, reason: 'finished turn' },
     22_000,
   ).state;
   expect(plain.results?.entries.find((e) => e.id === clean.botId)?.journal?.isolation).toBe(

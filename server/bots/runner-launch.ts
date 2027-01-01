@@ -17,7 +17,7 @@ import {
 import { buildBotRoundPrompt } from './prompt.ts';
 import { createBotToolQueue, type BotToolQueue } from './queue.ts';
 import { buildRoundHandlers } from './runner-handlers.ts';
-import { describePlayAreaRu, type RoundBotParams, type RunnerCtx } from './runner-types.ts';
+import { describePlayArea, type RoundBotParams, type RunnerCtx } from './runner-types.ts';
 
 function startBotExecution(
   ctx: RunnerCtx,
@@ -56,7 +56,8 @@ function startBotExecution(
   const adapter = getHarnessAdapter(slot.harness);
   const prompt = buildBotRoundPrompt({
     botName: slot.name,
-    regionLabelRu: describePlayAreaRu(target),
+    replyLanguage: params.replyLanguage,
+    regionLabel: describePlayArea(target),
     moveEnabled,
     moveLimit: slot.moveLimit,
     nmpz: !!target.nmpzFrame,

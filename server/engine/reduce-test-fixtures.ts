@@ -29,7 +29,7 @@ function makeHarnesses(): HarnessCatalogEntry[] {
     {
       id: 'agy',
       available: false,
-      reason: 'не авторизован',
+      reason: 'not signed in',
       readsOwnerFiles: true,
       models: ['gemini-3.8-flash-low'],
     },
@@ -54,7 +54,7 @@ export function makeTarget(round = 1): RoundTarget {
     lat: 55.75,
     lng: 37.61,
     countryId: round === 1 ? 'RUS' : '250',
-    countryNameRu: round === 1 ? 'Россия' : 'Франция',
+    countryName: round === 1 ? 'Russia' : 'France',
     map: 'standard',
     region: 'world',
     fakeSceneIndex: round - 1,
@@ -65,7 +65,7 @@ export function startActiveBotRound(settings: SettingsFile, target = makeTarget(
   let state = makeRoom({ settings });
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   state = reduce(state, { type: 'add_bot', playerId: 'h' }, 110).state;

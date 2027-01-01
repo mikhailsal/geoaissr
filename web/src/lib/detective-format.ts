@@ -1,57 +1,59 @@
+import { journalCopy as copy, unknownValue } from '../i18n/bots';
+import { language } from '../i18n/locale';
 import type { BotJournal, JournalReportLine, JournalRequest } from '$shared/bot-journal';
 import type { BotAccounting } from '$shared/bot-results';
 import { REPORT_SECTIONS } from '../../../shared/detective-report';
-import { formatNumberRu } from '../i18n/format';
-import { RU } from '../i18n/ru';
+import { formatNumber } from '../i18n/format';
+import { UI } from '../i18n/messages';
 
 /** Texts of the Detective play style on the result card: the report and the brain–eyes exchange. */
 
-export const BRAIN_TAG = 'МОЗГ';
-export const EYES_TAG = 'ГЛАЗА';
-export const REPORT_TITLE = 'Отчёт глаз';
+export const BRAIN_TAG = copy.brain;
+export const EYES_TAG = copy.eyes;
+export const REPORT_TITLE = copy.report;
 /** Said once on the card: the frames in the steps were seen by the eyes, not by the narrator. */
-export const BRAIN_BLIND_NOTE = 'Мозг не видел кадров — только ответы глаз';
+export const BRAIN_BLIND_NOTE = copy.blind;
 
 const CONFIDENCE_LABELS: Record<NonNullable<BotJournal['confidence']>, string> = {
-  country: 'уверен в стране',
-  region: 'уверен в регионе',
-  guess: 'догадка',
+  country: copy.country,
+  region: copy.region,
+  guess: copy.guess,
 };
 
 const ABSTAIN_LABELS: Record<string, string> = {
-  not_visible: 'не видно',
-  unreadable: 'неразборчиво',
-  no_road: 'проехать не удалось',
+  not_visible: copy.invisible,
+  unreadable: copy.unreadable,
+  no_road: copy.noRoad,
 };
 
-/** «Уверенность: уверен в стране»: how sure the brain said it was in its final answer. */
+/** Confidence line: how sure the brain said it was in its final answer. */
 export function confidenceLine(confidence: BotJournal['confidence']): string | null {
-  return confidence ? `Уверенность: ${CONFIDENCE_LABELS[confidence]}` : null;
+  return confidence ? `${copy.confidence}: ${CONFIDENCE_LABELS[confidence]}` : null;
 }
 
 /** What the brain asked for, as one line. */
 export function requestLine(request: JournalRequest): string {
-  if (request.kind === 'text') return `Прочитать: ${request.text}`;
+  if (request.kind === 'text') return `${copy.read}: ${request.text}`;
   if (request.kind === 'drive') {
     const metres = Math.round(request.distanceM ?? 0);
     const heading = Math.round(request.heading ?? 0);
-    return `Проехать ${metres} м на ${heading}° и описать: ${request.text}`;
+    return `${copy.drive(metres, heading)}: ${request.text}`;
   }
   return request.text;
 }
 
 export interface AnswerLine {
   text: string;
-  /** «уверенно · кадр 5»; null when the eyes gave no answer. */
+  /** “sure · frame 5”; null when the eyes gave no answer. */
   meta: string | null;
-  /** False when the line is a status («не видно», «глаза не ответили»), not the eyes' words. */
+  /** False when the line is a status, not the eyes' words. */
   answered: boolean;
 }
 
 function answerMeta(request: JournalRequest): string | null {
   const parts = [
-    ...(request.confidence ? [request.confidence === 'sure' ? 'уверенно' : 'неуверенно'] : []),
-    ...(request.frame !== undefined ? [`кадр ${request.frame}`] : []),
+    ...(request.confidence ? [request.confidence === 'sure' ? copy.sure : copy.unsure] : []),
+    ...(request.frame !== undefined ? [`${copy.frame} ${request.frame}`] : []),
   ];
   return parts.length > 0 ? parts.join(' · ') : null;
 }
@@ -63,11 +65,11 @@ export function answerLine(request: JournalRequest): AnswerLine {
     return { text: request.value ?? '', meta: answerMeta(request), answered: true };
   }
   if (request.status === 'abstained') {
-    return status(ABSTAIN_LABELS[request.value ?? ''] ?? 'ответа нет');
+    return status(ABSTAIN_LABELS[request.value ?? ''] ?? copy.noAnswer);
   }
-  if (request.status === 'timeout') return status('глаза не ответили');
-  if (request.status === 'eyes_down') return status('глаза отключились');
-  return status('раунд закончился раньше ответа');
+  if (request.status === 'timeout') return status(copy.timeout);
+  if (request.status === 'eyes_down') return status(copy.offline);
+  return status(copy.ended);
 }
 
 export interface ReportGroup {
@@ -78,15 +80,15 @@ export interface ReportGroup {
 
 /** The report grouped by section, in the fixed section order; empty sections are left out. */
 export function reportGroups(lines: readonly JournalReportLine[]): ReportGroup[] {
-  return REPORT_SECTIONS.map(({ id, ru }) => ({
+  return REPORT_SECTIONS.map(({ id, ...labels }) => ({
     id,
-    title: ru,
+    title: labels[language],
     lines: lines.filter((line) => line.section === id),
   })).filter((group) => group.lines.length > 0);
 }
 
 /**
- * «Мозг: 3 140 · Глаза: 4 580»: the tokens of each process of a Detective. The models are named
+ * “Brain: 3,140 · Eyes: 4,580”: the tokens of each process of a Detective. The models are named
  * only when the two processes ran on different ones. Null for a bot that played Intuit.
  */
 export function roleTokensLine(
@@ -98,7 +100,7 @@ export function roleTokensLine(
   const part = (role: 'brain' | 'eyes', label: string): string => {
     const usage = roleUsage[role];
     const model = named ? ` (${named[role]})` : '';
-    return `${label}${model}: ${usage ? formatNumberRu(usage.totalTokens) : 'н/д'}`;
+    return `${label}${model}: ${usage ? formatNumber(usage.totalTokens) : unknownValue}`;
   };
-  return `${part('brain', RU.playStyle.brain)} · ${part('eyes', RU.playStyle.eyes)}`;
+  return `${part('brain', UI.playStyle.brain)} · ${part('eyes', UI.playStyle.eyes)}`;
 }

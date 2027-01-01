@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import {
   closeLobbyDialog,
@@ -45,8 +46,8 @@ test('late Déjà Vu viewers wait while the reconnected guest can play and ready
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
-  const original = await browser.newPage();
-  const late = await browser.newPage();
+  const original = await ruPage(browser);
+  const late = await ruPage(browser);
   try {
     const hostReports = watchViewReports(host);
     const originalReports = watchViewReports(original);

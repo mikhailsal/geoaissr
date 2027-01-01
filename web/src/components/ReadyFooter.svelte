@@ -1,13 +1,13 @@
 <script lang="ts">
   import { preventReadyRepeat } from '../lib/stage-focus';
   import type { ClientViewState, PlayerView } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import ForceAdvanceDialog from './ForceAdvanceDialog.svelte';
 
   /** Readiness and confirmation for a screen the host leaves for everyone. */
   interface Props {
     view: ClientViewState;
-    /** Humans who pressed «Готов» on this screen. */
+    /** Humans who pressed Ready on this screen. */
     readyIds: readonly string[];
     /** Shown to guests: what the host's button will do. */
     waitText: string;
@@ -57,7 +57,7 @@
   const notReady = $derived(others.filter((p) => !readyIds.includes(p.id)));
   const iAmReady = $derived(readyIds.includes(view.viewerId));
   const pending = $derived(actionState === 'pending' && (lobby || !iAmReady));
-  const pendingLabel = $derived(view.viewerIsHost ? goPendingLabel : RU.results.readyPending);
+  const pendingLabel = $derived(view.viewerIsHost ? goPendingLabel : UI.results.readyPending);
 
   $effect(() => {
     // The question is about the people named in it: once all of them are ready, it is moot.
@@ -77,12 +77,12 @@
     {/if}
     {#if others.length > 0}
       <span class="count"
-        >{RU.results.readyCount(others.length - notReady.length, others.length)}</span
+        >{UI.results.readyCount(others.length - notReady.length, others.length)}</span
       >
     {/if}
     {#if pending}<span class="sr-only">{pendingLabel}</span>{/if}
     {#if actionState === 'failed'}
-      <span class="failure">{lobby ? RU.lobby.actionFailed : RU.results.actionFailed}</span>
+      <span class="failure">{lobby ? UI.lobby.actionFailed : UI.results.actionFailed}</span>
     {/if}
   </span>
   {#if view.viewerIsHost}
@@ -104,15 +104,15 @@
       class="btn btn-primary"
       class:confirm={lobby}
       class:confirmed={lobby && iAmReady}
-      aria-label={lobby && !iAmReady && !pending ? RU.lobby.readyBtn : undefined}
+      aria-label={lobby && !iAmReady && !pending ? UI.lobby.readyBtn : undefined}
       disabled={!connected || (!lobby && iAmReady) || pending}
       aria-busy={pending}
       onkeydown={lobby ? preventReadyRepeat : undefined}
       onclick={onReady}
     >
       {#if pending}{pendingLabel}
-      {:else if iAmReady}{lobby ? RU.lobby.cancelReady : RU.results.readyDone}
-      {:else}{lobby ? RU.lobby.readyAction : RU.results.readyBtn}{/if}
+      {:else if iAmReady}{lobby ? UI.lobby.cancelReady : UI.results.readyDone}
+      {:else}{lobby ? UI.lobby.readyAction : UI.results.readyBtn}{/if}
     </button>
   {/if}
 </div>

@@ -1,5 +1,6 @@
 import { capture } from './results-screens';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ClientMessage } from '../../shared/protocol';
 import { startIsolatedFakeServer } from './helpers';
 import { reachResults, showFinal } from './results-fixture';
@@ -38,8 +39,8 @@ async function chooseGuess(page: Page, lat: number, lng: number): Promise<void> 
 // Value: protects=celebration belongs to the first-place viewer; fails_when=both browsers celebrate; why_new=podium assertions never observe animation; seam=none; no_claim=headless Chromium with fake locations.
 test('only the first-place viewer sees confetti on the final screen', async ({ browser }) => {
   const app = await startIsolatedFakeServer({ rounds: 1 });
-  const host = await browser.newPage({ reducedMotion: 'no-preference' });
-  const guest = await browser.newPage({ reducedMotion: 'no-preference' });
+  const host = await ruPage(browser, { reducedMotion: 'no-preference' });
+  const guest = await ruPage(browser, { reducedMotion: 'no-preference' });
   try {
     await watchConfetti(host);
     await watchConfetti(guest);

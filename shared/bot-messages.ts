@@ -23,7 +23,7 @@ export const botSlotPatchSchema = z
       .max(BOT_NAME_MAX_LEN)
       .refine(
         (value) => !hasTerminalControlCharacters(value),
-        'Имя не должно содержать управляющие символы',
+        'Names must not contain control characters',
       )
       .optional(),
     color: z.enum(PARTICIPANT_COLOR_IDS).optional(),

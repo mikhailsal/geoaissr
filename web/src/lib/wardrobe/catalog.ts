@@ -1,40 +1,20 @@
-import { avatarChoices, type AvatarSlot } from '$shared/avatar-catalog';
-import { defaultAvatar, type AvatarAppearance } from '$shared/avatar';
-import options from './options.json';
-import palettes from './palettes.json';
-import presets from '$shared/avatar-presets.json';
+import { avatarChoices, type AvatarSlot } from '../../../../shared/avatar-catalog';
+import { defaultAvatar, type AvatarAppearance } from '../../../../shared/avatar';
+import basePresets from '../../../../shared/avatar-presets.json';
+import { presetLabel, sections } from '../../i18n/wardrobe';
+import { labels, palettes } from '../../i18n/wardrobe-options';
 
-export { presets };
+export { slotNames } from '../../i18n/wardrobe';
+export const presets = basePresets.map((preset) => ({ ...preset, label: presetLabel(preset) }));
 export const groups: { name: string; slots: AvatarSlot[] }[] = [
-  { name: 'Образ', slots: [] },
-  { name: 'Одежда', slots: ['outfit', 'bottom', 'shoe'] },
-  { name: 'Причёска', slots: ['hair', 'dye'] },
-  { name: 'Лицо', slots: ['eyeStyle', 'brow', 'nose', 'freckles', 'mark'] },
-  { name: 'Усы и борода', slots: ['mustache', 'beard'] },
-  { name: 'Аксессуары', slots: ['gear', 'eyewear', 'earrings', 'neckwear'] },
-  { name: 'Тело', slots: ['skin', 'faceShape', 'build'] },
+  { name: sections.look, slots: [] },
+  { name: sections.clothes, slots: ['outfit', 'bottom', 'shoe'] },
+  { name: sections.hair, slots: ['hair', 'dye'] },
+  { name: sections.face, slots: ['eyeStyle', 'brow', 'nose', 'freckles', 'mark'] },
+  { name: sections.facialHair, slots: ['mustache', 'beard'] },
+  { name: sections.accessories, slots: ['gear', 'eyewear', 'earrings', 'neckwear'] },
+  { name: sections.body, slots: ['skin', 'faceShape', 'build'] },
 ];
-export const slotNames: Record<AvatarSlot, string> = {
-  outfit: 'Верх',
-  bottom: 'Низ',
-  shoe: 'Обувь',
-  hair: 'Стрижка',
-  dye: 'Окрашивание',
-  eyeStyle: 'Глаза',
-  brow: 'Брови',
-  nose: 'Нос',
-  freckles: 'Веснушки',
-  mark: 'Рисунок',
-  mustache: 'Усы',
-  beard: 'Борода',
-  gear: 'Головной убор',
-  eyewear: 'Очки',
-  earrings: 'Серьги',
-  neckwear: 'На шею',
-  skin: 'Оттенок кожи',
-  faceShape: 'Форма лица',
-  build: 'Телосложение',
-};
 type ColorKey = Exclude<keyof AvatarAppearance, AvatarSlot | 'base'> | 'skin';
 type ColorSlot = { key: ColorKey; palette: keyof typeof palettes; linked?: boolean };
 const colorSlots: Partial<Record<AvatarSlot, ColorSlot>> = {
@@ -52,11 +32,6 @@ const colorSlots: Partial<Record<AvatarSlot, ColorSlot>> = {
   earrings: { key: 'earringColor', palette: 'earrings' },
   neckwear: { key: 'neckColor', palette: 'earrings' },
 };
-interface Option {
-  label: string;
-  color?: string;
-}
-const labels: Record<AvatarSlot, Record<string, Option>> = options;
 // Each sheet follows the catalog order, with up to five cells per row.
 export function thumbnail(group: AvatarSlot | 'look', index: number, count: number) {
   const cols = Math.min(5, count);

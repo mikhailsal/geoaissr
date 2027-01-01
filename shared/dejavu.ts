@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { shortage } from './i18n/rules.ts';
 import { MAP_IDS } from './maps.ts';
 import { CAMERA_MODES, type PlayedCamera } from './camera.ts';
 import type { PrivateOpening } from './opening-view.ts';
@@ -71,7 +72,5 @@ export function dejavuShortage(
   filters?: DejavuFilters,
 ): string | null {
   if (count >= required) return null;
-  if (hasDejavuFilters(filters))
-    return `После фильтрации доступно ${String(count)}, нужно ${String(required)}. Ослабьте фильтры или уменьшите число раундов.`;
-  return `Для «Дежавю» не хватает общих панорам: доступно ${String(count)}, нужно ${String(required)}. Сыграйте этим составом обычную партию, уменьшите число раундов или смените регион.`;
+  return shortage(count, required, hasDejavuFilters(filters));
 }

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { enroll, startRooms } from './account-rooms-helpers';
 import { openRoundMenu, roundMapReady } from './helpers';
 import { readyInLobby } from './lobby-navigation';
@@ -146,7 +147,7 @@ test('room navigation fits the lobby and live round for the owner and player', a
   browser,
 }) => {
   const server = await startRooms();
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const start = await createLobby(page, guest, server.url);
     await guest.goto(page.url());
@@ -205,7 +206,7 @@ test('account lobby warnings fit between the room header and guest controls', as
   browser,
 }) => {
   const server = await startRooms();
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await createLobby(page, guest, server.url);
     await guest.goto(page.url());

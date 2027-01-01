@@ -19,7 +19,7 @@ test('Blink discards a late drive frame and the Detective can report and guess f
   await session.call('eyes', 'observe', {});
   expect(log.frames).toHaveLength(4);
   const move = await session.call('eyes', 'move', { heading: 90 });
-  expect(move.text).toContain('по памяти');
+  expect(move.text).toContain('from memory');
   expect(move.images).toBeUndefined();
   expect(session.state.opts.tracker.getPosition()).toEqual(start);
   expect((await session.call('eyes', 'look', { heading: 90 })).isError).toBe(true);
@@ -27,7 +27,7 @@ test('Blink discards a late drive frame and the Detective can report and guess f
   expect(log.frames).toHaveLength(4);
   expect(log.turns).toEqual([]);
   await session.call('eyes', 'report', REPORT);
-  expect((await session.call('brain', 'briefing', {})).text).toContain('по памяти');
+  expect((await session.call('brain', 'briefing', {})).text).toContain('from memory');
   await session.call('brain', 'final_guess', FINAL);
   expect(log.guesses[0]?.finalized).toBe(true);
 });
@@ -103,7 +103,7 @@ test('Blink wakes a pending briefing when the first image fails after expiry', a
   });
   const briefing = session.call('brain', 'briefing', {});
   await until(() => session.state.reportWaiters.length > 0);
-  expect((await session.call('eyes', 'observe', {})).text).toContain('по памяти');
+  expect((await session.call('eyes', 'observe', {})).text).toContain('from memory');
   expect((await briefing).text).toContain('final_guess');
   expect(log.frames).toHaveLength(0);
 });

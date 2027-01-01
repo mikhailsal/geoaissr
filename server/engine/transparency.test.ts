@@ -17,7 +17,7 @@ const TARGET = {
   lat: 48.85,
   lng: 2.35,
   countryId: '250',
-  countryNameRu: 'Франция',
+  countryName: 'France',
   map: 'standard' as const,
   region: 'world' as const,
   fakeSceneIndex: 0,
@@ -67,7 +67,7 @@ function lobbyRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
       type: 'player_join',
       playerId: 'host',
       secret: 'h',
-      name: 'Хост',
+      name: 'Host',
       color: 'p-1',
       isHost: true,
     },
@@ -79,7 +79,7 @@ function lobbyRoom(pauseEveryRounds = 1, rounds = 2): RoomState {
       type: 'player_join',
       playerId: 'guest',
       secret: 'g',
-      name: 'Гость',
+      name: 'Guest',
       color: 'p-2',
       isHost: false,
     },
@@ -170,7 +170,7 @@ test('draft checkpoints remain active and the latest draft is scored on timeout'
     lat: TARGET.lat,
     lng: TARGET.lng,
     explanation: '',
-    summary: 'Париж',
+    summary: 'Paris',
   };
   state = guess(state, latest);
   state = reduce(state, {
@@ -186,7 +186,7 @@ test('draft checkpoints remain active and the latest draft is scored on timeout'
   const entry = botResult(finish(state));
   expect(entry.roundScore).toBe(5000);
   expect(entry.usedDraft).toBe(true);
-  expect(entry.journal?.summary).toBe('Париж');
+  expect(entry.journal?.summary).toBe('Paris');
 });
 
 // protects=final overrides a draft and cannot be overwritten while terminal process accounting drains; fails_when=later draft/final changes the submitted coordinates; no_claim=does not prove process exit timing
@@ -443,8 +443,8 @@ test('the second block shows its own rounds and scores and the change in overall
   const block = present(projectView(current, 'host').results?.block);
   expect(block.rounds.map(({ roundNumber }) => roundNumber)).toEqual([3, 4]);
   expect(block.standings).toEqual([
-    { id: 'guest', name: 'Гость', blockScore: 2500, blockRank: 1, overallRank: 1, previousRank: 2 },
-    { id: 'host', name: 'Хост', blockScore: 1000, blockRank: 2, overallRank: 2, previousRank: 1 },
+    { id: 'guest', name: 'Guest', blockScore: 2500, blockRank: 1, overallRank: 1, previousRank: 2 },
+    { id: 'host', name: 'Host', blockScore: 1000, blockRank: 2, overallRank: 2, previousRank: 1 },
   ]);
   expect(block.rounds[0]?.entries.find(({ id }) => id === 'host')?.pinFeedback).toEqual(feedback);
   const hidden = projectView(
@@ -540,7 +540,7 @@ test('automatic pacing waits for a next-round player and resumes on join or reco
     type: 'player_join',
     playerId: 'new',
     secret: 'test',
-    name: 'Гость',
+    name: 'Guest',
     color: 'p-3',
     isHost: false,
   } as const;
@@ -652,7 +652,7 @@ test('an automatic countdown pauses if the last player leaves and restarts on a 
     type: 'player_join',
     playerId: 'new',
     secret: 'test',
-    name: 'Новый',
+    name: 'New',
     color: 'p-3',
     isHost: false,
   } as const;

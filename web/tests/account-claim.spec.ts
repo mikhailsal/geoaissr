@@ -1,6 +1,7 @@
 import { defaultAvatar } from '../../shared/avatar';
 import { historicalWin } from '../../test/fixtures/returning-profile';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { startRooms, submitLegacyClaim } from './account-rooms-helpers';
 
 const guest = {

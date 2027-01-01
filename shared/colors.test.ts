@@ -34,6 +34,7 @@ test('isColorAvailable rejects taken color and allows free color', () => {
 
 test('getParticipantColor resolves metadata and ink token', () => {
   const c = getParticipantColor('p-1');
+  expect(c.label).toBe('orange');
   expect(c.labelRu).toBe('оранжевый');
   expect(c.cssVar).toBe('--p-1');
 });

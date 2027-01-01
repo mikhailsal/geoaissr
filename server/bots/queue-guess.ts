@@ -26,8 +26,8 @@ export async function executeFinalGuess(
   enqueuedAt: number,
 ): Promise<ToolResponsePayload> {
   const guess = parseGuessInput(rawArgs);
-  if (!guess) return recordQueueFailure(st, 'Неверные координаты догадки.');
-  if (!(await awaitRoundStart(st))) return { text: 'Раунд уже завершён.', isError: true };
+  if (!guess) return recordQueueFailure(st, 'Invalid guess coordinates.');
+  if (!(await awaitRoundStart(st))) return { text: 'The round has already ended.', isError: true };
 
   const asked: MissingField[] = [];
   const blind = isBlindCall(st, enqueuedAt);
@@ -49,5 +49,5 @@ export async function executeFinalGuess(
   st.checkpoints += 1;
   st.finalized = finalized;
   if (!finalized) return { text: correctionText('final_guess', missing), isError: true };
-  return { text: 'Окончательная догадка принята.' };
+  return { text: 'Final guess accepted.' };
 }

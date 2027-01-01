@@ -67,7 +67,7 @@ test('missing or unsafe models do not expose bot settings or invent a model from
     includeWinTable: true,
   });
   expect(stats?.winTable).toEqual([
-    { name: 'Неизвестная модель', isAi: true, wins: 2, games: 2 },
+    { name: 'Unknown model', isAi: true, wins: 2, games: 2 },
     { name: 'primary', isAi: true, wins: 1, games: 1 },
     { name: 'Оля', isAi: false, isSelf: true, wins: 0, games: 3 },
   ]);

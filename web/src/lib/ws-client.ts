@@ -1,4 +1,5 @@
 import type { WsClientCallbacks } from './ws-client-callbacks';
+import { localizeServerMessage } from '../i18n/service';
 import { ConnectionTelemetry } from './telemetry';
 import { socketUrl, viewportInDevicePixels } from './nmpz-viewport';
 import { accountRoomId, returnToDirectory } from './account-room';
@@ -297,7 +298,7 @@ export class GeoWsClient {
         return;
       }
       // Kept outside the try block: an exception in a message handler is a bug and must stay visible.
-      this.handleMessage(msg);
+      this.handleMessage(localizeServerMessage(msg));
     });
 
     ws.addEventListener('close', (event) => {

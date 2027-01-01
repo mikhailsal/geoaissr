@@ -1,4 +1,5 @@
 import type { EffortLevel } from './bot-tools.ts';
+import { detectiveEyesProblem, engine, harnessUnavailable } from './i18n/engine.ts';
 import type { HarnessCatalogEntry } from './protocol.ts';
 import type { HarnessId } from './storage-schemas.ts';
 
@@ -81,7 +82,7 @@ export function apiRoleProblem(slot: {
   eyes?: Pick<RoleModel, 'harness'> | null;
 }): string | undefined {
   if (slot.eyes?.harness === 'api' || (slot.harness === 'api' && slot.playStyle === 'detective')) {
-    return 'Для моделей API доступен только стиль «Интуит».';
+    return engine.en.intuitOnly;
   }
   return undefined;
 }
@@ -99,14 +100,14 @@ export function harnessProblem(
   for (const id of slotHarnesses(slot)) {
     const entry = catalog.find((h) => h.id === id);
     if (entry?.available) continue;
-    const reason = entry?.reason ?? `Харнесс ${id} недоступен`;
-    return id === slot.harness ? reason : `Глаза детектива: ${reason}`;
+    const reason = entry?.reason ?? harnessUnavailable(id);
+    return id === slot.harness ? reason : detectiveEyesProblem(reason);
   }
   return undefined;
 }
 
 /**
- * What «Проверить зрение» tests: the process that sees the frames. For a Detective these are the
+ * What “Check vision” tests: the process that sees the frames. For a Detective these are the
  * eyes, at the effort they play with.
  */
 export function visionSubject(slot: RoleSlot): RoleModel & { effort: EffortLevel } {

@@ -59,7 +59,7 @@ export class StorageError extends GeoError {
     super({
       code,
       causeDetail: counts ? blocker + ' ' + JSON.stringify(counts) : blocker,
-      what: blocker === 'write_rejected' ? 'не удалось сохранить изменения' : undefined,
+      what: blocker === 'write_rejected' ? 'could not save changes' : undefined,
     });
   }
 }

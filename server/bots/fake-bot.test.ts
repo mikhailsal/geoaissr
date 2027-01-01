@@ -15,7 +15,8 @@ const target = {
   lat: 48,
   lng: 2,
   panoId: 'p',
-  countryNameRu: 'Франция',
+  countryId: 'iso:FR',
+  countryName: 'France',
   fakeSceneIndex: 0,
 } as RoundTarget;
 const slot = { id: 'b1', harness: 'claude', imageSize: 256, personalityPreset: 'neutral' };
@@ -47,6 +48,11 @@ test('the fake bot produces a complete journal with every shift effect and a mov
   expect(journal.slice(1).every((s) => s.reason)).toBe(true);
   const effects = journal.flatMap((s) => s.shifts?.map((x) => x.effect) ?? []).sort();
   expect(effects).toEqual(['excluded', 'stronger', 'weaker']);
+  expect(journal[2]?.shifts).toContainEqual({
+    version: 'France',
+    effect: 'stronger',
+    because: 'The signs matched the road markings.',
+  });
   expect(journal[1]?.movedKm).toBeGreaterThan(0);
   const final = events.find((e) => e.type === 'bot_guess_recorded' && e.finalized !== false);
   expect(final?.type === 'bot_guess_recorded' && final.guess.summary).toBeTruthy();
@@ -80,7 +86,7 @@ test('fake NMPZ Intuit records a single observation at step zero', async () => {
   expect(journal[0]).toMatchObject({ index: 0, kind: 'observe', findingState: 'recorded' });
   expect(journal[0]?.frames).toHaveLength(1);
   expect(journal[0]?.finding).toBeTruthy();
-  expect(journal[0]?.finding).not.toMatch(/шаг по дороге|приближение|перемещение/i);
+  expect(journal[0]?.finding).not.toMatch(/step down the road|zoom|move/i);
   expect(events.some((e) => e.type === 'bot_turns_updated')).toBe(false);
   expect(events.some((e) => e.type === 'bot_guess_recorded' && e.finalized !== false)).toBe(true);
 });

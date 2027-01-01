@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import { EyeOff, MoreVertical, Undo2 } from '@lucide/svelte';
   import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
   import { formatMatchDate } from '../lib/statistics';
@@ -43,7 +45,7 @@
   class="trigger"
   bind:this={trigger}
   {disabled}
-  aria-label={`Действия с партией · ${formatMatchDate(game.endedAt)}`}
+  aria-label={`${stats.gameActions} · ${formatMatchDate(game.endedAt)}`}
   aria-haspopup="menu"
   aria-expanded={expanded}
   popovertarget={menuId}
@@ -58,7 +60,7 @@
   id={menuId}
   popover="auto"
   role="menu"
-  aria-label="Действия с партией"
+  aria-label={stats.gameActions}
   bind:this={menu}
   ontoggle={toggle}
 >
@@ -79,12 +81,12 @@
     }}
   >
     {#if excluded}
-      <Undo2 size={17} aria-hidden="true" />Вернуть в статистику
+      <Undo2 size={17} aria-hidden="true" />{stats.restore}
     {:else}
-      <EyeOff size={17} aria-hidden="true" />Исключить из статистики
+      <EyeOff size={17} aria-hidden="true" />{stats.exclude}
     {/if}
   </button>
-  <p>Только для вас. Таблица побед не изменится.</p>
+  <p>{stats.private}</p>
 </div>
 
 <style>

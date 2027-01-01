@@ -1,3 +1,4 @@
+import { vision } from './i18n/vision.ts';
 import { z } from 'zod';
 import { AVATAR_GESTURES, avatarAppearanceSchema } from './avatar.ts';
 import { PARTICIPANT_COLOR_IDS } from './colors.ts';
@@ -10,10 +11,7 @@ export const participantNameSchema = z
   .trim()
   .min(1)
   .max(MAX_NICK_LEN)
-  .refine(
-    (value) => !hasTerminalControlCharacters(value),
-    'Имя не должно содержать управляющие символы',
-  );
+  .refine((value) => !hasTerminalControlCharacters(value), vision.en.nameControls);
 
 // Parse old clients too so they receive an explicit upgrade error.
 const entryClient = {

@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { scoreGhostsForRound } from './ghost-results.ts';
 import { scoredComparison } from './result-comparisons.ts';
 import { archiveOpening } from './opening-view.ts';
@@ -44,7 +45,7 @@ export function closeThinkingBot(
   timeoutReason: { abort: string; termination: string },
 ): BotRoundState {
   if (hasFinalGuess(bot)) {
-    return { ...bot, status: 'done', terminationReason: 'завершил ход', finishedAt: now };
+    return { ...bot, status: 'done', terminationReason: engine.en.finished, finishedAt: now };
   }
   return {
     ...bot,
@@ -367,7 +368,7 @@ export function finishActiveRoundToResults(
           lat: target.lat,
           lng: target.lng,
           countryId: target.countryId,
-          countryNameRu: target.countryNameRu,
+          countryName: target.countryName,
           map: target.map,
           region: target.region,
           fakeSceneIndex: target.fakeSceneIndex,
@@ -459,7 +460,7 @@ export function buildMatchRecord(state: RoomState, now: number): MatchRecord {
       roundNumber: r.roundNumber,
       targetLat: r.target.lat,
       targetLng: r.target.lng,
-      countryNameRu: r.target.countryNameRu,
+      countryName: r.target.countryName,
       humanWaitMs: r.humanWaitMs,
       bots: r.botTelemetry,
       answers: archiveAnswers(r),

@@ -22,7 +22,7 @@ function formatRound(index: number, round: SampledRound, links: boolean): string
       ? 'no town within 300 km'
       : `nearest town ${round.nearestTownKm} km (${round.nearestTownPopulation ?? 0} people)`;
   const link = links ? `  https://www.google.com/maps/@${round.lat},${round.lng},15z` : '';
-  return `${String(index).padStart(3)}  ${round.countryNameRu}  ${round.inSettlement ? 'settlement' : 'open land'}  ${town}  lookups ${round.lookups}  ${round.seconds.toFixed(1)} s${link}`;
+  return `${String(index).padStart(3)}  ${round.countryName}  ${round.inSettlement ? 'settlement' : 'open land'}  ${town}  lookups ${round.lookups}  ${round.seconds.toFixed(1)} s${link}`;
 }
 
 function formatSummary(summary: SampleSummary): string {
@@ -30,7 +30,7 @@ function formatSummary(summary: SampleSummary): string {
     summary.inSettlementShare === null ? 'n/a' : `${Math.round(summary.inSettlementShare * 100)}%`;
   const top = summary.countries
     .slice(0, 12)
-    .map((c) => `${c.nameRu} ${c.rounds}`)
+    .map((c) => `${c.name} ${c.rounds}`)
     .join(', ');
   return [
     `map ${summary.map}, region ${summary.region}: ${summary.roundsFound} of ${summary.roundsAsked} rounds found`,

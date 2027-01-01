@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { haversineDistanceKm } from '../../shared/score';
@@ -39,7 +40,8 @@ function bonusRounds() {
   ];
   return guesses.map(({ target, ...pin }, index) => ({
     roundNumber: index + 1,
-    countryNameRu: index === 1 ? 'Чили' : 'Франция',
+    countryId: index === 1 ? 'CHL' : 'FRA',
+    countryName: index === 1 ? 'Chile' : 'France',
     targetLat: target.lat,
     targetLng: target.lng,
     humanWaitMs: null,

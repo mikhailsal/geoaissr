@@ -1,5 +1,6 @@
 import { capture } from './results-screens';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './russian-ui';
 import { enroll, startRooms } from './account-rooms-helpers';
 import { closeLobbyDialog } from './lobby-navigation';
 
@@ -56,6 +57,15 @@ test('the account menu keeps a brown profile through reload and statistics', asy
     await expect(
       directory.getByRole('button', { name: 'Аккаунт · Алтай @atlas' }).getByRole('img'),
     ).toHaveCSS('background-color', 'rgb(12, 166, 120)');
+    await directory.getByRole('button', { name: 'Аккаунт · Алтай @atlas' }).click();
+    const language = seated.getByRole('combobox', { name: 'Язык интерфейса', exact: true });
+    await expect(language).toHaveValue('ru');
+    await Promise.all([directory.waitForEvent('domcontentloaded'), language.selectOption('en')]);
+    await expect(directory.locator('html')).toHaveAttribute('lang', 'en');
+    await directory.getByRole('button', { name: 'Account · Алтай @atlas', exact: true }).click();
+    await expect(
+      directory.getByRole('combobox', { name: 'Interface language', exact: true }),
+    ).toHaveValue('en');
     await directory.close();
   } finally {
     await server.stop();

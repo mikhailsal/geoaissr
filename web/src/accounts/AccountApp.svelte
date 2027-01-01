@@ -1,8 +1,14 @@
 <script lang="ts">
+  import { roomText, shellText } from '../i18n/shell';
   import { onMount } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
   import LeaveWarning from './LeaveWarning.svelte';
-  import { createDirectoryRefresh, returnToDirectory } from '../lib/account-room';
+  import {
+    bindRoomProfile,
+    clearRoomProfile,
+    createDirectoryRefresh,
+    returnToDirectory,
+  } from '../lib/account-room';
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
   import { provideAccount } from './context';
@@ -73,7 +79,7 @@
     roomProfile = undefined;
     const url = new URL(location.href);
     url.searchParams.delete('room');
-    history.replaceState(null, '', url);
+    clearRoomProfile(url);
   }
   function finishPending(session: AccountSession, resumeRoom: boolean) {
     if (!resumeRoom) discardRoomIntent();
@@ -100,7 +106,7 @@
     if (player && diagnosticsChallenge !== undefined) {
       if (hasRoomIntent()) {
         roomProfile = player.profileId;
-        history.replaceState({ pendingRoomProfile: roomProfile }, '');
+        bindRoomProfile(roomProfile);
       }
       pending = { account: player, challenge: diagnosticsChallenge };
     }
@@ -123,9 +129,8 @@
   function stale() {
     retainedPano = null;
     playing = false;
-    history.replaceState(null, '', '/');
-    error =
-      directory?.revokedRoom?.id === target ? '' : 'Комната закрыта или место больше не доступно.';
+    clearRoomProfile('/');
+    error = directory?.revokedRoom?.id === target ? '' : roomText.seatLost;
   }
   function failed(e: unknown) {
     if (e instanceof RequestError && e.status === 401) void denied();
@@ -147,7 +152,7 @@
       if (seq !== directoryGeneration) return;
       refreshError = '';
       if (account.profileId !== session.account.profileId) {
-        location.replace('/');
+        returnToDirectory();
         return;
       }
       const lostSeat =
@@ -170,6 +175,9 @@
     endSession: activity.endSession,
     get account() {
       return account;
+    },
+    get hasRetainedPano() {
+      return retainedPano !== null;
     },
     get directory() {
       return directory;
@@ -200,7 +208,7 @@
           expectedProfileId: a.profileId,
         });
         if (nav !== navigation) return;
-        if (!result.ok) throw new RequestError(409, 'Не удалось войти в комнату.');
+        if (!result.ok) throw new RequestError(409, roomText.joinFailed);
         playing = true;
       }
     } catch (e) {
@@ -208,14 +216,14 @@
       if (e instanceof RequestError && e.status === 412) {
         signedOut();
         loading = true;
-        location.replace('/');
+        returnToDirectory();
         return;
       }
       if (e instanceof RequestError && e.status === 401) {
         failed(e);
         return;
       }
-      history.replaceState(null, '', '/');
+      clearRoomProfile('/');
       if (e instanceof RequestError && e.status === 404) missingRoom = true;
       else failed(e);
     }
@@ -246,7 +254,7 @@
     }
   }
   const exit: ExitRoom = async (action, roomId, options) => {
-    if (action === 'close' && !window.confirm('Закрыть комнату для всех игроков?')) return;
+    if (action === 'close' && !window.confirm(roomText.confirmClose)) return;
     const nav = navigation;
     options?.onConfirmed?.();
     try {
@@ -314,21 +322,21 @@
       onclick={(event) => {
         toggleDirectory(event);
         if (retainedPano) dismiss?.();
-      }}>К комнатам</a
+      }}>{shellText.backToRooms}</a
     >
   {/snippet}
   {#snippet roomActions(dismiss?: () => void, view?: ClientViewState | null)}
-    <nav bind:this={roomNav} class="account-game-nav" aria-label="Навигация комнаты">
+    <nav bind:this={roomNav} class="account-game-nav" aria-label={roomText.navigation}>
       {@render roomBack(dismiss)}
       {#if current && target && account}
         {#if current.ownerId !== account.profileId}
           {#if view}<LeaveWarning phase={view.phase} {view} />{/if}
           <button class="btn btn-danger" onclick={() => exit('leave', current.id)}
-            >Покинуть комнату</button
+            >{shellText.leaveRoom}</button
           >{/if}
         {#if current.ownerId === account.profileId || account.isOwner}<button
             class="btn btn-danger"
-            onclick={() => exit('close', current.id)}>Закрыть комнату</button
+            onclick={() => exit('close', current.id)}>{shellText.closeRoom}</button
           >{/if}{/if}
       {#if error || refreshError}
         <span role="alert" use:revealError>{error || refreshError}</span>
@@ -343,14 +351,14 @@
         class="btn"
         onclick={() => {
           error = '';
-        }}>Понятно</button
+        }}>{shellText.gotIt}</button
       >
     </div>
   {/if}
   {#if retainedPano}
     <dialog
       class="room-directory"
-      aria-label="Комнаты"
+      aria-label={shellText.rooms}
       use:showDirectory
       onclose={() => {
         if (account && retainedPano) takeRoomDraft(account.profileId);
@@ -377,7 +385,7 @@
     {#if error || refreshError}
       <p class="panel account-card" role="alert">{error || refreshError}</p>
     {/if}
-    {#if loading}<p role="status">Загрузка…</p>
+    {#if loading}<p role="status">{shellText.loading}</p>
     {:else if !account}
       {#key navigation}
         {#if pending}
@@ -399,7 +407,7 @@
     {:else}
       {#if archive}<Statistics
           profileToken=""
-          backLabel="К комнатам"
+          backLabel={shellText.backToRooms}
           onClose={() => {
             archive = false;
           }}

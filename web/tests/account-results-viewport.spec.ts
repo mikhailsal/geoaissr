@@ -1,5 +1,6 @@
 import { capture } from './results-screens';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { enroll, expectNoRoomBar, startRooms, watchRoomBar } from './account-rooms-helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 
@@ -83,13 +84,17 @@ async function checkActions(page: Page, name: string, screen: string) {
   await button(page, 'Профиль').click();
   const account = page.getByRole('dialog', { name: 'Аккаунт', exact: true });
   await expect(account.getByRole('button', { name: 'Выйти из аккаунта' })).toBeVisible();
+  const language = account.getByRole('combobox', { name: 'Язык интерфейса', exact: true });
   if (screen === 'final') {
+    await expect(language).toBeEnabled();
+    await expect(language).toHaveValue('ru');
     await account.getByRole('button', { name: 'Изменить профиль' }).click();
     const editor = page.getByRole('dialog', { name: 'Профиль', exact: true });
     await expect(editor.getByLabel('Имя', { exact: true })).toBeEditable();
     await closeLobbyDialog(editor);
   } else {
     await expect(account.getByText(/Имя и цвет можно изменить/)).toBeVisible();
+    await expect(language).toHaveCount(0);
     await closeLobbyDialog(account);
   }
   const menu = await openLobbyDialog(page, 'Комната');

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import { openRoundRoster } from './round-roster';
 
@@ -14,6 +15,9 @@ test('short desktop keeps each HP line reachable below the wrapped heading', asy
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
+    await expect(page.locator('.round-header .location')).toContainText(
+      'Демократическая Республика Конго',
+    );
     const locationBottom = await page
       .locator('.round-header .location')
       .evaluate((el) => el.getBoundingClientRect().bottom);

@@ -115,7 +115,7 @@ async function fetchStaticWithRetry(
   const attempts = replay ? 1 : STATIC_FRAME_ATTEMPTS;
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (options && !options.stillWanted()) throw new Error('Подготовка раунда отменена');
+    if (options && !options.stillWanted()) throw new Error('Round preparation cancelled');
     const reserved = options?.reserve?.(1) ?? quotaManager.tryReserveStatic(1, replay);
     if (!reserved) {
       throw new GeoError({
@@ -139,7 +139,7 @@ async function fetchStaticWithRetry(
       }
       if (res.status === 404) {
         if (options?.revisit) throw new RevisitUnavailable();
-        throw new Error('Панорама для этого ракурса недоступна (404)');
+        throw new Error('Panorama unavailable for this view (404)');
       }
       if (res.status >= 500) {
         lastErr = new Error(`HTTP ${res.status}`);
@@ -287,7 +287,7 @@ async function validateNmpzImage(jpeg: Buffer, dimensions: FrameSize): Promise<B
     // JPEG headers can be valid even when scan data is truncated. Keep the original bytes.
     await image.raw().toBuffer();
   } catch {
-    throw new Error('Street View вернул неподходящий кадр NMPZ');
+    throw new Error('Street View returned an invalid NMPZ frame');
   }
   return jpeg;
 }
@@ -342,7 +342,7 @@ function nmpzObserveView({
   heading,
   replay,
 }: NonNullable<RoundTarget['nmpzFrame']>): RenderedBotImage {
-  if (!jpeg.length) throw new Error('Нет кадра NMPZ для ИИ');
+  if (!jpeg.length) throw new Error('No NMPZ frame available for the bot');
   const id = url.slice('/thumb/'.length);
   return {
     jpeg,
@@ -350,7 +350,7 @@ function nmpzObserveView({
     thumbUrl: url,
     fullId: id,
     fullUrl: url,
-    label: `Азимут ${heading}°`,
+    label: `Heading ${heading}°`,
     ...(replay && { replay }),
   };
 }

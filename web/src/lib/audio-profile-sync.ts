@@ -1,3 +1,4 @@
+import { soundText } from '../i18n/shell';
 import { DEFAULT_AUDIO_PREFERENCES, type AudioPreferences } from './audio-catalog';
 import { normalizeAudioPreferences } from './audio-preferences';
 
@@ -108,7 +109,7 @@ export class AudioProfileSync {
       return;
     }
     if (ack.result !== 'ok') {
-      this.error = 'Не удалось сохранить звук в профиле.';
+      this.error = soundText.failed;
       this.emit();
       return;
     }

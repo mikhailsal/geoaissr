@@ -8,7 +8,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { StoredProfile } from '../../shared/storage-schemas';
 import { enroll, startRooms } from './account-rooms-helpers';
 import { capture } from './results-screens';
@@ -204,7 +205,7 @@ test('an invited player can tap the explanation and still needs to accept', asyn
   browser,
 }) => {
   const app = await startRooms();
-  const page = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  const page = await ruPage(browser, { hasTouch: true, viewport: { width: 390, height: 844 } });
   try {
     await enroll(owner, app.url, 'owner');
     const invitation = await ownerAction(owner, 'account/invite');
@@ -269,7 +270,7 @@ test('verified login preserves a room link, retries acceptance and starts report
   browser,
 }) => {
   const app = await startRooms(undefined, [], seedAccounts);
-  const page = await browser.newPage();
+  const page = await ruPage(browser);
   try {
     await enroll(owner, app.url, 'owner');
     const created = await ownerAction(owner, 'rooms/create', { name: 'Атлас' });
@@ -332,7 +333,7 @@ test('password reset leaves a pending profile pending on sign-in and reload', as
   browser,
 }) => {
   const app = await startRooms(undefined, [], seedAccounts);
-  const page = await browser.newPage();
+  const page = await ruPage(browser);
   try {
     await enroll(owner, app.url, 'owner');
     const reset = await ownerAction(owner, 'account/issue-reset', { profileId: 'synthetic-alice' });
@@ -410,7 +411,7 @@ for (const action of ['switch', 'logout', 'switch then logout', 'switch then rel
     const app = await startRooms(undefined, [], (dataDir) => {
       seedAccounts(dataDir, 'boris');
     });
-    const owner = await browser.newPage();
+    const owner = await ruPage(browser);
     const other = await context.newPage();
     try {
       await enroll(owner, app.url, 'owner');
@@ -481,8 +482,8 @@ test('a pending room link survives reload and acceptance by the same profile els
   browser,
 }) => {
   const app = await startRooms(undefined, [], seedAccounts);
-  const owner = await browser.newPage();
-  const device = await browser.newPage();
+  const owner = await ruPage(browser);
+  const device = await ruPage(browser);
   try {
     await enroll(owner, app.url, 'owner');
     const created = await ownerAction(owner, 'rooms/create', { name: 'Атлас' });
@@ -630,7 +631,7 @@ test('pending logout after acceptance on another device revokes only the origina
   browser,
 }) => {
   const app = await startRooms(undefined, [], seedAccounts);
-  const device = await browser.newPage();
+  const device = await ruPage(browser);
   try {
     const root = new URL('/', app.url).href;
     const calls = watchRequests(page);
@@ -709,7 +710,7 @@ test('accepted profiles skip the checkbox on reload, later login and another dev
   browser,
 }) => {
   const app = await startRooms(undefined, [], seedAccounts);
-  const device = await browser.newPage();
+  const device = await ruPage(browser);
   try {
     const root = new URL('/', app.url).href;
     await page.goto(root);

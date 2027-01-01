@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { startRooms, submitLegacyClaim } from './account-rooms-helpers';
 import { capture } from './results-screens';
@@ -13,9 +14,15 @@ const guest = {
 
 function overviewHistory() {
   // Three scored rounds per country qualify all five for the leaderboard beside the chart.
-  const countries = ['Япония', 'Франция', 'Канада', 'Германия', 'Италия'];
+  const countries = [
+    ['JPN', 'Japan'],
+    ['FRA', 'France'],
+    ['CAN', 'Canada'],
+    ['DEU', 'Germany'],
+    ['ITA', 'Italy'],
+  ] as const;
   const now = Date.now();
-  return countries.flatMap((countryNameRu, index) =>
+  return countries.flatMap(([countryId, countryName], index) =>
     [0, 1, 2].map((visit) => {
       const match = historicalWin(guest);
       const self = match.participants[0];
@@ -38,7 +45,8 @@ function overviewHistory() {
       self.rank = 2;
       match.participants.push(peer);
       match.humanVsAi.humansTotal += totalScore;
-      round.countryNameRu = countryNameRu;
+      round.countryId = countryId;
+      round.countryName = countryName;
       round.answers = match.participants.map(({ id, totalScore, totalDistanceKm }) => ({
         id,
         roundScore: totalScore,

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+  import { countryLabel } from '../i18n/geography';
+
   import { ghostName } from '../lib/ghost';
   import { getParticipantColor } from '$shared/colors';
   import type { RoundResultEntryView } from '$shared/protocol';
@@ -15,7 +18,7 @@
   import PreviousPins from './PreviousPins.svelte';
   import { previousAnswer } from '../lib/previous-answer';
   import type { PreviousPin, Project } from '../lib/previous-pins';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   type MapEntry = Pick<
     RoundResultEntryView,
@@ -28,7 +31,7 @@
     roundNumber: number;
     targetLat: number;
     targetLng: number;
-    countryNameRu: string;
+    countryName: string;
     entries: readonly MapEntry[];
     selectedEntryId: string | null;
     revealNowCount: number;
@@ -45,7 +48,7 @@
     roundNumber,
     targetLat,
     targetLng,
-    countryNameRu,
+    countryName,
     entries,
     selectedEntryId,
     revealNowCount,
@@ -128,7 +131,7 @@
     });
     out.push({
       id: '__target__',
-      label: countryNameRu,
+      label: countryLabel(countryName),
       lat: targetLat,
       lng: targetLng,
       fillHex: '',
@@ -156,7 +159,7 @@
   $effect(() => {
     if (googleKey === null || !googleHost) return;
     if (!googleKey) {
-      mapErr = RU.round.mapsBlocked;
+      mapErr = UI.round.mapsBlocked;
       return;
     }
     let cancelled = false;
@@ -173,8 +176,8 @@
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg = err instanceof Error ? err.message : RU.round.mapLoadError;
-        mapErr = RU.round.mapLoadError;
+        const msg = err instanceof Error ? err.message : UI.round.mapLoadError;
+        mapErr = UI.round.mapLoadError;
         hadMapError = true;
         onClientError?.('maps_js', 'results_map_load', msg);
       });
@@ -189,7 +192,7 @@
     if (offline || !controller) return;
     const sameMap = drawn?.on === controller && drawn.fitKey === fitKey;
     const overlayKey = JSON.stringify([
-      countryNameRu,
+      countryName,
       selectedEntryId,
       visibleEntries.map((e) => [e.id, e.lat, e.lng, e.color, e.name, e.isGhost]),
     ]);
@@ -213,7 +216,7 @@
       };
     });
     controller.render(
-      { lat: targetLat, lng: targetLng, label: countryNameRu },
+      { lat: targetLat, lng: targetLng, label: countryLabel(countryName) },
       pins,
       selectedEntryId,
       sameMap ? undefined : [...withCoordsWorstFirst, ...previousPins],
@@ -233,7 +236,7 @@
       {trails}
       {fitKey}
       testId="offline-results-map"
-      ariaLabel="Карта результатов раунда"
+      ariaLabel={resultText.roundMap}
       onMarkerClick={(id: string) => {
         if (id === '__target__') {
           window.open(buildStreetViewUrl(targetLat, targetLng), '_blank', 'noopener,noreferrer');

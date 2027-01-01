@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { dejavu } from '../i18n/lobby';
   import type { ClientViewState } from '$shared/protocol';
   import { MAX_PARTICIPANTS } from '$shared/participant-limits';
   import { unranked, type GhostAction } from '../lib/ghost';
+  import { formatNumber } from '../i18n/format';
   import Avatar from './Avatar.svelte';
   import GhostBadge from './GhostBadge.svelte';
 
@@ -21,8 +23,7 @@
 <div class="roster">
   <p data-testid="ghost-unranked">{unranked}</p>
   <p>
-    Нужен хотя бы один призрак. Берём последние подходящие ответы из общих партий всех игроков. Если
-    включён пуш, ваш ответ может сократить время призраку, а его ответ — вам.
+    {dejavu.ghostHint}
   </p>
   {#each ghosts as seat (seat.id)}
     <div class="seat" data-testid="ghost-seat">
@@ -35,10 +36,10 @@
           class="btn"
           data-testid="ghost-remove"
           disabled={!connected}
-          aria-label={`Убрать призрака: ${seat.name}`}
+          aria-label={`${dejavu.removeGhost}: ${seat.name}`}
           onclick={() => {
             onGhost({ ghostId: seat.id });
-          }}>Убрать</button
+          }}>{dejavu.remove}</button
         >
       {/if}
     </div>
@@ -49,11 +50,11 @@
       class="btn"
       data-testid="ghost-add"
       aria-expanded={open}
-      onclick={() => (open = !open)}>Добавить призрака</button
+      onclick={() => (open = !open)}>{dejavu.add}</button
     >
     {#if open}
-      <p>Выберите «Мой призрак», чтобы показать свои прошлые ответы всем в этой партии.</p>
-      {#if full}<p role="status">Все места заняты.</p>{/if}
+      <p>{dejavu.share}</p>
+      {#if full}<p role="status">{dejavu.full}</p>{/if}
       {#each view.ghostChoices as choice (choice.token)}
         <button
           type="button"
@@ -64,10 +65,11 @@
             onGhost({ token: choice.token });
           }}
         >
-          {choice.self ? 'Мой призрак' : choice.name} · Панорам: {choice.count}
+          {choice.self ? dejavu.mine : choice.name} · {dejavu.panoramas}
+          {formatNumber(choice.count)}
         </button>
       {:else}
-        <p>Нет других доступных призраков. Попробуйте изменить правила или регион.</p>
+        <p>{dejavu.unavailable}</p>
       {/each}
     {/if}
   {/if}

@@ -17,12 +17,17 @@ import { connectBridgeMcp, type McpToolCallResult } from './fake-harness.ts';
 type CallTool = (name: string, args: Record<string, unknown>) => Promise<McpToolCallResult>;
 
 const POINT = { lat: 48.1, lng: 11.5 };
-const CAMERA = { heading: 90, pitch: 0, fov: 60, hypothesis: 'Проверяю дорожный знак справа.' };
+const CAMERA = {
+  heading: 90,
+  pitch: 0,
+  fov: 60,
+  hypothesis: 'Checking the road sign on the right.',
+};
 
 function slot(moveLimit: number): BotSlotConfig {
   return {
     id: 'slot-j',
-    name: 'Журнал',
+    name: 'Journal',
     color: 'p-4',
     harness: 'claude',
     model: 'haiku',
@@ -69,7 +74,7 @@ async function withBridgeBot(
     thumbStore: createThumbStore(),
   });
   const images: BotImageService = opts.brokenLook
-    ? { ...baseImages, getLookView: () => Promise.reject(new Error('Кадр недоступен')) }
+    ? { ...baseImages, getLookView: () => Promise.reject(new Error('Frame unavailable')) }
     : baseImages;
   const launch = { apiUrl: '', token: '' };
   const runner = createBotRunner({
@@ -121,8 +126,8 @@ async function withBridgeBot(
 const FINAL = {
   lat: 48.14,
   lng: 11.58,
-  finding: 'Знак на немецком и баварские флаги.',
-  summary: 'Я увидел немецкий знак и баварские флаги, поэтому ставлю под Мюнхен.',
+  finding: 'German sign and Bavarian flags.',
+  summary: 'I saw a German sign and Bavarian flags, so I am guessing near Munich.',
 };
 
 test('a look without a finding is corrected once over the bridge, then accepted with a marker', async () => {
@@ -137,7 +142,7 @@ test('a look without a finding is corrected once over the bridge, then accepted 
       expect(bounced.isError).toBe(true);
       expect(textOf(bounced)).toContain('GEO_BOT_JOURNAL_FIELD_MISSING');
       expect(textOf(bounced)).toContain('finding');
-      expect(textOf(bounced)).toContain('новый operation_id');
+      expect(textOf(bounced)).toContain('new operation_id');
       expect(await callTool('look', attempt)).toEqual(bounced);
       const correction = { ...attempt, operation_id: 'a2' };
       const accepted = await callTool('look', correction);
@@ -167,7 +172,7 @@ test('with a zero move limit the final finding lands on the first-look step', as
     const look = await callTool('look', {
       ...CAMERA,
       operation_id: 'a1',
-      finding: 'Видны горы.',
+      finding: 'Mountains are visible.',
       current_guess: POINT,
     });
     expect(look.isError).toBe(true);
@@ -184,15 +189,19 @@ test('with a zero move limit the final finding lands on the first-look step', as
 test('an unavailable look frame keeps the accepted finding and a retry does not duplicate it', async () => {
   const events = await withBridgeBot({ moveLimit: 4, brokenLook: true }, async (callTool) => {
     await callTool('observe', {});
-    const args = { ...CAMERA, finding: 'Видны горы и ели.', current_guess: POINT };
+    const args = {
+      ...CAMERA,
+      finding: 'Mountains and fir trees are visible.',
+      current_guess: POINT,
+    };
     const first = await callTool('look', { ...args, operation_id: 'a1' });
     expect(first.isError).toBe(true);
-    expect(textOf(first)).toContain('Кадр недоступен');
+    expect(textOf(first)).toContain('Frame unavailable');
     await callTool('look', { ...args, operation_id: 'a2' });
     expect((await callTool('final_guess', FINAL)).isError ?? false).toBe(false);
   });
   const lookFindings = events.filter(
-    (e) => e.type === 'bot_finding' && e.finding === 'Видны горы и ели.',
+    (e) => e.type === 'bot_finding' && e.finding === 'Mountains and fir trees are visible.',
   );
   expect(lookFindings).toHaveLength(1);
   expect(lookFindings[0]?.type === 'bot_finding' && lookFindings[0].turn).toBe(0);

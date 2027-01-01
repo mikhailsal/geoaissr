@@ -88,7 +88,7 @@ function resultsAt(finishedAt: number, confirmedIds: string[] = []): ClientViewS
   const results = {
     targetLat: 48.8566,
     targetLng: 2.3522,
-    countryNameRu: 'Франция',
+    countryName: 'France',
     entries: [],
     completion: { finishedAt, confirmedIds },
     humanVsAi: { visible: false, humansRound: 0, aiRound: 0, humansTotal: 0, aiTotal: 0 },
@@ -480,7 +480,7 @@ test('results do not replay the viewer, heard confirmations or restored confirma
   expect(output.cues).toEqual(beforeDisconnect);
 });
 
-// Value: protects=only fresh «Готов» clicks between rounds play cues, not repeated or restored
+// Value: protects=only fresh «Ready» clicks between rounds play cues, not repeated or restored
 // snapshots; fails_when=the viewer or opponent loses the cue, or snapshots replay old ones.
 test('ready clicks on round results are announced once each', () => {
   const output = new FakeOutput();

@@ -39,11 +39,11 @@ export interface MoveTracker {
 }
 
 const NO_ROAD_MESSAGE =
-  'В этом направлении не найдена соседняя панорама дороги. Ход не списан, выберите другой азимут или осмотритесь через look.';
+  'No adjacent road panorama was found in this direction. No turn spent. Choose another heading or use look.';
 /** The search stopped before the first hop: nothing says the road is missing. */
 const NO_TIME_MESSAGE =
-  'Сервер не успел найти панораму дороги в этом направлении. Ход не списан, повторите move или выберите другой азимут.';
-const ROUND_OVER_MESSAGE = 'Раунд уже завершён.';
+  'The server timed out looking for a road panorama in this direction. No turn spent. Retry move or choose another heading.';
+const ROUND_OVER_MESSAGE = 'The round has already ended.';
 
 export function createMoveTracker(opts: {
   initial: { panoId: string; lat: number; lng: number; fakeSceneIndex: number };
@@ -80,7 +80,7 @@ export function createMoveTracker(opts: {
       return {
         ok: false,
         position: pos,
-        message: 'Движение запрещено правилами этой партии (no-move).',
+        message: 'The rules of this match prohibit movement (no-move).',
       };
     }
     if (opts.fakeMode) return fakeStep(headingDeg, request);

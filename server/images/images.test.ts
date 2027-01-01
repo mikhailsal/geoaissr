@@ -36,7 +36,7 @@ test('bot image service uses in-round cache and reserves static quota before fet
       lat: 50,
       lng: 10,
       countryId: '276',
-      countryNameRu: 'Германия',
+      countryName: 'Germany',
       map: 'standard' as const,
       region: 'europe' as const,
       fakeSceneIndex: 0,
@@ -322,7 +322,7 @@ test('NMPZ shares exactly one Static API image regardless of the bot size', asyn
       lat: 50,
       lng: 10,
       countryId: '276',
-      countryNameRu: 'Германия',
+      countryName: 'Germany',
       map: 'standard' as const,
       region: 'europe' as const,
       fakeSceneIndex: 0,
@@ -370,7 +370,7 @@ const nmpzTarget = {
   lat: 50,
   lng: 10,
   countryId: '276',
-  countryNameRu: 'Германия',
+  countryName: 'Germany',
   map: 'standard',
   region: 'europe',
   fakeSceneIndex: 0,
@@ -407,7 +407,7 @@ test('NMPZ rejects wrong dimensions, format, and a truncated JPEG before publish
       const outcome = await svc
         .prepareNmpzFrame(nmpzTarget, nmpzDimensions, () => true)
         .catch((error: unknown) => error);
-      expect(outcome).toMatchObject({ message: 'Street View вернул неподходящий кадр NMPZ' });
+      expect(outcome).toMatchObject({ message: 'Street View returned an invalid NMPZ frame' });
       expect(thumbStore.size()).toBe(0);
     }
     expect(quota.getState().staticRequests).toBe(3);
@@ -447,7 +447,7 @@ test('cancelling an in-flight NMPZ request prevents publication and a billed ret
       if (status === 200) expect(await frame).toBeUndefined();
       else {
         expect(await frame.catch((error: unknown) => error)).toMatchObject({
-          message: 'Подготовка раунда отменена',
+          message: 'Round preparation cancelled',
         });
       }
       expect(calls).toBe(1);

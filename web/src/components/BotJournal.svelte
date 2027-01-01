@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import { tick } from 'svelte';
   import { ChevronDown, ChevronRight } from '@lucide/svelte';
   import type { JournalFrame } from '$shared/bot-journal';
   import type { RoundResultEntryView } from '$shared/protocol';
   import { BRAIN_BLIND_NOTE, confidenceLine } from '../lib/detective-format';
   import { disclosureLabel, NO_SUMMARY_TEXT } from '../lib/journal-format';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import type { LoadArchivedFrame } from '../lib/statistics';
   import ArchivedFramePreview from './ArchivedFramePreview.svelte';
   import BotTimeline from './BotTimeline.svelte';
@@ -74,7 +76,7 @@
   }
   function previewFailed(): void {
     if (!preview) return;
-    // A failed thumbnail falls through to the full image; both failed: «Кадр недоступен».
+    // A failed thumbnail falls through to the full image; both failed: “Frame unavailable”.
     if (previewSrc === preview.frame.thumbUrl) preview = { ...preview, thumbFailed: true };
     else preview = { ...preview, fullFailed: true };
   }
@@ -85,17 +87,19 @@
   }
 </script>
 
-<section class="journal" aria-label="Рассказ бота">
+<section class="journal" aria-label={ui.story}>
   <div class="summary-block">
-    <p class="caption">Рассказ бота</p>
-    <p class="summary bot-story" class:placeholder={!summary}>
-      {summary || (legacy ? 'Объяснение не сохранилось.' : NO_SUMMARY_TEXT)}
-      {#if entry.usedDraft}<span class="draft">Черновик</span>{/if}
+    <p class="caption">{ui.story}</p>
+    <p dir="auto" class="summary bot-story" class:placeholder={!summary}>
+      {summary || (legacy ? ui.noExplanation : NO_SUMMARY_TEXT)}
+      {#if entry.usedDraft}<span class="draft">{ui.draft}</span>{/if}
     </p>
     {#if confidence}<p class="verdict">{confidence}</p>{/if}
-    {#if journal?.clue}<p class="verdict">Решающий признак: {journal.clue}</p>{/if}
+    {#if journal?.clue}<p class="verdict">
+        {ui.clue}: <bdi dir="auto">{journal.clue}</bdi>
+      </p>{/if}
     {#if journal?.style === 'detective'}<p class="verdict">
-        {journal.isolation === 'unconfirmed' ? RU.playStyle.isolationUnconfirmed : BRAIN_BLIND_NOTE}
+        {journal.isolation === 'unconfirmed' ? UI.playStyle.isolationUnconfirmed : BRAIN_BLIND_NOTE}
       </p>{/if}
   </div>
 
@@ -116,7 +120,7 @@
     <div id={listId} class="steps-wrap">
       {#if open}
         {#if loadArchivedFrame && journal.steps.some( (step) => step.frames.some((frame) => frame.replay && frame.replay.fakeSceneIndex === undefined) )}
-          <p class="verdict">Открытие снимка расходует один запрос Street View.</p>
+          <p class="verdict">{ui.streetView}</p>
         {/if}
         <ol class="steps">
           {#each journal.steps as step (step.index)}

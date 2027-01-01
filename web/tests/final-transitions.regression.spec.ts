@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { startIsolatedFakeServer } from './helpers';
 import { reachResults, showFinal } from './results-fixture';
@@ -38,8 +39,8 @@ test('final navigation sends bot details on demand and opens lobby controls befo
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     const traffic = [observeFinalTraffic(host), observeFinalTraffic(guest)];
     await Promise.all([holdLobbyAvatarFrames(host), holdLobbyAvatarFrames(guest)]);
@@ -66,7 +67,7 @@ test('final navigation sends bot details on demand and opens lobby controls befo
     await cell.click();
     const hostReader = host.getByRole('dialog', { name: 'Рассуждения ИИ' });
     const hostCard = hostReader.getByRole('article', { name: 'Мысли Клод' });
-    await expect(hostCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
+    await expect(hostCard.getByText(/I saw road markings/)).toBeVisible();
     await hostCard.getByRole('button', { name: 'свернуть' }).click();
     await expect(hostReader).toHaveCount(0);
     await expect(cell).toBeFocused();
@@ -80,7 +81,7 @@ test('final navigation sends bot details on demand and opens lobby controls befo
     await answer.click();
     const guestReader = guest.getByRole('dialog', { name: 'Рассуждения ИИ' });
     const guestCard = guestReader.getByRole('article', { name: 'Мысли Клод' });
-    await expect(guestCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
+    await expect(guestCard.getByText(/I saw road markings/)).toBeVisible();
     await guestCard.getByRole('button', { name: 'свернуть' }).click();
     await expect(guestReader).toHaveCount(0);
     await expect(answer).toBeFocused();

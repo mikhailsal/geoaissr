@@ -95,7 +95,7 @@ export interface RoundResultsState {
   autoAdvance?: boolean;
   pausedForInactivity?: boolean;
   awaitingPlayers?: boolean;
-  /** Humans who pressed «Готов» on this results screen. */
+  /** Humans who pressed “Ready” on this results screen. */
   readyIds: string[];
   roundNumber: number;
   target: RoundTarget;
@@ -435,6 +435,7 @@ export type EngineEffect =
       gen: number;
       roundNumber: number;
       bots: BotSlotConfig[];
+      replyLanguage: SettingsFile['replyLanguage'];
       moveEnabled: boolean;
     }
   | { type: 'release_bot_observe'; matchId: string; gen: number; roundNumber: number }

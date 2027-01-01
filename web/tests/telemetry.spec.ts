@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TelemetryReport } from '../../shared/telemetry';
@@ -316,6 +317,7 @@ const guest = {
 
 async function pendingEntry(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Подтвердите вход' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Язык интерфейса' })).toBeDisabled();
   const box = page.getByTestId('diagnostics-consent');
   await expect(box).not.toBeChecked();
   await page.getByRole('button', { name: 'О диагностике' }).tap();
@@ -345,7 +347,7 @@ test('restored and code-based players acknowledge once each, including after res
   browser,
 }) => {
   const room = await startIsolatedFakeServer({ rounds: 1 });
-  const page = await browser.newPage({ hasTouch: true });
+  const page = await ruPage(browser, { hasTouch: true });
   try {
     writeFileSync(
       join(room.dataDir, 'profiles.json'),
@@ -381,6 +383,11 @@ test('restored and code-based players acknowledge once each, including after res
     const sent = frames.length;
     expect(sent).toBeGreaterThan(0);
     await byCode(page, guest.profileToken);
+    await expect(page.getByRole('heading', { name: 'Подтвердите вход' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Язык интерфейса' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Язык интерфейса' })).toBeEnabled();
+    await byCode(page, guest.profileToken);
     await pendingEntry(page);
     await expect(page.getByText(host.nick, { exact: true })).toHaveCount(0);
     expect(actions).toEqual(['accept_diagnostics']);
@@ -392,7 +399,7 @@ test('restored and code-based players acknowledge once each, including after res
     expect(frames.length).toBeGreaterThan(sent);
     await page.close();
     await room.restart();
-    const fresh = await browser.newPage();
+    const fresh = await ruPage(browser);
     try {
       const repeat = watchEntry(fresh);
       await fresh.goto(room.baseUrl);

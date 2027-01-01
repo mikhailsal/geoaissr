@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { previousCopy } from '../i18n/round';
   let { checked = $bindable() }: { checked: boolean } = $props();
 </script>
 
 <label>
-  <input type="checkbox" bind:checked /> Прошлые ответы
+  <input type="checkbox" bind:checked />
+  {previousCopy.toggle}
 </label>
 
 <style>

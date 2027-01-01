@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import type { Snippet } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
   import StatisticsButton from './StatisticsButton.svelte';
@@ -49,7 +51,7 @@
     player={me}
     editable={view.phase === 'FINAL'}
     {onEditProfile}
-    backLabel={view.phase === 'FINAL' ? 'К итогам' : 'К раунду'}
+    backLabel={view.phase === 'FINAL' ? resultText.backFinal : resultText.backRound}
     onClose={() => {
       statsOpen = false;
     }}

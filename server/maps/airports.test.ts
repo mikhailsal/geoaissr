@@ -84,9 +84,9 @@ test('probes stay inside the airport zone and lean towards the airport', () => {
 });
 
 test('a round takes its country from the airport, with the regions id when the regions know it', () => {
-  expect(countryForIso('DK')).toEqual({ id: 'DNK', nameRu: 'Дания' });
+  expect(countryForIso('DK')).toEqual({ id: 'DNK', name: 'Denmark' });
   // Singapore has no polygon in the regions dataset.
-  expect(countryForIso('SG')).toEqual({ id: 'iso:SG', nameRu: 'Сингапур' });
+  expect(countryForIso('SG')).toEqual({ id: 'iso:SG', name: 'Singapore' });
 });
 
 /** Street View metadata double: answers every lookup with a panorama `shiftLat` degrees north. */
@@ -116,7 +116,7 @@ test('an airport in a country without a polygon is not named after a played neig
   });
   expect(requests.length).toBe(1);
   expect(target.countryId).toBe('iso:SG');
-  expect(target.countryNameRu).toBe('Сингапур');
+  expect(target.countryName).toBe('Singapore');
 });
 
 test('airports map gives up after 90 lookups when no panorama is inside a zone', async () => {
@@ -129,7 +129,7 @@ test('airports map gives up after 90 lookups when no panorama is inside a zone',
       () => 'resolved',
       (err: unknown) => (err instanceof Error ? err.message : String(err)),
     );
-  expect(outcome).toContain('карта «Аэропорты мира», регион «Весь мир», 90 попыток');
+  expect(outcome).toContain('map “World Airports”, region “World”, 90 attempts');
   expect(requests.length).toBe(90);
 });
 
@@ -153,7 +153,7 @@ test('airports map rejects a panorama outside the zone and accepts one inside it
   expect(target.panoId).toBe('pano-2');
   expect(target.map).toBe('airports');
   expect(target.region).toBe('world');
-  expect(target.countryNameRu.length).toBeGreaterThan(0);
+  expect(target.countryName.length).toBeGreaterThan(0);
   expect(nearestAirportKm(target)).toBeLessThanOrEqual(AIRPORT_ZONE_KM);
 });
 

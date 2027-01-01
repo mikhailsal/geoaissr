@@ -132,6 +132,7 @@ test('a harness launch failure is an infra error, not a measured timeout', () =>
     },
   };
   const rec = buildRoundRecord(CTX, [launchFailure]);
+  expect(rec.finishReason).toBe('launch failed');
   expect(rec.infraError).toBe('spawn claude ENOENT');
   expect(rec.timedOut).toBe(false);
   expect(rec.hasFinalGuess).toBe(false);
@@ -143,7 +144,7 @@ const crashed: TimedEvent = {
     type: 'bot_finished',
     ...IDS,
     aborted: true,
-    reason: 'ошибка процесса (код 1)',
+    reason: 'process error (exit code 1)',
     diagnosticsTail: 'Invalid API key',
   },
 };

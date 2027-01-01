@@ -9,6 +9,7 @@ import type { QuotaSummaryView } from './quota-view.ts';
 export type { QuotaMetricView, QuotaSummaryView } from './quota-view.ts';
 import type { DejavuFilters, Opening, Previous } from './dejavu.ts';
 import type { CameraSelection as CameraOptions } from './camera.ts';
+import type { ReplyLanguage } from './reply-languages.ts';
 import type { RoundBlockView } from './round-pacing.ts';
 import { z } from 'zod';
 import { panoLoadedMessageSchema, viewRenderedMessageSchema } from './opening-view.ts';
@@ -226,7 +227,7 @@ export interface BotRoundProgressView {
   status: 'thinking' | 'done' | 'aborted';
   /**
    * The bot's final answer is in while its process is still closing. The answer is what starts a
-   * round push, so the sound and the «ответил» tag follow it and not the process exit.
+   * round push, so the sound and the “answered” tag follow it and not the process exit.
    */
   answered?: true;
   abortReason?: string;
@@ -305,6 +306,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules, GhostView 
   blinkSeconds?: number;
   map: MapId;
   region: RegionId;
+  replyLanguage: ReplyLanguage;
   aiWaitWindowSec: number;
   showMatchStandings: boolean;
   pauseEveryRounds: number;
@@ -354,11 +356,11 @@ export interface ClientViewState extends CameraOptions, ScoringRules, GhostView 
     pausedForInactivity?: boolean;
     awaitingPlayers?: boolean;
     block?: RoundBlockView;
-    /** Humans who pressed «Готов» on this results screen. */
+    /** Humans who pressed “Ready” on this results screen. */
     readyIds?: string[];
     targetLat: number;
     targetLng: number;
-    countryNameRu: string;
+    countryName: string;
     entries: RoundResultEntryView[];
     matchStandings?: {
       isGhost?: true;

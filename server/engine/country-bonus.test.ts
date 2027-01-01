@@ -15,7 +15,7 @@ test.each([
     lat: 55.553,
     lng: 11.176,
     countryId: 'DNK',
-    countryNameRu: 'Дания',
+    countryName: 'Denmark',
   };
   const pin = { lat: 55.803, lng: 11.839 };
   const base = calculateRoundScore(haversineDistanceKm(pin, target), getRegionDiagonalKm('world'));
@@ -31,7 +31,7 @@ test.each([
   const round = { matchId: state.matchId, gen: state.gen, roundNumber: 1, botId };
   const guessed = reduce(
     state,
-    { type: 'bot_guess_recorded', ...round, guess: { ...pin, explanation: 'Дания' } },
+    { type: 'bot_guess_recorded', ...round, guess: { ...pin, explanation: 'Denmark' } },
     15_000,
   ).state;
   const done = reduce(

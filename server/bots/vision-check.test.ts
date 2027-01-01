@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from 'bun:test';
+import { translateVision } from '../../shared/i18n/vision.ts';
 import * as crypto from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -159,7 +160,7 @@ function nativeScript(trial: NativeTrial): string {
       if (view.images?.[0]?.mimeType !== 'image/jpeg' || !view.images[0].base64) process.exit(2);
     }
     const final = {lat: 0, lng: 0, summary: trial.summary};
-    if (!trial.checkpoint) final.finding = 'Код на изображении';
+    if (!trial.checkpoint) final.finding = 'Code in the image';
     await call('final_guess', final);
     if (trial.retry) await call('final_guess', final);
     if (trial.fail) {
@@ -195,7 +196,7 @@ test('API vision requires JPEG observation, valid native final, matching code pr
     crypto as unknown as { randomInt: (min: number, max: number) => number },
     'randomInt',
   ).mockReturnValue(1234);
-  const good = { observe: true, summary: '1234 — код' };
+  const good = { observe: true, summary: '1234 — code' };
   let trial: NativeTrial = good;
   const launch = spyOn(getHarnessAdapter('api'), 'buildLaunchSpec').mockImplementation((opts) => {
     expect(opts.vision).toBe(true);
@@ -231,7 +232,7 @@ test('API vision requires JPEG observation, valid native final, matching code pr
       { ...good, observe: false },
       { ...good, checkpoint: true },
       { ...good, checkpoint: true, retry: true },
-      { ...good, summary: '9999 или 1234' },
+      { ...good, summary: '9999 or 1234' },
       { ...good, summary: '12345' },
       { ...good, fail: true },
     ]) {
@@ -240,8 +241,8 @@ test('API vision requires JPEG observation, valid native final, matching code pr
       expect(result.passed).toBe(false);
       expect(result.message).not.toContain('private fixture diagnostic');
       expect(result.message).not.toContain('1234');
-      if ('fail' in invalid) expect(result.message).toContain('аварийно');
-      else if (trial.summary === '9999 или 1234') expect(result.message).toContain('неверный код');
+      if ('fail' in invalid) expect(result.message).toContain('crashed');
+      else if (trial.summary === '9999 or 1234') expect(result.message).toContain('wrong code');
       else expect(result.message).toContain('final_guess');
     }
     assertInterruptedProbe(logs.mock.calls.at(-1), slot);
@@ -266,22 +267,22 @@ test('API vision requires JPEG observation, valid native final, matching code pr
 
 test('API vision exit codes carry only known failures, not arbitrary exception text', () => {
   for (const [reason, status, fragment] of [
-    ['launch', 40, 'запустить'],
-    ['provider', 41, 'отклонил запрос'],
-    ['timeout', 42, 'не ответил вовремя'],
+    ['launch', 40, 'start'],
+    ['provider', 41, 'rejected the request'],
+    ['timeout', 42, 'did not respond in time'],
     ['limited', 43, '429'],
-    ['relay', 44, 'подтверждение от игры'],
+    ['relay', 44, 'confirmation from the game'],
     ['frame', 45, 'JPEG'],
-    ['context', 46, 'контекста'],
-    ['calls', 47, 'вызовы инструментов'],
-    ['end', 48, 'лимит времени или шагов'],
+    ['context', 46, 'context'],
+    ['calls', 47, 'tool calls'],
+    ['end', 48, 'time or step limit'],
   ] as const) {
     const failure = new ClientFailure(reason);
     expect(visionExitCode(failure)).toBe(status);
     expect(visionFailureMessage(status)).toContain(fragment);
     expect(visionExitCode(new Error(failure.message))).toBe(1);
   }
-  expect(visionFailureMessage(null)).toContain('аварийно');
+  expect(visionFailureMessage(null)).toContain('crashed');
   expect(visionFailureMessage(99)).toBe(visionFailureMessage(1));
 });
 
@@ -325,7 +326,7 @@ test('API vision reports a rejected loopback request without exposing provider d
     });
     expect(result.passed).toBe(false);
     expect(result.message).toBe(
-      'Сервис ИИ недоступен, отклонил запрос или вернул некорректный ответ.',
+      'The AI service is unavailable, rejected the request or returned an invalid response.',
     );
   } finally {
     launch.mockRestore();
@@ -333,4 +334,19 @@ test('API vision reports a rejected loopback request without exposing provider d
     api.close();
     rmSync(runDir, { recursive: true, force: true });
   }
+});
+
+test('vision localization matches only generated templates and keeps CLI details verbatim', () => {
+  const failure = 'The harness could not read code 9999';
+  const detail = ': Vision confirmed (1234): [redacted]';
+  for (const message of ['Vision confirmed (9999)', 'Code 9999 recognized (fake)', failure]) {
+    const localized = translateVision(message);
+    expect(localized).toContain('9999');
+    expect(localized).not.toBe(message);
+    expect(translateVision(`note: ${message}`)).toBeUndefined();
+    expect(translateVision(`${message}!`)).toBeUndefined();
+    expect(translateVision(message.replace('9999', '0999'))).toBeUndefined();
+  }
+  expect(translateVision(failure + detail)).toBe(String(translateVision(failure)) + detail);
+  expect(translateVision(`${failure}: line one\nline two`)).toBeUndefined();
 });

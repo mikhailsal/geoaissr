@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { resolvePlayStyle } from '../../shared/play-style.ts';
 import { chooseNmpzDisplaySize, chooseNmpzFrameSize } from '../../shared/nmpz.ts';
 import { PANO_LOAD_TIMEOUT_MS } from '../../shared/protocol.ts';
@@ -32,7 +33,7 @@ function buildInitialBotsForRound(
       moveLimit: nmpz ? 0 : bot.moveLimit,
       turnsUsed: 0,
       status: 'thinking',
-      terminationReason: 'в процессе',
+      terminationReason: engine.en.running,
       firstGuessAt: null,
       lastGuessAt: null,
       guess: null,

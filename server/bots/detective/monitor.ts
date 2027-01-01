@@ -3,7 +3,7 @@ import { getRegionDiagonalKm } from '../../../shared/regions.ts';
 import { getHarnessAdapter } from '../adapters/index.ts';
 import { logBotDiagnostic } from '../diagnostics.ts';
 import { cleanupBotHandle, dispatchBotLaunchFailure, maskDiagnostics } from '../process.ts';
-import { describePlayAreaRu } from '../runner-types.ts';
+import { describePlayArea } from '../runner-types.ts';
 import { attachAgyAudits } from './isolation.ts';
 import { spawnRole, type RoleExit, type RoleProcess } from './procs.ts';
 import { buildDetectiveBrainPrompt, buildDetectiveEyesPrompt } from './prompts.ts';
@@ -19,7 +19,7 @@ import {
 /** Starts the two CLI processes of a Detective bot and follows them to their exits. */
 
 /**
- * After the brain is done the eyes get this long to read «Раунд окончен» and exit on their own:
+ * After the brain is done the eyes get this long to read «Round over» and exit on their own:
  * a CLI reports its token usage only when it exits normally. The bot counts as finished after
  * that, so the badge can show the tokens of both processes.
  */
@@ -56,7 +56,7 @@ function failLaunch(run: DetectiveRun, proc: RoleProcess): void {
     dispatch: ctx.dispatch,
     ...runIds(run),
     token,
-    err: new Error(`не удалось запустить процесс (${proc.role}): ${proc.proc.command}`),
+    err: new Error(`failed to launch process (${proc.role}): ${proc.proc.command}`),
     logger: ctx.logger,
   });
   run.handle.stopped = true;
@@ -109,10 +109,10 @@ function brainOutcome(
   const submitted = run.session.submittedGuess();
   const aborted = exit.code !== 0 || !submitted;
   const reason = submitted
-    ? 'завершил ход'
+    ? 'finished turn'
     : exit.code !== 0
-      ? `ошибка процесса (код ${exit.code ?? -1})`
-      : 'вышел без ответа';
+      ? `process error (exit code ${exit.code ?? -1})`
+      : 'exited without an answer';
   const tail = aborted && exit.stderrTail.length > 0 ? maskTail(run, exit.stderrTail) : undefined;
   return { aborted, reason, ...(tail !== undefined ? { diagnosticsTail: tail } : {}) };
 }
@@ -168,9 +168,10 @@ export function startDetectiveProcesses(run: DetectiveRun, graceMs = EYES_GRACE_
   const models = roleModels(slot);
   const brainPrompt = buildDetectiveBrainPrompt({
     ...shared,
-    regionLabelRu: describePlayAreaRu(target),
+    regionLabel: describePlayArea(target),
     regionDiagonalKm: getRegionDiagonalKm(target.region),
     budgetSec: slot.budgetSec,
+    replyLanguage: params.replyLanguage,
     personalityPreset: slot.personalityPreset,
     personalityText: slot.personalityText,
   });

@@ -1,4 +1,5 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
+import { test } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 
 function pixels(canvas: Locator): Promise<string> {

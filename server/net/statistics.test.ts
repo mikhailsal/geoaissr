@@ -8,9 +8,11 @@ import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-sch
 import { encodeStatisticsViewer, statisticsViewerHeader } from '../../shared/statistics.ts';
 import type { StatisticsMatchDetail, StatisticsOverview } from '../../shared/statistics.ts';
 import { makeThumb } from '../bots/thumbs.ts';
+import { addThumbToJournal } from '../engine/journal.ts';
 import { GeoError } from '../errors.ts';
 import { createThumbStore } from '../http/thumbs.ts';
 import { createBotImageService } from '../images/bot-image-service.ts';
+import { createFakeLocationService } from '../location.ts';
 import { createProfileArchive } from '../rooms/profile-archive.ts';
 import { appendMatchRecord } from '../storage/matches.ts';
 import { ProfileStore } from '../storage/profiles.ts';
@@ -72,7 +74,7 @@ function matchRecord(profileId: string, frameId: string): MatchRecord {
         roundNumber: 1,
         targetLat: 0,
         targetLng: 0,
-        countryNameRu: 'Франция',
+        countryName: 'France',
         humanWaitMs: null,
         bots: [],
         answers: [
@@ -366,29 +368,29 @@ test('an NMPZ observation survives the live cache in match history', async () =>
       quotaManager: quota,
       thumbStore: thumbs,
     });
-    const target = {
-      panoId: 'still',
-      lat: 48.85,
-      lng: 2.35,
-      countryId: 'FRA',
-      countryNameRu: 'Франция',
+    const target = await createFakeLocationService().prepareRoundLocation({
       map: 'standard',
-      region: 'world',
-      fakeSceneIndex: 1,
-    } as const;
+      region: 'country:FRA',
+      excludeCountryIds: [],
+    });
     const dimensions = { width: 448, height: 252 };
     const nmpzFrame = await images.prepareNmpzFrame(target, dimensions, () => true);
     if (!nmpzFrame) throw new Error('No prepared frame');
     const [view] = await images.getObserveViews({ target: { ...target, nmpzFrame }, size: 256 });
     if (!view) throw new Error('No observation');
-    const record = {
-      ...matchRecord(owner.profileId, view.thumbId),
-      nmpz: true,
-      moveEnabled: false,
-    } as const;
-    const step = record.rounds[0]?.answers?.[0]?.bot?.journal?.steps[0];
-    if (!step) throw new Error('Missing journal');
-    step.frames = [makeThumb(0, 'observe', view)];
+    const record = matchRecord(owner.profileId, view.thumbId);
+    record.nmpz = true;
+    record.moveEnabled = false;
+    record.region = target.region;
+    const round = record.rounds[0];
+    const step = round?.answers?.[0]?.bot?.journal?.steps[0];
+    const [observation] = addThumbToJournal([], makeThumb(0, 'observe', view), 0);
+    if (!round || !step || !observation) throw new Error('Missing journal');
+    round.targetLat = target.lat;
+    round.targetLng = target.lng;
+    round.countryId = target.countryId;
+    round.fakeSceneIndex = target.fakeSceneIndex;
+    step.frames = observation.frames;
     const file = path.join(dir, 'matches.jsonl');
     await appendMatchRecord(file, record);
     thumbs.clear();
@@ -510,7 +512,7 @@ test('win tables are scoped to participation even for hosts, never to the whole 
     expect(own.matches).toEqual([]);
     expect(own.winTable).toEqual([
       { name: 'Guest', isAi: false, isSelf: true, wins: 1, games: 1 },
-      { name: 'Неизвестная модель', isAi: true, wins: 0, games: 1 },
+      { name: 'Unknown model', isAi: true, wins: 0, games: 1 },
     ]);
     expect(own.winBreakdown).toEqual({
       characters: [
@@ -780,7 +782,7 @@ test('all four standings reject sensitive aliases, internal IDs and numbered pri
     const old = apiMatch('guest', 'host', '21', 'Old', route);
     for (const records of [[latest], [old, safe, latest]]) {
       const { winTable, winBreakdown } = standings(records);
-      const name = records.length === 1 ? 'Бот' : 'Scout 2';
+      const name = records.length === 1 ? 'Bot' : 'Scout 2';
       for (const table of [
         winTable,
         winBreakdown.modelsWithOthers,
@@ -810,7 +812,7 @@ test('a copied bot cannot publish the source seat ID, but a distinct public labe
         ?.filter((row) => row.isAi)
         .map((row) => row.name)
         .sort((a, b) => a.localeCompare(b, 'en')),
-    ).toEqual(['Scout', 'Бот']);
+    ).toEqual(['Bot', 'Scout']);
   }
 });
 
@@ -844,10 +846,10 @@ test('all standings hide truncated private copies without hiding short public al
   bot.id = internal;
   telemetry.botId = internal;
   for (const [model, alias, expected] of [
-    [route, 'private/abcdefghijklmn 2', 'Бот'],
-    [route, 'private/abcdefghijklm 10', 'Бот'],
-    [route, 'internalabcdefghijklmn 2', 'Бот'],
-    ['private/abcdefghijkl', 'private/abcdefghijkl 1 2', 'Бот'],
+    [route, 'private/abcdefghijklmn 2', 'Bot'],
+    [route, 'private/abcdefghijklm 10', 'Bot'],
+    [route, 'internalabcdefghijklmn 2', 'Bot'],
+    ['private/abcdefghijkl', 'private/abcdefghijkl 1 2', 'Bot'],
     [route, 'private 2', 'private 2'],
   ] as const) {
     const copy = apiMatch('guest', 'host', '22', alias, model);

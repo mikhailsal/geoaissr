@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import type { JournalReportLine } from '$shared/bot-journal';
   import { REPORT_TITLE, reportGroups } from '../lib/detective-format';
 
@@ -10,14 +12,16 @@
 <section class="report" aria-label={REPORT_TITLE}>
   <p class="caption">{REPORT_TITLE}</p>
   {#if groups.length === 0}
-    <p class="empty">отчёт пуст</p>
+    <p class="empty">{ui.emptyReport}</p>
   {/if}
   {#each groups as group (group.id)}
     <div class="group">
       <h5>{group.title}</h5>
       <ul>
         {#each group.lines as line, index (`${group.id}-${index}`)}
-          <li>{line.text} <span class="ref">(кадр {line.frame})</span></li>
+          <li>
+            <bdi dir="auto">{line.text}</bdi> <span class="ref">({ui.frame} {line.frame})</span>
+          </li>
         {/each}
       </ul>
     </div>

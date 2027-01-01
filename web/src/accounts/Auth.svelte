@@ -1,6 +1,10 @@
 <script lang="ts">
+  import LanguagePicker from '../components/LanguagePicker.svelte';
+  import { language, type Language } from '../i18n/locale';
+  import { diagnosticTextFor, entryTextFor, shellTextFor } from '../i18n/shell';
+  import { accountRoomId, bindRoomProfile } from '../lib/account-room';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import {
     api,
     describeError,
@@ -20,6 +24,14 @@
   onDestroy(() => {
     auth.abort();
   });
+  // A reload could restore another tab’s cookie and give it this room. Keep
+  // switching in place even after cancelling a ticket or profile claim.
+  let deferReload = $state(untrack(() => ticket !== null || !!accountRoomId()));
+  // A second ticket can replace the first in this document without a page load.
+  let selected = $state<Language>(document.documentElement.lang === 'ru' ? 'ru' : 'en');
+  const entryText = $derived(entryTextFor(selected));
+  const shellText = $derived(shellTextFor(selected));
+  const diagnosticText = $derived(diagnosticTextFor(selected));
   let claim = $state(false);
   const enroll = $derived(claim || ticket?.kind === 'bootstrap' || ticket?.kind === 'invite');
   const reset = $derived(ticket?.kind === 'reset');
@@ -28,8 +40,8 @@
   let accepted = $state(false);
   const showConsent = $derived(enroll && (code ? !!claimChallenge : !!ticket));
   let busy = $state(false),
-    error = $state(''),
-    notice = $state('');
+    failure = $state<{ reason: unknown }>(),
+    passwordChanged = $state(false);
   function changed(event: Event) {
     if (!(event.target instanceof HTMLInputElement) || !event.target.name) return;
     accepted = false;
@@ -50,15 +62,15 @@
     }
     if (showConsent && !accepted) return;
     busy = true;
-    error = '';
-    notice = '';
+    failure = undefined;
+    passwordChanged = false;
     try {
       if (reset && ticket) {
         await api('account/reset', { token: ticket.value, password: body.password }, auth.signal);
         if (!form.isConnected) return;
         form.reset();
+        passwordChanged = true;
         discard();
-        notice = 'Пароль изменён. Войдите с новым паролем.';
       } else {
         if (!body.code) delete body.code;
         if (!body.nick) delete body.nick;
@@ -72,8 +84,7 @@
         );
         if (!form.isConnected) return;
         form.reset();
-        discard();
-        await done(session);
+        await authenticated(session);
       }
     } catch (e) {
       if (!form.isConnected) return;
@@ -93,7 +104,7 @@
       } else if (claimChallenge && e instanceof RequestError && e.status === 409) {
         // Refresh the actual identity without replaying this tab's room or ticket.
         location.replace('/');
-      } else error = describeError(e);
+      } else failure = { reason: e };
     } finally {
       if (form.isConnected) busy = false;
     }
@@ -101,29 +112,47 @@
   function toggle() {
     const wantClaim = !enroll;
     discard();
+    if (wantClaim) deferReload = true;
     claim = wantClaim;
     code = '';
     accepted = false;
     claimChallenge = undefined;
-    error = '';
-    notice = '';
+    failure = undefined;
+    passwordChanged = false;
+  }
+
+  function switchFormLanguage(next: Language) {
+    selected = next;
+    document.documentElement.lang = next;
+  }
+
+  async function authenticated(session: AccountSession) {
+    discard();
+    if (selected === language || !session.account) return done(session);
+    bindRoomProfile(session.account.profileId);
+    location.reload();
   }
 </script>
 
 <section class="panel account-card">
   <h1 class="display-title">
     {reset
-      ? 'Сброс пароля'
+      ? entryText.resetPassword
       : ticket?.kind === 'bootstrap'
-        ? 'Первый владелец'
+        ? entryText.firstOwner
         : enroll
-          ? 'Создать аккаунт'
-          : 'Вход в GeoAIssr'}
+          ? entryText.createAccount
+          : entryText.signIn}
   </h1>
+  <LanguagePicker
+    disabled={busy}
+    current={selected}
+    onTicketChange={deferReload ? switchFormLanguage : undefined}
+  />
   {#key reset ? 'reset' : enroll ? 'enroll' : 'login'}
     <form method="post" onsubmit={submit} oninput={changed}>
       {#if !reset}<label
-          >Логин<input
+          >{entryText.username}<input
             class="field-input"
             name="login"
             readonly={busy}
@@ -134,7 +163,7 @@
           /></label
         >{/if}
       <label
-        >{enroll || reset ? 'Новый пароль' : 'Пароль'}<input
+        >{enroll || reset ? shellText.newPassword : entryText.password}<input
           class="field-input"
           name="password"
           readonly={busy}
@@ -146,7 +175,7 @@
         /></label
       >
       {#if enroll && ticket?.kind !== 'invite'}<label
-          >Код профиля{ticket ? ' (необязательно)' : ''}<input
+          >{shellText.profileCode}{ticket ? entryText.optional : ''}<input
             name="code"
             bind:value={code}
             readonly={busy}
@@ -156,7 +185,7 @@
           /></label
         >{/if}
       {#if enroll && ticket}<label
-          >Имя в игре (необязательно)<input
+          >{entryText.optionalName}<input
             class="field-input"
             name="nick"
             readonly={busy}
@@ -164,10 +193,18 @@
             autocomplete="nickname"
           /></label
         >{/if}
-      {#if enroll || reset}<small>Пароль: от 8 до 256 символов.</small>{/if}
-      {#if showConsent}<DiagnosticsConsent bind:checked={accepted} disabled={busy} />{/if}
+      {#if enroll || reset}<small>{entryText.passwordLength}</small>{/if}
+      {#if showConsent}<DiagnosticsConsent
+          {diagnosticText}
+          bind:checked={accepted}
+          disabled={busy}
+        />{/if}
       <button class="btn btn-primary" disabled={busy}
-        >{reset ? 'Сохранить пароль' : enroll ? 'Создать аккаунт' : 'Войти'}</button
+        >{reset
+          ? shellText.savePassword
+          : enroll
+            ? entryText.createAccount
+            : shellText.signIn}</button
       >
     </form>{/key}
   <button
@@ -177,9 +214,13 @@
       if (reset) {
         discard();
         claim = false;
-        error = '';
+        failure = undefined;
       } else toggle();
-    }}>{enroll || reset ? 'Ко входу' : 'У меня есть код профиля'}</button
+    }}>{enroll || reset ? entryText.toSignIn : entryText.haveCode}</button
   >
-  {#if error}<p role="alert">{error}</p>{/if}{#if notice}<p role="status">{notice}</p>{/if}
+  {#if failure}<p role="alert">
+      {describeError(failure.reason, selected)}
+    </p>{/if}{#if passwordChanged}<p role="status">
+      {entryText.passwordChanged}
+    </p>{/if}
 </section>

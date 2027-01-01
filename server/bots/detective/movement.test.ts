@@ -4,8 +4,8 @@ import { ASK, REPORT, answerCurrent, briefed, makeSession, until } from './test-
 const DRIVE_ASK = {
   ...ASK,
   requests: [
-    { kind: 'drive', heading: 0, distance_m: 600, topic: 'указатели и таблички с названиями' },
-    { kind: 'text', target: 'самый крупный указатель' },
+    { kind: 'drive', heading: 0, distance_m: 600, topic: 'direction signs and nameplates' },
+    { kind: 'text', target: 'largest direction sign' },
   ],
 };
 
@@ -18,11 +18,11 @@ test('a fourth paid action before the report is refused and costs no turn', asyn
   }
   const moved = await session.call('eyes', 'move', { heading: 0, distance_m: 500 });
   expect(moved.isError).toBeUndefined();
-  expect(moved.text).toContain('Кадр 7.');
-  expect(moved.text).toContain('пройдено около 500 м');
+  expect(moved.text).toContain('Frame 7.');
+  expect(moved.text).toContain('travelled about 500 m');
   const early = await session.call('eyes', 'look', { heading: 280, fov: 30 });
   expect(early.isError).toBe(true);
-  expect(early.text).toContain('До отчёта можно сделать не больше 3 платных ходов');
+  expect(early.text).toContain('At most 3 paid turns before the report');
   expect(session.state.turnsUsed).toBe(3);
   await session.call('eyes', 'report', REPORT);
   const later = await session.call('eyes', 'look', { heading: 280, fov: 30 });
@@ -41,15 +41,13 @@ test('a fourth paid action before the report is refused and costs no turn', asyn
 
 test('paid actions stop at the slot limit, and a look needs the start frames', async () => {
   const { session } = makeSession({ moveLimit: 1 });
-  expect((await session.call('eyes', 'look', { heading: 0 })).text).toContain(
-    'Сначала вызови observe',
-  );
+  expect((await session.call('eyes', 'look', { heading: 0 })).text).toContain('Call observe first');
   await session.call('eyes', 'observe', {});
   expect((await session.call('eyes', 'look', { heading: 0 })).isError).toBeUndefined();
   await session.call('eyes', 'report', REPORT);
   const over = await session.call('eyes', 'look', { heading: 90 });
   expect(over.isError).toBe(true);
-  expect(over.text).toContain('Платные ходы кончились');
+  expect(over.text).toContain('Out of paid turns');
   expect(session.state.turnsUsed).toBe(1);
 });
 
@@ -58,43 +56,43 @@ test('the eyes drive on request; the answer cites a frame marked with the distan
   const { session, log } = await briefed({ askTimeoutMs: undefined });
   const asked = session.call('brain', 'ask', DRIVE_ASK);
   const request = await session.call('eyes', 'next_request', {});
-  expect(request.text).toContain('Проедь по дороге: move(heading=0, distance_m=600)');
-  expect(request.text).toContain('на запрос до 45 с');
+  expect(request.text).toContain('Drive along the road: move(heading=0, distance_m=600)');
+  expect(request.text).toContain('up to 45 s for this request');
   // Describing the new place without driving there is refused.
   const lazy = await answerCurrent(session, [
-    { n: 1, value: 'указателей не видно', confidence: 'sure', frame: 1 },
+    { n: 1, value: 'no direction signs visible', confidence: 'sure', frame: 1 },
     { n: 2, value: 'not_visible' },
   ]);
   expect(lazy.isError).toBe(true);
-  expect(lazy.text).toContain('сначала вызови move');
-  // «Не видно» about a place nobody drove to is refused too: only no_road answers without a move.
+  expect(lazy.text).toContain('call move first');
+  // «Not visible» about a place nobody drove to is refused too: only no_road answers without a move.
   const blind = await answerCurrent(session, [
     { n: 1, value: 'not_visible' },
     { n: 2, value: 'not_visible' },
   ]);
   expect(blind.isError).toBe(true);
-  expect(blind.text).toContain('сначала вызови move');
+  expect(blind.text).toContain('call move first');
   const moved = await session.call('eyes', 'move', { heading: 0, distance_m: 600 });
   expect(moved.isError).toBeUndefined();
-  expect(moved.text).toContain('Кадр 5.');
+  expect(moved.text).toContain('Frame 5.');
   // After the drive the answer must come from the new place, not from a frame taken before it.
   const stale = await answerCurrent(session, [
-    { n: 1, value: 'синий указатель', confidence: 'sure', frame: 2 },
+    { n: 1, value: 'blue sign', confidence: 'sure', frame: 2 },
     { n: 2, value: 'not_visible' },
   ]);
   expect(stale.isError).toBe(true);
-  expect(stale.text).toContain('кадр 2 снят до проезда; ответь по кадру 5');
+  expect(stale.text).toContain('frame 2 predates the drive; answer from frame 5');
   const ack = await answerCurrent(session, [
-    { n: 1, value: 'синий указатель на перекрёстке', confidence: 'sure', frame: 5 },
+    { n: 1, value: 'blue sign at the junction', confidence: 'sure', frame: 5 },
     { n: 2, value: 'CENTRUM 3', confidence: 'sure', frame: 5 },
   ]);
   expect(ack.isError).toBeUndefined();
   const reply = await asked;
   expect(reply.text).toContain(
-    '1. Проезд 600 м на 0°, «указатели и таблички с названиями»: синий указатель на перекрёстке (уверенно, кадр 5, 600 м к С от старта)',
+    '1. Drive 600 m at 0°, «direction signs and nameplates»: blue sign at the junction (sure, frame 5, 600 m N from the start)',
   );
-  expect(reply.text).toContain('2. Текст «самый крупный указатель»: "CENTRUM 3"');
-  expect(reply.text).toContain('Платных ходов у напарника: 3.');
+  expect(reply.text).toContain('2. Text «largest direction sign»: "CENTRUM 3"');
+  expect(reply.text).toContain('Partner’s paid turns left: 3.');
   // The frame of the drive belongs to the exchange that asked for it.
   expect(log.frames.at(-1)).toMatchObject({ turn: 1, n: 5, action: 'move' });
   const settled = log.steps.filter((s) => s.turn === 1).at(-1)?.patch.requests;
@@ -115,24 +113,24 @@ test('a drive that found no road is answered with no_road', async () => {
     { n: 2, value: 'not_visible' },
   ]);
   expect(ack.isError).toBeUndefined();
-  expect((await asked).text).toContain('проехать не удалось');
+  expect((await asked).text).toContain('could not drive');
 });
 
 test('a drive is refused when movement is off, when two are asked or when no paid turns are left', async () => {
   const off = await briefed({ moveEnabled: false });
   const refused = await off.session.call('brain', 'ask', DRIVE_ASK);
   expect(refused.isError).toBe(true);
-  expect(refused.text).toContain('движение по дороге выключено');
+  expect(refused.text).toContain('driving is disabled');
   expect((await off.session.call('eyes', 'move', { heading: 0 })).text).toContain(
-    'Движение выключено',
+    'Movement is disabled',
   );
   const two = await briefed();
   const drive = DRIVE_ASK.requests[0];
   const twice = await two.session.call('brain', 'ask', { ...ASK, requests: [drive, drive] });
-  expect(twice.text).toContain('только один проезд');
+  expect(twice.text).toContain('only one drive');
   const spent = await briefed({ moveLimit: 0 });
   const none = await spent.session.call('brain', 'ask', DRIVE_ASK);
-  expect(none.text).toContain('не осталось платных ходов');
+  expect(none.text).toContain('no paid turns left');
   for (const t of [off, two, spent]) expect(t.session.state.asks).toBe(0);
 });
 
@@ -151,7 +149,7 @@ test('a camera action for a closed request is refused, and frames go to the requ
   await until(() => session.state.broker.hasPending());
   const late = await session.call('eyes', 'move', { heading: 0, distance_m: 600 });
   expect(late.isError).toBe(true);
-  expect(late.text).toContain('уже закрыт');
+  expect(late.text).toContain('already closed');
   expect(session.state.turnsUsed).toBe(0);
   // Once the eyes hold the drive request, its frame is filed under its own step.
   await session.call('eyes', 'next_request', {});
@@ -159,9 +157,9 @@ test('a camera action for a closed request is refused, and frames go to the requ
   expect(moved.isError).toBeUndefined();
   expect(log.frames.at(-1)).toMatchObject({ turn: 2, action: 'move' });
   const ack = await answerCurrent(session, [
-    { n: 1, value: 'синий указатель', confidence: 'sure', frame: 5 },
+    { n: 1, value: 'blue sign', confidence: 'sure', frame: 5 },
     { n: 2, value: 'not_visible' },
   ]);
   expect(ack.isError).toBeUndefined();
-  expect((await second).text).toContain('синий указатель');
+  expect((await second).text).toContain('blue sign');
 });

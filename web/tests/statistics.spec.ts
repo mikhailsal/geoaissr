@@ -4,10 +4,11 @@ import { profilesFileSchema } from '../../shared/storage-schemas';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { capture } from './results-screens';
 import { readyInLobby } from './lobby-navigation';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { calculateRoundScore, haversineDistanceKm, WORLD_DIAGONAL_KM } from '../../shared/score';
 import type { StatisticsMatchDetail } from '../../shared/statistics';
-import { formatNumberRu, formatPointsRu } from '../src/i18n/format';
+import { russianFormat } from '../src/i18n/format';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { assertLocationLinks } from './location-links';
 import {
@@ -17,6 +18,8 @@ import {
 } from './replay-layout';
 import { submitAt } from './results-fixture';
 import { clickArchivedPin } from './statistics-map';
+
+const { formatNumber, formatPoints } = russianFormat;
 
 async function join(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
@@ -103,7 +106,7 @@ async function checkPlayerBars(scope: Locator, score: number) {
   const bar = bars.getByRole('img', { name: /Всего набрано/ });
   await expect(bar).toHaveCount(1);
   const player = bars.locator('.legend > div').filter({ hasText: 'Дима' });
-  await expect(player).toContainText(formatNumberRu(score));
+  await expect(player).toContainText(formatNumber(score));
   await expect(player.locator('strong')).toHaveText('76%');
   await expect(bars.locator('.combined')).toContainText(/12\s766 из 20\s000/);
   await expect(bars.locator('.combined strong')).toHaveText('63,8%');
@@ -139,7 +142,7 @@ async function assertArchiveRunningScores(
   const replay = statistics.getByRole('region', { name: 'Разбор партии' });
   const summary = statistics.getByRole('region', { name: 'Итоги матча', exact: true });
   await expect(summary.getByRole('region', { name: 'Места после раундов' })).toContainText(
-    formatNumberRu(first + second),
+    formatNumber(first + second),
   );
   await expect(
     summary
@@ -152,15 +155,15 @@ async function assertArchiveRunningScores(
   await capture(host, 'archive-bonus');
   await assertLocationLinks(replay, 55.7558, 37.6173);
   const answer = replay.getByRole('button', { name: /Дима.*Игрок/ });
-  await expect(answer.locator('.total')).toContainText(formatNumberRu(first));
+  await expect(answer.locator('.total')).toContainText(formatNumber(first));
   await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Оля/);
   await expect(answer.getByText('+600 за страну', { exact: true })).toBeVisible();
   await switchToRoundWithoutTrails(replay);
   await assertLocationLinks(replay, 48.8566, 2.3522);
   await expectCappedBonus(answer);
   await expect(replay.locator('.answer').first()).toHaveAccessibleName(/Дима/);
-  await expect(answer.locator('.earned')).toContainText(`+${formatNumberRu(second)}`);
-  await expect(answer.locator('.total')).toContainText(formatNumberRu(first + second));
+  await expect(answer.locator('.earned')).toContainText(`+${formatNumber(second)}`);
+  await expect(answer.locator('.total')).toContainText(formatNumber(first + second));
   await expect(answer).toHaveAccessibleName(/Место 1.*Подъём на 1 место с прошлого раунда/);
   await expectCountryMiss(replay.getByRole('button', { name: /Оля.*Игрок/ }));
   await summary.getByRole('button', { name: /Открыть разбор.*Р1/ }).click();
@@ -193,7 +196,7 @@ const moscow = { lat: 55.7558, lng: 37.6173 };
 const wrongPin = { lat: 0, lng: 0 };
 const lostPoints =
   5000 - calculateRoundScore(haversineDistanceKm(moscow, wrongPin), WORLD_DIAGONAL_KM);
-const pinFeedbackText = `Одна из ваших прежних меток принесла бы на ${formatPointsRu(lostPoints)} больше.`;
+const pinFeedbackText = `Одна из ваших прежних меток принесла бы на ${formatPoints(lostPoints)} больше.`;
 
 async function expectPrivatePinFeedback(self: Page, peer: Page): Promise<void> {
   await expect(self.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
@@ -227,7 +230,7 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
     'true',
   );
   const journal = reader.getByRole('article', { name: 'Мысли Клод' });
-  await expect(journal.getByText(/^Я увидел/)).toBeVisible();
+  await expect(journal.getByText(/^I saw/)).toBeVisible();
   await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
   await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
   await expect(journal.getByText('Вывод:', { exact: true }).first()).toBeVisible();
@@ -309,7 +312,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1, seedBot: true, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await submitAt(host, [wrongPin], moscow);
     await join(host, server.hostUrl, 'Оля');
@@ -335,7 +338,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     const statistics = await openStatistics(host);
     await expect(statistics.getByRole('heading', { name: 'По режимам' })).toBeVisible();
     const pinStats = statistics.getByRole('region', { name: 'Перемещения метки' });
-    await expect(pinStats).toContainText(`Очки по правилам партии: ${formatNumberRu(-lostPoints)}`);
+    await expect(pinStats).toContainText(`Очки по правилам партии: ${formatNumber(-lostPoints)}`);
     await expect(pinStats).toContainText('Очков стало больше: 0% (0 из 1)');
     await statistics.getByRole('button', { name: /Дима/ }).click();
     await expect(pinStats).toHaveCount(0);
@@ -389,7 +392,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 2 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await submitAt(host, [moscow, { lat: 15, lng: 40 }], wrongPin);
     await submitAt(guest, [
@@ -422,11 +425,11 @@ test('the final screen shows the country bonus and the replay recovers it from o
 
     await verifyNarrowBonus(host, matrix, first);
     await host.setViewportSize({ width: 320, height: 700 });
-    await expect(first.locator('.total')).toContainText(formatNumberRu(firstScore));
+    await expect(first.locator('.total')).toContainText(formatNumber(firstScore));
     await expect(first).not.toContainText(/Подъём|Снижение/);
-    await expect(second.locator('.total')).toContainText(formatNumberRu(total));
+    await expect(second.locator('.total')).toContainText(formatNumber(total));
     await expect(second).toContainText('↑1');
-    await expect(row.getByRole('cell').nth(3)).toHaveText(formatNumberRu(total));
+    await expect(row.getByRole('cell').nth(3)).toHaveText(formatNumber(total));
     await assertNoHorizontalOverflow(host);
 
     const replay = host.getByRole('region', { name: 'Разбор партии' });
@@ -446,7 +449,7 @@ test('the final screen shows the country bonus and the replay recovers it from o
       /Место 2.*Снижение на 1 место с прошлого раунда/,
     );
     await expect(replay.getByRole('button', { name: /Дима/ }).locator('.total')).toContainText(
-      formatNumberRu(total),
+      formatNumber(total),
     );
 
     await returnToLobby(guest);

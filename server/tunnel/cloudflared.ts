@@ -81,30 +81,31 @@ async function validHealthResponse(response: Response, requireJson: boolean): Pr
   }
 }
 
+function requestSignal(deadline?: AbortSignal): AbortSignal {
+  const limit = AbortSignal.timeout(4_000);
+  return deadline ? AbortSignal.any([deadline, limit]) : limit;
+}
+
 export async function probePublicReadiness(
   inviteUrl: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
   mode: boolean | 'custom' = false,
   deadline?: AbortSignal,
 ): Promise<PublicReadinessProbe> {
-  const requestSignal = (): AbortSignal => {
-    const limit = AbortSignal.timeout(4_000);
-    return deadline ? AbortSignal.any([deadline, limit]) : limit;
-  };
   if (isLocalHost(new URL(inviteUrl).hostname))
-    return { ok: false, stage: 'dns', detail: 'Адрес недоступен гостям' };
+    return { ok: false, stage: 'dns', detail: 'Guests cannot reach this address' };
   const dohEndpoints = resolverUrls(inviteUrl, mode === true);
   const failures: string[] = [];
   let resolvedDns = dohEndpoints.length === 0;
   let negativeAnswer = false;
   for (const endpoint of dohEndpoints) {
-    if (deadline?.aborted) return { ok: false, stage: 'dns', detail: 'Время проверки DNS истекло' };
+    if (deadline?.aborted) return { ok: false, stage: 'dns', detail: 'DNS check timed out' };
     const ipv6 = endpoint.endsWith('type=AAAA');
     const resolver = new URL(endpoint).hostname + (ipv6 ? ' AAAA' : '');
     try {
       const res = await fetchImpl(endpoint, {
         headers: { accept: 'application/dns-json' },
-        signal: requestSignal(),
+        signal: requestSignal(deadline),
       });
       if (!res.ok) {
         failures.push(`${resolver} HTTP ${res.status}`);
@@ -121,14 +122,14 @@ export async function probePublicReadiness(
         `${resolver} ${body.Status === 3 ? 'NXDOMAIN' : 'DNS ' + String(body.Status ?? '?')}`,
       );
     } catch {
-      failures.push(`${resolver} недоступен`);
+      failures.push(`${resolver} unreachable`);
     }
   }
   if (!resolvedDns && (mode === false || negativeAnswer)) {
     return {
       ok: false,
       stage: 'dns',
-      detail: `DNS не вернул адрес (${failures.join(', ')})`,
+      detail: `DNS returned no address (${failures.join(', ')})`,
     };
   }
 
@@ -136,25 +137,29 @@ export async function probePublicReadiness(
   const context = failures.length === 0 ? '' : ' (' + failures.join(', ') + ')';
   try {
     const hz = await fetchImpl(`${inviteUrl}/healthz`, {
-      signal: requestSignal(),
+      signal: requestSignal(deadline),
       redirect: 'error',
     });
     if (hz.status !== 200) {
       return {
         ok: false,
         stage: 'http',
-        detail: `GET /healthz вернул HTTP ${hz.status}${context}`,
+        detail: `GET /healthz returned HTTP ${hz.status}${context}`,
       };
     }
     if (!(await validHealthResponse(hz, mode === true || !resolvedDns))) {
-      return { ok: false, stage: 'http', detail: `GET /healthz вернул неверный ответ${context}` };
+      return {
+        ok: false,
+        stage: 'http',
+        detail: `GET /healthz returned an invalid response${context}`,
+      };
     }
     return { ok: true, stage: 'ok', detail: 'ok' + context };
   } catch (err) {
     return {
       ok: false,
       stage: 'http',
-      detail: `GET /healthz ошибка: ${err instanceof Error ? err.message : String(err)}${context}`,
+      detail: `GET /healthz failed: ${err instanceof Error ? err.message : String(err)}${context}`,
     };
   }
 }
@@ -209,12 +214,12 @@ function schedule(rt: TunnelRuntime, callback: () => void | Promise<void>, delay
 // The local startup deadline spans all attempts, even if no URL ever arrives.
 function warnIfPending(rt: TunnelRuntime): void {
   rt.cancelWarning = undefined;
-  const reason = rt.lastFailure ?? 'ждём публикации адреса';
+  const reason = rt.lastFailure ?? 'waiting for the public URL';
   rt.deps.onStatus({
     mode: 'tunnel',
     status: 'error',
     inviteUrl: null,
-    errorReason: `Ссылка не готова за 180 с (${reason}). Продолжаем проверку в фоне.`,
+    errorReason: `Link still not ready after 180 s (${reason}). Checks will continue in the background.`,
     changedSinceStart: false,
   });
 }
@@ -271,7 +276,7 @@ function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
         mode: 'tunnel',
         status: 'error',
         inviteUrl: null,
-        errorReason: `cloudflared завершился (${info.code ?? info.signal ?? 'unknown'}) после 3 перезапусков. Попытки исчерпаны. Запустите сервер заново.`,
+        errorReason: `cloudflared exited (${info.code ?? info.signal ?? 'unknown'}) after 3 restarts. No retries left. Restart the server.`,
         changedSinceStart: false,
       });
       return;
@@ -282,7 +287,7 @@ function watchExit(rt: TunnelRuntime, proc: ManagedProcess): void {
       mode: 'tunnel',
       status: 'checking',
       inviteUrl: null,
-      errorReason: `Перезапуск туннеля через ${Math.round(backoff / 1000)} с...`,
+      errorReason: `Restarting tunnel in ${Math.round(backoff / 1000)} s...`,
       changedSinceStart: false,
     });
     schedule(

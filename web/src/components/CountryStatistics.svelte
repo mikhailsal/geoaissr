@@ -1,12 +1,15 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+  import { compareCountries } from '../lib/statistics';
+
   import CountryName from './CountryName.svelte';
   import type { CountryStatistics } from '$shared/statistics';
-  import { formatDistanceRu, formatNumberRu, pluralizeRu } from '../i18n/format';
+  import { formatDistance, formatNumber } from '../i18n/format';
   let { countries, isSelf }: { countries: CountryStatistics[]; isSelf: boolean } = $props();
   const sorted = $derived(
     [...countries].sort(
       (a, b) =>
-        (b.averageScore ?? 0) - (a.averageScore ?? 0) || a.country.localeCompare(b.country, 'ru'),
+        (b.averageScore ?? 0) - (a.averageScore ?? 0) || compareCountries(a.country, b.country),
     ),
   );
   const ranked = $derived(sorted.filter((c) => c.rounds >= 3));
@@ -17,38 +20,47 @@
       .flatMap((row) =>
         row.mixups.map((m) => ({ target: row.country, attempts: row.countryAttempts, ...m })),
       )
-      .sort((a, b) => b.count - a.count || a.target.localeCompare(b.target, 'ru')),
+      .sort(
+        (a, b) =>
+          b.count - a.count ||
+          compareCountries(a.target, b.target) ||
+          compareCountries(a.country, b.country),
+      ),
   );
-  function times(n: number) {
-    return pluralizeRu(n, 'раз', 'раза', 'раз');
-  }
 </script>
 
 {#snippet table(rows: CountryStatistics[])}
   <table>
     <thead
       ><tr
-        ><th scope="col">Страна</th><th scope="col">Выпадала</th><th scope="col">Страна угадана</th
-        ><th scope="col">Промах · медиана</th><th scope="col">Очков за раунд</th></tr
+        ><th scope="col">{stats.country}</th><th scope="col">{stats.appearances}</th><th scope="col"
+          >{stats.countryCorrect}</th
+        ><th scope="col">{stats.medianError}</th><th scope="col">{stats.pointsPerRound}</th></tr
       ></thead
     >
     <tbody>
       {#each rows as row (row.country)}
         <tr>
           <th scope="row"><CountryName name={row.country} /></th>
-          <td><span>Выпадала</span>{times(row.rounds)}</td>
+          <td><span>{stats.appearances}</span>{stats.times(row.rounds)}</td>
           <td
-            ><span>Страна угадана</span>{#if row.countryAttempts}{row.countryHits} из {row.countryAttempts}
-              · {Math.round((100 * row.countryHits) / row.countryAttempts)}%{:else}Нет данных{/if}</td
+            ><span>{stats.countryCorrect}</span>{#if row.countryAttempts}{formatNumber(
+                row.countryHits,
+              )}
+              {stats.outOf}
+              {formatNumber(row.countryAttempts)}
+              · {Math.round(
+                (100 * row.countryHits) / row.countryAttempts,
+              )}%{:else}{stats.noData}{/if}</td
           >
           <td
-            ><span>Промах · медиана</span>{row.medianDistanceKm === null
+            ><span>{stats.medianError}</span>{row.medianDistanceKm === null
               ? '—'
-              : formatDistanceRu(row.medianDistanceKm)}</td
+              : formatDistance(row.medianDistanceKm)}</td
           >
           <td
-            ><span>Очков за раунд</span><strong
-              >{row.averageScore === null ? '—' : formatNumberRu(row.averageScore)}</strong
+            ><span>{stats.pointsPerRound}</span><strong
+              >{row.averageScore === null ? '—' : formatNumber(row.averageScore)}</strong
             ></td
           >
         </tr>
@@ -64,51 +76,48 @@
         <span
           ><CountryName name={item.target} /> <span aria-hidden="true">→</span>
           <strong><CountryName name={item.country} /></strong></span
-        ><span>{item.count} из {item.attempts}</span>
+        ><span>{formatNumber(item.count)} {stats.outOf} {formatNumber(item.attempts)}</span>
       </li>
     {/each}
   </ul>
 {/snippet}
 
-<section aria-label="Результаты по странам">
-  <h2>По странам · личный результат</h2>
+<section aria-label={stats.countryResults}>
+  <h2>{stats.byCountry}</h2>
   <p>
-    «Выпадала» — сколько раз цель была в этой стране, даже если ответа не было. Попадания — из
-    ответов, для которых известен результат. Промах — по меткам на карте.
+    {stats.appearancesNote}
   </p>
   {#if strong.length}
     <p>
-      Здесь важен ваш средний счёт, а не отрыв от соперников. Учитываем бонусы и пропуски, вычитаем
-      известную надбавку за рост. В подборках — от 3 раундов.
+      {stats.countryScores}
     </p>
     <section class="panel">
-      <h3>Сильные страны</h3>
+      <h3>{stats.strongCountries}</h3>
       {@render table(strong)}
     </section>
     {#if weak.length}<section class="panel">
-        <h3>Над чем поработать</h3>
+        <h3>{stats.weakCountries}</h3>
         {@render table(weak)}
       </section>{/if}
   {:else}
-    <p>Чтобы сравнить средние очки по странам, нужно хотя бы 3 раунда в одной стране.</p>
+    <p>{stats.countryThreshold}</p>
   {/if}
   {#if sorted.length}
     <details class="panel">
-      <summary>Все страны ({sorted.length})</summary>{@render table(sorted)}
+      <summary>{stats.allCountries} ({sorted.length})</summary>{@render table(sorted)}
     </details>
   {/if}
   {#if isSelf && mixups.length}
     <section class="panel">
-      <h3>Какие страны вы путаете</h3>
+      <h3>{stats.mixups}</h3>
       <p>
-        Слева — где была цель, справа — где оказалась ваша последняя метка. Показываем число таких
-        ошибок из всех проверенных ответов по стране цели.
+        {stats.mixupNote}
       </p>
       {@render mistakes(mixups.slice(0, 3))}
       {#if mixups.length > 3}<details>
-          <summary>Ещё {mixups.length - 3}</summary>{@render mistakes(mixups.slice(3))}
+          <summary>{stats.more(mixups.length - 3)}</summary>{@render mistakes(mixups.slice(3))}
         </details>{/if}
-      <small>Не показываем метки в море и точки, где нельзя однозначно определить страну.</small>
+      <small>{stats.ambiguous}</small>
     </section>
   {/if}
 </section>

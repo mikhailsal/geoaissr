@@ -34,7 +34,7 @@ test('lists the countries a map plays, every area, and always the chosen region'
 
   const lost = listRegionOptions('north', 'country:BRA');
   expect(lost.find((option) => option.region === 'country:BRA')).toMatchObject({
-    label: 'Бразилия',
+    label: 'Brazil',
     available: false,
   });
   // A country without Street View coverage is not offered on the standard map.
@@ -45,24 +45,24 @@ test('lists the countries a map plays, every area, and always the chosen region'
 });
 
 // Value: protects=typing narrows the list by any part of a name, names and words that start with
-// the text come first, case and «ё» do not matter; fails_when=a typed query misses a country or
+// the text come first, case and accents do not matter; fails_when=a typed query misses a country or
 // buries the obvious match; why_new=the native select had no text filter; seam=filterRegionOptions
 // (non-test caller: RegionPicker.svelte); no_claim=keyboard handling in the browser (e2e).
-test('filters by typed text: word starts first, case and «ё» ignored', () => {
+test('filters by typed text: word starts first, case and accents ignored', () => {
   const make = (label: string): RegionOption => ({
     region: `country:${label}`,
     label,
     kind: 'country',
     available: true,
   });
-  const options = ['Австралия', 'Южная Корея', 'Корейка', 'Скоре', 'Королёв'].map(make);
+  const options = ['Australia', 'South Korea', 'Korea', 'Skore', 'Kórolév'].map(make);
   const labels = (query: string): string[] =>
     filterRegionOptions(options, query).map((o) => o.label);
   expect(labels('')).toHaveLength(5);
   expect(labels('  ')).toHaveLength(5);
-  expect(labels('кор')).toEqual(['Южная Корея', 'Корейка', 'Королёв', 'Скоре']);
-  expect(labels('КОРОЛЕВ')).toEqual(['Королёв']);
-  expect(labels('королё')).toEqual(['Королёв']);
-  expect(labels('яя')).toEqual([]);
-  expect(normalizeSearch('  Ёж ')).toBe('еж');
+  expect(labels('kor')).toEqual(['South Korea', 'Korea', 'Kórolév', 'Skore']);
+  expect(labels('KOROLEV')).toEqual(['Kórolév']);
+  expect(labels('kórolé')).toEqual(['Kórolév']);
+  expect(labels('zz')).toEqual([]);
+  expect(normalizeSearch('  Éire ')).toBe('eire');
 });

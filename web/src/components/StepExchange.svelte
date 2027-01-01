@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import type { JournalRequest } from '$shared/bot-journal';
   import { BRAIN_TAG, EYES_TAG, answerLine, requestLine } from '../lib/detective-format';
 
@@ -6,14 +8,14 @@
   let { requests }: { requests: readonly JournalRequest[] } = $props();
 </script>
 
-<ol class="exchange" aria-label="Запросы мозга и ответы глаз">
+<ol class="exchange" aria-label={ui.exchange}>
   {#each requests as request (request.n)}
     {@const answer = answerLine(request)}
     <li>
-      <p><span class="who">{BRAIN_TAG}</span> {requestLine(request)}</p>
+      <p><span class="who">{BRAIN_TAG}</span> <bdi dir="auto">{requestLine(request)}</bdi></p>
       <p class:status={!answer.answered}>
         <span class="who">{EYES_TAG}</span>
-        {answer.text}
+        <bdi dir="auto">{answer.text}</bdi>
         {#if answer.meta}<span class="meta">({answer.meta})</span>{/if}
       </p>
     </li>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import GhostAnswer from './GhostAnswer.svelte';
   import GhostBadge from './GhostBadge.svelte';
   import PreviousAnswer from './PreviousAnswer.svelte';
@@ -6,7 +8,7 @@
   import type { Previous } from '$shared/dejavu';
   import type { CountryBonusDisplay } from '../lib/country-bonus';
   import type { ParticipantColorId } from '$shared/colors';
-  import { formatDistanceRu, formatNumberRu } from '../i18n/format';
+  import { formatDistance, formatNumber } from '../i18n/format';
   import type { ReplayStanding } from '../lib/replay-standings';
   import Avatar from './Avatar.svelte';
   import CountryBonus from './CountryBonus.svelte';
@@ -69,33 +71,33 @@
       <strong>{player.name}</strong>
       {#if player.isGhost}<GhostBadge />{/if}
       <small>
-        {#if player.isAi}ИИ ·
-        {:else if !player.isGhost}<span class="sr-only">Игрок </span>{/if}
+        {#if player.isAi}{stats.ai} ·
+        {:else if !player.isGhost}<span class="sr-only">{stats.player} </span>{/if}
         {#if absent}
-          Не участвовал
+          {stats.absent}
         {:else if !answer}
-          Данные раунда не сохранились
+          {stats.missingRound}
         {:else if answer.ghost}
-          {#if answer.distanceKm !== null}{formatDistanceRu(answer.distanceKm)} ·
+          {#if answer.distanceKm !== null}{formatDistance(answer.distanceKm)} ·
           {/if}
           <GhostAnswer answer={answer.ghost} />
         {:else if answer.distanceKm === null}
-          Без ответа
+          {stats.skipped}
         {:else}
-          {formatDistanceRu(answer.distanceKm)}
+          {formatDistance(answer.distanceKm)}
         {/if}
       </small>
       {#if outOfContest || standing?.outOfContest}
-        <small>Вне зачёта</small>
+        <small>{stats.unranked}</small>
       {:else if standing?.damage}
         {@const seat = standing.damage}
         <small>
-          {formatNumberRu(seat.health)} HP{#if seat.damage > 0}
-            · −{formatNumberRu(seat.damage)}{/if}
+          {formatNumber(seat.health)} HP{#if seat.damage > 0}
+            · −{formatNumber(seat.damage)}{/if}
           {#if seat.forfeitedRound !== undefined}
-            · Выход {seat.forfeitedAfter ? 'после раунда' : 'в раунде'} {seat.forfeitedRound}
+            · {seat.forfeitedAfter ? stats.leftAfter : stats.leftDuring} {seat.forfeitedRound}
           {:else if seat.eliminatedRound !== undefined}
-            · Нокаут в раунде {seat.eliminatedRound}
+            · {stats.knockout} {seat.eliminatedRound}
           {/if}
         </small>
       {/if}

@@ -55,7 +55,7 @@ Each spot is four 1024x1024 JPEG perspective frames (90 degree field of view, ya
 [
   {
     "id": "spot-01",
-    "countryNameRu": "Польша",
+    "countryName": "Poland",
     "lat": 52.2297,
     "lng": 21.0122,
     "imagePaths": [
@@ -79,7 +79,9 @@ Each spot is four 1024x1024 JPEG perspective frames (90 degree field of view, ya
 ]
 ```
 
-`id` must be unique and match `^[a-z0-9][a-z0-9-]{0,63}$` (it is used in flags and logs, never shown to a bot). A manifest with a duplicate or unsafe id is rejected. Only `id`, `countryNameRu`, `lat`, `lng` and `imagePaths` are required, plus the licence fields for every spot that has frames: `source.license` must be CC0, public domain, CC BY or CC BY-SA (version 1.0 to 4.0), and `source.licenseUrl`, `source.pageUrl` and `source.author` must be filled in. A manifest with a spot that ships frames without them is rejected before any round runs. The other fields are optional. `labels` holds the catalogue features (`driving_side`, `script`, `centre_line`, `pole_material`, `plate_colour`, `vegetation`, `soil_colour`, `roof_type`); their value ids are listed in `catalog.json` next to the manifest. The evaluator itself only reads `headingDeg`; the rest is for dataset review and later analysis.
+`countryName` is the English country name. For older datasets, rename `countryNameRu` to `countryName` and translate its value. Leave source titles, credits and transcribed `signText` as written. This changes the manifest hash, so use the same migrated dataset for both runs of a comparison.
+
+`id` must be unique and match `^[a-z0-9][a-z0-9-]{0,63}$` (it is used in flags and logs, never shown to a bot). A manifest with a duplicate or unsafe id is rejected. Only `id`, `countryName`, `lat`, `lng` and `imagePaths` are required, plus the licence fields for every spot that has frames: `source.license` must be CC0, public domain, CC BY or CC BY-SA (version 1.0 to 4.0), and `source.licenseUrl`, `source.pageUrl` and `source.author` must be filled in. A manifest with a spot that ships frames without them is rejected before any round runs. The other fields are optional. `labels` holds the catalogue features (`driving_side`, `script`, `centre_line`, `pole_material`, `plate_colour`, `vegetation`, `soil_colour`, `roof_type`); their value ids are listed in `catalog.json` next to the manifest. The `en` fields there give English names for features and values; manifest labels use the ids, not the names. The evaluator itself only reads `headingDeg`; the rest is for dataset review and later analysis.
 
 Without `--dataset`, `--dry` uses three built-in fake spots (`sample-warsaw`, `sample-tokyo`, `sample-milan`) with no frames. Live runs always need `--dataset`.
 
@@ -87,7 +89,7 @@ The committed dataset lives in `docs/evals/dataset/` (28 spots, frames in `frame
 
 ### Headings and the unknown-compass limitation
 
-`headingDeg` is the compass heading of frame 0. When it is known, the headings the bot sees (start frames and `look` labels) are compass headings. When it is `null`, headings are measured from frame 0 (frame 0 is labelled 0 degrees, "С"). Such spots still show N/E/S/W-style labels, but they are relative to frame 0, not real compass directions. This is a known limitation: a bot that reasons about the sun or the compass will be misled on these spots. The bot prompt now tells bots to use the sun and the shadows, so a result on a spot with a `null` heading mixes that error in; new spots should carry a real `headingDeg`.
+`headingDeg` is the compass heading of frame 0. When it is known, the headings the bot sees (start frames and `look` labels) are compass headings. When it is `null`, headings are measured from frame 0 (frame 0 is labelled 0 degrees, "N"). Such spots still show N/E/S/W-style labels, but they are relative to frame 0, not real compass directions. This is a known limitation: a bot that reasons about the sun or the compass will be misled on these spots. The bot prompt now tells bots to use the sun and the shadows, so a result on a spot with a `null` heading mixes that error in; new spots should carry a real `headingDeg`.
 
 ### How `look` works on frames
 

@@ -41,10 +41,10 @@ const mapsSchema = z.object({
   ]),
 });
 const labels: Record<TelemetryScreen, string> = {
-  lobby: 'Лобби',
-  round: 'Раунд',
-  results: 'Результаты',
-  other: 'Другое',
+  lobby: 'Lobby',
+  round: 'Round',
+  results: 'Results',
+  other: 'Other',
 };
 const MAX_SESSIONS = 50;
 
@@ -77,7 +77,7 @@ function error(session: Session, message: string, count: number, stack = ''): vo
   // Group by the entire sanitized stack, even when only the first frames are displayed.
   const frames = cleanTelemetryStack(stack);
   const label = frames ? `${message}\n${frames}` : message;
-  const key = session.errors.size >= 12 && !session.errors.has(label) ? 'Другие ошибки' : label;
+  const key = session.errors.size >= 12 && !session.errors.has(label) ? 'Other errors' : label;
   session.errors.set(key, (session.errors.get(key) ?? 0) + count);
 }
 function sample(session: Session, r: Fps): void {
@@ -98,7 +98,7 @@ function sample(session: Session, r: Fps): void {
   session.rates.set(r.screen, rates);
 }
 function yes(value: boolean): string {
-  return value ? 'да' : 'нет';
+  return value ? 'yes' : 'no';
 }
 function record(session: Session, r: TelemetryReport): void {
   switch (r.kind) {
@@ -106,18 +106,18 @@ function record(session: Session, r: TelemetryReport): void {
       session.setup = [
         text(r.browser),
         text(r.os),
-        `экран ${r.screenWidth}×${r.screenHeight}`,
+        `screen ${r.screenWidth}×${r.screenHeight}`,
         `DPR ${r.dpr}`,
-        `окно ${r.width}×${r.height}`,
-        `${r.refreshHz ?? '—'} Гц`,
-        `логических ядер: ${r.cores ?? '—'}`,
+        `window ${r.width}×${r.height}`,
+        `${r.refreshHz ?? '—'} Hz`,
+        `logical cores: ${r.cores ?? '—'}`,
         `WebGL2: ${yes(r.webgl2)}`,
         `OffscreenCanvas: ${yes(r.offscreen)}`,
-        `меньше движения: ${yes(r.reducedMotion)}`,
+        `reduced motion: ${yes(r.reducedMotion)}`,
       ].join(', ');
       break;
     case 'renderer':
-      session.renderer = `${r.renderer === 'software' ? 'CPU (software)' : 'WebGL'}; причина: ${r.reason ?? '—'}; GPU: ${r.gpu ? text(r.gpu, 160) : '—'}; воркеров: ${r.workers}`;
+      session.renderer = `${r.renderer === 'software' ? 'CPU (software)' : 'WebGL'}; reason: ${r.reason ?? '—'}; GPU: ${r.gpu ? text(r.gpu, 160) : '—'}; workers: ${r.workers}`;
       break;
     case 'fps':
       sample(session, r);
@@ -212,19 +212,19 @@ function average(frames: number, seconds: number): string {
 }
 function format(s: Session): string {
   const lines = [
-    `${s.name} #${s.playerTag} · ${s.time} · версия ${s.version ?? '—'}`,
-    `  Система: ${s.setup ?? '—'}`,
-    `  Аватары: ${s.renderer ?? '—'}`,
+    `${s.name} #${s.playerTag} · ${s.time} · version ${s.version ?? '—'}`,
+    `  System: ${s.setup ?? '—'}`,
+    `  Avatars: ${s.renderer ?? '—'}`,
   ];
   for (const [screen, r] of s.rates) {
     const last = r.latest;
     lines.push(
-      `  ${labels[screen]} · средний FPS: страница ${average(r.frames, r.seconds)}, самый медленный аватар ${average(r.avatarFrames, r.avatarSeconds)}; последний замер: аватаров ${last.avatars}, холст ${last.canvasWidth}×${last.canvasHeight}`,
+      `  ${labels[screen]} · average FPS: page ${average(r.frames, r.seconds)}, slowest avatar ${average(r.avatarFrames, r.avatarSeconds)}; last sample: avatars: ${last.avatars}, canvas ${last.canvasWidth}×${last.canvasHeight}`,
     );
   }
   for (const [label, count] of s.errors) {
     const compact = label.split('\n', 4).map(terminal).join('\n    ');
-    lines.push(`  Ошибка ×${count} · ${compact}`);
+    lines.push(`  Error ×${count} · ${compact}`);
   }
   return lines.join('\n');
 }
@@ -274,9 +274,9 @@ export function summarizeTelemetry(directory: string, now = Date.now()): string 
   });
   const body = [...sessions.values()].reverse().map(format).join('\n\n');
   return [
-    selected && aggregated ? '' : 'Часть журналов прочитать не удалось.',
-    `Последние подключения (до ${MAX_SESSIONS} за 14 дней, UTC)`,
-    body || 'Нет данных.',
+    selected && aggregated ? '' : 'Could not read some logs.',
+    `Recent connections (up to ${MAX_SESSIONS} in the last 14 days, UTC)`,
+    body || 'No data.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -289,7 +289,7 @@ if (import.meta.main) {
   else if (args.length === 2 && args[0] === '--logs-dir' && args[1])
     console.log(summarizeTelemetry(args[1]));
   else {
-    console.log('Использование: bun run telemetry [--logs-dir <каталог журналов>]');
+    console.log('Usage: bun run telemetry [--logs-dir <log directory>]');
     if (args[0] !== '--help') process.exitCode = 1;
   }
 }

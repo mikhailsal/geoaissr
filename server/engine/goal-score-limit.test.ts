@@ -84,7 +84,7 @@ test('twenty maximum ties stop before a 21st unsafe score, preserving the exact 
   const state = tiedRounds(start(), 20);
   const view = projectView(state, 'g');
   expect(view.goalReached).toBe(false);
-  expect(view.settingsNotice).toContain('без победителя');
+  expect(view.settingsNotice).toContain('without a winner');
   const final = advance(state);
   expect(final.phase).toBe('FINAL');
   const archive = matchRecordSchema.parse(buildMatchRecord(final, 21_000));
@@ -121,7 +121,7 @@ test('automatic damage uses the grown next-round maximum and actual totals, not 
     34,
   );
   expect(state.results?.autoAdvance).toBe(true);
-  expect(projectView(state, 'h').settingsNotice).toContain('без победителя');
+  expect(projectView(state, 'h').settingsNotice).toContain('without a winner');
   const final = advance(state);
   expect(final.phase).toBe('FINAL');
   expect(buildMatchRecord(final, 21_000)).toMatchObject({ completed: false, playedRounds: 34 });
@@ -131,7 +131,7 @@ test('post-KO practice scores can stop a match even when both survivors have amp
   const game = start({ winCondition: 'damage' }, ['h', 'g', 'p']);
   let state = play(game, ['h', 'g']);
   for (let i = 0; i < 20; i++) state = play(advance(state), ['p']);
-  expect(projectView(state, 'p').settingsNotice).toContain('без победителя');
+  expect(projectView(state, 'p').settingsNotice).toContain('without a winner');
   const final = advance(state);
   expect(final.phase).toBe('FINAL');
   const archive = buildMatchRecord(final, 21_000);

@@ -54,6 +54,7 @@ test('proof persists both growth choices and replayable dynamic outcomes', async
 
 // Value: protects=refusal before a guarded live migration; fails_when=a reader drops even one new field yet gets a receipt; no_claim=unguarded downgrades.
 test.each([
+  ['replyLanguage', 'settingsFileSchema', '.omit({ replyLanguage: true })'],
   ['otherGoalGrowth', 'settingsFileSchema', '.omit({ otherGoalGrowth: true })'],
   ['completed', 'matchRecordSchema', '.transform(({ completed, ...rest }) => rest)'],
 ] as const)('proof rejects a stable reader that drops %s', async (_, schema, projection) => {

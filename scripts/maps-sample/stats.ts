@@ -8,7 +8,7 @@ const NEAREST_TOWN_SEARCH_KM = 300;
 
 export interface SampledRound {
   countryId: string;
-  countryNameRu: string;
+  countryName: string;
   lat: number;
   lng: number;
   /** Distance to the nearest settlement of 15 thousand people or more; null beyond 300 km. */
@@ -43,7 +43,7 @@ export interface SampleSummary {
   meanSecondsPerRound: number | null;
   slowestRoundSeconds: number | null;
   /** Countries by number of rounds, most frequent first. */
-  countries: { nameRu: string; rounds: number }[];
+  countries: { name: string; rounds: number }[];
 }
 
 export function describeRound(target: RoundTarget, lookups: number, seconds: number): SampledRound {
@@ -54,7 +54,7 @@ export function describeRound(target: RoundTarget, lookups: number, seconds: num
   );
   return {
     countryId: target.countryId,
-    countryNameRu: target.countryNameRu,
+    countryName: target.countryName,
     lat: target.lat,
     lng: target.lng,
     nearestTownKm: nearest ? Math.round(nearest.km * 10) / 10 : null,
@@ -95,7 +95,7 @@ export function summarize(opts: {
   const searches: readonly SearchCost[] = [...rounds, ...opts.failedSearches];
   const byCountry = new Map<string, number>();
   for (const round of rounds) {
-    byCountry.set(round.countryNameRu, (byCountry.get(round.countryNameRu) ?? 0) + 1);
+    byCountry.set(round.countryName, (byCountry.get(round.countryName) ?? 0) + 1);
   }
   const seconds = searches.map((search) => search.seconds);
   return {
@@ -112,8 +112,8 @@ export function summarize(opts: {
     meanSecondsPerRound: round2(mean(seconds)),
     slowestRoundSeconds: round2(seconds.length > 0 ? Math.max(...seconds) : null),
     countries: [...byCountry.entries()]
-      .map(([nameRu, n]) => ({ nameRu, rounds: n }))
-      .sort((a, b) => b.rounds - a.rounds || a.nameRu.localeCompare(b.nameRu, 'ru')),
+      .map(([name, n]) => ({ name, rounds: n }))
+      .sort((a, b) => b.rounds - a.rounds || a.name.localeCompare(b.name, 'en')),
   };
 }
 

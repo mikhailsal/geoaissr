@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import { X } from '@lucide/svelte';
   import { wrapJournalFocus } from '../lib/journal-modal';
 
@@ -21,7 +23,7 @@
 
 <dialog
   class="zoomed-preview"
-  aria-label="Снимок бота"
+  aria-label={ui.image}
   bind:this={dialog}
   onclose={onClose}
   onkeydown={(event) => {
@@ -44,17 +46,17 @@
   }}
 >
   <header>
-    <span>Снимок бота</span>
-    <button type="button" class="btn" aria-label="Закрыть снимок" onclick={() => dialog?.close()}>
+    <span>{ui.image}</span>
+    <button type="button" class="btn" aria-label={ui.close} onclick={() => dialog?.close()}>
       <X size={20} aria-hidden="true" />
     </button>
   </header>
   {#if src}
-    <img {src} alt="Увеличенный снимок бота" onerror={onError} />
+    <img {src} alt={ui.large} onerror={onError} />
   {:else if loading}
-    <p class="unavailable" role="status">Загружаем кадр…</p>
+    <p class="unavailable" role="status">{ui.loading}</p>
   {:else}
-    <p class="unavailable">{error || 'Кадр недоступен'}</p>
+    <p class="unavailable">{error || ui.missing}</p>
   {/if}
 </dialog>
 

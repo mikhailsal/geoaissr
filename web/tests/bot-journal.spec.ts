@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import type { ServerMessage } from '../../shared/protocol';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 import { openJournalRound, openResults } from './bot-journal-fixture';
@@ -15,7 +16,7 @@ test('journal card shows the summary, expands steps and restores focus after pre
     const card = page.locator('.bot-card');
     await expect(card.getByRole('tablist')).toHaveCount(0);
     await expect(card.getByText('Рассказ бота', { exact: true })).toBeVisible();
-    await expect(card.getByText(/^Я увидел/)).toBeVisible();
+    await expect(card.getByText(/^I saw/)).toBeVisible();
     const toggle = card.getByRole('button', { name: 'Ход за ходом (3 шага)' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(card.locator('.frame-btn')).toHaveCount(0);

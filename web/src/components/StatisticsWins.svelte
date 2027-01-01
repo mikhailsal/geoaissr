@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { locale } from '../i18n/locale';
+  import { stats } from '../i18n/statistics';
+
   import type { StatisticsOverview, WinTableRow } from '$shared/statistics';
-  import { formatNumberRu, formatScorePercentRu } from '../i18n/format';
+  import { formatNumber, formatScorePercent } from '../i18n/format';
   import SegmentedControl from './SegmentedControl.svelte';
 
   let {
@@ -16,52 +19,58 @@
   } = $props();
 
   const groups = [
-    { label: 'По персонажам', value: false },
-    { label: 'По моделям', value: true },
+    { label: stats.byCharacter, value: false },
+    { label: stats.byModel, value: true },
   ];
-  const rows = $derived.by(() => {
+  const selectedRows = $derived.by(() => {
     if (!breakdown) return models;
     if (byModel) return withOthers ? breakdown.modelsWithOthers : models;
     return withOthers ? breakdown.charactersWithOthers : breakdown.characters;
   });
+  const rows = $derived(
+    [...selectedRows].sort(
+      (a, b) =>
+        b.wins - a.wins ||
+        b.wins / b.games - a.wins / a.games ||
+        a.name.localeCompare(b.name, locale),
+    ),
+  );
   const titleId = $props.id();
 </script>
 
 <section aria-labelledby={titleId}>
   <header>
-    <h2 id={titleId}>Таблица побед</h2>
-    <p>Ваши сохранённые партии за всё время.</p>
+    <h2 id={titleId}>{stats.winsTable}</h2>
+    <p>{stats.allTime}</p>
     {#if breakdown}
       <div class="controls">
-        <SegmentedControl label="Группировка ИИ" options={groups} bind:value={byModel} />
+        <SegmentedControl label={stats.groupAI} options={groups} bind:value={byModel} />
         <label>
           <input type="checkbox" bind:checked={withOthers} aria-describedby={`${titleId}-filter`} />
-          Только с другими людьми
+          {stats.withOthers}
         </label>
         <p id={`${titleId}-filter`}>
-          Фильтр оставляет партии, где кроме вас играл хотя бы один человек. ИИ тоже идут в зачёт.
+          {stats.othersNote}
         </p>
       </div>
     {/if}
     {#if breakdown && !byModel}
-      <p>Каждый бот учитывается отдельно, даже если у нескольких ботов одна модель.</p>
+      <p>{stats.characterNote}</p>
     {:else}
-      <p>Если несколько ботов играли на одной модели ИИ, для неё это одна партия.</p>
+      <p>{stats.modelNote}</p>
     {/if}
     <p>
-      Считаем завершённые партии с двумя и более участниками. Если первое место разделили, партия
-      идёт в зачёт, но победу не получает никто. В режиме на выбывание учитываем только тех, кто
-      начал матч с запасом HP. Фильтр и исключения на таблицу побед не влияют.
+      {stats.winsNote}
     </p>
   </header>
   {#if rows.length}
     <table class="panel" aria-labelledby={titleId}>
       <thead>
         <tr>
-          <th scope="col">Участник</th>
-          <th scope="col" aria-sort="descending">Победы</th>
-          <th scope="col">Игры</th>
-          <th scope="col">% побед</th>
+          <th scope="col">{stats.participant}</th>
+          <th scope="col" aria-sort="descending">{stats.wins}</th>
+          <th scope="col">{stats.games}</th>
+          <th scope="col">{stats.winRate}</th>
         </tr>
       </thead>
       <tbody>
@@ -70,21 +79,19 @@
             <th scope="row">
               <bdi>{row.name}</bdi>
               {#if row.isAi || row.isSelf}
-                <span>{row.isAi ? 'ИИ' : 'Вы'}</span>
+                <span>{row.isAi ? stats.ai : stats.you}</span>
               {/if}
             </th>
-            <td class="wins">{formatNumberRu(row.wins)}</td>
-            <td>{formatNumberRu(row.games)}</td>
-            <td>{formatScorePercentRu(row.wins, row.games)}</td>
+            <td class="wins">{formatNumber(row.wins)}</td>
+            <td>{formatNumber(row.games)}</td>
+            <td>{formatScorePercent(row.wins, row.games)}</td>
           </tr>
         {/each}
       </tbody>
     </table>
   {:else}
     <p class="panel empty" role="status">
-      {breakdown && withOthers
-        ? 'Пока нет завершённых партий с другими людьми.'
-        : 'Пока нет завершённых партий с соперниками.'}
+      {breakdown && withOthers ? stats.noHumanWins : stats.noWins}
     </p>
   {/if}
 </section>

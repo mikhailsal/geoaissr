@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
@@ -28,6 +29,7 @@ const loadingView: ClientViewState = {
   moveEnabled: true,
   map: 'standard',
   region: 'world',
+  replyLanguage: 'en',
   aiWaitWindowSec: 0,
   showMatchStandings: false,
   pauseEveryRounds: 1,

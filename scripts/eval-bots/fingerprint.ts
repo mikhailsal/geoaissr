@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { getHarnessAdapter } from '../../server/bots/adapters/index.ts';
 import { buildBotRoundPrompt } from '../../server/bots/prompt.ts';
-import { describePlayAreaRu } from '../../server/bots/runner-types.ts';
+import { describePlayArea } from '../../server/bots/runner-types.ts';
 import { getBotToolDefinitions } from '../../shared/bot-tools.ts';
 import type { HarnessId } from '../../shared/storage-schemas.ts';
 
@@ -23,7 +23,7 @@ export function buildEvalPrompt(opts: {
 }): string {
   return buildBotRoundPrompt({
     botName: EVAL_BOT_NAME,
-    regionLabelRu: describePlayAreaRu({ map: 'standard', region: 'world' }),
+    regionLabel: describePlayArea({ map: 'standard', region: 'world' }),
     moveEnabled: false,
     nmpz: opts.nmpz,
     moveLimit: opts.moveLimit,

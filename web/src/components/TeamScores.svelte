@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import { Bot, Users } from '@lucide/svelte';
-  import { formatNumberRu } from '../i18n/format';
+  import { formatNumber } from '../i18n/format';
   let {
     humans,
     ai,
@@ -14,16 +16,21 @@
   } = $props();
   const description = $derived(
     scope === 'archive'
-      ? `Шкала до ${formatNumberRu(maximum)} очков. Для каждого раунда берём большее из двух значений — максимум за расстояние с учётом роста или лучший результат. В этой партии лимит бонуса за страну не записан.`
-      : `Максимум за ${scope === 'round' ? 'раунд' : 'партию'} для каждой команды — ${formatNumberRu(maximum)}`,
+      ? resultText.archiveScale(formatNumber(maximum))
+      : resultText.teamLimit(scope === 'round', formatNumber(maximum)),
   );
 </script>
 
-<section aria-label="Счёт люди против ИИ">
+<section aria-label={resultText.teamScore}>
   <div>
-    <span><Users size={18} aria-hidden="true" /> Люди <b>{formatNumberRu(humans)}</b></span>
-    <small title={description}>{scope === 'round' ? 'В среднем за раунд' : 'За партию'}</small>
-    <span><b>{formatNumberRu(ai)}</b> ИИ <Bot size={18} aria-hidden="true" /></span>
+    <span
+      ><Users size={18} aria-hidden="true" />
+      {resultText.humans} <b>{formatNumber(humans)}</b></span
+    >
+    <small title={description}
+      >{scope === 'round' ? resultText.roundAverage : resultText.matchTotal}</small
+    >
+    <span><b>{formatNumber(ai)}</b> {resultText.ai} <Bot size={18} aria-hidden="true" /></span>
   </div>
   <div class="limits" title={description}>
     <div class="track">

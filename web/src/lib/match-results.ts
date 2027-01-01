@@ -10,7 +10,7 @@ export type ResultStanding = Omit<FinalEntryView, 'wins6h'> & {
   wins6h?: number;
 };
 
-export type RoundLabel = Pick<StatisticsRound, 'roundNumber' | 'countryNameRu' | 'camera'>;
+export type RoundLabel = Pick<StatisticsRound, 'roundNumber' | 'countryName' | 'camera'>;
 
 export interface MatchResults extends MatchGoalResult {
   playedRounds: number;

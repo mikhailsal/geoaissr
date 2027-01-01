@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { roundCopy } from '../i18n/round';
   import { getParticipantColor, type ParticipantColorId } from '$shared/colors';
   import { mountReusableGuessMap, type GoogleGuessMapController } from '../lib/maps-loader';
   import type { FakeMapMarker } from '../lib/fake-canvas';
   import FakeMap from './FakeMap.svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   interface Props {
     fakeMode: boolean;
@@ -54,7 +55,7 @@
   $effect(() => {
     if (fakeMode || !googleHost) return;
     if (!browserMapsKey) {
-      mapErr = RU.round.mapsBlocked;
+      mapErr = UI.round.mapsBlocked;
       hadMapError = true;
       onClientError('maps_js', 'missing_key', 'Missing browser Maps key');
       return;
@@ -73,8 +74,8 @@
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg = err instanceof Error ? err.message : RU.round.mapLoadError;
-        mapErr = RU.round.mapLoadError;
+        const msg = err instanceof Error ? err.message : UI.round.mapLoadError;
+        mapErr = UI.round.mapLoadError;
         hadMapError = true;
         onClientError('maps_js', 'guess_map_load', msg);
       });
@@ -141,7 +142,7 @@
       markers={fakeMarkers}
       fitKey={roundNumber > 0 ? `guess-${roundNumber}` : ''}
       testId="fake-guess-map"
-      ariaLabel="Карта для отметки догадки"
+      ariaLabel={roundCopy.placeGuess}
       onPick={(lat: number, lng: number) => {
         if (!locked) onPick(lat, lng);
       }}

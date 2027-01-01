@@ -1,11 +1,13 @@
 <script lang="ts">
   import CountryName from './CountryName.svelte';
   import { mapTitle } from '../lib/ghost';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { isAreaRegionId } from '$shared/region-ids';
+  import { regionLabel } from '../i18n/geography';
+  import { getRegionLabel } from '$shared/regions';
   import { expoOut } from 'svelte/easing';
   import type { TransitionConfig } from 'svelte/transition';
   import type { ClientViewState } from '$shared/protocol';
-  import { formatRoundCamera, RU } from '../i18n/ru';
+  import { formatRoundCamera, UI } from '../i18n/messages';
   import { formatTimerClock } from '../i18n/format';
   import { removeFlagPreview } from '../lib/flag-preview';
   import { prefersReducedMotion } from '../lib/keys';
@@ -73,7 +75,11 @@
         {roundTitle(view)}
       </p>
       <p class="rules">
-        <span>{mapTitle(view)} · <CountryName name={getRegionLabelRu(view.region)} /></span>
+        <span
+          >{mapTitle(view)} · {#if isAreaRegionId(view.region)}{regionLabel(
+              view.region,
+            )}{:else}<CountryName name={getRegionLabel(view.region)} />{/if}</span
+        >
         <span>{formatTimerClock(view.roundDurationSec * 1000)}</span>
         <span class:mixed>{camera}</span>
         {#if goalLabel(view)}<span>{goalLabel(view)}</span>{/if}
@@ -86,7 +92,7 @@
     <div class="state-block">
       {#if loading?.prepError}
         <p class="err-line">
-          {view.viewerIsHost ? RU.round.prepFailedHost : RU.round.prepFailedGuest}
+          {view.viewerIsHost ? UI.round.prepFailedHost : UI.round.prepFailedGuest}
         </p>
         <p class="muted">{loading.prepError}</p>
         {#if view.viewerIsHost}
@@ -98,10 +104,10 @@
                 onRetryRound(view.gen);
               }}
             >
-              {RU.join.retry}
+              {UI.join.retry}
             </button>
             <button type="button" class="btn btn-danger" onclick={onEndMatch}>
-              {RU.lobby.endMatchMenu}
+              {UI.lobby.endMatchMenu}
             </button>
           </div>
         {/if}
@@ -112,9 +118,9 @@
           </p>
         {/key}
       {:else}
-        <p class="loading-label">{RU.round.loadingPano}</p>
+        <p class="loading-label">{UI.round.loadingPano}</p>
         {#if loading && loading.waitingFor.length > 0}
-          <p class="muted">{RU.round.waitingForPlayers(loading.waitingFor)}</p>
+          <p class="muted">{UI.round.waitingForPlayers(loading.waitingFor)}</p>
         {/if}
       {/if}
     </div>

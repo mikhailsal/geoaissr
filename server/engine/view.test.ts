@@ -40,7 +40,7 @@ const TARGET: RoundTarget = {
   lat: 48.8566,
   lng: 2.3522,
   countryId: '250',
-  countryNameRu: 'Франция',
+  countryName: 'France',
   map: 'standard',
   region: 'world',
   fakeSceneIndex: 0,
@@ -49,7 +49,7 @@ const TARGET: RoundTarget = {
 test('loading view preserves the server timestamp when panorama preparation completes', () => {
   const lobby = reduce(
     makeBaseRoom(),
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   const startedLoadingAt = 1000;
@@ -68,7 +68,7 @@ function makeLobbyWithGuest(): RoomState {
   let s = makeBaseRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(
@@ -77,7 +77,7 @@ function makeLobbyWithGuest(): RoomState {
       type: 'player_join',
       playerId: 'g',
       secret: 's2',
-      name: 'Гость',
+      name: 'Guest',
       color: 'p-2',
       isHost: false,
     },
@@ -122,7 +122,7 @@ test('active view leaks neither target coordinates nor other players pins or bot
       gen: s.gen,
       roundNumber: 1,
       botId,
-      guess: { lat: 48.9, lng: 2.4, explanation: 'Секретная мысль', quip: 'Секрет' },
+      guess: { lat: 48.9, lng: 2.4, explanation: 'Secret thought', quip: 'Secret' },
     },
     5500,
   ).state;
@@ -132,9 +132,9 @@ test('active view leaks neither target coordinates nor other players pins or bot
   expect(guestView.phase).toBe('ROUND_ACTIVE');
   expect(serialized).not.toContain('48.8566');
   expect(serialized).not.toContain('2.3522');
-  expect(serialized).not.toContain('Франция');
+  expect(serialized).not.toContain('France');
   expect(serialized).not.toContain('48.85');
-  expect(serialized).not.toContain('Секретная мысль');
+  expect(serialized).not.toContain('Secret thought');
   expect(guestView.active?.myPin).toBeNull();
   expect(guestView.players.find((p) => p.id === 'h')?.confirmed).toBe(true);
   // The bot's process is still closing, but its final answer is in: the view says so, since the
@@ -146,7 +146,7 @@ test('startBlockedReasons blocks quota exceeded and host mapsError in real mode'
   let s = makeBaseRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(
@@ -164,7 +164,7 @@ test('startBlockedReasons blocks quota exceeded and host mapsError in real mode'
     s,
     {
       type: 'quota_updated',
-      quotaSummary: { ...s.quotaSummary, sufficient: false, exceedsMessage: 'Недостаточно квот' },
+      quotaSummary: { ...s.quotaSummary, sufficient: false, exceedsMessage: 'Not enough quota' },
     },
     300,
   ).state;
@@ -180,7 +180,7 @@ function finishRoundWithBot(rounds = 1) {
   s = { ...s, settings: { ...s.settings, rounds } };
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(s, { type: 'add_bot', playerId: 'h' }, 102).state;
@@ -201,7 +201,7 @@ function finishRoundWithBot(rounds = 1) {
       gen: s.gen,
       roundNumber: 1,
       botId,
-      guess: { lat: 48.8566, lng: 2.3522, explanation: 'Эйфелева башня' },
+      guess: { lat: 48.8566, lng: 2.3522, explanation: 'Eiffel Tower' },
     },
     4500,
   ).state;
@@ -231,7 +231,7 @@ test('round results reveal bot details while the final snapshot only carries rep
   expect(s.phase).toBe('ROUND_RESULTS');
 
   const resView = projectView(s, 'h');
-  expect(resView.results?.countryNameRu).toBe('Франция');
+  expect(resView.results?.countryName).toBe('France');
   expect(resView.results).toMatchObject({
     completion: { finishedAt: 5000, confirmedIds: ['h', botId] },
   });
@@ -241,9 +241,9 @@ test('round results reveal bot details while the final snapshot only carries rep
   const finalView = projectView(finalState, 'h');
   expect(finalView.phase).toBe('FINAL');
   expect(finalView.final?.standings[0]?.isAi).toBe(true);
-  expect(JSON.stringify(finalView)).not.toContain('Эйфелева башня');
+  expect(JSON.stringify(finalView)).not.toContain('Eiffel Tower');
   expect(projectFinalBotCard(finalState, 'h', finalState.gen, 1, botId)?.explanation).toBe(
-    'Эйфелева башня',
+    'Eiffel Tower',
   );
   expect(projectFinalBotCard(s, 'h', s.gen, 1, botId)).toBeNull();
   expect(projectFinalBotCard(finalState, 'h', s.gen, 1, botId)).toBeNull();
@@ -252,7 +252,7 @@ test('round results reveal bot details while the final snapshot only carries rep
   expect(finalView.final?.rounds).toHaveLength(1);
   expect(finalView.final?.rounds[0]).toMatchObject({
     roundNumber: 1,
-    countryNameRu: 'Франция',
+    countryName: 'France',
     targetLat: 48.8566,
     targetLng: 2.3522,
   });
@@ -282,7 +282,7 @@ test('between-round standings follow final tie rules and the host visibility set
       rank: 1,
       totalScore: 5000,
     },
-    { id: 'h', name: 'Хост', rank: 2, totalScore: hostEntry.roundScore },
+    { id: 'h', name: 'Host', rank: 2, totalScore: hostEntry.roundScore },
   ]);
 
   const tied = {
@@ -316,7 +316,7 @@ test('match standings add up every played round and rank by the total', () => {
   s = reduce(s, { type: 'pano_loaded', playerId: 'h', roundNumber: 2 }, 6200).state;
   s = reduce(s, { type: 'countdown_done', matchId: 'm-view', gen: s.gen }, 9200).state;
   // Round 2: the host is exact and the bot is on another continent.
-  const far = { lat: -33.9, lng: 151.2, explanation: 'Сидней' };
+  const far = { lat: -33.9, lng: 151.2, explanation: 'Sydney' };
   s = reduce(
     s,
     { type: 'bot_guess_recorded', ...target, gen: s.gen, botId, guess: far },
@@ -350,7 +350,7 @@ test('match standings add up every played round and rank by the total', () => {
   // round, or only the first, would rank them the other way round.
   expect(hostTotal).toBeGreaterThan(botTotal);
   expect(results?.matchStandings).toEqual([
-    { id: 'h', name: 'Хост', rank: 1, totalScore: hostTotal },
+    { id: 'h', name: 'Host', rank: 1, totalScore: hostTotal },
     { id: botId, name: expect.any(String) as string, rank: 2, totalScore: botTotal },
   ]);
 });
@@ -359,8 +359,8 @@ test('match standings add up every played round and rank by the total', () => {
 test('timeout results carry only confirmed humans and done bots despite scoring other guesses', () => {
   let s = makeBaseRoom();
   const players = [
-    { playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
-    { playerId: 'g', secret: 's2', name: 'Гость', color: 'p-2', isHost: false },
+    { playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
+    { playerId: 'g', secret: 's2', name: 'Guest', color: 'p-2', isHost: false },
   ] as const;
   for (const player of players) s = reduce(s, { type: 'player_join', ...player }, 100).state;
   for (let i = 0; i < 3; i++) s = reduce(s, { type: 'add_bot', playerId: 'h' }, 102).state;
@@ -396,19 +396,19 @@ test('timeout results carry only confirmed humans and done bots despite scoring 
         ...round,
         botId: id,
         finalized: id !== draft.id,
-        guess: { lat: 48, lng: 2, explanation: 'Эйфелева башня' },
+        guess: { lat: 48, lng: 2, explanation: 'Eiffel Tower' },
       },
       startedAt + 600,
     ).state;
   }
   s = reduce(
     s,
-    { type: 'bot_finished', ...round, botId: done.id, aborted: false, reason: 'завершил ход' },
+    { type: 'bot_finished', ...round, botId: done.id, aborted: false, reason: 'finished turn' },
     startedAt + 700,
   ).state;
   s = reduce(
     s,
-    { type: 'bot_finished', ...round, botId: aborted.id, aborted: true, reason: 'сбой' },
+    { type: 'bot_finished', ...round, botId: aborted.id, aborted: true, reason: 'failure' },
     startedAt + 800,
   ).state;
   const deadline = startedAt + s.settings.roundDurationSec * 1_000;
@@ -422,7 +422,7 @@ test('timeout results carry only confirmed humans and done bots despite scoring 
   });
 });
 
-const BOT_ABORT_REASON = 'ошибка процесса (код 1)';
+const BOT_ABORT_REASON = 'process error (exit code 1)';
 const BOT_STDERR = 'claude: authentication failed, run `claude login` (cwd /home/user/run/bot-1)';
 
 /** A one-round match where the only AI aborted with raw CLI output and both humans confirmed. */
@@ -621,7 +621,7 @@ test('only the host receives API catalog, configured routes and vision proofs', 
   const state = reduce(lobby, { type: 'add_bot', playerId: 'h' }, 102).state;
   const slot = state.settings.bots[0];
   if (!slot) throw new Error('missing bot fixture');
-  expect(slot.name).toBe('Штурман №1');
+  expect(slot.name).toBe('Navigator #1');
   slot.enabled = true;
   slot.lastVisionCheck = {
     model,

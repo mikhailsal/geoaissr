@@ -122,7 +122,7 @@ test('the synthetic A20 panorama uses Botswana for both the result label and the
   expect(findCountryAtPoint(tsabong)?.id).toBe('ZAF');
   const hit = await land(context(tsabong), 'ZAF', 'BWA');
   if (!hit) throw new Error('Expected a Botswana round');
-  expect(hit.target).toMatchObject({ ...tsabong, countryId: 'BWA', countryNameRu: 'Ботсвана' });
+  expect(hit.target).toMatchObject({ ...tsabong, countryId: 'BWA', countryName: 'Botswana' });
   expectBonus(hit.target, gaborone, pretoria);
 });
 
@@ -137,7 +137,7 @@ test('a place probe across the A20 border follows the fix unless Botswana is exc
   expect(uniquePinCountryId(centre)).toBe('ZAF');
   const hit = await place(context(fix), 'ZA', centre);
   if (!hit) throw new Error('Expected a Botswana round');
-  expect(hit.target).toMatchObject({ ...fix, countryId: 'BWA', countryNameRu: 'Ботсвана' });
+  expect(hit.target).toMatchObject({ ...fix, countryId: 'BWA', countryName: 'Botswana' });
   expectBonus(hit.target, gaborone, pretoria);
   expect(await place(context(fix, { exclude: new Set(['BWA']) }), 'ZA', centre)).toBeNull();
   expect(await place(context(fix, { region: 'country:ZAF' }), 'ZA', centre)).toBeNull();
@@ -154,8 +154,8 @@ test('labels and bonuses follow both directions across the Alberta–Montana bor
   const canada = await place(context(north), 'US', south);
   const usa = await place(context(south), 'CA', north);
   if (!canada || !usa) throw new Error('Expected both countries');
-  expect(canada.target).toMatchObject({ countryId: 'CAN', countryNameRu: 'Канада' });
-  expect(usa.target).toMatchObject({ countryId: 'USA', countryNameRu: 'США' });
+  expect(canada.target).toMatchObject({ countryId: 'CAN', countryName: 'Canada' });
+  expect(usa.target).toMatchObject({ countryId: 'USA', countryName: 'United States of America' });
   expectBonus(canada.target, calgary, greatFalls);
   expectBonus(usa.target, greatFalls, calgary);
 });

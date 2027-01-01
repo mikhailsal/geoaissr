@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+  import { matchStopReason } from '../i18n/service';
+
   import { ghostName, unranked } from '../lib/ghost';
   import confetti from 'canvas-confetti';
   import { prefersReducedMotion } from '../lib/keys';
@@ -7,8 +10,8 @@
   import { goalLabel } from '../lib/match-goal';
   import { matchWinners, type MatchResults } from '../lib/match-results';
   import type { ReplayStandings } from '../lib/replay-standings';
-  import { RU } from '../i18n/ru';
-  import { formatNumberRu, formatPointsRu, formatRoundsRu } from '../i18n/format';
+  import { UI } from '../i18n/messages';
+  import { formatNumber, formatPoints, formatRounds } from '../i18n/format';
   import ResultsFigure from './ResultsFigure.svelte';
   import Leaderboard from './Leaderboard.svelte';
 
@@ -46,18 +49,17 @@
   const bestHuman = $derived(contestants.find((s) => !s.isAi && !s.isGhost));
   const survivor = $derived(fin.damage?.find((seat) => seat.id === champion?.id));
   const headline = $derived.by(() => {
-    if (fin.stopReason || (isDynamicGoal(fin) && !fin.completed))
-      return 'Матч прерван · без победителя';
-    if (fin.playedRounds && !topWinners.length) return 'Матч завершён без победителя';
+    if (fin.stopReason || (isDynamicGoal(fin) && !fin.completed)) return resultText.interrupted;
+    if (fin.playedRounds && !topWinners.length) return resultText.noWinner;
     if (fin.playedRounds === 0 || topWinners.length === 0) {
-      return RU.final.emptyFinal;
+      return UI.final.emptyFinal;
     }
     if (topWinners.length > 1) {
-      return RU.final.tieHeading(topWinners.map(ghostName));
+      return UI.final.tieHeading(topWinners.map(ghostName));
     }
     const sole = topWinners[0];
-    if (!sole) return RU.final.emptyFinal;
-    return sole.isAi ? RU.final.winnerAi(sole.name) : RU.final.winnerHuman(ghostName(sole));
+    if (!sole) return UI.final.emptyFinal;
+    return sole.isAi ? UI.final.winnerAi(sole.name) : UI.final.winnerHuman(ghostName(sole));
   });
   let hero = $state<HTMLElement>();
   let figure: HTMLDivElement | undefined = $state();
@@ -127,7 +129,9 @@
         <ResultsFigure celebrate={!archive} player={champion} {appearance} />
       </div>{/if}
     <div class="winner">
-      <svelte:element this={archive ? 'h2' : 'h1'} class="title">Итоги матча</svelte:element>
+      <svelte:element this={archive ? 'h2' : 'h1'} class="title"
+        >{resultText.matchResults}</svelte:element
+      >
       {#if archive}
         <h3 class="display-title winner-line">{headline}</h3>
       {:else}
@@ -137,17 +141,17 @@
         <p class="sub-line" data-testid="ghost-unranked">{unranked}</p>
       {/if}
       {#if fin.playedRounds && topWinners[0]}<strong
-          >{#if survivor}{formatNumberRu(survivor.health)} HP ·
-          {/if}{formatPointsRu(topWinners[0].totalScore)}</strong
+          >{#if survivor}{formatNumber(survivor.health)} HP ·
+          {/if}{formatPoints(topWinners[0].totalScore)}</strong
         >{/if}
       {#if topWinners.length === 1 && topWinners[0]?.isAi && bestHuman}
-        <p class="sub-line">{RU.final.bestHuman(bestHuman.name)}</p>
+        <p class="sub-line">{UI.final.bestHuman(bestHuman.name)}</p>
       {/if}
-      {#if fin.stopReason}<p class="sub-line">{fin.stopReason}</p>{/if}
+      {#if fin.stopReason}<p class="sub-line">{matchStopReason(fin.stopReason)}</p>{/if}
       {#if isDynamicGoal(fin)}
-        <p class="sub-line">{goalLabel(fin)} · {formatRoundsRu(fin.playedRounds)}</p>
+        <p class="sub-line">{goalLabel(fin)} · {formatRounds(fin.playedRounds)}</p>
       {:else if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}
-        <p class="sub-line">{RU.final.earlyFinish(fin.playedRounds, fin.plannedRounds)}</p>
+        <p class="sub-line">{UI.final.earlyFinish(fin.playedRounds, fin.plannedRounds)}</p>
       {/if}
     </div>
   </section>

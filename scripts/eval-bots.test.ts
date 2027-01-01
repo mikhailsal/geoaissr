@@ -26,7 +26,7 @@ test('loadDatasetWithHash rejects a missing manifest and resolves imagePaths', a
       JSON.stringify([
         {
           id: 'pl-1',
-          countryNameRu: 'Польша',
+          countryName: 'Poland',
           lat: 52.23,
           lng: 21.01,
           imagePaths: ['0.jpg', '90.jpg', '180.jpg', '270.jpg'],
@@ -104,7 +104,7 @@ test('eval-bots --dataset --dry handles valid dataset dir without hanging on get
       JSON.stringify([
         {
           id: 'it-1',
-          countryNameRu: 'Италия',
+          countryName: 'Italy',
           lat: 41.9,
           lng: 12.5,
           imagePaths: ['0.jpg', '90.jpg', '180.jpg', '270.jpg'],
@@ -182,7 +182,7 @@ test('fake bot runner dispatches aborted bot_finished when fake sequence rejects
         lat: 0,
         lng: 0,
         countryId: '0',
-        countryNameRu: 'Тест',
+        countryName: 'Test',
         map: 'standard',
         region: 'world',
         fakeSceneIndex: 0,

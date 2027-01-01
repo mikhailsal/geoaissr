@@ -30,6 +30,7 @@ const settings = {
   moveEnabled: true,
   map: 'standard',
   region: 'world',
+  replyLanguage: 'en',
   aiWaitWindowSec: 0,
   showMatchStandings: true,
   pauseEveryRounds: 1,
@@ -186,7 +187,7 @@ function roundView(count: 4 | 12, scenario: Scenario): ClientViewState {
     results: {
       targetLat: 38.72,
       targetLng: -9.14,
-      countryNameRu: short ? 'Демократическая Республика Конго' : 'Португалия',
+      countryName: short ? 'Democratic Republic of the Congo' : 'Portugal',
       myPinFeedback: short ? { pointsChange: -100, bestEarlierGain: 100 } : undefined,
       entries,
       matchStandings: entries.map(({ id, name, rank, totalScore }) => ({

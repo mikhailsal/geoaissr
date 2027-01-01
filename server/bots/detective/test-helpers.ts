@@ -15,7 +15,7 @@ export const TARGET: RoundTarget = {
   lat: 35,
   lng: 139,
   countryId: 'JP',
-  countryNameRu: 'Япония',
+  countryName: 'Japan',
   map: 'standard',
   region: 'world',
   fakeSceneIndex: 0,
@@ -35,9 +35,9 @@ function frame(label: string): RenderedBotImage {
 export function stubImageService(): BotImageService {
   return {
     prepareStartViews: () => Promise.resolve(),
-    getObserveViews: () => Promise.resolve(['С', 'В', 'Ю', 'З'].map((d) => frame(`вид ${d}`))),
-    getLookView: (o) => Promise.resolve(frame(`курс ${o.heading}°`)),
-    getMoveView: (o) => Promise.resolve(frame(`шаг ${o.step}`)),
+    getObserveViews: () => Promise.resolve(['N', 'E', 'S', 'W'].map((d) => frame(`view ${d}`))),
+    getLookView: (o) => Promise.resolve(frame(`heading ${o.heading}°`)),
+    getMoveView: (o) => Promise.resolve(frame(`step ${o.step}`)),
     clearRound: () => undefined,
   };
 }
@@ -115,28 +115,28 @@ export function makeSession(overrides: Partial<SessionOptions> = {}): TestSessio
 
 export const REPORT = {
   sections: {
-    texts: [{ text: '«LAWSON» — вывеска на японском магазине', frame: 1 }],
-    road: [{ text: 'Сторона движения: левая — машины стоят слева', frame: 2 }],
+    texts: [{ text: '«LAWSON» — sign on a Japanese shop', frame: 1 }],
+    road: [{ text: 'Driving side: left — cars parked on the left', frame: 2 }],
   },
 };
 
 export const ASK = {
-  hypothesis: 'Вывеска и сторона движения разделят версии.',
+  hypothesis: 'The sign and driving side will distinguish the theories.',
   requests: [
-    { kind: 'describe', topic: 'номера машин: форма и цвета' },
-    { kind: 'text', target: 'синяя табличка на доме, кадр 2' },
+    { kind: 'describe', topic: 'licence plates: shape and colours' },
+    { kind: 'text', target: 'blue plaque on the house, frame 2' },
   ],
-  finding: 'В отчёте есть вывеска латиницей и левосторонняя парковка.',
+  finding: 'The report shows a sign in Latin script and parking on the left.',
   current_guess: { lat: 35, lng: 139 },
 };
 
 export const FINAL = {
   lat: 35.2,
   lng: 139.4,
-  summary: 'Я прочитал отчёт и ответы напарника.',
-  finding: 'Вывеска решила.',
+  summary: 'I read the report and my partner’s answers.',
+  finding: 'The sign settled it.',
   confidence: 'country',
-  clue: 'Вывеска латиницей.',
+  clue: 'Sign in Latin script.',
 };
 
 /** A session whose eyes filed the report and whose brain has read it. */

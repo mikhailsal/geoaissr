@@ -6,11 +6,27 @@ export function accountRoomId(): string | null {
     : null;
 }
 
+// Bind this history entry to the identity shown in the tab, not a possibly
+// replaced shared cookie. Fresh room links have their own unbound entries.
+export function bindRoomProfile(profileId: string) {
+  if (!accountRoomId()) return;
+  history.replaceState({ ...(history.state as object | null), pendingRoomProfile: profileId }, '');
+}
+
+export function clearRoomProfile(url: URL | string) {
+  const state = { ...(history.state as { pendingRoomProfile?: string } | null) };
+  delete state.pendingRoomProfile;
+  history.replaceState(Object.keys(state).length ? state : null, '', url);
+}
+
 // A socket close, a directory poll and the Leave response can all finish the same exit.
 let returning = false;
 export function returnToDirectory() {
   if (returning) return;
-  window.location.replace('/');
+  // Session revocation can interrupt a language reload. Keep unrelated history
+  // keys, but remove the profile binding and the entire room URL before reloading.
+  clearRoomProfile('/');
+  window.location.reload();
   returning = true;
 }
 

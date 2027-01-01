@@ -17,6 +17,11 @@ candidate checkout available. A branch name or `--fake` is not a trust decision.
 Pre-guard executables cannot enforce active-generation protection and must never
 run on upgraded live roots.
 
+`matches.jsonl` still uses version 2 on disk, including `countryNameRu`.
+The application normalizes records to version 3 with `countryName` on read so
+old and new rounds group together in statistics. This does not rewrite the
+archive or translate earlier AI journals. Do not convert the live files by hand.
+
 New matches include the optional `countryBonus` object in the version 2 match
 record. It stores the enabled flag, multiplier and score cap before round
 growth. Old records keep their original bytes and use an estimated team scale.
@@ -65,9 +70,9 @@ Old clients do not report views. Leave missing evidence absent, including in
 older matches. Do not infer it from seats, pins or coordinates.
 
 From 0.7.43, the server recovers panorama IDs of pre-0.7.39 rounds from its own
-dated logs for «Дежавю». It writes them to the optional `openings` object in
+dated logs for «Déjà Vu». It writes them to the optional `openings` object in
 `legacy-answers.json` and never adds them to match records or `privateOpening`.
-The stored records stay as they were, but «Дежавю» does count a saved pin in
+The stored records stay as they were, but «Déjà Vu» does count a saved pin in
 such a round as having been there, and can show that pin at the reveal.
 Upgrade while the logs of those matches still exist: builds before 0.7.44 delete
 logs older than 14 days at startup, later builds keep them. Builds before 0.7.43
@@ -80,10 +85,10 @@ round’s optional `privateOpening` field, including that attempt and its timing
 through recovery and subsequent writes. Stop if the field is dropped, even if
 scores and public replays still match.
 
-From 0.7.40, tell players that «Дежавю» reveals the last attempt at a shared
+From 0.7.40, tell players that «Déjà Vu» reveals the last attempt at a shared
 view in the new match’s results. From 0.7.43, when only moving and no-move modes
 are selected, that is the last attempt at a shared panorama, from any opening
-view. On the clone, also replay a «Дежавю» match that
+view. On the clone, also replay a «Déjà Vu» match that
 ran out of panoramas after a scored round. The target must accept `dejavu` in settings
 and preserve the optional version 2 fields: `countryId` and `fakeSceneIndex`
 on rounds, `previous` on answers and `stopReason` on the match. Confirm that
@@ -93,7 +98,7 @@ preflight rejects a write or return, use a compatible guarded build. Never
 strip fields to pass the guard.
 
 From 0.7.41, review [who can replay past guesses](../README.md#private-opening-views)
-with players. On the clone, restore a «Призрачное дежавю» match with a live
+with players. On the clone, restore a «Ghost Déjà Vu» match with a live
 winner, a ghost hit and a ghost miss. The target must preserve three optional
 version 2 fields through recovery and subsequent writes: `ghostMode: true`
 on the match, `isGhost: true` on a participant without `profileId`, and `ghost`

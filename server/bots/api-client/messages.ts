@@ -2,7 +2,7 @@ import type { Call, Result, nativeTools } from './relay.ts';
 import { ClientFailure, type Launch } from './transport.ts';
 
 const maxTokens = 1024;
-export const shortenReply = `Ответ обрезан на лимите ${maxTokens} токенов. Сократи рассуждения и текстовые поля. Повтори один вызов инструмента с полным JSON без лишних пояснений.`;
+export const shortenReply = `Your reply was cut off at ${maxTokens} tokens. Shorten your reasoning and text fields. Retry with one tool call, complete JSON and no extra explanation.`;
 
 interface Exchange {
   call: Call;
@@ -35,7 +35,7 @@ export class History {
   }
 
   request(config: Launch, tools: ReturnType<typeof nativeTools>, finalOnly: boolean) {
-    const hint = [this.correction, finalOnly ? 'Немедленно вызови final_guess.' : '']
+    const hint = [this.correction, finalOnly ? 'Call final_guess immediately.' : '']
       .filter(Boolean)
       .join(' ');
     const body = JSON.stringify({

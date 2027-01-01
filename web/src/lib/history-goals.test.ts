@@ -138,17 +138,15 @@ const match: StatisticsMatch = {
 
 test('stats label goals and interruptions without treating an archive placeholder as a target', () => {
   const game = { ...match, ...goal, playedRounds: 5, damage: [seat('a'), seat('b')] };
-  expect(formatStatsMode(game)).toContain('На выбывание · 100 HP');
-  expect(formatStatsRounds(game)).toBe('5 раундов · Матч прерван');
-  expect(formatStatsRounds({ ...game, completed: true })).toBe('5 раундов');
-  expect(formatStatsPlace({ ...game, rank: 3 })).toBe('Вне зачёта');
-  expect(formatStatsPlace({ ...game, viewer: { id: 'late', rank: 3 } }, 'viewer')).toBe(
-    'Вне зачёта',
-  );
+  expect(formatStatsMode(game)).toContain('Damage · 100 HP');
+  expect(formatStatsRounds(game)).toBe('5 rounds · Match interrupted');
+  expect(formatStatsRounds({ ...game, completed: true })).toBe('5 rounds');
+  expect(formatStatsPlace({ ...game, rank: 3 })).toBe('Unranked');
+  expect(formatStatsPlace({ ...game, viewer: { id: 'late', rank: 3 } }, 'viewer')).toBe('Unranked');
   const scoreGame = { ...match, winCondition: 'score', scoreTarget: 300, completed: true } as const;
-  expect(formatStatsMode(scoreGame)).toContain('До 300 очков');
-  expect(formatStatsRounds(scoreGame)).toBe('3 раунда');
-  expect(formatStatsRounds(match)).toBe('3 раунда из 5');
+  expect(formatStatsMode(scoreGame)).toContain('First to 300 points');
+  expect(formatStatsRounds(scoreGame)).toBe('3 rounds');
+  expect(formatStatsRounds(match)).toBe('3 rounds out of 5');
   expect(formatStatsPlace(match)).toBe('#1');
 });
 

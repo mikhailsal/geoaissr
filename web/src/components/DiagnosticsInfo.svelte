@@ -1,38 +1,38 @@
 <script lang="ts">
-  let { beforeEntry = false }: { beforeEntry?: boolean } = $props();
+  import { diagnosticText as defaultText } from '../i18n/shell';
+  let {
+    beforeEntry = false,
+    diagnosticText = defaultText,
+  }: {
+    beforeEntry?: boolean;
+    diagnosticText?: typeof defaultText;
+  } = $props();
 </script>
 
 <details>
-  <summary>{beforeEntry ? 'Подробнее' : 'Диагностика'}</summary>
+  <summary>{beforeEntry ? diagnosticText.more : diagnosticText.title}</summary>
   <p>
-    Отправка диагностики обязательна для игры. После входа в комнату браузер отправляет отчёты на
-    сервер игры. Сервер связывает их с вашим игровым именем и ID игрока. Создание комнаты не даёт
-    доступа к этим данным. Внешние сервисы аналитики их не получают.
+    {diagnosticText.required}
   </p>
-  <p>Сервер сохраняет в журналах:</p>
+  <p>{diagnosticText.logged}</p>
   <ul>
     <li>
-      Версию игры, игровой экран, описания ошибок и короткие трассировки вызовов, сбои фоновых
-      потоков, переход на основной поток и потерю контекста WebGL.
+      {diagnosticText.errors}
     </li>
     <li>
-      Сводки частоты кадров страницы и самого медленного аватара по игровым экранам, число видимых
-      аватаров и размер области отрисовки. Отдельные кадры не сохраняются.
+      {diagnosticText.frames}
     </li>
     <li>
-      Браузер и его версию, операционную систему, размеры экрана и окна, плотность пикселей, частоту
-      обновления экрана, число логических процессоров и настройку уменьшения движения.
+      {diagnosticText.system}
     </li>
     <li>
-      Поддержку WebGL2 и OffscreenCanvas, режим отрисовки аватаров, причину перехода на процессор,
-      название видеокарты, если оно доступно, и число фоновых потоков.
+      {diagnosticText.rendering}
     </li>
   </ul>
   <p>
-    Об ошибках Google Карт игра сообщает отдельно, чтобы другие игроки знали о сбое. Сервер
-    записывает источник и ограниченный код ошибки.
+    {diagnosticText.maps}
   </p>
-  <p>Сервер не удаляет журналы автоматически. Они хранятся, пока их не удалит владелец сервера.</p>
+  <p>{diagnosticText.retention}</p>
 </details>
 
 <style>

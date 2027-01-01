@@ -18,7 +18,7 @@ const target = {
   lat: 55.553,
   lng: 11.176,
   countryId: 'DNK',
-  countryNameRu: 'Дания',
+  countryName: 'Denmark',
 };
 const hit = { lat: 55.803, lng: 11.839 };
 const miss = { lat: -43.12345, lng: 106.54321 };
@@ -53,7 +53,7 @@ function active(): RoomState {
     ghostMode: true,
     players: { h: { ...human, profileId: 'current-human' } },
     ghosts: [
-      { id: 'fast', color: 'p-3', name: 'Хост', isGhost: true },
+      { id: 'fast', color: 'p-3', name: 'Host', isGhost: true },
       { id: 'late', color: 'p-4', name: 'Маша', isGhost: true },
     ],
     ghostDraw: {
@@ -200,7 +200,7 @@ test('a quota pause retains the retry reason without revealing the ghost competi
   const state = active();
   state.settings = { ...state.settings, winCondition: 'damage', startingHealth: 50000 };
   const first = scored(state);
-  const exceedsMessage = 'Квоты недостаточно для следующего раунда';
+  const exceedsMessage = 'Not enough quota for the next round';
   first.quotaSummary = { ...first.quotaSummary, sufficient: false, exceedsMessage };
   const paused = advanceFromResults(first, 41000).state;
   const view = projectView(paused, 'h');
@@ -216,7 +216,7 @@ test('a quota pause retains the retry reason without revealing the ghost competi
 
 test('a delayed fixed-round block keeps the settings notice in previews and during play', () => {
   const state = active();
-  state.settingsNotice = 'Рост очков начнётся с раунда 2';
+  state.settingsNotice = 'Score growth will start in round 2';
   const first = scored(state);
   for (const stage of [first, next(state, first)]) {
     const view = projectView(stage, 'h');

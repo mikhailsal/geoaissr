@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { transformWithEsbuild } from 'vite';
@@ -54,7 +55,7 @@ function seedInteractive(app: StartedFakeApp) {
       {
         roundNumber: 1,
         countryId: 'RUS',
-        countryNameRu: 'Россия',
+        countryName: 'Russia',
         targetLat: 55.7558,
         targetLng: 37.6173,
         fakeSceneIndex: 0,

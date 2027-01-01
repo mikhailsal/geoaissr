@@ -24,7 +24,7 @@ test('live runs reject spots without frames', () => {
 // Value: protects=real compass data is never fabricated and --limit applies to eligible data; fails_when=an unknown heading reaches an NMPZ bot; seam=sample selection.
 test('NMPZ skips unknown headings by default and rejects an explicitly selected unknown heading', () => {
   const imagePaths: [string, string, string, string] = ['0.jpg', '1.jpg', '2.jpg', '3.jpg'];
-  const item = { countryNameRu: 'Польша', lat: 1, lng: 2, imagePaths };
+  const item = { countryName: 'Poland', lat: 1, lng: 2, imagePaths };
   const samples = [
     { ...item, id: 'unknown', headingDeg: null },
     { ...item, id: 'first', headingDeg: 0 },

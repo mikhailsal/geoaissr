@@ -41,7 +41,7 @@ import {
  * `final_guess` ends the round. The brain never receives an image.
  */
 
-const ROUND_OVER_TEXT = 'Раунд окончен: новые вызовы не принимаются.';
+const ROUND_OVER_TEXT = 'Round over: no more calls accepted.';
 
 const minRemaining = (s: SessionState): number => s.opts.minRemainingMs ?? MIN_REMAINING_MS;
 
@@ -86,24 +86,24 @@ export async function handleBriefing(s: SessionState): Promise<ToolReply> {
   if (s.report === null) {
     if (missedView())
       return errorReply(
-        'Время просмотра вышло до первого кадра. Отправь лучшую догадку через final_guess.',
+        'Viewing time expired before the first frame. Submit your best guess via final_guess.',
       );
     if (s.eyesDown) {
       return errorReply(
-        'Отчёта нет: процесс напарника завершился. Немедленно вызови final_guess с лучшей догадкой.',
+        'No report: your partner’s process exited. Call final_guess immediately with your best guess.',
       );
     }
     if (remainingMs(s) <= 2 * minRemaining(s)) {
       return errorReply(
-        `Отчёт не готов, осталось ${secondsLeft(s)} с. Немедленно вызови final_guess с лучшей догадкой.`,
+        `Report not ready, ${secondsLeft(s)} s left. Call final_guess immediately with your best guess.`,
       );
     }
-    return { text: `Отчёт ещё не готов. Осталось ${secondsLeft(s)} с. Вызови briefing снова.` };
+    return { text: `Report not ready yet. ${secondsLeft(s)} s left. Call briefing again.` };
   }
   s.briefed = true;
   return {
     text: [
-      'Отчёт напарника о сцене (текст в «…» переписан со снимков дословно; […] — слово, скрытое сервером):',
+      'Your partner’s scene report (text in «…» is copied verbatim from frames; […] marks a word hidden by the server):',
       formatReport(s, s.report),
       ...brainStatusLines(s),
     ].join('\n'),
@@ -121,13 +121,13 @@ function guardRequests(s: SessionState, requests: readonly Question[]): ToolRepl
     const text = requestText(q);
     if (hasQuestionForm(text)) {
       return errorReply(
-        `[${QUESTION_FORM_CODE}] Запрос не отправлен: «${text}» — это вопрос. Назови тему, на которую посмотреть, без «?» и без «ли», например «люди на улице: одежда, чем заняты»: напарник сам опишет, что там видно. Отклонённый запрос не засчитан.`,
+        `[${QUESTION_FORM_CODE}] Request not sent: «${text}» is a question. Give an English topic like “people in the street: clothing and activities”. No ? or opening auxiliary or question word (is, can, which, etc.). Let your partner describe what is visible. Refused requests do not count.`,
       );
     }
     const word = s.guard.findPlaceWord(text);
     if (word !== null) {
       return errorReply(
-        `[${PLACE_WORD_CODE}] Запрос не отправлен: в тексте «${text}» есть название места или народа («${word}»). Правило: напарнику нельзя подсказывать место. Перефразируй без названий мест и народов (названия письменностей можно: «грузинское письмо»), например «самая крупная вывеска». Отклонённый запрос не засчитан.`,
+        `[${PLACE_WORD_CODE}] Request not sent: «${text}» names a place or people («${word}»). Do not suggest a location to your partner. Rephrase in English without place names or demonyms, e.g. “the largest sign”. Script names like “Georgian script” are allowed. Refused requests do not count.`,
       );
     }
   }
@@ -139,16 +139,14 @@ function driveProblem(s: SessionState, requests: readonly Question[]): ToolReply
   const drives = requests.filter((q) => q.kind === 'drive').length;
   if (drives === 0) return null;
   if (!s.opts.moveEnabled) {
-    return errorReply(
-      'Запрос не отправлен: движение по дороге выключено в этой партии. Убери просьбу drive.',
-    );
+    return errorReply('Request not sent: driving is disabled in this game. Remove the drive item.');
   }
   if (drives > 1) {
-    return errorReply('Запрос не отправлен: в одном ask может быть только один проезд (drive).');
+    return errorReply('Request not sent: only one drive per ask.');
   }
   if (turnsLeft(s) === 0) {
     return errorReply(
-      'Запрос не отправлен: у напарника не осталось платных ходов, проехать он не сможет. Убери просьбу drive.',
+      'Request not sent: your partner has no paid turns left to drive. Remove the drive item.',
     );
   }
   return null;
@@ -170,9 +168,9 @@ function journalCorrection(s: SessionState, input: DetectiveAskInput): ToolReply
     missing,
     code: JOURNAL_FIELD_MISSING_CODE,
   });
-  const source = s.asks === 0 ? 'отчёта' : 'ответов на предыдущий запрос';
+  const source = s.asks === 0 ? 'the report' : 'the previous answers';
   return errorReply(
-    `[${JOURNAL_FIELD_MISSING_CODE}] ask: не хватает полей: ${missing.join(', ')}. В finding напиши, что нового ты узнал из ${source} и что это меняет; в current_guess — твою лучшую точку. Запрос не отправлен. Исправление одно на шаг: повтори вызов с этими полями.`,
+    `[${JOURNAL_FIELD_MISSING_CODE}] ask: missing fields: ${missing.join(', ')}. In finding, say what you learned from ${source} and what it changes. Put your best point in current_guess. Request not sent. You get one correction per step: retry with these fields.`,
   );
 }
 
@@ -216,7 +214,9 @@ function askWaitMs(s: SessionState, requests: readonly Question[]): number {
 export async function handleAsk(s: SessionState, args: unknown): Promise<ToolReply> {
   if (roundOver(s)) return errorReply(ROUND_OVER_TEXT);
   if (!s.briefed) {
-    return errorReply('Сначала вызови briefing: без отчёта напарника запрос не отправится.');
+    return errorReply(
+      'Call briefing first: you need your partner’s report before sending requests.',
+    );
   }
   const parsed = detectiveAskSchema.safeParse(args);
   if (!parsed.success) return errorReply(formatToolZodError(parsed.error));
@@ -227,11 +227,11 @@ export async function handleAsk(s: SessionState, args: unknown): Promise<ToolRep
   const waitMs = askWaitMs(s, requests);
   if (waitMs <= 0) {
     return errorReply(
-      'Осталось меньше 10 с: запрос не отправлен. Немедленно вызови final_guess с лучшей точкой.',
+      'Less than 10 s left: request not sent. Call final_guess immediately with your best point.',
     );
   }
   if (s.broker.hasPending()) {
-    return errorReply('Предыдущий запрос ещё не закрыт: дождись его ответа.');
+    return errorReply('The previous request is still open. Wait for the answer.');
   }
   recordStepFinding(s, parsed.data);
   s.asks += 1;
@@ -247,7 +247,9 @@ export async function handleAsk(s: SessionState, args: unknown): Promise<ToolRep
   s.opts.sink.step(turn, { requests: journalRequests(requests, outcome.items) });
   const text = formatAskOutcome(s, outcome);
   if (outcome.settledBy === 'eyes_down') {
-    return errorReply(`${text}\nНапарник больше не отвечает. Немедленно вызови final_guess.`);
+    return errorReply(
+      `${text}\nYour partner is no longer responding. Call final_guess immediately.`,
+    );
   }
   return { text };
 }
@@ -269,7 +271,7 @@ function controlReminder(s: SessionState, guess: { lat: number; lng: number }): 
   });
   checkpoint(s, guess);
   return errorReply(
-    `[${CONTROL_MISSING_CODE}] Точка сохранена как промежуточная, раунд не окончен: контрольной проверки ещё не было, а до конца раунда ${secondsLeft(s)} с. Отправь ask с control: true: попроси напарника ещё раз посмотреть туда, где был решающий признак, и добавь просьбы о том, чего ты ещё не знаешь. Если повторишь final_guess без проверки, он будет принят.`,
+    `[${CONTROL_MISSING_CODE}] Point saved as a checkpoint, not a final guess: no control check yet and ${secondsLeft(s)} s left. Call ask with control: true. Have your partner recheck the decisive clue and include any other topics you still need. Repeating final_guess without a check will submit it.`,
   );
 }
 
@@ -302,7 +304,7 @@ function finalFieldsCorrection(
   });
   checkpoint(s, guess);
   return errorReply(
-    `[${JOURNAL_FIELD_MISSING_CODE}] final_guess: не хватает полей: ${shown.join(', ')}. Точка сохранена как промежуточная. Повтори final_guess с этими полями.`,
+    `[${JOURNAL_FIELD_MISSING_CODE}] final_guess: missing fields: ${shown.join(', ')}. Point saved as a checkpoint. Repeat final_guess with these fields.`,
   );
 }
 
@@ -311,7 +313,7 @@ export async function handleFinalGuess(s: SessionState, args: unknown): Promise<
   await s.opts.waitStart(s.abort.signal);
   if (roundOver(s)) return errorReply(ROUND_OVER_TEXT);
   const guess = parseGuessInput(args);
-  if (!guess) return errorReply('final_guess: нужны числовые lat и lng. Догадка не записана.');
+  if (!guess) return errorReply('final_guess: lat and lng must be numbers. Guess not recorded.');
   const reminder = controlReminder(s, guess);
   if (reminder) return reminder;
   const extras = parseFinalExtras(args);
@@ -337,5 +339,5 @@ export async function handleFinalGuess(s: SessionState, args: unknown): Promise<
   s.broker.close();
   s.abort.abort();
   wakeReportWaiters(s);
-  return { text: 'Догадка принята. Раунд для тебя окончен.' };
+  return { text: 'Guess accepted. Your round is over.' };
 }

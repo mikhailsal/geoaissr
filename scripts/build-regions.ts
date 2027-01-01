@@ -15,7 +15,7 @@ interface RawFeature {
     ISO_A2_EH?: string;
     ADM0_A3?: string;
     CONTINENT?: string;
-    NAME_RU?: string;
+    NAME_EN?: string;
   };
   geometry: {
     type: 'Polygon' | 'MultiPolygon';
@@ -33,7 +33,7 @@ export interface CompactPolygon {
 export interface CompactCountry {
   id: string;
   iso: string;
-  nameRu: string;
+  name: string;
   polygons: CompactPolygon[];
 }
 
@@ -157,7 +157,7 @@ function convertFeature(f: RawFeature): CompactCountry | null {
         : (f.properties.ADM0_A3 ?? 'XX')
   ).toUpperCase();
   const id = (f.properties.ADM0_A3 ?? iso).toUpperCase();
-  const nameRu = f.properties.NAME_RU ?? f.properties.ADMIN ?? id;
+  const name = f.properties.NAME_EN ?? f.properties.ADMIN ?? id;
 
   const rawPolys =
     f.geometry.type === 'Polygon'
@@ -180,7 +180,7 @@ function convertFeature(f: RawFeature): CompactCountry | null {
     }
   }
   if (polygons.length === 0) return null;
-  return { id, iso, nameRu, polygons };
+  return { id, iso, name, polygons };
 }
 
 async function loadRawGeoJson(): Promise<{ features: RawFeature[] }> {

@@ -110,11 +110,14 @@ async function launchRooms(dir: string, port: number) {
     throw e;
   }
 }
+
+export const roomAccountPassword = 'test-only-password-2026';
+
 export async function enroll(page: Page, url: string, login: string) {
   await page.goto(url);
   await page.getByLabel('Логин').fill(login);
   expect(new URL(page.url()).hash).toBe('');
-  await page.getByLabel('Новый пароль').fill('test-only-password-2026');
+  await page.getByLabel('Новый пароль').fill(roomAccountPassword);
   await page.getByLabel('Имя в игре').fill(login);
   await page.getByTestId('diagnostics-consent').check();
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();

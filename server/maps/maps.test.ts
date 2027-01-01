@@ -6,7 +6,7 @@ import { computeMapAvailability } from './availability.ts';
 import { URBAN_CENTRES } from './cities.ts';
 import { continentOfPlace, countryForIso, isPlaceInRegion } from './countries.ts';
 import { labelCountryIso } from './country-label.ts';
-import { unlistedCountryNamesRu } from './country-names.ts';
+import { unlistedCountryNames } from './country-names.ts';
 import { offsetPoint, randomPointAround } from './geo.ts';
 import { NORTH_MIN_LAT, clipRingNorthOf, getNorthCountries } from './north.ts';
 import { ALL_PLACES, placesNear, placesOfIso, settlementRadiusKm } from './places.ts';
@@ -87,7 +87,7 @@ test('a place knows its continent and its region', () => {
   expect(isPlaceInRegion('FR', { lat: 4.9, lng: -52.3 }, 'europe')).toBe(false);
   // A country without a polygon is in no one-country region.
   expect(isPlaceInRegion('SG', { lat: 1.35, lng: 103.8 }, 'country:MYS')).toBe(false);
-  expect(countryForIso('XK')).toEqual({ id: 'KOS', nameRu: 'Республика Косово' });
+  expect(countryForIso('XK')).toEqual({ id: 'KOS', name: 'Kosovo' });
 });
 
 // Value: protects=the places dataset is sane and the nearest-place lookup finds a city by a point inside it; fails_when=the dataset is cut, the flags are misread or the grid misses a neighbour cell;
@@ -203,12 +203,12 @@ test('a panorama across the border from Gibraltar airport is in Spain', () => {
 // Value: protects=the list of countries without a polygon names the island and city states the point maps reach; fails_when=a dataset stops feeding the list or a listed country leaks into it;
 // why_new=the Detective guard only knew the regions dataset; seam=none; no_claim=the guard's own matching (list only)
 test('unlisted country names cover the territories outside the regions dataset', () => {
-  const names = unlistedCountryNamesRu();
-  expect(names).toContain('Сингапур');
-  expect(names).toContain('Мальта');
-  expect(names).toContain('Мальдивы');
+  const names = unlistedCountryNames();
+  expect(names).toContain('Singapore');
+  expect(names).toContain('Malta');
+  expect(names).toContain('Maldives');
   expect(names.length).toBeGreaterThan(55);
-  const listed = new Set(REGION_COUNTRIES.map((country) => country.nameRu));
+  const listed = new Set(REGION_COUNTRIES.map((country) => country.name));
   expect(names.filter((name) => listed.has(name))).toEqual([]);
 });
 

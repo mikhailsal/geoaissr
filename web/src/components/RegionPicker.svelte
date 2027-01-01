@@ -9,8 +9,8 @@
   import { tick } from 'svelte';
   import type { MapId } from '$shared/maps';
   import type { RegionId } from '$shared/region-ids';
-  import { getRegionLabelRu } from '$shared/regions';
-  import { RU } from '../i18n/ru';
+  import { getRegionLabel } from '$shared/regions';
+  import { UI } from '../i18n/messages';
   import { filterRegionOptions, listRegionOptions, type RegionOption } from '../lib/region-options';
 
   interface Props {
@@ -145,7 +145,7 @@
     }}
     onkeydown={handleTriggerKey}
   >
-    <span class="value" id={`${id}-value`}><CountryName name={getRegionLabelRu(region)} /></span>
+    <span class="value" id={`${id}-value`}><CountryName name={getRegionLabel(region)} /></span>
     <ChevronDown size={16} aria-hidden="true" />
   </button>
 
@@ -156,14 +156,14 @@
         class="field-input"
         data-testid="region-search"
         role="combobox"
-        aria-label={RU.lobby.regionSearchLabel}
+        aria-label={UI.lobby.regionSearchLabel}
         aria-expanded="true"
         aria-controls={`${id}-list`}
         aria-autocomplete="list"
         aria-activedescendant={activeOption ? optionId(activeOption) : undefined}
         autocomplete="off"
         spellcheck="false"
-        placeholder={RU.lobby.regionSearchPlaceholder}
+        placeholder={UI.lobby.regionSearchPlaceholder}
         bind:this={search}
         bind:value={query}
         oninput={() => {
@@ -182,7 +182,7 @@
       >
         {#each shown as option, index (option.region)}
           {#if index === firstCountryIndex && query.trim() === ''}
-            <li class="group" role="presentation">{RU.lobby.regionCountriesGroup}</li>
+            <li class="group" role="presentation">{UI.lobby.regionCountriesGroup}</li>
           {/if}
           <!-- The search field keeps the focus and handles the keys; a row only takes a click. -->
           <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -204,13 +204,13 @@
               pick(option);
             }}
           >
-            <CountryName name={option.label} />{option.available
+            <CountryName name={getRegionLabel(option.region)} />{option.available
               ? ''
-              : ` (${RU.lobby.regionEmptyOnMap})`}
+              : ` (${UI.lobby.regionEmptyOnMap})`}
           </li>
         {/each}
         {#if shown.length === 0}
-          <li class="empty" role="presentation">{RU.lobby.regionNothingFound}</li>
+          <li class="empty" role="presentation">{UI.lobby.regionNothingFound}</li>
         {/if}
       </ul>
     </div>

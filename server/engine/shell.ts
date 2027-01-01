@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import {
   resolvePlayStyle,
   styleFallbacks,
@@ -54,6 +55,7 @@ export interface ShellDeps {
     roundNumber: number;
     target: RoundTarget;
     bots: BotSlotConfig[];
+    replyLanguage: SettingsFile['replyLanguage'];
     moveEnabled: boolean;
     /** Slots set to Detective that play Intuit this round, with the reason; for the log. */
     styleFallbacks?: Record<string, PlayStyleFallback>;
@@ -115,7 +117,7 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
           ctx.dispatch({
             type: 'quota_updated',
             quotaSummary: ctx.deps.recalculateQuotaSummary(state),
-            quotaWarning: 'Не удалось сохранить подтверждение квоты на диск.',
+            quotaWarning: engine.en.quotaWriteFailed,
           });
         }
       });
@@ -187,6 +189,7 @@ function startBotProcesses(
       // The runner launches the style the engine resolved, never the raw setting.
       playStyle: resolvePlayStyle(bot, roundDurationSec).style,
     })),
+    replyLanguage: effect.replyLanguage,
     moveEnabled: effect.moveEnabled,
     styleFallbacks: styleFallbacks(effect.bots, roundDurationSec),
   });

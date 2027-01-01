@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import type { GhostAction } from '../lib/ghost';
   import RoomMenu from '../components/RoomMenu.svelte';
   import { tick, type Snippet } from 'svelte';
@@ -224,7 +225,7 @@
 
 {#if roomDialog === 'settings'}
   <LobbyDialog
-    title="Настройки партии"
+    title={lobby.settings}
     onClose={() => {
       roomDialog = null;
     }}
@@ -286,17 +287,17 @@
   {:else if person && 'connected' in person}
     <ProfileEditor publicOnly name={person.name} color={person.color} />
     {#if !person.connected}
-      <p class="seat-note" role="status">Игрок не в сети</p>
+      <p class="seat-note" role="status">{lobby.playerOffline}</p>
       {#if view.viewerIsHost && !person.isHost}
         {@const id = person.id}
         <button
           type="button"
           class="btn"
-          aria-label={'Освободить место: ' + person.name}
+          aria-label={`${lobby.freeSeat}: ${person.name}`}
           disabled={!connected}
           onclick={() => {
             onReleaseGuestSeat(id);
-          }}>Освободить место</button
+          }}>{lobby.freeSeat}</button
         >
       {/if}
     {/if}

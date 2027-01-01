@@ -26,7 +26,7 @@ function makeRoom(settings: Partial<SettingsFile>, withBot = true): RoomState {
   });
   const joined = reduce(
     room,
-    { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   if (!withBot) return joined;
@@ -46,7 +46,7 @@ function playRound(
     lat: 55.75,
     lng: 37.61,
     countryId: 'RUS',
-    countryNameRu: 'Россия',
+    countryName: 'Russia',
     map: 'standard' as const,
     region: 'world' as const,
     fakeSceneIndex: roundNumber - 1,
@@ -61,7 +61,7 @@ function playRound(
   const botId = s.settings.bots[0]?.id;
   if (botId) {
     const round = { matchId: MATCH_ID, gen: s.gen, roundNumber, botId };
-    const guess = { lat: 55.75, lng: botLng, explanation: 'Берёзы' };
+    const guess = { lat: 55.75, lng: botLng, explanation: 'Birches' };
     s = reduce(s, { type: 'bot_guess_recorded', ...round, guess }, at + 10_000).state;
     s = reduce(
       s,
@@ -107,7 +107,7 @@ test('mixed results show the sum of round means, not the match average', () => {
 });
 
 // Value: protects=later rounds pay humans and bots the grown score, the country cap grows with the
-// round and the «за страну» line shows only the country part; fails_when=growth skips bots, scales
+// round and the “country bonus” line shows only the country part; fails_when=growth skips bots, scales
 // round 1, leaves the cap at its lobby value, or counts the growth as country bonus in the results,
 // the final replay or the archive; why_new=round growth is a new setting; seam=reduce → view →
 // match record; no_claim=the lobby inputs and the round tag (web)
@@ -196,10 +196,12 @@ test('the growth start never passes the last round of the match', () => {
     reduce(state, { type: 'update_lobby', playerId: 'h', patch }, 200).state;
   const typed = lobby(s, { roundGrowthStartRound: 9 });
   expect(typed.settings.roundGrowthStartRound).toBe(5);
-  expect(typed.settingsNotice).toBe('Рост очков начнётся с раунда 5: это последний раунд партии');
+  expect(typed.settingsNotice).toBe(
+    'Score growth will start in round 5, the last round of the match',
+  );
   const fewer = lobby(s, { rounds: 2 });
   expect(fewer.settings.roundGrowthStartRound).toBe(2);
-  expect(fewer.settingsNotice).toContain('с раунда 2');
+  expect(fewer.settingsNotice).toContain('in round 2');
   const inRange = lobby(s, { rounds: 4 });
   expect(inRange.settings.roundGrowthStartRound).toBe(3);
   expect(inRange.settingsNotice).toBeUndefined();

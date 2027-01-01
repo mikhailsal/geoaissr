@@ -56,20 +56,20 @@ export function createPaidReplay(signal: AbortSignal, cameraClosed: () => boolea
     ) {
       return { disposition: 'queued', response: enqueue(raw) };
     }
-    if (signal.aborted || cameraClosed()) return refusal('Камера уже недоступна.');
+    if (signal.aborted || cameraClosed()) return refusal('The camera is no longer available.');
     const { operation_id, ...args } = raw;
     const id = paidToolFields.operation_id.safeParse(operation_id);
-    if (!id.success) return refusal('Неверный operation_id.');
-    if (JSON.stringify(args).length > 16_384) return refusal('Слишком длинный запрос.');
+    if (!id.success) return refusal('Invalid operation_id.');
+    if (JSON.stringify(args).length > 16_384) return refusal('Request too long.');
 
     const prior = operations.get(id.data);
     if (prior) {
       if (prior.tool !== tool || !isDeepStrictEqual(prior.args, args)) {
-        return refusal('Этот operation_id уже использован с другим инструментом или аргументами.');
+        return refusal('This operation_id was already used with a different tool or arguments.');
       }
       return { disposition: 'replayed', response: prior.response };
     }
-    if (operations.size >= MAX_PAID_OPERATIONS) return refusal('Лимит запросов камеры исчерпан.');
+    if (operations.size >= MAX_PAID_OPERATIONS) return refusal('Camera request limit reached.');
 
     // Both queues schedule work on a promise tail. Publish before it can run, retaining
     // failures too: a thrown error is not proof that the action had no effects.

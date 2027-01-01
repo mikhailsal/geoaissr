@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { rules } from '../i18n/lobby';
   import { CAMERA_MODES, selectedCameraModes, type CameraMode } from '$shared/camera';
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { readLobbyNumber } from '../lib/lobby-number';
 
   interface Props {
@@ -13,16 +14,16 @@
   let { view, canEdit, onUpdateLobby }: Props = $props();
   const uid = $props.id();
   const labels = {
-    moving: RU.lobby.cameraMoving,
-    stationary: RU.lobby.cameraStationary,
-    nmpz: RU.lobby.cameraNmpz,
-    blink: RU.lobby.cameraBlink,
+    moving: UI.lobby.cameraMoving,
+    stationary: UI.lobby.cameraStationary,
+    nmpz: UI.lobby.cameraNmpz,
+    blink: UI.lobby.cameraBlink,
   };
   const hints = {
-    moving: RU.lobby.cameraMovingHint,
-    stationary: RU.lobby.cameraStationaryHint,
-    nmpz: RU.lobby.cameraNmpzHint,
-    blink: RU.lobby.cameraBlinkHint,
+    moving: UI.lobby.cameraMovingHint,
+    stationary: UI.lobby.cameraStationaryHint,
+    nmpz: UI.lobby.cameraNmpzHint,
+    blink: UI.lobby.cameraBlinkHint,
   };
   const selected = $derived(
     selectedCameraModes({ ...view, blink: view.blinkSeconds !== undefined }),
@@ -47,7 +48,7 @@
   disabled={!canEdit}
   aria-describedby={single ? `${uid}-single` : undefined}
 >
-  <legend>{RU.lobby.cameraMode}</legend>
+  <legend>{UI.lobby.cameraMode}</legend>
   <div class="choices">
     {#each CAMERA_MODES as mode (mode)}
       <label class="option">
@@ -69,14 +70,14 @@
     <div class="hint" id={`${uid}-single`}>
       {#if single !== 'blink'}<p>{hints[single]}</p>{/if}
       {#if canEdit}
-        <p>Чтобы сменить режим, сначала отметьте другой.</p>
+        <p>{rules.changeMode}</p>
       {:else if single === 'blink'}
-        <p>Выбран один режим на всю партию.</p>
+        <p>{rules.oneMode}</p>
       {/if}
     </div>
   {:else}
     <fieldset class="order" aria-describedby={`${uid}-hint`}>
-      <legend>Порядок раундов</legend>
+      <legend>{rules.order}</legend>
       <div class="row">
         {#each [false, true] as shuffle (shuffle)}
           <label class="option">
@@ -88,20 +89,20 @@
                 onUpdateLobby({ cameraShuffle: shuffle });
               }}
             />
-            <span>{shuffle ? 'В случайном порядке' : 'По очереди'}</span>
+            <span>{shuffle ? rules.shuffle : rules.inOrder}</span>
           </label>
         {/each}
       </div>
     </fieldset>
     <p class="hint" id={`${uid}-hint`}>
       {#if view.cameraShuffle}
-        Каждый режим по разу, затем перемешиваем заново. Два одинаковых подряд не выпадут.
+        {rules.shuffleHint}
       {:else}
-        По очереди: {cycle}. Затем сначала.
+        {rules.cycle(cycle)}
       {/if}
     </p>
     <details class="hint">
-      <summary>Как работают режимы</summary>
+      <summary>{rules.modeHelp}</summary>
       {#each CAMERA_MODES as mode (mode)}
         {#if mode !== 'blink' || !selected.includes('blink')}
           <p><strong>{labels[mode]}</strong> — {hints[mode]}</p>
@@ -112,9 +113,9 @@
   {#if selected.includes('blink') && view.blinkSeconds !== undefined}
     {@const seconds = view.blinkSeconds}
     <fieldset class="blink" aria-describedby={`${uid}-blink`}>
-      <legend>{RU.lobby.cameraBlink}</legend>
+      <legend>{UI.lobby.cameraBlink}</legend>
       <label class="duration">
-        <span>{RU.lobby.blinkSeconds}</span>
+        <span>{UI.lobby.blinkSeconds}</span>
         <input
           type="number"
           class="field-input"
@@ -145,10 +146,9 @@
       </div>
       <p class="hint" id={`${uid}-blink`}>
         {#if blinkMode === 'nmpz'}
-          Все увидят один неподвижный кадр. Когда он исчезнет, по-прежнему можно ставить точку и
-          отвечать.
+          {rules.still}
         {:else}
-          {RU.lobby.cameraBlinkHint}
+          {UI.lobby.cameraBlinkHint}
         {/if}
       </p>
     </fieldset>

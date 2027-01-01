@@ -1,8 +1,9 @@
+import { engine, hostMapFailure, participantLimit } from '../../shared/i18n/engine.ts';
 import { dejavuShortage } from '../../shared/dejavu.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { MAX_PARTICIPANTS } from '../../shared/protocol.ts';
-import { getRegionLabelRu } from '../../shared/regions.ts';
+import { getRegionLabel } from '../../shared/regions.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { botStartProblem } from './bot-eligibility.ts';
 import { planMixedCamera } from './camera.ts';
@@ -16,25 +17,23 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
   const reasons: string[] = [];
   const remaining = remainingBotSeats(state);
   if (remaining < 0) {
-    reasons.push(
-      `В партии не больше ${MAX_PARTICIPANTS} участников. Отключите лишних ИИ: ${-remaining}.`,
-    );
+    reasons.push(participantLimit(MAX_PARTICIPANTS, -remaining));
   }
   if (state.settings.winCondition === 'damage') {
     const enabledBots = state.settings.bots.filter((bot) => bot.enabled).length;
     if (occupiedSeats(state).length + enabledBots + (state.ghosts?.length ?? 0) < 2) {
-      reasons.push('Для игры на выбывание нужны хотя бы два участника. Можно добавить ИИ.');
+      reasons.push(engine.en.elimination);
     }
   }
   if (state.quotaSummary.needsResetConfirm) {
-    reasons.push('До старта требуется подтверждение сброса квоты');
+    reasons.push(engine.en.confirmQuota);
   } else if (!state.quotaSummary.sufficient) {
-    reasons.push(state.quotaSummary.exceedsMessage ?? 'Недостаточно квот Google API на партию');
+    reasons.push(state.quotaSummary.exceedsMessage ?? engine.en.matchQuota);
   }
 
   const hostPlayer = state.playerOrder.map((id) => state.players[id]).find((p) => p?.isHost);
   if (!state.fakeMode && hostPlayer?.mapsError) {
-    reasons.push(`Карта у хоста не загрузилась: ${hostPlayer.mapsError}`);
+    reasons.push(hostMapFailure(hostPlayer.mapsError));
   }
 
   for (const bot of state.settings.bots) {
@@ -47,13 +46,12 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
   }
   const { map, region } = state.settings;
   if (map === 'dejavu' && historyPending) {
-    reasons.push('Сохраняем результаты партии. Дождитесь обновления «Дежавю».');
+    reasons.push(engine.en.saving);
     return reasons;
   }
   if (state.ghostMode) {
-    if (!state.ghosts?.length) reasons.push('Добавьте призрака для игры в «Призрачное дежавю».');
-    else if (!state.ghostLobby?.fits)
-      reasons.push('Недостаточно общих панорам для выбранных раундов и режимов камеры.');
+    if (!state.ghosts?.length) reasons.push(engine.en.addGhost);
+    else if (!state.ghostLobby?.fits) reasons.push(engine.en.notEnoughShared);
     return reasons;
   }
   const emptyReason =
@@ -63,7 +61,7 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
           isDynamicGoal(state.settings) ? 1 : state.settings.rounds,
           state.dejavuFilters,
         )
-      : emptyMapRegionReason(map, region, getRegionLabelRu(region));
+      : emptyMapRegionReason(map, region, getRegionLabel(region));
   if (emptyReason) reasons.push(emptyReason);
   return reasons;
 }

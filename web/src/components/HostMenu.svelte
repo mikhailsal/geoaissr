@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { menuText, shellText } from '../i18n/shell';
   import type { Snippet } from 'svelte';
   import { Check, Copy, Menu, MoreVertical } from '@lucide/svelte';
   import type { MatchGoalSettings } from '$shared/storage-schemas';
   import { endMatchPrompt } from '../lib/match-goal';
   import type { GamePhase } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import SoundControls from './SoundControls.svelte';
   import VersionMeter from './VersionMeter.svelte';
   import { audioPlayer } from '../lib/audio-settings.svelte';
@@ -71,7 +72,7 @@
       inviteDialog?.showModal();
       inviteField?.select();
     }
-    // The collapsed menu stays open so that «Скопировано» is seen on the button.
+    // Keep the collapsed menu open to show copy confirmation on the button.
     if (!collapsed) menuOpen = false;
   }
 
@@ -123,17 +124,17 @@
     <button
       type="button"
       class="btn copy-btn"
-      aria-label={RU.lobby.copyInvite}
-      title={copied ? RU.lobby.copiedInvite : RU.lobby.copyInvite}
+      aria-label={UI.lobby.copyInvite}
+      title={copied ? UI.lobby.copiedInvite : UI.lobby.copyInvite}
       bind:this={inviteButton}
       onclick={() => void copyInvite()}
     >
       {#if copied}
         <Check size={16} />
-        <span role="status">{RU.lobby.copiedInvite}</span>
+        <span role="status">{UI.lobby.copiedInvite}</span>
       {:else}
         <Copy size={16} />
-        <span>{phase === 'LOBBY' ? 'Пригласить' : RU.lobby.copyInvite}</span>
+        <span>{phase === 'LOBBY' ? menuText.invite : UI.lobby.copyInvite}</span>
       {/if}
     </button>
     <dialog
@@ -149,12 +150,12 @@
         inviteButton?.focus();
       }}
     >
-      <h2 id="invite-title">Приглашение в игру</h2>
+      <h2 id="invite-title">{menuText.invitation}</h2>
       <p id="invite-help">
-        Не удалось скопировать приглашение. Скопируйте ссылку вручную и отправьте её гостям.
+        {menuText.copyFailed}
       </p>
       <label>
-        Ссылка для гостей
+        {menuText.guestLink}
         <input
           class="field-input"
           bind:this={inviteField}
@@ -170,7 +171,7 @@
         class="btn"
         onclick={() => {
           inviteDialog?.close();
-        }}>Закрыть</button
+        }}>{shellText.close}</button
       >
     </dialog>
   {/if}
@@ -186,7 +187,7 @@
         confirmEnd = true;
       }}
     >
-      {RU.lobby.endMatchMenu}
+      {UI.lobby.endMatchMenu}
     </button>
   {:else}
     <div class="confirm-box" use:reveal>
@@ -203,7 +204,7 @@
             onEndMatch?.();
           }}
         >
-          {RU.lobby.confirmEndBtn}
+          {UI.lobby.confirmEndBtn}
         </button>
         <button
           type="button"
@@ -212,7 +213,7 @@
             confirmEnd = false;
           }}
         >
-          {RU.lobby.cancelBtn}
+          {UI.lobby.cancelBtn}
         </button>
       </div>
     </div>
@@ -244,29 +245,29 @@
   bind:this={root}
 >
   {#if collapsed}
-    {#if fakeMode}<span class="fake-pill">{RU.fakeModeBadge}</span>{/if}
+    {#if fakeMode}<span class="fake-pill">{UI.fakeModeBadge}</span>{/if}
     <div class="dropdown-wrap">
-      {@render trigger(viewerIsHost ? 'Меню хоста' : 'Меню')}
+      {@render trigger(viewerIsHost ? menuText.hostMenu : menuText.menu)}
       {#if menuOpen}
         <div class="menu-popover panel sheet">
           <div class="sheet-row">
-            <span class="sheet-label">Звук и музыка</span>
+            <span class="sheet-label">{menuText.sound}</span>
             <SoundControls />
           </div>
           {#if onOpenProfile}<button type="button" class="btn" onclick={onOpenProfile}
-              >Профиль</button
+              >{shellText.profile}</button
             >{/if}
           {@render invite()}
           {@render roomActions?.(dismissMenu)}
           <!-- Once switched on, the meter shows on the screen itself and is switched off there. -->
           {#if !frameMeter.enabled}
             <div class="sheet-row">
-              <span class="sheet-label">Версия и счётчик кадров</span>
+              <span class="sheet-label">{menuText.versionMeter}</span>
               <VersionMeter />
             </div>
           {/if}
           {#if canEndEarly}
-            <div class="host-actions" role="menu" aria-label="Действия хоста">
+            <div class="host-actions" role="menu" aria-label={menuText.hostActions}>
               {@render endMatch()}
             </div>
           {/if}
@@ -275,15 +276,16 @@
     </div>
   {:else}
     <SoundControls modal={phase === 'LOBBY'} />
-    {#if onOpenProfile}<button type="button" class="btn" onclick={onOpenProfile}>Профиль</button
+    {#if onOpenProfile}<button type="button" class="btn" onclick={onOpenProfile}
+        >{shellText.profile}</button
       >{/if}
     {#if fakeMode && phase !== 'LOBBY'}
-      <span class="fake-pill">{RU.fakeModeBadge}</span>
+      <span class="fake-pill">{UI.fakeModeBadge}</span>
     {/if}
     {@render invite()}
     {#if canEndEarly}
       <div class="dropdown-wrap">
-        {@render trigger('Меню хоста')}
+        {@render trigger(menuText.hostMenu)}
         {#if menuOpen}
           <div class="menu-popover panel" role="menu">
             {@render endMatch()}

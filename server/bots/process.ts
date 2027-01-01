@@ -288,7 +288,7 @@ export function dispatchBotLaunchFailure(opts: {
     roundNumber: opts.roundNumber,
     botId: opts.botId,
     aborted: true,
-    reason: 'сбой запуска',
+    reason: 'launch failed',
     diagnosticsTail: masked.slice(-300),
   });
 }
@@ -307,7 +307,7 @@ function reportBotExit(
       roundNumber: opts.handle.roundNumber,
       botId: opts.handle.slotId,
       token: opts.handle.token,
-      err: new Error(`не удалось запустить процесс: ${opts.proc.command}`),
+      err: new Error(`failed to launch process: ${opts.proc.command}`),
       logger: opts.logger,
     });
     return;
@@ -317,10 +317,10 @@ function reportBotExit(
   const codeNum = exitInfo.code ?? -1;
   const aborted = exitInfo.code !== 0 || !submitted;
   const reason = submitted
-    ? 'завершил ход'
+    ? 'finished turn'
     : exitInfo.code !== 0
-      ? `ошибка процесса (код ${codeNum})`
-      : 'вышел без ответа';
+      ? `process error (exit code ${codeNum})`
+      : 'exited without answering';
   logBotDiagnostic(opts.logger, 'harness_end', {
     ...botLogIdentity(opts),
     durationMs: Date.now() - opts.startedAtMs,

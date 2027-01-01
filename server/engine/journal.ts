@@ -59,7 +59,7 @@ export function patchJournalStep(
   return [...journal, step].sort((a, b) => a.index - b.index);
 }
 
-/** A later point replaces the «новая точка не записана» marker of an earlier write. */
+/** A later point replaces the “new pin not recorded” marker of an earlier write. */
 function applyFinding(
   s: JournalStep,
   event: FindingEvent,
