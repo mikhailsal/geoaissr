@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -66,4 +67,14 @@ export function resolveAppPaths(env: Record<string, string | undefined> = proces
     lockFile: path.join(runDir, 'server.lock'),
     childrenFile: path.join(runDir, 'children.json'),
   };
+}
+
+export function botLibrariesDir(paths: AppPaths): string {
+  return path.join(paths.dataDir, 'bot-libraries');
+}
+
+/** Legacy profile IDs are opaque, not necessarily safe or case-distinct filenames. */
+export function botLibraryFile(paths: AppPaths, profileId: string): string {
+  const key = createHash('sha256').update(profileId).digest('hex');
+  return joinUnder(botLibrariesDir(paths), `${key}.json`);
 }

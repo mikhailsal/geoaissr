@@ -8,6 +8,7 @@ import {
   quotaFileSchema,
   settingsFileSchema,
   splitLegacyRegion,
+  storedProfileSchema,
 } from '../../shared/storage-schemas.ts';
 import { readableProfilesSchema } from '../accounts/store-schema.ts';
 import { archiveSchema as answersSchema } from './legacy-answers.ts';
@@ -19,10 +20,25 @@ const usageSchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
+export const botLibrarySchema = z
+  .object({
+    version: z.literal(1),
+    profileId: storedProfileSchema.shape.profileId.refine(
+      (id) => Buffer.from(id).toString() === id,
+    ),
+    revision: z.string().uuid(),
+    bots: settingsFileSchema.shape.bots.refine(
+      (bots) => new Set(bots.map((bot) => bot.id)).size === bots.length,
+    ),
+  })
+  .strict();
+export type BotLibrary = z.infer<typeof botLibrarySchema>;
+
 const schemas: Record<string, z.ZodTypeAny> = {
   profiles: readableProfilesSchema,
   matches: matchRecordSchema,
   settings: settingsFileSchema,
+  botLibraries: botLibrarySchema,
   quota: quotaFileSchema,
   harness: harnessVerifiedFileSchema,
   usage: usageSchema,

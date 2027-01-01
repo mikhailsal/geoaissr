@@ -1,9 +1,10 @@
 import { splitLegacyRegion } from '../../shared/storage-schemas.ts';
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import type { AppPaths } from '../paths.ts';
+import { botLibrariesDir, botLibraryFile, type AppPaths } from '../paths.ts';
+import { privateProfilesSchema } from '../accounts/store-schema.ts';
 import { fail } from './identity.ts';
-import { checkValue, isNewer } from './preflight-schemas.ts';
+import { checkValue, isNewer, type BotLibrary } from './preflight-schemas.ts';
 
 function readRegular(file: string): string | null {
   const absolute = path.resolve(file);
@@ -78,7 +79,57 @@ function hasHumanReference(rows: unknown[]): boolean {
   });
 }
 
-export function validateFiles(paths: AppPaths, rehearsal = false): Record<string, unknown> {
+export function readBotLibrary(paths: AppPaths, file: string): BotLibrary | null {
+  const value = readDocument('botLibraries', file) as BotLibrary | null;
+  if (value && botLibraryFile(paths, value.profileId) !== file) fail('corrupt');
+  return value;
+}
+
+export function botLibraryNames(paths: AppPaths): string[] {
+  const dir = botLibrariesDir(paths);
+  const stat = lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat) return [];
+  if (!stat.isDirectory()) fail('corrupt');
+  const names: string[] = [];
+  for (const name of readdirSync(dir)) {
+    if (!lstatSync(path.join(dir, name)).isFile()) fail('corrupt');
+    // A crash can leave an unpublished write. No other names may silently disappear.
+    if (/^\.[0-9a-f-]{36}\.tmp$/.test(name)) continue;
+    if (!/^[0-9a-f]{64}\.json$/.test(name)) fail('corrupt');
+    names.push(name);
+  }
+  return names.sort();
+}
+
+export function usesApi(bot: BotLibrary['bots'][number]): boolean {
+  return bot.harness === 'api' || bot.eyes?.harness === 'api';
+}
+
+function libraryInventory(paths: AppPaths, profiles: unknown) {
+  const names = botLibraryNames(paths);
+  if (!names.length) return {};
+  const registry = privateProfilesSchema.safeParse(profiles);
+  const owners = new Map(
+    registry.data?.registry.accounts.map((account) => [account.profileId, account.isOwner]),
+  );
+  const botLibraries = names.map((name) => {
+    const doc = readBotLibrary(paths, path.join(botLibrariesDir(paths), name));
+    if (!doc) fail('missing');
+    if (
+      registry.success &&
+      (!owners.has(doc.profileId) || (!owners.get(doc.profileId) && doc.bots.some(usesApi)))
+    )
+      fail('corrupt');
+    return doc;
+  });
+  return { botLibraries };
+}
+
+export function validateFiles(
+  paths: AppPaths,
+  rehearsal = false,
+  scope: 'all' | 'startup' = 'all',
+): Record<string, unknown> {
   const profiles = readDocument('profiles', paths.profilesFile);
   // Disposable rehearsals can still demonstrate the unreadable-history warning.
   const unreadable =
@@ -90,6 +141,9 @@ export function validateFiles(paths: AppPaths, rehearsal = false): Record<string
   return {
     profiles,
     matches,
+    // Room creation checks only its own library. Backups, restores and both
+    // release adapters compare every library, including deliberately empty ones.
+    ...(scope === 'startup' ? {} : libraryInventory(paths, profiles)),
     settings: readDocument('settings', paths.settingsFile),
     harness: readDocument('harness', paths.harnessVerifiedFile),
     quota: readDocument('quota', paths.quotaFile),

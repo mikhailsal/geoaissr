@@ -17,6 +17,10 @@ const formats = {
   legacyJournals: 'v1',
 };
 export type Store = keyof typeof formats;
+// Like quotaReset, the optional per-profile settings documents share an existing
+// writer contract. Project their actual schema; an older stable reader must veto
+// writes it cannot preserve. Keep the v1 adapter roster readable by that release.
+type DocumentStore = Store | 'quotaReset' | 'botLibraries';
 export const writerSchema = z
   .object({
     store: z.string(),
@@ -37,6 +41,7 @@ export function writers(): Writer[] {
         file.startsWith('shared/') ||
         file.startsWith('server/accounts/') ||
         file === 'server/cli/storage-adapter.ts' ||
+        file === 'server/paths.ts' ||
         file === 'server/maps/country-boundaries.ts' ||
         file === 'server/maps/country-boundaries.data.json.gz' ||
         (file.startsWith('server/storage/') &&
@@ -79,7 +84,7 @@ export function guardFor(file: string) {
   return undefined;
 }
 
-export function checkWrite(file: string, store: Store | 'quotaReset', data: unknown) {
+export function checkWrite(file: string, store: DocumentStore, data: unknown) {
   const guard = guardFor(file);
   if (!guard) return;
   const value: unknown = JSON.parse(JSON.stringify(data));
@@ -94,7 +99,7 @@ export function checkWrite(file: string, store: Store | 'quotaReset', data: unkn
 }
 export function syncWrite<T>(
   file: string,
-  store: Store | 'quotaReset' | 'logs',
+  store: DocumentStore | 'logs',
   value: unknown,
   fn: () => T,
 ): T {

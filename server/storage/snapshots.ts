@@ -26,7 +26,7 @@ import {
   syncDir,
   type State,
 } from './identity';
-import { validateFiles } from './preflight';
+import { botLibraryNames, validateFiles } from './preflight';
 
 const fixed = [
   'config/settings.json',
@@ -41,6 +41,7 @@ const fixed = [
   'data/quota.json.reset-pending',
   'data/api-usage.jsonl',
 ];
+const libraryPath = /^data\/bot-libraries\/[0-9a-f]{64}\.json$/;
 const logPath = /^data\/logs\/\d{4}-\d{2}-\d{2}\.jsonl$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const entrySchema = z
@@ -82,7 +83,7 @@ function sorted(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 function allowed(p: string): boolean {
-  return fixed.includes(p) || logPath.test(p);
+  return fixed.includes(p) || logPath.test(p) || libraryPath.test(p);
 }
 function source(paths: AppPaths, p: string): string {
   const [root, ...parts] = p.split('/');
@@ -103,7 +104,7 @@ function checkDeadline(deadline?: number): void {
     fail('deadline', 'GEO_BACKUP_FAILED');
 }
 function entries(paths: AppPaths): string[] {
-  const result = [...fixed];
+  const result = [...fixed, ...botLibraryNames(paths).map((name) => `data/bot-libraries/${name}`)];
   try {
     const stat = lstatSync(paths.logsDir);
     if (!stat.isDirectory() || stat.isSymbolicLink()) fail('invalid_file', 'GEO_BACKUP_INVALID');
@@ -149,7 +150,7 @@ function syncTree(dir: string): void {
 }
 function versions(paths: AppPaths): Record<string, number> {
   const result: Record<string, number> = {};
-  for (const p of fixed.filter((item) => item.endsWith('.json'))) {
+  for (const p of entries(paths).filter((item) => item.endsWith('.json'))) {
     const file = source(paths, p);
     if (!regular(file)) continue;
     const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));

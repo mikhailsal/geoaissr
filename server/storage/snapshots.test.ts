@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { resolveAppPaths } from '../paths';
+import { botLibrariesDir, botLibraryFile, resolveAppPaths } from '../paths';
+import { openBotLibrary } from './bot-library';
 import type { State } from './identity';
 import { readMatchRecords } from './matches';
 import { ProfileStore } from './profiles';
@@ -192,4 +193,57 @@ test('snapshot restores interrupted comparisons alongside records without eviden
   expect(records[0]?.rounds[0]?.answers?.[0]?.previous).toBeUndefined();
   expect(records[1]?.rounds[0]?.answers?.[0]?.previous).toEqual(answer.previous);
   expect(records[1]?.stopReason).toBe(replay.stopReason);
+});
+
+// Value: protects=validated restore and legacy inventory; fails_when=a library vanishes or changes undetected; no_claim=room restart
+test('snapshot inventory includes only published libraries, with no new fixed absent entries', () => {
+  const f = fixture();
+  const old = backup(f);
+  const oldInventory = inventory(f.paths);
+  const dir = botLibrariesDir(f.paths);
+  mkdirSync(dir);
+  writeFileSync(path.join(dir, `.${randomUUID()}.tmp`), 'unpublished');
+  expect(inventory(f.paths)).toEqual(oldInventory);
+  for (const id of ['one', 'two']) openBotLibrary(f.paths, id, false, []);
+  const current = backup(f);
+  expect(current.absent).toEqual(old.absent);
+  expect(verify(f.paths, old.id)).toEqual(old);
+  const dest = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(f.root, 'restored-config'),
+    GEOAISSR_DATA_DIR: path.join(f.root, 'restored-data'),
+  });
+  copySnapshot(f.paths, current.id, dest);
+  expect(inventory(dest)).toEqual(inventory(f.paths));
+  for (const id of ['one', 'two']) {
+    const name = path.basename(botLibraryFile(f.paths, id));
+    expect(current.storageVersions[`data/bot-libraries/${name}`]).toBe(1);
+    expect(readFileSync(botLibraryFile(dest, id))).toEqual(
+      readFileSync(botLibraryFile(f.paths, id)),
+    );
+  }
+  const name = path.basename(botLibraryFile(f.paths, 'one'));
+  writeFileSync(path.join(f.paths.backupRoot, current.id, 'data', 'bot-libraries', name), '{}');
+  expect(() => verify(f.paths, current.id)).toThrow();
+});
+
+// Value: protects=backup validation; fails_when=a corrupt or misfiled profile library passes; no_claim=room admission
+test('invalid library content or unexpected files block snapshot publication', () => {
+  const f = fixture();
+  openBotLibrary(f.paths, 'one', false, []);
+  const file = botLibraryFile(f.paths, 'one');
+  const bytes = readFileSync(file);
+  const doc = JSON.parse(bytes.toString()) as Record<string, unknown>;
+  for (const invalid of [
+    { ...doc, version: 2 },
+    { ...doc, profileId: 'two' },
+    { ...doc, extra: true },
+  ]) {
+    writeFileSync(file, JSON.stringify(invalid));
+    expect(() => backup(f)).toThrow();
+    expect(list(f.paths)).toHaveLength(0);
+  }
+  writeFileSync(file, bytes);
+  writeFileSync(path.join(botLibrariesDir(f.paths), 'unexpected.json'), bytes);
+  expect(() => backup(f)).toThrow();
+  expect(list(f.paths)).toHaveLength(0);
 });
