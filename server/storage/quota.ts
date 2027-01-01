@@ -1,3 +1,4 @@
+import { engine, quotaExceeded } from '../../shared/i18n/engine.ts';
 import { syncWrite } from './write-contract.ts';
 import { createTilePool, type TileLease } from './tile-quota.ts';
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
@@ -176,21 +177,28 @@ function checkWorstCaseReasons(
   const worstCase = calculateWorstCaseMatchCost(opts);
   const reasons: string[] = [];
   if (resetConfirmNeeded) {
-    reasons.push('Требуется подтверждение сброса счётчика квоты');
+    reasons.push(engine.en.resetRequired);
   }
   if (
     worstCase.staticRequests > 0 &&
     state.staticRequests + worstCase.staticRequests > ceilings.staticRequests
   ) {
     reasons.push(
-      `Static API: ${state.staticRequests} + ${worstCase.staticRequests} > ${ceilings.staticRequests}`,
+      quotaExceeded(
+        'staticRequests',
+        state.staticRequests,
+        worstCase.staticRequests,
+        ceilings.staticRequests,
+      ),
     );
   }
   if (worstCase.panoLoads > 0 && state.panoLoads + worstCase.panoLoads > ceilings.panoLoads) {
-    reasons.push(`Панорамы: ${state.panoLoads} + ${worstCase.panoLoads} > ${ceilings.panoLoads}`);
+    reasons.push(
+      quotaExceeded('panoLoads', state.panoLoads, worstCase.panoLoads, ceilings.panoLoads),
+    );
   }
   if (state.mapLoads + worstCase.mapLoads > ceilings.mapLoads) {
-    reasons.push(`Карты: ${state.mapLoads} + ${worstCase.mapLoads} > ${ceilings.mapLoads}`);
+    reasons.push(quotaExceeded('mapLoads', state.mapLoads, worstCase.mapLoads, ceilings.mapLoads));
   }
   return { allowed: reasons.length === 0, worstCase, reasons };
 }
@@ -417,7 +425,7 @@ export function createQuotaManager(
       },
       () => {
         resetConfirmNeeded = true;
-        writeErrorMsg = 'Не удалось сохранить расход.';
+        writeErrorMsg = engine.en.usageWriteFailed;
       },
     );
   };

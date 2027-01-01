@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { requiresLockedViewer } from '../engine/dejavu-match.ts';
 import type { AckResult, ClientMessage } from '../../shared/protocol.ts';
@@ -74,10 +75,7 @@ export class LockedMounts {
           matchId,
           gen,
           roundNumber,
-          reason:
-            seat.mounts.size >= 2
-              ? 'Исчерпан лимит загрузок этой панорамы.'
-              : 'Не удалось зарезервировать квоту Google API для панорамы.',
+          reason: seat.mounts.size >= 2 ? wire.en.panoramaLimit : wire.en.panoramaQuota,
         });
       }
       return 'invalid';

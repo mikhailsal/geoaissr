@@ -8,8 +8,7 @@ import { lockInstallation, storagePaths } from './locks.ts';
 import { list, prune, snapshot } from './snapshots.ts';
 import { installGuard, type Guard } from './write-contract.ts';
 
-const warning =
-  'Не удалось создать резервную копию. Остановите сервер и выполните bun run storage -- backup.';
+const warning = 'Could not create a backup. Stop the server and run `bun run storage -- backup`.';
 function schedule(paths: AppPaths, state: State, build: string, barrier: Barrier) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;

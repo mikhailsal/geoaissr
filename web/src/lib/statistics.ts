@@ -2,6 +2,7 @@ import { stats } from '../i18n/statistics';
 import { locale } from '../i18n/locale';
 import { countryLabel } from '../i18n/geography';
 import { isCompletedMatch, isDynamicGoal } from '../../../shared/match-goals';
+import { statisticsFailure } from '../i18n/service';
 import { mapTitle } from './ghost';
 import type { RegionId } from '../../../shared/region-ids';
 import { getRegionDiagonalKm, isKnownRegion } from '../../../shared/regions';
@@ -148,7 +149,7 @@ async function requestStatistics(url: string, access: StatisticsAccess, init: Re
 }
 
 async function readStatistics<T>(response: Response): Promise<T> {
-  if (!response.ok) throw new Error(`Statistics request returned ${response.status}`);
+  if (!response.ok) throw new Error(statisticsFailure('request', response.status));
   return (await response.json()) as T;
 }
 
@@ -180,7 +181,7 @@ export async function saveStatisticsUpdate(
     signal,
     body: JSON.stringify(update),
   });
-  if (!response.ok) throw new Error(`Statistics update returned ${response.status}`);
+  if (!response.ok) throw new Error(statisticsFailure('update', response.status));
 }
 
 export async function fetchStatisticsMatch(

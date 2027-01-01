@@ -18,7 +18,7 @@ export function formatQuotaUsageLine(quota: QuotaSummaryView): string {
   return [
     `Static ${quota.staticUsed}/${quota.staticCeiling} (${quota.metrics.static.percent}%)`,
     `Pano ${quota.panoUsed}/${quota.panoCeiling} (${quota.metrics.pano.percent}%)`,
-    `Карты ${quota.mapUsed}/${quota.mapCeiling} (${quota.metrics.map.percent}%)`,
+    `Maps ${quota.mapUsed}/${quota.mapCeiling} (${quota.metrics.map.percent}%)`,
   ].join(', ');
 }
 

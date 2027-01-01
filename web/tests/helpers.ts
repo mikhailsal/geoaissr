@@ -84,8 +84,8 @@ function waitForUrls(proc: ChildProcess): Promise<{ hostUrl: string; guestUrl: s
 
     const onChunk = (chunk: Buffer): void => {
       buffer += chunk.toString('utf8');
-      const hostMatch = /Ссылка хоста:\s+(http\S+)/.exec(buffer);
-      const guestMatch = /Приглашение гостям:\s+(http\S+)/.exec(buffer);
+      const hostMatch = /Host link:\s+(http\S+)/.exec(buffer);
+      const guestMatch = /Guest invitation:\s+(http\S+)/.exec(buffer);
       if (hostMatch?.[1] && guestMatch?.[1]) {
         hostUrl = hostMatch[1];
         guestUrl = guestMatch[1];

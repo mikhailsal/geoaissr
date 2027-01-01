@@ -89,7 +89,7 @@ function resolveEstimateBotCost(deps: StartGeoServerDeps, paths: AppPaths) {
 
 function initialQuotaWarning(quotaManager: ReturnType<typeof createConfiguredQuotaManager>) {
   return quotaManager.needsResetConfirm()
-    ? 'Расход за месяц неизвестен: файл квоты повреждён. Сверьте расход в Cloud Console'
+    ? 'Monthly usage is unknown because the quota file is corrupt. Check usage in Cloud Console.'
     : undefined;
 }
 
@@ -230,8 +230,8 @@ async function runStartupAwaiters(opts: {
     await buildPromise;
     const announce = () => {
       if (opts.isStopped()) return;
-      console.log(`Комнаты: ${new URL(opts.hostUrl).origin}`);
-      console.log(`Вход владельца (личная ссылка): ${opts.hostUrl}`);
+      console.log(`Rooms: ${new URL(opts.hostUrl).origin}`);
+      console.log(`Owner login (private link): ${opts.hostUrl}`);
       if (!opts.cli.noOpen) (opts.deps.openBrowserFn ?? openUrlInBrowser)(opts.hostUrl);
     };
     if (!opts.cli.publicUrl) {
@@ -403,7 +403,7 @@ export async function startGeoServer(
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
       causeDetail:
-        'Для аккаунтов укажите постоянный адрес --public-url или локальный режим --no-tunnel.',
+        'Accounts require a permanent address (--public-url) or local mode (--no-tunnel).',
     });
   const tStart = Date.now();
   const apiEnv = catalog.takeApiEnv(process.env);
@@ -412,7 +412,7 @@ export async function startGeoServer(
   if (!cli.fake && !cli.noTunnel && !cli.publicUrl && !whichCf()) {
     throw new GeoError({
       code: 'GEO_CLOUDFLARED_MISSING',
-      causeDetail: 'cloudflared не найден в PATH',
+      causeDetail: 'cloudflared not found in PATH',
     });
   }
 
@@ -441,7 +441,7 @@ export async function startGeoServer(
     await assertPortAvailable(cli.port);
     if (!cli.fake && !isStopped())
       await catalog.refreshApiCatalog({ env: apiEnv, fetchImpl: deps.fetchImpl });
-    if (isStopped()) throw new Error('Запуск сервера отменён.');
+    if (isStopped()) throw new Error('Server startup canceled.');
     return await initializeAndLaunchServer({
       apiKey: apiEnv.GEOAISSR_AI_KEY,
       cli,
@@ -478,9 +478,7 @@ async function main(): Promise<void> {
     if (err instanceof GeoError) exitWithGeoError('start', err);
     const paths = resolveAppPaths(process.env);
     const crashFile = createServerLogger(paths.logsDir).writeCrash(err);
-    console.error(
-      `start: непредвиденный сбой (${crashFile})\n  исправить: запустите \`bun run start\` снова`,
-    );
+    console.error(`start: unexpected failure (${crashFile})\n  fix: run \`bun run start\` again`);
     process.exit(70);
   }
 }

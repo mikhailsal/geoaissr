@@ -74,15 +74,15 @@ Not a command-line error: it is the code at the end of the one-time correction t
 
 - **What:** a `look` or `move` arrived without `finding` (required after `observe`) or `current_guess`, or a `final_guess` arrived without `summary` or `finding`.
 - **Why:** the step journal needs the reason before the action and the finding after it; the finding for the previous frame rides on the next call.
-- **What the bot should do:** supply the missing fields. For `look` or `move`, use a [new `operation_id`](./bot-tools.md#paid-calls-over-mcp) for the correction. While the camera is available, replaying the original paid request unchanged returns the same rejection. The queue issues one correction per pending step with `isError: true` and lists every missing field; no frame is requested and no paid turn is charged (a partial `final_guess` is saved as a checkpoint). The next new call for the same step is accepted even if it changes the camera arguments. If `finding` is still missing, the step is marked "вывод не записан" (a missing `current_guess` keeps the previous checkpoint and the step shows «новая точка не записана»).
-- **What the host sees:** nothing during play. On the result card the step shows «вывод не записан». A round that ended before the finding shows «раунд закончился раньше вывода».
+- **What the bot should do:** supply the missing fields. For `look` or `move`, use a [new `operation_id`](./bot-tools.md#paid-calls-over-mcp) for the correction. While the camera is available, replaying the original paid request unchanged returns the same rejection. The queue issues one correction per pending step with `isError: true` and lists every missing field; no frame is requested and no paid turn is charged (a partial `final_guess` is saved as a checkpoint). The next new call for the same step is accepted even if it changes the camera arguments. If `finding` is still missing, the step is marked as missing a finding. If `current_guess` is missing, the previous checkpoint stands and the step notes that no new point was recorded.
+- **What the host sees:** nothing during play. The result card distinguishes a missing finding from a round that ended before the bot could report its finding.
 - **Logging:** every correction is one `bot_journal_correction` line in `<GEOAISSR_DATA_DIR>/logs/` with `harness`, `tool`, `missing` and `code`, so the correction rate per harness can be counted. Prompt text, environment values and file paths are never logged.
 
 ## GEO_BOT_BRIDGE_UNREACHABLE
 
 Not a command-line error: it is the code at the end of the tool result that the MCP bridge (`bot-tools/main.ts`) returns to a bot when its HTTP call to the game server fails (server stopped, connection reset, a reply that is not JSON).
 
-- **What the bot sees:** «Нет связи с сервером игры. Повторите вызов один раз; если ошибка повторится — вызовите final_guess.» with `isError: true`. For `look` and `move` the server may already have charged the turn before the reply was lost, so the line instead says «Ход мог быть уже списан, не повторяйте его: отправьте лучшую точку через final_guess.» The eyes of a Detective have no `final_guess`: their line says to answer from the frames already received (after `look` or `move`) or to stop after one repeat. The raw exception text is not passed to the model.
+- **What the bot sees:** “Cannot reach the game server. Retry the call once. If the error recurs, call final_guess.” with `isError: true`. For `look` and `move` the server may already have charged the turn before the reply was lost, so the line instead says “The turn may already have been spent; do not retry the call. Submit your best point via final_guess.” The eyes of a Detective have no `final_guess`: their line says to answer from the frames already received (after `look` or `move`) or to stop after one repeat. The raw exception text is not passed to the model.
 - **Why:** the bridge runs inside the bot's CLI process and reaches the server over `127.0.0.1`; the server may have stopped the round or be restarting.
 - **What the host should do:** nothing for a single occurrence. If every bot hits it every round, restart `bun run start` and check `bun run doctor`.
 
@@ -90,8 +90,8 @@ Not a command-line error: it is the code at the end of the tool result that the 
 
 Not a command-line error: it is the code at the start of a refusal that the tool `ask` returns to the brain of a Detective bot.
 
-- **What:** a request to the eyes contains `?` or the particle «ли», so it is a question with an expected answer.
-- **Why:** the eyes tend to confirm what they are asked about. A request names a topic to look at («дорожная разметка: цвет осевой линии») and the eyes describe what is there.
+- **What:** a `topic` or `target` sent to the eyes contains `?` or starts with an English auxiliary or question word, such as “is”, “are”, “do”, “does”, “can” or “which”.
+- **Why:** the eyes tend to confirm what they are asked about. Use a topic such as “road markings: colour of the centre line” rather than “is the centre line yellow”. The eyes describe what they see.
 - **What the bot should do:** send the request again as a topic. The refused `ask` is not counted, no request reaches the eyes and no paid turn is charged.
 - **What the host sees:** nothing; the refused request is not on the result card.
 
@@ -99,19 +99,19 @@ Not a command-line error: it is the code at the start of a refusal that the tool
 
 Not a command-line error: it is the code at the start of a refusal that the tool `ask` returns to the brain of a Detective bot.
 
-- **What:** a request to the eyes names a country, a city or a people. Names of scripts next to their noun («арабская вязь», «тайское письмо») are allowed.
+- **What:** a request to the eyes names a country, territory or major city, or uses an English demonym. Script names such as “Latin script”, “Cyrillic script” and “Arabic script” are allowed. A script noun exempts only the adjacent demonym, not a country name or another hint.
 - **Why:** the eyes must not learn the brain's guess, or they start to see what fits it.
-- **What the bot should do:** rephrase the request without the place name. The refused `ask` is not counted.
-- **What the host sees:** nothing. The check is a word list (country names from `shared/regions`, large cities, demonyms), so an unusual place name can pass; in the other direction, a place word the eyes write outside quoted text reaches the brain as «[…]».
+- **What the bot should do:** rephrase the request without the place name or demonym. The refused `ask` is not counted.
+- **What the host sees:** nothing. The guard uses a vocabulary of names from the region and point maps, major cities and common English demonyms, so unusual names can pass. In the other direction, place words written by the eyes reach the brain as `[…]`. Text copied from the scene inside «…» stays intact.
 
 ## GEO_DETECTIVE_CONTROL_MISSING
 
 Not a command-line error: it is the code at the start of the one-time reminder that the tool `final_guess` returns to the brain of a Detective bot.
 
 - **What:** the final answer came before any `ask` with `control: true`, while the eyes are alive and more than 30 s of the round are left.
-- **Why:** one more look at the deciding clue catches an answer the eyes gave to please the question.
+- **Why:** a second look at the deciding clue helps catch answers biased by the wording of a request.
 - **What the bot should do:** send an `ask` with `control: true`, or repeat `final_guess`: the second one is accepted as it is. The point of the refused call is kept as a checkpoint, so the bot loses nothing if the round ends.
-- **What the host sees:** the result card marks the control exchange «контрольная проверка»; a bot that skipped it has no such step.
+- **What the host sees:** the result card identifies the control check. If the bot skipped it, no such step appears.
 
 ## GEO_CRASH
 

@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { quotaOptions } from '../rooms/runtime-quota.ts';
 import type { createStreetViewTiles } from '../images/street-view-tiles.ts';
@@ -59,10 +60,9 @@ export function buildInitialSettings(opts: {
   let settingsNotice: string | undefined;
 
   if (outcome.status === 'unreadable') {
-    settingsNotice = 'Файл settings.json повреждён (.bad). Загружены настройки по умолчанию.';
+    settingsNotice = engine.en.corruptSettings;
   } else if (outcome.status === 'newer_version') {
-    settingsNotice =
-      'Файл settings.json от более новой версии geoaissr. Используются настройки по умолчанию без перезаписи.';
+    settingsNotice = engine.en.newerSettings;
   }
 
   // A hand-edited file may leave the growth start past the last round.
@@ -84,7 +84,7 @@ export function buildInitialSettings(opts: {
   });
   const disabledAny = sanitizedBots.some((b, idx) => !b.enabled && Boolean(prevBots[idx]?.enabled));
   if (disabledAny && !settingsNotice) {
-    settingsNotice = 'Часть сохранённых слотов ИИ отключена: выбранный харнесс недоступен.';
+    settingsNotice = engine.en.savedHarnessUnavailable;
   }
   if (sanitizedBots.some((b) => b.enabled) && settings.roundDurationSec < 60) {
     settings.roundDurationSec = 60;
@@ -101,13 +101,13 @@ export function formatRoundEndForTerminal(info: {
   abortedBots: Array<{ name: string; reason: string }>;
 }): string {
   const answeredNames = info.answeredNames.map(sanitizeTerminalName);
-  const answered = answeredNames.length > 0 ? answeredNames.join(', ') : 'никто';
+  const answered = answeredNames.length > 0 ? answeredNames.join(', ') : 'none';
   const aborted = info.abortedBots.map(
     ({ name, reason }) => `${sanitizeTerminalName(name)} (${reason})`,
   );
-  const abortStr = aborted.length > 0 ? ` | оборваны: ${aborted.join(', ')}` : '';
+  const abortStr = aborted.length > 0 ? ` | aborted: ${aborted.join(', ')}` : '';
   const total = info.totalRounds === undefined ? '' : `/${info.totalRounds}`;
-  return `Раунд ${info.roundNumber}${total} (${info.target.countryName}): ответили ${answered}${abortStr}`;
+  return `Round ${info.roundNumber}${total} (${info.target.countryName}): answered: ${answered}${abortStr}`;
 }
 
 export function collectHarnessVersionWarnings(
@@ -124,7 +124,7 @@ export function collectHarnessVersionWarnings(
     const curVer = installed[h.id];
     const prevVer = verified[h.id]?.cliVersion;
     if (curVer && prevVer && curVer !== prevVer) {
-      const warn = `${h.id}: версия CLI (${curVer}) отличается от проверенной (${prevVer}); запустите \`bun run test:harness\``;
+      const warn = `${h.id}: CLI version (${curVer}) differs from the verified version (${prevVer}); run \`bun run test:harness\``;
       console.warn(warn);
       return { ...h, versionWarning: warn };
     }
@@ -134,7 +134,7 @@ export function collectHarnessVersionWarnings(
 
 export async function runViteBuild(childrenFile: string): Promise<number> {
   const t0 = Date.now();
-  console.log('Собираю клиент...');
+  console.log('Building client...');
   const bunExe = process.execPath || 'bun';
   const proc: ManagedProcess = spawnManaged({
     cmd: [bunExe, 'x', 'vite', 'build'],
@@ -146,14 +146,14 @@ export async function runViteBuild(childrenFile: string): Promise<number> {
   if (res.code !== 0) {
     throw new GeoError({
       code: 'GEO_CRASH',
-      what: `Сборка клиента (vite build) завершилась с кодом ${res.code ?? -1}`,
+      what: `Client build (vite build) exited with code ${res.code ?? -1}`,
       causeDetail:
         proc.getStderr().slice(-400) || proc.getStdout().slice(-400) || 'vite build failed',
-      fix: 'Исправьте ошибки сборки выше или выполните `bun run build` для диагностики',
+      fix: 'Fix the build errors above or run `bun run build` for details',
     });
   }
   const elapsedMs = Date.now() - t0;
-  console.log(`Клиент собран за ${(elapsedMs / 1000).toFixed(1)} с.`);
+  console.log(`Client built in ${(elapsedMs / 1000).toFixed(1)} s.`);
   return elapsedMs;
 }
 
@@ -161,12 +161,12 @@ export function openUrlInBrowser(url: string): boolean {
   const hasGui =
     process.platform === 'darwin' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
   if (!hasGui) {
-    console.log('Графическая сессия не найдена: откройте ссылку хоста вручную.');
+    console.log('No graphical session detected. Open the host link manually.');
     return false;
   }
   const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
   if (!Bun.which(opener)) {
-    console.log(`Команда ${opener} не найдена: откройте ссылку хоста вручную.`);
+    console.log(`Command not found: ${opener}. Open the host link manually.`);
     return false;
   }
   Bun.spawn([opener, url], { stdout: 'ignore', stderr: 'ignore', stdin: 'ignore' });
@@ -290,7 +290,7 @@ function logTunnel(
   try {
     logger.log(event, data);
   } catch {
-    console.warn('Не удалось записать диагностику туннеля.');
+    console.warn('Could not write tunnel diagnostics.');
   }
 }
 
@@ -469,7 +469,7 @@ export function buildCrashHandler(opts: {
           cause: err instanceof Error ? err.message : String(err),
           context: `crashFile=${crashFile}`,
           knownTokens: [opts.hostToken, opts.guestToken],
-        })}\nФайл сбоя: ${crashFile}`,
+        })}\nCrash log: ${crashFile}`,
       ),
     );
     opts.onUnexpectedCrash?.(crashFile, err);

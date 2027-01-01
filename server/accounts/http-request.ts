@@ -1,3 +1,5 @@
+import { wire } from '../../shared/i18n/wire.ts';
+
 const BODY_LIMIT = 8192;
 
 export class HttpError extends Error {
@@ -35,12 +37,12 @@ export function trustedOrigin(req: Request, publicOrigin: string | null) {
 }
 
 function tooLarge(): never {
-  throw new HttpError(413, 'Запрос слишком большой.');
+  throw new HttpError(413, wire.en.requestTooLarge);
 }
 
 export async function readObject(req: Request): Promise<Record<string, unknown>> {
   if (req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
-    throw new HttpError(415, 'Ожидается запрос в формате JSON.');
+    throw new HttpError(415, wire.en.jsonRequired);
   }
   if (Number(req.headers.get('content-length')) > BODY_LIMIT) tooLarge();
   const reader = req.body?.getReader();
@@ -71,12 +73,12 @@ export async function readObject(req: Request): Promise<Record<string, unknown>>
   } catch {
     /* Use the same error for invalid JSON and non-object values. */
   }
-  throw new HttpError(400, 'Некорректный JSON.');
+  throw new HttpError(400, wire.en.invalidJson);
 }
 
 export function text(body: Record<string, unknown>, key: string): string {
   const value = body[key];
-  if (typeof value !== 'string' || !value) throw new HttpError(400, 'Заполните обязательные поля.');
+  if (typeof value !== 'string' || !value) throw new HttpError(400, wire.en.requiredFields);
   return value;
 }
 

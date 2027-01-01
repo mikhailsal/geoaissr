@@ -13,7 +13,7 @@ function lobby(): RoomState {
       type: 'player_join',
       playerId: 'host',
       secret: 'h',
-      name: 'Хост',
+      name: 'Host',
       color: 'p-1',
       isHost: true,
     },

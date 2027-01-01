@@ -509,13 +509,13 @@ test('human-only NMPZ reserves Static, panorama, and map quota', () => {
       manager.canStartMatch(nmpz).worstCase,
     );
     manager.recordPanoLoad();
-    expect(manager.canStartMatch(opts).reasons).toEqual(['Панорамы: 1 + 8 > 8']);
+    expect(manager.canStartMatch(opts).reasons).toEqual(['Panoramas: 1 + 8 > 8']);
     expect(manager.tryReserveStatic(1)).toBe(true);
     manager.recordMapLoad();
     expect(manager.canStartMatch(nmpz).reasons).toEqual([
       'Static API: 1 + 4 > 4',
-      'Панорамы: 1 + 8 > 8',
-      'Карты: 1 + 8 > 8',
+      'Panoramas: 1 + 8 > 8',
+      'Maps: 1 + 8 > 8',
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

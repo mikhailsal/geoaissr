@@ -51,14 +51,14 @@ function swapPins(state: RoomState, botId: string, humanLat: number, botLat: num
     {
       type: 'bot_guess_recorded',
       ...bot,
-      guess: { ...humanPin, explanation: 'Граница' },
+      guess: { ...humanPin, explanation: 'Border' },
       finalized: false,
     },
     at + 100,
   ).state;
   const guessed = reduce(
     draft,
-    { type: 'bot_guess_recorded', ...bot, guess: { ...botPin, explanation: 'Равнина' } },
+    { type: 'bot_guess_recorded', ...bot, guess: { ...botPin, explanation: 'Plain' } },
     at + 200,
   ).state;
   const done = reduce(

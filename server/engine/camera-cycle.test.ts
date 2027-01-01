@@ -18,7 +18,7 @@ import { projectView } from './view.ts';
 const playerId = 'h';
 const viewer = {
   profileId: 'host-profile',
-  nick: 'Хост',
+  nick: 'Host',
   color: 'p-1',
   statisticsFilter: 'all',
 } as const;
@@ -154,7 +154,7 @@ test('the exact shuffled partial cycle used by preflight survives a retry', () =
   const { matchId, gen, roundNumber } = loading;
   const failed = reduce(
     loading,
-    { type: 'round_prep_failed', matchId, gen, roundNumber, reason: 'Ошибка' },
+    { type: 'round_prep_failed', matchId, gen, roundNumber, reason: 'Error' },
     3,
   );
   const retry = reduce(failed.state, { type: 'retry_round', playerId, gen }, 4);
@@ -225,7 +225,7 @@ async function play(loading: ReduceOutput, mode: CameraMode) {
     expired = true;
     expect((await queue.dispatch('look', { heading: 270 })).isError).toBe(true);
   }
-  const results = finishActiveRoundToResults(active, now + 90_000, 'все завершили');
+  const results = finishActiveRoundToResults(active, now + 90_000, 'everyone finished');
   const next = { type: 'next_round', playerId, roundNumber: active.roundNumber } as const;
   return reduce(results.state, next, now + 91_000);
 }
@@ -444,7 +444,7 @@ test('each human loads the fixed frame, loses it at Blink expiry and can still s
       type: 'player_join',
       playerId: 'g',
       secret: 'guest',
-      name: 'Гость',
+      name: 'Guest',
       color: 'p-2',
       isHost: false,
     },

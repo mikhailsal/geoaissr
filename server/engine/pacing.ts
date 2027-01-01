@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { ensureRoundCamera } from './camera.ts';
 import { isLastRound } from './goals.ts';
@@ -155,7 +156,7 @@ export function skipUnavailable(
   return {
     state: next.nextState,
     effects: [
-      { type: 'stop_all_bots', reason: 'панорама недоступна' },
+      { type: 'stop_all_bots', reason: engine.en.panoramaUnavailable },
       { type: 'clear_round_images' },
       ...next.effects,
     ],

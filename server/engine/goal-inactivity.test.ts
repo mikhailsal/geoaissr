@@ -60,7 +60,7 @@ function withBotPin(state: RoomState) {
   const { matchId, gen, roundNumber } = state;
   const botId = state.settings.bots[0]?.id ?? '';
   const { lat, lng } = makeTarget(roundNumber);
-  const guess = { lat, lng, explanation: 'Берёзы' };
+  const guess = { lat, lng, explanation: 'Birches' };
   return reduce(
     state,
     { type: 'bot_guess_recorded', matchId, gen, roundNumber, botId, guess },

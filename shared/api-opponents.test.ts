@@ -59,7 +59,7 @@ test('API requires a successful check on the current model, settings and route',
   ];
   for (const change of changes) {
     const problem = apiStartProblem({ ...slot, ...change }, [entry]);
-    expect(problem).toContain('Проверить зрение');
+    expect(problem).toContain('Check vision');
     expect(problem).not.toContain('route-');
   }
 });

@@ -209,7 +209,7 @@ test('a denied locked replacement pauses until uncommitted capacity is available
     peer.observe(shell.getState());
     const identity = await replaceTwice({ ...f, ctx: pooled });
     expect(mounts.reserve(pooled, 'h', { ...request('a', 3), ...identity })).toBe('invalid');
-    expect(shell.getState().loadingOrActive?.prepError).toContain('квоту');
+    expect(shell.getState().loadingOrActive?.prepError).toContain('quota');
     shell.dispatch({ type: 'pano_load_timeout', ...identity });
     expect(shell.getState().loadingOrActive?.countdownStartsAt).toBeNull();
     shell.dispatch({ type: 'countdown_done', ...identity });

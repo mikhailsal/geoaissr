@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { botReason } from '../i18n/bots';
   import { resultText } from '../i18n/results';
 
   import GhostAnswer from './GhostAnswer.svelte';
@@ -112,7 +113,7 @@
                 >{entry.isAi ? UI.results.noBotGuess : UI.results.noHumanAnswer}</span
               >
               {#if entry.isAi && entry.terminationReason && entry.terminationReason !== 'normal'}
-                <span class="muted">· {entry.terminationReason}</span>
+                <span class="muted">· {botReason(entry.terminationReason)}</span>
               {/if}
             {/if}
           </td>

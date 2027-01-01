@@ -52,6 +52,7 @@ test('code login works without invitation and malformed or unknown codes fail id
       const error = await bad.next('profile_login_error');
       errors.push(error.message);
       expect(error.code).toBe('invalid_profile_token');
+      expect(error.message).toBe('Invalid profile code.');
       expect(JSON.stringify(error)).not.toContain(raw);
       expect(await bad.closeCode()).toBe(4003);
     }
@@ -756,7 +757,7 @@ test('audio preference storage failure reports a failed ack and preserves the pr
     });
     const ack = await c.next('ack');
     expect(ack.result).toBe('invalid');
-    expect(ack.message).toContain('недоступны');
+    expect(ack.message).toContain('unavailable');
     expect(f.profiles.getById(owner.profile.profileId)).toEqual({
       ...owner.profile,
       diagnosticsAccepted: true,
@@ -959,7 +960,7 @@ test('a pending invitation enrollment holds its seat against a full bot lineup',
     host.c.send({ type: 'start_match', seq: 2 });
     const ack = await host.c.next('ack');
     expect(ack.result).toBe('invalid');
-    expect(ack.message).toContain('входит игрок');
+    expect(ack.message).toContain('A player is joining');
     expect(f.shell.getState().phase).toBe('LOBBY');
     gate.resolve(undefined);
     await guest.next('join_ok');

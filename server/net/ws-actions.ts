@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { lockedReplay } from './ws-locked-pano.ts';
 import { roundCamera } from '../engine/camera.ts';
@@ -40,8 +41,7 @@ export function syncQuotaToShell(shell: RoomShell, quotaManager: QuotaManager): 
   const st = shell.getState();
   const quotaSummary = buildQuotaSummaryForRoom(quotaManager, quotaOptions(st));
   const quotaWarning = quotaManager.needsResetConfirm()
-    ? (quotaManager.hasWriteError() ??
-      'Расход за месяц неизвестен: файл квоты повреждён. Сверьте расход в Cloud Console')
+    ? (quotaManager.hasWriteError() ?? wire.en.unknownUsage)
     : undefined;
   shell.dispatch({ type: 'quota_updated', quotaSummary, quotaWarning });
 }
@@ -190,7 +190,7 @@ async function visionOutcome(runner: BotRunner, slot: BotSlotConfig): Promise<Vi
     // An API launch exception can contain private configuration. Do not persist or echo it.
     const message =
       slot.harness === 'api'
-        ? 'Не удалось запустить проверку зрения модели API.'
+        ? wire.en.visionStartFailed
         : err instanceof Error
           ? err.message
           : String(err);
@@ -227,8 +227,7 @@ function rejectStaleApiCheck({ shell, msg, sendAck, onVisionResult }: VisionChec
     botId: msg.botId,
     passed: false,
     elapsedMs: 0,
-    message:
-      'Список моделей API изменился. Проверьте модель и стоимость перед повторной проверкой.',
+    message: wire.en.modelListChanged,
   });
   // Republish the current lobby without changing settings or the previous check.
   const { quotaSummary, quotaWarning } = shell.getState();
@@ -272,7 +271,7 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
     pending = recordVisionCheck(shell, snap, apiCheckId, {
       passed: false,
       elapsedMs: 0,
-      message: 'Повторная проверка зрения модели API не завершена.',
+      message: wire.en.visionRecheckIncomplete,
     });
   }
   sendAck('ok');
@@ -305,10 +304,7 @@ export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
       botId: snap.id,
       passed: !!current && outcome.passed,
       elapsedMs: outcome.elapsedMs,
-      message:
-        current || outcome.skipped
-          ? outcome.message
-          : 'Параметры слота изменились во время проверки',
+      message: current || outcome.skipped ? outcome.message : wire.en.slotChanged,
     });
   })().catch(() => {
     // Ignore dispatch errors if the room coordinator is shutting down.
@@ -435,11 +431,11 @@ export function checkUpgradeCapacity(
   ip: string,
 ): { ok: true } | { ok: false; status: number; message: string } {
   if (rateLimiter.isIpBlocked(ip)) {
-    return { ok: false, status: 429, message: 'Too many failed attempts' };
+    return { ok: false, status: 429, message: wire.en.tooManyFailures };
   }
   evictOldestUnjoined(sockets);
   if (sockets.size >= MAX_WS_CONNECTIONS) {
-    return { ok: false, status: 503, message: 'Room connection limit reached' };
+    return { ok: false, status: 503, message: wire.en.connectionLimit };
   }
   const now = Date.now();
   const pending = [...sockets].filter((s) => s.data.authenticatedAt === null);
@@ -452,14 +448,14 @@ export function checkUpgradeCapacity(
       rateLimiter.recordAuthFailure(idle.s.data.ip);
       idle.s.close(4001, 'unauth_timeout');
     } else {
-      return { ok: false, status: 429, message: 'Too many pending connections' };
+      return { ok: false, status: 429, message: wire.en.pendingLimit };
     }
   }
   const pendingIp = [...sockets].filter(
     (s) => s.data.authenticatedAt === null && s.data.ip === ip,
   ).length;
   if (pendingIp >= MAX_PENDING_PER_IP) {
-    return { ok: false, status: 429, message: 'Too many pending connections' };
+    return { ok: false, status: 429, message: wire.en.pendingLimit };
   }
   return { ok: true };
 }
@@ -479,7 +475,7 @@ export function scheduleUnauthClose(
             type: 'hello_error',
             serverNow: Date.now(),
             code: 'unauth_timeout',
-            message: 'Превышено время ожидания авторизации.',
+            message: wire.en.authTimeout,
           } satisfies ServerMessage),
         );
       } catch {

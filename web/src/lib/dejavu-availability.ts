@@ -1,5 +1,6 @@
 import { dejavu } from '../i18n/lobby';
 import { isRu } from '../i18n/locale';
+import { serviceMessage } from '../i18n/service';
 import { dejavuShortage, hasDejavuFilters } from '../../../shared/dejavu';
 import { isDynamicGoal } from '../../../shared/match-goals';
 import type { ClientViewState } from '../../../shared/protocol';
@@ -16,16 +17,17 @@ type Availability = Pick<
   | 'startBlockedReasons'
 >;
 
-export function snapshotShortage(view: Availability) {
+export function snapshotShortage(view: Availability, russian = isRu) {
   if (view.ghostMode || view.map !== 'dejavu' || view.dejavuCount === undefined) return null;
-  return dejavuShortage(
+  const shortage = dejavuShortage(
     view.dejavuCount,
     isDynamicGoal(view) ? 1 : view.totalRounds,
     view.dejavuFilters,
   );
+  return shortage === null ? null : serviceMessage(shortage, russian);
 }
 
-/** Keep the shared snapshot string for matching server blockers, not for English display. */
+/** Match the localized blocker before adding English number formatting for display. */
 export function shortageLabel(view: Availability, shortage: string): string {
   if (isRu || view.dejavuCount === undefined) return shortage;
   return dejavu.shortage(

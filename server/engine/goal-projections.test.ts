@@ -20,7 +20,7 @@ function lobby(): RoomState {
       type: 'player_join',
       playerId: 'h',
       secret: 'private-seat-key',
-      name: 'Хост',
+      name: 'Host',
       color: 'p-1',
       isHost: true,
     },
@@ -32,7 +32,7 @@ test('damage requires a second seat; an enabled bot counts and both start with n
   const room = lobby();
   const start = { type: 'start_match', playerId: 'h' } as const;
   expect(computeLobbySummary(room)).toMatchObject({ winCondition: 'damage', startingHealth: 100 });
-  expect(projectView(room, 'h').startBlockedReasons.join(' ')).toContain('два участника');
+  expect(projectView(room, 'h').startBlockedReasons.join(' ')).toContain('two participants');
   expect(reduce(room, start, 110).ack).toBe('invalid');
   const duo = reduce(room, { type: 'add_bot', playerId: 'h' }, 120).state;
   const bots = duo.settings.bots.map((bot) => ({ ...bot, enabled: false }));
@@ -50,7 +50,7 @@ test('damage requires a second seat; an enabled bot counts and both start with n
   }
   const final = projectView({ ...loading, phase: 'FINAL', loadingOrActive: null }, 'h').final;
   expect(final?.completed).toBe(false);
-  expect(final?.standings.map((row) => row.name).sort()).toEqual(['Хост', bot.name].sort());
+  expect(final?.standings.map((row) => row.name).sort()).toEqual(['Host', bot.name].sort());
   expect(JSON.stringify(view)).not.toContain('private-seat-key');
 });
 
@@ -197,9 +197,9 @@ test('a tied score needs another round and quota, regardless of dormant rounds c
   state.settings = makeSettings({ winCondition: 'score', scoreTarget: 100, rounds: 1 });
   state.playedRounds = [scoredRound(1, { h: 120, b: 120 })];
   state.roundNumber = 1;
-  state.quotaSummary = { ...state.quotaSummary, sufficient: false, exceedsMessage: 'Лимит' };
+  state.quotaSummary = { ...state.quotaSummary, sufficient: false, exceedsMessage: 'Limit' };
   const view = projectView(state, 'h');
-  expect(view).toMatchObject({ scoreTarget: 100, goalReached: false, quotaWarning: 'Лимит' });
+  expect(view).toMatchObject({ scoreTarget: 100, goalReached: false, quotaWarning: 'Limit' });
   expect(view.damage).toBeUndefined();
   expect(buildMatchRecord(state, 6000).completed).toBe(false);
   state.playedRounds.push(scoredRound(2, { h: 10, b: 0 }));

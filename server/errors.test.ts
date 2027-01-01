@@ -66,17 +66,17 @@ test('formatCliError snapshot for GEO_TUNNEL_NOT_READY matches contract', () => 
   const out = formatCliError({
     command: 'start',
     code: 'GEO_TUNNEL_NOT_READY',
-    what: 'публичная ссылка https://demo.trycloudflare.com не ответила за 60 с: DNS не разрешает имя',
-    cause: 'DoH cloudflare-dns.com и dns.google вернули NXDOMAIN',
-    context: 'cloudflared 2025.11.1; сервер работает на localhost:5174, партия не начата',
-    fix: 'остановите start (Ctrl+C) и запустите снова `bun run start`; повторять можно, ничего не потеряется',
+    what: 'the public URL https://demo.trycloudflare.com did not respond within 60 s: DNS could not resolve the hostname',
+    cause: 'both DNS over HTTPS resolvers (cloudflare-dns.com and dns.google) returned NXDOMAIN',
+    context: 'cloudflared 2025.11.1; server running on localhost:5174, match not started',
+    fix: 'stop the server (Ctrl+C) and run `bun run start` again; it is safe to retry without losing data',
   });
   expect(out).toBe(
     [
-      'start: публичная ссылка https://demo.trycloudflare.com не ответила за 60 с: DNS не разрешает имя (GEO_TUNNEL_NOT_READY)',
-      '  причина: DoH cloudflare-dns.com и dns.google вернули NXDOMAIN',
-      `  контекст: geoaissr ${appPackage.version}, bun ${Bun.version}; cloudflared 2025.11.1; сервер работает на localhost:5174, партия не начата`,
-      '  исправить: остановите start (Ctrl+C) и запустите снова `bun run start`; повторять можно, ничего не потеряется (docs/errors.md#GEO_TUNNEL_NOT_READY)',
+      'start: the public URL https://demo.trycloudflare.com did not respond within 60 s: DNS could not resolve the hostname (GEO_TUNNEL_NOT_READY)',
+      '  cause: both DNS over HTTPS resolvers (cloudflare-dns.com and dns.google) returned NXDOMAIN',
+      `  context: geoaissr ${appPackage.version}, bun ${Bun.version}; cloudflared 2025.11.1; server running on localhost:5174, match not started`,
+      '  fix: stop the server (Ctrl+C) and run `bun run start` again; it is safe to retry without losing data (docs/errors.md#GEO_TUNNEL_NOT_READY)',
     ].join('\n'),
   );
 });
@@ -91,9 +91,9 @@ test('formatCliError snapshot for GEO_GOOGLE_KEY_DENIED masks inline key', () =>
   });
   expect(out).not.toContain(fakeKey);
   expect(out).toContain(
-    'doctor: серверный ключ Google отклонён (REQUEST_DENIED) (GEO_GOOGLE_KEY_DENIED)',
+    'doctor: Google rejected the server key (REQUEST_DENIED) (GEO_GOOGLE_KEY_DENIED)',
   );
-  expect(out).toContain('  исправить: ');
+  expect(out).toContain('  fix: ');
   expect(out).toContain('(docs/errors.md#GEO_GOOGLE_KEY_DENIED)');
 });
 
@@ -101,14 +101,14 @@ test('formatCliError snapshot for GEO_ENV_KEY_MISSING uses registry templates', 
   const out = formatCliError({
     command: 'start',
     code: 'GEO_ENV_KEY_MISSING',
-    cause: 'отсутствует GOOGLE_MAPS_SERVER_KEY в .env',
+    cause: 'GOOGLE_MAPS_SERVER_KEY is missing from .env',
   });
   expect(out).toBe(
     [
-      'start: не задан ключ Google в .env (GEO_ENV_KEY_MISSING)',
-      '  причина: отсутствует GOOGLE_MAPS_SERVER_KEY в .env',
-      `  контекст: geoaissr ${appPackage.version}, bun ${Bun.version}`,
-      '  исправить: скопируйте .env.example в .env и заполните GOOGLE_MAPS_BROWSER_KEY и GOOGLE_MAPS_SERVER_KEY по разделу README «How to get Google Maps Platform keys» (docs/errors.md#GEO_ENV_KEY_MISSING)',
+      'start: missing Google API key in .env (GEO_ENV_KEY_MISSING)',
+      '  cause: GOOGLE_MAPS_SERVER_KEY is missing from .env',
+      `  context: geoaissr ${appPackage.version}, bun ${Bun.version}`,
+      '  fix: copy .env.example to .env and set GOOGLE_MAPS_BROWSER_KEY and GOOGLE_MAPS_SERVER_KEY as described in the README under “How to get Google Maps Platform keys” (docs/errors.md#GEO_ENV_KEY_MISSING)',
     ].join('\n'),
   );
 });

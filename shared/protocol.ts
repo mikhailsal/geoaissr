@@ -227,7 +227,7 @@ export interface BotRoundProgressView {
   status: 'thinking' | 'done' | 'aborted';
   /**
    * The bot's final answer is in while its process is still closing. The answer is what starts a
-   * round push, so the sound and the «ответил» tag follow it and not the process exit.
+   * round push, so the sound and the “answered” tag follow it and not the process exit.
    */
   answered?: true;
   abortReason?: string;
@@ -356,7 +356,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules, GhostView 
     pausedForInactivity?: boolean;
     awaitingPlayers?: boolean;
     block?: RoundBlockView;
-    /** Humans who pressed «Готов» on this results screen. */
+    /** Humans who pressed “Ready” on this results screen. */
     readyIds?: string[];
     targetLat: number;
     targetLng: number;

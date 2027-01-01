@@ -11,7 +11,7 @@ test('addBot enforces >= 60s duration and max 12 saved bots', () => {
   let s = makeRoom({ settings: makeSettings({ roundDurationSec: 30 }) });
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   const r1 = reduce(s, { type: 'add_bot', playerId: 'h' }, 101);
@@ -38,7 +38,7 @@ test('non-host cannot mutate lobby or start match', () => {
   let s = makeRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(
@@ -47,7 +47,7 @@ test('non-host cannot mutate lobby or start match', () => {
       type: 'player_join',
       playerId: 'g',
       secret: 's2',
-      name: 'Гость',
+      name: 'Guest',
       color: 'p-2',
       isHost: false,
     },
@@ -80,7 +80,7 @@ test('loading waits for connected humans and the full audio intro before countin
   let s = makeRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(
@@ -89,7 +89,7 @@ test('loading waits for connected humans and the full audio intro before countin
       type: 'player_join',
       playerId: 'g',
       secret: 's2',
-      name: 'Гость',
+      name: 'Guest',
       color: 'p-2',
       isHost: false,
     },
@@ -140,7 +140,7 @@ test('countdown starts immediately when panorama readiness follows the audio int
   let s = makeRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
@@ -165,7 +165,7 @@ test('stale gen timer ticks are dropped cleanly', () => {
   let s = makeRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
@@ -220,7 +220,7 @@ test('all humans confirmed with thinking bot waits at least 60s from start or ai
       gen: guess.state.gen,
       roundNumber: 1,
       botId: guess.state.settings.bots[0]?.id ?? '',
-      guess: { lat: 55.8, lng: 37.5, explanation: 'Берёзы' },
+      guess: { lat: 55.8, lng: 37.5, explanation: 'Birches' },
     },
     20_000,
   );
@@ -287,7 +287,7 @@ test.each([
   const lat = 55.75;
   const guessed = reduce(
     state,
-    { type: 'bot_guess_recorded', ...round, guess: { lat, lng, explanation: 'Берёзы' } },
+    { type: 'bot_guess_recorded', ...round, guess: { lat, lng, explanation: 'Birches' } },
     15_000,
   ).state;
   const done = reduce(
@@ -324,7 +324,7 @@ test('a human confirmation uses the configured push window and never extends the
   let s = makeRoom({ settings });
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(
@@ -333,7 +333,7 @@ test('a human confirmation uses the configured push window and never extends the
       type: 'player_join',
       playerId: 'g',
       secret: 's2',
-      name: 'Гость',
+      name: 'Guest',
       color: 'p-2',
       isHost: false,
     },
@@ -392,7 +392,7 @@ test('only a finalized bot guess pushes; bot completion keeps the normal early-e
     gen: s.gen,
     roundNumber: 1,
     botId,
-    guess: { lat: 55.8, lng: 37.5, explanation: 'Итог' },
+    guess: { lat: 55.8, lng: 37.5, explanation: 'Summary' },
   } as const;
   const disabled = reduce(
     { ...s, settings: { ...s.settings, allowBotPush: false } },
@@ -444,7 +444,7 @@ function resultsRoomWithGuest(): RoomState {
   let s = makeRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
   s = reduce(s, { type: 'start_match', playerId: 'h' }, 1000).state;
@@ -470,7 +470,7 @@ function resultsRoomWithGuest(): RoomState {
       type: 'player_join',
       playerId: 'g',
       secret: 's2',
-      name: 'Гость',
+      name: 'Guest',
       color: 'p-2',
       isHost: false,
     },
@@ -484,7 +484,7 @@ test('round results stay until the host presses next; no auto-advance timer', ()
   expect(byGuest.ack).toBe('forbidden');
   expect(byGuest.state.phase).toBe('ROUND_RESULTS');
 
-  // The guest has not pressed «Готов»: the host's plain click is refused until the host confirms.
+  // The guest has not pressed “Ready”: the host's plain click is refused until the host confirms.
   const plain = reduce(guest, { type: 'next_round', playerId: 'h', roundNumber: 1 }, 8000);
   expect(plain.ack).toBe('forbidden');
   expect(plain.state).toBe(guest);
@@ -498,7 +498,7 @@ test('round results stay until the host presses next; no auto-advance timer', ()
   expect(byHost.state.phase).toBe('ROUND_LOADING');
 });
 
-// Value: protects=«Готов» marks a guest as ready for the host to see and does nothing else: it
+// Value: protects=“Ready” marks a guest as ready for the host to see and does nothing else: it
 // never moves the match on, the host cannot mark themselves, and a click for another round is
 // dropped; fails_when=a guest's click starts the next round, or a stale click from the previous
 // results screen marks the guest ready on the new one; why_new=the message is new; seam=none;
@@ -549,7 +549,7 @@ test('a guest marks themselves ready on the results screen without moving the ma
 // Value: protects=a ready click that arrives after the host has left the results screen is
 // dropped; fails_when=a late click throws or changes the state of the next round; why_new=the test
 // above stays on the live results screen; seam=none; no_claim=none beyond protects.
-test('a «Готов» that arrives after the host moved on is dropped', () => {
+test('a “Ready” that arrives after the host moved on is dropped', () => {
   const room = resultsRoomWithGuest();
   // A click from the previous match is dropped even when the round number is the same.
   const old = reduce(
@@ -735,7 +735,7 @@ test('last human disconnecting in ROUND_LOADING holds countdown and mapsError re
   let s = makeRoom();
   s = reduce(
     s,
-    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's1', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
 
@@ -784,12 +784,12 @@ test('a disconnected lobby guest expires once after ten minutes', () => {
   let state = makeRoom();
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'h', secret: 'h', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 'h', name: 'Host', color: 'p-1', isHost: true },
     10,
   ).state;
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Гость', color: 'p-2', isHost: false },
+    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Guest', color: 'p-2', isHost: false },
     20,
   ).state;
   const tenMinutesAfterDisconnect = 100 + 10 * 60_000;
@@ -821,7 +821,7 @@ test('reconnect keeps a guest seat and cancels its pending lobby expiry', () => 
   let state = makeRoom();
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Гость', color: 'p-2', isHost: false },
+    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Guest', color: 'p-2', isHost: false },
     10,
   ).state;
   state = reduce(state, { type: 'player_disconnect', playerId: 'g' }, 20).state;
@@ -840,12 +840,12 @@ test('only the host can free an offline guest seat in the lobby', () => {
   let state = makeRoom();
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'h', secret: 'h', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 'h', name: 'Host', color: 'p-1', isHost: true },
     10,
   ).state;
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Гость', color: 'p-2', isHost: false },
+    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Guest', color: 'p-2', isHost: false },
     20,
   ).state;
   state = reduce(state, { type: 'player_disconnect', playerId: 'g' }, 30).state;
@@ -866,12 +866,12 @@ test('returning to the lobby preserves match seats only until their grace expire
   let state = makeRoom({ phase: 'FINAL' });
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'h', secret: 'h', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 'h', name: 'Host', color: 'p-1', isHost: true },
     10,
   ).state;
   state = reduce(
     state,
-    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Гость', color: 'p-2', isHost: false },
+    { type: 'player_join', playerId: 'g', secret: 'g', name: 'Guest', color: 'p-2', isHost: false },
     20,
   ).state;
   state = reduce(state, { type: 'player_disconnect', playerId: 'g' }, 30).state;
@@ -981,7 +981,7 @@ test.each([
     gen,
     roundNumber: 1,
     botId: state.settings.bots[0]?.id ?? '',
-    guess: { lat: 55.8, lng: 37.5, explanation: 'Итог' },
+    guess: { lat: 55.8, lng: 37.5, explanation: 'Summary' },
   } as const;
   const draft = reduce(state, { ...event, finalized: false }, 14_000);
   expect(draft.state.loadingOrActive).toMatchObject({ roundDeadlineAt: 100_000, endsAt: 100_000 });

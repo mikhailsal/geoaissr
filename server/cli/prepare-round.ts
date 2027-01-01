@@ -70,7 +70,7 @@ export function createPrepareRound(
       }
       const nmpzFrame = await deps.prepareNmpzFrame?.(target, nmpzSize, stillWanted, manualRetry);
       if (!stillWanted()) return target;
-      if (!nmpzFrame) throw new Error('Не удалось подготовить кадр NMPZ');
+      if (!nmpzFrame) throw new Error('Could not prepare the NMPZ frame');
       // Locked human viewers use the SDK; this frame is only for bots.
       if (locked) {
         return { ...target, nmpzFrame: { ...nmpzFrame, displaySize } };

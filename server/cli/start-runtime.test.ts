@@ -10,5 +10,5 @@ test('round terminal output neutralizes controls from legacy participant and bot
     abortedBots: [{ name: 'Бот\r\n', reason: 'timeout' }],
   });
 
-  expect(line).toBe('Раунд 2/5 (Turkey): ответили Лейла 👩‍🚀�[2J� | оборваны: Бот�� (timeout)');
+  expect(line).toBe('Round 2/5 (Turkey): answered: Лейла 👩‍🚀�[2J� | aborted: Бот�� (timeout)');
 });

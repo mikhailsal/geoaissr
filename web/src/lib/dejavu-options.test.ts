@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { dejavuShortage } from '../../../shared/dejavu.ts';
+import { serviceMessage } from '../i18n/service';
 import { isMapAvailable } from '../../../shared/map-availability.ts';
 import { pendingAvailability, snapshotShortage } from './dejavu-availability';
 import { listRegionOptions } from './region-options.ts';
@@ -11,9 +12,9 @@ test('history-only regions stay selectable even without static places', () => {
   const options = listRegionOptions('dejavu', 'world');
   expect(options.find((o) => o.region === 'country:FRA')?.available).toBe(true);
   expect(options.every((o) => o.available)).toBe(true);
-  expect(dejavuShortage(2, 3)).toContain('доступно 2, нужно 3');
+  expect(dejavuShortage(2, 3)).toContain('2 available, 3 required');
   expect(dejavuShortage(1, 1)).toBeNull();
-  expect(dejavuShortage(0, 1)).toContain('доступно 0, нужно 1');
+  expect(dejavuShortage(0, 1)).toContain('0 available, 1 required');
 });
 
 // Value: protects=accepted availability during optimistic edits; fails_when=stale counts or blockers survive reset;
@@ -29,6 +30,10 @@ test('pending filter edits hide both counts and only the old shortage until ackn
   };
   const shortage = snapshotShortage(accepted);
   if (!shortage) throw new Error('Expected filtered shortage');
+  expect(snapshotShortage(accepted, true)).toBe(serviceMessage(shortage, true));
+  expect(snapshotShortage(accepted, true)).toBe(
+    'После фильтрации доступно 2, нужно 5. Ослабьте фильтры или уменьшите число раундов.',
+  );
   accepted.startBlockedReasons.push(shortage);
   const reset = { ...accepted, ...pendingAvailability(accepted), dejavuFilters: {} };
   expect(reset.dejavuCount).toBeUndefined();

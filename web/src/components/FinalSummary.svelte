@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resultText } from '../i18n/results';
+  import { matchStopReason } from '../i18n/service';
 
   import { ghostName, unranked } from '../lib/ghost';
   import confetti from 'canvas-confetti';
@@ -146,7 +147,7 @@
       {#if topWinners.length === 1 && topWinners[0]?.isAi && bestHuman}
         <p class="sub-line">{UI.final.bestHuman(bestHuman.name)}</p>
       {/if}
-      {#if fin.stopReason}<p class="sub-line">{fin.stopReason}</p>{/if}
+      {#if fin.stopReason}<p class="sub-line">{matchStopReason(fin.stopReason)}</p>{/if}
       {#if isDynamicGoal(fin)}
         <p class="sub-line">{goalLabel(fin)} · {formatRounds(fin.playedRounds)}</p>
       {:else if fin.playedRounds > 0 && fin.playedRounds < fin.plannedRounds}

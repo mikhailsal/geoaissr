@@ -183,13 +183,13 @@ test('a retry keeps its target, a missing panorama redraws the same round, old e
   const { shell, requests } = fixture(
     [prior('a'), prior('b')],
     { cameraModes: ['moving', 'stationary'] },
-    [new Error('временно'), new RevisitUnavailable()],
+    [new Error('temporary'), new RevisitUnavailable()],
   );
   try {
     expect(shell.dispatch(start)).toBe('ok');
     const { matchId, gen, cameraSchedule } = shell.getState();
     await settle();
-    expect(shell.getView('h').loading?.prepError).toBe('временно');
+    expect(shell.getView('h').loading?.prepError).toBe('temporary');
     expect(shell.dispatch({ type: 'retry_round', playerId: 'h', gen })).toBe('ok');
     await settle();
     expect(requests).toHaveLength(3);
@@ -283,7 +283,7 @@ test('the last unavailable panorama ends a partial block and preserves its froze
     await shell.flushMatchWrites();
     expect(new Set(requests.map((r) => r.revisit?.panoId))).toEqual(new Set(['a', 'b']));
     const { final } = shell.getView('h');
-    expect(final?.stopReason).toContain('без победителя');
+    expect(final?.stopReason).toContain('without a winner');
     expect(final?.completed).toBe(false);
     expect(final?.rounds).toHaveLength(1);
     expect(final?.rounds[0]?.entries[0]?.previous?.pin).toEqual({ lat: 1, lng: 2 });
@@ -318,7 +318,7 @@ test('a vanished opening with a pending HP forfeit produces no winner or archive
     const view = shell.getView('h');
     expect(view.goalReached).toBe(false);
     expect(view.final?.completed).toBe(false);
-    expect(view.final?.stopReason).toContain('без победителя');
+    expect(view.final?.stopReason).toContain('without a winner');
     expect(view.final?.rounds).toEqual([]);
     expect(saved).toEqual([]);
   } finally {
@@ -342,7 +342,7 @@ test('a single panorama starts a score goal but cannot be drawn twice', async ()
     await shell.flushMatchWrites();
     expect(requests).toHaveLength(1);
     expect(shell.getView('h').final?.completed).toBe(false);
-    expect(saved[0]?.stopReason).toContain('без победителя');
+    expect(saved[0]?.stopReason).toContain('without a winner');
   } finally {
     shell.dispose();
   }
@@ -386,7 +386,7 @@ test('leaving after the last shared panorama cannot turn a tie into an HP win', 
     await shell.flushMatchWrites();
     expect(shell.getView('h').final?.completed).toBe(false);
     expect(saved[0]).toMatchObject({ completed: false, playedRounds: 1 });
-    expect(saved[0]?.stopReason).toContain('без победителя');
+    expect(saved[0]?.stopReason).toContain('without a winner');
   } finally {
     shell.dispose();
   }
@@ -549,7 +549,7 @@ for (const check of ['pending', 'elapsed'] as const) {
           expect(final?.stopReason).toBeUndefined();
           expect(shell.getState().damageForfeits?.g?.roundNumber).toBe(2);
         } else {
-          expect(final?.stopReason).toContain('без победителя');
+          expect(final?.stopReason).toContain('without a winner');
           expect(shell.getState().damageForfeits?.g).toBeUndefined();
         }
       } finally {
@@ -655,7 +655,7 @@ test('the last confirmed SDK miss finishes incomplete without an unplayed archiv
     await shell.flushMatchWrites();
     const { final } = shell.getView('h');
     expect(final?.completed).toBe(false);
-    expect(final?.stopReason).toContain('без победителя');
+    expect(final?.stopReason).toContain('without a winner');
     expect(final?.rounds).toEqual([]);
     expect(saved).toEqual([]);
   } finally {
@@ -829,7 +829,7 @@ test('only two of three pass; five rounds block and unavailable replacements nev
     edit(shell, { dejavuFilters: { missOverKm: 500 } });
     const view = shell.getView('h');
     expect(view).toMatchObject({ dejavuCount: 2, dejavuUnfilteredCount: 3 });
-    expect(view.startBlockedReasons.join(' ')).toContain('доступно 2, нужно 5');
+    expect(view.startBlockedReasons.join(' ')).toContain('2 available, 5 required');
     expect(shell.dispatch(start)).toBe('invalid');
     edit(shell, { rounds: 2 });
     expect(shell.dispatch(start)).toBe('ok');

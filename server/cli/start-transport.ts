@@ -59,7 +59,7 @@ function openProfiles(opts: TransportOptions) {
   if (!opts.cli.rooms && profiles.hasAccounts())
     throw new GeoError({
       code: 'GEO_INVALID_ARGS',
-      causeDetail: 'В базе уже есть аккаунты. Запустите игру с --rooms.',
+      causeDetail: 'The database already contains accounts. Start the game with --rooms.',
     });
   return profiles;
 }

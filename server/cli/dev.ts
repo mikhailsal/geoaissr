@@ -43,8 +43,8 @@ async function main(): Promise<void> {
 
   const devHostUrl = `http://localhost:5173/#t=${running.hostToken}`;
   const devGuestUrl = `http://localhost:5173/#t=${running.guestToken}`;
-  console.log(`\n[dev] Vite UI хост:  ${devHostUrl}`);
-  console.log(`[dev] Vite UI гость: ${devGuestUrl}\n`);
+  console.log(`\n[dev] Vite UI host:  ${devHostUrl}`);
+  console.log(`[dev] Vite UI guest: ${devGuestUrl}\n`);
 
   let shuttingDown = false;
   const shutdown = async (): Promise<void> => {

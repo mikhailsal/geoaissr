@@ -26,7 +26,7 @@ const check: NonNullable<BotSlotConfig['lastVisionCheck']> = {
 };
 const slot: BotSlotConfig = {
   id: 'bot',
-  name: 'Тест',
+  name: 'Test',
   harness: 'api',
   enabled: true,
   color: 'p-4',
@@ -46,7 +46,7 @@ function lobby(bot: BotSlotConfig = slot): RoomState {
   room.availableHarnesses.push(entry);
   return reduce(
     room,
-    { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's', name: 'Host', color: 'p-1', isHost: true },
     100,
   ).state;
 }
@@ -92,7 +92,7 @@ test('a forged update cannot authorize an unlisted model, reuse a CLI pass or co
   const switched = update(room, { harness: 'api', model });
   expect(switched.ack).toBe('ok');
   expect(switched.state.settings.bots[0]?.lastVisionCheck).toBeUndefined();
-  expect(computeStartBlockedReasons(switched.state).join()).toContain('Проверить зрение');
+  expect(computeStartBlockedReasons(switched.state).join()).toContain('Check vision');
 });
 
 test('an API copy starts disabled without a check; disabling an unavailable slot permits play', () => {
@@ -128,16 +128,27 @@ test('API defaults are unique and custom names survive model changes', () => {
     },
   ];
   const switched = update(room, { harness: 'api', model }).state;
-  expect(switched.settings.bots[0]?.name).toBe('Штурман №1');
+  expect(switched.settings.bots[0]?.name).toBe('Navigator #1');
   const copy = reduce(switched, { type: 'copy_bot', playerId: 'h', botId: slot.id }, 130).state;
   const added = reduce(copy, { type: 'add_bot', playerId: 'h' }, 140).state;
   expect(added.settings.bots.map((bot) => bot.name)).toEqual([
-    'Штурман №1',
-    'Штурман №2',
-    'Штурман №3',
+    'Navigator #1',
+    'Navigator #2',
+    'Navigator #3',
   ]);
   const renamed = update(added, { name: 'Восток' }).state;
   const changed = update(renamed, { model: other }).state;
   expect(changed.settings.bots[0]).toMatchObject({ model: other, name: 'Восток' });
-  expect(update(changed, { name: '' }).state.settings.bots[0]?.name).toBe('Штурман №1');
+  expect(update(changed, { name: '' }).state.settings.bots[0]?.name).toBe('Navigator #1');
+});
+
+test('legacy numbered API names follow a harness switch but custom names stay intact', () => {
+  function switchHarness(name: string) {
+    return update(lobby({ ...slot, name }), { harness: 'claude', model: 'haiku' }).state.settings
+      .bots[0]?.name;
+  }
+  const current = switchHarness('Navigator #2');
+  expect(current).toBe('Haiku');
+  expect(switchHarness('Штурман №2')).toBe(current);
+  expect(switchHarness('Штурман №2 А')).toBe('Штурман №2 А');
 });

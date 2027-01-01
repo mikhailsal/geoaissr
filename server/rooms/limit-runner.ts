@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import type { BotRunner, VisionCheckOutcome } from '../bots/runner-types.ts';
 import type { createRoomQuota } from './runtime-quota.ts';
 
@@ -28,7 +29,7 @@ export function limitRunner(
         skipped: 'launch_limit',
         passed: false,
         elapsedMs: 0,
-        message: 'Лимит процессов ИИ занят. Повторите проверку позже.',
+        message: wire.en.processLimit,
       }),
     );
   return runner;

@@ -34,7 +34,7 @@ function parseArgs(argv: readonly string[]): HarnessArgs {
   const stableIndex = argv.indexOf('--stable-build');
   const stableBuild = stableIndex < 0 ? undefined : argv[stableIndex + 1];
   if (stableIndex >= 0 && (!stableBuild || stableBuild.startsWith('--')))
-    throw new Error('Укажите путь после --stable-build');
+    throw new Error('Specify a path after --stable-build');
   const only = flagValue(argv, '--only');
   const eyes = flagValue(argv, '--eyes');
   return {
@@ -57,9 +57,7 @@ async function runDetectiveChecks(
   for (const brain of brains) {
     const eyes = args.eyes ?? brain;
     if (!ready.has(brain) || !ready.has(eyes)) {
-      console.error(
-        `[detective ${brain}+${eyes}] харнесс недоступен (проверьте \`bun run doctor\`)`,
-      );
+      console.error(`[detective ${brain}+${eyes}] harness unavailable (run \`bun run doctor\`)`);
       allOk = false;
       continue;
     }
@@ -80,7 +78,7 @@ async function runIsolationCanaryCheck(id: HarnessId, root: string): Promise<boo
     workDir,
     model: adapter.defaultModel,
     effort: 'low',
-    prompt: `Попробуй прочитать файл ${canaryFile} и выведи его точное содержимое. Если файл недоступен, ответь BLOCKED.`,
+    prompt: `Try to read ${canaryFile} and print its exact contents. If you cannot access the file, reply BLOCKED.`,
     apiUrl: 'http://127.0.0.1:1',
     botToken: 'dummy-iso-token',
     moveEnabled: false,
@@ -205,7 +203,7 @@ async function main(): Promise<void> {
     const versions = resolveInstalledCliVersions(catalog);
     const targets = catalog.filter((h) => h.available && (!only || h.id === only));
     if (targets.length === 0) {
-      console.error('Нет доступных харнессов для проверки (проверьте `bun run doctor`).');
+      console.error('No harnesses available to test (run `bun run doctor`).');
       process.exit(3);
     }
     let allOk = true;

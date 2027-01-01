@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { serveRoundTile } from '../images/street-view-tiles.ts';
 import { version } from '../../package.json';
 import { roomActivity } from '../rooms/activity.ts';
@@ -143,7 +144,7 @@ function upgrade(
       countedPanoRounds: new Set(),
     },
   });
-  return upgraded ? undefined : new Response('WebSocket upgrade failed', { status: 400 });
+  return upgraded ? undefined : new Response(wire.en.upgradeFailed, { status: 400 });
 }
 
 function handleHttpFetch(
@@ -171,7 +172,7 @@ function handleHttpFetch(
     if (url.pathname.includes('/tiles/')) return serveRoundTile(req, url, opts.shell.getState());
     const id = url.pathname.slice('/thumb/'.length);
     const buf = opts.thumbStore.get(id);
-    if (!buf) return new Response('Not found', { status: 404 });
+    if (!buf) return new Response(wire.en.notFound, { status: 404 });
     return new Response(new Uint8Array(buf), {
       headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' },
     });
@@ -192,12 +193,12 @@ function handleHttpFetch(
   if (url.pathname === ORBIT_WORKER_BOOTSTRAP && opts.pagesAssets) {
     return opts.pagesAssets
       .worker(url.searchParams.get('file') ?? '')
-      .then((response) => response ?? new Response('Not found', { status: 404 }));
+      .then((response) => response ?? new Response(wire.en.notFound, { status: 404 }));
   }
 
   const asset = resolveStaticAsset(opts.staticDir, url.pathname);
   if (asset) return staticResponse(asset, url, req, opts);
-  return new Response('Not found', { status: 404 });
+  return new Response(wire.en.notFound, { status: 404 });
 }
 
 export function startAppHttpServer(opts: HttpServerOptions): HttpServerHandle {
@@ -231,7 +232,7 @@ export function startAppHttpServer(opts: HttpServerOptions): HttpServerHandle {
     if (code === 'EADDRINUSE' || /in use|EADDRINUSE|failed to start server/i.test(msg)) {
       throw new GeoError({
         code: 'GEO_PORT_BUSY',
-        causeDetail: `Порт 127.0.0.1:${opts.port} уже занят (${msg})`,
+        causeDetail: `Port 127.0.0.1:${opts.port} is already in use (${msg})`,
       });
     }
     throw err;

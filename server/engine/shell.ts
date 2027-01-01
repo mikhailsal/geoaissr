@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import {
   resolvePlayStyle,
   styleFallbacks,
@@ -116,7 +117,7 @@ function runAsyncEffect(ctx: EffectContext, effect: EngineEffect, state: RoomSta
           ctx.dispatch({
             type: 'quota_updated',
             quotaSummary: ctx.deps.recalculateQuotaSummary(state),
-            quotaWarning: 'Не удалось сохранить подтверждение квоты на диск.',
+            quotaWarning: engine.en.quotaWriteFailed,
           });
         }
       });

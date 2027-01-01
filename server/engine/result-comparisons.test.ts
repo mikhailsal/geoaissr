@@ -180,7 +180,7 @@ test('exhaustion reveals only played rounds including retained final and archive
   const saved = effects.find((effect) => effect.type === 'append_match_record');
   if (!saved) throw new Error('Expected interrupted match record');
   const { stopReason } = final;
-  expect(stopReason).toContain('без победителя');
+  expect(stopReason).toContain('without a winner');
   const host = projectView(final, 'h').final;
   expect(host?.rounds).toHaveLength(1);
   expect(host?.rounds[0]?.entries.find((entry) => entry.id === 'h')?.guessTrail).toEqual([
