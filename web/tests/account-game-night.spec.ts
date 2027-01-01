@@ -366,7 +366,7 @@ test('a full room refuses one more authenticated invitee', async ({ page: owner,
       data: { roomId },
     });
     expect(denied.status()).toBe(409);
-    expect(await denied.json()).toEqual({ error: 'Комната заполнена.' });
+    expect(await denied.json()).toEqual({ error: 'The room is full.' });
   } finally {
     await extra.close();
     await app.stop();

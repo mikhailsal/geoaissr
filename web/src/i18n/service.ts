@@ -4,11 +4,18 @@ import type {
   RoundResultEntryView,
   ServerMessage,
 } from '$shared/protocol';
+import { engine } from '../../../shared/i18n/engine';
 import { russianServiceMessage } from '../../../shared/i18n/service';
 import { isRu } from './locale';
 
 export function serviceMessage(message: string, russian = isRu): string {
   return russian ? russianServiceMessage(message) : message;
+}
+
+// Older replays stored the Russian exhaustion message before the wire switched to English.
+export function matchStopReason(reason: string, russian = isRu): string {
+  if (!russian && reason === engine.ru.get(engine.en.exhausted)) return engine.en.exhausted;
+  return serviceMessage(reason, russian);
 }
 
 // Statistics failures have no response body. Never process archived answers as messages.

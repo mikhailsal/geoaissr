@@ -1,10 +1,16 @@
 import { expect, test } from 'bun:test';
 import type { ClientViewState, RoundResultEntryView, ServerMessage } from '$shared/protocol';
+import { engine } from '../../../shared/i18n/engine';
 import { vision } from '../../../shared/i18n/vision';
 import { botReason } from './bots';
 import { EN } from './en';
 import { RUSSIAN } from './russian';
-import { localizeServerMessage, serviceMessage, statisticsFailure } from './service';
+import {
+  localizeServerMessage,
+  matchStopReason,
+  serviceMessage,
+  statisticsFailure,
+} from './service';
 
 const signIn = 'Sign in to your account first.';
 const signInRu = 'Сначала войдите в аккаунт.';
@@ -45,6 +51,16 @@ test('account messages match in full and statistics failures retain HTTP status'
   expect(statisticsFailure('update', 412, false)).toBe('Statistics update returned 412');
   expect(statisticsFailure('request', 401, true)).toBe('Запрос статистики вернул код 401');
   expect(statisticsFailure('update', 412, true)).toBe('Обновление статистики вернуло код 412');
+});
+
+test('live and archived exhaustion reasons follow the interface language', () => {
+  const english = engine.en.exhausted;
+  const russian = 'Общие панорамы «Дежавю» закончились. Партия завершена без победителя.';
+  for (const reason of [english, russian]) {
+    expect(matchStopReason(reason, false)).toBe(english);
+    expect(matchStopReason(reason, true)).toBe(russian);
+  }
+  expect(matchStopReason('Unknown stop reason', true)).toBe('Unknown stop reason');
 });
 
 test('authentication errors and replayed acknowledgments keep codes and retry metadata', () => {
