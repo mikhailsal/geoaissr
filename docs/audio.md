@@ -1,11 +1,10 @@
 # Game audio
 
-In the lobby, the **Настройки звука** (sound settings) button opens a dialog
-with separate **Звуковые эффекты** (sound effects) and **Фоновая музыка**
-(background music) controls. During a match, those two controls appear as
-independent header buttons that open their own volume panels. Each has a 0–100%
+In the lobby, the **Sound settings** button opens a dialog
+with separate **Sound effects** and **Background music** controls.
+During a match, those two controls appear as independent header buttons that open their own volume panels. Each has a 0–100%
 slider, minus and plus buttons in five-percentage-point steps, and a mute button.
-**Сбросить** in either panel resets both channels to enabled, with music at 60%
+**Reset** in either panel resets both channels to enabled, with music at 60%
 and effects at 100%. Escape closes the panel and returns focus to its button.
 Clicking outside also closes it.
 
@@ -27,7 +26,7 @@ settings can adopt an unowned or matching local cache once. Saved server setting
 take precedence over old browser values, with pending edits for the signed-in
 profile taking precedence until saved. Those edits retry after reconnect or
 signing back in, even after switching profiles. On a failed save, open either
-sound panel and choose **Повторить сохранение** (Retry save). A tab that receives
+sound panel and choose **Retry saving**. A tab that receives
 logout from another tab discards its in-memory pending edit for that profile.
 When browser storage is unavailable, controls and server saving still work.
 
@@ -50,8 +49,8 @@ each recording's base gain, multiplied by the selected effects volume.
 | `soft-countdown.ogg`              | Three one-second counts, the go tone at +3 s, then its natural tail                    | 6.50 s   | 0.60 |
 | `effect-new-round.ogg`            | A live round becomes active                                                            | 1.18 s   | 0.35 |
 | `place-guess-land.ogg`            | You place or move your marker                                                          | 0.24 s   | 0.70 |
-| `effect-guess-locked.ogg`         | The server accepts your answer, or your «Готов» click is registered                    | 0.55 s   | 0.40 |
-| `new-effect-opponent-guessed.ogg` | Another human confirms or an AI finishes its answer, or another player presses «Готов» | 2.87 s   | 0.25 |
+| `effect-guess-locked.ogg`         | The server accepts your answer, or your «Ready» click is registered                    | 0.55 s   | 0.40 |
+| `new-effect-opponent-guessed.ogg` | Another human confirms or an AI finishes its answer, or another player presses «Ready» | 2.87 s   | 0.25 |
 | `effect-timer-countdown.ogg`      | Your final 15 seconds, the hit/whistle at zero, then its natural tail                  | 18.00 s  | 0.40 |
 | `round-end.ogg`                   | Round results arrive; its drum/rumble may finish during the next screen                | 6.93 s   | 0.32 |
 | `game_end.ogg`                    | Match results arrive after at least one completed round                                | 0.40 s   | 0.40 |
@@ -79,7 +78,7 @@ the IDs of confirmed humans and successfully finished bots. This lets the client
 play a final opponent cue if that answer arrives with the results and stop the
 warning if the round ended before the deadline.
 
-A lobby «Я ГОТОВ!» press (above the avatar or in the footer) and a «Готов»
+A lobby «Ready!» press (above the avatar or in the footer) and a «Ready»
 press at a manual results pause play the same cues. A newly
 ready player other than the viewer produces one opponent cue per snapshot; the
 viewer's own press plays the locked cue. Phase changes, initial snapshots and
