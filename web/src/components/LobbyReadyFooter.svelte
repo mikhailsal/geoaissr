@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ClientViewState, ConfirmedReaders, PlayerView } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import ReadyFooter from './ReadyFooter.svelte';
 
   let {
@@ -27,8 +27,8 @@
   function question(players: PlayerView[]): string {
     const readers = players.filter((player) => player.viewingFinal).map(({ name }) => name);
     const unready = players.filter((player) => !player.viewingFinal).map(({ name }) => name);
-    if (!readers.length) return RU.results.notReadyBody(unready);
-    return RU.lobby.notReadyBody(readers, unready);
+    if (!readers.length) return UI.results.notReadyBody(unready);
+    return UI.lobby.notReadyBody(readers, unready);
   }
 
   function start(force: boolean, playerIds: string[]): void {
@@ -43,14 +43,14 @@
   {prompted}
   {connected}
   waitText={prompted
-    ? RU.lobby.allWaiting
+    ? UI.lobby.allWaiting
     : host
-      ? RU.lobby.waitForHost(host.name)
-      : RU.lobby.waitForHost()}
-  goLabel={RU.lobby.startBtn}
-  goPendingLabel={RU.lobby.preparingFirstRound}
+      ? UI.lobby.waitForHost(host.name)
+      : UI.lobby.waitForHost()}
+  goLabel={UI.lobby.startBtn}
+  goPendingLabel={UI.lobby.preparingFirstRound}
   actionState={starting ? 'pending' : readyAction}
-  goAnywayLabel={RU.lobby.startBtn}
+  goAnywayLabel={UI.lobby.startBtn}
   {question}
   onGo={start}
   {onReady}

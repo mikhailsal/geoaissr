@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { formatNumber } from '../i18n/format';
+  import { stats } from '../i18n/statistics';
+
   import type { StatisticsPlayer } from '$shared/statistics';
   import Avatar from './Avatar.svelte';
   let {
@@ -27,10 +30,13 @@
     >
       <Avatar name={player.name} colorId={player.color} isAi={player.isAi} size="sm" />
       <span
-        >{player.name}<small>{player.id === 'self' ? 'Вы' : player.isAi ? 'ИИ' : 'Игрок'}</small
+        >{player.name}<small
+          >{player.id === 'self' ? stats.you : player.isAi ? stats.ai : stats.player}</small
         ></span
       >
-      <span class="games" aria-label={`Партий: ${player.games}`}>{player.games}</span>
+      <span class="games" aria-label={`${stats.playerGames}: ${formatNumber(player.games)}`}
+        >{formatNumber(player.games)}</span
+      >
     </button>
   {/each}
 </div>

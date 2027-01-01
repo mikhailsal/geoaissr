@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rules } from '../i18n/lobby';
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
   import { isDynamicGoal } from '$shared/match-goals';
   import { MAX_ROUND_SCORE, applyRoundGrowth } from '$shared/score';
@@ -11,7 +12,7 @@
     ROUND_GROWTH_START_MIN,
     lastRoundGrowthStart,
   } from '$shared/storage-schemas';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { readGrowthStart, readLobbyNumber } from '../lib/lobby-number';
 
   interface Props {
@@ -50,12 +51,12 @@
       onUpdateLobby({ countryBonusEnabled: e.currentTarget.checked });
     }}
   />
-  <span>{RU.lobby.countryBonusEnabled}</span>
+  <span>{UI.lobby.countryBonusEnabled}</span>
 </label>
 
 {#if view.countryBonusEnabled}
   <label class="field">
-    <span class="lbl">{RU.lobby.countryMultiplier}</span>
+    <span class="lbl">{UI.lobby.countryMultiplier}</span>
     <input
       type="number"
       class="field-input"
@@ -69,7 +70,7 @@
     />
   </label>
   <label class="field">
-    <span class="lbl">{RU.lobby.countryScoreCap}</span>
+    <span class="lbl">{UI.lobby.countryScoreCap}</span>
     <input
       type="number"
       class="field-input"
@@ -82,7 +83,7 @@
       }}
     />
   </label>
-  <p class="hint full-span">{RU.lobby.countryBonusHint}</p>
+  <p class="hint full-span">{UI.lobby.countryBonusHint}</p>
 {/if}
 
 <label class="check-option full-span">
@@ -95,12 +96,12 @@
       onUpdateLobby({ roundGrowthEnabled: e.currentTarget.checked });
     }}
   />
-  <span>{dynamic ? 'Рост очков по раундам' : RU.lobby.roundGrowthEnabled}</span>
+  <span>{dynamic ? rules.growth : UI.lobby.roundGrowthEnabled}</span>
 </label>
 
 {#if view.roundGrowthEnabled}
   <label class="field">
-    <span class="lbl">{RU.lobby.roundGrowthPercent}</span>
+    <span class="lbl">{UI.lobby.roundGrowthPercent}</span>
     <input
       type="number"
       class="field-input"
@@ -115,7 +116,7 @@
     />
   </label>
   <label class="field">
-    <span class="lbl">{RU.lobby.roundGrowthStartRound}</span>
+    <span class="lbl">{UI.lobby.roundGrowthStartRound}</span>
     <input
       type="number"
       class="field-input"
@@ -131,10 +132,9 @@
   </label>
   <p class="hint full-span" data-testid="round-growth-hint">
     {#if dynamic}
-      Начиная с раунда {view.roundGrowthStartRound} очки и потолок бонуса за страну растут на {view.roundGrowthPercent}%
-      за раунд. После раунда {MAX_MATCH_ROUNDS} рост прекращается.
+      {rules.growthHint(view.roundGrowthStartRound, view.roundGrowthPercent, MAX_MATCH_ROUNDS)}
     {:else}
-      {RU.lobby.roundGrowthHint(
+      {UI.lobby.roundGrowthHint(
         view.roundGrowthPercent,
         view.roundGrowthStartRound,
         view.totalRounds,

@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ServerMessage } from '../../shared/protocol';
 import { compass, hudPosition, nextFrame, readCompass, withBlinkRound } from './blink-camera';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
@@ -107,7 +108,7 @@ test('both players switch from a moving panorama to NMPZ to stationary Blink', a
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 3, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   const step = { name: 'Шаг вперёд' };
   const still = { name: 'Общий кадр панорамы NMPZ' };
   try {
@@ -169,7 +170,7 @@ test('only the Blink round in an NMPZ → Blink cycle hides the shared frame', a
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 2, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   const still = (page: Page) => page.getByRole('img', { name: 'Общий кадр панорамы NMPZ' });
   const timer = (page: Page) => page.getByText(/^Панорама · /);
   const memory = guest.getByText('Время вышло, дальше по памяти');
@@ -284,7 +285,7 @@ test('an older host snapshot cannot drop a newer checkbox selection', async ({
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 3 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const replies = await delayLobbyReplies(host);
     await join(host, server.hostUrl, 'Оля');

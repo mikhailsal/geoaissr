@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   type ResultsTab = 'round' | 'standings';
 
   let { activeTab, selectTab }: { activeTab: ResultsTab; selectTab: (tab: ResultsTab) => void } =
@@ -17,7 +19,7 @@
   }
 </script>
 
-<div class="segmented results-tabs" role="tablist" aria-label="Результаты">
+<div class="segmented results-tabs" role="tablist" aria-label={resultText.results}>
   <button
     id="round-results-tab"
     type="button"
@@ -28,7 +30,7 @@
     onkeydown={moveTab}
     onclick={() => {
       selectTab('round');
-    }}>Раунд</button
+    }}>{resultText.round}</button
   >
   <button
     id="match-standings-tab"
@@ -40,6 +42,6 @@
     onkeydown={moveTab}
     onclick={() => {
       selectTab('standings');
-    }}>Рейтинг за игру</button
+    }}>{resultText.standings}</button
   >
 </div>

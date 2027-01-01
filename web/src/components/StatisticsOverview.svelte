@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import { Flag, Route, Target, Trophy } from '@lucide/svelte';
   import ResultsFigure from './ResultsFigure.svelte';
   import StatisticsTrend from './StatisticsTrend.svelte';
@@ -7,7 +9,7 @@
   import { getRegionLabel } from '$shared/regions';
   import { statisticsModeKey } from '$shared/statistics';
   import type { PinHighlight, StatisticsMetrics, StatisticsOverview } from '$shared/statistics';
-  import { formatDistanceRu, formatNumberRu, formatRoundsRu } from '../i18n/format';
+  import { formatDistance, formatNumber, formatRounds } from '../i18n/format';
   import CountryStatistics from './CountryStatistics.svelte';
   import OpponentStatistics from './OpponentStatistics.svelte';
   import PinStatistics from './PinStatistics.svelte';
@@ -29,11 +31,15 @@
   const metrics = $derived(overview.metrics);
 
   function averageScore(value: number | null): string {
-    return value === null ? '—' : formatNumberRu(value);
+    return value === null ? '—' : formatNumber(value);
   }
 
   function distance(value: number | null): string {
-    return value === null ? '—' : formatDistanceRu(value);
+    return value === null ? '—' : formatDistance(value);
+  }
+
+  function sample(label: string, count: number): string {
+    return `${label} ${formatNumber(count)} ${stats.outOf} ${formatNumber(accuracy.answered)}`;
   }
 
   function countryRate(value: StatisticsMetrics): string {
@@ -43,7 +49,7 @@
   }
 </script>
 
-<section class="panel summary" aria-label="Сводка">
+<section class="panel summary" aria-label={stats.summary}>
   <div class="portrait">
     <div class="figure">
       <ResultsFigure player={overview.selectedPlayer} appearance={overview.selectedAvatar} />
@@ -51,78 +57,82 @@
     <div class="plate">
       <h2>{overview.selectedPlayer.name}</h2>
       <p class="sample">
-        {overview.selectedPlayer.id === 'self' ? 'Все партии' : 'Совместные партии'}: {overview
-          .selectedPlayer.games}
-        · {formatRoundsRu(metrics.rounds)} · {#if overview.incompleteHistory}Ответов: {accuracy.answered}{:else}Без
-          ответа: {metrics.rounds - accuracy.answered}{/if}
+        {overview.selectedPlayer.id === 'self' ? stats.allGames : stats.sharedGames}: {formatNumber(
+          overview.selectedPlayer.games,
+        )}
+        · {formatRounds(metrics.rounds)} · {#if overview.incompleteHistory}{stats.answered}: {formatNumber(
+            accuracy.answered,
+          )}{:else}{stats.skipped}: {formatNumber(metrics.rounds - accuracy.answered)}{/if}
       </p>
     </div>
   </div>
   <dl class="metrics">
     <div>
-      <dt><Target size={18} aria-hidden="true" />За точность</dt>
+      <dt><Target size={18} aria-hidden="true" />{stats.accuracy}</dt>
       <dd>
         {averageScore(accuracy.averageBaseScore)}
-        <small>из {formatNumberRu(MAX_ROUND_SCORE)}</small>
-        <small class="note">Среднее без бонусов</small>
+        <small>{stats.outOf} {formatNumber(MAX_ROUND_SCORE)}</small>
+        <small class="note">{stats.withoutBonuses}</small>
       </dd>
     </div>
     <div>
-      <dt><Route size={18} aria-hidden="true" />До цели</dt>
+      <dt><Route size={18} aria-hidden="true" />{stats.toTarget}</dt>
       <dd>
         {distance(accuracy.medianDistanceKm)}<small class="note"
-          >Медиана · в среднем {distance(metrics.averageDistanceKm)}</small
+          >{stats.medianAverage} {distance(metrics.averageDistanceKm)}</small
         >
       </dd>
     </div>
     <div>
-      <dt><Flag size={18} aria-hidden="true" />В нужной стране</dt>
+      <dt><Flag size={18} aria-hidden="true" />{stats.correct}</dt>
       <dd>
         {countryRate(metrics)}
         <small class="note"
           >{metrics.countryAttempts
-            ? `${metrics.countryHits} из ${metrics.countryAttempts}`
-            : 'Нет данных'}</small
+            ? `${formatNumber(metrics.countryHits)} ${stats.outOf} ${formatNumber(metrics.countryAttempts)}`
+            : stats.noData}</small
         >
       </dd>
     </div>
     <div>
-      <dt><Trophy size={18} aria-hidden="true" />Очков за раунд</dt>
+      <dt><Trophy size={18} aria-hidden="true" />{stats.pointsPerRound}</dt>
       <dd>
-        {averageScore(metrics.averageScore)}<small class="note">С учётом бонусов и пропусков</small>
+        {averageScore(metrics.averageScore)}<small class="note">{stats.withBonuses}</small>
       </dd>
     </div>
   </dl>
   {#if overview.incompleteHistory || accuracy.scored < accuracy.answered || accuracy.distances < accuracy.answered}
     <p class="muted growth-note">
-      В архиве есть неполные данные. {#if overview.incompleteHistory}Если не все раунды сохранились,
-        берём длину партии. Точное число пропусков неизвестно.{/if} Ответов для оценки точности: {accuracy.scored}
-      из {accuracy.answered}, для медианы: {accuracy.distances} из {accuracy.answered}.
+      {stats.incomplete}
+      {#if overview.incompleteHistory}{stats.incompleteDetail}{/if}
+      {sample(`${stats.accuracySample}:`, accuracy.scored)}, {sample(
+        `${stats.medianSample}:`,
+        accuracy.distances,
+      )}.
     </p>
   {/if}
   {#if overview.roundGrowthExcluded}
     <p class="muted growth-note" data-testid="growth-excluded-note">
-      Средние — без роста очков там, где известна надбавка. В «Прошлых играх» — фактический счёт.
+      {stats.growthNote}
     </p>
   {/if}
   <details>
-    <summary>Как считаются результаты</summary>
+    <summary>{stats.scoring}</summary>
     <p>
-      <strong>За точность</strong> — средние очки за расстояние по шкале региона. Чем меньше регион,
-      тем дороже тот же промах. Без пропусков, бонусов и роста. Учтено ответов: {accuracy.scored} из {accuracy.answered}.
+      <strong>{stats.accuracy}</strong>
+      {sample(stats.accuracyNote, accuracy.scored)}.
     </p>
     <p>
-      <strong>Медиана</strong> делит промахи пополам: половина не дальше этой отметки. Один очень
-      далёкий ответ меньше влияет на неё, чем на среднее. Сохранено расстояний: {accuracy.distances} из
-      {accuracy.answered}.
+      <strong>{stats.median}</strong>
+      {sample(stats.medianNote, accuracy.distances)}.
     </p>
     <p>
-      <strong>В нужной стране</strong> — доля попаданий среди ответов, для которых известен результат
-      проверки страны.
+      <strong>{stats.correct}</strong>
+      {stats.countryNote}
     </p>
     <p>
-      <strong>Очков за раунд</strong> — среднее по раундам, а не по партиям. Бонус за страну учитывается,
-      если он действовал. Пропуск даёт ноль. Так же считаются очки по странам и режимам.
+      <strong>{stats.pointsPerRound}</strong>
+      {stats.pointsNote}
     </p>
   </details>
 </section>
@@ -147,17 +157,17 @@
 <CountryStatistics countries={overview.countries} isSelf={overview.selectedPlayer.id === 'self'} />
 
 <section class="block panel">
-  <h2>По режимам</h2>
+  <h2>{stats.byMode}</h2>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (The table scrolls on narrow screens.) -->
-  <div class="table-wrap" tabindex="0" role="region" aria-label="Результаты по режимам">
+  <div class="table-wrap" tabindex="0" role="region" aria-label={stats.modeResults}>
     <table>
       <thead>
         <tr>
-          <th scope="col">Режим</th>
-          <th scope="col">Раунды</th>
-          <th scope="col">Очков за раунд</th>
-          <th scope="col">В нужной стране</th>
-          <th scope="col">Средняя дистанция</th>
+          <th scope="col">{stats.mode}</th>
+          <th scope="col">{stats.rounds}</th>
+          <th scope="col">{stats.pointsPerRound}</th>
+          <th scope="col">{stats.correct}</th>
+          <th scope="col">{stats.avgDistance}</th>
         </tr>
       </thead>
       <tbody>
@@ -167,7 +177,7 @@
               {formatStatsMode(mode)}
               <small><CountryName name={getRegionLabel(mode.region)} /></small>
             </th>
-            <td>{mode.rounds}</td>
+            <td>{formatNumber(mode.rounds)}</td>
             <td>{averageScore(mode.averageScore)}</td>
             <td>{countryRate(mode)}</td>
             <td>{distance(mode.averageDistanceKm)}</td>

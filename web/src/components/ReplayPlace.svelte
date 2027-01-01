@@ -1,19 +1,21 @@
 <script lang="ts">
-  import { pluralizeRu } from '../i18n/format';
+  import { stats } from '../i18n/statistics';
+
   import type { ReplayStanding } from '../lib/replay-standings';
 
   let { standing }: { standing?: ReplayStanding } = $props();
 
   const change = $derived(standing?.rankChange ?? 0);
   const magnitude = $derived(Math.abs(change));
-  const description = $derived(
-    `${change > 0 ? 'Подъём' : 'Снижение'} на ${pluralizeRu(magnitude, 'место', 'места', 'мест')} с прошлого раунда`,
-  );
+  const description = $derived(stats.rankChange(change));
 </script>
 
 {#if standing && standing.rank !== null}
   <span class="placement">
-    <span><span aria-hidden="true">#</span><span class="sr-only">Место </span>{standing.rank}</span>
+    <span
+      ><span aria-hidden="true">#</span><span class="sr-only">{`${stats.rank} `}</span
+      >{standing.rank}</span
+    >
     {#if change !== 0}
       <span class="change" class:up={change > 0} title={description}>
         <span aria-hidden="true">{change > 0 ? '↑' : '↓'}{magnitude}</span>

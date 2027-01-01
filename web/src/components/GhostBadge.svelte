@@ -1,8 +1,8 @@
 <script lang="ts">
-  const label = 'Призрак';
+  import { resultText } from '../i18n/results';
 </script>
 
-<span data-testid="ghost-badge">{label}</span>
+<span data-testid="ghost-badge">{resultText.ghost}</span>
 
 <style>
   span {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roundCopy } from '../i18n/round';
   import { formatTimerClock } from '../i18n/format';
 
   interface Props {
@@ -21,10 +22,8 @@
 
   const liveAnnouncement = $derived.by(() => {
     const sec = Math.ceil(remainingMs / 1000);
-    if (sec === 30) return 'Осталось 30 секунд';
-    if (sec === 10) return 'Осталось 10 секунд';
-    if (sec === 5) return 'Осталось 5 секунд';
-    if (sec === 0) return 'На таймере 0 секунд';
+    if (sec === 30 || sec === 10 || sec === 5) return roundCopy.timeLeft(sec);
+    if (sec === 0) return roundCopy.timeUp;
     return '';
   });
 </script>
@@ -44,7 +43,7 @@
   <div class="readout">
     <span class="digits">{clockText}</span>
     {#if ghostPush}<span class="push" role="status" data-testid="ghost-push"
-        >Призрак торопит вас!</span
+        >{roundCopy.ghostPush}</span
       >{/if}
     {#if subLabel}
       <span class="sub">{subLabel}</span>

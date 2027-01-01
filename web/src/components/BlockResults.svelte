@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import GhostAnswer from './GhostAnswer.svelte';
   import GhostBadge from './GhostBadge.svelte';
   import PreviousAnswer from './PreviousAnswer.svelte';
@@ -9,10 +11,10 @@
   import type { Snippet } from 'svelte';
   import { roundJournalOrigin } from '../lib/round-journal';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import CountryBonus from './CountryBonus.svelte';
   import JournalReader from './JournalReader.svelte';
-  import { formatDistanceRu, formatNumberRu } from '../i18n/format';
+  import { formatDistance, formatNumber } from '../i18n/format';
   import ReadyMark from './ReadyMark.svelte';
   import ReplayMap from './ReplayMap.svelte';
 
@@ -46,24 +48,29 @@
   }
 
   function rankLabel(rank: number, previous: number | undefined): string {
-    if (previous === undefined) return `${rank} (первый блок или новый участник)`;
-    if (rank === previous) return `${rank} (без изменений)`;
+    if (previous === undefined) return `${rank} (${resultText.firstBlock})`;
+    if (rank === previous) return `${rank} (${resultText.unchanged})`;
     return `${previous} → ${rank}`;
   }
 </script>
 
 <main class="block-layout">
   <section class="panel summary">
-    <h1 class="display-title">Итоги блока</h1>
-    <p class="muted">Раунды {block.rounds[0]?.roundNumber}–{block.rounds.at(-1)?.roundNumber}</p>
+    <h1 class="display-title">{resultText.blockSummary}</h1>
+    <p class="muted">
+      {resultText.rounds}
+      {block.rounds[0]?.roundNumber}–{block.rounds.at(-1)?.roundNumber}
+    </p>
     <GoalOutcome {view} />
     {#if block.standings}
       <div class="scroll">
-        <table aria-label="Места и очки за блок">
+        <table aria-label={resultText.blockStandings}>
           <thead>
             <tr>
-              <th>Место в блоке</th><th>Участник</th><th>Очки за блок</th>
-              <th>Место в партии</th>
+              <th>{resultText.blockRank}</th><th>{resultText.player}</th><th
+                >{resultText.blockScore}</th
+              >
+              <th>{resultText.matchRank}</th>
             </tr>
           </thead>
           <tbody>
@@ -79,7 +86,7 @@
                     <DamageResult {seat} maximum={view.startingHealth} animated />
                   {/if}</th
                 >
-                <td>{formatNumberRu(row.blockScore)}</td>
+                <td>{formatNumber(row.blockScore)}</td>
                 <td
                   >{view.winCondition === 'damage' && !seat
                     ? '—'
@@ -108,7 +115,7 @@
   <section class="panel replay" aria-labelledby={titleId}>
     <ReplayMap
       {titleId}
-      title="Разбор блока"
+      title={resultText.blockReview}
       rounds={block.rounds}
       {round}
       growth={view}
@@ -123,11 +130,12 @@
     />
     {#if round}
       <div class="scroll">
-        <table aria-label={`Результаты раунда ${round.roundNumber}`}>
+        <table aria-label={resultText.roundTitle(round.roundNumber)}>
           <thead>
             <tr
-              ><th>Участник</th><th>Очки</th><th>Расстояние до ответа</th><th>Бонус за страну</th
-              ></tr
+              ><th>{resultText.player}</th><th>{resultText.points}</th><th
+                >{resultText.targetDistance}</th
+              ><th>{resultText.bonus}</th></tr
             >
           </thead>
           <tbody>
@@ -145,20 +153,20 @@
                       aria-expanded={journal?.initialId === entry.id}
                       onclick={(event) => {
                         selectEntry(entry.id, event.currentTarget);
-                      }}>{RU.results.whyBtn}</button
+                      }}>{UI.results.whyBtn}</button
                     >
                   {/if}
                 </th>
-                <td>{formatNumberRu(entry.roundScore)}</td>
+                <td>{formatNumber(entry.roundScore)}</td>
                 <td>
                   {#if entry.ghost}
-                    {#if entry.distanceKm !== null}{formatDistanceRu(entry.distanceKm)} ·
+                    {#if entry.distanceKm !== null}{formatDistance(entry.distanceKm)} ·
                     {/if}
                     <GhostAnswer answer={entry.ghost} />
                   {:else if entry.previous}
                     <PreviousAnswer previous={entry.previous} currentKm={entry.distanceKm} />
                   {:else}
-                    {entry.distanceKm === null ? '—' : formatDistanceRu(entry.distanceKm)}
+                    {entry.distanceKm === null ? '—' : formatDistance(entry.distanceKm)}
                   {/if}
                 </td>
                 <td>

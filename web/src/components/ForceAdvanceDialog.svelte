@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PlayerView } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import LobbyDialog from './LobbyDialog.svelte';
 
   let {
@@ -31,16 +31,16 @@
   });
 </script>
 
-<LobbyDialog title={RU.results.notReadyTitle} onClose={onCancel}>
+<LobbyDialog title={UI.results.notReadyTitle} onClose={onCancel}>
   <p class="question">{question(waiting)}</p>
   <label class="confirm">
     <input type="checkbox" bind:checked={confirmed} />
-    {RU.results.notReadyConfirm}
+    {UI.results.notReadyConfirm}
   </label>
   <div class="actions">
     <!-- svelte-ignore a11y_autofocus (Focus the safe action when the user opens this dialog.) -->
     <button type="button" class="btn" autofocus onclick={onCancel}
-      >{RU.results.notReadyCancel}</button
+      >{UI.results.notReadyCancel}</button
     >
     <button
       type="button"

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import GhostAnswer from './GhostAnswer.svelte';
   import GhostBadge from './GhostBadge.svelte';
   import PreviousAnswer from './PreviousAnswer.svelte';
@@ -7,11 +9,11 @@
   import type { CountryBonusDisplay } from '../lib/country-bonus';
   import DamageResult from './DamageResult.svelte';
   import type { ClientViewState, RoundResultEntryView } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import Avatar from './Avatar.svelte';
   import CountryBonus from './CountryBonus.svelte';
   import ReadyMark from './ReadyMark.svelte';
-  import { formatDistanceRu, formatNumberRu, formatScorePercentRu } from '../i18n/format';
+  import { formatDistance, formatNumber, formatScorePercent } from '../i18n/format';
 
   let {
     entries,
@@ -43,10 +45,10 @@
   >
     <thead>
       <tr>
-        <th class="rank-cell" aria-label="Место в раунде">#</th>
-        <th>Участник</th>
-        <th class="distance">Дистанция</th>
-        <th class="score">За раунд</th>
+        <th class="rank-cell" aria-label={resultText.roundRank}>#</th>
+        <th>{resultText.player}</th>
+        <th class="distance">{resultText.distance}</th>
+        <th class="score">{resultText.thisRound}</th>
         <th class="act-col"></th>
       </tr>
     </thead>
@@ -104,10 +106,10 @@
           </td>
           <td class="distance">
             {#if entry.distanceKm !== null}
-              {formatDistanceRu(entry.distanceKm)}
+              {formatDistance(entry.distanceKm)}
             {:else if !entry.ghost}
               <span class="muted"
-                >{entry.isAi ? RU.results.noBotGuess : RU.results.noHumanAnswer}</span
+                >{entry.isAi ? UI.results.noBotGuess : UI.results.noHumanAnswer}</span
               >
               {#if entry.isAi && entry.terminationReason && entry.terminationReason !== 'normal'}
                 <span class="muted">· {entry.terminationReason}</span>
@@ -116,8 +118,8 @@
           </td>
           <td class="score">
             <div class="legend">
-              <strong class="percentage">{formatScorePercentRu(entry.roundScore, maximum)}</strong>
-              <span class="num-col">{formatNumberRu(entry.roundScore)}</span>
+              <strong class="percentage">{formatScorePercent(entry.roundScore, maximum)}</strong>
+              <span class="num-col">{formatNumber(entry.roundScore)}</span>
             </div>
             <CountryBonus {entry} />
           </td>
@@ -126,7 +128,7 @@
               <button
                 type="button"
                 class="btn why-btn"
-                aria-label={RU.results.whyBtn}
+                aria-label={UI.results.whyBtn}
                 aria-haspopup="dialog"
                 data-journal-for={entry.id}
                 aria-expanded={cardOpen}
@@ -137,7 +139,7 @@
                 }}
               >
                 <MessageCircleQuestion size={22} aria-hidden="true" />
-                <span role="tooltip">{RU.results.whyBtn}</span>
+                <span role="tooltip">{UI.results.whyBtn}</span>
               </button>
             {/if}
           </td>
@@ -149,7 +151,8 @@
             <td class="rank-cell">—</td>
             <td colspan={4} class="participant">
               <div class="absent-name">
-                {view.players.find((player) => player.id === seat.id)?.name ?? 'Выбывший участник'}
+                {view.players.find((player) => player.id === seat.id)?.name ??
+                  resultText.eliminated}
               </div>
               <div class="health">
                 <DamageResult {seat} maximum={view.startingHealth} round />

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
+  import { firstStartBlocker } from '../lib/dejavu-availability';
   import { lobbyCapacity } from '../lib/lobby-number';
   import StatisticsButton from './StatisticsButton.svelte';
   import LobbyBotTools from './LobbyBotTools.svelte';
@@ -7,7 +9,7 @@
   import { MAX_HUMANS, type ClientViewState, type ConfirmedReaders } from '$shared/protocol';
   import { ghostPerformer } from '../lib/ghost';
   import { fallbackNote, styleSuffix } from '../lib/play-style';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import type { LobbyAvatars } from '../lib/lobby-avatars.svelte';
   import { lobbyReadiness, viewerHoldsLobby } from '../lib/lobby-readiness';
   import { keepStageFocus } from '../lib/stage-focus';
@@ -79,7 +81,7 @@
         {
           ...bot,
           slotLabel: bots.some((other) => other.id !== bot.id && other.name === bot.name)
-            ? `ИИ №${index + 1} · ${bot.name}`
+            ? lobby.aiSlot(index + 1, bot.name)
             : null,
           note:
             fallbackNote(bot, view.roundDurationSec) ??
@@ -119,7 +121,7 @@
   );
   const capacity = $derived(lobbyCapacity(view.players.length, view.bots, view.ghosts?.length));
   const prompted = $derived(connected && readyAction !== 'pending' && viewerHoldsLobby(view));
-  const blocked = $derived(capacity.overfull ?? view.startBlockedReasons[0]);
+  const blocked = $derived(capacity.overfull ?? firstStartBlocker(view));
   const actor = $derived(view.viewerIsHost ? stageBots.find((b) => b.id === actingBot) : undefined);
 
   // A later re-enable must not restore a discarded page or gesture target.
@@ -154,10 +156,10 @@
   }
 </script>
 
-<section bind:this={scene} class="scene" aria-label="Сцена лобби">
+<section bind:this={scene} class="scene" aria-label={lobby.stage}>
   <header inert={covered}>
     <div class="brand">
-      <h1>{RU.appName}</h1>
+      <h1>{UI.appName}</h1>
       <VersionMeter showFigures />
     </div>
     {#if pages > 1}
@@ -264,7 +266,8 @@
     </div>
   </footer>
   <p class="room-meta count" inert={covered}>
-    <span>Игроки {view.players.length}/{MAX_HUMANS} · ИИ {capacity.playing}</span> · {capacity.seats}
+    <span>{lobby.players} {view.players.length}/{MAX_HUMANS} · {lobby.ai} {capacity.playing}</span>
+    · {capacity.seats}
   </p>
 </section>
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import type { ReaderBot } from '../lib/journal-reader';
 
   let {
@@ -65,7 +67,7 @@
 <div
   class="journal-tabs"
   role="tablist"
-  aria-label="Боты раунда"
+  aria-label={ui.roundBots}
   bind:this={list}
   bind:clientWidth={width}
 >

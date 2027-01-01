@@ -14,7 +14,7 @@ const pin: PreviousPin = {
   name: 'Анна',
   ink: 'black',
   fill: 'yellow',
-  result: '10 км',
+  result: '10 km',
   context: 'NMPZ',
 };
 

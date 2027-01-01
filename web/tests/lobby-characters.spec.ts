@@ -1,5 +1,6 @@
 import { openOwnProfile } from './lobby-navigation';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 
 async function join(page: Page, url: string, nick: string): Promise<void> {
@@ -95,8 +96,8 @@ test('character windows share appearance with settings, preserve privacy and dis
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, 'Луна');
     await join(guest, server.guestUrl, 'Гость');
@@ -140,8 +141,8 @@ test('rapid avatar clicks boost both renderers and stop arriving when the guest 
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     for (const page of [host, guest]) {
       await page.addInitScript(() => {
@@ -312,8 +313,8 @@ test('dragging an avatar sends its angle to the other player and releases withou
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   const turns = await observeBotTurns([host, guest]);
   try {
     await join(host, server.hostUrl, 'Луна');

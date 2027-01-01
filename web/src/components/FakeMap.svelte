@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roundCopy } from '../i18n/round';
   import type { LatLng } from '$shared/score';
   import PreviousPins from './PreviousPins.svelte';
   import GhostPins from './GhostPins.svelte';
@@ -45,7 +46,7 @@
     selectedId = null,
     fitKey = '',
     testId = 'fake-map',
-    ariaLabel = 'Карта мира',
+    ariaLabel = roundCopy.worldMap,
     onPick,
     onMarkerClick,
     onMapReady,
@@ -265,7 +266,7 @@
     <button
       type="button"
       class="btn zoom-btn"
-      aria-label="Приблизить карту"
+      aria-label={roundCopy.zoomIn}
       onclick={() => {
         zoomBy(0.6);
       }}
@@ -275,7 +276,7 @@
     <button
       type="button"
       class="btn zoom-btn"
-      aria-label="Отдалить карту"
+      aria-label={roundCopy.zoomOut}
       onclick={() => {
         zoomBy(-0.6);
       }}

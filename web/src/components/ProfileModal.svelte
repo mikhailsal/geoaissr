@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shellText } from '../i18n/shell';
   import { onMount, type ComponentProps } from 'svelte';
   import { dismissOnBackdrop } from '../lib/dialog';
   import ProfileEditor from './ProfileEditor.svelte';
@@ -25,7 +26,7 @@
     dialog.close();
   }}
 >
-  <h2 id="profile-title">Профиль</h2>
+  <h2 id="profile-title">{shellText.profile}</h2>
   <ProfileEditor
     {...profile}
     bind:this={editor}

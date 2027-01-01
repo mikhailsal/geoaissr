@@ -1,4 +1,6 @@
-import { dejavuShortage } from '../../../shared/dejavu';
+import { dejavu } from '../i18n/lobby';
+import { isRu } from '../i18n/locale';
+import { dejavuShortage, hasDejavuFilters } from '../../../shared/dejavu';
 import { isDynamicGoal } from '../../../shared/match-goals';
 import type { ClientViewState } from '../../../shared/protocol';
 
@@ -23,6 +25,21 @@ export function snapshotShortage(view: Availability) {
   );
 }
 
+/** Keep the shared snapshot string for matching server blockers, not for English display. */
+export function shortageLabel(view: Availability, shortage: string): string {
+  if (isRu || view.dejavuCount === undefined) return shortage;
+  return dejavu.shortage(
+    view.dejavuCount,
+    isDynamicGoal(view) ? 1 : view.totalRounds,
+    hasDejavuFilters(view.dejavuFilters),
+  );
+}
+
+export function firstStartBlocker(view: Availability): string | undefined {
+  const reason = view.startBlockedReasons[0];
+  return reason && reason === snapshotShortage(view) ? shortageLabel(view, reason) : reason;
+}
+
 /** Compute the old shortage from the accepted rules, never the optimistic editor values. */
 export function pendingAvailability(view: Availability) {
   if (view.ghostMode || view.map !== 'dejavu') return {};
@@ -31,7 +48,7 @@ export function pendingAvailability(view: Availability) {
     dejavuCount: undefined,
     dejavuUnfilteredCount: undefined,
     startBlockedReasons: [
-      'Обновляем число общих панорам…',
+      dejavu.updating,
       ...view.startBlockedReasons.filter((reason) => reason !== stale),
     ],
   };

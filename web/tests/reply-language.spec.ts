@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import { openLobbyDialog } from './lobby-navigation';
 
@@ -13,7 +14,7 @@ async function join(page: Page, url: string, name: string): Promise<void> {
 async function replyLanguage(page: Page): Promise<Locator> {
   const dialog = await openLobbyDialog(page, 'Настройки партии');
   await dialog.getByText('Дополнительные правила', { exact: true }).click();
-  return dialog.getByRole('combobox', { name: 'AI reply language', exact: true });
+  return dialog.getByRole('combobox', { name: 'Язык ответов ИИ', exact: true });
 }
 
 // Wait for the guest's server snapshot before reloading, not just the host's native selection.
@@ -22,7 +23,7 @@ test('only the host can change AI reply language and the choice survives reload'
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await join(page, server.hostUrl, 'Alice');
     await join(guest, server.guestUrl, 'Bob');

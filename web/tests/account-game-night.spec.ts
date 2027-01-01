@@ -1,4 +1,5 @@
-import { expect, request, test, type Page } from '@playwright/test';
+import { expect, request, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import manifest from '../../package.json' with { type: 'json' };
 import { MAX_HUMANS, type ClientViewState, type ServerMessage } from '../../shared/protocol';
 import {
@@ -156,7 +157,7 @@ test('a guest keeps the new room draft when the host closes the live room', asyn
   browser,
 }) => {
   const app = await startRooms();
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await enroll(host, app.url, 'organizer');
     await invite(host, guest, 'next-host');
@@ -244,10 +245,10 @@ test('two invited groups finish independent matches after the returning host rec
   const app = await startRooms(legacy, [earlier]);
   const origin = new URL(app.url).origin;
   const [host, second, newcomer, peer] = await Promise.all([
-    browser.newPage(),
-    browser.newPage(),
-    browser.newPage(),
-    browser.newPage(),
+    ruPage(browser),
+    ruPage(browser),
+    ruPage(browser),
+    ruPage(browser),
   ]);
   try {
     expect((await newcomer.request.get(`${origin}/api/rooms`)).status()).toBe(401);
@@ -319,7 +320,7 @@ test('two invited groups finish independent matches after the returning host rec
 test('a full room refuses one more authenticated invitee', async ({ page: owner, browser }) => {
   const app = await startRooms();
   const origin = new URL(app.url).origin;
-  const extra = await browser.newPage();
+  const extra = await ruPage(browser);
   try {
     await enroll(owner, app.url, 'owner');
     await invite(owner, extra, 'extra');

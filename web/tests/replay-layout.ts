@@ -18,8 +18,8 @@ export async function assertReplayMobileControls(replay: Locator, width: number)
 export async function assertReplayDesktopHeader(replay: Locator): Promise<void> {
   const header = replay.locator('header');
   const heading = header.getByRole('heading', { name: 'Разбор партии' });
-  const round = header.getByRole('button', { name: 'Раунд 1 · Russia', exact: true });
-  const country = header.getByText('Russia', { exact: true });
+  const round = header.getByRole('button', { name: 'Раунд 1 · Россия', exact: true });
+  const country = header.getByText('Россия', { exact: true });
   const panorama = header.getByRole('link', { name: 'Панорама', exact: true });
   for (const [label, control] of [
     [heading, round],

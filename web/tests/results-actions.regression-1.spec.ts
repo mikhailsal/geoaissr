@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { AckResult, ClientMessage, ServerMessage } from '../../shared/protocol';
 import { startIsolatedFakeServer } from './helpers';
 import { reachResults } from './results-fixture';
@@ -67,8 +68,8 @@ async function finishRound(
 // Value: protects=pending feedback and recovery during real final transitions; fails_when=buttons look idle, can repeat, or stay disabled after rejection or a missing reply; why_new=normal local server replies hide the wait; seam=none; no_claim=latency and failures are injected on the socket.
 test('final actions acknowledge clicks before the server can respond', async ({ browser }) => {
   const app = await startIsolatedFakeServer({ rounds: 1 });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await guest.clock.install();
     const hostRequests = await holdAction(host, 'next_round', 'play_again');

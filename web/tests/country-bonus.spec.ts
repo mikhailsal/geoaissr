@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { haversineDistanceKm } from '../../shared/score';
@@ -143,7 +144,7 @@ test('past games distinguish a Chile miss, capped hit, grown award and rounded h
     const stats = await openArchive(page, server);
     const matrix = stats.getByRole('region', { name: 'Очки по раундам' });
     const cells = matrix.getByRole('row').filter({ hasText: 'Нина' }).getByRole('cell');
-    const chile = matrix.getByRole('button', { name: /Открыть разбор.*Chile.*Р2/ });
+    const chile = matrix.getByRole('button', { name: /Открыть разбор.*Чили.*Р2/ });
     await expect(chile.locator('[data-country-flag]')).toBeVisible();
     await expect(cells.nth(1).locator('.earned')).toHaveText(/За раунд\s*\+4\s?500$/);
     await expectZero(cells.nth(1), capped);
@@ -159,7 +160,7 @@ test('past games distinguish a Chile miss, capped hit, grown award and rounded h
     await expect(
       replay
         .locator('.countries strong')
-        .filter({ hasText: 'Chile' })
+        .filter({ hasText: 'Чили' })
         .locator('[data-country-flag]'),
     ).toBeVisible();
     await expect(answer).toContainText('12 569 км');

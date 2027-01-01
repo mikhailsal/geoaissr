@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { menuText } from '../i18n/shell';
   import { frameMeter } from '../lib/orbit/frame-meter.svelte';
 
   let { showFigures = false }: { showFigures?: boolean } = $props();
@@ -14,29 +15,28 @@
   class="version"
   class:figures={showFigures}
   data-diagnostic
-  title="Версия игры"
+  title={menuText.version}
   aria-pressed={frameMeter.enabled}
   aria-describedby={hintId}
   onclick={() => {
     frameMeter.toggle();
   }}>v{import.meta.env.APP_VERSION}</button
 >
-<span id={hintId} hidden>Показать или скрыть счётчик кадров</span>
+<span id={hintId} hidden>{menuText.toggleMeter}</span>
 {#if frameMeter.enabled}
   <small
     class="frames"
     class:figures={showFigures}
-    title={showFigures
-      ? 'Кадров в секунду: самая медленная фигура и страница'
-      : 'Кадров в секунду: страница'}
+    title={showFigures ? menuText.figureRate : menuText.pageRate}
   >
     {#if showFigures}
-      <span class="label">фигуры</span>
+      <span class="label">{menuText.figures}</span>
       <b class:slow={reading?.slow}>{reading?.figures ?? '—'}</b>
       <span aria-hidden="true">/</span>
-      <span class="label">страница</span>
+      <span class="label">{menuText.page}</span>
     {/if}
-    <b>{reading?.page ?? '—'}</b> к/с
+    <b>{reading?.page ?? '—'}</b>
+    {menuText.fps}
   </small>
 {/if}
 

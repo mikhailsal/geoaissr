@@ -1,5 +1,6 @@
 import { readyInLobby, expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, ruContext, ruPage } from './russian-ui';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_AUDIO_PREFERENCES } from '../../shared/audio-preferences';
@@ -162,7 +163,7 @@ async function codeOf(page: Page): Promise<string> {
 // protects=B1/B2: invited registration issues one durable code and same-origin reload uses it without invitation or seat secret; fails_when=homepage demands an invite or reload creates a new identity; why_new=cached credential precedence and owner clipboard were previously untested; seam=none; no_claim=fake maps and bots do not establish model or Cloudflare quality
 test('registration, code display and cached reload', async ({ browser }) => {
   const server = await startIsolatedFakeServer();
-  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const context = await ruContext(browser, { permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await context.newPage();
   try {
     await page.goto(server.baseUrl);
@@ -209,13 +210,13 @@ test('codes restore both roles across origins and restart', async ({ browser }) 
   const server = await startIsolatedFakeServer({
     initialMatches: [win('h1', 'old-session', false)],
   });
-  const hostContext = await browser.newContext();
-  const guestContext = await browser.newContext();
+  const hostContext = await ruContext(browser);
+  const guestContext = await ruContext(browser);
   await seedProfile(hostContext, { profileId: PROFILE_ID, nick: 'С победами', color: 'p-1' });
   const host = await hostContext.newPage();
   const guest = await guestContext.newPage();
-  const restoredHostContext = await browser.newContext();
-  const restoredGuestContext = await browser.newContext();
+  const restoredHostContext = await ruContext(browser);
+  const restoredGuestContext = await ruContext(browser);
   try {
     await host.goto(server.hostUrl);
     await submitLegacyDraft(host, 'С победами');
@@ -263,7 +264,8 @@ test('codes restore both roles across origins and restart', async ({ browser }) 
 // protects=manual authentication when browser storage is unavailable and invalid code rejection; fails_when=storage exceptions prevent login or malformed input acquires a seat; why_new=storage errors and the raw 64-character limit were untested; seam=none; no_claim=does not simulate every browser privacy mode
 test('manual login works without storage and rejects malformed codes', async ({ browser }) => {
   const server = await startIsolatedFakeServer();
-  const original = await browser.newContext();
+  const original = await ruContext(browser);
+  // Without storage the app falls back to English; do not seed this context.
   const privateContext = await browser.newContext();
   const host = await original.newPage();
   try {
@@ -281,17 +283,18 @@ test('manual login works without storage and rejects malformed codes', async ({ 
     const page = await privateContext.newPage();
     await page.goto(server.alternateBaseUrl);
     const tooLong = `${' '.repeat(33)}${code}`;
-    await page.getByLabel('Код профиля').fill(tooLong);
-    await expect(page.getByLabel('Код профиля')).toHaveValue(tooLong);
-    await expect(page.getByRole('button', { name: 'Войти по коду', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Настройки партии', exact: true })).toHaveCount(
-      0,
-    );
-    await page.getByLabel('Код профиля').fill(code);
-    await page.getByRole('button', { name: 'Войти по коду', exact: true }).click();
-    await expectLobbyPlayers(page, 1);
+    await page.getByLabel('Profile code').fill(tooLong);
+    await expect(page.getByLabel('Profile code')).toHaveValue(tooLong);
+    await expect(
+      page.getByRole('button', { name: 'Sign in with a code', exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Match settings', exact: true })).toHaveCount(0);
+    await page.getByLabel('Profile code').fill(code);
+    await page.getByRole('button', { name: 'Sign in with a code', exact: true }).click();
+    const stage = page.getByRole('region', { name: 'Lobby stage' });
+    await expect(stage.getByText(/^Players 1\/8 · AI /u)).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel('Код профиля')).toBeVisible();
+    await expect(page.getByLabel('Profile code')).toBeVisible();
     expect(registry(server.dataDir)).toHaveLength(1);
   } finally {
     await original.close();
@@ -303,9 +306,9 @@ test('manual login works without storage and rejects malformed codes', async ({ 
 // Value: protects=B5 and displaced-page controls/credential isolation: another device resumes the submitted active-round seat and displaces its old connection; fails_when=the guess disappears, another seat is created, or the old page reconnects; why_new=active-seat takeover must preserve submitted input on a different device; seam=none; no_claim=fake maps do not test Google Maps or model quality
 test('code takeover retains an active submitted guess', async ({ browser }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const hostContext = await browser.newContext();
-  const guestContext = await browser.newContext();
-  const replacementContext = await browser.newContext();
+  const hostContext = await ruContext(browser);
+  const guestContext = await ruContext(browser);
+  const replacementContext = await ruContext(browser);
   const host = await hostContext.newPage();
   const guest = await guestContext.newPage();
   try {
@@ -349,8 +352,8 @@ test('code takeover retains an active submitted guess', async ({ browser }) => {
 // Value: protects=B6/B7 and logout without crypto.randomUUID: identical display values remain independent seats and explicit logout propagates before switching profiles; fails_when=names reclaim seats or another tab restores logged-out credentials; why_new=old tests rejected duplicates and lacked explicit cross-tab logout; seam=none; no_claim=does not establish cross-origin logout propagation
 test('duplicate display values and same-origin logout stay isolated', async ({ browser }) => {
   const server = await startIsolatedFakeServer();
-  const firstContext = await browser.newContext();
-  const secondContext = await browser.newContext();
+  const firstContext = await ruContext(browser);
+  const secondContext = await ruContext(browser);
   const first = await firstContext.newPage();
   const second = await secondContext.newPage();
   try {
@@ -396,8 +399,8 @@ test('profile edits accept occupied values and code remains visible during a mat
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const hostContext = await browser.newContext();
-  const guestContext = await browser.newContext();
+  const hostContext = await ruContext(browser);
+  const guestContext = await ruContext(browser);
   const host = await hostContext.newPage();
   const guest = await guestContext.newPage();
   try {
@@ -478,10 +481,10 @@ test('six-hour badges span every phase and individual bot resets survive restart
       win('b3', 'bot-e2e-2', true),
     ],
   });
-  const context = await browser.newContext();
+  const context = await ruContext(browser);
   await seedProfile(context, { profileId: PROFILE_ID, nick: 'С победами', color: 'p-1' });
   const host = await context.newPage();
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await host.goto(server.hostUrl);
     await submitLegacyDraft(host, 'С победами');
@@ -540,7 +543,7 @@ test('unreadable match history warns the room while play remains available', asy
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1, unreadableHistory: true });
-  const page = await browser.newPage();
+  const page = await ruPage(browser);
   try {
     await join(page, server.hostUrl, 'История');
     await expect(page.getByRole('alert')).toContainText(/побед|истори/i);
@@ -557,7 +560,7 @@ test('fresh invitation fragments recover code selection, logout and rejected cac
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const context = await browser.newContext();
+  const context = await ruContext(browser);
   const page = await context.newPage();
   try {
     await page.goto(server.guestUrl);
@@ -631,8 +634,8 @@ test('midmatch spectators see their initial code and read-only Enter sends no up
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const host = await browser.newPage();
-  const spectator = await browser.newPage();
+  const host = await ruPage(browser);
+  const spectator = await ruPage(browser);
   const updates: string[] = [];
   spectator.on('websocket', (socket) => {
     socket.on('framesent', ({ payload }) => {
@@ -675,8 +678,8 @@ test('expired unjoined invitation reconnect accepts an existing profile code', a
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const existingContext = await browser.newContext();
-  const newcomerContext = await browser.newContext();
+  const existingContext = await ruContext(browser);
+  const newcomerContext = await ruContext(browser);
   const existing = await existingContext.newPage();
   const newcomer = await newcomerContext.newPage();
   try {
@@ -761,8 +764,8 @@ test('delayed same-origin logout preserves a newer profile and seat credentials'
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const sharedContext = await browser.newContext();
-  const otherContext = await browser.newContext();
+  const sharedContext = await ruContext(browser);
+  const otherContext = await ruContext(browser);
   const first = await sharedContext.newPage();
   const other = await otherContext.newPage();
   const oldTab = await sharedContext.newPage();
@@ -828,7 +831,7 @@ test('delayed logout clears credentials re-saved by the logged-out profile recon
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const context = await browser.newContext();
+  const context = await ruContext(browser);
   const first = await context.newPage();
   const oldTab = await context.newPage();
   try {
@@ -885,9 +888,9 @@ test('host can free an offline lobby seat and the guest can return by code', asy
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
-  const returned = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
+  const returned = await ruPage(browser);
   try {
     await join(host, server.hostUrl, 'Хост');
     await guest.goto(server.guestUrl);

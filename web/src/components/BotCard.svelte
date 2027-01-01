@@ -1,14 +1,11 @@
 <script lang="ts">
+  import { botCopy as ui, botReason } from '../i18n/bots';
+
   import Avatar from './Avatar.svelte';
   import BotJournal from './BotJournal.svelte';
   import BotAccounting from './BotAccounting.svelte';
-  import {
-    formatDistanceRu,
-    formatPointsRu,
-    formatSecondsOnly,
-    formatTurnsRu,
-  } from '../i18n/format';
-  import { RU } from '../i18n/ru';
+  import { formatDistance, formatPoints, formatSecondsOnly, formatTurns } from '../i18n/format';
+  import { UI } from '../i18n/messages';
   import type { LoadArchivedFrame } from '../lib/statistics';
   import type { CardEntry } from '../lib/journal-reader';
 
@@ -41,18 +38,18 @@
       size="sm"
     />
     <h3 class="bot-name">
-      {legacy ? `Объяснение · ${entry.name}` : entry.name}
+      {legacy ? `${ui.explanation} · ${entry.name}` : entry.name}
       {#if entry.journal?.style === 'detective'}
-        <span class="style-tag">{RU.playStyle.detective}</span>
+        <span class="style-tag">{UI.playStyle.detective}</span>
       {/if}
     </h3>
     <p class="metrics">
-      {formatPointsRu(entry.roundScore)}
+      {formatPoints(entry.roundScore)}
       {#if entry.distanceKm !== null}
-        · {formatDistanceRu(entry.distanceKm)}
+        · {formatDistance(entry.distanceKm)}
       {/if}
       {#if entry.turnsUsed !== undefined}
-        · {formatTurnsRu(entry.turnsUsed)}
+        · {formatTurns(entry.turnsUsed)}
       {/if}
       {#if entry.elapsedMs !== undefined}
         · {formatSecondsOnly(entry.elapsedMs / 1000)}
@@ -61,26 +58,26 @@
   </div>
 
   {#if recovered}
-    <p class="muted">Журнал восстановлен из записей этой партии. Снимки не сохранились.</p>
+    <p class="muted">{ui.recovered}</p>
   {/if}
   <BotJournal {entry} {legacy} {loadArchivedFrame} bind:open={expanded} />
   {#if entry.lat !== null && entry.lng !== null}
     <p class="coordinates">{entry.lat.toFixed(5)}, {entry.lng.toFixed(5)}</p>
   {:else if entry.lat === null && entry.distanceKm !== null && (legacy || loadArchivedFrame)}
-    <p class="muted">Отметка не сохранилась</p>
+    <p class="muted">{ui.lostPin}</p>
   {:else if !legacy}
-    <p class="muted">{RU.results.noBotGuess}</p>
+    <p class="muted">{UI.results.noBotGuess}</p>
   {/if}
   {#if entry.quip}<blockquote dir="auto">«{entry.quip}»</blockquote>{/if}
   {#if entry.turnsUsed === 0 && entry.lat !== null && entry.lng !== null}
-    <p class="muted">{RU.results.noMovesMade}</p>
+    <p class="muted">{UI.results.noMovesMade}</p>
   {/if}
   {#if entry.terminationReason && entry.terminationReason !== 'normal'}
-    <p class="muted">Статус: {entry.terminationReason}</p>
+    <p class="muted">{ui.status}: {botReason(entry.terminationReason)}</p>
   {/if}
   {#if entry.diagnosticsTail && entry.terminationReason !== 'normal'}
     <details class="diag" bind:open={diagnostics}>
-      <summary>Диагностика</summary>
+      <summary>{ui.diagnostics}</summary>
       <pre>{entry.diagnosticsTail}</pre>
     </details>
   {/if}

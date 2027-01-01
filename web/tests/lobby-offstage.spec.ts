@@ -1,5 +1,6 @@
 import { closeLobbyDialog } from './lobby-navigation';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 
 async function enter(page: Page, invitation: string, name: string): Promise<void> {
@@ -77,7 +78,7 @@ test('an off-page actor leaves a gesture notice until the viewer chooses to see 
 }) => {
   const room = await startIsolatedFakeServer({ seedBot: true });
   const pages = await Promise.all(
-    Array.from({ length: 4 }, () => browser.newPage({ reducedMotion: 'reduce' })),
+    Array.from({ length: 4 }, () => ruPage(browser, { reducedMotion: 'reduce' })),
   );
   const [host, guest, mars, venus] = pages as [Page, Page, Page, Page];
   try {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fitNmpzWidth } from '../lib/nmpz-viewport';
   import type { NmpzFrameView } from '../../../shared/nmpz';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   let {
     frame,
@@ -25,7 +25,7 @@
   {#key loadAttempt}
     <img
       src={frame.url}
-      alt={RU.round.nmpzFrame}
+      alt={UI.round.nmpzFrame}
       draggable="false"
       onload={(event) => {
         const image = event.currentTarget;
@@ -49,8 +49,8 @@
 
 {#if failed}
   <div class="retry-panel panel">
-    <p role="alert">{RU.round.nmpzDownloadError}</p>
-    <button type="button" class="btn" onclick={retry}>{RU.round.nmpzDownloadRetry}</button>
+    <p role="alert">{UI.round.nmpzDownloadError}</p>
+    <button type="button" class="btn" onclick={retry}>{UI.round.nmpzDownloadRetry}</button>
   </div>
 {/if}
 

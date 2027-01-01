@@ -1,9 +1,17 @@
 <script lang="ts">
+  import { diagnosticText as defaultText } from '../i18n/shell';
   import { Info } from '@lucide/svelte';
   import DiagnosticsInfo from './DiagnosticsInfo.svelte';
 
-  let { checked = $bindable(), disabled = false }: { checked: boolean; disabled?: boolean } =
-    $props();
+  let {
+    checked = $bindable(),
+    disabled = false,
+    diagnosticText = defaultText,
+  }: {
+    checked: boolean;
+    disabled?: boolean;
+    diagnosticText?: typeof defaultText;
+  } = $props();
   const tipId = $props.id();
   let open = $state(false);
   let trigger: HTMLButtonElement;
@@ -30,12 +38,12 @@
   <div class="row">
     <label>
       <input type="checkbox" data-testid="diagnostics-consent" required {disabled} bind:checked />
-      Согласен на отправку диагностики на сервер игры
+      {diagnosticText.consent}
     </label>
     <button
       bind:this={trigger}
       type="button"
-      aria-label="О диагностике"
+      aria-label={diagnosticText.about}
       aria-describedby={tipId}
       onmouseenter={show}
       onmouseleave={() => {
@@ -48,12 +56,10 @@
       <Info size={21} aria-hidden="true" />
     </button>
     <div id={tipId} role="tooltip" hidden={!open}>
-      Для улучшения стабильности и производительности игры на сервер отправляются сведения об
-      ошибках, частоте кадров, браузере, операционной системе и оборудовании. Данные связаны с вашим
-      игровым именем. Создание комнаты не даёт доступа к этим данным.
+      {diagnosticText.summary}
     </div>
   </div>
-  <DiagnosticsInfo beforeEntry />
+  <DiagnosticsInfo beforeEntry {diagnosticText} />
 </div>
 
 <style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { ChevronLeft, ChevronRight } from '@lucide/svelte';
   let {
     current,
@@ -7,10 +8,10 @@
   }: { current: number; pages: number; onChange: (page: number) => void } = $props();
 </script>
 
-<nav class="paging" aria-label="Страницы сцены">
+<nav class="paging" aria-label={lobby.stagePages}>
   <button
     class="page-btn"
-    aria-label="Предыдущие участники"
+    aria-label={lobby.previous}
     disabled={current === 0}
     onclick={() => {
       onChange(current - 1);
@@ -19,7 +20,7 @@
   <span aria-live="polite" aria-atomic="true">{current + 1} / {pages}</span>
   <button
     class="page-btn"
-    aria-label="Следующие участники"
+    aria-label={lobby.next}
     disabled={current + 1 === pages}
     onclick={() => {
       onChange(current + 1);

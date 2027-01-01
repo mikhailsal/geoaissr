@@ -1,3 +1,4 @@
+import { fakeCardinals, fakeStreetSign } from '../i18n/round';
 import { ASPHALT_900_HEX, PAPER_HEX } from '../../../shared/colors';
 import { REGION_COUNTRIES } from '../../../shared/regions';
 import type { LatLng } from '../../../shared/score';
@@ -312,7 +313,7 @@ const FAKE_SCENE_THEMES: readonly FakeSceneTheme[] = [
     stripe: '#F4F1EA',
     accent: '#A93A2B',
     silhouette: '#2B3038',
-    signText: 'ПРОСПЕКТ · 55°N',
+    signText: fakeStreetSign,
   },
   {
     skyTop: '#3E72A8',
@@ -443,12 +444,6 @@ export function renderFakePanoCanvas(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  const cardinals: Array<{ deg: number; label: string }> = [
-    { deg: 0, label: 'С' },
-    { deg: 90, label: 'В' },
-    { deg: 180, label: 'Ю' },
-    { deg: 270, label: 'З' },
-  ];
   let signRel = wrapLng(120 - heading);
   if (signRel > 180) signRel -= 360;
   if (Math.abs(signRel) <= fov / 2 + 10) {
@@ -463,7 +458,7 @@ export function renderFakePanoCanvas(
     ctx.fillText(theme.signText, sx, sy - 9);
   }
 
-  for (const c of cardinals) {
+  for (const c of fakeCardinals) {
     let d = wrapLng(c.deg - heading);
     if (d > 180) d -= 360;
     if (Math.abs(d) > fov / 2 + 15) continue;

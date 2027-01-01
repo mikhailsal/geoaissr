@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
   import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
   import { getRegionLabel } from '$shared/regions';
@@ -8,7 +10,7 @@
     formatStatsPlace,
     formatStatsRounds,
   } from '../lib/statistics';
-  import { formatNumberRu, formatDistanceRu } from '../i18n/format';
+  import { formatNumber, formatDistance } from '../i18n/format';
   import CountryName from './CountryName.svelte';
   let {
     matches,
@@ -25,15 +27,17 @@
   } = $props();
 </script>
 
-<section class="panel" aria-label="Результаты партий">
+<section class="panel" aria-label={stats.results}>
   <table>
     <thead
       ><tr
-        ><th scope="col">Дата</th><th scope="col">Режим</th><th scope="col">Раунды</th>
-        <th scope="col">Место</th><th scope="col">Очки</th><th scope="col">Средняя дистанция</th><th
-          scope="col">Угадано стран</th
+        ><th scope="col">{stats.date}</th><th scope="col">{stats.mode}</th><th scope="col"
+          >{stats.rounds}</th
         >
-        <th scope="col"><span class="sr-only">Действия</span></th></tr
+        <th scope="col">{stats.rank}</th><th scope="col">{stats.points}</th><th scope="col"
+          >{stats.avgDistance}</th
+        ><th scope="col">{stats.countryHits}</th>
+        <th scope="col"><span class="sr-only">{stats.actions}</span></th></tr
       ></thead
     >
     <tbody>
@@ -53,9 +57,13 @@
           >
           <td>{formatStatsRounds(game, 'count')}</td>
           <td>{formatStatsPlace(game)}</td>
-          <td><strong>{formatNumberRu(game.score)}</strong></td>
-          <td>{m?.averageDistanceKm != null ? formatDistanceRu(m.averageDistanceKm) : '—'}</td>
-          <td>{m?.countryAttempts ? `${m.countryHits} из ${m.countryAttempts}` : '—'}</td>
+          <td><strong>{formatNumber(game.score)}</strong></td>
+          <td>{m?.averageDistanceKm != null ? formatDistance(m.averageDistanceKm) : '—'}</td>
+          <td
+            >{m?.countryAttempts
+              ? `${formatNumber(m.countryHits)} ${stats.outOf} ${formatNumber(m.countryAttempts)}`
+              : '—'}</td
+          >
           <td><StatisticsMatchMenu {game} {excluded} {disabled} {onUpdate} /></td>
         </tr>
       {/each}

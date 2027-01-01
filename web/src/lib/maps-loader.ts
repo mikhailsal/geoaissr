@@ -1,3 +1,4 @@
+import { menuText } from '../i18n/shell';
 import type { Project } from './previous-pins';
 import { Loader } from '@googlemaps/js-api-loader';
 import { ASPHALT_900_HEX, PAPER_HEX } from '../../../shared/colors';
@@ -29,8 +30,7 @@ const authFailureListeners = new Set<(message: string) => void>();
 function installAuthFailureHook(): void {
   const win = window as Window & { gm_authFailure?: () => void };
   win.gm_authFailure = () => {
-    const msg =
-      'Ошибка авторизации ключа Google Maps JS (проверьте ключ и HTTP referrer ограничения)';
+    const msg = menuText.mapAuth;
     for (const cb of authFailureListeners) {
       cb(msg);
     }
@@ -106,7 +106,7 @@ export function buildPinElement(spec: PinOverlaySpec): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.title = spec.label;
-  btn.ariaLabel = spec.label || 'Метка';
+  btn.ariaLabel = spec.label || menuText.pin;
   btn.style.position = 'absolute';
   btn.style.transform = 'translate(-50%, -50%)';
   btn.style.padding = '0';
@@ -332,7 +332,7 @@ export async function mountReusableResultsMap(
           lng: target.lng,
           fillHex: '',
           inkHex: '',
-          label: `${target.label} — открыть панораму в Google Maps`,
+          label: `${target.label} — ${menuText.openPanorama}`,
           isTarget: true,
           onClick: () =>
             window.open(

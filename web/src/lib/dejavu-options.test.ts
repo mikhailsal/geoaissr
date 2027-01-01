@@ -33,7 +33,7 @@ test('pending filter edits hide both counts and only the old shortage until ackn
   const reset = { ...accepted, ...pendingAvailability(accepted), dejavuFilters: {} };
   expect(reset.dejavuCount).toBeUndefined();
   expect(reset.dejavuUnfilteredCount).toBeUndefined();
-  expect(reset.startBlockedReasons).toEqual(['Обновляем число общих панорам…', 'Other blocker']);
+  expect(reset.startBlockedReasons).toEqual(['Updating shared panorama count…', 'Other blocker']);
   expect(snapshotShortage(reset)).toBeNull();
   expect(snapshotShortage(accepted)).toBe(shortage);
   expect(accepted.startBlockedReasons).toContain(shortage);
@@ -44,7 +44,7 @@ test('pending filter edits hide both counts and only the old shortage until ackn
     dejavuFilters: { minDays: 30 },
   };
   expect(applying.dejavuCount).toBeUndefined();
-  expect(applying.startBlockedReasons).toEqual(['Обновляем число общих панорам…']);
+  expect(applying.startBlockedReasons).toEqual(['Updating shared panorama count…']);
   expect(pendingAvailability({ ...accepted, ghostMode: true })).toEqual({});
   expect(pendingAvailability({ ...accepted, map: 'standard' })).toEqual({});
 });

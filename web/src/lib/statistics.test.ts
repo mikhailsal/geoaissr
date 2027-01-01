@@ -44,22 +44,22 @@ test('recorded bonus values take priority and insufficient evidence yields no bo
 test('mixed archives omit unknown Blink movement but retain known details', () => {
   const game = { map: 'cities', region: 'world', moveEnabled: false, blinkSeconds: 3 } as const;
   const cameraModes: ('nmpz' | 'blink')[] = ['nmpz', 'blink'];
-  expect(formatStatsMode({ ...game, cameraModes })).toBe('Города · по очереди: NMPZ, Blink · 3 с');
+  expect(formatStatsMode({ ...game, cameraModes })).toBe('Cities · In order: NMPZ, Blink · 3 s');
   expect(formatStatsMode({ ...game, cameraModes, blinkMoveEnabled: true })).toBe(
-    'Города · по очереди: NMPZ, Blink · 3 с · с перемещением',
+    'Cities · In order: NMPZ, Blink · 3 s · Moving',
   );
 });
 
 test('camera labels describe the selection and order, not the last round', () => {
   const game = { map: 'cities', region: 'world', moveEnabled: false } as const;
-  expect(formatStatsMode(game)).toBe('Города · без перемещения');
+  expect(formatStatsMode(game)).toBe('Cities · No Move');
   const blink = { ...game, blinkSeconds: 5 };
-  expect(formatStatsMode(blink)).toBe('Города · Blink · 5 с · с перемещением');
+  expect(formatStatsMode(blink)).toBe('Cities · Blink · 5 s · Moving');
   expect(formatStatsMode({ ...blink, blinkMoveEnabled: false })).toBe(
-    'Города · Blink · 5 с · без перемещения',
+    'Cities · Blink · 5 s · No Move',
   );
   expect(formatStatsMode({ ...game, cameraModes: ['moving', 'nmpz'] })).toBe(
-    'Города · по очереди: с перемещением, NMPZ',
+    'Cities · In order: Moving, NMPZ',
   );
   expect(
     formatStatsMode({
@@ -69,9 +69,7 @@ test('camera labels describe the selection and order, not the last round', () =>
       blinkSeconds: 7,
       blinkMoveEnabled: false,
     }),
-  ).toBe(
-    'Города · в случайном порядке: с перемещением, без перемещения, NMPZ, Blink · 7 с · без перемещения',
-  );
+  ).toBe('Cities · Random order: Moving, No Move, NMPZ, Blink · 7 s · No Move');
 });
 
 test('Blink NMPZ labels keep the duration and distinguish standalone NMPZ in a cycle', () => {
@@ -84,9 +82,9 @@ test('Blink NMPZ labels keep the duration and distinguish standalone NMPZ in a c
     blinkMoveEnabled: false,
   } as const;
   expect(formatStatsMode({ ...blink, cameraModes: ['blink'], nmpz: true })).toBe(
-    'Города · Blink · 5 с · NMPZ',
+    'Cities · Blink · 5 s · NMPZ',
   );
   expect(
     formatStatsMode({ ...blink, cameraModes: ['nmpz', 'blink'], blinkMoveEnabled: true }),
-  ).toBe('Города · по очереди: NMPZ, Blink · 5 с · NMPZ');
+  ).toBe('Cities · In order: NMPZ, Blink · 5 s · NMPZ');
 });

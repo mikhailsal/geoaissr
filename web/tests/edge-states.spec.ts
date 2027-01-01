@@ -1,5 +1,6 @@
 import { expectLobbyPlayers } from './lobby-navigation';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test, ruContext } from './russian-ui';
 import {
   assertNoHorizontalOverflow,
   startIsolatedFakeServer,
@@ -35,7 +36,7 @@ test('homepage and invalid invitations offer personal-code entry', async ({ page
 
 test('mobile viewport, reconnect banner, and early end match work cleanly', async ({ browser }) => {
   const srv = getServer();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await ruContext(browser, { viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
 
   try {

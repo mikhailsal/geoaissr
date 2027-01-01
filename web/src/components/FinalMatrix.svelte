@@ -1,12 +1,15 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+  import { countryLabel } from '../i18n/geography';
+
   import GhostBadge from './GhostBadge.svelte';
   import { Flag } from '@lucide/svelte';
   import type { MatchResults } from '../lib/match-results';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
   import type { ReplayStandings } from '../lib/replay-standings';
   import { countryFlag } from '../lib/country-flags';
-  import { formatNumberRu } from '../i18n/format';
-  import { formatRoundCamera } from '../i18n/ru';
+  import { formatNumber } from '../i18n/format';
+  import { formatRoundCamera } from '../i18n/messages';
   import DamageResult from './DamageResult.svelte';
   import Avatar from './Avatar.svelte';
   import ReplayPlace from './ReplayPlace.svelte';
@@ -40,13 +43,11 @@
   );
 </script>
 
-<section class="panel matrix-wrap" aria-label="Очки по раундам">
+<section class="panel matrix-wrap" aria-label={resultText.matrix}>
   <header>
-    <h2>Очки по раундам</h2>
-    {#if damageMode}<span class="explanation"
-        >Места — по выживанию. Очки учитывают и раунды после выбытия.</span
-      >{/if}
-    {#if hasBonus}<small><Flag size={14} aria-hidden="true" /> Бонус за страну</small>{/if}
+    <h2>{resultText.matrix}</h2>
+    {#if damageMode}<span class="explanation">{resultText.survival}</span>{/if}
+    {#if hasBonus}<small><Flag size={14} aria-hidden="true" /> {resultText.bonus}</small>{/if}
   </header>
   <div class="table-scroll" class:dense={fin.standings.length > 6}>
     <table class="rounds-matrix" style:--count={roundNums.length}>
@@ -57,32 +58,38 @@
       </colgroup>
       <thead>
         <tr>
-          <th scope="col" class="sticky-col">Участник</th>
+          <th scope="col" class="sticky-col">{resultText.player}</th>
           {#each roundNums as rn (rn)}
             {@const round = rounds.get(rn)}
             {@const flag = round && countryFlag(round.countryName)}
             {@const camera = round?.camera && formatRoundCamera(round.camera)}
-            <th scope="col" aria-label={camera ? `Раунд ${rn} · ${camera}` : `Раунд ${rn}`}>
+            <th
+              scope="col"
+              aria-label={camera
+                ? `${resultText.round} ${rn} · ${camera}`
+                : `${resultText.round} ${rn}`}
+            >
               {#if round}
+                {@const country = countryLabel(round.countryName)}
                 <button
                   class="round-link"
-                  title={round.countryName}
-                  aria-label={`Открыть разбор · ${round.countryName} · Р${rn}`}
+                  title={country}
+                  aria-label={resultText.openReplay(country, rn)}
                   onclick={() => {
                     onReplay(rn);
                   }}
                 >
                   {#if flag}<img data-country-flag src={flag} alt="" width="20" height="15" />{/if}
-                  Р{rn}
+                  {resultText.shortRound}{rn}
                 </button>
                 {#if camera}<div class="camera">{camera}</div>{/if}
-              {:else}Р{rn}{/if}
+              {:else}{resultText.shortRound}{rn}{/if}
               <div class="growth">
                 <RoundGrowthTag compact roundNumber={rn} settings={growth} />
               </div>
             </th>
           {/each}
-          <th scope="col">Итого</th>
+          <th scope="col">{resultText.sum}</th>
         </tr>
       </thead>
       <tbody>
@@ -103,7 +110,7 @@
                 />
                 <span class="participant-name" title={row.name}
                   >{#if row.isGhost}<GhostBadge /><br />{/if}{row.name}
-                  <b class="mobile-total">{formatNumberRu(row.totalScore)}</b></span
+                  <b class="mobile-total">{formatNumber(row.totalScore)}</b></span
                 >
               </div>
               {#if damageMode}
@@ -124,11 +131,11 @@
                 {#if !damageMode || seat}<ReplayPlace {standing} />{/if}
                 {#if standing?.damage}
                   {@const health = standing.damage}
-                  <span class="hp">{formatNumberRu(health.health)} HP</span>
-                  {#if health.damage}<span class="loss">−{formatNumberRu(health.damage)} HP</span
+                  <span class="hp">{formatNumber(health.health)} HP</span>
+                  {#if health.damage}<span class="loss">−{formatNumber(health.damage)} HP</span
                     >{/if}
                   {#if health.eliminatedRound === rn}<span class="loss"
-                      >{health.forfeitedRound ? 'Выход' : 'Нокаут'}</span
+                      >{health.forfeitedRound ? resultText.left : resultText.knockout}</span
                     >{/if}
                 {/if}
                 <CountryBonus compact entry={result} />
@@ -139,7 +146,7 @@
                     type="button"
                     class="cell-btn"
                     aria-haspopup="dialog"
-                    title="Открыть мысли бота в этом раунде"
+                    title={resultText.openThoughts}
                     onclick={(e) => {
                       onInspect(e.currentTarget, rn, row.id);
                     }}
@@ -151,7 +158,7 @@
                 {/if}
               </td>
             {/each}
-            <td><strong>{formatNumberRu(row.totalScore)}</strong></td>
+            <td><strong>{formatNumber(row.totalScore)}</strong></td>
           </tr>
         {/each}
       </tbody>

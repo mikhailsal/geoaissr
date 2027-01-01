@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { roomBots } from './full-room';
 import { assertNoHorizontalOverflow, roundMapReady, startIsolatedFakeServer } from './helpers';
 import { capture } from './results-screens';

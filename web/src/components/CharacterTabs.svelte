@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   let {
     tab = $bindable(),
     showProfile,
@@ -6,17 +8,17 @@
   }: { tab: 'appearance' | 'profile' | 'bot'; showProfile: boolean; showBot: boolean } = $props();
 </script>
 
-<nav aria-label="Разделы персонажа">
+<nav aria-label={stats.characterSections}>
   <button type="button" aria-pressed={tab === 'appearance'} onclick={() => (tab = 'appearance')}
-    >Гардероб</button
+    >{stats.wardrobe}</button
   >
   {#if showProfile}<button
       type="button"
       aria-pressed={tab === 'profile'}
-      onclick={() => (tab = 'profile')}>Профиль</button
+      onclick={() => (tab = 'profile')}>{stats.profile}</button
     >{/if}
   {#if showBot}<button type="button" aria-pressed={tab === 'bot'} onclick={() => (tab = 'bot')}
-      >Настройки ИИ</button
+      >{stats.aiSettings}</button
     >{/if}
 </nav>
 

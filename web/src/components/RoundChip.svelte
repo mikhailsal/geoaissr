@@ -2,7 +2,7 @@
   import type { ClientViewState } from '$shared/protocol';
   import { liveGoalLabel, roundTitle } from '../lib/match-goal';
   import type { RoundGrowthSettings } from '$shared/storage-schemas';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import RoundGrowthTag from './RoundGrowthTag.svelte';
 
   interface Props {
@@ -17,7 +17,7 @@
 </script>
 
 <div class="round-chip panel" class:dynamic={!!label}>
-  <span>{goal ? roundTitle(goal) : RU.round.roundTitle(roundNumber, totalRounds)}</span>
+  <span>{goal ? roundTitle(goal) : UI.round.roundTitle(roundNumber, totalRounds)}</span>
   <RoundGrowthTag {roundNumber} settings={growth} compact={!!label} />
   {#if label}<strong data-testid="live-goal">{label}</strong>{/if}
 </div>

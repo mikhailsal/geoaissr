@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sections, wardrobe } from '../i18n/wardrobe';
   import { onMount, untrack, type Snippet } from 'svelte';
   import { dismissOnBackdrop } from '../lib/dialog';
   import CharacterTabs from './CharacterTabs.svelte';
@@ -45,7 +46,7 @@
   let dialog: HTMLDialogElement;
   let draft = $state(untrack(() => ({ ...appearance })));
   const look = $derived(readOnly ? appearance : draft);
-  let group = $state('Образ');
+  let group = $state(sections.look);
   let slot = $state<AvatarSlot>('outfit');
   let content = $state<HTMLDivElement>();
   const slots = $derived(groups.find((g) => g.name === group)?.slots ?? []);
@@ -78,16 +79,17 @@
 >
   <header>
     <h2 id="wardrobe-heading">
-      <span class:inactive={tab !== 'appearance'}>Гардероб: {name}</span>
-      {#if profile}<span class:inactive={tab !== 'profile'}>Профиль</span>{/if}
-      {#if botSettings}<span class:inactive={tab !== 'bot'}>Настройки ИИ · {name}</span>{/if}
+      <span class:inactive={tab !== 'appearance'}>{wardrobe.title}: {name}</span>
+      {#if profile}<span class:inactive={tab !== 'profile'}>{wardrobe.profile}</span>{/if}
+      {#if botSettings}<span class:inactive={tab !== 'bot'}>{wardrobe.aiSettings} · {name}</span
+        >{/if}
     </h2>
     {#if profile || botSettings}<CharacterTabs
         bind:tab
         showProfile={!!profile}
         showBot={!!botSettings}
       />{/if}
-    <button type="button" class="btn icon" aria-label="Закрыть гардероб" onclick={closeDialog}
+    <button type="button" class="btn icon" aria-label={wardrobe.dismiss} onclick={closeDialog}
       ><X size={20} aria-hidden="true" /></button
     >
   </header>
@@ -102,13 +104,13 @@
           class="btn"
           disabled={readOnly}
           onclick={() => (draft = shuffle(draft))}
-          ><Dices size={18} aria-hidden="true" /> Случайный образ</button
+          ><Dices size={18} aria-hidden="true" /> {wardrobe.random}</button
         >
         <button
           type="button"
           class="btn icon"
-          aria-label="Вернуть сохранённый образ"
-          title="Вернуть сохранённый образ"
+          aria-label={wardrobe.restore}
+          title={wardrobe.restore}
           disabled={readOnly}
           onclick={() => (draft = { ...appearance })}
           ><RotateCcw size={18} aria-hidden="true" /></button
@@ -118,7 +120,7 @@
     {#if profile}<div class="settings" hidden={tab !== 'profile'}>{@render profile()}</div>{/if}
     {#if botSettings}<div class="settings" hidden={tab !== 'bot'}>{@render botSettings()}</div>{/if}
     <div class="inspector" hidden={tab !== 'appearance'}>
-      <div class="sections" role="group" aria-label="Разделы гардероба">
+      <div class="sections" role="group" aria-label={wardrobe.sections}>
         {#each groups as categoryGroup (categoryGroup.name)}
           <button
             type="button"
@@ -131,7 +133,7 @@
       </div>
       <div class="content" bind:this={content}>
         {#if slots.length}
-          <div class="subnav" role="group" aria-label="Настройки раздела">
+          <div class="subnav" role="group" aria-label={wardrobe.sectionOptions}>
             {#each slots as field (field)}
               <button type="button" aria-pressed={field === slot} onclick={() => (slot = field)}
                 >{slotNames[field]}</button
@@ -148,21 +150,21 @@
           />
         {:else}
           <fieldset class="bases">
-            <legend>Основа персонажа</legend>
+            <legend>{wardrobe.base}</legend>
             <button
               type="button"
               disabled={readOnly}
               aria-pressed={look.base === 'human'}
-              onclick={() => (draft = { ...draft, base: 'human' })}>Человек</button
+              onclick={() => (draft = { ...draft, base: 'human' })}>{wardrobe.human}</button
             >
             <button
               type="button"
               disabled={readOnly}
               aria-pressed={look.base === 'robot'}
-              onclick={() => (draft = { ...draft, base: 'robot' })}>Робот</button
+              onclick={() => (draft = { ...draft, base: 'robot' })}>{wardrobe.robot}</button
             >
           </fieldset>
-          <h3>Готовые образы</h3>
+          <h3>{wardrobe.presets}</h3>
           <div class="presets">
             {#each presets as preset, index (preset.id)}
               <button
@@ -352,6 +354,7 @@
     gap: var(--sp-2);
   }
   .preset {
+    overflow-wrap: anywhere;
     position: relative;
     align-content: start;
     display: grid;

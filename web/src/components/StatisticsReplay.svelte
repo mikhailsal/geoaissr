@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import { tick } from 'svelte';
   import { archivedResults } from '../lib/match-results';
-  import { formatRoundsRu } from '../i18n/format';
-  import { getRegionLabel } from '$shared/regions';
+  import { formatRounds } from '../i18n/format';
+  import { regionLabel } from '../i18n/geography';
   import FinalSummary from './FinalSummary.svelte';
   import FinalMatrix from './FinalMatrix.svelte';
   import { archiveScale } from '../lib/team-score-scale';
@@ -21,7 +23,7 @@
   import { ReplayInspection } from '../lib/replay-inspection.svelte';
   import ReplayAnswer from './ReplayAnswer.svelte';
   import ReplayMap from './ReplayMap.svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   let {
     match,
@@ -102,8 +104,8 @@
     [
       formatMatchDate(match.endedAt),
       formatStatsMode(match),
-      ...(match.countryBonus ? [RU.round.countryRule(match.countryBonus)] : []),
-      ...(match.roundGrowth ? [RU.round.growthRule(match.roundGrowth)] : []),
+      ...(match.countryBonus ? [UI.round.countryRule(match.countryBonus)] : []),
+      ...(match.roundGrowth ? [UI.round.growthRule(match.roundGrowth)] : []),
     ].join(' · '),
   );
 
@@ -113,11 +115,11 @@
   }
 </script>
 
-<section class="archive-summary" aria-label="Итоги матча">
+<section class="archive-summary" aria-label={stats.matchSummary}>
   <div class="match-info">
     <strong>{formatMatchDate(match.endedAt)}</strong>
     <span
-      >{formatStatsMode(match)} · {getRegionLabel(match.region)} · {formatRoundsRu(
+      >{formatStatsMode(match)} · {regionLabel(match.region)} · {formatRounds(
         match.playedRounds,
       )}</span
     >
@@ -127,7 +129,7 @@
       onclick={() => {
         showRound(round?.roundNumber ?? 1);
       }}
-      disabled={!round}>К разбору</button
+      disabled={!round}>{stats.jumpToReplay}</button
     >
   </div>
   <FinalSummary
@@ -147,8 +149,7 @@
   {/if}
   {#if incomplete}
     <p class="muted">
-      В архиве сохранились не все ответы. Итоговые места и очки взяты из записи матча. Прочерк
-      означает, что данных нет.
+      {stats.partialReplay}
     </p>
   {/if}
   {#if fin.standings.length && fin.rounds.length}
@@ -179,7 +180,7 @@
   >
     {#if round}
       {#if !round.hasArchivedAnswers || round.missingScoreIds?.length}
-        <p class="muted">В этой старой партии отметки игроков не сохранились.</p>
+        <p class="muted">{stats.noPins}</p>
       {/if}
       {#each orderedEntries as entry (entry.id)}
         <ReplayAnswer
@@ -198,7 +199,7 @@
     {/if}
   </ReplayMap>
   {#if !round}
-    <p class="empty">Раунды этой партии не сохранились.</p>
+    <p class="empty">{stats.noRounds}</p>
   {/if}
 </section>
 {#if inspection.opening && inspectedRound && bots.length}

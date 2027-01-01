@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rules } from '../i18n/lobby';
   import type { ClientViewState, LobbySettingsPatch } from '$shared/protocol';
   import {
     DEFAULT_SCORE_TARGET,
@@ -7,7 +8,7 @@
     MAX_MATCH_ROUNDS,
     type WinCondition,
   } from '$shared/storage-schemas';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { readLobbyNumber } from '../lib/lobby-number';
 
   interface Props {
@@ -20,16 +21,16 @@
 
   const condition = $derived(view.winCondition ?? 'rounds');
   const fields = {
-    rounds: { setting: 'rounds', label: RU.lobby.roundsLabel, id: 'rounds', max: MAX_MATCH_ROUNDS },
+    rounds: { setting: 'rounds', label: UI.lobby.roundsLabel, id: 'rounds', max: MAX_MATCH_ROUNDS },
     score: {
       setting: 'scoreTarget',
-      label: 'Цель (очки)',
+      label: rules.target,
       id: 'score-target',
       max: MAX_GOAL_VALUE,
     },
     damage: {
       setting: 'startingHealth',
-      label: 'Начальное здоровье',
+      label: rules.health,
       id: 'starting-health',
       max: MAX_GOAL_VALUE,
     },
@@ -45,7 +46,7 @@
 </script>
 
 <label class="selector">
-  <span>Условие победы</span>
+  <span>{rules.win}</span>
   <select
     class="field-select"
     data-testid="win-condition"
@@ -55,23 +56,19 @@
       onUpdateLobby({ winCondition: e.currentTarget.value as WinCondition });
     }}
   >
-    <option value="rounds">По количеству раундов</option>
-    <option value="score">До достижения цели</option>
-    <option value="damage">Последний выживший</option>
+    <option value="rounds">{rules.rounds}</option>
+    <option value="score">{rules.score}</option>
+    <option value="damage">{rules.damage}</option>
   </select>
 </label>
 
 {#if condition === 'score'}
   <p>
-    Для победы нужно набрать не меньше указанного числа очков и закончить раунд единоличным лидером.
-    При ничьей игра продолжается.
+    {rules.scoreHint}
   </p>
 {:else if condition === 'damage'}
   <p>
-    Нужно минимум два игрока. ИИ тоже участвуют. Урон за раунд равен отставанию в очках от лучшего
-    из выживших. Без здоровья можно играть за очки, но победить уже нельзя. Если покинуть комнату до
-    конца матча, здоровье обнулится и не восстановится при возвращении. Закрытие вкладки сохраняет
-    место.
+    {rules.damageHint}
   </p>
 {/if}
 

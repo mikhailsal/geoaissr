@@ -1,51 +1,15 @@
-import type { DifficultyPreset, PersonalityPreset } from '$shared/bot-tools';
-import type { PlayedCamera } from '$shared/camera';
 import type { CountryBonusSettings, RoundGrowthSettings } from '$shared/storage-schemas';
 import { MAX_ROUND_SCORE } from '../../../shared/score';
-import { formatNumberRu, formatPercentRu, formatPointsRu, formatRoundsRu } from './format';
+import type { EN } from './en';
+import { russianFormat } from './format';
 
-export const PRESET_LABELS: Record<DifficultyPreset, string> = {
-  novice: 'Новичок',
-  amateur: 'Любитель',
-  master: 'Мастер',
-  custom: 'Свои настройки',
-};
-
-/** The shutter and both replays name the same draw, even for incomplete old records. */
-export function formatRoundCamera(camera: PlayedCamera): string {
-  const labels = {
-    moving: RU.lobby.cameraMoving,
-    stationary: RU.lobby.cameraStationary,
-    nmpz: RU.lobby.cameraNmpz,
-  };
-  if (camera.mode !== 'blink') return labels[camera.mode];
-  const parts: string[] = [RU.lobby.cameraBlink];
-  if (camera.seconds !== undefined) parts.push(`${camera.seconds} с`);
-  if (camera.movement) {
-    const name = labels[camera.movement];
-    parts.push(camera.movement === 'nmpz' ? name : name.toLowerCase());
-  }
-  return parts.join(' · ');
-}
+const { formatNumber, formatPercent, formatPoints, formatRounds } = russianFormat;
 
 function notPressedReady(names: readonly string[]): string {
   return `${names.join(', ')} ${names.length === 1 ? 'ещё не нажал(а)' : 'ещё не нажали'} «Готов».`;
 }
 
-export const PERSONALITY_LABELS: Record<PersonalityPreset, string> = {
-  neutral: 'Нейтральный',
-  braggart: 'Хвастун',
-  humble: 'Скромник',
-  scientist: 'Учёный',
-};
-
-export const EFFORT_LABELS = {
-  low: 'Низкий',
-  medium: 'Средний',
-  high: 'Высокий',
-} as const;
-
-export const RU = {
+export const RUSSIAN = {
   appName: 'geoaissr',
   fakeModeBadge: 'Тестовый режим',
   connection: {
@@ -128,8 +92,8 @@ export const RU = {
     roundGrowthStartRound: 'Начиная с раунда',
     roundGrowthHint: (percent: number, start: number, rounds: number, lastMax: number) =>
       start > rounds
-        ? `В партии ${formatRoundsRu(rounds)}, а очки растут не раньше второго: прироста не будет.`
-        : `С раунда ${start} каждый раунд стоит на ${percent}% больше предыдущего, потолок бонуса за страну растёт так же. В последнем раунде за расстояние можно получить до ${formatNumberRu(lastMax)} очков вместо ${formatNumberRu(MAX_ROUND_SCORE)}.`,
+        ? `В партии ${formatRounds(rounds)}, а очки растут не раньше второго: прироста не будет.`
+        : `С раунда ${start} каждый раунд стоит на ${percent}% больше предыдущего, потолок бонуса за страну растёт так же. В последнем раунде за расстояние можно получить до ${formatNumber(lastMax)} очков вместо ${formatNumber(MAX_ROUND_SCORE)}.`,
     pushEnabled: 'Пуш: сократить время после ответа',
     pushSecondsLabel: 'Оставить после пуша (с)',
     pushSecondsHint: 'От 1 до 60 с',
@@ -174,9 +138,13 @@ export const RU = {
     actionFailed: 'Не получилось. Повторите',
     actionArea: 'Начало партии',
     waitForHost: (name?: string) => (name ? `Ждём хоста: ${name}` : 'Ждём хоста'),
-    notReadyBody: (names: string[], unready: string[] = []) => {
+    notReadyBody: (names: string[], unready?: string[]) => {
       const readers = `${names.join(', ')} ${names.length === 1 ? 'ещё смотрит' : 'ещё смотрят'} итоги партии.`;
-      return [readers, unready.length ? notPressedReady(unready) : '', 'Точно начинаем новую игру?']
+      return [
+        readers,
+        unready?.length ? notPressedReady(unready) : '',
+        'Точно начинаем новую игру?',
+      ]
         .filter(Boolean)
         .join(' ');
     },
@@ -191,15 +159,15 @@ export const RU = {
     nmpzDownloadRetry: 'Загрузить кадр снова',
     roundTitle: (cur: number, total: number) => `раунд ${cur} из ${total}`,
     /** The round's total growth over round 1: at 5 % round 3 reads «очки +10,3%». */
-    growthTag: (factor: number) => `очки +${formatPercentRu((factor - 1) * 100)}%`,
+    growthTag: (factor: number) => `очки +${formatPercent((factor - 1) * 100)}%`,
     countryRule: (rules: CountryBonusSettings) =>
       rules.countryBonusEnabled
-        ? `за страну ×${String(rules.countryMultiplier).replace('.', ',')}, потолок умножения ${formatPointsRu(rules.countryScoreCap)}`
+        ? `за страну ×${String(rules.countryMultiplier).replace('.', ',')}, потолок умножения ${formatPoints(rules.countryScoreCap)}`
         : 'без бонуса за страну',
     growthRule: (growth: RoundGrowthSettings) =>
       `рост очков +${growth.roundGrowthPercent}% за раунд с раунда ${growth.roundGrowthStartRound}`,
     growthTitle: (max: number) =>
-      `Очки раунда выросли: за расстояние до ${formatNumberRu(max)} вместо ${formatNumberRu(MAX_ROUND_SCORE)}`,
+      `Очки раунда выросли: за расстояние до ${formatNumber(max)} вместо ${formatNumber(MAX_ROUND_SCORE)}`,
     loadingPano: 'Загружаем панораму…',
     loadingResults: 'Подводим итоги раунда…',
     waitingForPlayers: (names: readonly string[]) => `Ждём: ${names.join(', ')}`,
@@ -297,4 +265,4 @@ export const RU = {
     botCardFailed: 'Не удалось загрузить мысли бота.',
     matchWriteErr: 'Партия не записана в историю. На экране итог верный',
   },
-} as const;
+} as const satisfies typeof EN;
