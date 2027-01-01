@@ -6,9 +6,9 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 
 ### Maps: follow-ups after the maps and regions release
 
-**What:** Items left open when the maps and the «Карта» and «Регион» split shipped in 0.4.0.
+**What:** Items left open when maps shipped in 0.4.0 and the lobby split map and region selection. The original Russian controls are now labeled «Map» and «Region» in English.
 
-- The «Ретро» map plays the 28 countries of `server/maps/retro.data.json`, measured in November 2026. Google keeps replacing old panoramas, so the list shrinks with time: rerun `bun run scan:retro` (about half an hour of free metadata lookups) when retro rounds get slow, then `bun run build:map-availability`.
+- The «Retro» map plays the 28 countries of `server/maps/retro.data.json`, measured in November 2026. Google keeps replacing old panoramas, so the list shrinks with time: rerun `bun run scan:retro` (about half an hour of free metadata lookups) when retro rounds get slow, then `bun run build:map-availability`.
 - A country near the bar of the retro measurement (5 old panoramas in 480 lookups) comes and goes between scans. Mexico and South Africa found 7 to 9 in two runs and fell under the bar in the third, so they are off the map, and with South Africa the retro map has no country in Africa. More lookups for the countries near the bar would make the list steadier (`scripts/scan-retro.ts`).
 - The cities builder keeps an urban centre only when a known place of 150 thousand people or more sits in its outline. That drops the dense countryside of India, Bangladesh and the Nile valley as intended, and with it some real cities whose city proper is small (Chiang Mai). A list of exceptions by name would bring them back (`scripts/build-cities.ts`).
 - `standingToOutline` in `scripts/build-cities.ts` measures the 3 km margin to the outline's vertices, not to its edges. Outlines follow a 1 km grid, so vertices are dense, but a core city beside a long straight edge could still be missed. Measure to the edges.
@@ -18,20 +18,20 @@ Deferred during the review of the `PLAN.md` plan (CEO phase of /autoplan, 2026-1
 - The blue lines of the coverage layer are not official coverage everywhere: in Pakistan, Iran, Egypt, Saudi Arabia and Uzbekistan they are mostly user uploads, and 701 places have lines but no official panorama (Pakistan 39, Iran 39, Egypt 24, Morocco 24). Five covered places stand in countries that are bare on the whole: the city of Kasur in Pakistan and the airports of Goma, Lethem, Tachileik and San Antonio del Táchira, all on a border. Their panoramas may stand across it and still play under the place's country (the border rule above).
 - Since 0.5.6 the round search asks `source=google` and then checks the panorama found with `source=outdoor` at its own spot (`server/location/metadata.ts`). `scan:coverage` and `scan:retro` measured with the old `source=outdoor` search, which misses official panoramas where a user upload stands nearest (every lookup at the Vatican) and took user uploads with «Google» in the author's name for official ones (Papeete, «Google Iran»). Their datasets can only undercount countries, which is safe; rerun both scans. The bots' road walk (`server/bots/road-walk.ts`) still asks `source=outdoor` with the same copyright test, so it accepts such an upload as a step; check the copyright exactly («© <year> Google») there, or use the same two lookups.
 - `scan:places` counts every panorama a place accepts, also one the border rule (`labelCountryIso` in `server/maps/country-label.ts`) gives to the neighbouring country, so a border place can count as covered for a one-country game on panoramas across the border. Live probes on 2026-12-07 found own-country panoramas at all five places that alone open a country (Goma 15 of 18, San Antonio del Táchira 6 of 9, Lethem 6 of 6, Tachileik 5 of 5, Kasur 3 of 3). Apply the label in `measurePlace` (`scripts/scan-places.ts`) with the next full scan.
-- A round search that is running when the host stops the match keeps sending lookups until it finds a place or spends its budget (up to 600 on «Ретро»). The lookups are free, so this costs time only. Cancel the search when the match stops, and give it a time limit.
+- A round search that is running when the host stops the match keeps sending lookups until it finds a place or spends its budget (up to 600 on «Retro»). The lookups are free, so this costs time only. Cancel the search when the match stops, and give it a time limit.
 - A country without polygons in the regions dataset takes the continent of the coast nearest to its biggest settlement (its first airport when it has no settlement), so the whole country is on one continent whichever map asks. Guam and Palau are set to Oceania by hand (`server/maps/countries.ts`). Aruba, Curaçao and the whole of Bonaire, Sint Eustatius and Saba count as South America, next to the coast of Venezuela; Christmas Island and the Cocos Islands count as Asia. Decide whether a table by ISO code should replace the nearest-coast rule.
 - Hargeisa is listed under Somalia in GeoNames, and the regions dataset has Somaliland as a country of its own, so a one-country match in Somaliland has no places on the point maps and Hargeisa plays as Somalia.
 - A country whose outlines all lie on one continent answers for all of its places, so the airports of Melilla and of the Canary Islands play in Europe with Spain, and Easter Island in South America with Chile. Decide whether a detached territory should follow its own position.
 - In `--fake` mode the north and retro maps cut their scene lists (the twelve biggest northern towns, the drawn scenes) before the played countries are taken out, so a fake world match repeats a country at round five. Take the played countries out first.
 - A one-country match on a point map can start on land the outlines do not draw: the Azores and Madeira for Portugal, the Canary Islands for Spain, Easter Island for Chile. The score scale of the region comes from the outlines, so such a round is scored on the diagonal of the mainland. Either measure the diagonal over the places too, or keep these places out of the one-country region.
 - A point map draws a country anew at every lookup, so a place with thin coverage is played less often than its weight says: of two capitals with equal weight, the one found at every lookup is taken about ten times as often as the one found at one lookup in ten. Keeping a drawn country for a few lookups would even this out, at the price of more lookups where many places have no panorama at all (the capitals of Africa already need about 29 a round); it belongs with the coverage-aware availability above.
-- The map note of a bot's start prompt («; карта «Глушь»: …») is put together in `shared/maps.ts` and reaches the prompt files inside `regionLabel`. Give the files the map's name and description as variables of their own with a flag, so the wording can be changed in `server/bots/prompts/` like the rest of the prompt.
+- The map note of a bot's start prompt («; map “Wilderness”: …») is put together in `shared/maps.ts` and reaches the prompt files inside `regionLabel`. Give the files the map's name and description as variables of their own with a flag, so the wording can be changed in `server/bots/prompts/` like the rest of the prompt.
 - GeoNames marks no capital for Israel, Palestine and Western Sahara (Jerusalem is listed as a regional seat), so the capitals map has no place there.
 - The core of three urban centres stands just off their own outline (Goma, and one centre each in Pakistan and South Africa), because no city of 150 thousand people or more is inside it. A round still starts inside the outline, within reach of that core.
-- The place-word guard of the Detective style (`server/bots/detective/guard.ts`) matches a country name by its words. A few names are too short or too ordinary for that and pass: «США», «Чад», «ЮАР», «Того», «Гвинея», «ЦАР». A territory name made of ordinary words («Сан-Марино», «остров Рождества») is caught only when written whole.
+- The old Russian Detective guard missed some short country names and acronyms. The English guard (`server/bots/detective/guard.ts`) recognizes “US” and “USA” and matches compound names such as “San Marino” and “Christmas Island” as phrases. Review short aliases for missed names and false positives.
 - `scripts/build-cities.ts` keeps the outer ring of a city outline and drops its holes, so a probe can fall on a lake or a park inside the outline. The 750 m search then finds the nearest street or misses.
 - `bun run scan:retro` counts a lookup that never reached Google, or that Google answered with `UNKNOWN_ERROR`, as a place without an old panorama. A scan on a bad network can so drop a country near the bar and still look complete. Count such lookups apart and do not rewrite the dataset when they are more than a few.
-- The search counts lookups that failed to reach Google in the order they finish (`server/location/metadata.ts`). In a «Ретро» batch of 12, three lookups that each fail twice finish last and end the round with `GEO_GOOGLE_UNREACHABLE`, although the other nine reached Google. Count per batch in lookup order.
+- The search counts lookups that failed to reach Google in the order they finish (`server/location/metadata.ts`). In a «Retro» batch of 12, three lookups that each fail twice finish last and end the round with `GEO_GOOGLE_UNREACHABLE`, although the other nine reached Google. Count per batch in lookup order.
 - The regions dataset names South Sudan `SDS`, Palestine `PSX` and Western Sahara `SAH`, so `--region country:SSD` is refused. Accept the ISO codes as other names for the same regions.
 - A panorama that lies within reach of a bigger country's place and closer to a settlement of a small neighbour takes the neighbour's label (`server/maps/country-label.ts`): a round in central Rome can be labelled as the Vatican.
 - The ZIP reader of the dataset builders (`scripts/lib/zip.ts`) checks the unpacked length of an entry and not its CRC-32.
@@ -170,7 +170,7 @@ See [the tunnel manager](server/tunnel/cloudflared.ts) and [the startup flow](se
 
 **Cons:** A new state machine transition, extra quota and subscription usage for the replayed round, a temptation to replay unlucky rounds.
 
-**Context:** Proposed by the Codex voice in the design review (`PLAN.md`, "Phase 2. Design review", decision D-3). The first version applies the rule from the item "Round preparation failures": a shared timer and a «Повторить» ("Retry") button on the client. Come back to this if the first match shows that it happens.
+**Context:** Proposed by the Codex voice in the design review (`PLAN.md`, "Phase 2. Design review", decision D-3). The first version applies the rule from the item "Round preparation failures": a shared timer and a «Retry» button on the client. Come back to this if the first match shows that it happens.
 
 **Effort:** S
 **Priority:** P3
@@ -203,7 +203,7 @@ See [the tunnel manager](server/tunnel/cloudflared.ts) and [the startup flow](se
 
 **What:** Four things the round screen redesign left open.
 
-1. The results screen still lays five controls (sound, music, «Профиль», the invitation, the host menu) over its map. Give it the round's one menu button (`collapsed` on `HostMenu`).
+1. The results screen still lays five controls (sound, music, «Profile», the invitation, the host menu) over its map. Give it the round's one menu button (`collapsed` on `HostMenu`).
 2. Add a keyboard action to place a pin on the live guess map and announce the full-screen map as a named dialog.
 3. The player list and the timer use sizes below the 14 px minimum of `DESIGN.md` (statuses 0.75rem, the timer caption 0.78rem). Raise them together with the lobby captions above.
 4. The round's components break at different widths (599, 899 and 1279px here; 600 and 700px elsewhere). Agree on one set and name it in `DESIGN.md`.
@@ -219,7 +219,7 @@ See [the tunnel manager](server/tunnel/cloudflared.ts) and [the startup flow](se
 
 **What:** Let the arms of an emotion ease out over the 240 ms cross-fade when a stunt, a split, a squat dance or boxing starts during it.
 
-**Why:** Press «Помахать» and then «Прыжок»: the waving arm falls to the pose of the stunt in about a tenth of a second, a visible snap next to every other transition of the lobby figures.
+**Why:** Press «Wave» and then «Jump»: the waving arm falls to the pose of the stunt in about a tenth of a second, a visible snap next to every other transition of the lobby figures.
 
 **Context:** `sampleMotion` in `web/src/lib/orbit/timeline.ts` adds the fading emotion as a layer, but a stunt or a loop that leaves the standing stance is mixed at full weight (`composePose` in `web/src/lib/orbit/choreography.ts`), so it covers that layer at once and only the joint smoothing of the animator (about 100 ms) softens the change. Measured on 2026-12-04: the largest wrist step per frame is 0.45 against 0.05 inside a wave; an emotion after an emotion steps 0.11. Thinning the stunt by a weight is not the fix: it would also thin the wind-up of a jump. Found by the pre-landing review of PR #44; the owner chose to release 0.5.0 without it.
 
@@ -247,7 +247,7 @@ The owner put these aside to build the Detective play style first. It shipped in
 
 - A walk that stops at a sharp, tight bend replies that the road ends, although it goes on. A walk that runs out of search time replies that the road is too winding. Both replies should say what really happened.
 - A Street View metadata reply with an error status (for example `OVER_QUERY_LIMIT`) is read as "no panorama here". It should surface as an error.
-- `DESIGN.md` shows step titles without the " · N м" suffix of a long move.
+- `DESIGN.md` shows step titles without the " · N m" suffix of a long move.
 
 **Context:** `server/bots/road-walk.ts`, `moveReplyText` in `server/bots/runner-handlers.ts`, the limits listed in `docs/bot-tools.md`.
 
@@ -256,7 +256,7 @@ The owner put these aside to build the Detective play style first. It shipped in
 
 ### Token usage of `agy` in long rounds
 
-**What:** Read the usage counters of a long `agy` session correctly. In a 110-second Detective round the eyes on `agy` reported `input_tokens` 63 803, `cache_read_tokens` 452 978 and `total_tokens` 65 161. The parser expects the cache reads to be part of the input, as in a one-turn session, refuses the record as `invalid`, and the badge shows «н/д».
+**What:** Read the usage counters of a long `agy` session correctly. In a 110-second Detective round the eyes on `agy` reported `input_tokens` 63 803, `cache_read_tokens` 452 978 and `total_tokens` 65 161. The parser expects the cache reads to be part of the input, as in a one-turn session, refuses the record as `invalid`, and the badge showed the Russian equivalent of «N/A».
 
 **Why:** Every `agy` bot that runs more than a few turns, Intuit or Detective, shows no tokens and no price. Whether `input_tokens` is the uncached input of all turns or the context of the last turn is not known, so the right sum cannot be guessed from one record.
 
@@ -270,7 +270,7 @@ The owner put these aside to build the Detective play style first. It shipped in
 **What:** Small items the review of PR #26 found below the blocking floor. None of them breaks a round.
 
 - Text inside «…» and answers to text requests are never masked, so a place name can reach the brain inside quotes (`server/bots/detective/guard.ts`). The guard also misses names written with mixed alphabets or in scripts it has no list for.
-- The prompts state timings by hand. `detective-brain.txt` says a request with a drive takes «до 30 с», while the eyes get 45 s for it (`detective-eyes.txt` and `server/bots/detective/broker.ts`). The owner tunes these files, so the numbers are left to them.
+- The prompts state timings by hand. The original Russian brain prompt said “up to 30 s” even with a drive. Both English prompts now allow 45 s with a drive. Keep them in sync with `server/bots/detective/broker.ts` when tuning the deadlines.
 - A journal correction is counted as used when a later check refuses the same `ask` (`server/bots/detective/brain.ts`).
 - The bot shows as finished up to 8 s after its brain exits, while the eyes are still reporting tokens (`server/bots/detective/monitor.ts`).
 - `settledIds` and `movesAtDelivery` grow by one entry per request (`server/bots/detective/state.ts`); a round has a few dozen at most.
@@ -287,18 +287,18 @@ The owner put these aside to build the Detective play style first. It shipped in
 
 **What:** Items the outside voices and the adversarial passes of the PR #26 review raised below the blocking floor. The owner chose to record them, not fix them in that PR.
 
-- The `agy` file guard is checked only when the brain first calls a game tool, and a missing record only marks the round «Изоляция зрения не подтверждена»; the round goes on and the guess counts. The eyes process has no such check. A fail-closed option would refuse the brain's guess (or stop it) when the record is missing. The owner kept the warning for now (`server/bots/detective/isolation.ts`, `server/bots/adapters/agy.ts`).
+- The `agy` file guard is checked only when the brain first calls a game tool, and a missing record only marks the round «Vision isolation unconfirmed»; the round goes on and the guess counts. The eyes process has no such check. A fail-closed option would refuse the brain's guess (or stop it) when the record is missing. The owner kept the warning for now (`server/bots/detective/isolation.ts`, `server/bots/adapters/agy.ts`).
 - With a `codex` brain and `agy` eyes, the frames are files in the eyes' directory. The brain runs read-only and without a shell, but its image viewer may still be on, nothing confirms it cannot open those files, and the round is not marked. Check with `bun run test:harness --detective --only codex --eyes agy`, then turn the viewer off or refuse the pair (`server/bots/adapters/codex.ts`, `server/bots/detective/isolation.ts`).
-- An `agy` model whose name ends in an effort (`…-medium`) fixes its own, so the eyes' effort («Усилия глаз», low by default) is dropped and both the round and «Проверить зрение» run at that model's effort. Pick the variant with the chosen effort or refuse the pair, also when the eyes inherit the brain's model (`server/bots/detective/run.ts`, `server/bots/adapters/agy.ts`).
-- The guard keeps any place word that stands next to a script noun, even across punctuation: «Флаг Японии; буквы латинские», «Япония письмо» and «вывеска в Токио буквы» all reach the brain unchanged. Limit the exception to adjectives, as in «грузинское письмо» (`isScriptName` in `server/bots/detective/guard.ts`).
-- The guard knows no Latin city names, and a letter with a diacritic splits a word: «Tokyo», «Zürich» and «Japón» pass. Fold diacritics before matching and add Latin city stems. In the other direction it refuses ordinary words that equal a city stem, such as «дели», «лос» and «рим»; a refused `ask` costs the brain time.
+- An `agy` model whose name ends in an effort (`…-medium`) fixes its own, so the eyes' effort («Eyes effort», low by default) is dropped and both the round and «Test vision» run at that model's effort. Pick the variant with the chosen effort or refuse the pair, also when the eyes inherit the brain's model (`server/bots/detective/run.ts`, `server/bots/adapters/agy.ts`).
+- The Russian guard exempted place names next to script nouns even across punctuation (translated examples: “Flag of Japan; Latin letters”, “Japan writing”, “sign in Tokyo letters”). The English guard limits the exception to demonyms, as in “Georgian script”, separated by whitespace or hyphens (`scriptNeighbor` in `server/bots/detective/guard.ts`).
+- The old guard missed Latin city names and split words at diacritics. The English guard folds accents and includes “Tokyo” and “Zürich”. Review foreign spellings such as “Japón” and ordinary words that double as place names; a refused `ask` costs the brain time.
 - A saved Detective whose eyes CLI is missing is disabled at startup and on any slot edit, although in a round under 90 seconds it would play Intuit with the brain alone. Startup and slot edits should use the round-aware check that the round engine uses (`server/cli/start-runtime.ts`, `server/engine/bot-slot-patch.ts`).
 - Each repeated `observe` renders four new frames that no journal step references; enough repeats can push other frames out of the thumbnail cache. The panoramas themselves are cached, so no Google request is repeated (`server/bots/detective/eyes.ts`, `server/http/thumbs.ts`).
 - When the round deadline finalizes a bot that is waiting for its eyes to exit, the other players do not hear its confirmation cue: `completion.confirmedIds` is built from the state before the finalization (`server/engine/results.ts`).
 - A broken tag inside an inactive `{{#if}}` branch of a prompt file is dropped without an error and shows up only when the bot moves to a harness with the other delivery mode. Check the whole file before choosing branches (`server/bots/prompt-files.ts`).
 - `bun run test:harness --detective` passes when the eyes filed no report and no request was answered, and passes with no harness installed. It should require a report and one answered request, and fail when there is nothing to run (`scripts/test-harness-detective.ts`, `scripts/test-harness.ts`).
 - When the engine throws while it records the bot's finish, the cleanup of the bot (its tokens, handle and work directory) is skipped until the engine stops the bot. Run it in a `finally` (`onBrainExit` in `server/bots/detective/monitor.ts`).
-- A brain that exits cleanly after a checkpoint (an `ask` with `current_guess`, or a refused `final_guess`) is reported as «завершил ход», although its guess was not final. The checkpoint is scored as the fallback guess either way; confirm the label is what the owner wants (`brainOutcome` in `server/bots/detective/monitor.ts`).
+- A brain that exits cleanly after a checkpoint (an `ask` with `current_guess`, or a refused `final_guess`) is reported as «Finished turn», although its guess was not final. The checkpoint is scored as the fallback guess either way; confirm the label is what the owner wants (`brainOutcome` in `server/bots/detective/monitor.ts`).
 - The eyes' model is checked only for length, not against the harness's model list; the brain's model has the same gap (`server/engine/bot-slot-patch.ts`).
 
 **Why:** Recorded so they are not lost. The first item is a decision the owner may revisit; the rest are short fixes.
@@ -310,11 +310,11 @@ The owner put these aside to build the Detective play style first. It shipped in
 
 **What:** Five design notes from the outside review of PR #26.
 
-- «кадр N» in the report and in the answers is plain text. It should open that frame, or say that the frame is missing.
-- In a round under 90 seconds the saved style «Детектив» stays highlighted and its eyes settings stay editable, while the style that will play is a note below the help text. Show «В этой партии: Интуит» next to the selector, with a way to the round length setting.
-- «Запрос N» headings do not say what the request was about. Add a short topic and keep the number and the control check label.
-- The brain's harness and model sit above the style choice, the eyes inside it, and the brain's effort lower down as «Усилия (effort)». Group the two roles under the style choice.
-- The token badge shows a count while only one process has reported; the missing one appears as «н/д» only in the tooltip. Mark the badge as partial until both have reported. The price already stays unknown until then.
+- «frame N» in the report and in the answers is plain text. It should open that frame, or say that the frame is missing.
+- In a round under 90 seconds the saved style «Detective» stays highlighted and its eyes settings stay editable, while the style that will play is a note below the help text. Show «In this match: Intuit» next to the selector, with a way to the round length setting.
+- «Request N» headings do not say what the request was about. Add a short topic and keep the number and the control check label.
+- The brain's harness and model sit above the style choice, the eyes inside it, and the brain's effort lower down as «Brain effort». Group the two roles under the style choice.
+- The token badge shows a count while only one process has reported; the missing one appears as «N/A» only in the tooltip. Mark the badge as partial until both have reported. The price already stays unknown until then.
 
 **Why:** Players check the clues behind a guess through the frames, and the host needs to see which style will play.
 
@@ -391,7 +391,7 @@ The owner played Detective rounds with a real model and is satisfied with how th
 
 ### Match history screen
 
-Past matches, round replays and averages for people and AI opponents are in «Статистика». The all-time wins table is tracked in issue #69.
+Past matches, round replays and averages for people and AI opponents are in «Statistics». The all-time wins table is tracked in issue #69.
 
 **Completed:** v0.4.6 (2026-11-30)
 

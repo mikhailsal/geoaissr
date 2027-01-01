@@ -3,7 +3,9 @@
 ## Language
 
 - All documentation (`*.md`, including this file, `PLAN.md`, `docs/`), commit messages, pull request titles and descriptions, and code comments are written in **English**.
-- The game's user-facing UI strings and server messages shown to players stay in Russian; that is product content, not documentation.
+- Write browser copy in English and supply Russian translations in `web/src/i18n/`. English is the default. **Interface language** is available before sign-in and in settings outside active play. Save `en` or `ru` in browser storage (`geoaissr.uiLanguage`) and reload; this is not a profile or match setting.
+- Write server and CLI messages, bot prompts, tools and frame labels in English. Localize player-facing messages in the browser. Keep names, text quoted from frames and archived journal entries verbatim.
+- **AI reply language** (`replyLanguage`) is a separate host-only match setting. It defaults to English and applies on the next bot launch. Detective requests to the eyes and the eyes’ own reports stay in English. Fake bots always reply in English.
 
 ## Repository layout
 
@@ -37,6 +39,7 @@ Steps 1–2 run first and the rest run in parallel. A failing step prints its ou
    - test file (`*.test.ts`, `*.spec.ts`) <= **1000** lines;
    - function <= **80** lines (`max-lines-per-function: 80`). **Note for tests:** the rule applies to tests too — don't wrap a whole test file in one big `describe(...)`; write top-level `test(...)` calls or split into small blocks.
 7. **Colors (`scripts/check-colors.ts`):** `#rrggbb`, `#rgb`, `rgb(...)` and `rgba(...)` literals are forbidden in `web/src/**/*.svelte`. All colors live only in `web/src/styles/tokens.css` (see [DESIGN.md](./DESIGN.md)).
+8. **Language (`scripts/check-language.ts`):** `bun run check` rejects unexpected Cyrillic. Keep exceptions narrow: Russian translations and localized data, native language names, intentional multilingual and migration fixtures, and historical material such as `CHANGELOG.md` and `PLAN.md`. Do not put Russian copy inline in components.
 
 ## Commands
 
