@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { spinMotion } from '../src/lib/orbit/spin';
 import type { StageMessage, StageState } from '../src/lib/orbit/types';
 import { startIsolatedFakeServer } from './helpers';
@@ -127,7 +128,7 @@ test('a cancelled touch drag keeps the chosen view and the next tap still spins'
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const page = await browser.newPage({ hasTouch: true, viewport: { width: 450, height: 800 } });
+  const page = await ruPage(browser, { hasTouch: true, viewport: { width: 450, height: 800 } });
   try {
     await join(page, server.hostUrl, true);
     const button = await preview(page);

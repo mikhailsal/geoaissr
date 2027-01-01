@@ -1,5 +1,6 @@
 import { expectLobbyPlayers, readyInLobby } from './lobby-navigation';
-import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import { expect, type Page, type WebSocketRoute } from '@playwright/test';
+import { test, ruContext } from './russian-ui';
 import { COUNTDOWN_MS, type ClientMessage, type ServerMessage } from '../../shared/protocol';
 import { audioUrl } from '../src/lib/audio-catalog';
 import { observeAudio, trace } from './audio-observer';
@@ -68,7 +69,7 @@ async function holdReconnectAuth(page: Page) {
 // Value: protects=audio stays paused until a fresh authenticated view and resumes the same music position without replaying missed cues; fails_when=opening the transport makes the stale round audible; why_new=the existing reconnect test resumes in the same phase; seam=none; no_claim=native headless playback does not measure perceived loudness.
 test('reconnect waits for the fresh phase before resuming music', async ({ browser, page }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const guestContext = await browser.newContext();
+  const guestContext = await ruContext(browser);
   try {
     const guest = await guestContext.newPage();
     const socket = await holdReconnectAuth(page);

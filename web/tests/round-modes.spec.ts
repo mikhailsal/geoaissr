@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 import { reachResults, showFinal } from './results-fixture';
@@ -103,7 +104,7 @@ test('mixed results and statistics identify the draw announced at each round sta
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 4, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
@@ -138,7 +139,7 @@ test('single-mode results and statistics do not repeat the camera', async ({
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await reachResults(server, host, guest);
     await showFinal(host, guest);

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LanguagePicker from '../components/LanguagePicker.svelte';
+  import { accountText, shellText } from '../i18n/shell';
   import DiagnosticsInfo from '../components/DiagnosticsInfo.svelte';
   import { UserRoundPlus } from '@lucide/svelte';
   import LobbyDialog from '../components/LobbyDialog.svelte';
@@ -97,7 +99,7 @@
       const { token } = await api<{ token: string }>('account/invite', {});
       result = link('invite', token);
       revocation = result;
-      notice = 'Передайте ссылку только приглашённому игроку.';
+      notice = accountText.privateLink;
     });
   }
   async function revoke(e: SubmitEvent) {
@@ -108,24 +110,18 @@
         token = new URLSearchParams(token.slice(token.indexOf('#') + 1)).get('invite') ?? '';
       await api('account/revoke-invite', { token });
       revocation = '';
-      notice = 'Приглашение отозвано.';
+      notice = accountText.revoked;
     });
   }
   async function load() {
     players = (await api<{ players: Account[] }>('account/players')).players;
   }
   async function host(p: Account) {
-    if (
-      p.canHost &&
-      !window.confirm(
-        `Отозвать права хоста у ${p.login}? Его комната закроется, а приглашения перестанут действовать.`,
-      )
-    )
-      return;
+    if (p.canHost && !window.confirm(accountText.confirmRevoke(p.login))) return;
     await run(async () => {
       await api('account/host', { profileId: p.profileId, canHost: !p.canHost });
       await load();
-      notice = 'Права обновлены.';
+      notice = accountText.updated;
     });
   }
   function revealLink(input: HTMLInputElement) {
@@ -138,7 +134,7 @@
         profileId: p.profileId,
       });
       result = link('reset', token);
-      notice = `Ссылка для сброса пароля: ${p.login}.`;
+      notice = accountText.passwordLink(p.login);
     });
   }
   async function logout(action: 'logout' | 'logout-all') {
@@ -152,22 +148,22 @@
   {#if !onEditProfile && (account.canHost || account.isOwner)}
     <button
       class="btn invite"
-      aria-label="Пригласить игрока"
-      title="Пригласить игрока"
+      aria-label={accountText.invite}
+      title={accountText.invite}
       disabled={busy}
       onclick={() => {
         open = true;
         void invite();
       }}
     >
-      <UserRoundPlus size={20} aria-hidden="true" /><span>Пригласить игрока</span>
+      <UserRoundPlus size={20} aria-hidden="true" /><span>{accountText.invite}</span>
     </button>
   {/if}
   <ProfileButton {name} login={compact ? undefined : account.login} {color} onclick={show} />
 {/if}
 {#if open}
   <LobbyDialog
-    title="Аккаунт"
+    title={shellText.account}
     onClose={() => {
       open = false;
       editing = false;
@@ -181,22 +177,27 @@
       {#if editing}
         <ProfileEditor {name} {color} pending={busy} {error} onSave={save} />
       {:else}
+        {#if canEdit}<LanguagePicker disabled={busy} />{/if}
         <DiagnosticsInfo />
         {#if canEdit}
-          <button type="button" class="btn" disabled={busy} onclick={edit}>Изменить профиль</button>
+          <button type="button" class="btn" disabled={busy} onclick={edit}
+            >{accountText.edit}</button
+          >
         {:else}
-          <p>Имя и цвет можно изменить в лобби или в итогах партии.</p>
+          <p>{accountText.editHint}</p>
         {/if}
         {#if !onEditProfile && activeRoom && !dialogOnly}
-          <a class="btn" href={roomUrl(activeRoom)} onclick={session?.onReturn}>К комнате</a>
+          <a class="btn" href={roomUrl(activeRoom)} onclick={session?.onReturn}
+            >{accountText.toRoom}</a
+          >
         {/if}
         {#if account.canHost || account.isOwner}
           <button type="button" class="btn" disabled={busy} onclick={invite}
-            >Пригласить игрока</button
+            >{accountText.invite}</button
           >
         {/if}
         {#if notice}<p role="status">{notice}</p>{/if}{#if result}<label
-            >Одноразовая ссылка<input
+            >{accountText.singleUse}<input
               class="field-input"
               readonly
               use:revealLink
@@ -208,7 +209,7 @@
           >{/if}
         {#if error}<p role="alert">{error}</p>{/if}
         <details>
-          <summary>Изменить пароль</summary>
+          <summary>{accountText.changePassword}</summary>
           <form method="post" onsubmit={password}>
             <input
               name="username"
@@ -218,7 +219,7 @@
               hidden
             />
             <label
-              >Текущий пароль<input
+              >{accountText.currentPassword}<input
                 name="oldPassword"
                 class="field-input"
                 type="password"
@@ -227,7 +228,7 @@
               /></label
             >
             <label
-              >Новый пароль<input
+              >{shellText.newPassword}<input
                 name="newPassword"
                 minlength="8"
                 maxlength="256"
@@ -237,22 +238,22 @@
                 required
               /></label
             >
-            <p>После смены пароля потребуется войти снова на всех устройствах.</p>
-            <button class="btn" disabled={busy}>Сохранить пароль</button>
+            <p>{accountText.signInAgain}</p>
+            <button class="btn" disabled={busy}>{shellText.savePassword}</button>
           </form>
         </details>
         {#if account.canHost || account.isOwner}
           <details>
-            <summary>Отозвать приглашение</summary>
+            <summary>{accountText.revokeInvite}</summary>
             <form method="post" onsubmit={revoke}>
               <label
-                >Ссылка или код приглашения<input
+                >{accountText.inviteCode}<input
                   bind:value={revocation}
                   class="field-input"
                   autocomplete="off"
                   required
                 /></label
-              ><button class="btn" disabled={busy}>Отозвать</button>
+              ><button class="btn" disabled={busy}>{accountText.revoke}</button>
             </form>
           </details>{/if}
         {#if account.isOwner}<details
@@ -260,28 +261,27 @@
               if (e.currentTarget.open) void run(load);
             }}
           >
-            <summary>Управление игроками</summary><button
+            <summary>{accountText.manage}</summary><button
               class="btn"
               disabled={busy}
-              onclick={() => run(load)}>Обновить список</button
+              onclick={() => run(load)}>{accountText.refresh}</button
             >
             {#each players as p (p.profileId)}<article class="account-player">
-                <strong>{p.nick} · {p.login}</strong>{#if p.isOwner}<span>Владелец</span>{:else}<div
-                    class="account-actions"
-                  >
+                <strong>{p.nick} · {p.login}</strong>{#if p.isOwner}<span>{accountText.owner}</span
+                  >{:else}<div class="account-actions">
                     <button class="btn" disabled={busy} onclick={() => host(p)}
-                      >{p.canHost ? 'Отозвать права хоста' : 'Дать права хоста'}</button
+                      >{p.canHost ? accountText.revokeHost : accountText.grantHost}</button
                     ><button class="btn" disabled={busy} onclick={() => reset(p)}
-                      >Выдать ссылку сброса</button
+                      >{accountText.resetLink}</button
                     >
                   </div>{/if}
               </article>{/each}
           </details>{/if}
         <button class="btn" disabled={busy} onclick={() => logout('logout')}
-          >Выйти из аккаунта</button
+          >{accountText.signOut}</button
         >
         <button class="btn" disabled={busy} onclick={() => logout('logout-all')}
-          >Выйти на всех устройствах</button
+          >{accountText.signOutAll}</button
         >
       {/if}
     </section>

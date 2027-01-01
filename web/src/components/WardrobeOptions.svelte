@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wardrobe } from '../i18n/wardrobe';
   import { Check, CircleOff } from '@lucide/svelte';
   import type { AvatarAppearance } from '$shared/avatar';
   import type { AvatarSlot } from '$shared/avatar-catalog';
@@ -43,7 +44,7 @@
 </div>
 {#if color && actualColor}
   <fieldset>
-    <legend>Цвет</legend>
+    <legend>{wardrobe.color}</legend>
     <div class="colors">
       {#each color.palette as swatch (swatch.id)}
         <button
@@ -65,12 +66,12 @@
           type="color"
           {disabled}
           value={actualColor}
-          aria-label="Свой цвет"
+          aria-label={wardrobe.custom}
           onchange={(e) => {
             onChange({ ...look, [color.key]: e.currentTarget.value });
           }}
         />
-        Свой цвет
+        {wardrobe.custom}
       </label>
     </div>
     {#if color.linked}
@@ -85,7 +86,8 @@
               [color.key]: e.currentTarget.checked ? 'match' : look.hairColor,
             });
           }}
-        /> Как у волос</label
+        />
+        {wardrobe.linked}</label
       >
     {/if}
   </fieldset>
@@ -98,6 +100,7 @@
     gap: var(--sp-2);
   }
   .tile {
+    overflow-wrap: anywhere;
     position: relative;
     display: grid;
     background: var(--asphalt-700);

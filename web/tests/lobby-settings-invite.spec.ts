@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { capture } from './results-screens';
 import { assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
@@ -21,7 +22,7 @@ test('host numeric settings show the accepted value after invalid or empty edits
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true, rounds: 2 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await join(page, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
@@ -74,7 +75,7 @@ test('host numeric settings show the accepted value after invalid or empty edits
 
 test('the host can enable and tune the country bonus for the lobby', async ({ page, browser }) => {
   const server = await startIsolatedFakeServer();
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await join(page, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
@@ -119,7 +120,7 @@ test('the host can enable and tune the country bonus for the lobby', async ({ pa
 // a new setting; seam=lobby → server → guest lobby; no_claim=the grown scores (round-growth.test.ts)
 test('the host can enable and tune round growth for the lobby', async ({ page, browser }) => {
   const server = await startIsolatedFakeServer({ rounds: 2 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await join(page, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');

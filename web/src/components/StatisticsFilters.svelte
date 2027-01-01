@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { formatNumber } from '../i18n/format';
+  import { stats } from '../i18n/statistics';
+
   import { EyeOff } from '@lucide/svelte';
   import type { StatisticsFilter, StatisticsUpdate } from '$shared/statistics';
 
@@ -19,9 +22,9 @@
   } = $props();
 
   const options = [
-    { value: 'all', label: 'Все партии' },
-    { value: 'completed', label: 'Завершённые' },
-    { value: 'unfinished', label: 'Незавершённые' },
+    { value: 'all', label: stats.allGames },
+    { value: 'completed', label: stats.completed },
+    { value: 'unfinished', label: stats.unfinished },
   ] as const;
 
   function select(value: StatisticsFilter) {
@@ -31,9 +34,9 @@
 
 <div class="filters">
   {#if excluded}
-    <span class="hint">Все исключённые партии · без фильтров</span>
+    <span class="hint">{stats.allExcluded}</span>
   {:else}
-    <div class="segmented" role="group" aria-label="Какие партии учитывать">
+    <div class="segmented" role="group" aria-label={stats.include}>
       {#each options as option (option.value)}
         <button
           type="button"
@@ -46,7 +49,7 @@
       {/each}
     </div>
     <select
-      aria-label="Какие партии учитывать"
+      aria-label={stats.include}
       {disabled}
       value={filter}
       onchange={(event) => {
@@ -65,10 +68,11 @@
     class="btn"
     type="button"
     aria-pressed={excluded}
-    aria-label="Исключённые"
+    aria-label={stats.excluded}
     onclick={onToggle}
   >
-    <EyeOff size={16} aria-hidden="true" />Исключённые{#if count}<b>{count}</b>{/if}
+    <EyeOff size={16} aria-hidden="true" />{stats.excluded}{#if count}<b>{formatNumber(count)}</b
+      >{/if}
   </button>
 </div>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { participantColorLabel } from '../i18n/wardrobe';
   import { PARTICIPANT_COLORS, type ParticipantColorId } from '$shared/colors';
 
   interface Props {
@@ -29,7 +30,8 @@
       <button
         type="button"
         role="radio"
-        aria-label={color.labelRu}
+        aria-label={participantColorLabel(color.id)}
+        title={participantColorLabel(color.id)}
         aria-checked={selected === color.id}
         class:selected={selected === color.id}
         style="background-color: var({color.cssVar}); color: var({color.inkToken});"

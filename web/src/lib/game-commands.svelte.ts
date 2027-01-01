@@ -1,3 +1,4 @@
+import { menuText } from '../i18n/shell';
 import { SvelteMap } from 'svelte/reactivity';
 import type { CameraSelection } from '$shared/camera';
 import type { ParticipantColorId } from '$shared/colors';
@@ -157,7 +158,7 @@ export abstract class GameCommands {
     const draft = { ...view, ...(this.pendingRules.size ? pendingAvailability(view) : {}) };
     for (const edit of this.pendingRules.values()) Object.assign(draft, edit);
     if (this.filterError && view.map === 'dejavu' && !view.ghostMode)
-      draft.settingsNotice = 'Не удалось применить фильтры истории. Проверьте значения.';
+      draft.settingsNotice = menuText.filters;
     return draft;
   }
 
@@ -239,22 +240,20 @@ export abstract class GameCommands {
       return;
     }
     if (msg.seq !== this.botActionSeq) return;
-    this.clearBotAction(
-      msg.result === 'ok' ? null : msg.message || 'Не удалось изменить список ИИ.',
-    );
+    this.clearBotAction(msg.result === 'ok' ? null : msg.message || menuText.botFailed);
   }
 
   manageBot({ type, ...fields }: BotAction): void {
     if (this.botActionPending) return;
     const { sent, seq } = this.client.sendSequencedWithSeq(type, fields);
     if (!sent) {
-      this.clearBotAction('Нет соединения');
+      this.clearBotAction(menuText.offline);
       return;
     }
     this.botActionError = null;
     this.botActionSeq = seq;
     this.botActionTimer = window.setTimeout(() => {
-      this.clearBotAction('Нет ответа от сервера. Проверьте список ИИ.');
+      this.clearBotAction(menuText.timeout);
     }, ACTION_TIMEOUT_MS);
   }
 

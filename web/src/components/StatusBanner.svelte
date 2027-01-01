@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { RU } from '../i18n/ru';
+  import { menuText } from '../i18n/shell';
+  import { UI } from '../i18n/messages';
 
   interface Props {
     connectionState: 'connecting' | 'connected' | 'reconnecting' | 'offline_failed';
@@ -25,37 +26,35 @@
     if (connectionState === 'offline_failed') {
       return {
         tone: 'danger' as const,
-        text: RU.connection.reconnectFailed,
+        text: UI.connection.reconnectFailed,
         retry: true,
       };
     }
     if (connectionState === 'reconnecting') {
       return {
         tone: 'danger' as const,
-        text: RU.connection.reconnecting(reconnectAttempt),
+        text: UI.connection.reconnecting(reconnectAttempt),
         retry: false,
       };
     }
     if (backOnline) {
       return {
         tone: 'ok' as const,
-        text: RU.connection.backOnline,
+        text: UI.connection.backOnline,
         retry: false,
       };
     }
     if (!hostConnected) {
       return {
         tone: 'warn' as const,
-        text: hostHasJoined
-          ? RU.connection.hostOffline
-          : 'Хост ещё не вошёл в игру. Ждём его подключения.',
+        text: hostHasJoined ? UI.connection.hostOffline : menuText.waiting,
         retry: false,
       };
     }
     if (tunnelChanged) {
       return {
         tone: 'warn' as const,
-        text: RU.connection.tunnelChanged,
+        text: UI.connection.tunnelChanged,
         retry: false,
       };
     }
@@ -71,7 +70,7 @@
     <span class="text">{banner.text}</span>
     {#if banner.retry && onRetryConnect}
       <button type="button" class="btn retry-btn" onclick={onRetryConnect}>
-        {RU.join.retry}
+        {UI.join.retry}
       </button>
     {/if}
   </div>

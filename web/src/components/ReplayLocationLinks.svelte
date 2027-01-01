@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import { ExternalLink } from '@lucide/svelte';
   import { buildStreetViewUrl } from '../lib/maps-loader';
 
@@ -6,14 +8,14 @@
 
   const center = $derived(`${lng},${lat}`);
   const links = $derived([
-    { label: 'Панорама', href: buildStreetViewUrl(lat, lng) },
+    { label: stats.panorama, href: buildStreetViewUrl(lat, lng) },
     { label: 'Google Earth', href: `https://earth.google.com/web/search/${lat},${lng}/` },
     {
-      label: 'Топокарта',
+      label: stats.topo,
       href: `https://mapy.com/fnc/v1/showmap?mapset=outdoor&center=${center}&zoom=4&marker=true`,
     },
     {
-      label: 'Растительность',
+      label: stats.vegetation,
       href: `https://www.arcgis.com/apps/mapviewer/index.html?layers=cfcb7609de5f478eb7666240902d4d3d&center=${center}&level=4&marker=${center}`,
     },
   ]);

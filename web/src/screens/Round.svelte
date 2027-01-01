@@ -13,7 +13,7 @@
   import RoundShutter from '../components/RoundShutter.svelte';
   import TimerRing from '../components/TimerRing.svelte';
   import VersionMeter from '../components/VersionMeter.svelte';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { frameMeter } from '../lib/orbit/frame-meter.svelte';
   import type { MapSize } from '../lib/round-map-size';
 
@@ -115,9 +115,9 @@
   });
   const timerSubLabel = $derived(
     view.active?.allHumansConfirmed && anyBotThinking
-      ? RU.round.allHumansAnsweredAiThinking
+      ? UI.round.allHumansAnsweredAiThinking
       : blinkRemainingMs !== null && !blinkExpired
-        ? RU.round.blinkTimer(Math.ceil(Math.min(blinkRemainingMs, remainingMs) / 1000))
+        ? UI.round.blinkTimer(Math.ceil(Math.min(blinkRemainingMs, remainingMs) / 1000))
         : undefined,
   );
   const playing = $derived(view.phase === 'ROUND_ACTIVE' && !!view.active);
@@ -188,7 +188,7 @@
     {#if playing && !closing}
       <div class="memory" role="status">
         <p class="display-title">
-          {replaySpectator ? spectatorLabel(view) : RU.round.blinkExpired}
+          {replaySpectator ? spectatorLabel(view) : UI.round.blinkExpired}
         </p>
       </div>
     {/if}
@@ -271,7 +271,7 @@
   {/if}
 
   {#if closing}
-    <p class="closing panel" role="status">{RU.round.loadingResults}</p>
+    <p class="closing panel" role="status">{UI.round.loadingResults}</p>
   {:else if !replaySpectator && view.phase === 'ROUND_ACTIVE' && view.active}
     {@const active = view.active}
     <RoundMapDock
@@ -302,16 +302,16 @@
             </p>
           {:else if active.myConfirmed}
             <p class="status-text accepted" role="status">
-              {RU.round.answerAccepted(active.confirmedCount, active.playingHumanCount)}
+              {UI.round.answerAccepted(active.confirmedCount, active.playingHumanCount)}
             </p>
           {:else}
             <p class="status-text" class:warn={offlinePinWarning} role="status">
               {#if offlinePinWarning}
-                {RU.round.offlineNoChanges}
+                {UI.round.offlineNoChanges}
               {:else if currentPin}
-                {RU.round.pinSaved}
+                {UI.round.pinSaved}
               {:else}
-                {RU.round.placePinPrompt}
+                {UI.round.placePinPrompt}
               {/if}
             </p>
             <button
@@ -320,7 +320,7 @@
               disabled={!currentPin || submittingGuess}
               onclick={submitCurrentPin}
             >
-              {submittingGuess ? RU.round.submittingBtn : RU.round.guessBtn}
+              {submittingGuess ? UI.round.submittingBtn : UI.round.guessBtn}
             </button>
           {/if}
         </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { soundText } from '../i18n/shell';
   import LobbyDialog from './LobbyDialog.svelte';
   import { tick } from 'svelte';
   import { Minus, Music2, Plus, Slash, Volume2, VolumeX } from '@lucide/svelte';
@@ -22,8 +23,6 @@
   const channelVolume = (kind: AudioKind): number =>
     audioPreferences[kind === 'music' ? 'musicVolume' : 'effectsVolume'];
   const muted = (kind: AudioKind): boolean => !audioPreferences[kind] || channelVolume(kind) === 0;
-  const channelName = (kind: AudioKind): string =>
-    kind === 'music' ? 'музыки' : 'звуковых эффектов';
 
   function close(restoreFocus = false): void {
     if (open) flushAudioPreferences();
@@ -111,7 +110,7 @@
 
 {#snippet controls(open: AudioKind)}
   <div class="volume-heading">
-    <label for={`${uid}-range`}>Громкость {channelName(open)}</label><output for={`${uid}-range`}
+    <label for={`${uid}-range`}>{soundText.volume[open]}</label><output for={`${uid}-range`}
       >{Math.round(channelVolume(open) * 100)}%</output
     >
   </div>
@@ -119,7 +118,7 @@
     <button
       type="button"
       class="btn step"
-      aria-label={`Уменьшить громкость ${channelName(open)}`}
+      aria-label={soundText.decrease[open]}
       onclick={() => {
         setAudioVolume(open, (Math.round(channelVolume(open) * 100) - 5) / 100);
         flushAudioPreferences();
@@ -143,7 +142,7 @@
     <button
       type="button"
       class="btn step"
-      aria-label={`Увеличить громкость ${channelName(open)}`}
+      aria-label={soundText.increase[open]}
       onclick={() => {
         setAudioVolume(open, (Math.round(channelVolume(open) * 100) + 5) / 100);
         flushAudioPreferences();
@@ -154,25 +153,25 @@
     <button
       type="button"
       class="btn mute-button"
-      aria-label={`${muted(open) ? 'Включить' : 'Выключить'} ${open === 'music' ? 'музыку' : 'звуковые эффекты'}`}
+      aria-label={soundText.toggle(open, muted(open))}
       onclick={() => {
         toggleAudio(open);
       }}
     >
-      {muted(open) ? 'Включить' : 'Выключить'}
+      {muted(open) ? soundText.unmute : soundText.mute}
     </button>
     <button
       type="button"
       class="btn reset-button"
-      aria-label="Сбросить настройки звука"
-      onclick={resetAudioPreferences}>Сбросить</button
+      aria-label={soundText.resetSettings}
+      onclick={resetAudioPreferences}>{soundText.reset}</button
     >
   </div>
   {#if audioPreferenceSync.error}<div class="save-error" role="alert">
       <span>{audioPreferenceSync.error}</span><button
         type="button"
         class="btn"
-        onclick={flushAudioPreferences}>Повторить сохранение</button
+        onclick={flushAudioPreferences}>{soundText.retry}</button
       >
     </div>{/if}
 {/snippet}
@@ -184,14 +183,14 @@
     close();
   }}
 />
-<div class="sound-controls" role="group" aria-label="Настройки звука" bind:this={root}>
+<div class="sound-controls" role="group" aria-label={soundText.settings} bind:this={root}>
   {#if modal}
     <button
       type="button"
       class="btn sound-toggle"
       class:muted={muted('effects') && muted('music')}
-      aria-label="Настройки звука"
-      title="Настройки звука"
+      aria-label={soundText.settings}
+      title={soundText.settings}
       aria-expanded={!!open}
       aria-haspopup="dialog"
       onclick={(event) => {
@@ -207,8 +206,8 @@
         type="button"
         class="btn sound-toggle"
         class:muted={muted(channel)}
-        aria-label={channel === 'music' ? 'Фоновая музыка' : 'Звуковые эффекты'}
-        title={`Громкость ${channelName(channel)}`}
+        aria-label={channel === 'music' ? soundText.music : soundText.effects}
+        title={soundText.volume[channel]}
         aria-expanded={open === channel}
         aria-controls={open === channel ? `${uid}-volume` : undefined}
         onclick={(event) => {
@@ -224,23 +223,23 @@
   {/if}
   {#if open && modal}
     <LobbyDialog
-      title="Настройки звука"
+      title={soundText.settings}
       onClose={() => {
         close(true);
       }}
     >
-      <div class="channel-switch" aria-label="Каналы звука" role="group">
+      <div class="channel-switch" aria-label={soundText.channels} role="group">
         {#each ['effects', 'music'] as kind (kind)}
           <button
             class="btn"
             type="button"
             aria-pressed={open === kind}
             onclick={() => void switchChannel(kind as AudioKind)}
-            >{kind === 'music' ? 'Фоновая музыка' : 'Звуковые эффекты'}</button
+            >{kind === 'music' ? soundText.music : soundText.effects}</button
           >
         {/each}
       </div>
-      <div class="modal-volume" role="region" aria-label={'Громкость ' + channelName(open)}>
+      <div class="modal-volume" role="region" aria-label={soundText.volume[open]}>
         {@render controls(open)}
       </div>
     </LobbyDialog>
@@ -252,7 +251,7 @@
       bind:this={panel}
       use:observePanel
       role="region"
-      aria-label={`Громкость ${channelName(open)}`}
+      aria-label={soundText.volume[open]}
     >
       {@render controls(open)}
     </div>

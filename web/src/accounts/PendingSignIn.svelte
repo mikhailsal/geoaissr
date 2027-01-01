@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LanguagePicker from '../components/LanguagePicker.svelte';
+  import { shellText } from '../i18n/shell';
   import { onDestroy } from 'svelte';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
   import {
@@ -41,7 +43,7 @@
     // Acceptance on another device hides the challenge in /me. The server can
     // still match our original challenge to this exact session at revocation.
     const { ok } = await api<{ ok: boolean }>('account/logout', { challenge }, signal);
-    if (!ok) throw new RequestError(500, 'Не удалось завершить сеанс.');
+    if (!ok) throw new RequestError(500, shellText.sessionFailed);
     return { account: null };
   }
   async function recover(error: unknown, logoutFailed: boolean): Promise<AccountSession> {
@@ -105,7 +107,8 @@
 </script>
 
 <section class="panel account-card">
-  <h1 class="display-title">Подтвердите вход</h1>
+  <h1 class="display-title">{shellText.confirmSignIn}</h1>
+  <LanguagePicker disabled={busy} />
   <p><strong>{account.nick}</strong> · @{account.login}</p>
   <form
     method="post"
@@ -115,8 +118,8 @@
     }}
   >
     <DiagnosticsConsent bind:checked={accepted} disabled={busy} />
-    <button class="btn btn-primary" disabled={busy || !accepted}>Войти</button>
+    <button class="btn btn-primary" disabled={busy || !accepted}>{shellText.signIn}</button>
   </form>
-  <button class="btn" disabled={busy} onclick={() => submit('logout')}>Выйти</button>
+  <button class="btn" disabled={busy} onclick={() => submit('logout')}>{shellText.signOut}</button>
   {#if error}<p role="alert">{error}</p>{/if}
 </section>

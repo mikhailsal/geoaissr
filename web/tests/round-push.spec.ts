@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import { expect, type Page, type WebSocketRoute } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
 import { matchRecordSchema } from '../../shared/storage-schemas';
 import { showFinal } from './results-fixture';
@@ -80,7 +81,7 @@ test('a confirmed human push uses the configured cap on both clocks, cues the ot
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1, roundDurationSec: 120 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const clock = watchHostClock(host);
     await observeAudio(guest);
@@ -201,7 +202,7 @@ test('the final pin stays editable until the round screen changes and is scored'
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const wire = await delayRoundClose(guest);
     await Promise.all([join(host, app.hostUrl, 'Оля'), join(guest, app.guestUrl, 'Дима')]);
@@ -285,7 +286,7 @@ test('the host cannot end the match while the results of a round are collected',
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const wire = await holdResultsAfterClose(host);
     await Promise.all([join(host, app.hostUrl, 'Оля'), join(guest, app.guestUrl, 'Дима')]);
@@ -386,8 +387,8 @@ test('both survivor clocks keep their deadline after an eliminated player answer
     roundDurationSec: 120,
     shortRoundIntro: true,
   });
-  const guest = await browser.newPage();
-  const third = await browser.newPage();
+  const guest = await ruPage(browser);
+  const third = await ruPage(browser);
   try {
     const survivors = [host, guest];
     const [hostDeadline, guestDeadline] = await Promise.all([

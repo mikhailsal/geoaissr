@@ -1,5 +1,6 @@
 import { expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 
 async function submitName(page: Page, name: string): Promise<void> {
@@ -56,7 +57,7 @@ test('a claimed legacy profile on an invitation can create a separate guest whil
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const invited = await browser.newPage();
+  const invited = await ruPage(browser);
   try {
     await page.goto(server.guestUrl);
     await submitName(page, 'Первый гость');

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ServerMessage } from '../../shared/protocol';
 import { startIsolatedFakeServer } from './helpers';
 import { reachResults, submitAt } from './results-fixture';
@@ -51,8 +52,8 @@ test('scrolled round results open at the winner for both the host and the waitin
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ rounds: 1, bots: roomBots().slice(0, 10) });
-  const host = await browser.newPage({ reducedMotion: 'reduce' });
-  const guest = await browser.newPage({ reducedMotion: 'reduce' });
+  const host = await ruPage(browser, { reducedMotion: 'reduce' });
+  const guest = await ruPage(browser, { reducedMotion: 'reduce' });
   try {
     const opened = guest.waitForEvent('websocket', (ws) => new URL(ws.url()).pathname === '/ws');
     await submitAt(host, [{ lat: 55.7558, lng: 37.6173 }]);

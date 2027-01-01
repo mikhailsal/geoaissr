@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { unavailableHarness } from '../i18n/bots';
+
   import type { HarnessCatalogEntry } from '$shared/protocol';
   import { EFFORT_LEVELS } from '$shared/bot-tools';
   import { eyesEffortOf } from '$shared/play-style';
   import type { BotSlotConfig } from '$shared/storage-schemas';
-  import { EFFORT_LABELS, RU } from '../i18n/ru';
+  import { EFFORT_LABELS, UI } from '../i18n/messages';
 
   /** Where the eyes of a Detective run: on the brain's model, or on a harness and model of their own. */
   interface Props {
@@ -29,10 +31,10 @@
 </script>
 
 <fieldset class="eyes slot-group">
-  <legend class="slot-label">{RU.playStyle.eyesLegend}</legend>
+  <legend class="slot-label">{UI.playStyle.eyesLegend}</legend>
   <div class="slot-row">
     <label class="slot-field">
-      <span class="slot-label">{RU.playStyle.eyesHarness}</span>
+      <span class="slot-label">{UI.playStyle.eyesHarness}</span>
       <select
         class="field-select"
         disabled={!isHost}
@@ -43,11 +45,11 @@
         }}
       >
         <option value={SAME_AS_BRAIN}
-          >{RU.playStyle.eyesSameAsBrain(slot.harness, slot.model)}</option
+          >{UI.playStyle.eyesSameAsBrain(slot.harness, slot.model)}</option
         >
         {#each availableHarnesses.filter((entry) => entry.id !== 'api') as h (h.id)}
           <option value={h.id} disabled={!h.available}>
-            {h.id}{h.available ? '' : ` — недоступен (${h.reason ?? 'нет CLI'})`}
+            {h.id}{h.available ? '' : unavailableHarness(h.reason)}
           </option>
         {/each}
       </select>
@@ -56,7 +58,7 @@
     {#if slot.eyes && slot.eyes.harness !== 'api'}
       {@const eyes = slot.eyes}
       <label class="slot-field">
-        <span class="slot-label">{RU.playStyle.eyesModel}</span>
+        <span class="slot-label">{UI.playStyle.eyesModel}</span>
         <select
           class="field-select"
           disabled={!isHost}
@@ -73,7 +75,7 @@
     {/if}
 
     <label class="slot-field">
-      <span class="slot-label">{RU.playStyle.eyesEffort}</span>
+      <span class="slot-label">{UI.playStyle.eyesEffort}</span>
       <select
         class="field-select"
         disabled={!isHost}
@@ -88,7 +90,7 @@
       </select>
     </label>
   </div>
-  <span class="slot-hint">{RU.playStyle.eyesHint}</span>
+  <span class="slot-hint">{UI.playStyle.eyesHint}</span>
 </fieldset>
 
 <style>

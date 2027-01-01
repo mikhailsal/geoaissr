@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { dejavu } from '../i18n/lobby';
   import { CAMERA_MODES } from '$shared/camera';
   import { dejavuFiltersSchema, practicePresets, type DejavuFilters } from '$shared/dejavu';
-  import { MAP_IDS, MAP_LABELS_RU } from '$shared/maps';
+  import { mapLabel } from '../i18n/geography';
+  import { MAP_IDS } from '$shared/maps';
   import type { LobbySettingsPatch } from '$shared/protocol';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
   import { ghostTitle } from '../lib/ghost';
 
   interface Props {
@@ -13,12 +15,12 @@
     onUpdateLobby: (patch: LobbySettingsPatch) => void;
   }
   let { filters, group, canEdit, onUpdateLobby }: Props = $props();
-  const labels = RU.historyFilters;
+  const labels = UI.historyFilters;
   const modes = {
-    moving: RU.lobby.cameraMoving,
-    stationary: RU.lobby.cameraStationary,
-    nmpz: RU.lobby.cameraNmpz,
-    blink: RU.lobby.cameraBlink,
+    moving: UI.lobby.cameraMoving,
+    stationary: UI.lobby.cameraStationary,
+    nmpz: UI.lobby.cameraNmpz,
+    blink: UI.lobby.cameraBlink,
   };
   const maps = [...MAP_IDS, 'ghost'] as const;
   const fields = ['minDays', 'missOverKm', 'confirmAfterSec', 'encounters'] as const;
@@ -53,7 +55,7 @@
             class="btn"
             onclick={() => {
               replace(preset);
-            }}>{name}</button
+            }}>{dejavu.preset(name)}</button
           >
         {/each}
         <button
@@ -138,7 +140,7 @@
                 });
               }}
             />
-            {map === 'ghost' ? ghostTitle : MAP_LABELS_RU[map]}</label
+            {map === 'ghost' ? ghostTitle : mapLabel(map)}</label
           >
         {/each}
       </div>

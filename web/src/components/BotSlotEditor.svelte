@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { participantColorLabel } from '../i18n/wardrobe';
+  import { botCopy as ui, unavailableHarness, botReason } from '../i18n/bots';
+
   import { hasTerminalControlCharacters } from '$shared/display-name';
-  import { getParticipantColor, type ParticipantColorId } from '$shared/colors';
+  import type { ParticipantColorId } from '$shared/colors';
   import { slotHarnesses } from '$shared/play-style';
   import { currentVisionCheck } from './bot-list-vision';
   import ApiBotPanel from './ApiBotPanel.svelte';
@@ -11,7 +14,7 @@
   import type { BotSlotLobbyView, HarnessCatalogEntry } from '$shared/protocol';
   import type { VisionToast } from '../lib/game-store.svelte';
   import { formatSecondsOnly } from '../i18n/format';
-  import { EFFORT_LABELS, PRESET_LABELS, RU } from '../i18n/ru';
+  import { EFFORT_LABELS, PRESET_LABELS, UI } from '../i18n/messages';
 
   interface Props {
     config: BotSlotLobbyView;
@@ -92,12 +95,12 @@
 
 <div class="bot-editor">
   {#if slot.disabledReason}
-    <p class="slot-warn" role="status">{slot.disabledReason}</p>
+    <p class="slot-warn" role="status">{botReason(slot.disabledReason)}</p>
   {/if}
 
   <div class="slot-row">
     <label class="slot-field">
-      <span class="slot-label">Имя бота</span>
+      <span class="slot-label">{ui.name}</span>
       <input
         type="text"
         class="field-input"
@@ -112,10 +115,10 @@
       />
     </label>
 
-    {#if invalidName && isHost}<span class="slot-warn" role="status">{RU.join.invalidName}</span
+    {#if invalidName && isHost}<span class="slot-warn" role="status">{UI.join.invalidName}</span
       >{/if}
     <label class="slot-field toggle-field">
-      <span class="slot-label">Участвует</span>
+      <span class="slot-label">{ui.playing}</span>
       <button
         type="button"
         class="btn"
@@ -126,7 +129,7 @@
           onUpdate({ enabled: !slot.enabled });
         }}
       >
-        {slot.enabled ? 'Включён' : 'Выключен'}
+        {slot.enabled ? ui.on : ui.off}
       </button>
     </label>
   </div>
@@ -136,8 +139,8 @@
   {/if}
 
   <ParticipantColorPicker
-    legend="Цвет фишки"
-    label="Цвет бота"
+    legend={ui.pinColor}
+    label={ui.botColor}
     compact
     selected={slot.color}
     unavailable={slot.enabled ? usedColors : []}
@@ -148,24 +151,18 @@
   />
 
   {#if !slot.enabled}
-    <small>Если цвет занят, для партии подберём другой. Выбранный цвет сохранится.</small>
+    <small>{ui.colorHint}</small>
   {:else if slot.preferredColor}
     <small role="status">
-      Сохранённый цвет ({getParticipantColor(slot.preferredColor).labelRu}) занят. В этой партии у
-      бота
-      {getParticipantColor(slot.color).labelRu} цвет.
-      {#if isHost}Чтобы сохранить его, нажмите на цвет с галочкой.{/if}
+      {ui.taken(participantColorLabel(slot.preferredColor), participantColorLabel(slot.color))}
+      {#if isHost}{ui.saveColor}{/if}
     </small>
   {/if}
 
   <div class="slot-row">
     <label class="slot-field">
       <span class="slot-label"
-        >{isDetective
-          ? RU.playStyle.brainHarness
-          : showApi
-            ? 'Харнесс (CLI или API)'
-            : 'CLI-харнесс'}</span
+        >{isDetective ? UI.playStyle.brainHarness : showApi ? ui.harness : ui.cli}</span
       >
       <select
         class="field-select"
@@ -177,12 +174,12 @@
       >
         {#each availableHarnesses.filter((entry) => entry.id !== 'api') as h (h.id)}
           <option value={h.id} disabled={!h.available}>
-            {h.id}{h.available ? '' : ` — недоступен (${h.reason ?? 'нет CLI'})`}
+            {h.id}{h.available ? '' : unavailableHarness(h.reason)}
           </option>
         {/each}
         {#if showApi}
           <option value="api" disabled={!apiModels.length || isDetective}>
-            {apiModels.length ? 'API' : 'API — недоступен'}
+            {apiModels.length ? 'API' : ui.apiDown}
           </option>
         {/if}
       </select>
@@ -191,7 +188,7 @@
     {#if !isApi}
       <div class="slot-field">
         <label class="slot-label" for="model-{slot.id}"
-          >{isDetective ? RU.playStyle.brainModel : 'Модель'}</label
+          >{isDetective ? UI.playStyle.brainModel : ui.model}</label
         >
         {#if modelChoices.length > 0 && !customModelMode}
           <select
@@ -210,7 +207,7 @@
             {#each modelChoices as m (m)}
               <option value={m}>{m}</option>
             {/each}
-            <option value="__custom__">Другая модель…</option>
+            <option value="__custom__">{ui.otherModel}</option>
           </select>
         {:else}
           <div class="custom-model-row">
@@ -235,7 +232,7 @@
                   if (modelChoices[0]) onUpdate({ model: modelChoices[0] });
                 }}
               >
-                Список
+                {ui.models}
               </button>
             {/if}
           </div>
@@ -258,13 +255,13 @@
   {/if}
 
   {#if slotHarnesses(slot).includes('agy')}
-    <p class="slot-warn" role="note">{RU.lobby.agyPrivacyWarning}</p>
+    <p class="slot-warn" role="note">{UI.lobby.agyPrivacyWarning}</p>
   {/if}
 
   <BotPlayStyle config={slot} {availableHarnesses} {roundDurationSec} {nmpz} {isHost} {onUpdate} />
 
-  <div class="slot-group" role="group" aria-label="Уровень сложности бота">
-    <span class="slot-label">Сложность ({PRESET_LABELS[slot.difficultyPreset]})</span>
+  <div class="slot-group" role="group" aria-label={ui.difficultyGroup}>
+    <span class="slot-label">{ui.difficulty} ({PRESET_LABELS[slot.difficultyPreset]})</span>
     <div class="preset-btns">
       {#each ['novice', 'amateur', 'master'] as const as preset (preset)}
         <button
@@ -285,7 +282,7 @@
   <div class="slot-row">
     {#if !isApi}
       <label class="slot-field">
-        <span class="slot-label">{isDetective ? RU.playStyle.brainEffort : 'Усилия (effort)'}</span>
+        <span class="slot-label">{isDetective ? UI.playStyle.brainEffort : ui.effort}</span>
         <select
           class="field-select"
           disabled={!isHost}
@@ -303,7 +300,7 @@
 
     <label class="slot-field">
       <span class="slot-label">
-        Лимит ходов: {slot.moveLimit === 0 ? RU.lobby.turnZeroLabel : slot.moveLimit}
+        {ui.limit}: {slot.moveLimit === 0 ? UI.lobby.turnZeroLabel : slot.moveLimit}
       </span>
       <input
         type="number"
@@ -317,7 +314,7 @@
           if (Number.isFinite(val)) onUpdate({ moveLimit: Math.max(0, Math.min(20, val)) });
         }}
       />
-      <span class="slot-hint">{RU.lobby.turnHint}</span>
+      <span class="slot-hint">{UI.lobby.turnHint}</span>
     </label>
   </div>
 
@@ -331,20 +328,20 @@
         disabled={!isHost || isCheckingVision}
         onclick={onCheckVision}
       >
-        {isCheckingVision ? RU.lobby.visionRunning : RU.lobby.visionBtn}
+        {isCheckingVision ? UI.lobby.visionRunning : UI.lobby.visionBtn}
       </button>
 
       <span class="vision-status" style:visibility={isCheckingVision ? 'hidden' : null}>
         {#if visionToast}
           {visionToast.passed
-            ? `ОК за ${formatSecondsOnly(visionToast.elapsedMs / 1000)}`
-            : visionToast.message}
+            ? `${ui.ok} ${formatSecondsOnly(visionToast.elapsedMs / 1000)}`
+            : botReason(visionToast.message)}
         {:else if !check}
-          {RU.lobby.visionNotChecked}
+          {UI.lobby.visionNotChecked}
         {:else if check.passed}
-          Проверено: {formatSecondsOnly(check.elapsedMs / 1000)}
+          {ui.checked}: {formatSecondsOnly(check.elapsedMs / 1000)}
         {:else}
-          {check.error ?? RU.lobby.visionNotChecked}
+          {botReason(check.error ?? UI.lobby.visionNotChecked)}
         {/if}
       </span>
     {/if}
@@ -352,18 +349,17 @@
         type="button"
         class="btn"
         disabled={!isHost}
-        aria-label={`Сбросить победы ${slot.name}`}
-        onclick={onResetWins}>Сбросить победы</button
+        aria-label={`${ui.reset} ${slot.name}`}
+        onclick={onResetWins}>{ui.reset}</button
       >{/if}
     <button type="button" class="btn btn-danger" disabled={!isHost} onclick={onRemove}>
-      {RU.lobby.removeBot}
+      {UI.lobby.removeBot}
     </button>
   </div>
 
   {#if visionSlowWarning && check}
     <p class="slot-warn" role="note">
-      Проверка заняла {formatSecondsOnly(check.elapsedMs / 1000)} — больше половины бюджета ({slot.budgetSec}
-      с). Увеличьте бюджет или выберите более быструю модель.
+      {ui.slow(formatSecondsOnly(check.elapsedMs / 1000), slot.budgetSec)}
     </p>
   {/if}
 </div>

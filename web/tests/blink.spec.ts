@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { watchViewReports } from './view-reports';
 import {
   compass,
@@ -43,7 +44,7 @@ test('Blink accepts early guesses and keeps the other player’s pin editable af
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 2, shortRoundIntro: true });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     const reports = watchViewReports(guest);
     await join(host, server.hostUrl, 'Оля');

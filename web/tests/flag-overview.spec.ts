@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { historicalWin } from '../../test/fixtures/returning-profile';
 import { startRooms, submitLegacyClaim } from './account-rooms-helpers';
 import { capture } from './results-screens';
@@ -215,7 +216,7 @@ test('scrolling the statistics overview immediately dismisses a country score fl
     const leaders = dialog
       .locator('section')
       .filter({ has: page.getByRole('heading', { name: 'Лучшие страны' }) });
-    const row = leaders.locator('.country').filter({ hasText: 'Canada' });
+    const row = leaders.locator('.country').filter({ hasText: 'Канада' });
     const flag = row.locator('img[data-country-flag]');
     await row.evaluate((el) => {
       el.scrollIntoView({ block: 'center' });
@@ -223,7 +224,7 @@ test('scrolling the statistics overview immediately dismisses a country score fl
     await expect(flag).toBeInViewport({ ratio: 1 });
     const japan = leaders
       .locator('.country')
-      .filter({ hasText: 'Japan' })
+      .filter({ hasText: 'Япония' })
       .locator('img[data-country-flag]');
     await switchCountry(dialog, japan, flag);
     const preview = dialog.getByTestId('flag-preview');

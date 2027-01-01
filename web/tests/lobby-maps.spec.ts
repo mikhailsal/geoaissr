@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { startIsolatedFakeServer } from './helpers';
 import { closeLobbyDialog, openLobbyDialog, readyInLobby } from './lobby-navigation';
 
@@ -33,7 +34,7 @@ test('the host picks a map and a country and the round is played there', async (
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 1 });
-  const guest = await browser.newPage();
+  const guest = await ruPage(browser);
   try {
     await join(page, server.hostUrl, 'Оля');
     await join(guest, server.guestUrl, 'Дима');
@@ -44,19 +45,19 @@ test('the host picks a map and a country and the round is played there', async (
     await expect(settings.getByTestId('map-description')).toContainText('Половина раундов');
     await map.selectOption('capitals');
     await expect(settings.getByTestId('map-description')).toHaveText('Только столицы стран');
-    await pickRegion(settings, 'Japan');
+    await pickRegion(settings, 'Япония');
 
     await expect(guestSettings.getByTestId('map-select')).toHaveValue('capitals');
     await expect(guestSettings.getByTestId('map-select')).toBeDisabled();
     const guestRegion = guestSettings.getByTestId('region-select');
     await expect(guestRegion).toHaveAttribute('data-value', 'country:JPN');
-    await expect(guestRegion).toHaveText('Japan');
+    await expect(guestRegion).toHaveText('Япония');
     await expect(guestRegion).toBeDisabled();
     await expect(guestRegion.locator('img')).toHaveAttribute('alt', '');
     await closeLobbyDialog(guestSettings);
     await expect(guest.getByRole('status').filter({ hasText: 'Ждём хоста' })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Настройки партии' })).toContainText(
-      'Столицы · Japan',
+      'Столицы · Япония',
     );
     await closeLobbyDialog(settings);
 
@@ -64,9 +65,9 @@ test('the host picks a map and a country and the round is played there', async (
     await page.getByRole('button', { name: 'Начать' }).click();
     await guess(page);
     await guess(guest);
-    await expect(page.getByText('Правильный ответ: Japan')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Правильный ответ: Japan').locator('img')).toBeVisible();
-    await expect(guest.getByText('Правильный ответ: Japan')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Правильный ответ: Япония')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Правильный ответ: Япония').locator('img')).toBeVisible();
+    await expect(guest.getByText('Правильный ответ: Япония')).toBeVisible({ timeout: 15_000 });
   } finally {
     await guest.close();
     await server.stop();
@@ -92,7 +93,7 @@ test('a map without places in the region is greyed out, and the region list keep
     );
     await expect(map.locator('option[value="north"]')).toHaveText('Север: севернее 60° с. ш.');
 
-    await pickRegion(settings, 'Europe');
+    await pickRegion(settings, 'Европа');
     const highlands = map.locator('option[value="highlands"]');
     await expect(highlands).toBeDisabled();
     await expect(highlands).toHaveText('Высокогорье: нет в выбранном регионе');
@@ -103,7 +104,7 @@ test('a map without places in the region is greyed out, and the region list keep
     await region.click();
     const africa = options.locator('[data-value="africa"]');
     await expect(africa).toHaveAttribute('aria-disabled', 'true');
-    await expect(africa).toHaveText('Africa (нет на выбранной карте)');
+    await expect(africa).toHaveText('Африка (нет на выбранной карте)');
     await expect(options.locator('[data-value="europe"]')).toHaveAttribute(
       'aria-disabled',
       'false',
@@ -120,7 +121,7 @@ test('a map without places in the region is greyed out, and the region list keep
     await expect(settings.getByRole('list', { name: 'Почему нельзя начать' })).toHaveCount(0);
 
     // The chosen country stays chosen when another map changes the list around it.
-    await pickRegion(settings, 'Finland');
+    await pickRegion(settings, 'Финляндия');
     await map.selectOption('standard');
     await expect(region).toHaveAttribute('data-value', 'country:FIN');
     await region.click();
@@ -147,14 +148,14 @@ test('the region list is filtered by typing and works from the keyboard', async 
 
     // A letter typed on the closed button opens the list with that letter.
     await region.focus();
-    await region.dispatchEvent('keydown', { key: 'f', bubbles: true, cancelable: true });
+    await region.dispatchEvent('keydown', { key: 'ф', bubbles: true, cancelable: true });
     await expect(search).toBeFocused();
-    await expect(search).toHaveValue('f');
-    await page.keyboard.type('ran');
-    await expect(options.first()).toHaveText('France');
-    await search.fill('FIN');
-    await expect(options).toHaveText(['Finland']);
-    await search.fill('nosuchcountry');
+    await expect(search).toHaveValue('ф');
+    await page.keyboard.type('ран');
+    await expect(options.first()).toHaveText('Франция');
+    await search.fill('ФИН');
+    await expect(options).toHaveText(['Финляндия']);
+    await search.fill('нетакойстраны');
     await expect(options).toHaveCount(0);
     await expect(settings.getByText('Ничего не найдено')).toBeVisible();
 
@@ -173,7 +174,7 @@ test('the region list is filtered by typing and works from the keyboard', async 
     await search.press('ArrowUp');
     await search.press('Enter');
     await expect(region).toHaveAttribute('data-value', 'europe');
-    await expect(region).toHaveText('Europe');
+    await expect(region).toHaveText('Европа');
   } finally {
     await server.stop();
   }
@@ -189,7 +190,7 @@ test('a country flag reserves its space at phone and desktop widths', async ({ p
     const region = settings.getByTestId('region-select');
     await expect(region.locator('img')).toHaveCount(0);
     await settings.getByTestId('map-select').selectOption('capitals');
-    await pickRegion(settings, 'Japan');
+    await pickRegion(settings, 'Япония');
     const flag = region.locator('img');
     await expect(flag).toHaveAttribute('src', /\/jp[.-]/);
     for (const width of [320, 1280]) {
@@ -230,11 +231,11 @@ test('the Botswana result displays the Botswana flag', async ({ page }) => {
   try {
     await join(page, server.hostUrl, 'Оля');
     const settings = await openLobbyDialog(page, 'Настройки партии');
-    await pickRegion(settings, 'Botswana');
+    await pickRegion(settings, 'Ботсвана');
     await closeLobbyDialog(settings);
     await page.getByRole('button', { name: 'Начать' }).click();
     await guess(page);
-    const answer = page.getByText('Правильный ответ: Botswana');
+    const answer = page.getByText('Правильный ответ: Ботсвана');
     await expect(answer).toBeVisible({ timeout: 15000 });
     await expect(answer.locator('img')).toHaveAttribute('src', /\/bw[.-]/);
     await expect(answer.locator('img')).toBeVisible();

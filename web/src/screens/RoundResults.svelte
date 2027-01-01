@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { resultText } from '../i18n/results';
+
   import { liveRound } from '../lib/country-bonus';
   import { isDynamicGoal } from '$shared/match-goals';
   import GoalOutcome from '../components/GoalOutcome.svelte';
@@ -18,7 +20,7 @@
   import RoundResultsMapToolbar from '../components/RoundResultsMapToolbar.svelte';
   import ResultsActions from '../components/ResultsActions.svelte';
   import { attachGlobalKeys, prefersReducedMotion } from '../lib/keys';
-  import { RU } from '../i18n/ru';
+  import { UI } from '../i18n/messages';
 
   interface Props {
     onEditProfile: (event: MouseEvent) => void;
@@ -134,24 +136,24 @@
 {#snippet readyFooter()}
   {#if quotaBlocked}
     <p class="quota-warning" role="alert">
-      {view.quotaWarning ?? 'Квоты на следующий раунд недостаточно.'}
-      {#if view.viewerIsHost}Повторите попытку или завершите матч в меню ведущего.{/if}
+      {view.quotaWarning ?? resultText.quota}
+      {#if view.viewerIsHost}{resultText.retryHint}{/if}
     </p>
   {/if}
   <ReadyFooter
     {view}
     {readyIds}
-    waitText={isFinalRound ? RU.results.waitHostFinal : RU.results.waitHostNext}
+    waitText={isFinalRound ? UI.results.waitHostFinal : UI.results.waitHostNext}
     goLabel={quotaBlocked
-      ? 'Попробовать снова'
+      ? resultText.retry
       : isFinalRound
-        ? RU.results.finalBtn
-        : RU.results.nextBtn}
-    goPendingLabel={isFinalRound ? RU.results.finalPending : RU.results.nextPending}
+        ? UI.results.finalBtn
+        : UI.results.nextBtn}
+    goPendingLabel={isFinalRound ? UI.results.finalPending : UI.results.nextPending}
     {connected}
     {actionState}
-    goAnywayLabel={RU.results.notReadyGo}
-    question={(players: PlayerView[]) => RU.results.notReadyBody(players.map(({ name }) => name))}
+    goAnywayLabel={UI.results.notReadyGo}
+    question={(players: PlayerView[]) => UI.results.notReadyBody(players.map(({ name }) => name))}
     onGo={(force: boolean) => {
       onNextRound(view.roundNumber, force);
     }}
@@ -164,7 +166,7 @@
 {#if res}<section
     class="results-page"
     class:block={!!res.block}
-    aria-label={res.block ? 'Результаты блока' : 'Карта результатов'}
+    aria-label={res.block ? resultText.blockResults : resultText.resultsMap}
   >
     <ResultsHeader {profileToken} {roomActions} {view} {onEditProfile} {onEndMatch} />
     {#if res.block}
@@ -201,10 +203,10 @@
           </div>
         </div>
 
-        <section class="panel table-pane" aria-label="Результаты раунда">
+        <section class="panel table-pane" aria-label={resultText.roundResults}>
           <header class="summary-head">
             <div class="title">
-              <h2 class="display-title">Результаты</h2>
+              <h2 class="display-title">{resultText.results}</h2>
               {#if activeTab === 'round'}<GoalOutcome {view} />{/if}
             </div>
             {#if matchStandings.length}
@@ -216,14 +218,14 @@
               id="round-results-panel"
               role={matchStandings.length ? 'tabpanel' : 'region'}
               aria-labelledby={matchStandings.length ? 'round-results-tab' : undefined}
-              aria-label={matchStandings.length ? undefined : 'Результаты раунда'}
+              aria-label={matchStandings.length ? undefined : resultText.roundResults}
               class="tab-panel"
             >
               {#if !anyoneAnswered}
-                <p class="muted" role="status">{RU.results.noAnswersAtAll}</p>
+                <p class="muted" role="status">{UI.results.noAnswersAtAll}</p>
               {/if}
 
-              <section class="round-scores" aria-label="Очки за раунд">
+              <section class="round-scores" aria-label={resultText.roundScore}>
                 <RoundEntries
                   {played}
                   entries={res.entries}
@@ -252,10 +254,10 @@
         </section>
         <ResultsActions>
           {#if res.awaitingPlayers}
-            <p class="muted" role="status">Ждём возвращения игроков</p>
+            <p class="muted" role="status">{resultText.waiting}</p>
           {:else if res.autoAdvance}
             <p class="muted" role="status">
-              {isFinalRound ? 'Скоро — итоги партии' : 'Скоро начнётся следующий раунд'}
+              {isFinalRound ? resultText.finalSoon : resultText.nextSoon}
             </p>
           {:else}
             {@render readyFooter()}

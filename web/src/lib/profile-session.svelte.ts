@@ -1,6 +1,7 @@
+import { accountText } from '../i18n/shell';
 import type { ParticipantColorId } from '$shared/colors';
 import type { ClientViewState, ServerMessage } from '$shared/protocol';
-import { RU } from '../i18n/ru';
+import { UI } from '../i18n/messages';
 import {
   getOrCreateProfileId,
   loadSavedProfile,
@@ -37,7 +38,7 @@ export class ProfileSession {
     if (
       !this.client.sendRaw({ type: 'accept_diagnostics', challenge, diagnosticsAccepted: true })
     ) {
-      this.joinFailed(RU.join.serverUnreachable);
+      this.joinFailed(UI.join.serverUnreachable);
     }
   }
 
@@ -74,7 +75,7 @@ export class ProfileSession {
     this.joinPending = true;
     this.joinError = null;
     if (!this.client.sendJoin(nick, color, loadSavedProfile()?.profileId)) {
-      this.joinFailed(RU.join.serverUnreachable);
+      this.joinFailed(UI.join.serverUnreachable);
     }
   }
 
@@ -102,7 +103,7 @@ export class ProfileSession {
     this.error = null;
     const result = this.client.sendSequencedWithSeq('update_profile', { nick, color });
     if (!result.sent) {
-      this.error = RU.join.serverUnreachable;
+      this.error = UI.join.serverUnreachable;
       return;
     }
     this.pending = true;
@@ -124,14 +125,14 @@ export class ProfileSession {
     if (msg.result === 'ok') {
       this.saved = { ...this.saved, profileId: edit.profileId, nick: edit.nick, color: edit.color };
       saveProfile(this.saved);
-    } else this.error = msg.message || 'Не удалось изменить профиль. Проверьте имя и цвет.';
+    } else this.error = msg.message || accountText.updateFailed;
   }
 
   clearPending(): void {
     this.joinPending = false;
     this.challenge = null;
     disconnectAudioProfile();
-    if (this.pending) this.error = RU.join.serverUnreachable;
+    if (this.pending) this.error = UI.join.serverUnreachable;
     this.pending = false;
     this.pendingEdit = null;
     this.restoredProfileId = null;

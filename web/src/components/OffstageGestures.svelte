@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lobby } from '../i18n/lobby';
   import { Eye } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import type { AvatarGesture } from '$shared/avatar';
@@ -48,14 +49,15 @@
     {@const gesture = notices[member.id]}
     {#if gesture}
       {@const name = member.slotLabel ?? member.name}
+      {@const label = lobby.showOnStage(name, gestureLabels[gesture])}
       <button
         type="button"
         class="btn"
         onclick={() => {
           onShow(index);
         }}
-        aria-label={'Показать на сцене: ' + name + ' — ' + gestureLabels[gesture]}
-        title={'Показать на сцене: ' + name + ' — ' + gestureLabels[gesture]}
+        aria-label={label}
+        title={label}
       >
         <Eye size={16} aria-hidden="true" />
         <span><strong>{name}</strong><small>{gestureLabels[gesture]}</small></span>

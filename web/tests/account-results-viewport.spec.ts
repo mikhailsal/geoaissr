@@ -1,5 +1,6 @@
 import { capture } from './results-screens';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './russian-ui';
 import { enroll, expectNoRoomBar, startRooms, watchRoomBar } from './account-rooms-helpers';
 import { closeLobbyDialog, openLobbyDialog } from './lobby-navigation';
 

@@ -1,5 +1,6 @@
 import { closeLobbyDialog, openBotWardrobe, openOwnProfile } from './lobby-navigation';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { test, ruContext, ruPage } from './russian-ui';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
 
 const hostName = 'Полина';
@@ -70,7 +71,7 @@ async function verifyFreshLogin(
   code: string,
   outfit: string,
 ): Promise<void> {
-  const fresh = await browser.newPage();
+  const fresh = await ruPage(browser);
   try {
     await fresh.goto(baseUrl);
     await fresh.getByLabel('Код профиля').fill(code);
@@ -85,8 +86,8 @@ test('a guest can select an avatar, share it with the room and restore it by pro
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const host = await browser.newPage({ reducedMotion: 'reduce' });
-  const guestContext = await browser.newContext({ viewport: { width: 390, height: 740 } });
+  const host = await ruPage(browser, { reducedMotion: 'reduce' });
+  const guestContext = await ruContext(browser, { viewport: { width: 390, height: 740 } });
   const guest = await guestContext.newPage();
   try {
     await join(host, server.hostUrl, hostName);
@@ -123,8 +124,8 @@ test('a guest can select an avatar, share it with the room and restore it by pro
 
 test('a host outfits the robot and guests see it, including after restart', async ({ browser }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
@@ -161,8 +162,8 @@ test('host and guest can retry their open personal wardrobe after the server res
   browser,
 }) => {
   const server = await startIsolatedFakeServer();
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   const players = [
     { page: host, name: hostName, preset: 'Лунный пилот', outfit: 'spacesuit' },
     { page: guest, name: guestName, preset: 'Неоновый гонщик', outfit: 'moto' },
@@ -231,8 +232,8 @@ async function observeGestureFrames(page: Page, name: string, gesture: string) {
 
 test('a full turn reaches the other participant and clears after playback', async ({ browser }) => {
   const server = await startIsolatedFakeServer();
-  const host = await browser.newPage();
-  const guest = await browser.newPage({ reducedMotion: 'reduce' });
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser, { reducedMotion: 'reduce' });
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
@@ -276,11 +277,11 @@ test('mobile stage paging keeps the right-hand gesture visible and the viewer on
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage({ viewport: { width: 390, height: 740 } });
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser, { viewport: { width: 390, height: 740 } });
   const extras = await Promise.all(
     ['Марс', 'Вега'].map(async (name) => ({
-      page: await browser.newPage({ reducedMotion: 'reduce' }),
+      page: await ruPage(browser, { reducedMotion: 'reduce' }),
       name,
     })),
   );
@@ -354,8 +355,8 @@ test('bots with the same name have matching slot labels in the gesture picker an
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ rounds: 2 });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
@@ -389,8 +390,8 @@ test('clicking a stage avatar turns the same person or bot for both players', as
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
@@ -417,8 +418,8 @@ test('clicking a stage avatar turns the same person or bot for both players', as
 
 test('a host can change the robot and return to the same stage button', async ({ browser }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);
@@ -501,8 +502,8 @@ test('quick successive clicks on all eighteen gestures reach the other player in
   browser,
 }) => {
   const server = await startIsolatedFakeServer({ seedBot: true });
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   try {
     await join(host, server.hostUrl, hostName);
     await join(guest, server.guestUrl, guestName);

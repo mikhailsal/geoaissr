@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { wardrobe } from '../i18n/wardrobe';
   import { Cpu, Trophy } from '@lucide/svelte';
   import { getParticipantColor, type ParticipantColorId } from '$shared/colors';
-  import { participantDisplayAria } from '../i18n/format';
+  import { formatNumber, participantDisplayAria } from '../i18n/format';
 
   interface Props {
     name: string;
@@ -34,8 +35,8 @@
   {/if}
 </span>
 {#if wins6h !== undefined}
-  <span class="wins" role="img" aria-label={`Побед за 6 часов: ${wins6h} — ${name}`}>
-    <Trophy size={14} aria-hidden="true" /> <span aria-hidden="true">{wins6h}</span>
+  <span class="wins" role="img" aria-label={`${wardrobe.wins}: ${formatNumber(wins6h)} — ${name}`}>
+    <Trophy size={14} aria-hidden="true" /> <span aria-hidden="true">{formatNumber(wins6h)}</span>
   </span>
 {/if}
 

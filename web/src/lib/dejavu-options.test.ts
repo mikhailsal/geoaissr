@@ -11,9 +11,9 @@ test('history-only regions stay selectable even without static places', () => {
   const options = listRegionOptions('dejavu', 'world');
   expect(options.find((o) => o.region === 'country:FRA')?.available).toBe(true);
   expect(options.every((o) => o.available)).toBe(true);
-  expect(dejavuShortage(2, 3)).toContain('доступно 2, нужно 3');
+  expect(dejavuShortage(2, 3)).toContain('2 available, 3 required');
   expect(dejavuShortage(1, 1)).toBeNull();
-  expect(dejavuShortage(0, 1)).toContain('доступно 0, нужно 1');
+  expect(dejavuShortage(0, 1)).toContain('0 available, 1 required');
 });
 
 // Value: protects=accepted availability during optimistic edits; fails_when=stale counts or blockers survive reset;
@@ -33,7 +33,7 @@ test('pending filter edits hide both counts and only the old shortage until ackn
   const reset = { ...accepted, ...pendingAvailability(accepted), dejavuFilters: {} };
   expect(reset.dejavuCount).toBeUndefined();
   expect(reset.dejavuUnfilteredCount).toBeUndefined();
-  expect(reset.startBlockedReasons).toEqual(['Обновляем число общих панорам…', 'Other blocker']);
+  expect(reset.startBlockedReasons).toEqual(['Updating shared panorama count…', 'Other blocker']);
   expect(snapshotShortage(reset)).toBeNull();
   expect(snapshotShortage(accepted)).toBe(shortage);
   expect(accepted.startBlockedReasons).toContain(shortage);
@@ -44,7 +44,7 @@ test('pending filter edits hide both counts and only the old shortage until ackn
     dejavuFilters: { minDays: 30 },
   };
   expect(applying.dejavuCount).toBeUndefined();
-  expect(applying.startBlockedReasons).toEqual(['Обновляем число общих панорам…']);
+  expect(applying.startBlockedReasons).toEqual(['Updating shared panorama count…']);
   expect(pendingAvailability({ ...accepted, ghostMode: true })).toEqual({});
   expect(pendingAvailability({ ...accepted, map: 'standard' })).toEqual({});
 });

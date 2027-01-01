@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
+import { test } from './russian-ui';
 import { enroll, startRooms } from './account-rooms-helpers';
 import { capture } from './results-screens';
 

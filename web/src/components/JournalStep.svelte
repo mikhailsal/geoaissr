@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { botCopy as ui } from '../i18n/bots';
+
   import type { JournalFrame, JournalStep } from '$shared/bot-journal';
   import { findingLine, pinLine, shiftLabel, stepTitle } from '../lib/journal-format';
   import type { LoadArchivedFrame } from '../lib/statistics';
@@ -30,12 +32,12 @@
   <div class="text">
     {#if step.report}<StepReport lines={step.report} />{/if}
     {#if step.reason}<p>
-        <span class="label">Зачем:</span> <bdi dir="auto">{step.reason}</bdi>
+        <span class="label">{ui.why}:</span> <bdi dir="auto">{step.reason}</bdi>
       </p>{/if}
     {#if step.requests?.length}<StepExchange requests={step.requests} />{/if}
     {#if finding}
       <p class:placeholder={finding.placeholder}>
-        {#if finding.placeholder}{finding.text}{:else}<span class="label">Вывод:</span>
+        {#if finding.placeholder}{finding.text}{:else}<span class="label">{ui.finding}:</span>
           <bdi dir="auto">{finding.text}</bdi>{/if}
       </p>
     {/if}

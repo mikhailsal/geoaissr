@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roundCopy } from '../i18n/round';
   /**
    * Horizontal compass tape at the top of the panorama, as in GeoGuessr: a pill with N/NE/E/...
    * labels and fine ticks in one row that scroll as the camera turns; a small triangle on top
@@ -41,7 +42,7 @@
 <div
   class="compass-tape"
   role="img"
-  aria-label={`Направление: ${nearestLabel}, ${String(spokenDeg)}°`}
+  aria-label={`${roundCopy.heading}: ${nearestLabel}, ${String(spokenDeg)}°`}
 >
   <div class="tape">
     <div

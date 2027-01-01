@@ -3,7 +3,8 @@ import { openRoundRoster } from './round-roster';
 import { readyInLobby } from './lobby-navigation';
 // Protects readiness between rounds, the safe default of its confirmation dialog, and the
 // rating setting that hides the between-round standings without hiding the final podium.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruContext, ruPage } from './russian-ui';
 import { startIsolatedFakeServer, type StartedFakeApp } from './helpers';
 
 let server: StartedFakeApp | undefined;
@@ -148,8 +149,8 @@ test('the host is asked before starting without a guest who is still reading', a
   browser,
 }) => {
   if (!server) throw new Error('E2E server was not initialized');
-  const hostCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const guestCtx = await browser.newContext({ viewport: { width: 1024, height: 640 } });
+  const hostCtx = await ruContext(browser, { viewport: { width: 1280, height: 720 } });
+  const guestCtx = await ruContext(browser, { viewport: { width: 1024, height: 640 } });
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
   try {
@@ -216,8 +217,8 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
   browser,
 }) => {
   const app = await startIsolatedFakeServer({ seedBot: true, rounds: 1 });
-  const hostCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const guestCtx = await browser.newContext({ viewport: { width: 1024, height: 640 } });
+  const hostCtx = await ruContext(browser, { viewport: { width: 1280, height: 720 } });
+  const guestCtx = await ruContext(browser, { viewport: { width: 1024, height: 640 } });
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
   try {
@@ -273,9 +274,9 @@ test('a ready guest is marked in the round list and the rating tab, and a guest 
 // why_new=the two-player flow only empties the list; seam=none; no_claim=no live-network guarantee.
 test('a checked lobby prompt resets when one of two readers returns', async ({ browser }) => {
   const app = await startIsolatedFakeServer({ rounds: 1 });
-  const host = await browser.newPage();
-  const first = await browser.newPage();
-  const other = await browser.newPage();
+  const host = await ruPage(browser);
+  const first = await ruPage(browser);
+  const other = await ruPage(browser);
   try {
     await join(host, app.hostUrl, 'Оля');
     await join(first, app.guestUrl, 'Дима');

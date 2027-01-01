@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import SegmentedControl from './SegmentedControl.svelte';
   import type { StatisticsMatch, CountryStatistics } from '$shared/statistics';
-  import { formatNumberRu, formatDistanceRu, pluralizeRu, formatRoundsRu } from '../i18n/format';
+  import { formatNumber, formatDistance, formatRounds } from '../i18n/format';
   import {
+    compareCountries,
     formatMatchDate,
     formatStatsMode,
     formatStatsPlace,
@@ -25,8 +28,11 @@
     countries: CountryStatistics[];
     onOpen: (id: string) => void;
   } = $props();
-  const metrics = ['Очки', 'Дистанция', 'Страны'].map((label, value) => ({ label, value }));
-  const descriptions = ['Очков за раунд', 'Средняя дистанция', 'В нужной стране'];
+  const metrics = [stats.points, stats.distance, stats.countries].map((label, value) => ({
+    label,
+    value,
+  }));
+  const descriptions = [stats.pointsPerRound, stats.avgDistance, stats.correct];
   let metric = $state(0);
   const choices = $derived([5, 12, 30, 50].filter((size) => size < total));
   const games = $derived(matches.slice(0, range.limit).reverse());
@@ -36,7 +42,7 @@
       .filter((c) => c.rounds >= 3 && c.averageScore !== null)
       .sort(
         (a, b) =>
-          (b.averageScore ?? 0) - (a.averageScore ?? 0) || a.country.localeCompare(b.country, 'en'),
+          (b.averageScore ?? 0) - (a.averageScore ?? 0) || compareCountries(a.country, b.country),
       )
       .slice(0, 5),
   );
@@ -49,8 +55,8 @@
     return m.countryAttempts ? (100 * m.countryHits) / m.countryAttempts : null;
   }
   function format(value: number) {
-    if (metric === 1) return formatDistanceRu(value);
-    return formatNumberRu(value) + (metric === 2 ? '%' : '');
+    if (metric === 1) return formatDistance(value);
+    return formatNumber(value) + (metric === 2 ? '%' : '');
   }
   const latest = $derived(games.at(-1));
   const oldest = $derived(games[0]);
@@ -65,21 +71,21 @@
         game,
         x: games.length === 1 ? 50 : 5 + (90 * i) / (games.length - 1),
         y: value === null ? null : 90 - (80 * value) / high,
-        label: value === null ? 'Нет данных' : format(value),
+        label: value === null ? stats.noData : format(value),
       };
     }),
   );
 </script>
 
 <div class="charts">
-  <section class="panel" aria-label="Динамика результатов">
+  <section class="panel" aria-label={stats.resultsTrend}>
     <header>
       <div class="range">
-        <h2>Динамика</h2>
+        <h2>{stats.trend}</h2>
         {#if choices.length}
           <select
             class="field-select"
-            aria-label="Количество игр на графике"
+            aria-label={stats.chartSize}
             value={Math.min(range.limit, total)}
             disabled={range.loading}
             onchange={(e) => {
@@ -87,32 +93,32 @@
             }}
           >
             {#each choices as size (size)}
-              <option value={size}>Последние {size} игр</option>
+              <option value={size}>{stats.latestGames(size)}</option>
             {/each}
-            <option value={total}>Все игры ({total})</option>
+            <option value={total}>{stats.allGamesCount(total)}</option>
           </select>
         {:else}
-          <small>{pluralizeRu(total, 'игра', 'игры', 'игр')}</small>
+          <small>{stats.gameCount(total)}</small>
         {/if}
       </div>
-      <SegmentedControl label="Показатель графика" options={metrics} bind:value={metric} />
+      <SegmentedControl label={stats.chartMetric} options={metrics} bind:value={metric} />
     </header>
     {#if expanding && range.loading}
-      <p role="status">Загружаем игры…</p>
+      <p role="status">{stats.loadingGames}</p>
     {:else if expanding && range.error}
       <p role="alert">
-        Не удалось загрузить игры.
+        {stats.gamesError}
         <button
           class="btn"
           onclick={() => {
             range.select(range.limit);
-          }}>Повторить</button
+          }}>{stats.retry}</button
         >
       </p>
     {/if}
     <div class="sub">
       {descriptions[metric]}{#if metric === 0}
-        · с бонусами за страну и пропусками{/if}
+        · {stats.chartNote}{/if}
     </div>
     {#if values.some((v) => v !== null)}
       <div class="plot">
@@ -143,7 +149,7 @@
                 style:left={`${point.x}%`}
                 style:top={`${point.y}%`}
                 class:last={i === points.length - 1}
-                aria-label={`Открыть игру ${date} · ${descriptions[metric]} · ${point.label}`}
+                aria-label={`${stats.openGame} ${date} · ${descriptions[metric]} · ${point.label}`}
                 onclick={() => {
                   onOpen(point.game.id);
                 }}
@@ -159,29 +165,29 @@
         {#if latest}<span>{formatMatchDate(latest.endedAt)} · <b>{points.at(-1)?.label}</b></span
           >{/if}
       </div>
-    {:else}<p>Для этого показателя нет данных.</p>{/if}
+    {:else}<p>{stats.noMetric}</p>{/if}
   </section>
   <section class="panel">
     <header>
-      <h2>Лучшие страны</h2>
-      <small>Очков за раунд</small>
+      <h2>{stats.topCountries}</h2>
+      <small>{stats.pointsPerRound}</small>
     </header>
     {#each leaders as country (country.country)}
       <div class="country">
         <strong><CountryName name={country.country} /></strong>
-        <small>{formatRoundsRu(country.rounds)}</small>
+        <small>{formatRounds(country.rounds)}</small>
         <div class="bar">
           <i style:width={`${(100 * (country.averageScore ?? 0)) / highest}%`}></i>
         </div>
-        <b>{formatNumberRu(country.averageScore ?? 0)}</b>
+        <b>{formatNumber(country.averageScore ?? 0)}</b>
       </div>
-    {:else}<p>Рейтинг появится после трёх раундов в одной стране.</p>{/each}
-    {#if leaders.length}<small>От 3 раундов · с бонусами и пропусками</small>{/if}
+    {:else}<p>{stats.rankingThreshold}</p>{/each}
+    {#if leaders.length}<small>{stats.rankingNote}</small>{/if}
   </section>
 </div>
 
-<section class="recent" aria-label="Недавние партии">
-  <h2>Недавние партии</h2>
+<section class="recent" aria-label={stats.recent}>
+  <h2>{stats.recent}</h2>
   <div class="cards">
     {#each matches.slice(0, 4) as game (game.id)}
       <button
@@ -198,8 +204,8 @@
           >
           <span>{formatStatsRounds(game)}</span>
           <span
-            ><b>{formatNumberRu(game.score)}</b> · {formatStatsPlace(game, 'full')}{game.roundGrowth
-              ? ' · с ростом очков'
+            ><b>{formatNumber(game.score)}</b> · {formatStatsPlace(game, 'full')}{game.roundGrowth
+              ? stats.growth
               : ''}</span
           >
         </span>

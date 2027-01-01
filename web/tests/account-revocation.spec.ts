@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import { openLobbyDialog } from './lobby-navigation';
 import { enroll, startRooms } from './account-rooms-helpers';
 
@@ -32,8 +33,8 @@ test('revoking hosting closes both live seats in that room but not the neighbour
   browser,
 }) => {
   const server = await startRooms();
-  const host = await browser.newPage();
-  const guest = await browser.newPage();
+  const host = await ruPage(browser);
+  const guest = await ruPage(browser);
   const admin = await page.context().newPage();
   try {
     await enroll(page, server.url, 'owner');

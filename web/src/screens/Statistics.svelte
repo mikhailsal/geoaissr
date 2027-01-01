@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { stats } from '../i18n/statistics';
+
   import type { ParticipantColorId } from '$shared/colors';
   import { useAccount } from '../accounts/context';
   import HeaderProfile from '../accounts/HeaderProfile.svelte';
@@ -23,7 +25,7 @@
     editable = true,
     onEditProfile,
     onClose,
-    backLabel = 'В лобби',
+    backLabel = stats.lobby,
   }: {
     profileToken: string;
     player?: { name: string; color: ParticipantColorId };
@@ -58,9 +60,9 @@
   const history = $derived(tab === 'history' || excluded);
   const matches = $derived((excluded ? overview?.excludedMatches : overview?.matches) ?? []);
   const sections = $derived.by(() => {
-    const options: { label: string; value: Tab }[] = [{ label: 'Обзор', value: 'overview' }];
-    if (overview) options.push({ label: 'Прошлые игры', value: 'history' });
-    if (overview?.winTable) options.push({ label: 'Таблица побед', value: 'wins' });
+    const options: { label: string; value: Tab }[] = [{ label: stats.overview, value: 'overview' }];
+    if (overview) options.push({ label: stats.history, value: 'history' });
+    if (overview?.winTable) options.push({ label: stats.winsTable, value: 'wins' });
     return options;
   });
   const me = $derived(overview?.players.find((p) => p.id === 'self'));
@@ -163,10 +165,10 @@
   </AppHeader>
 
   <div class="section-bar">
-    <h1 class="display-title" id={titleId}>Статистика</h1>
+    <h1 class="display-title" id={titleId}>{stats.title}</h1>
     {#if sections.length > 1}
       <SegmentedControl
-        label="Раздел статистики"
+        label={stats.section}
         options={sections}
         bind:value={() => tab, selectTab}
       />
@@ -185,23 +187,23 @@
     {/if}
     {#if history && activeMatch}
       <button class="btn list-back" onclick={closeMatch}
-        ><ArrowLeft size={16} aria-hidden="true" />К списку игр</button
+        ><ArrowLeft size={16} aria-hidden="true" />{stats.backToList}</button
       >
     {/if}
   </div>
   {#if data.saving}
-    <span class="sr-only" role="status">Сохраняем изменения…</span>
+    <span class="sr-only" role="status">{stats.saving}</span>
   {/if}
   {#if data.failed && tab !== 'wins' && !data.error}
     {@const change = data.failed}
     <div class="save-error" role="alert">
-      Не удалось подтвердить изменения.
+      {stats.saveError}
       <button
         class="btn"
         disabled={data.loading}
         onclick={() => {
           update(change);
-        }}>Повторить</button
+        }}>{stats.retry}</button
       >
     </div>
   {/if}
@@ -212,7 +214,7 @@
   >
     {#if tab !== 'wins' && overview && (excluded ? matches.length : overview.players.length)}
       {#key `${tab}-${data.revision}`}
-        <aside class="sidebar" aria-label={history ? 'Выбор партии' : 'Выбор игрока'}>
+        <aside class="sidebar" aria-label={history ? stats.selectGame : stats.selectPlayer}>
           <StatisticsSidebar
             {data}
             {overview}
@@ -238,12 +240,12 @@
           bind:withOthers={winsWithOthers}
         />
       {:else if data.loading}
-        <InlineState variant="loading" message="Загружаем статистику…" />
+        <InlineState variant="loading" message={stats.loadingStats} />
       {:else if data.error}
         <InlineState
           variant="error"
-          message="Не удалось загрузить статистику."
-          actionLabel="Повторить"
+          message={stats.loadError}
+          actionLabel={stats.retry}
           onAction={() => {
             void data.load();
           }}
@@ -251,19 +253,17 @@
       {:else if overview}
         {#if excluded && !matches.length}
           <InlineState
-            message="Исключённых партий пока нет."
-            actionLabel="К прошлым играм"
+            message={stats.noExcluded}
+            actionLabel={stats.backToHistory}
             onAction={() => {
               selectTab('history');
             }}
           />
         {:else if !excluded && !overview.selectedPlayer.games && overview.hasHistory}
-          <InlineState
-            message="Нет партий по этому фильтру. Смените фильтр или верните партии из раздела «Исключённые»."
-          />
+          <InlineState message={stats.noResults} />
         {:else if !excluded && !overview.selectedPlayer.games}
           <InlineState
-            message="Сыграйте первую партию, чтобы увидеть статистику и разобрать раунды."
+            message={stats.empty}
             actionLabel={backLabel}
             onAction={() => {
               dialog.close();
@@ -271,7 +271,7 @@
           />
         {:else}
           {#if history}<h2 class="history-name">
-              {excluded ? 'Исключённые партии' : overview.selectedPlayer.name}
+              {excluded ? stats.excludedGames : overview.selectedPlayer.name}
             </h2>{/if}
           {#if tab === 'overview'}
             {#key data.revision}
@@ -309,14 +309,14 @@
                     {@const id = activeMatch}
                     <InlineState
                       variant="error"
-                      message="Не удалось загрузить партию."
-                      actionLabel="Повторить"
+                      message={stats.gameError}
+                      actionLabel={stats.retry}
                       onAction={() => {
                         void openMatch(id, highlightRound);
                       }}
                     />
                   {:else}
-                    <InlineState variant="loading" message="Загружаем партию…" />
+                    <InlineState variant="loading" message={stats.loadingGame} />
                   {/if}
                 </div>
               {:else}

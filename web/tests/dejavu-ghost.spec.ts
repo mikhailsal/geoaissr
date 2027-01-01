@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, ruPage } from './russian-ui';
 import type { ClientViewState, ServerMessage } from '../../shared/protocol';
 import { MATCH_RECORD_VERSION, type MatchRecord } from '../../shared/storage-schemas';
 import { roundMapReady, startIsolatedFakeServer } from './helpers';
@@ -312,7 +313,7 @@ test('only the guest adds their own past answer and only live players ready up',
     rounds: 1,
     shortRoundIntro: true,
   });
-  const other = await browser.newPage();
+  const other = await ruPage(browser);
   try {
     await join(page, app.hostUrl, host);
     await join(other, app.guestUrl, guest);
@@ -412,8 +413,8 @@ test('a mixed block withholds the first ghost and distinguishes unknown timing f
     const replay = page.getByRole('region', { name: 'Разбор блока' });
     const rounds = replay.getByRole('group', { name: 'Раунд', exact: true });
     for (const [country, label] of [
-      ['Russia', 'С движением · Время неизвестно'],
-      ['France', 'Без движения · Автозачёт'],
+      ['Россия', 'С движением · Время неизвестно'],
+      ['Франция', 'Без движения · Автозачёт'],
     ] as const) {
       await rounds.getByRole('button', { name: new RegExp(`^Раунд [12] · ${country}$`) }).click();
       await expect(replay.getByTestId('ghost-answer')).toHaveText(label);

@@ -1,3 +1,6 @@
+import { stats } from '../i18n/statistics';
+import { locale } from '../i18n/locale';
+import { countryLabel } from '../i18n/geography';
 import { isCompletedMatch, isDynamicGoal } from '../../../shared/match-goals';
 import { mapTitle } from './ghost';
 import type { RegionId } from '../../../shared/region-ids';
@@ -8,6 +11,7 @@ import {
   statisticsCameraModes,
   statisticsViewerHeader,
   type StatisticsMode,
+  type StatisticsPlayer,
   type StatisticsMatch,
   type StatisticsMatchDetail,
   type StatisticsOverview,
@@ -18,7 +22,7 @@ import {
   type ArchivedAnswer,
   type MatchGoalSettings,
 } from '../../../shared/storage-schemas';
-import { formatRoundsRu } from '../i18n/format';
+import { formatNumber, formatRounds, formatSecondsOnly } from '../i18n/format';
 import { goalLabel } from './match-goal';
 
 export interface TrendRange {
@@ -28,19 +32,33 @@ export interface TrendRange {
   select: (count: number) => void;
 }
 
-const matchDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+// Keep the archive's primary order (viewer first, then most games). Break ties in the UI locale.
+export function displayPlayers(players: StatisticsPlayer[]): StatisticsPlayer[] {
+  return [...players].sort(
+    (a, b) =>
+      Number(b.id === 'self') - Number(a.id === 'self') ||
+      b.games - a.games ||
+      a.name.localeCompare(b.name, locale),
+  );
+}
+
+export function compareCountries(a: string, b: string): number {
+  return countryLabel(a).localeCompare(countryLabel(b), locale);
+}
+
+const matchDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function formatMatchDate(iso: string): string {
   const date = new Date(iso);
-  return Number.isFinite(date.getTime()) ? matchDate.format(date) : 'Дата неизвестна';
+  return Number.isFinite(date.getTime()) ? matchDate.format(date) : stats.unknownDate;
 }
 
 export function formatStatsMode(mode: StatisticsMode & MatchGoalSettings): string {
   const cameras = statisticsCameraModes(mode);
-  const moving = 'с перемещением';
-  const stationary = 'без перемещения';
+  const moving = stats.moving;
+  const stationary = stats.stationary;
   const movement = mode.blinkNmpz ? 'NMPZ' : mode.blinkMoveEnabled === false ? stationary : moving;
-  const time = mode.blinkSeconds ? ` · ${mode.blinkSeconds} с` : '';
+  const time = mode.blinkSeconds ? ` · ${formatSecondsOnly(mode.blinkSeconds)}` : '';
   const unknownMovement =
     cameras.length > 1 && !mode.blinkNmpz && mode.blinkMoveEnabled === undefined;
   const blink = unknownMovement ? `Blink${time}` : `Blink${time} · ${movement}`;
@@ -48,7 +66,7 @@ export function formatStatsMode(mode: StatisticsMode & MatchGoalSettings): strin
   const selection = cameras.map((camera) => labels[camera]).join(', ');
   const map = [goalLabel(mode), mapTitle(mode)].filter(Boolean).join(' · ');
   if (cameras.length === 1) return `${map} · ${selection}`;
-  const order = mode.cameraShuffle ? 'в случайном порядке' : 'по очереди';
+  const order = mode.cameraShuffle ? stats.shuffle : stats.ordered;
   return `${map} · ${order}: ${selection}`;
 }
 
@@ -57,12 +75,12 @@ export function formatStatsRounds(
   style: 'count' | 'full' | 'sidebar' = 'full',
 ): string {
   const { playedRounds, plannedRounds } = game;
-  const count = style === 'full' ? formatRoundsRu(playedRounds) : String(playedRounds);
+  const count = style === 'full' ? formatRounds(playedRounds) : formatNumber(playedRounds);
   if (isDynamicGoal(game)) {
-    const rounds = style === 'sidebar' ? formatRoundsRu(playedRounds) : count;
-    return isCompletedMatch(game) ? rounds : `${rounds} · Матч прерван`;
+    const rounds = style === 'sidebar' ? formatRounds(playedRounds) : count;
+    return isCompletedMatch(game) ? rounds : `${rounds} · ${stats.interrupted}`;
   }
-  if (playedRounds < plannedRounds) return `${count} из ${plannedRounds}`;
+  if (playedRounds < plannedRounds) return `${count} ${stats.outOf} ${formatNumber(plannedRounds)}`;
   return style === 'sidebar' ? '' : count;
 }
 
@@ -77,9 +95,9 @@ export function formatStatsPlace(
     const competing = viewer
       ? game.damage.some(({ id }) => id === viewer.id)
       : rank <= game.damage.length;
-    if (!competing) return 'Вне зачёта';
+    if (!competing) return stats.unranked;
   }
-  return style === 'full' ? `${rank}-е место` : `#${rank}`;
+  return style === 'full' ? stats.place(rank) : `#${rank}`;
 }
 
 export function archiveRoundNumbers(
@@ -193,8 +211,8 @@ export async function fetchArchivedFrame(
     access,
     { signal },
   );
-  if (response.status === 409) throw new Error('Архивные кадры можно открыть в лобби');
-  if (response.status === 429) throw new Error('Архивные кадры сейчас недоступны по квоте');
-  if (!response.ok) throw new Error('Кадр недоступен');
+  if (response.status === 409) throw new Error(stats.frameLobby);
+  if (response.status === 429) throw new Error(stats.frameQuota);
+  if (!response.ok) throw new Error(stats.frameUnavailable);
   return response.blob();
 }
