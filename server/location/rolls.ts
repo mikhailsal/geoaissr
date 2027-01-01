@@ -67,7 +67,7 @@ function makeTarget(ctx: RollContext, fix: PanoFix, country: MapCountry): RoundT
     lat: fix.lat,
     lng: fix.lng,
     countryId: country.id,
-    countryNameRu: country.nameRu,
+    countryName: country.name,
     map: ctx.map,
     region: ctx.region,
     fakeSceneIndex: 0,

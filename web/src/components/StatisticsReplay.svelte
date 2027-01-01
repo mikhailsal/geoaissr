@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { archivedResults } from '../lib/match-results';
   import { formatRoundsRu } from '../i18n/format';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { getRegionLabel } from '$shared/regions';
   import FinalSummary from './FinalSummary.svelte';
   import FinalMatrix from './FinalMatrix.svelte';
   import { archiveScale } from '../lib/team-score-scale';
@@ -117,7 +117,7 @@
   <div class="match-info">
     <strong>{formatMatchDate(match.endedAt)}</strong>
     <span
-      >{formatStatsMode(match)} · {getRegionLabelRu(match.region)} · {formatRoundsRu(
+      >{formatStatsMode(match)} · {getRegionLabel(match.region)} · {formatRoundsRu(
         match.playedRounds,
       )}</span
     >
@@ -205,7 +205,7 @@
   {@const activeRound = inspectedRound.roundNumber}
   <JournalReader
     {...inspection.opening}
-    country={inspectedRound.countryNameRu}
+    country={inspectedRound.countryName}
     {bots}
     loadArchivedFrame={(url: string, signal: AbortSignal) =>
       fetchArchivedFrame(match.id, activeRound, url, access, signal)}

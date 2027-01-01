@@ -1,7 +1,9 @@
+import { normalizeMatch } from './match-migration.ts';
 import { z } from 'zod';
 import { isKnownRegion } from '../../shared/regions.ts';
 import {
   harnessVerifiedFileSchema,
+  MATCH_RECORD_VERSION,
   matchRecordSchema,
   quotaFileSchema,
   settingsFileSchema,
@@ -51,13 +53,8 @@ export function checkValue(store: string, raw: unknown): boolean {
   if (store === 'quotaReset') return raw === null || typeof raw === 'string';
   const schema = schemas[store];
   if (!schema) return false;
-  let input = raw;
-  if (
-    (store === 'matches' || store === 'settings') &&
-    raw &&
-    typeof raw === 'object' &&
-    !Array.isArray(raw)
-  ) {
+  let input = store === 'matches' ? normalizeMatch(raw) : raw;
+  if (store === 'settings' && raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const doc = raw as Record<string, unknown>;
     if (doc.version === 1) {
       if (Object.hasOwn(doc, 'map')) return false;
@@ -75,6 +72,11 @@ export function checkValue(store: string, raw: unknown): boolean {
 
 export function isNewer(store: string, value: unknown): boolean {
   if (!value || typeof value !== 'object' || !('version' in value)) return false;
-  const max = store === 'profiles' || store === 'matches' || store === 'settings' ? 2 : 1;
+  const max =
+    store === 'matches'
+      ? MATCH_RECORD_VERSION
+      : store === 'profiles' || store === 'settings'
+        ? 2
+        : 1;
   return typeof value.version === 'number' && value.version > max;
 }

@@ -54,7 +54,7 @@ export function makeTarget(round = 1): RoundTarget {
     lat: 55.75,
     lng: 37.61,
     countryId: round === 1 ? 'RUS' : '250',
-    countryNameRu: round === 1 ? 'Россия' : 'Франция',
+    countryName: round === 1 ? 'Russia' : 'France',
     map: 'standard',
     region: 'world',
     fakeSceneIndex: round - 1,

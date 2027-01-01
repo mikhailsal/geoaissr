@@ -1,3 +1,4 @@
+import { normalizeMatch } from './match-migration.ts';
 import { asyncWrite, checkWrite } from './write-contract.ts';
 import { readFileSync } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
@@ -11,7 +12,7 @@ import {
 const pending = new Map<string, Promise<void>>();
 
 export async function appendMatchRecord(matchesFile: string, record: MatchRecord): Promise<void> {
-  const validated = matchRecordSchema.parse(record);
+  const validated = matchRecordSchema.parse(normalizeMatch(record));
   const key = path.resolve(matchesFile);
   const write = (pending.get(key) ?? Promise.resolve())
     .catch(() => undefined)
@@ -80,7 +81,7 @@ export function readMatchRecords(matchesFile: string): ReadMatchesResult {
       skippedNewer += 1;
       continue;
     }
-    const validated = matchRecordSchema.safeParse(parsed);
+    const validated = matchRecordSchema.safeParse(normalizeMatch(parsed));
     if (!validated.success) {
       skippedInvalid += 1;
       continue;

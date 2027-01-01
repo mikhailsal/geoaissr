@@ -4,7 +4,7 @@
   import StatisticsTrend from './StatisticsTrend.svelte';
   import CountryName from './CountryName.svelte';
   import { MAX_ROUND_SCORE } from '$shared/score';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { getRegionLabel } from '$shared/regions';
   import { statisticsModeKey } from '$shared/statistics';
   import type { PinHighlight, StatisticsMetrics, StatisticsOverview } from '$shared/statistics';
   import { formatDistanceRu, formatNumberRu, formatRoundsRu } from '../i18n/format';
@@ -165,7 +165,7 @@
           <tr>
             <th scope="row">
               {formatStatsMode(mode)}
-              <small><CountryName name={getRegionLabelRu(mode.region)} /></small>
+              <small><CountryName name={getRegionLabel(mode.region)} /></small>
             </th>
             <td>{mode.rounds}</td>
             <td>{averageScore(mode.averageScore)}</td>

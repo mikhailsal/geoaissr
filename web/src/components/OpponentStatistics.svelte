@@ -34,7 +34,7 @@
       (a, b) =>
         sortableDifference(b) - sortableDifference(a) ||
         b.rounds - a.rounds ||
-        (a.country || '').localeCompare(b.country || '', 'ru'),
+        (a.country || '').localeCompare(b.country || '', 'en'),
     ),
   );
   const ranked = $derived(countries.filter((c) => c.rounds >= 3));

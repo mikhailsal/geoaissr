@@ -21,7 +21,7 @@ export interface Candidate extends LatLng {
   panoId: string;
   opening: Opening;
   countryId: string;
-  countryNameRu: string;
+  countryName: string;
   fakeSceneIndex: number;
   previousByProfile: Record<string, Previous>;
 }
@@ -55,7 +55,7 @@ function viewKey(id: string, opening: Opening): string {
 }
 
 function targetOf(round: HistoryRound, scene: Scene): Target | undefined {
-  const { targetLat: lat, targetLng: lng, countryNameRu } = round;
+  const { targetLat: lat, targetLng: lng, countryName } = round;
   const { panoId, opening: evidence = NORTH } = scene;
   const { pitch, horizontalFov } = evidence;
   const { fakeSceneIndex } = round;
@@ -77,7 +77,7 @@ function targetOf(round: HistoryRound, scene: Scene): Target | undefined {
     lat,
     lng,
     countryId,
-    countryNameRu,
+    countryName,
     fakeSceneIndex: fakeSceneIndex ?? 0,
   };
 }

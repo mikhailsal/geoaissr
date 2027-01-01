@@ -12,12 +12,12 @@ const REGION_COUNTRY_BY_ISO = new Map(REGION_COUNTRIES.map((country) => [country
 
 export interface MapCountry {
   id: string;
-  nameRu: string;
+  name: string;
 }
 
-function isoCountryNameRu(iso: string): string {
+function isoCountryName(iso: string): string {
   try {
-    return new Intl.DisplayNames(['ru'], { type: 'region' }).of(iso) ?? iso;
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(iso) ?? iso;
   } catch {
     return iso;
   }
@@ -31,8 +31,8 @@ function isoCountryNameRu(iso: string): string {
  */
 export function countryForIso(iso: string): MapCountry {
   const known = REGION_COUNTRY_BY_ISO.get(iso);
-  if (known) return { id: known.id, nameRu: known.nameRu };
-  return { id: `${ISO_ID_PREFIX}${iso}`, nameRu: isoCountryNameRu(iso) };
+  if (known) return { id: known.id, name: known.name };
+  return { id: `${ISO_ID_PREFIX}${iso}`, name: isoCountryName(iso) };
 }
 
 /** ISO codes of countries already played, from polygon country ids and `iso:` fallback ids. */

@@ -34,7 +34,7 @@
       </h1>
       <div class="location">
         <span class="sr-only">{RU.results.correctCountry}</span>
-        <CountryName name={result.countryNameRu} />
+        <CountryName name={result.countryName} />
         {#if result.entries.some((entry) => entry.previous)}
           <PreviousToggle bind:checked={showPrevious} />
         {/if}

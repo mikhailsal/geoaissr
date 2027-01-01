@@ -33,7 +33,7 @@ export function goalFixture(
     roundNumber: i + 1,
     targetLat: 55,
     targetLng: 37,
-    countryNameRu: 'Россия',
+    countryName: 'Russia',
     humanWaitMs: 30_000,
     bots: [],
     answers: [

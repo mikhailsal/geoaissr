@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Settings2 } from '@lucide/svelte';
   import type { ClientViewState, ConfirmedReaders } from '$shared/protocol';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { getRegionLabel } from '$shared/regions';
   import { formatRoundsRu, formatSecondsOnly } from '../i18n/format';
   import { mapTitle as mapLabel } from '../lib/ghost';
   import { goalLabel } from '../lib/match-goal';
@@ -30,7 +30,7 @@
   } = $props();
 
   const formatId = $props.id();
-  const mapTitle = $derived(`${mapLabel(view)} · ${getRegionLabelRu(view.region)}`);
+  const mapTitle = $derived(`${mapLabel(view)} · ${getRegionLabel(view.region)}`);
   const gameFormat = $derived(
     `${goalLabel(view) || formatRoundsRu(view.totalRounds)} · ${formatSecondsOnly(view.roundDurationSec)}`,
   );
@@ -57,7 +57,7 @@
       <Settings2 size={18} aria-hidden="true" />
       <span id={formatId}
         ><strong title={mapTitle}
-          >{mapLabel(view)} · <CountryName name={getRegionLabelRu(view.region)} /></strong
+          >{mapLabel(view)} · <CountryName name={getRegionLabel(view.region)} /></strong
         ><small title={gameFormat}>{gameFormat}</small></span
       >
     </button>

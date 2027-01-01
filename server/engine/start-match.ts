@@ -2,7 +2,7 @@ import { dejavuShortage } from '../../shared/dejavu.ts';
 import { emptyMapRegionReason } from '../../shared/map-availability.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
 import { MAX_PARTICIPANTS } from '../../shared/protocol.ts';
-import { getRegionLabelRu } from '../../shared/regions.ts';
+import { getRegionLabel } from '../../shared/regions.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import { botStartProblem } from './bot-eligibility.ts';
 import { planMixedCamera } from './camera.ts';
@@ -63,7 +63,7 @@ export function computeStartBlockedReasons(state: RoomState, historyPending = fa
           isDynamicGoal(state.settings) ? 1 : state.settings.rounds,
           state.dejavuFilters,
         )
-      : emptyMapRegionReason(map, region, getRegionLabelRu(region));
+      : emptyMapRegionReason(map, region, getRegionLabel(region));
   if (emptyReason) reasons.push(emptyReason);
   return reasons;
 }

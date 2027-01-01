@@ -204,7 +204,7 @@ export interface StatisticsRound {
   camera?: PlayedCamera;
   targetLat: number;
   targetLng: number;
-  countryNameRu: string;
+  countryName: string;
   answers: StatisticsAnswer[];
   hasArchivedAnswers: boolean;
   missingScoreIds?: string[];

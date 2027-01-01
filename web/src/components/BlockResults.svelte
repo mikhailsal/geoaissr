@@ -175,7 +175,7 @@
         <JournalReader
           {...journal}
           roundNumber={round.roundNumber}
-          country={round.countryNameRu}
+          country={round.countryName}
           bots={round.entries
             .filter((entry) => entry.isAi)
             .map((entry) => ({ kind: 'live' as const, entry }))}

@@ -183,7 +183,7 @@
               roundNumber={view.roundNumber}
               targetLat={res.targetLat}
               targetLng={res.targetLng}
-              countryNameRu={res.countryNameRu}
+              countryName={res.countryName}
               entries={res.entries}
               {showPrevious}
               selectedEntryId={selectedId}
@@ -266,7 +266,7 @@
         <JournalReader
           {...journal}
           roundNumber={view.roundNumber}
-          country={res.countryNameRu}
+          country={res.countryName}
           bots={res.entries
             .filter((entry) => entry.isAi)
             .map((entry) => ({ kind: 'ready' as const, entry }))}

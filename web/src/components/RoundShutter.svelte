@@ -1,7 +1,7 @@
 <script lang="ts">
   import CountryName from './CountryName.svelte';
   import { mapTitle } from '../lib/ghost';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { getRegionLabel } from '$shared/regions';
   import { expoOut } from 'svelte/easing';
   import type { TransitionConfig } from 'svelte/transition';
   import type { ClientViewState } from '$shared/protocol';
@@ -73,7 +73,7 @@
         {roundTitle(view)}
       </p>
       <p class="rules">
-        <span>{mapTitle(view)} · <CountryName name={getRegionLabelRu(view.region)} /></span>
+        <span>{mapTitle(view)} · <CountryName name={getRegionLabel(view.region)} /></span>
         <span>{formatTimerClock(view.roundDurationSec * 1000)}</span>
         <span class:mixed>{camera}</span>
         {#if goalLabel(view)}<span>{goalLabel(view)}</span>{/if}

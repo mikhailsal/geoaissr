@@ -8,7 +8,7 @@ import { buildFiles, byteOrder, digest, fail, hashSchema } from './identity.ts';
 
 const formats = {
   profiles: 'v1+v2',
-  matches: 'v1+v2',
+  matches: 'v1+v2+v3',
   settings: 'v1+v2',
   harness: 'v1',
   quota: 'v1+reset',
@@ -37,6 +37,8 @@ export function writers(): Writer[] {
         file.startsWith('shared/') ||
         file.startsWith('server/accounts/') ||
         file === 'server/cli/storage-adapter.ts' ||
+        file === 'server/maps/country-boundaries.ts' ||
+        file === 'server/maps/country-boundaries.data.json.gz' ||
         (file.startsWith('server/storage/') &&
           !file.startsWith('server/storage/migrations/') &&
           !file.endsWith('.test.ts') &&

@@ -154,7 +154,7 @@ function projectResults(
     readyIds: res.readyIds,
     targetLat: res.target.lat,
     targetLng: res.target.lng,
-    countryNameRu: res.target.countryNameRu,
+    countryName: res.target.countryName,
     entries: revealedEntries(hidden, res.entries).map((entry) => ({
       ...roundRevealEntry(state, forViewer(entry, viewerIsHost)),
       wins6h: entry.isAi
@@ -249,7 +249,7 @@ function projectArchivedRounds(
     camera: playedCamera(camera, round.roundNumber),
     targetLat: round.target.lat,
     targetLng: round.target.lng,
-    countryNameRu: round.target.countryNameRu,
+    countryName: round.target.countryName,
     entries: Object.values(round.entriesByParticipant)
       .map((entry) => ({
         id: entry.id,

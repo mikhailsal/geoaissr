@@ -1,0 +1,185 @@
+import { afterEach, expect, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { matchRecordSchema } from '../../shared/storage-schemas.ts';
+import { resolveAppPaths } from '../paths.ts';
+import { appendMatchRecord, readMatchRecords } from './matches.ts';
+import { checkValue, isNewer } from './preflight-schemas.ts';
+import { normalizedInventory, validateFiles } from './preflight.ts';
+import { copySnapshot, snapshot } from './snapshots.ts';
+import { player, record, viewer } from './statistics-fixtures.ts';
+import { getStatisticsMatch, getStatisticsOverview } from './statistics.ts';
+import { writers } from './write-contract.ts';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+function archive() {
+  const root = mkdtempSync(path.join(tmpdir(), 'geo-match-version-'));
+  roots.push(root);
+  const paths = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(root, 'config'),
+    GEOAISSR_DATA_DIR: path.join(root, 'data'),
+  });
+  mkdirSync(paths.configDir);
+  mkdirSync(paths.dataDir);
+  return paths;
+}
+function game(hour: string) {
+  const match = record(hour, [player('seat', viewer.profileId), player('peer', 'peer')]);
+  const answer = match.rounds[0]?.answers?.[0];
+  if (!answer) throw new Error('Expected a private answer');
+  answer.correctCountry = false;
+  answer.lat = 52.52;
+  answer.lng = 13.405;
+  answer.privateGuessTrail = [
+    { lat: 1, lng: 2 },
+    { lat: answer.lat, lng: answer.lng },
+  ];
+  answer.privatePinFeedback = { pointsChange: hour === '10' ? 100 : 50, bestEarlierGain: 0 };
+  return match;
+}
+function legacy(countryNameRu: string, fields: Record<string, unknown> = {}) {
+  const old = game('10');
+  const first = old.rounds[0];
+  if (!first) throw new Error('Expected a round');
+  const { countryName: _name, ...round } = first;
+  return { ...old, version: 2, rounds: [{ ...round, countryNameRu, ...fields }] };
+}
+
+test('mixed v2 and v3 history counts one country and one confusion across replays and pins', async () => {
+  const { matchesFile } = archive();
+  const old = legacy('Франция');
+  const bytes = JSON.stringify(old);
+  writeFileSync(matchesFile, bytes);
+  await appendMatchRecord(matchesFile, game('11'));
+  const lines = readFileSync(matchesFile, 'utf8').trimEnd().split('\n');
+  expect(lines[0]).toBe(bytes);
+  const appended: unknown = JSON.parse(lines[1] ?? '');
+  expect(appended).toMatchObject({ version: 3, rounds: [{ countryName: 'France' }] });
+  expect(lines[1]).not.toContain('countryNameRu');
+  const { records, skippedInvalid, skippedNewer } = readMatchRecords(matchesFile);
+  expect([records.length, skippedInvalid, skippedNewer]).toEqual([2, 0, 0]);
+  expect(records[0]).toEqual(game('10'));
+  const stats = getStatisticsOverview(records, viewer, 'self', 0);
+  expect(stats?.countries).toMatchObject([
+    { country: 'France', rounds: 2, mixups: [{ country: 'Germany', count: 2 }] },
+  ]);
+  expect(stats?.comparisons?.find((row) => row.opponentId === 'all')?.countries).toMatchObject([
+    { country: 'France', rounds: 2 },
+  ]);
+  const best = stats?.pinComparison?.best;
+  expect(best).toMatchObject({ country: 'France', pointsChange: 100 });
+  if (!best) throw new Error('Expected the v2 highlight');
+  expect(getStatisticsMatch(records, viewer.profileId, best.matchId)?.rounds[0]?.countryName).toBe(
+    'France',
+  );
+});
+
+test('v1 splits the airports map before upgrading the country and preserves journal text', () => {
+  const { map: _map, ...row } = legacy('Германия');
+  const answer = row.rounds[0]?.answers?.[1];
+  if (!answer) throw new Error('Expected a second answer');
+  const journal = { steps: [], summary: 'Вижу знак «Берлин»' };
+  answer.bot = { journal };
+  const old = { ...row, version: 1, region: 'airports' };
+  const bytes = JSON.stringify(old);
+  expect(checkValue('matches', old)).toBe(true);
+  const current = matchRecordSchema.parse(old);
+  expect(current).toMatchObject({
+    version: 3,
+    map: 'airports',
+    region: 'world',
+    rounds: [{ countryName: 'Germany' }],
+  });
+  expect(current.rounds[0]?.answers?.[1]?.bot?.journal).toEqual(journal);
+  expect(JSON.stringify(old)).toBe(bytes);
+});
+
+test('known IDs, Natural Earth aliases, ISO territories and land fallback converge without guessing at sea', () => {
+  const { matchesFile } = archive();
+  const ocean = { targetLat: 0, targetLng: 0 };
+  const rounds = [
+    legacy('Франция', { countryId: 'DEU' }),
+    legacy('США', ocean),
+    legacy('Сингапур', ocean),
+    legacy('unknown', { ...ocean, countryId: 'iso:SG' }),
+    legacy('unknown', { countryId: 'missing' }),
+    legacy('  Неизвестно  ', { ...ocean, countryId: 'iso:??' }),
+  ].flatMap((row) => row.rounds);
+  const bytes = JSON.stringify({
+    ...legacy(''),
+    rounds: rounds.map((row, index) => ({ ...row, roundNumber: index + 1 })),
+    playedRounds: rounds.length,
+    plannedRounds: rounds.length,
+  });
+  writeFileSync(matchesFile, bytes);
+  const [match] = readMatchRecords(matchesFile).records;
+  expect(match?.rounds.map((r) => r.countryName)).toEqual([
+    'Germany',
+    'United States of America',
+    'Singapore',
+    'Singapore',
+    'France',
+    '  Неизвестно  ',
+  ]);
+  expect(readFileSync(matchesFile, 'utf8')).toBe(bytes);
+});
+
+test('lossless preflight rejects stale, conflicting or dropped fields without changing other store ceilings', () => {
+  const old = legacy('Франция');
+  const current = game('11');
+  const conflict = legacy('Франция', { countryName: 'France' });
+  for (const invalid of [
+    conflict,
+    { ...conflict, version: 3 },
+    { ...old, version: 3 },
+    { ...current, version: 2 },
+  ]) {
+    expect(checkValue('matches', invalid)).toBe(false);
+    expect(matchRecordSchema.safeParse(invalid).success).toBe(false);
+  }
+  expect(checkValue('matches', legacy('Франция', { unexpected: true }))).toBe(false);
+  expect(checkValue('matches', old)).toBe(true);
+  expect(checkValue('matches', current)).toBe(true);
+  expect(isNewer('matches', current)).toBe(false);
+  expect(isNewer('matches', { version: 4 })).toBe(true);
+  expect(isNewer('settings', { version: 3 })).toBe(true);
+  expect(writers().find((w) => w.store === 'matches')?.format).toBe('v1+v2+v3');
+});
+
+test('snapshot copies legacy bytes; restored preflight and the history reader agree on the target fallback', () => {
+  const paths = archive();
+  const old = { ...legacy('unmapped'), participants: [] };
+  const bytes = `${JSON.stringify(old)}\n`;
+  writeFileSync(paths.matchesFile, bytes);
+  const stableBuild = 'a'.repeat(64);
+  const saved = snapshot(
+    paths,
+    {
+      version: 1,
+      installationId: randomUUID(),
+      generation: randomUUID(),
+      mode: 'live',
+      stableBuild,
+      profileExpected: false,
+      roots: { config: paths.configDir, data: paths.dataDir },
+      applied: [],
+    },
+    stableBuild,
+    'pre-adoption',
+  );
+  const dest = resolveAppPaths({
+    GEOAISSR_CONFIG_DIR: path.join(paths.configDir, 'restored'),
+    GEOAISSR_DATA_DIR: path.join(paths.dataDir, 'restored'),
+  });
+  copySnapshot(paths, saved.id, dest);
+  expect(readFileSync(dest.matchesFile, 'utf8')).toBe(bytes);
+  expect(validateFiles(dest).matches).toEqual([old]);
+  const { records } = readMatchRecords(dest.matchesFile);
+  expect(records).toMatchObject([{ version: 3, rounds: [{ countryName: 'France' }] }]);
+  expect(normalizedInventory(dest).matches).toEqual(records);
+});

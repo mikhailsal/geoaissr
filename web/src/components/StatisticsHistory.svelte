@@ -1,7 +1,7 @@
 <script lang="ts">
   import StatisticsMatchMenu from './StatisticsMatchMenu.svelte';
   import type { StatisticsMatch, StatisticsUpdate } from '$shared/statistics';
-  import { getRegionLabelRu } from '$shared/regions';
+  import { getRegionLabel } from '$shared/regions';
   import {
     formatMatchDate,
     formatStatsMode,
@@ -48,8 +48,7 @@
             ></th
           >
           <td
-            >{formatStatsMode(game)}<small
-              ><CountryName name={getRegionLabelRu(game.region)} /></small
+            >{formatStatsMode(game)}<small><CountryName name={getRegionLabel(game.region)} /></small
             ></td
           >
           <td>{formatStatsRounds(game, 'count')}</td>

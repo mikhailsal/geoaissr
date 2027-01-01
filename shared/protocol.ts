@@ -360,7 +360,7 @@ export interface ClientViewState extends CameraOptions, ScoringRules, GhostView 
     readyIds?: string[];
     targetLat: number;
     targetLng: number;
-    countryNameRu: string;
+    countryName: string;
     entries: RoundResultEntryView[];
     matchStandings?: {
       isGhost?: true;

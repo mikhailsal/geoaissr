@@ -60,14 +60,14 @@
           <th scope="col" class="sticky-col">Участник</th>
           {#each roundNums as rn (rn)}
             {@const round = rounds.get(rn)}
-            {@const flag = round && countryFlag(round.countryNameRu)}
+            {@const flag = round && countryFlag(round.countryName)}
             {@const camera = round?.camera && formatRoundCamera(round.camera)}
             <th scope="col" aria-label={camera ? `Раунд ${rn} · ${camera}` : `Раунд ${rn}`}>
               {#if round}
                 <button
                   class="round-link"
-                  title={round.countryNameRu}
-                  aria-label={`Открыть разбор · ${round.countryNameRu} · Р${rn}`}
+                  title={round.countryName}
+                  aria-label={`Открыть разбор · ${round.countryName} · Р${rn}`}
                   onclick={() => {
                     onReplay(rn);
                   }}
