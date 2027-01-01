@@ -132,6 +132,7 @@ test('a reconnect and immediate close/recreate retain the acknowledged fourth sl
       } as const;
       await room.act({ type: 'update_bot', botId: fourth.id, patch });
       const saved = committed(file);
+      if (!saved[3]) throw new Error('Missing fourth slot after update ack');
       expect(saved[3]).toMatchObject({ id: fourth.id, difficultyPreset: 'custom', ...patch });
       room.disconnect();
       const resumed = await connectRoom(origin, cookie, id);
@@ -244,7 +245,7 @@ test('two hosts independently edit the same legacy ID and trade room names', asy
 test('only the owner gets API slots, guests are read-only, and an emptied host list stays empty', async () => {
   await disposable(async (root) => {
     const api = { harness: 'api', model: 'private-model' } as const;
-    const slots: BotSlotConfig[] = [
+    const slots: [BotSlotConfig, BotSlotConfig, BotSlotConfig] = [
       { ...slot('Unavailable', 'p-6'), ...api, enabled: true },
       slot('Shared', 'p-7'),
       { ...slot('Detective', 'p-8'), playStyle: 'detective', eyes: api },
@@ -308,7 +309,8 @@ test('failed writes reject the WS command and leave the committed lobby intact f
       const { id, room } = await lobby(origin, cookie);
       await room.act({ type: 'update_bot', botId: 'Old1', patch: { name: 'Saved' } });
       const before = committed(file);
-      expect(before[0]?.name).toBe('Saved');
+      if (!before[0]) throw new Error('Missing first slot before failed writes');
+      expect(before[0].name).toBe('Saved');
       const blocked = `${file}.saved`;
       renameSync(file, blocked);
       mkdirSync(file);

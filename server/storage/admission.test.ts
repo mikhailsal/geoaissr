@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { exercise } from './exercise.ts';
 import { loadHarnessVerified } from './harness-verified.ts';
 import { openStorage } from './online.ts';
-import { candidate, child, contents, play, stable } from './admission-fixture.ts';
+import { candidate, child, contents, copyBuild, play, stable } from './admission-fixture.ts';
 import { disposable, pathsAt } from './recovery-fixture.ts';
 
 function success(result: ReturnType<typeof child>): void {
@@ -82,6 +82,52 @@ test('unproven candidate refuses live migration and leaves the source unchanged'
     stable(source, backup, 'clone', id, '--out', copy);
     expect(play(build, copy, backup, seeded)).toBeDefined();
     expect(contents(source)).toEqual(before);
+  });
+});
+
+// Value: protects=first room writes on a library-free source; fails_when=proof accepts a rejecting or lossy projector; no_claim=historical executable compatibility.
+test.each([
+  ['rejects', "fail('write_rejected')"],
+  ['truncates', 'return { ...payload, bots: [] }'],
+] as const)('proof refuses a stable adapter that %s library writes', async (behavior, action) => {
+  await disposable((root) => {
+    const reader = join(root, 'reader');
+    const source = join(root, 'source');
+    const backup = join(root, 'backups');
+    copyBuild(reader);
+    // Keep inventory and the exercise fully compatible: only projection differs.
+    const file = join(reader, 'server/cli/storage-adapter.ts');
+    const original = readFileSync(file, 'utf8');
+    const modified = original.replace(
+      "case 'project':",
+      `case 'project': if (store === 'botLibraries') ${action};`,
+    );
+    expect(modified).not.toBe(original);
+    writeFileSync(file, modified);
+    success(child(reader, source, backup, 'init'));
+    const before = contents(source);
+    const proof = child(process.cwd(), source, backup, 'prove', '--target', reader);
+    expect(proof).toMatchObject({ status: 2, output: { ok: false, blockers: ['write_rejected'] } });
+    expect(existsSync(join(backup, 'proofs'))).toBe(false);
+    expect(contents(source)).toEqual(before);
+
+    if (behavior === 'rejects') {
+      const out = join(root, 'promoted');
+      success(
+        child(
+          reader,
+          source,
+          backup,
+          'migrate',
+          '--target',
+          process.cwd(),
+          '--out',
+          out,
+          '--promote-stable',
+        ),
+      );
+      success(child(reader, source, backup, 'activate', '--out', out));
+    }
   });
 });
 

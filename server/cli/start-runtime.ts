@@ -31,6 +31,7 @@ import { loadMatchHistory } from './wins-history.ts';
 import { createSettingsWriter, writeResetSettings } from './settings-writer.ts';
 import type { LoadOutcome } from '../storage/migrate.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
+import { canSeedBots } from '../storage/bot-library.ts';
 import { loadSettings } from '../storage/settings.ts';
 export { persistSettingsSafe } from './settings-writer.ts';
 import { createCloudflaredManager, type TunnelManager } from '../tunnel/cloudflared.ts';
@@ -43,7 +44,7 @@ import { printTunnelUpdate } from './start-banner.ts';
 export function buildInitialSettings(opts: {
   settingsFile: string;
   fallbackSettingsFile?: string;
-  openBots?: (seed: BotSlotConfig[]) => {
+  openBots?: (seed: BotSlotConfig[] | null) => {
     saved: BotSlotConfig[];
     bots: BotSlotConfig[];
     commitBots: NonNullable<ShellDeps['commitBots']>;
@@ -58,10 +59,9 @@ export function buildInitialSettings(opts: {
   commitBots?: ShellDeps['commitBots'];
 } {
   const target = loadSettings(opts.settingsFile);
-  const outcome =
-    target.status === 'missing' && opts.fallbackSettingsFile
-      ? loadSettings(opts.fallbackSettingsFile)
-      : target;
+  const fallback = target.status === 'missing' ? (opts.fallbackSettingsFile ?? '') : '';
+  const outcome = fallback ? loadSettings(fallback) : target;
+  const source = fallback === '' ? opts.settingsFile : fallback;
   let settings = structuredClone(outcome.value);
   let settingsNotice: string | undefined;
 
@@ -80,7 +80,7 @@ export function buildInitialSettings(opts: {
   }
 
   const seed = settings.bots.map((stored) => migrateSavedBotSlot(stored));
-  const library = opts.openBots?.(seed);
+  const library = opts.openBots?.(canSeedBots(outcome.status, source) ? seed : null);
   const prevBots = library?.saved ?? seed;
   const sanitizedBots =
     library?.bots ??
@@ -91,8 +91,10 @@ export function buildInitialSettings(opts: {
       }
       return slot;
     });
-  const disabledAny = sanitizedBots.some((b, idx) => !b.enabled && Boolean(prevBots[idx]?.enabled));
-  if (disabledAny && !settingsNotice) {
+  const disabledUnavailable = sanitizedBots.some(
+    (b, idx) => !b.enabled && b.disabledReason !== undefined && Boolean(prevBots[idx]?.enabled),
+  );
+  if (disabledUnavailable && !settingsNotice) {
     settingsNotice = engine.en.savedHarnessUnavailable;
   }
   if (sanitizedBots.some((b) => b.enabled) && settings.roundDurationSec < 60) {

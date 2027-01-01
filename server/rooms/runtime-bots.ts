@@ -46,7 +46,7 @@ export function openRoomBots(
   paths: AppPaths,
   ownerId: string,
   isOwner: boolean,
-  seed: BotSlotConfig[],
+  seed: BotSlotConfig[] | null,
   catalog: readonly HarnessCatalogEntry[],
 ) {
   try {

@@ -237,7 +237,10 @@ function handleAuthenticatedAction(
     });
   }
 
-  if (msg.type === 'check_bot_vision') return checkVision(ctx, ws, msg, playerId);
+  if (msg.type === 'check_bot_vision') {
+    checkVision(ctx, ws, msg, playerId);
+    return;
+  }
 
   if (msg.type === 'reserve_locked_pano') {
     const mounts = (ctx.lockedMounts ??= new LockedMounts());

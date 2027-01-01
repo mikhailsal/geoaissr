@@ -206,7 +206,7 @@ export function dispatchEngineClientMessage(
     case 'remove_bot':
     case 'update_bot':
     case 'apply_bot_preset':
-      return shell.dispatch({ ...msg, playerId }, onBotSaveFailed) ?? 'ok';
+      return shell.dispatch({ ...msg, playerId }, onBotSaveFailed) ?? 'invalid';
     case 'update_lobby':
       return shell.dispatch({ type: 'update_lobby', playerId, patch: msg.patch }) ?? 'ok';
     case 'release_guest_seat':

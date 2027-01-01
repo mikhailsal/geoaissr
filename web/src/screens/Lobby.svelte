@@ -181,9 +181,9 @@
   const minDurationSec = $derived(capacity.playing > 0 ? 60 : 30);
 </script>
 
-{#if botError && !editing && roomDialog !== 'bots'}
+{#snippet botFailure()}
   <p class="panel" role="alert">{botError}</p>
-{/if}
+{/snippet}
 <main bind:this={stageRoot}>
   <LobbyStage
     {statusBanner}
@@ -208,7 +208,7 @@
           roomDialog = 'statistics';
         }
       : undefined}
-    {profileNotice}
+    profileNotice={botError && !editing && roomDialog !== 'bots' ? botFailure : profileNotice}
   >
     {#snippet menu()}
       {#if roomActions}

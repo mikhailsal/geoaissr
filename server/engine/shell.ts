@@ -411,7 +411,9 @@ export function createRoomShell(
   );
   winsClock.refresh();
   const getState = () => state;
-  const broadcast = () => notify(state, ++version);
+  const broadcast = () => {
+    notify(state, ++version);
+  };
   const unwatch = watchHistory(getState, broadcast, deps.onAsyncError);
   const ctx = createEffects(deps, nowFn, getState, dispatch, () => disposed);
 

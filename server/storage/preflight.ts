@@ -109,17 +109,19 @@ function libraryInventory(paths: AppPaths, profiles: unknown) {
   const names = botLibraryNames(paths);
   if (!names.length) return {};
   const registry = privateProfilesSchema.safeParse(profiles);
+  if (!registry.success) {
+    fail(profiles === null ? 'missing' : 'corrupt', 'GEO_STORAGE_RECOVERY_REQUIRED', {
+      profiles: 1,
+    });
+  }
   const owners = new Map(
-    registry.data?.registry.accounts.map((account) => [account.profileId, account.isOwner]),
+    registry.data.registry.accounts.map((account) => [account.profileId, account.isOwner]),
   );
   const botLibraries = names.map((name) => {
     const doc = readBotLibrary(paths, path.join(botLibrariesDir(paths), name));
     if (!doc) fail('missing');
-    if (
-      registry.success &&
-      (!owners.has(doc.profileId) || (!owners.get(doc.profileId) && doc.bots.some(usesApi)))
-    )
-      fail('corrupt');
+    const isOwner = owners.get(doc.profileId);
+    if (isOwner === undefined || (!isOwner && doc.bots.some(usesApi))) fail('corrupt');
     return doc;
   });
   return { botLibraries };

@@ -1,13 +1,23 @@
 import { afterEach, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { emptyRegistry, privateProfilesSchema } from '../accounts/store-schema';
 import { botLibrariesDir, botLibraryFile, resolveAppPaths } from '../paths';
 import { openBotLibrary } from './bot-library';
 import type { State } from './identity';
 import { readMatchRecords } from './matches';
 import { ProfileStore } from './profiles';
+import { claimed, read } from './recovery-fixture';
 import { player, record } from './statistics-fixtures';
 import { copySnapshot, inventory, list, prune, remove, snapshot, verify } from './snapshots';
 
@@ -196,15 +206,17 @@ test('snapshot restores interrupted comparisons alongside records without eviden
 });
 
 // Value: protects=validated restore and legacy inventory; fails_when=a library vanishes or changes undetected; no_claim=room restart
-test('snapshot inventory includes only published libraries, with no new fixed absent entries', () => {
+test('snapshot inventory includes only published libraries, with no new fixed absent entries', async () => {
   const f = fixture();
+  const { owner, host } = await claimed(f.root);
   const old = backup(f);
   const oldInventory = inventory(f.paths);
   const dir = botLibrariesDir(f.paths);
   mkdirSync(dir);
   writeFileSync(path.join(dir, `.${randomUUID()}.tmp`), 'unpublished');
   expect(inventory(f.paths)).toEqual(oldInventory);
-  for (const id of ['one', 'two']) openBotLibrary(f.paths, id, false, []);
+  openBotLibrary(f.paths, owner.profileId, true, []);
+  openBotLibrary(f.paths, host.profileId, false, []);
   const current = backup(f);
   expect(current.absent).toEqual(old.absent);
   expect(verify(f.paths, old.id)).toEqual(old);
@@ -214,28 +226,29 @@ test('snapshot inventory includes only published libraries, with no new fixed ab
   });
   copySnapshot(f.paths, current.id, dest);
   expect(inventory(dest)).toEqual(inventory(f.paths));
-  for (const id of ['one', 'two']) {
+  for (const id of [owner.profileId, host.profileId]) {
     const name = path.basename(botLibraryFile(f.paths, id));
     expect(current.storageVersions[`data/bot-libraries/${name}`]).toBe(1);
     expect(readFileSync(botLibraryFile(dest, id))).toEqual(
       readFileSync(botLibraryFile(f.paths, id)),
     );
   }
-  const name = path.basename(botLibraryFile(f.paths, 'one'));
+  const name = path.basename(botLibraryFile(f.paths, owner.profileId));
   writeFileSync(path.join(f.paths.backupRoot, current.id, 'data', 'bot-libraries', name), '{}');
   expect(() => verify(f.paths, current.id)).toThrow();
 });
 
 // Value: protects=backup validation; fails_when=a corrupt or misfiled profile library passes; no_claim=room admission
-test('invalid library content or unexpected files block snapshot publication', () => {
+test('invalid library content or unexpected files block snapshot publication', async () => {
   const f = fixture();
-  openBotLibrary(f.paths, 'one', false, []);
-  const file = botLibraryFile(f.paths, 'one');
+  const { owner, host } = await claimed(f.root);
+  openBotLibrary(f.paths, host.profileId, false, []);
+  const file = botLibraryFile(f.paths, host.profileId);
   const bytes = readFileSync(file);
   const doc = JSON.parse(bytes.toString()) as Record<string, unknown>;
   for (const invalid of [
     { ...doc, version: 2 },
-    { ...doc, profileId: 'two' },
+    { ...doc, profileId: owner.profileId },
     { ...doc, extra: true },
   ]) {
     writeFileSync(file, JSON.stringify(invalid));
@@ -246,4 +259,36 @@ test('invalid library content or unexpected files block snapshot publication', (
   writeFileSync(path.join(botLibrariesDir(f.paths), 'unexpected.json'), bytes);
   expect(() => backup(f)).toThrow();
   expect(list(f.paths)).toHaveLength(0);
+});
+
+// Value: protects=library ownership on restore; fails_when=an orphaned list can be backed up; no_claim=room admission
+test('even empty libraries require a valid account claim, not just a matching profile', async () => {
+  const f = fixture();
+  const { host } = await claimed(f.root);
+  const file = f.paths.profilesFile;
+  const accounts = privateProfilesSchema.parse(read(file));
+  const unclaimed = {
+    ...accounts,
+    registry: {
+      ...emptyRegistry(),
+      accounts: accounts.registry.accounts.filter((a) => a.profileId !== host.profileId),
+    },
+  };
+  expect(privateProfilesSchema.safeParse(unclaimed).success).toBe(true);
+  openBotLibrary(f.paths, host.profileId, false, []);
+  unlinkSync(file);
+  expect(() => backup(f)).toThrow();
+  expect(list(f.paths)).toHaveLength(0);
+  for (const invalid of [
+    { version: 1, profiles: accounts.profiles },
+    { ...accounts, registry: emptyRegistry() },
+    unclaimed,
+  ]) {
+    writeFileSync(file, JSON.stringify(invalid));
+    expect(() => backup(f)).toThrow();
+    expect(list(f.paths)).toHaveLength(0);
+  }
+  writeFileSync(file, JSON.stringify(accounts));
+  const saved = backup(f);
+  expect(verify(f.paths, saved.id)).toEqual(saved);
 });

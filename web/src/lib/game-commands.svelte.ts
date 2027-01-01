@@ -235,6 +235,17 @@ export abstract class GameCommands {
     return this.botActionSeq !== null;
   }
 
+  protected syncBotActions(
+    prevPhase: ClientViewState['phase'] | undefined,
+    view: ClientViewState,
+  ): void {
+    const { phase, viewerIsHost } = view;
+    if (viewerIsHost && prevPhase === phase && (phase === 'LOBBY' || phase === 'FINAL')) return;
+    // Ignore late edit acknowledgements after leaving the host controls.
+    this.pendingBotEdits.clear();
+    this.clearBotAction();
+  }
+
   protected clearBotAction(error: string | null = null): void {
     if (this.botActionTimer !== null) window.clearTimeout(this.botActionTimer);
     this.botActionTimer = null;
