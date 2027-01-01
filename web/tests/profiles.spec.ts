@@ -1,3 +1,4 @@
+import { languageTextFor, shellTextFor } from '../src/i18n/shell';
 import { readyInLobby, expectLobbyPlayers, openOwnProfile } from './lobby-navigation';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { test, ruContext, ruPage } from './russian-ui';
@@ -159,6 +160,36 @@ async function codeOf(page: Page): Promise<string> {
   if (!code) throw new Error('Registration did not cache a profile code');
   return code;
 }
+
+test('language switching protects a memory-only standalone profile', async ({ page }) => {
+  const server = await startIsolatedFakeServer();
+  try {
+    await page.addInitScript(() => {
+      const local = localStorage.setItem.bind(localStorage);
+      const session = sessionStorage.setItem.bind(sessionStorage);
+      Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+        if (this === localStorage && /^geoaissr:(profile|player):/.test(key)) {
+          throw new DOMException('No space for credentials', 'QuotaExceededError');
+        }
+        (this === localStorage ? local : session)(key, value);
+      };
+    });
+    await join(page, server.hostUrl, 'Taylor');
+    await openOwnProfile(page);
+    const copy = shellTextFor('ru');
+    const code = page.getByLabel(copy.profileCode);
+    const original = await code.inputValue();
+    expect(original.replaceAll('-', '')).toMatch(/^[0-9a-f]{32}$/);
+    const picker = page.getByRole('combobox', { name: languageTextFor('ru').label });
+    await picker.selectOption('en');
+    await expect(page.getByText(copy.copyBeforeReload)).toBeVisible();
+    await expect(code).toHaveValue(original);
+    await expect(picker).toHaveValue('ru');
+    expect(await page.evaluate(() => localStorage.getItem('geoaissr.uiLanguage'))).toBe('ru');
+  } finally {
+    await server.stop();
+  }
+});
 
 // protects=B1/B2: invited registration issues one durable code and same-origin reload uses it without invitation or seat secret; fails_when=homepage demands an invite or reload creates a new identity; why_new=cached credential precedence and owner clipboard were previously untested; seam=none; no_claim=fake maps and bots do not establish model or Cloudflare quality
 test('registration, code display and cached reload', async ({ browser }) => {

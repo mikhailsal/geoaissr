@@ -80,6 +80,15 @@ function validProfile(value: unknown): SavedUserProfile | null {
   }
   return { profileId: p.profileId, nick: p.nick.trim(), color };
 }
+// Unlike loadSavedProfile, a reload cannot use the in-memory fallback.
+export function hasStoredProfileToken(token: string): boolean {
+  try {
+    const raw = window.localStorage.getItem(profileStorageKey());
+    return raw !== null && validProfile(JSON.parse(raw))?.profileToken === token;
+  } catch {
+    return false;
+  }
+}
 export function loadSavedProfile(): SavedUserProfile | null {
   if (accountRoomId()) return null;
   if (memoryOrigin !== profileStorageScope()) {

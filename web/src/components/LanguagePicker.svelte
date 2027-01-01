@@ -8,10 +8,12 @@
   let {
     disabled = false,
     current = language,
+    onBeforeChange,
     onTicketChange,
   }: {
     disabled?: boolean;
     current?: Language;
+    onBeforeChange?: () => boolean;
     onTicketChange?: (next: Language) => void;
   } = $props();
   const session = useAccount();
@@ -22,6 +24,10 @@
   function switchLanguage(select: HTMLSelectElement) {
     const next = select.value;
     if (next === current || (next !== 'en' && next !== 'ru')) return;
+    if (onBeforeChange?.() === false) {
+      select.value = current;
+      return;
+    }
     if (setLanguage(next)) {
       failed = false;
       if (onTicketChange) {

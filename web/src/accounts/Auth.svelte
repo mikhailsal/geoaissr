@@ -2,7 +2,7 @@
   import LanguagePicker from '../components/LanguagePicker.svelte';
   import { language, type Language } from '../i18n/locale';
   import { diagnosticTextFor, entryTextFor, shellTextFor } from '../i18n/shell';
-  import { bindRoomProfile } from '../lib/account-room';
+  import { accountRoomId, bindRoomProfile } from '../lib/account-room';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import {
@@ -24,9 +24,9 @@
   onDestroy(() => {
     auth.abort();
   });
-  // Keep switching in place even after discard: a reload could sign us back
-  // into another account. AccountApp remounts Auth for each new navigation.
-  const fromTicket = untrack(() => ticket !== null);
+  // A reload could restore another tab’s cookie and give it this room. Keep
+  // switching in place even after cancelling a ticket or profile claim.
+  let deferReload = $state(untrack(() => ticket !== null || !!accountRoomId()));
   // A second ticket can replace the first in this document without a page load.
   let selected = $state<Language>(document.documentElement.lang === 'ru' ? 'ru' : 'en');
   const entryText = $derived(entryTextFor(selected));
@@ -112,6 +112,7 @@
   function toggle() {
     const wantClaim = !enroll;
     discard();
+    if (wantClaim) deferReload = true;
     claim = wantClaim;
     code = '';
     accepted = false;
@@ -120,7 +121,7 @@
     passwordChanged = false;
   }
 
-  function switchTicketLanguage(next: Language) {
+  function switchFormLanguage(next: Language) {
     selected = next;
     document.documentElement.lang = next;
   }
@@ -146,7 +147,7 @@
   <LanguagePicker
     disabled={busy}
     current={selected}
-    onTicketChange={fromTicket ? switchTicketLanguage : undefined}
+    onTicketChange={deferReload ? switchFormLanguage : undefined}
   />
   {#key reset ? 'reset' : enroll ? 'enroll' : 'login'}
     <form method="post" onsubmit={submit} oninput={changed}>

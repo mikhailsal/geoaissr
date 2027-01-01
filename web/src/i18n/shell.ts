@@ -36,6 +36,10 @@ export function shellTextFor(selected: Language) {
     signIn: text('Sign in', 'Войти'),
     confirmSignIn: text('Confirm sign-in', 'Подтвердите вход'),
     profileCode: text('Profile code', 'Код профиля'),
+    copyBeforeReload: text(
+      'This browser hasn’t saved your profile code. Copy it before switching languages on the sign-in page. You’ll need it to sign back in.',
+      'Браузер не сохранил ваш код профиля. Скопируйте его перед сменой языка на странице входа. Код понадобится для повторного входа.',
+    ),
     newPassword: text('New password', 'Новый пароль'),
     savePassword: text('Save password', 'Сохранить пароль'),
     sessionFailed: text('Could not end the session.', 'Не удалось завершить сеанс.'),

@@ -104,8 +104,7 @@ function tokenize(text: string): Token[] {
   return tokens;
 }
 
-/** During the country data migration, derive English names from the same
- * ISO codes, including territories reached only by airports, capitals and other point maps. */
+/** Include display-name aliases and island territories found only on point maps. */
 function englishCountryNames(): string[] {
   const codes = new Set([
     ...REGION_COUNTRIES.map(({ iso }) => iso),
@@ -114,14 +113,14 @@ function englishCountryNames(): string[] {
     ...URBAN_CENTRES.map(({ iso }) => iso),
   ]);
   const regions = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
-  const names: string[] = [];
+  const names = new Set(REGION_COUNTRIES.map(({ name }) => name));
   for (const iso of codes) {
     // The dataset also has non-ISO identifiers CYN and SOL (Cyprus and Somaliland).
     if (!/^[A-Z]{2}$/u.test(iso)) continue;
     const name = regions.of(iso);
-    if (name) names.push(name);
+    if (name) names.add(name);
   }
-  return names;
+  return [...names];
 }
 
 interface Phrase {

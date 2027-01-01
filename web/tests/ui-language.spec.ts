@@ -63,16 +63,7 @@ async function switchTicket(page: Page, link: string, next: Language) {
   if (!secret) throw new Error('Missing fake ticket');
   url.hash = '';
   await expect(page).toHaveURL(url.href);
-  // Even a transient replaceState restoring the fragment would expose the ticket.
-  let navigated = false;
-  const track = () => {
-    navigated = true;
-  };
-  page.on('framenavigated', track);
-  await picker(page, next === 'en' ? 'ru' : 'en').selectOption(next);
-  await expectEntry(page, next);
-  page.off('framenavigated', track);
-  expect(navigated).toBe(false);
+  await switchInPlace(page, next);
   expect(page.url()).toBe(url.href);
   const state = await page.evaluate(
     (value) => ({
@@ -88,6 +79,20 @@ async function switchTicket(page: Page, link: string, next: Language) {
     secret,
   );
   expect(state).toEqual({ language: next, exposed: false });
+}
+
+async function switchInPlace(page: Page, next: Language) {
+  // Even a transient replaceState restoring the fragment would expose the ticket.
+  let navigated = false;
+  const track = () => {
+    navigated = true;
+  };
+  page.on('framenavigated', track);
+  await picker(page, next === 'en' ? 'ru' : 'en').selectOption(next);
+  await expectEntry(page, next);
+  page.off('framenavigated', track);
+  expect(navigated).toBe(false);
+  expect(await page.evaluate(() => localStorage.getItem('geoaissr.uiLanguage'))).toBe(next);
 }
 
 async function enrollWithSwitch(page: Page, link: string, login: string) {
@@ -183,6 +188,84 @@ test('bootstrap, invite and reset stay usable without exposing their tickets on 
     expect(new URL(guest.url()).hash).toBe('');
   } finally {
     await guest.close();
+    await server.stop();
+  }
+});
+
+const legacyGuest = {
+  profileId: 'old-guest',
+  profileToken: 'abcd'.repeat(8),
+  nick: 'Lena',
+  role: 'guest',
+  color: 'p-4',
+} as const;
+
+async function beginClaim(page: Page, url: string) {
+  await page.goto(url);
+  await page.getByRole('button', { name: entryTextFor('en').haveCode }).click();
+  await page.getByLabel('Username').fill('lena');
+  await page.getByLabel('New password').fill('guest-password');
+  await page.getByLabel('Profile code').fill(legacyGuest.profileToken);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByTestId('diagnostics-consent')).toBeVisible();
+}
+
+test('switching language never hands an anonymous room link to another tab’s account', async ({
+  page,
+  context,
+}) => {
+  const server = await startRooms(legacyGuest);
+  const login = await context.newPage();
+  const owner = await context.newPage();
+  try {
+    const { origin } = new URL(server.url);
+    const room = `${origin}/?room=old-room`;
+    await beginClaim(page, room);
+    await login.goto(room);
+    await login.getByLabel('Username').fill('lena');
+    await enrollWithSwitch(owner, server.url, 'owner');
+    const restores: string[] = [];
+    for (const tab of [page, login]) {
+      tab.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+        if (path === '/api/account/me' || path === '/api/rooms/join') restores.push(path);
+      });
+      await switchInPlace(tab, 'ru');
+      await expect(tab).toHaveURL(room);
+      await expect(tab.getByLabel(entryTextFor('ru').username)).toHaveValue('lena');
+    }
+    expect(restores).toEqual([]);
+    await expect(page.getByLabel(shellTextFor('ru').profileCode)).toHaveValue(
+      legacyGuest.profileToken,
+    );
+    const consent = page.getByTestId('diagnostics-consent');
+    await expect(consent).not.toBeChecked();
+    await consent.check();
+    const response = page.waitForResponse(`${origin}/api/account/enroll`);
+    await page.getByRole('button', { name: entryTextFor('ru').createAccount }).click();
+    expect((await response).status()).toBe(409);
+    await expect(page.getByRole('button', { name: /^Аккаунт ·/ })).toHaveAccessibleName(/owner/);
+    await expect(page).toHaveURL(`${origin}/`);
+    expect(restores).not.toContain('/api/rooms/join');
+  } finally {
+    await login.close();
+    await owner.close();
+    await server.stop();
+  }
+});
+
+test('a ticketless claim keeps switching in place through cancellation without a room', async ({
+  page,
+}) => {
+  const server = await startRooms(legacyGuest);
+  try {
+    await beginClaim(page, new URL('/', server.url).href);
+    await switchInPlace(page, 'ru');
+    await expect(page.getByTestId('diagnostics-consent')).toBeVisible();
+    await leaveTicket(page, entryTextFor('ru').toSignIn, 'ru');
+    await switchInPlace(page, 'en');
+    await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+  } finally {
     await server.stop();
   }
 });

@@ -3,7 +3,7 @@
   import { accountText, shellText } from '../i18n/shell';
   import { hasTerminalControlCharacters } from '$shared/display-name';
   import { UI } from '../i18n/messages';
-  import { formatProfileToken } from '../lib/profile';
+  import { formatProfileToken, hasStoredProfileToken } from '../lib/profile';
   import { untrack } from 'svelte';
   import type { ParticipantColorId } from '$shared/colors';
   import ParticipantColorPicker from './ParticipantColorPicker.svelte';
@@ -37,6 +37,13 @@
   const invalidName = $derived(!publicOnly && hasTerminalControlCharacters(nick));
   let selected = $state(untrack(() => color));
   let copyMessage = $state('');
+  let reloadBlocked = $state(false);
+
+  function guardLanguageChange(): boolean {
+    reloadBlocked = !!profileToken && !hasStoredProfileToken(profileToken);
+    return !reloadBlocked;
+  }
+
   let nameInput = $state<HTMLInputElement>();
   export function focusName(): void {
     nameInput?.focus();
@@ -50,7 +57,10 @@
       onSave?.(nick.trim(), selected);
   }}
 >
-  {#if !publicOnly && editable && onLogout}<LanguagePicker disabled={pending} />{/if}
+  {#if !publicOnly && editable && onLogout}
+    <LanguagePicker disabled={pending} onBeforeChange={guardLanguageChange} />
+    {#if reloadBlocked}<p role="alert">{shellText.copyBeforeReload}</p>{/if}
+  {/if}
   {#if !publicOnly && profileToken}
     <label
       >{shellText.profileCode}<input
