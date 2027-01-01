@@ -23,7 +23,8 @@ export function languagePreference(storage: () => Pick<Storage, 'getItem' | 'set
   return { read, save };
 }
 
-// The UI language is fixed for the lifetime of the page, independent of the match's AI settings.
+// The main UI uses the language at page load, independent of the match's AI settings.
+// Only Auth can switch in memory, deferring reload while a one-use ticket is pending.
 const preference = languagePreference(() => localStorage);
 export const setLanguage = preference.save;
 export const language = preference.read();
