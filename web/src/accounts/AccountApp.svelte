@@ -152,7 +152,7 @@
       if (seq !== directoryGeneration) return;
       refreshError = '';
       if (account.profileId !== session.account.profileId) {
-        location.replace('/');
+        returnToDirectory();
         return;
       }
       const lostSeat =
@@ -216,7 +216,7 @@
       if (e instanceof RequestError && e.status === 412) {
         signedOut();
         loading = true;
-        location.replace('/');
+        returnToDirectory();
         return;
       }
       if (e instanceof RequestError && e.status === 401) {

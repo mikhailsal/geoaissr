@@ -23,7 +23,10 @@ export function clearRoomProfile(url: URL | string) {
 let returning = false;
 export function returnToDirectory() {
   if (returning) return;
-  window.location.replace('/');
+  // Session revocation can interrupt a language reload. Keep unrelated history
+  // keys, but remove the profile binding and the entire room URL before reloading.
+  clearRoomProfile('/');
+  window.location.reload();
   returning = true;
 }
 
