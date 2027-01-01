@@ -10,17 +10,38 @@ import { appendMatchRecord } from '../storage/matches.ts';
 import { initInstallation } from '../storage/installation.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { saveSettings, loadSettings } from '../storage/settings.ts';
-import {
-  claim,
-  connectRoom,
-  createRoom,
-  disposable,
-  running,
-  select,
-} from './bot-library-rehearsal.ts';
+import { connectRoom, disposable, running, select } from './bot-library-rehearsal.ts';
 
+async function claim(origin: string, profile: StoredProfile) {
+  const enrolled = await fetch(`${origin}/api/account/enroll`, {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      code: profile.profileToken,
+      diagnosticsAccepted: true,
+      login: 'returning',
+      password: 'fixture-password',
+    }),
+  });
+  expect(enrolled.status).toBe(200);
+  const cookie = enrolled.headers.get('set-cookie')?.split(';')[0];
+  if (!cookie) throw new Error('Claim did not issue a session');
+  const me = await fetch(`${origin}/api/account/me`, { headers: { cookie } });
+  expect(me.status).toBe(200);
+  expect(await me.json()).toMatchObject({
+    account: { profileId: profile.profileId, nick: profile.nick },
+  });
+  return cookie;
+}
 async function migratedLobby(origin: string, cookie: string) {
-  const room = await connectRoom(origin, cookie, await createRoom(origin, cookie));
+  const created = await fetch(`${origin}/api/rooms/create`, {
+    method: 'POST',
+    headers: { origin, cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Returning room' }),
+  });
+  expect(created.status).toBe(200);
+  const { roomId } = (await created.json()) as { roomId: string };
+  const room = await connectRoom(origin, cookie, roomId);
   room.disconnect();
   return room.view;
 }
