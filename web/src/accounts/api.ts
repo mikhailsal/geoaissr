@@ -1,4 +1,5 @@
 import type { ParticipantColorId } from '$shared/colors';
+import { serviceMessage } from '../i18n/service';
 
 export interface Account {
   color: ParticipantColorId;
@@ -74,7 +75,7 @@ export async function api<T = unknown>(
       typeof data.claimChallenge === 'string'
         ? data.claimChallenge
         : undefined;
-    throw new RequestError(res.status, message, code, claimChallenge);
+    throw new RequestError(res.status, serviceMessage(message), code, claimChallenge);
   }
   return (await res.json()) as T;
 }

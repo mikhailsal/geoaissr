@@ -122,10 +122,10 @@ export function formatRoundTerminalSummary(opts: {
   answeredNames: readonly string[];
   abortedBots: ReadonlyArray<{ name: string; reason: string }>;
 }): string {
-  const answered = opts.answeredNames.length > 0 ? opts.answeredNames.join(', ') : 'никто';
+  const answered = opts.answeredNames.length > 0 ? opts.answeredNames.join(', ') : 'none';
   const aborted =
     opts.abortedBots.length > 0
-      ? `; оборваны: ${opts.abortedBots.map((b) => `${b.name} (${b.reason})`).join(', ')}`
+      ? `; aborted: ${opts.abortedBots.map((b) => `${b.name} (${b.reason})`).join(', ')}`
       : '';
-  return `раунд ${opts.roundIndex}/${opts.totalRounds}: ответили [${answered}]${aborted}`;
+  return `round ${opts.roundIndex}/${opts.totalRounds}: answered: [${answered}]${aborted}`;
 }

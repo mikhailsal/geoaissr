@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { skipsStaticFrames } from '../engine/dejavu-match.ts';
 import { nmpzRounds, roundCamera } from '../engine/camera.ts';
 import { isDynamicGoal } from '../../shared/match-goals.ts';
@@ -48,14 +49,11 @@ function preflight(
     cap = base.getCeilings();
   for (const k of ['staticRequests', 'panoLoads', 'mapLoads'] as const) {
     if (reserved[k] && used[k] + reserved[k] + check.worstCase[k] > cap[k]) {
-      check.reasons.push('Часть квоты занята другой комнатой. Дождитесь окончания партии.');
+      check.reasons.push(wire.en.quotaReserved);
       break;
     }
   }
-  if (reserved.bots + opts.botMoveLimits.length > MAX_BOTS)
-    check.reasons.push(
-      'Лимит ИИ занят. Уменьшите число ботов или дождитесь завершения другой партии или проверки зрения.',
-    );
+  if (reserved.bots + opts.botMoveLimits.length > MAX_BOTS) check.reasons.push(wire.en.botLimit);
   return { ...check, allowed: !check.reasons.length };
 }
 
@@ -164,7 +162,7 @@ function roomManager(
     ...lockedCharges(base, pool, own, active),
     ...base,
     confirmReset: () => {
-      throw new Error('Сброс общей квоты доступен только оператору установки');
+      throw new Error('Only the installation operator can reset the shared quota.');
     },
     canStartMatch: (opts) =>
       preflight(base, held(pool, own), {

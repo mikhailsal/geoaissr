@@ -1,3 +1,4 @@
+import { vision } from './i18n/vision.ts';
 import { apiRoleProblem } from './play-style.ts';
 import type { HarnessCatalogEntry } from './protocol.ts';
 import type { BotSlotConfig } from './storage-schemas.ts';
@@ -13,7 +14,7 @@ export function apiStartProblem(
   const entry = catalog.find((item) => item.id === 'api');
   const model = entry?.apiModels?.find((item) => item.id === slot.model);
   if (!entry?.available || !entry.models.includes(slot.model) || !model?.checkId) {
-    return 'Модель API недоступна. Выберите другую модель.';
+    return vision.en.unavailable;
   }
 
   const check = slot.lastVisionCheck;
@@ -24,7 +25,7 @@ export function apiStartProblem(
     check.effort !== slot.effort ||
     check.imageSize !== slot.imageSize
   ) {
-    return 'Перед игрой нажмите «Проверить зрение» и дождитесь успешной проверки модели API.';
+    return vision.en.checkRequired;
   }
   return undefined;
 }

@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test';
 import { countMapPlaces, emptyMapRegionReason, isMapAvailable } from './map-availability.ts';
-import { MAP_IDS, MAP_DESCRIPTIONS_RU, MAP_LABELS_RU, getMapPromptNoteRu } from './maps.ts';
+import { dejavuShortage } from './dejavu.ts';
+import { translateRules, noPanorama } from './i18n/rules.ts';
+import {
+  MAP_IDS,
+  MAP_DESCRIPTIONS,
+  MAP_OPTION_NOTES,
+  MAP_LABELS,
+  getMapPromptNote,
+  MAP_DESCRIPTIONS_RU,
+  MAP_LABELS_RU,
+  getMapPromptNoteRu,
+} from './maps.ts';
 import { lobbySettingsPatchSchema } from './protocol.ts';
 import {
   AREA_REGION_IDS,
@@ -200,16 +211,23 @@ test('the list of country regions is complete and sorted by English name', () =>
 // why_new=maps are new; seam=none; no_claim=the rendered prompt (texts only)
 test('every map has a name, a description and a prompt note', () => {
   for (const map of MAP_IDS) {
+    expect(MAP_LABELS[map].length).toBeGreaterThan(3);
+    expect(MAP_DESCRIPTIONS[map].length).toBeGreaterThan(10);
+    expect(MAP_OPTION_NOTES[map].length).toBeGreaterThan(3);
     expect(MAP_LABELS_RU[map].length).toBeGreaterThan(3);
     expect(MAP_DESCRIPTIONS_RU[map].length).toBeGreaterThan(10);
   }
+  expect(new Set(Object.values(MAP_LABELS)).size).toBe(MAP_IDS.length);
+  expect(getMapPromptNote('standard')).toBe('');
+  expect(getMapPromptNote('capitals')).toBe('; map “Capitals”: national capitals only');
+  expect(getMapPromptNote('airports')).toContain('within 5 km of an airport');
   expect(new Set(Object.values(MAP_LABELS_RU)).size).toBe(MAP_IDS.length);
   expect(getMapPromptNoteRu('standard')).toBe('');
   expect(getMapPromptNoteRu('capitals')).toBe('; карта «Столицы»: только столицы стран');
   expect(getMapPromptNoteRu('airports')).toContain('не дальше 5 км от аэропорта');
 });
 
-// Value: protects=the lobby knows which map has no places in a region and says so in Russian; fails_when=an empty combination is offered or a full one is greyed out;
+// Value: protects=the lobby knows which map has no places in a region and says so in English; fails_when=an empty combination is offered or a full one is greyed out;
 // why_new=every map covered every region before; seam=none; no_claim=that the table matches the datasets (server/maps test)
 test('map availability tells an empty combination from a full one', () => {
   expect(isMapAvailable('standard', 'country:LUX')).toBe(true);
@@ -231,6 +249,28 @@ test('map availability tells an empty combination from a full one', () => {
   expect(isMapAvailable('retro', 'country:EGY')).toBe(false);
   expect(isMapAvailable('retro', 'europe')).toBe(true);
   expect(emptyMapRegionReason('highlands', 'europe', 'Europe')).toBe(
-    'На карте «Высокогорье» нет мест в регионе «Europe»: выберите другую карту или регион',
+    'The “Highlands” map has no locations in “Europe”. Choose another map or region.',
   );
+});
+
+// Value: protects=only complete map and shortage notices are localized; fails_when=an embedded notice changes unrelated text or loses the counts;
+// why_new=browser locale is independent of the server; seam=none; no_claim=browser rendering
+test('map and history notices translate only complete messages', () => {
+  const unavailable = emptyMapRegionReason('highlands', 'europe', 'Europe') ?? '';
+  expect(translateRules(unavailable)).toBe(
+    'На карте «Высокогорье» нет мест в регионе «Европа». Выберите другую карту или регион.',
+  );
+  const missing = noPanorama('airports', 'World', 90);
+  expect(translateRules(missing)).toContain(
+    'карта «Аэропорты мира», регион «Весь мир», 90 попыток',
+  );
+  expect(translateRules(`Player: ${missing}`)).toBeUndefined();
+  expect(translateRules(`${unavailable} More.`)).toBeUndefined();
+  const shortage = dejavuShortage(2, 5) ?? '';
+  expect(shortage).toContain('2 available, 5 required');
+  expect(translateRules(shortage)).toContain('доступно 2, нужно 5');
+  expect(translateRules(`Player: ${shortage}`)).toBeUndefined();
+  const filtered = dejavuShortage(0, 3, { minDays: 30 }) ?? '';
+  expect(filtered).toContain('After filtering: 0 available, 3 required');
+  expect(translateRules(filtered)).toContain('После фильтрации доступно 0, нужно 3');
 });

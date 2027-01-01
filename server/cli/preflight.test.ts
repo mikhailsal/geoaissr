@@ -56,7 +56,7 @@ test('parseStartArgs refuses the removed match-setting flags and points to the l
     ['--no-move'],
   ]) {
     expect(failure(argv)).toBe(
-      `GEO_INVALID_ARGS: Флага ${argv[0] ?? ''} больше нет: раунды, карту, регион, время раунда и передвижение задаёт хост в лобби`,
+      `GEO_INVALID_ARGS: The ${argv[0] ?? ''} flag has been removed: the host sets the round count, map, region, round duration and movement in the lobby`,
     );
   }
 });

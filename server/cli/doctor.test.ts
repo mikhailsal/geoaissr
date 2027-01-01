@@ -105,7 +105,7 @@ test('runDoctorChecks returns structured JSON checks, flags harness version mism
 
     const refInfo = result.checks.find((c) => c.code === 'BROWSER_KEY_GUIDANCE');
     expect(refInfo?.what).toContain('https://geo.example.com/*');
-    expect(refInfo?.fix).toContain('Maps JS 500/день');
+    expect(refInfo?.fix).toContain('Maps JS 500/day');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -139,7 +139,7 @@ test('doctor displays configured quota ceilings and rounded percentages', async 
       which: (bin) => `/usr/bin/${bin}`,
     });
     expect(result.checks.find((item) => item.code === 'QUOTA_STATUS')?.what).toContain(
-      'Static 17/200 (9%), Pano 3/60 (5%), Карты 4/20 (20%)',
+      'Static 17/200 (9%), Pano 3/60 (5%), Maps 4/20 (20%)',
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -174,7 +174,7 @@ test('doctor reports a settings file of the previous version as healthy', async 
     const settings = result.checks.find((item) => item.code === 'SETTINGS_STATUS');
     expect(settings?.context).toBe('status=migrated');
     expect(settings?.ok).toBe(true);
-    expect(settings?.what).toStartWith('Настройки: OK');
+    expect(settings?.what).toStartWith('Settings: OK');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

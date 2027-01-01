@@ -1,3 +1,4 @@
+import { vision } from '../../../shared/i18n/vision.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { HarnessCatalogEntry } from '../../../shared/protocol.ts';
 import { loadCatalog, unavailable, type CatalogDeps, type CatalogSnapshot } from './load.ts';
@@ -47,7 +48,7 @@ function watch(
   read: () => HarnessCatalogEntry | undefined,
   onChange?: () => void,
 ) {
-  const disabled = unavailable('Подключение к API отключено.');
+  const disabled = unavailable(vision.en.disabled);
   let active = true;
   const view = publicView(() => (active ? (read() ?? disabled) : disabled));
   const cancel = schedule(() => (active ? tick() : Promise.resolve()));
@@ -70,7 +71,7 @@ function watch(
 function retryDelay(snapshot: CatalogSnapshot | undefined, failures: number) {
   // The loader currently distinguishes transport/malformed responses from rejected
   // credentials, invalid settings and an empty allowlist only by its safe reason.
-  if (!snapshot?.entry.reason?.startsWith('Не удалось загрузить каталог API.')) return 0;
+  if (!snapshot?.entry.reason?.startsWith(vision.en.loadFailed)) return 0;
   return (failures === 0 ? 1 : failures === 1 ? 5 : 15) * MINUTE;
 }
 
@@ -104,7 +105,7 @@ export function createApiCatalog(now = Date.now, schedule = poll) {
 
   function expire() {
     if (!current || now() < expires) return;
-    const stale = unavailable('Каталог API устарел. Повторите проверку позже.');
+    const stale = unavailable(vision.en.stale);
     publish({ entry: stale });
     expires = Infinity;
   }

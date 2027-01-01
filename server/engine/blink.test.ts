@@ -10,7 +10,7 @@ test('only the host sets Blink, which restores movement and remembers its durati
   const base = makeRoom({ settings: makeSettings({ moveEnabled: false, nmpz: true }) });
   const lobby = reduce(
     base,
-    { type: 'player_join', playerId: 'h', secret: 's', name: 'Хост', color: 'p-1', isHost: true },
+    { type: 'player_join', playerId: 'h', secret: 's', name: 'Host', color: 'p-1', isHost: true },
     0,
   ).state;
   const change = { type: 'update_lobby', playerId: 'h', patch: { blink: true } } as const;

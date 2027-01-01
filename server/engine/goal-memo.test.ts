@@ -103,16 +103,16 @@ test('both safe and unsafe score scans are shared, but new scores and team total
     ],
   });
   const progress = { complete: false };
-  expect(scoreLimitNotice(room, progress)).toContain('без победителя');
-  expect(scoreLimitNotice({ ...room }, progress)).toContain('без победителя');
+  expect(scoreLimitNotice(room, progress)).toContain('without a winner');
+  expect(scoreLimitNotice({ ...room }, progress)).toContain('without a winner');
   expect(first.reads()).toBe(1);
   expect(scoreLimitNotice(room, { complete: true })).toBeUndefined();
   room.playedRounds = [...room.playedRounds.slice(0, 19), scored(20, 1000).round];
-  expect(scoreLimitNotice(room, progress)).toContain('без победителя');
+  expect(scoreLimitNotice(room, progress)).toContain('without a winner');
   room.settings.countryScoreCap = COUNTRY_SCORE_CAP_MAX - 1000;
   expect(scoreLimitNotice(room, progress)).toBeUndefined();
   expect(scoreLimitNotice({ ...room }, progress)).toBeUndefined();
   expect(first.reads()).toBe(3);
   room.humanVsAiTotal.ai = 20 * COUNTRY_SCORE_CAP_MAX;
-  expect(scoreLimitNotice(room, progress)).toContain('без победителя');
+  expect(scoreLimitNotice(room, progress)).toContain('without a winner');
 });

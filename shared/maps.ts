@@ -35,7 +35,7 @@ export const MAP_LABELS_RU: Readonly<Record<MapId, string>> = {
 };
 
 /**
- * A few words after the map's name in the list of maps, so that «Глушь» or «Север» says what it
+ * A few words after the map's name in the list of maps, so that “Wilderness” or “North” says what it
  * is before it is picked. The full line under the select follows in `MAP_DESCRIPTIONS_RU`.
  */
 export const MAP_OPTION_NOTES_RU: Readonly<Record<MapId, string>> = {
@@ -73,4 +73,50 @@ export function getMapPromptNoteRu(map: MapId): string {
   if (map === 'standard') return '';
   const description = MAP_DESCRIPTIONS_RU[map];
   return `; карта «${MAP_LABELS_RU[map]}»: ${description.charAt(0).toLowerCase()}${description.slice(1)}`;
+}
+
+export const MAP_LABELS: Readonly<Record<MapId, string>> = {
+  standard: 'Standard',
+  wild: 'Wilderness',
+  cities: 'Cities',
+  megacities: 'Megacities',
+  capitals: 'Capitals',
+  airports: 'World Airports',
+  highlands: 'Highlands',
+  north: 'North',
+  retro: 'Retro',
+  dejavu: 'Déjà Vu',
+};
+
+export const MAP_OPTION_NOTES: Readonly<Record<MapId, string>> = {
+  standard: 'cities and random locations',
+  wild: 'random locations, usually far from cities',
+  cities: 'at least 500,000 people',
+  megacities: 'at least 5 million people',
+  capitals: 'national capitals only',
+  airports: 'within 5 km of an airport',
+  highlands: 'cities above 2,000 m',
+  north: 'north of 60° N',
+  retro: 'panoramas from before 2012',
+  dejavu: 'familiar panoramas',
+};
+
+export const MAP_DESCRIPTIONS: Readonly<Record<MapId, string>> = {
+  standard:
+    'Half the rounds start in cities and towns, half at random locations across the country',
+  wild: 'Random points sampled by country area, usually far from cities',
+  cities: 'Built-up areas in cities with at least 500,000 people',
+  megacities: 'Only cities with at least 5 million people',
+  capitals: 'National capitals only',
+  airports: 'Within 5 km of an airport with scheduled flights',
+  highlands: 'Cities of at least 100,000 people above 2,000 m elevation',
+  north: 'Only north of 60° N',
+  retro: 'Panoramas taken before 2012',
+  dejavu: 'Panoramas all human players have seen before. Bots do not affect the selection',
+};
+
+export function getMapPromptNote(map: MapId): string {
+  if (map === 'standard') return '';
+  const description = MAP_DESCRIPTIONS[map];
+  return `; map “${MAP_LABELS[map]}”: ${description.charAt(0).toLowerCase()}${description.slice(1)}`;
 }

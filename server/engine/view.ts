@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { lobbyReminderMuted } from './lobby-readiness.ts';
 import { ghostView } from './ghost-lobby.ts';
 import { hideGhostResults, privateGhostMatch, revealedEntries } from './ghost-reveal.ts';
@@ -337,11 +338,7 @@ function quotaWarning(state: RoomState, progress: GoalProgress): string | undefi
   if (state.phase === 'ROUND_RESULTS' && isDynamicGoal(state.settings) && !progress.complete) {
     const quota = state.quotaSummary;
     if (quota.needsResetConfirm || !quota.sufficient) {
-      return (
-        state.quotaWarning ??
-        quota.exceedsMessage ??
-        'Недостаточно квоты Google API на следующий раунд.'
-      );
+      return state.quotaWarning ?? quota.exceedsMessage ?? engine.en.roundQuota;
     }
   }
   return state.quotaWarning;

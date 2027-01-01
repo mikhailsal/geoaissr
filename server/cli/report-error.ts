@@ -37,9 +37,9 @@ export function formatCliError(opts: FormatErrorOptions): string {
 
   return [
     `${opts.command}: ${what} (${opts.code})`,
-    `  причина: ${cause}`,
-    `  контекст: ${contextLine}`,
-    `  исправить: ${fix} (${entry.docAnchor})`,
+    `  cause: ${cause}`,
+    `  context: ${contextLine}`,
+    `  fix: ${fix} (${entry.docAnchor})`,
   ].join('\n');
 }
 

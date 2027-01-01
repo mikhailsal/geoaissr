@@ -1,5 +1,6 @@
 import rawData from './map-availability.data.json' with { type: 'json' };
-import { MAP_LABELS_RU, type MapId } from './maps.ts';
+import { emptyRegion, rules } from './i18n/rules.ts';
+import type { MapId } from './maps.ts';
 import type { RegionId } from './region-ids.ts';
 
 /**
@@ -41,5 +42,5 @@ export function emptyMapRegionReason(
   regionLabel: string,
 ): string | null {
   if (isMapAvailable(map, region)) return null;
-  return `На карте «${MAP_LABELS_RU[map]}» нет мест в регионе «${regionLabel}»: выберите другую карту или регион`;
+  return `${emptyRegion(map, regionLabel)} ${rules.en.choose}`;
 }

@@ -5,6 +5,7 @@ export interface ParticipantColor {
   id: ParticipantColorId;
   cssVar: `--${ParticipantColorId}`;
   hex: string;
+  label: string;
   labelRu: string;
   inkHex: typeof PAPER_HEX | typeof ASPHALT_900_HEX;
   inkToken: '--paper' | '--asphalt-900';
@@ -30,22 +31,23 @@ export type ParticipantColorId = (typeof PARTICIPANT_COLOR_IDS)[number];
 interface RawColorDef {
   id: ParticipantColorId;
   hex: string;
+  label: string;
   labelRu: string;
 }
 
 const RAW_COLORS: readonly RawColorDef[] = [
-  { id: 'p-1', hex: '#E8590C', labelRu: 'оранжевый' },
-  { id: 'p-2', hex: '#C2255C', labelRu: 'малиновый' },
-  { id: 'p-3', hex: '#9C36B5', labelRu: 'сиреневый' },
-  { id: 'p-4', hex: '#7048E8', labelRu: 'фиолетовый' },
-  { id: 'p-5', hex: '#339AF0', labelRu: 'синий' },
-  { id: 'p-6', hex: '#1098AD', labelRu: 'бирюзовый' },
-  { id: 'p-7', hex: '#0CA678', labelRu: 'изумрудный' },
-  { id: 'p-8', hex: '#74B816', labelRu: 'салатовый' },
-  { id: 'p-9', hex: '#8D5524', labelRu: 'коричневый' },
-  { id: 'p-10', hex: '#868E96', labelRu: 'серый' },
-  { id: 'p-11', hex: '#F06595', labelRu: 'розовый' },
-  { id: 'p-12', hex: '#22B8CF', labelRu: 'голубой' },
+  { id: 'p-1', hex: '#E8590C', label: 'orange', labelRu: 'оранжевый' },
+  { id: 'p-2', hex: '#C2255C', label: 'raspberry', labelRu: 'малиновый' },
+  { id: 'p-3', hex: '#9C36B5', label: 'lilac', labelRu: 'сиреневый' },
+  { id: 'p-4', hex: '#7048E8', label: 'purple', labelRu: 'фиолетовый' },
+  { id: 'p-5', hex: '#339AF0', label: 'blue', labelRu: 'синий' },
+  { id: 'p-6', hex: '#1098AD', label: 'turquoise', labelRu: 'бирюзовый' },
+  { id: 'p-7', hex: '#0CA678', label: 'emerald', labelRu: 'изумрудный' },
+  { id: 'p-8', hex: '#74B816', label: 'lime', labelRu: 'салатовый' },
+  { id: 'p-9', hex: '#8D5524', label: 'brown', labelRu: 'коричневый' },
+  { id: 'p-10', hex: '#868E96', label: 'gray', labelRu: 'серый' },
+  { id: 'p-11', hex: '#F06595', label: 'pink', labelRu: 'розовый' },
+  { id: 'p-12', hex: '#22B8CF', label: 'light blue', labelRu: 'голубой' },
 ];
 
 function linearizeChannel(channelByte: number): number {
@@ -87,6 +89,7 @@ export const PARTICIPANT_COLORS: readonly ParticipantColor[] = RAW_COLORS.map((c
     id: c.id,
     cssVar: `--${c.id}`,
     hex: c.hex,
+    label: c.label,
     labelRu: c.labelRu,
     inkHex,
     inkToken,

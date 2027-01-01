@@ -36,7 +36,7 @@ export async function waitPublicUrlReady(opts: PublicUrlOptions): Promise<Tunnel
   const now = opts.now ?? (() => performance.now());
   const deadline = now() + 60_000;
   const timeout = AbortSignal.timeout(60_000);
-  let lastDetail = 'время проверки истекло';
+  let lastDetail = 'check timed out';
   const finished = (): boolean => opts.isStopped() || timeout.aborted || now() >= deadline;
   while (!finished()) {
     const probe = await probePublicReadiness(opts.publicUrl, opts.fetchImpl, 'custom', timeout);
@@ -51,7 +51,7 @@ export async function waitPublicUrlReady(opts: PublicUrlOptions): Promise<Tunnel
   const warning: TunnelStatusView = {
     ...checking,
     status: 'error',
-    errorReason: `Адрес не ответил за 60 с (${lastDetail}). Продолжаем проверку в фоне.`,
+    errorReason: `The URL did not respond within 60 s (${lastDetail}). Checks will continue in the background.`,
   };
   opts.onStatus(warning);
   const schedule = opts.scheduleRetry ?? scheduleRetry;

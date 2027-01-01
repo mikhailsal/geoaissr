@@ -198,7 +198,7 @@ test('ghost starts wait for the archive even with an eligible selection', () => 
   const state = add(lobby(), 'Offline');
   expect(computeStartBlockedReasons(state)).toEqual([]);
   expect(computeStartBlockedReasons(state, true)).toEqual([
-    'Сохраняем результаты партии. Дождитесь обновления «Дежавю».',
+    'Saving match results. Wait for Déjà Vu to update.',
   ]);
 });
 

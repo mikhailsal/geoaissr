@@ -11,7 +11,7 @@ function lobby(overrides: Partial<BotSlotConfig> = {}) {
     type: 'player_join',
     playerId: 'h',
     secret: 's',
-    name: 'Хост',
+    name: 'Host',
     color: 'p-1',
     isHost: true,
   }).state;
@@ -40,7 +40,7 @@ test('copy saves an independent disabled Detective, not its wins, reset or visio
     avatar: { ...defaultAvatar(true), outfit: 'hoodie' },
     budgetSec: 150,
     personalityPreset: 'scientist',
-    personalityText: 'Смотри на знаки',
+    personalityText: 'Look at the signs',
     imageSize: check.imageSize,
     lastVisionCheck: check,
     winResetAt: check.checkedAt,
@@ -146,7 +146,7 @@ test('copy rechecks unavailable eyes; later source results apply only to the ori
     disabledReason: 'stale',
   });
   const copied = reduce(state, command).state;
-  expect(copied.settings.bots[1]?.disabledReason).toBe('Detective eyes: не авторизован');
+  expect(copied.settings.bots[1]?.disabledReason).toBe('Detective eyes: not signed in');
   const checked = reduce(copied, {
     type: 'update_bot_vision_check',
     botId: source.id,

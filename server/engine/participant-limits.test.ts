@@ -72,7 +72,7 @@ test('human priority keeps selected bots, blocks the real start, and counts disc
   const over = join(full, 'guest', 'p-2');
   expect(over.settings.bots).toEqual(full.settings.bots);
   expect(projectView(over, 'h').startBlockedReasons).toEqual([
-    'В партии не больше 12 участников. Отключите лишних ИИ: 1.',
+    'A match can have at most 12 participants. Disable 1 AI opponent.',
   ]);
   expect(reduce(over, start)).toEqual({ state: over, ack: 'invalid', effects: [] });
   const disconnected = reduce(over, { type: 'player_disconnect', playerId: 'guest' }).state;

@@ -1,3 +1,5 @@
+import { botProblem } from '../../shared/i18n/engine.ts';
+import { vision } from '../../shared/i18n/vision.ts';
 import { apiStartProblem } from '../../shared/api-opponents.ts';
 import { apiRoleProblem, roundHarnessProblem } from '../../shared/play-style.ts';
 import type { HarnessCatalogEntry } from '../../shared/protocol.ts';
@@ -18,11 +20,11 @@ export function apiModelCheckId(
 /** The same admission rule at match start and when assembling each round. */
 export function botStartProblem(slot: BotSlotConfig, state: RoomState): string | undefined {
   const catalog = state.availableHarnesses;
-  if (state.fakeMode && slot.harness === 'api') return 'В тестовой игре модели API недоступны.';
+  if (state.fakeMode && slot.harness === 'api') return vision.en.fakeApi;
   const apiProblem = apiStartProblem(slot, catalog);
-  if (apiProblem) return `ИИ-бот «${slot.name}»: ${apiProblem}`;
+  if (apiProblem) return botProblem(slot.name, apiProblem);
   if (roundHarnessProblem(slot, state.settings.roundDurationSec, catalog)) {
-    return `ИИ-бот «${slot.name}» недоступен в текущей среде`;
+    return botProblem(slot.name);
   }
   return undefined;
 }

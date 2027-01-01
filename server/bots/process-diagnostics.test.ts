@@ -127,13 +127,18 @@ test('a failed child registry write reports one launch failure and releases the 
       type: 'bot_finished',
       botId: SLOT.id,
       aborted: true,
-      reason: 'сбой запуска',
+      reason: 'launch failed',
     });
     expect(event.diagnosticsTail ?? '').toContain('children.json');
   } finally {
     await bot?.handle.proc?.stop();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a clean exit without a guess is an aborted turn', async () => {
+  const finished = await runBot(({ workDir }) => ({ cmd: ['/bin/true'], cwd: workDir }), false);
+  expect(finished).toMatchObject({ aborted: true, reason: 'exited without answering' });
 });
 
 // A CLI that dies at startup and echoes its secrets to stderr, like a verbose debug dump would.
@@ -153,7 +158,7 @@ const echoSecretsAndFail: CustomBotLaunchBuilder = ({ workDir, botToken }) => ({
 test('stderr of a failed bot reaches the room with every known secret masked', async () => {
   const finished = await runBot(echoSecretsAndFail, true);
   expect(finished.aborted).toBe(true);
-  expect(finished.reason).toContain('код 3');
+  expect(finished.reason).toContain('exit code 3');
   const tail = finished.diagnosticsTail ?? '';
   expect(tail).toContain('auth failed');
   for (const secret of [BOT_TOKEN, GOOGLE_KEY, INVITE_TOKEN]) {
@@ -178,7 +183,7 @@ test('a launch failure masks the message before clipping it to 300 characters', 
     throw new Error(`${GOOGLE_KEY} ${botToken}${'z'.repeat(280)}`);
   };
   const finished = await runBot(failingLaunch, true);
-  expect(finished.reason).toBe('сбой запуска');
+  expect(finished.reason).toBe('launch failed');
   const tail = finished.diagnosticsTail ?? '';
   expect(tail).not.toContain(BOT_TOKEN);
   expect(tail).not.toContain(BOT_TOKEN.slice(-10));

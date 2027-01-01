@@ -293,7 +293,7 @@ test('early exits preserve the first startup deadline and exhaustion cancels ret
   await h.crash();
   expect(h.launches()).toBe(4);
   expect(h.delay()).toBeUndefined();
-  expect(h.statuses.at(-1)?.errorReason).toContain('после 3 перезапусков');
+  expect(h.statuses.at(-1)?.errorReason).toContain('after 3 restarts');
   await h.manager.stop();
 });
 

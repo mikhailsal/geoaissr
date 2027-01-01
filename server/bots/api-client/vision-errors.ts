@@ -1,3 +1,4 @@
+import { vision } from '../../../shared/i18n/vision.ts';
 import { ClientFailure } from './transport.ts';
 
 // Private process protocol. Only the numeric exit status crosses into the vision result.
@@ -29,24 +30,24 @@ export function visionExitCode(error: unknown): number {
 export function visionFailureMessage(code: number | null): string {
   switch (code) {
     case exits.launch:
-      return 'Не удалось запустить клиент API для проверки зрения.';
+      return vision.en.launch;
     case exits.provider:
-      return 'Сервис ИИ недоступен, отклонил запрос или вернул некорректный ответ.';
+      return vision.en.provider;
     case exits.timeout:
-      return 'Сервис ИИ не ответил вовремя.';
+      return vision.en.timeout;
     case exits.limited:
-      return 'Сервис ИИ ограничил частоту запросов (429).';
+      return vision.en.limited;
     case exits.relay:
-      return 'Клиент API не получил подтверждение от игры.';
+      return vision.en.relay;
     case exits.frame:
-      return 'Игра не передала корректное изображение JPEG.';
+      return vision.en.frame;
     case exits.context:
-      return 'Превышен размер контекста модели.';
+      return vision.en.context;
     case exits.calls:
-      return 'Модель не выполнила требуемые вызовы инструментов observe и final_guess.';
+      return vision.en.calls;
     case exits.end:
-      return 'Модель исчерпала лимит времени или шагов без итогового ответа.';
+      return vision.en.end;
     default:
-      return 'Клиент API не запустился или аварийно завершил работу.';
+      return vision.en.crash;
   }
 }

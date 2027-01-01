@@ -1,3 +1,4 @@
+import { engine } from '../../shared/i18n/engine.ts';
 import { finishMatch } from './final.ts';
 import { clearCameraErrors, manualConfirmation, pinChangedAt } from './opening-view.ts';
 import { blinkDeadline, roundCamera } from './camera.ts';
@@ -347,10 +348,10 @@ export function checkAllHumansConfirmedAndBotsState(
           },
         };
   if (finished) {
-    return finishActiveRoundToResults(next, now, 'все завершили');
+    return finishActiveRoundToResults(next, now, engine.en.everyoneFinished);
   }
   if (startBotWait && endsAt <= now) {
-    return finishActiveRoundToResults(next, now, 'истекло окно ожидания ИИ');
+    return finishActiveRoundToResults(next, now, engine.en.waitExpired);
   }
   return {
     state: next,

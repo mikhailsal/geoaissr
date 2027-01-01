@@ -396,7 +396,7 @@ test('a role whose CLI cannot start fails the launch once and stops the other ro
       : SLEEP(params);
   await withDetective({ fakeMode: false, launch }, async ({ events }) => {
     const finished = await waitFinished(events);
-    expect(finished).toMatchObject({ aborted: true, reason: 'сбой запуска' });
+    expect(finished).toMatchObject({ aborted: true, reason: 'launch failed' });
     expect(finished.diagnosticsTail).toContain('failed to launch process (eyes)');
     // Nothing more may arrive: the brain is stopped with a 500 ms grace, and its exit must not
     // report the bot as finished a second time. Absence can only be checked after that grace.

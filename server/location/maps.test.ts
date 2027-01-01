@@ -205,7 +205,7 @@ test('a map with no places in the region fails without a single lookup', async (
       (e: unknown) => e,
     );
   expect(err).toBeInstanceOf(EmptyMapRegionError);
-  expect((err as Error).message).toBe('На карте «Высокогорье» нет мест в регионе «Europe»');
+  expect((err as Error).message).toBe('The “Highlands” map has no locations in “Europe”.');
   expect(requests.length).toBe(0);
 });
 
@@ -232,7 +232,7 @@ test('the north map never starts south of the sixtieth parallel', async () => {
   expect(requests.every((request) => request.probe.lat >= NORTH_MIN_LAT - 0.5)).toBe(true);
 });
 
-// Value: protects=a one-country match in an enclave finds its rounds at random points; fails_when=every random point of Lesotho resolves to South Africa around it and is refused, so the match never gets a round on «Глушь»;
+// Value: protects=a one-country match in an enclave finds its rounds at random points; fails_when=every random point of Lesotho resolves to South Africa around it and is refused, so the match never gets a round on Wilderness;
 // why_new=one-country regions are new, and the outlines have no hole for an enclave; seam=none; no_claim=real Street View coverage (metadata double answers at the probe)
 test('a wild match in Lesotho finds its rounds in Lesotho', async () => {
   const { svc, requests } = serviceWithDouble({ seed: 35 });
@@ -247,7 +247,7 @@ test('a wild match in Lesotho finds its rounds in Lesotho', async () => {
   }
 });
 
-// Value: protects=a round keeps its choice between a settlement and open land when the search reopens the played countries; fails_when=the second phase of the search flips the coin again, so a round that drew open land turns into a town round after its first third and the half-and-half mix of «Стандарт» leans to whichever kind is found sooner;
+// Value: protects=a round keeps its choice between a settlement and open land when the search reopens the played countries; fails_when=the second phase of the search flips the coin again, so a round that drew open land turns into a town round after its first third and the half-and-half mix of Standard leans to whichever kind is found sooner;
 // why_new=the two-phase search is new; seam=none; no_claim=which of the two a seed draws (only that it holds for the round)
 test('a round keeps its choice of town or open land through the whole search', async () => {
   const kinds = new Set<boolean>();
@@ -262,7 +262,7 @@ test('a round keeps its choice of town or open land through the whole search', a
         () => null,
         (err: unknown) => err,
       );
-    expect(String(failure)).toContain('90 попыток');
+    expect(String(failure)).toContain('90 attempts');
     expect(requests.length).toBe(90);
     const openLand = requests.map((request) => request.radius === OPEN_LAND_RADIUS_M);
     expect(new Set(openLand).size).toBe(1);

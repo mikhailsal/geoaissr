@@ -72,14 +72,14 @@ test('buildInitialSettings disables saved enabled slot when harness is unavailab
       {
         id: 'codex',
         available: false,
-        reason: 'Не вошёл',
+        reason: 'Not signed in',
         readsOwnerFiles: false,
         models: ['gpt-6-luna'],
       },
       {
         id: 'agy',
         available: false,
-        reason: 'Скрыт',
+        reason: 'Hidden',
         readsOwnerFiles: true,
         models: ['gemini-3.8-flash-low'],
       },
@@ -91,7 +91,7 @@ test('buildInitialSettings disables saved enabled slot when harness is unavailab
       fakeMode: false,
     });
     expect(res.settings.bots[0]?.enabled).toBe(false);
-    expect(res.settingsNotice).toContain('отключена');
+    expect(res.settingsNotice).toContain('disabled');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -147,7 +147,13 @@ test('buildInitialSettings disables a saved Detective whose eyes harness is miss
     saveSettings(file, saved);
     const catalog: HarnessCatalogEntry[] = [
       { id: 'claude', available: true, readsOwnerFiles: false, models: ['haiku'] },
-      { id: 'codex', available: false, reason: 'Не вошёл', readsOwnerFiles: false, models: [] },
+      {
+        id: 'codex',
+        available: false,
+        reason: 'Not signed in',
+        readsOwnerFiles: false,
+        models: [],
+      },
     ];
     const build = (fakeMode: boolean) =>
       buildInitialSettings({
@@ -158,7 +164,7 @@ test('buildInitialSettings disables a saved Detective whose eyes harness is miss
       }).settings.bots[0];
     expect(build(false)).toMatchObject({
       enabled: false,
-      disabledReason: 'Detective eyes: Не вошёл',
+      disabledReason: 'Detective eyes: Not signed in',
     });
     // Fake mode launches no CLI, so nothing is missing.
     expect(build(true)?.enabled).toBe(true);
@@ -238,7 +244,7 @@ test('startGeoServer reads quota ceilings once at startup and reports percentage
       expect(srv.shell.getState().quotaSummary.panoCeiling).toBe(1);
       expect(srv.shell.getState().quotaSummary.sufficient).toBe(false);
       expect(logs.mock.calls.flat().join('\n')).toContain(
-        'Static 0/8000 (0%), Pano 0/1 (0%), Карты 0/8000 (0%)',
+        'Static 0/8000 (0%), Pano 0/1 (0%), Maps 0/8000 (0%)',
       );
       saveSettings(settingsFile, { ...settings, quotaCeilings: { panoLoads: 40 } });
       expect(srv.shell.getState().quotaSummary.panoCeiling).toBe(1);
@@ -554,8 +560,8 @@ test('rooms checks DNS and HTTPS before announcing the origin and opening privat
       expect(events[0]).toContain('name=rooms.geo-test.example');
       expect(events.slice(1)).toEqual([
         `${origin}/healthz`,
-        `Комнаты: ${origin}`,
-        `Вход владельца (личная ссылка): ${privateUrl}`,
+        `Rooms: ${origin}`,
+        `Owner login (private link): ${privateUrl}`,
         privateUrl,
       ]);
       expect(srv.inviteUrl).toBe(origin);

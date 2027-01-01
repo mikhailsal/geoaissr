@@ -93,7 +93,7 @@ test('a vision check of a Detective follows its eyes: a brain edit keeps it, an 
   ] as const) {
     const { stored, result } = await checkWhileEditing({ eyes });
     expect(result).toMatchObject({ passed: false });
-    expect(result?.message).toContain('изменились');
+    expect(result?.message).toContain('changed');
     expect(stored).toEqual([]);
   }
 });
@@ -184,7 +184,7 @@ for (const mode of ['standalone', 'pooled'] as const) {
       const jobs = Array.from({ length: MAX_BOTS }, () => busy.vision(() => pending, undefined));
       const denied = await request(2);
       expect(denied).toMatchObject({ botId: DETECTIVE.id, passed: false });
-      expect(denied.message).toContain('Повторите проверку позже');
+      expect(denied.message).toContain('Try the check again later');
       expect(inflightVisionChecks.size).toBe(0);
       expect(launches).toBe(1);
       expect(writes).toHaveLength(1);
@@ -313,7 +313,7 @@ test('an accepted API recheck revokes the pass before launch and blocks start th
     expect(passedAtLaunch).toBe(false);
     expect(start()).toBe('invalid');
     expect(shell.getState().phase).toBe('LOBBY');
-    gate.resolve({ passed: false, elapsedMs: 8, message: 'Не удалось прочитать код' });
+    gate.resolve({ passed: false, elapsedMs: 8, message: 'Could not read the code' });
     expect(await recheck).toMatchObject({ passed: false, elapsedMs: 8 });
     expect(shell.getState().settings.bots[0]?.lastVisionCheck).toMatchObject({
       passed: false,
@@ -346,7 +346,7 @@ test('a stale free listing or missing API identity cannot launch a now chargeabl
     for (const identity of [{ apiCheckId: displayed }, {}]) {
       const version = shell.getVersion();
       expect(await request(runner, identity)).toBe('invalid');
-      expect(results.at(-1)?.message).toContain('стоимость');
+      expect(results.at(-1)?.message).toContain('cost');
       expect(shell.getVersion()).toBeGreaterThan(version);
       expect(hostModel()).toMatchObject({ source: 'configured', checkId: 'route-B' });
     }
@@ -389,7 +389,7 @@ const launchLimit: VisionCheckOutcome = {
   passed: false,
   elapsedMs: 0,
   skipped: 'launch_limit',
-  message: 'Повторите проверку позже',
+  message: 'Try the check again later',
 };
 
 test('a launch-limited API recheck restores the exact current pass and permits start', async () => {

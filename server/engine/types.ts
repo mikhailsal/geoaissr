@@ -95,7 +95,7 @@ export interface RoundResultsState {
   autoAdvance?: boolean;
   pausedForInactivity?: boolean;
   awaitingPlayers?: boolean;
-  /** Humans who pressed «Готов» on this results screen. */
+  /** Humans who pressed “Ready” on this results screen. */
   readyIds: string[];
   roundNumber: number;
   target: RoundTarget;

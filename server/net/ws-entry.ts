@@ -1,3 +1,4 @@
+import { wire } from '../../shared/i18n/wire.ts';
 import { handleProfileAction } from '../engine/profile.ts';
 import { randomUUID } from 'node:crypto';
 import type { ServerWebSocket } from 'bun';
@@ -38,7 +39,7 @@ export function allowEntry(ws: Socket, msg: Entry): msg is Entry & { browserId: 
     type: 'hello_error',
     serverNow: Date.now(),
     code: 'update_required',
-    message: 'Обновите страницу, чтобы войти в игру.',
+    message: wire.en.reloadToJoin,
   });
   ws.close(4003, 'update_required');
   return false;
@@ -51,7 +52,7 @@ export function replaceTab(ws: Socket): void {
     type: 'hello_error',
     serverNow: Date.now(),
     code: 'replaced_by_new_tab',
-    message: 'Открыта новая вкладка с вашим профилем.',
+    message: wire.en.newTab,
   });
   ws.data.playerId = null;
   ws.data.authenticated = false;
@@ -101,7 +102,7 @@ export async function acceptDiagnostics(
       sendJson(ws, {
         type: 'diagnostics_error',
         serverNow: Date.now(),
-        message: 'Не удалось сохранить согласие. Попробуйте ещё раз.',
+        message: wire.en.consentSaveFailed,
       });
     return;
   } finally {
@@ -124,7 +125,7 @@ export async function acceptDiagnostics(
   pending.resume(profile);
 }
 
-export const STORE_UNAVAILABLE = 'Профили временно недоступны. Попробуйте позже.';
+export const STORE_UNAVAILABLE = wire.en.profilesUnavailable;
 export function finishAuthentication(
   ws: ServerWebSocket<WsClientData>,
   profile: StoredProfile,

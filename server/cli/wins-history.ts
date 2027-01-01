@@ -1,3 +1,4 @@
+import { engine, incompleteHistory } from '../../shared/i18n/engine.ts';
 import type { MatchRecord } from '../../shared/storage-schemas.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { ServerLogger } from '../log.ts';
@@ -20,7 +21,7 @@ export function loadWinsHistory(
       });
       return {
         records,
-        warning: `История побед неполная: новых записей — ${skippedNewer}, повреждённых — ${skippedInvalid}.`,
+        warning: incompleteHistory(skippedNewer, skippedInvalid),
       };
     }
     return { records };
@@ -31,7 +32,7 @@ export function loadWinsHistory(
     });
     return {
       records: [],
-      warning: 'Не удалось загрузить историю побед. Статистика может быть неполной.',
+      warning: engine.en.historyFailed,
     };
   }
 }

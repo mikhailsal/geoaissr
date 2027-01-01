@@ -31,10 +31,10 @@ function banner(
 test('the private launch console prints distinct remote owner and guest links only once ready', () => {
   for (const mode of ['tunnel', 'public_url'] as const) {
     const lines = banner(mode, 'ready');
-    expect(lines).toContain(`Ссылка хоста:       ${localHost}`);
-    expect(lines).toContain(`Приглашение гостям: ${publicGuest}`);
+    expect(lines).toContain(`Host link:          ${localHost}`);
+    expect(lines).toContain(`Guest invitation:   ${publicGuest}`);
     expect(lines).toContain(
-      'Удалённый вход хоста (только для владельца): https://example.test/game/?entry=owner#t=test-owner',
+      'Remote host login (owner only): https://example.test/game/?entry=owner#t=test-owner',
     );
     expect(banner(mode, 'checking').some((line) => line.includes('entry=owner'))).toBe(false);
     expect(banner(mode, 'error').some((line) => line.includes('entry=owner'))).toBe(false);
@@ -46,20 +46,20 @@ test('the banner warns the host only when pages do not take the client from GitH
   const id = '125f014c' + '0'.repeat(56);
   const about = (state: PagesBuild['state']) =>
     banner('tunnel', 'ready', { id, state }).filter(
-      (line) => line.startsWith('Клиент:') || line.includes('bun install'),
+      (line) => line.startsWith('Client:') || line.includes('bun install'),
     );
-  expect(banner('tunnel', 'ready').some((line) => line.startsWith('Клиент:'))).toBe(false);
+  expect(banner('tunnel', 'ready').some((line) => line.startsWith('Client:'))).toBe(false);
   expect(about('published')).toEqual([]);
 
   const missing = about('missing');
   expect(missing).toHaveLength(2);
-  expect(missing[0]).toContain('сборки 125f014c нет на GitHub Pages');
+  expect(missing[0]).toContain('build 125f014c is missing from GitHub Pages');
   expect(missing[0]).not.toContain(id);
-  expect(missing[1]).toContain('`git pull` и `bun install`');
+  expect(missing[1]).toContain('`git pull` and `bun install`');
 
   const unreachable = about('unreachable');
   expect(unreachable).toHaveLength(1);
-  expect(unreachable[0]).toContain('GitHub Pages не ответил');
+  expect(unreachable[0]).toContain('GitHub Pages did not respond');
 });
 
 test('a failed log write of the build report does not stop the launcher', () => {
@@ -95,12 +95,15 @@ test('the terminal reports exhausted restarts after the startup warning', () => 
       inviteUrl: null,
       changedSinceStart: false,
     };
-    printTunnelUpdate({ ...status, errorReason: 'Продолжаем проверку в фоне.' }, localHost);
+    printTunnelUpdate(
+      { ...status, errorReason: 'Checks will continue in the background.' },
+      localHost,
+    );
     printTunnelUpdate({ ...status, status: 'checking' }, localHost);
-    printTunnelUpdate({ ...status, errorReason: 'Попытки исчерпаны.' }, localHost);
+    printTunnelUpdate({ ...status, errorReason: 'No retries left.' }, localHost);
     expect(warning.mock.calls).toEqual([
-      ['Туннель: Продолжаем проверку в фоне.'],
-      ['Туннель: Попытки исчерпаны.'],
+      ['Tunnel: Checks will continue in the background.'],
+      ['Tunnel: No retries left.'],
     ]);
   } finally {
     warning.mockRestore();

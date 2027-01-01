@@ -17,7 +17,7 @@ export const leaveFinalMessageSchema = z.object({
   gen: z.number().int().nonnegative().optional(),
 });
 
-/** Older guests used this button instead of «В лобби». */
+/** Older guests used this button instead of “Back to lobby”. */
 export const legacyReadyLobbyMessageSchema = z.object({
   type: z.literal('ready_lobby'),
   seq: z.number().int().nonnegative(),

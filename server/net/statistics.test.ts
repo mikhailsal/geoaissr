@@ -510,7 +510,7 @@ test('win tables are scoped to participation even for hosts, never to the whole 
     expect(own.matches).toEqual([]);
     expect(own.winTable).toEqual([
       { name: 'Guest', isAi: false, isSelf: true, wins: 1, games: 1 },
-      { name: 'Неизвестная модель', isAi: true, wins: 0, games: 1 },
+      { name: 'Unknown model', isAi: true, wins: 0, games: 1 },
     ]);
     expect(own.winBreakdown).toEqual({
       characters: [
@@ -780,7 +780,7 @@ test('all four standings reject sensitive aliases, internal IDs and numbered pri
     const old = apiMatch('guest', 'host', '21', 'Old', route);
     for (const records of [[latest], [old, safe, latest]]) {
       const { winTable, winBreakdown } = standings(records);
-      const name = records.length === 1 ? 'Бот' : 'Scout 2';
+      const name = records.length === 1 ? 'Bot' : 'Scout 2';
       for (const table of [
         winTable,
         winBreakdown.modelsWithOthers,
@@ -810,7 +810,7 @@ test('a copied bot cannot publish the source seat ID, but a distinct public labe
         ?.filter((row) => row.isAi)
         .map((row) => row.name)
         .sort((a, b) => a.localeCompare(b, 'en')),
-    ).toEqual(['Scout', 'Бот']);
+    ).toEqual(['Bot', 'Scout']);
   }
 });
 
@@ -844,10 +844,10 @@ test('all standings hide truncated private copies without hiding short public al
   bot.id = internal;
   telemetry.botId = internal;
   for (const [model, alias, expected] of [
-    [route, 'private/abcdefghijklmn 2', 'Бот'],
-    [route, 'private/abcdefghijklm 10', 'Бот'],
-    [route, 'internalabcdefghijklmn 2', 'Бот'],
-    ['private/abcdefghijkl', 'private/abcdefghijkl 1 2', 'Бот'],
+    [route, 'private/abcdefghijklmn 2', 'Bot'],
+    [route, 'private/abcdefghijklm 10', 'Bot'],
+    [route, 'internalabcdefghijklmn 2', 'Bot'],
+    ['private/abcdefghijkl', 'private/abcdefghijkl 1 2', 'Bot'],
     [route, 'private 2', 'private 2'],
   ] as const) {
     const copy = apiMatch('guest', 'host', '22', alias, model);

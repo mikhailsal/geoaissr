@@ -280,17 +280,17 @@ test('full rooms admit returning members only and closing rooms retain their slo
     for (let i = 1; i < MAX_HUMANS; i++) dir.join(actor(`guest-${i}`), full);
     expect(() => {
       dir.join(actor('visitor'), full);
-    }).toThrow('Комната заполнена');
+    }).toThrow('The room is full');
     dir.join(actor('guest-1'), full);
     expect(() => {
       dir.join(actor('guest-1'), peer);
-    }).toThrow('Сначала выйдите');
+    }).toThrow('Leave your current room first');
     const listing = dir.list('guest-1');
     expect(listing.activeRoomId).toBe(full);
     expect(listing.rooms.find((r) => r.id === full)?.players).toBe(MAX_HUMANS);
     const pending = dir.close(dir.require(peer));
     try {
-      expect(() => dir.create(actor('replacement'), 'Replacement')).toThrow('Все комнаты заняты');
+      expect(() => dir.create(actor('replacement'), 'Replacement')).toThrow('All rooms are in use');
     } finally {
       await pending;
     }
@@ -636,7 +636,7 @@ describe('room directory readmission', () => {
       expect(shell.getState().phase).toBe('ROUND_ACTIVE');
       expect(() => {
         dir.join(guest, room.id);
-      }).toThrow('Вернуться можно после окончания партии');
+      }).toThrow('You can rejoin after the match ends');
       expect(dir.current(guest.profileId)).toBeUndefined();
 
       shell.dispatch({ type: 'end_match', playerId: 'host' });
@@ -762,7 +762,7 @@ test('directory gives humans priority in lobby but reserves playing seats during
     expect(directory.current('guest')).toBeUndefined();
     expect(() => {
       directory.join(actor('guest'), id);
-    }).toThrow('заполнена');
+    }).toThrow('full');
     directory.join(actor('alice'), id);
     expect(directory.current('alice')?.id).toBe(id);
   } finally {
@@ -790,7 +790,7 @@ test('a host cannot start over an admitted guest between HTTP join and socket op
     expect((await api.request('rooms/join', cookie, { roomId })).status).toBe(200);
     send('start_match', 12);
     expect(host.acks.at(-1)).toEqual([12, 'invalid']);
-    expect(host.messages.get(12)).toContain('входит игрок');
+    expect(host.messages.get(12)).toContain('A player is joining');
     expect(await api.list(cookie)).toMatchObject({
       activeRoomId: roomId,
       rooms: [{ phase: 'LOBBY', players: 2 }],
