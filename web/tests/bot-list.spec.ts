@@ -1,10 +1,13 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test, ruPage } from './russian-ui';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol';
-import type { BotSlotConfig } from '../../shared/storage-schemas';
+import { createDefaultSettings, type BotSlotConfig } from '../../shared/storage-schemas';
+import { enroll, startRooms } from './account-rooms-helpers';
 import { roomBots } from './full-room';
 import { assertAxeClean, assertNoHorizontalOverflow, startIsolatedFakeServer } from './helpers';
-import { closeLobbyDialog, expectLobbyPlayers } from './lobby-navigation';
+import { closeLobbyDialog, expectLobbyPlayers, openLobbyDialog } from './lobby-navigation';
 import { capture } from './results-screens';
 
 const check = {
@@ -605,5 +608,92 @@ test('list Add saves the last preset off and a joining human takes priority over
   } finally {
     await guest.close();
     await room.stop();
+  }
+});
+
+async function createRoomAndOpenList(page: Page): Promise<Locator> {
+  await page.getByLabel('Название комнаты').fill('Атлас');
+  await button(page, 'Создать комнату').click();
+  return openList(page);
+}
+
+async function expectSavedBots(
+  list: Locator,
+  expected: Pick<BotSlotConfig, 'id' | 'name' | 'enabled'>[],
+): Promise<void> {
+  const rows = list.getByRole('listitem');
+  await expect(rows).toHaveCount(expected.length);
+  for (const [index, { id, name, enabled }] of expected.entries()) {
+    const row = rows.nth(index);
+    await expect(row).toHaveAttribute('data-bot-id', id);
+    await expect(button(row, `Участвует: ${name}`)).toHaveAttribute(
+      'aria-pressed',
+      String(enabled),
+    );
+  }
+}
+
+async function lastBotId(rows: Locator): Promise<string> {
+  const id = await rows.last().getAttribute('data-bot-id');
+  if (!id) throw new Error('Missing saved bot ID');
+  return id;
+}
+
+// Value: protects=add, edit, copy and remove in an authenticated host's full list;
+// fails_when=room recreation changes IDs, names, order or participation;
+// why_new=single-room tests never dispose the room; seam=fake services; no_claim=backup restore.
+test('the host keeps the full saved AI list after closing and recreating a room', async ({
+  page,
+}) => {
+  const bots = roomBots()
+    .slice(0, 3)
+    .map((bot, index) => ({
+      ...bot,
+      name: `Old${index + 1}`,
+      enabled: index !== 1,
+    }));
+  const server = await startRooms(undefined, [], (dataDir) => {
+    const config = path.join(dataDir, '..', 'config');
+    mkdirSync(config, { recursive: true });
+    writeFileSync(
+      path.join(config, 'settings.json'),
+      JSON.stringify({ ...createDefaultSettings(), bots }),
+      { mode: 0o600 },
+    );
+  });
+  try {
+    await enroll(page, server.url, 'owner');
+    const list = await createRoomAndOpenList(page);
+    await expectSavedBots(list, bots);
+    const rows = list.getByRole('listitem');
+    await button(list, 'Добавить ИИ').click();
+    await expect(rows).toHaveCount(4);
+    const added = { id: await lastBotId(rows), name: 'New4', enabled: true };
+    await rows
+      .last()
+      .getByRole('button', { name: /^Настройки: /u })
+      .click();
+    const name = page.getByLabel('Имя бота');
+    await name.fill(added.name);
+    await name.press('Enter');
+    await page.keyboard.press('Escape');
+    await expectSavedBots(list, [...bots, added]);
+    await button(list, 'Копировать: New4').click();
+    await expect(rows).toHaveCount(5);
+    const copy = { id: await lastBotId(rows), name: 'New4 2', enabled: false };
+    expect(new Set([...bots, added, copy].map((bot) => bot.id)).size).toBe(5);
+    await remove(list, 'Old1');
+    const saved = [...bots.slice(1), added, copy];
+    await expectSavedBots(list, saved);
+    await closeLobbyDialog(list);
+    const menu = await openLobbyDialog(page, 'Комната');
+    page.once('dialog', (prompt) => {
+      void prompt.accept();
+    });
+    await button(menu, 'Закрыть комнату').click();
+    await expect(page.getByText('Пока нет открытых комнат')).toBeVisible();
+    await expectSavedBots(await createRoomAndOpenList(page), saved);
+  } finally {
+    await server.stop();
   }
 });

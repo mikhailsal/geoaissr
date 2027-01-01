@@ -224,6 +224,7 @@ export class GameStore extends GameCommands {
   }
   private clearTransientPending(): void {
     this.pendingRules.clear();
+    this.pendingBotEdits.clear();
     this.filterError = false;
     this.clearBotAction();
     this.resetResults();

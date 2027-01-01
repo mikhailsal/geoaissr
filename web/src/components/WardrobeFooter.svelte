@@ -22,8 +22,8 @@
 </script>
 
 <footer>
-  {#if tab === 'appearance' && error}<span class="error" role="alert">{error}</span>{/if}
-  {#if autosaved}<span class="autosave">{wardrobe.autosave}</span>{/if}
+  {#if error}<span class="error" role="alert">{error}</span>{/if}
+  {#if autosaved && !error}<span class="autosave">{wardrobe.autosave}</span>{/if}
   <button type="button" class="btn" class:btn-primary={autosaved} onclick={onClose}
     >{closeLabel}</button
   >

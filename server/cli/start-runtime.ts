@@ -43,6 +43,11 @@ import { printTunnelUpdate } from './start-banner.ts';
 export function buildInitialSettings(opts: {
   settingsFile: string;
   fallbackSettingsFile?: string;
+  openBots?: (seed: BotSlotConfig[]) => {
+    saved: BotSlotConfig[];
+    bots: BotSlotConfig[];
+    commitBots: NonNullable<ShellDeps['commitBots']>;
+  };
   cli: StartCliOptions;
   availableHarnesses: readonly HarnessCatalogEntry[];
   fakeMode: boolean;
@@ -50,6 +55,7 @@ export function buildInitialSettings(opts: {
   settings: SettingsFile;
   settingsOutcomeStatus: LoadOutcome<SettingsFile>['status'];
   settingsNotice?: string;
+  commitBots?: ShellDeps['commitBots'];
 } {
   const target = loadSettings(opts.settingsFile);
   const outcome =
@@ -73,15 +79,18 @@ export function buildInitialSettings(opts: {
     );
   }
 
-  const prevBots = settings.bots;
-  const sanitizedBots: BotSlotConfig[] = prevBots.map((stored) => {
-    const slot = migrateSavedBotSlot(stored);
-    const problem = harnessProblem(slot, opts.availableHarnesses);
-    if (!opts.fakeMode && problem) {
-      return { ...slot, enabled: false, disabledReason: problem };
-    }
-    return slot;
-  });
+  const seed = settings.bots.map((stored) => migrateSavedBotSlot(stored));
+  const library = opts.openBots?.(seed);
+  const prevBots = library?.saved ?? seed;
+  const sanitizedBots =
+    library?.bots ??
+    seed.map((slot) => {
+      const problem = harnessProblem(slot, opts.availableHarnesses);
+      if (!opts.fakeMode && problem) {
+        return { ...slot, enabled: false, disabledReason: problem };
+      }
+      return slot;
+    });
   const disabledAny = sanitizedBots.some((b, idx) => !b.enabled && Boolean(prevBots[idx]?.enabled));
   if (disabledAny && !settingsNotice) {
     settingsNotice = engine.en.savedHarnessUnavailable;
@@ -90,7 +99,12 @@ export function buildInitialSettings(opts: {
     settings.roundDurationSec = 60;
   }
   settings = { ...settings, bots: sanitizedBots };
-  return { settings, settingsOutcomeStatus: target.status, settingsNotice };
+  return {
+    settings,
+    settingsOutcomeStatus: target.status,
+    settingsNotice,
+    commitBots: library?.commitBots,
+  };
 }
 
 export function formatRoundEndForTerminal(info: {
@@ -202,6 +216,7 @@ interface ConfiguredShellOptions {
   syntheticPanorama?: LevelPanorama;
   tileService?: ReturnType<typeof createStreetViewTiles>;
   initialState: RoomState;
+  commitBots?: ShellDeps['commitBots'];
   paths: AppPaths;
   settingsOutcomeStatus: LoadOutcome<SettingsFile>['status'];
   quotaManager: QuotaManager;
@@ -221,6 +236,7 @@ export function buildConfiguredShell(opts: ConfiguredShellOptions): RoomShell {
   const initialState = { ...opts.initialState, winsWarning: history.warning };
   const shell = createRoomShell(initialState, {
     matchRecords: history.records,
+    commitBots: opts.commitBots,
     onStateChange: opts.onStateChanged,
     collectRoundPins: opts.collectRoundPins,
     onAsyncError: (context, err) => {

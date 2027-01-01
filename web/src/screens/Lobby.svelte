@@ -181,6 +181,9 @@
   const minDurationSec = $derived(capacity.playing > 0 ? 60 : 30);
 </script>
 
+{#if botError && !editing && roomDialog !== 'bots'}
+  <p class="panel" role="alert">{botError}</p>
+{/if}
 <main bind:this={stageRoot}>
   <LobbyStage
     {statusBanner}
@@ -346,7 +349,7 @@
     profile={editing.bot ? undefined : participantProfile}
     botSettings={activeBot ? botSettings : undefined}
     pending={savePending}
-    error={saveError}
+    error={saveError ?? (editing.bot ? botError : null)}
     onSave={(appearance: AvatarAppearance) => {
       void saveWardrobe(appearance);
     }}

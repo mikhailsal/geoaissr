@@ -29,6 +29,7 @@ import { joinUnder, type AppPaths } from '../paths.ts';
 import { cleanupOrphanedChildren } from '../proc/registry.ts';
 import type { ProfileStore } from '../storage/profiles.ts';
 import type { QuotaManager } from '../storage/quota.ts';
+import { openRoomBots } from './runtime-bots.ts';
 import { roomArchive } from './runtime-archive.ts';
 import { createRoomQuota } from './runtime-quota.ts';
 import { createRoomTools } from './runtime-tools.ts';
@@ -95,7 +96,7 @@ function createRoomServices(opts: RoomRuntimeOptions, manager: QuotaManager, sig
   return { thumbStore, imageService, locationService, tileService };
 }
 
-function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaManager) {
+function roomSettings(opts: RoomRuntimeOptions) {
   // A room host can run CLI opponents, but only the installation owner can use its API key.
   const isOwner = opts.profiles
     .accountRecords()
@@ -103,19 +104,22 @@ function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaMa
   const availableHarnesses = isOwner
     ? opts.availableHarnesses
     : opts.availableHarnesses.filter((entry) => entry.id !== 'api');
-  const { settings, settingsNotice, settingsOutcomeStatus } = buildInitialSettings({
-    settingsFile: paths.settingsFile,
-    fallbackSettingsFile: opts.paths.settingsFile,
+  const initial = buildInitialSettings({
+    settingsFile: opts.paths.settingsFile,
     cli: opts.cli,
     availableHarnesses,
     fakeMode: opts.cli.fake,
+    openBots: (seed) => openRoomBots(opts.paths, opts.ownerId, isOwner, seed, availableHarnesses),
   });
-  // The fallback is the installation's settings. Even disabled slots disclose configured routes.
-  if (!isOwner) {
-    settings.bots = settings.bots.filter(
-      (slot) => slot.harness !== 'api' && slot.eyes?.harness !== 'api',
-    );
-  }
+  return { ...initial, availableHarnesses };
+}
+
+function createState(
+  opts: RoomRuntimeOptions,
+  initial: ReturnType<typeof roomSettings>,
+  manager: QuotaManager,
+) {
+  const { settings, settingsNotice, availableHarnesses, commitBots } = initial;
   const initialState = createInitialRoomState({
     matchId: randomBytes(6).toString('hex'),
     fakeMode: opts.cli.fake,
@@ -126,7 +130,7 @@ function createState(opts: RoomRuntimeOptions, paths: AppPaths, manager: QuotaMa
     availableHarnesses,
     timing: opts.deps.timing,
   });
-  return { initialState, settingsOutcomeStatus };
+  return { initialState, settingsOutcomeStatus: 'missing' as const, commitBots };
 }
 
 function statisticsApi(
@@ -222,6 +226,7 @@ function coordinator(
 
 export function createRoomRuntime(opts: RoomRuntimeOptions) {
   const paths = roomPaths(opts.paths, opts.id);
+  const initial = roomSettings(opts);
   const archive = roomArchive(paths.matchesFile);
   let ws: WsRoomCoordinator | null = null,
     runner: BotRunner | null = null;
@@ -232,7 +237,7 @@ export function createRoomRuntime(opts: RoomRuntimeOptions) {
   });
   const services = createRoomServices(opts, quota.manager, ac.signal);
   const shell = buildConfiguredShell({
-    ...createState(opts, paths, quota.manager),
+    ...createState(opts, initial, quota.manager),
     paths,
     ...services,
     quotaManager: quota.manager,

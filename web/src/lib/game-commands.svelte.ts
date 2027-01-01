@@ -1,5 +1,5 @@
 import { menuText } from '../i18n/shell';
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { CameraSelection } from '$shared/camera';
 import type { ParticipantColorId } from '$shared/colors';
 import type { DifficultyPreset } from '$shared/bot-tools';
@@ -147,8 +147,17 @@ export abstract class GameCommands {
     }, ACTION_TIMEOUT_MS);
   }
 
+  // Autosaved editor actions can overlap; never serialize typing behind an earlier ack.
+  protected readonly pendingBotEdits = new SvelteSet<number>();
+
+  private sendBotEdit(type: string, fields: Record<string, unknown>): void {
+    const { sent, seq } = this.client.sendSequencedWithSeq(type, fields);
+    this.botActionError = sent ? null : menuText.offline;
+    if (sent) this.pendingBotEdits.add(seq);
+  }
+
   resetBotWins(botId: string): void {
-    this.client.sendSequenced('reset_bot_wins', { botId });
+    this.sendBotEdit('reset_bot_wins', { botId });
   }
 
   // Lobby dispatch publishes state before acknowledging the action on the same socket.
@@ -213,6 +222,7 @@ export abstract class GameCommands {
     }
     const payload = apiCheckId ? { botId, apiCheckId } : { botId };
     const { sent, seq } = this.client.sendSequencedWithSeq('check_bot_vision', payload);
+    this.botActionError = sent ? null : menuText.offline;
     if (sent) this.waitForVision(botId, seq, ACTION_TIMEOUT_MS);
     return sent;
   }
@@ -233,10 +243,15 @@ export abstract class GameCommands {
   }
 
   protected onBotAck(msg: Extract<ServerMessage, { type: 'ack' }>): void {
+    if (this.pendingBotEdits.delete(msg.seq)) {
+      if (msg.result !== 'ok') this.botActionError = msg.message || menuText.botFailed;
+      return;
+    }
     for (const [id, check] of this.checkingVisionBotIds) {
       if (msg.seq !== check.seq) continue;
       this.clearVisionCheck(id);
       if (msg.result === 'ok') this.waitForVision(id, msg.seq, VISION_RESULT_TIMEOUT_MS);
+      else if (msg.message) this.botActionError = msg.message;
       return;
     }
     if (msg.seq !== this.botActionSeq) return;
@@ -277,11 +292,11 @@ export abstract class GameCommands {
       personalityText?: string;
     },
   ): void {
-    this.client.sendSequenced('update_bot', { botId, patch });
+    this.sendBotEdit('update_bot', { botId, patch });
   }
 
   applyBotPreset(botId: string, preset: Exclude<DifficultyPreset, 'custom'>): void {
-    this.client.sendSequenced('apply_bot_preset', { botId, preset });
+    this.sendBotEdit('apply_bot_preset', { botId, preset });
   }
 
   confirmQuotaReset(): void {
