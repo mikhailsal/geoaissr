@@ -33,6 +33,7 @@
     "web/src/i18n/ru.ts",
     "web/src/lib/camera-geometry.ts",
     "web/src/lib/clock.ts",
+    "web/src/lib/country-flag-index.ts",
     "web/src/lib/dejavu-availability.ts",
     "web/src/lib/detective-format.ts",
     "web/src/lib/flag-geometry.ts",

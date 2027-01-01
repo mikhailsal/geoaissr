@@ -1,4 +1,4 @@
-import { REGION_COUNTRIES } from './regions.ts';
+import dataset from './regions.data.json' with { type: 'json' };
 import type { LatLng } from './score.ts';
 
 // Natural Earth NAME_RU labels in v1/v2 that differ from the Russian ISO display name.
@@ -32,6 +32,8 @@ const territories = (
   'RE SC SG SH SJ SM ST SX TC TF TK TO TV UM VA VC VG VI WF WS YT'
 ).split(' ');
 
+// Import the data directly: regions.ts depends on these migrations through score and storage.
+const REGION_COUNTRIES = dataset.countries;
 const byId = new Map(REGION_COUNTRIES.map(({ id, name }) => [id, name]));
 const byIso = new Map(REGION_COUNTRIES.map(({ iso, name }) => [iso, name]));
 const english = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
