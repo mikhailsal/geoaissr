@@ -409,6 +409,9 @@ test('profile edits accept occupied values and code remains visible during a mat
     const code = await codeOf(guest);
     await openOwnProfile(guest);
     const dialog = guest.getByRole('dialog');
+    const language = dialog.getByRole('combobox', { name: 'Язык интерфейса', exact: true });
+    await expect(language).toBeEnabled();
+    await expect(language).toHaveValue('ru');
     await dialog.getByLabel('Имя', { exact: true }).fill('Общее');
     await dialog.getByRole('radio', { name: 'оранжевый', exact: true }).click();
     await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
@@ -439,12 +442,14 @@ test('profile edits accept occupied values and code remains visible during a mat
     await expect(guest.getByRole('button', { name: 'Скопировать код', exact: true })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
     await expect(guest.getByLabel('Имя', { exact: true })).toHaveCount(0);
+    await expect(language).toHaveCount(0);
     await guest.keyboard.press('Escape');
     await expect(guest.getByTestId('fake-guess-map')).toBeVisible({ timeout: 12_000 });
     await openOwnProfile(guest);
     await expect(guest.getByRole('button', { name: 'Скопировать код', exact: true })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
     await expect(guest.getByLabel('Имя', { exact: true })).toHaveCount(0);
+    await expect(language).toHaveCount(0);
     await guest.keyboard.press('Escape');
     const notice = guest.getByRole('button', { name: 'Понятно', exact: true });
     if (await notice.isVisible()) await notice.click();
@@ -458,6 +463,7 @@ test('profile edits accept occupied values and code remains visible during a mat
     await expect(guest.getByRole('button', { name: 'Профиль', exact: true })).toBeVisible();
     await openOwnProfile(guest);
     await expect(guest.getByLabel('Имя', { exact: true })).toHaveValue('Общее');
+    await expect(language).toBeEnabled();
     expect((await savedProfile(guest)).profileToken).toBe(code);
   } finally {
     await hostContext.close();

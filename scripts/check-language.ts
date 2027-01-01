@@ -24,34 +24,132 @@ const bilingual = new Set([
   'shared/i18n/wire.ts',
 ]);
 
-// Check the English side of paired catalogs even for multiline entries.
-function englishLines(path: string, text: string): number[] {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
-  const issues = new Set<number>();
-  function visit(node: ts.Node): void {
-    let english: ts.Node | undefined;
-    if (ts.isCallExpression(node) && ['text', 'option'].includes(node.expression.getText(file))) {
-      english = node.arguments[0];
-    } else if (
+function variable(node: ts.Node, name: string): boolean {
+  return ts.isVariableDeclaration(node) && node.name.getText() === name;
+}
+
+function mapPair(node: ts.ArrayLiteralExpression, name: string): boolean {
+  const rows = node.parent;
+  return (
+    ts.isArrayLiteralExpression(rows) &&
+    ts.isNewExpression(rows.parent) &&
+    rows.parent.expression.getText() === 'Map' &&
+    variable(rows.parent.parent, name)
+  );
+}
+
+// Match only the output expressions of known translators, not their English patterns,
+// comparisons, interpolated arguments or the service builders alongside them.
+function translatedTemplate(path: string, node: ts.TemplateExpression): boolean {
+  const owner = ts.findAncestor(node, ts.isFunctionLike);
+  if (!owner || !ts.isFunctionDeclaration(owner)) return false;
+  const name = owner.name?.text;
+  const parent = node.parent;
+  if (path === 'shared/i18n/rules.ts' && name === 'translateRules') {
+    return (
+      ts.isReturnStatement(parent) || variable(parent, 'totals') || variable(parent, 'translated')
+    );
+  }
+  if (path === 'shared/i18n/vision.ts')
+    return name === 'translateVision' && ts.isReturnStatement(parent);
+  if (path !== 'shared/i18n/engine.ts') return false;
+  if (name === 'translateBot' || name === 'translateEngine') return ts.isReturnStatement(parent);
+  return (
+    name === 'translateSettings' &&
+    ts.isCallExpression(parent) &&
+    parent.expression.getText() === 'notices.push'
+  );
+}
+
+function russianPair(path: string, node: ts.StringLiteralLike): boolean {
+  const pair = node.parent;
+  if (!ts.isArrayLiteralExpression(pair) || pair.elements.length !== 2) return false;
+  const first = pair.elements.at(0);
+  if (path === 'web/src/i18n/lobby.ts') return node === first && mapPair(pair, 'presetLabels');
+  if (!path.startsWith('shared/') || node !== pair.elements[1] || !first) return false;
+  if (ts.isStringLiteralLike(first)) {
+    return (
+      ts.isPropertyAssignment(pair.parent) ||
+      (path === 'shared/i18n/rules.ts' && mapPair(pair, 'areas'))
+    );
+  }
+  return (
+    path === 'shared/i18n/engine.ts' &&
+    /^quotaLabels\.(?:panoLoads|mapLoads)$/.test(first.getText())
+  );
+}
+
+function localizedValue(path: string, node: ts.StringLiteralLike): boolean {
+  const parent = node.parent;
+  if (russianPair(path, node)) return true;
+  if (path === 'web/src/i18n/geography.ts' && ts.isPropertyAssignment(parent)) {
+    return parent.initializer === node && variable(parent.parent.parent, 'russianAreas');
+  }
+  if (path === 'web/src/i18n/shell.ts')
+    return (
+      ts.isPropertyAssignment(parent) &&
+      parent.name.getText() === 'russian' &&
+      node.text === 'Русский'
+    );
+  if (path === 'web/src/i18n/round.ts')
+    return variable(parent, 'fakeStreetSign') && node.text === 'ПРОСПЕКТ · 55°N';
+  return (
+    path === 'web/src/i18n/bots.ts' &&
+    variable(parent, 'ru') &&
+    node.text === 'ошибка процесса (код '
+  );
+}
+
+// Mask only localized literal tokens. Keep line offsets, comments and adjacent code intact.
+function withoutTranslations(path: string, text: string): string {
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const chars = text.split('');
+  function mask(node: ts.Node): void {
+    for (let i = node.getStart(file); i < node.end; i++) {
+      if (chars[i] !== '\n') chars[i] = ' ';
+    }
+  }
+  function visit(node: ts.Node, russian = false): void {
+    if (ts.isStringLiteralLike(node) && (russian || localizedValue(path, node))) mask(node);
+    if (ts.isTemplateExpression(node) && (russian || translatedTemplate(path, node))) {
+      mask(node.head);
+      for (const span of node.templateSpans) mask(span.literal);
+    }
+    if (path.startsWith('shared/')) {
+      ts.forEachChild(node, (child) => visit(child));
+      return;
+    }
+    if (ts.isCallExpression(node)) {
+      const name = node.expression.getText(file);
+      if (
+        name === 'text' ||
+        name === 'option' ||
+        (name === 'status' && path === 'web/src/i18n/bots.ts')
+      ) {
+        const translation = node.arguments[1];
+        if (translation) visit(translation, true);
+        return;
+      }
+    }
+    if (
       ts.isConditionalExpression(node) &&
       ['isRu', 'russian'].includes(node.condition.getText(file))
     ) {
-      english = node.whenFalse;
-    } else if (
-      path.startsWith('shared/') &&
-      ts.isArrayLiteralExpression(node) &&
-      node.elements.length === 2
+      visit(node.whenTrue, true);
+      return;
+    }
+    if (
+      ts.isIfStatement(node) &&
+      node.expression.getText(file) === 'isRu' &&
+      ts.isReturnStatement(node.thenStatement)
     ) {
-      const first = node.elements.at(0);
-      if (first && ts.isStringLiteralLike(first)) english = first;
+      ts.forEachChild(node, (child) => visit(child, child === node.thenStatement));
+      return;
     }
-    if (english && cyrillic.test(english.getText(file))) {
-      issues.add(file.getLineAndCharacterOfPosition(english.getStart(file)).line + 1);
-    }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, russian));
   }
   visit(file);
-  return [...issues];
+  return chars.join('');
 }
 
 // Historical records, localized assertions, and quoted user/bot text.
@@ -222,16 +320,14 @@ export function languageIssues(path: string, text: string): number[] {
     )
   )
     return [];
-  if (bilingual.has(path)) return englishLines(path, text);
   if (localizedTest(path, text)) return [];
   const test =
     /\.(?:test|spec)\.ts$/.test(path) || path === 'server/storage/statistics-fixtures.ts';
   const issues: number[] = [];
-  withoutData(path, text)
-    .split('\n')
-    .forEach((line, index) => {
-      if (cyrillic.test(line) && !(test && testFixture(path, line))) issues.push(index + 1);
-    });
+  const checked = bilingual.has(path) ? withoutTranslations(path, text) : withoutData(path, text);
+  checked.split('\n').forEach((line, index) => {
+    if (cyrillic.test(line) && !(test && testFixture(path, line))) issues.push(index + 1);
+  });
   return issues;
 }
 

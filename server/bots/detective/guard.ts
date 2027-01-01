@@ -87,7 +87,7 @@ const PHRASES = [
 
 interface Token {
   word: string;
-  raw: string;
+  normalized: string;
   start: number;
   end: number;
 }
@@ -97,11 +97,9 @@ function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
   for (const match of text.matchAll(/\p{L}[\p{L}\p{M}\p{Cf}]*/gu)) {
     const raw = match[0];
-    const word = raw
-      .normalize('NFKD')
-      .replace(/[\p{M}\p{Cf}]/gu, '')
-      .toLowerCase();
-    tokens.push({ word, raw, start: match.index, end: match.index + raw.length });
+    const normalized = raw.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '');
+    const word = normalized.toLowerCase();
+    tokens.push({ word, normalized, start: match.index, end: match.index + raw.length });
   }
   return tokens;
 }
@@ -227,7 +225,7 @@ function* placeTokens(
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (!token) continue;
-    const { word, raw } = token;
+    const { word, normalized } = token;
     const phrases = vocabulary.phrases.get(phraseWord(word));
     const phrase = phrases?.find(({ words }) =>
       words.every((part, k) => phraseWord(tokens[i + k]?.word ?? '') === part),
@@ -243,7 +241,7 @@ function* placeTokens(
         }
       }
       i += phrase.words.length - 1;
-    } else if (vocabulary.places.has(word) || raw === 'US') {
+    } else if (vocabulary.places.has(word) || normalized === 'US') {
       yield token;
     } else if (isDemonym(word) && !scriptContext && !scriptNeighbor(tokens, i, text)) {
       yield token;

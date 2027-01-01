@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import { REGION_COUNTRIES } from '../../../shared/regions.ts';
+import { AIRPORTS_BY_ISO } from '../../maps/airports.ts';
+import { URBAN_CENTRES } from '../../maps/cities.ts';
+import { ALL_PLACES } from '../../maps/places.ts';
 import { createPlaceGuard, maskPlaceWords } from './guard.ts';
 
 const guard = createPlaceGuard();
@@ -20,6 +23,32 @@ test('the guard covers English names across the regions dataset, including compo
     'Christmas Island',
   ]) {
     expect(guard.findPlaceWord(name)).not.toBeNull();
+  }
+});
+
+test('the guard recognizes every named territory reached by the point maps', () => {
+  const codes = new Set(Object.keys(AIRPORTS_BY_ISO));
+  for (const place of ALL_PLACES) codes.add(place.iso);
+  for (const centre of URBAN_CENTRES) codes.add(centre.iso);
+  const regions = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
+  for (const iso of codes) {
+    if (!/^[A-Z]{2}$/u.test(iso)) continue;
+    const name = regions.of(iso);
+    if (!name) continue;
+    expect(guard.findPlaceWord(`flag of ${name}`)).not.toBeNull();
+    expect(maskPlaceWords(guard, name).text).not.toBe(name);
+  }
+});
+
+test('the guard normalizes US without masking the pronoun us', () => {
+  for (const name of ['US', 'ＵＳ', 'U\u200bS']) {
+    const text = `${name} highway behind us`;
+    expect(guard.findPlaceWord(text)).toBe('us');
+    expect(maskPlaceWords(guard, text)).toEqual({ text: '[…] highway behind us', masked: ['us'] });
+  }
+  for (const text of ['behind us', 'behind ｕｓ', 'behind u\u200bs']) {
+    expect(guard.findPlaceWord(text)).toBeNull();
+    expect(maskPlaceWords(guard, text)).toEqual({ text, masked: [] });
   }
 });
 

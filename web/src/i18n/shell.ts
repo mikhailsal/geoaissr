@@ -12,8 +12,8 @@ export function languageTextFor(selected: Language) {
     label: text('Interface language', 'Язык интерфейса'),
     reload: text('Reloads the page', 'Страница перезагрузится'),
     afterForm: text(
-      'Reloads after you finish or leave this form',
-      'Страница перезагрузится после отправки формы или выхода из неё',
+      'The page reloads after you sign in or create an account',
+      'Страница перезагрузится после входа или создания аккаунта',
     ),
     russian: 'Русский',
     english: 'English',

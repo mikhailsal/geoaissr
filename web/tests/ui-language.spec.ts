@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { accountErrorsFor, diagnosticTextFor, entryTextFor, shellTextFor } from '../src/i18n/shell';
-import { startRooms } from './account-rooms-helpers';
+import {
+  accountErrorsFor,
+  diagnosticTextFor,
+  entryTextFor,
+  languageTextFor,
+  shellTextFor,
+} from '../src/i18n/shell';
+import { enroll, startRooms } from './account-rooms-helpers';
 import { assertNoHorizontalOverflow, roundMapReady, startIsolatedFakeServer } from './helpers';
 import { capture } from './results-screens';
 
@@ -131,6 +137,19 @@ async function issueLink(owner: Page, profileId?: string) {
   return `${origin}/#${profileId ? 'reset' : 'invite'}=${encodeURIComponent(token)}`;
 }
 
+async function leaveTicket(page: Page, button: string, language: Language) {
+  let navigations = 0;
+  const track = () => {
+    navigations++;
+  };
+  page.on('framenavigated', track);
+  await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(page.getByRole('heading', { name: entryTextFor(language).signIn })).toBeVisible();
+  await expectEntry(page, language);
+  page.off('framenavigated', track);
+  expect(navigations).toBe(0);
+}
+
 test('bootstrap, invite and reset stay usable without exposing their tickets on language change', async ({
   page: owner,
   browser,
@@ -155,11 +174,8 @@ test('bootstrap, invite and reset stay usable without exposing their tickets on 
     await expect(guest.getByLabel('Username')).toHaveCount(0);
     const password = 'synthetic-new-ticket-password';
     await guest.getByLabel('New password').fill(password);
-    await Promise.all([
-      guest.waitForEvent('domcontentloaded'),
-      guest.getByRole('button', { name: 'Save password' }).click(),
-    ]);
-    await expectEntry(guest, 'en');
+    await leaveTicket(guest, 'Save password', 'en');
+    await expect(guest.getByRole('status')).toHaveText(entryTextFor('en').passwordChanged);
     await guest.getByLabel('Username').fill('guest');
     await guest.getByLabel('Password', { exact: true }).fill(password);
     await guest.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -171,20 +187,166 @@ test('bootstrap, invite and reset stay usable without exposing their tickets on 
   }
 });
 
-test('leaving a switched reset form reloads sign-in without the fragment', async ({ page }) => {
+test('a language-switched enrollment cannot transfer its room to a competing cookie', async ({
+  page,
+  context,
+  browser,
+}) => {
+  const server = await startRooms();
+  const owner = await browser.newPage();
+  const other = await context.newPage();
+  try {
+    await enrollWithSwitch(owner, server.url, 'owner');
+    const { origin } = new URL(server.url);
+    const created = await owner.request.post(`${origin}/api/rooms/create`, {
+      headers: { origin },
+      data: { name: 'Atlas' },
+    });
+    await expect(created).toBeOK();
+    const { roomId } = (await created.json()) as { roomId: string };
+    const link = new URL(await issueLink(owner));
+    link.searchParams.set('room', roomId);
+    await page.goto(link.href);
+    await expectEntry(page, 'en');
+    await page.getByLabel('Username').fill('guest');
+    await page.getByLabel('New password').fill('synthetic-ticket-password');
+    await page.getByTestId('diagnostics-consent').check();
+    await switchTicket(page, link.href, 'ru');
+
+    const joins: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/rooms/join') joins.push(request.url());
+    });
+    // Replace the shared cookie after enrollment but before the new document reads /me.
+    await page.route(
+      (url) => url.searchParams.get('room') === roomId,
+      async (route) => {
+        const me = await page.request.get(`${origin}/api/account/me`);
+        await expect(me).toBeOK();
+        expect(await me.json()).toMatchObject({ account: { login: 'guest' } });
+        await enroll(other, await issueLink(owner), 'replacement');
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await page.getByRole('button', { name: entryTextFor('ru').createAccount }).click();
+    await expect(page.getByRole('button', { name: /^Аккаунт ·/ })).toHaveAccessibleName(
+      /replacement/,
+    );
+    await expect(page).toHaveURL(`${origin}/`);
+    expect(joins).toEqual([]);
+    const rooms = await page.request.get(`${origin}/api/rooms`);
+    await expect(rooms).toBeOK();
+    expect(await rooms.json()).toMatchObject({
+      activeRoomId: null,
+      rooms: [{ id: roomId, players: 1 }],
+    });
+  } finally {
+    await other.close();
+    await owner.close();
+    await server.stop();
+  }
+});
+
+test('leaving a switched reset form shows sign-in in place without the fragment', async ({
+  page,
+}) => {
   const server = await startRooms();
   try {
     const link = new URL('/#reset=synthetic-discard', server.url).href;
     await page.goto(link);
     await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible();
     await switchTicket(page, link, 'ru');
-    await Promise.all([
-      page.waitForEvent('domcontentloaded'),
-      page.getByRole('button', { name: entryTextFor('ru').toSignIn }).click(),
-    ]);
-    await expectEntry(page, 'ru');
+    await leaveTicket(page, entryTextFor('ru').toSignIn, 'ru');
     await expect(page.getByLabel(entryTextFor('ru').password, { exact: true })).toBeVisible();
     expect(new URL(page.url()).hash).toBe('');
+  } finally {
+    await server.stop();
+  }
+});
+
+test('cancelling an invite and resetting another profile never re-enter the signed-in account', async ({
+  page: owner,
+  browser,
+}) => {
+  const server = await startRooms();
+  const guest = await browser.newPage();
+  try {
+    await enrollWithSwitch(owner, server.url, 'owner');
+    await enrollWithSwitch(guest, await issueLink(owner), 'guest');
+    const me = new URL('/api/account/me', server.url).href;
+    const response = await guest.request.get(me);
+    await expect(response).toBeOK();
+    const { account } = (await response.json()) as { account: { profileId: string } };
+    const invite = new URL(await issueLink(owner));
+    const reset = new URL(await issueLink(owner, account.profileId));
+    await owner.goto('about:blank');
+    const restores: string[] = [];
+    owner.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/account/me' || path === '/api/rooms/join') restores.push(path);
+    });
+    // Only explicitly opening the reset link again should present the reset form.
+    for (const [link, save] of [
+      [invite, false],
+      [reset, false],
+      [reset, true],
+    ] as const) {
+      link.searchParams.set('room', 'ticket-room');
+      await owner.goto(link.href);
+      await expectEntry(owner, 'ru');
+      await switchTicket(owner, link.href, 'en');
+      if (save) await owner.getByLabel('New password').fill('replacement-password');
+      await leaveTicket(owner, save ? 'Save password' : 'Back to sign-in', 'en');
+      await switchTicket(owner, link.href, 'ru');
+      await expect(owner.getByRole('heading', { name: entryTextFor('ru').signIn })).toBeVisible();
+      if (save) {
+        await expect(owner.getByRole('status')).toHaveText(entryTextFor('ru').passwordChanged);
+      }
+      expect(restores).toEqual([]);
+      // A separate API read proves the unrelated owner cookie wasn't cleared either.
+      const preserved = await owner.request.get(me);
+      await expect(preserved).toBeOK();
+      expect(await preserved.json()).toMatchObject({ account: { login: 'owner', isOwner: true } });
+    }
+  } finally {
+    await guest.close();
+    await server.stop();
+  }
+});
+
+test('denied language storage keeps the selected language and the filled ticket usable', async ({
+  page,
+}) => {
+  const server = await startRooms();
+  try {
+    await page.goto(server.url);
+    await expectEntry(page, 'en');
+    await page.getByLabel('Username').fill('owner');
+    const password = 'synthetic-ticket-password';
+    await page.getByLabel('New password').fill(password);
+    await page.getByTestId('diagnostics-consent').check();
+    await page.evaluate(() => {
+      const local = localStorage.setItem.bind(localStorage);
+      const session = sessionStorage.setItem.bind(sessionStorage);
+      Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+        if (this === localStorage && key === 'geoaissr.uiLanguage') {
+          throw new DOMException('Denied language write', 'SecurityError');
+        }
+        (this === localStorage ? local : session)(key, value);
+      };
+    });
+    await picker(page, 'en').selectOption('ru');
+    await expectEntry(page, 'en');
+    await expect(page.getByRole('alert')).toHaveText(languageTextFor('en').failed);
+    expect(await page.evaluate(() => localStorage.getItem('geoaissr.uiLanguage'))).toBeNull();
+    expect(new URL(page.url()).hash).toBe('');
+    await expect(page.getByRole('heading', { name: 'First owner' })).toBeVisible();
+    await expect(page.getByLabel('Username')).toHaveValue('owner');
+    await expect(page.getByLabel('New password')).toHaveValue(password);
+    await expect(page.getByTestId('diagnostics-consent')).toBeChecked();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('heading', { name: 'Rooms', exact: true })).toBeVisible();
   } finally {
     await server.stop();
   }

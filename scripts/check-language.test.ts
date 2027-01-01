@@ -118,3 +118,53 @@ test('legacy slot recognition and journal migration do not allow Russian default
     countryNameRu: 'Россия', finding: 'Дорога',`;
   expect(languageIssues('server/engine/journal.test.ts', record)).toEqual([2, 3]);
 });
+
+test('English service builders stay checked alongside pairs and Russian output templates', () => {
+  const rules = [
+    "const areas = new Map([['World', 'Весь мир']]);",
+    'export function emptyRegion() { return `Ошибка`; }',
+    'export function noPanorama(region: string) { return `No panorama: ${region} здесь`; }',
+    "const counts = 'доступно';",
+    'export function translateRules(message: string) {',
+    '  const totals = `доступно ${message}`;',
+    "  if (message === 'Ошибка') return `После фильтрации ${totals}`;",
+    '  return `Ошибка ${message ?? "Ошибка"}`;',
+    '}',
+  ].join('\n');
+  expect(languageIssues('shared/i18n/rules.ts', rules)).toEqual([2, 3, 4, 7, 8]);
+});
+
+test('translator output does not exempt other shared literals', () => {
+  const engine = [
+    "const messages = { ready: ['Ready', 'Готов'] }; const other = 'Ошибка';",
+    'function translateEngine(name: string) { return `Харнесс ${name} недоступен`; }',
+    'function harnessUnavailable(name: string) { return `Харнесс ${name} недоступен`; }',
+    "const unrelated = ['Ready', 'Готов'];",
+  ].join('\n');
+  expect(languageIssues('shared/i18n/engine.ts', engine)).toEqual([1, 3, 4]);
+  const vision = 'function translateVision(code: string) { return `Код ${code}`; }';
+  expect(languageIssues('shared/i18n/vision.ts', vision)).toEqual([]);
+  expect(
+    languageIssues('shared/i18n/vision.ts', vision.replace('translateVision', 'report')),
+  ).toEqual([1]);
+});
+
+test('web catalog exceptions distinguish status, preset and conditional translation sides', () => {
+  const bots = [
+    "status('Finished turn', 'завершил ход');",
+    "status('Ошибка', 'Ошибка');",
+    "const en = 'Ошибка';",
+    "const label = isRu ? pluralizeRu(n, 'ход', 'хода', 'ходов') : 'turn';",
+    "const bad = isRu ? text('Ошибка', 'Ошибка') : 'Error';",
+  ].join('\n');
+  expect(languageIssues('web/src/i18n/bots.ts', bots)).toEqual([2, 3, 5]);
+  const lobby = [
+    'const presetLabels = new Map([',
+    "  ['Второй шанс', 'Second chance'],",
+    "  ['Урок географии', 'Урок географии'],",
+    ']);',
+    'if (isRu) return `Сыграно ${rounds}`;',
+    'return `Сыграно ${rounds}`;',
+  ].join('\n');
+  expect(languageIssues('web/src/i18n/lobby.ts', lobby)).toEqual([3, 6]);
+});

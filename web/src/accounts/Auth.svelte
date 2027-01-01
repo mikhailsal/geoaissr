@@ -3,7 +3,7 @@
   import { language, type Language } from '../i18n/locale';
   import { diagnosticTextFor, entryTextFor, shellTextFor } from '../i18n/shell';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import {
     api,
     describeError,
@@ -23,6 +23,9 @@
   onDestroy(() => {
     auth.abort();
   });
+  // Keep switching in place even after discard: a reload could sign us back
+  // into another account. AccountApp remounts Auth for each new navigation.
+  const fromTicket = untrack(() => ticket !== null);
   // A second ticket can replace the first in this document without a page load.
   let selected = $state<Language>(document.documentElement.lang === 'ru' ? 'ru' : 'en');
   const entryText = $derived(entryTextFor(selected));
@@ -37,7 +40,7 @@
   const showConsent = $derived(enroll && (code ? !!claimChallenge : !!ticket));
   let busy = $state(false),
     failure = $state<{ reason: unknown }>(),
-    notice = $state('');
+    passwordChanged = $state(false);
   function changed(event: Event) {
     if (!(event.target instanceof HTMLInputElement) || !event.target.name) return;
     accepted = false;
@@ -59,14 +62,14 @@
     if (showConsent && !accepted) return;
     busy = true;
     failure = undefined;
-    notice = '';
+    passwordChanged = false;
     try {
       if (reset && ticket) {
         await api('account/reset', { token: ticket.value, password: body.password }, auth.signal);
         if (!form.isConnected) return;
         form.reset();
-        notice = entryText.passwordChanged;
-        finish();
+        passwordChanged = true;
+        discard();
       } else {
         if (!body.code) delete body.code;
         if (!body.nick) delete body.nick;
@@ -80,7 +83,7 @@
         );
         if (!form.isConnected) return;
         form.reset();
-        if (!finish()) await done(session);
+        await authenticated(session);
       }
     } catch (e) {
       if (!form.isConnected) return;
@@ -107,13 +110,13 @@
   }
   function toggle() {
     const wantClaim = !enroll;
-    finish();
+    discard();
     claim = wantClaim;
     code = '';
     accepted = false;
     claimChallenge = undefined;
     failure = undefined;
-    notice = '';
+    passwordChanged = false;
   }
 
   function switchTicketLanguage(next: Language) {
@@ -121,13 +124,15 @@
     document.documentElement.lang = next;
   }
 
-  // Never reinsert a captured fragment, even temporarily. On enrollment the
-  // normal startup path recovers the newly authenticated session from /me.
-  function finish(): boolean {
+  async function authenticated(session: AccountSession) {
     discard();
-    if (selected === language) return false;
+    if (selected === language || !session.account) return done(session);
+    // Bind any room intent to the authenticated profile across the reload.
+    // AccountApp drops it if another tab replaces the cookie before /me.
+    if (new URL(location.href).searchParams.get('room')) {
+      history.replaceState({ pendingRoomProfile: session.account.profileId }, '');
+    }
     location.reload();
-    return true;
   }
 </script>
 
@@ -144,7 +149,7 @@
   <LanguagePicker
     disabled={busy}
     current={selected}
-    onTicketChange={ticket ? switchTicketLanguage : undefined}
+    onTicketChange={fromTicket ? switchTicketLanguage : undefined}
   />
   {#key reset ? 'reset' : enroll ? 'enroll' : 'login'}
     <form method="post" onsubmit={submit} oninput={changed}>
@@ -209,15 +214,15 @@
     disabled={busy}
     onclick={() => {
       if (reset) {
-        finish();
+        discard();
         claim = false;
         failure = undefined;
       } else toggle();
     }}>{enroll || reset ? entryText.toSignIn : entryText.haveCode}</button
   >
-  {#if failure}<p role="alert">{describeError(failure.reason, selected)}</p>{/if}{#if notice}<p
-      role="status"
-    >
-      {notice}
+  {#if failure}<p role="alert">
+      {describeError(failure.reason, selected)}
+    </p>{/if}{#if passwordChanged}<p role="status">
+      {entryText.passwordChanged}
     </p>{/if}
 </section>
