@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './russian-ui';
-import { enroll, startRooms } from './account-rooms-helpers';
+import { enroll, roomAccountPassword as password, startRooms } from './account-rooms-helpers';
 import { openOwnProfile } from './lobby-navigation';
 
 async function createRoomAndInvite(page: Page, origin: string) {
@@ -47,7 +47,7 @@ test('a lobby language reload cannot reserve a seat for a replacement cookie', a
           data: {
             invite: token,
             login: 'boris',
-            password: 'test-only-password-2026',
+            password,
             diagnosticsAccepted: true,
           },
         });

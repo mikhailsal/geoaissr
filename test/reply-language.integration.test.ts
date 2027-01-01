@@ -73,7 +73,7 @@ function join(shell: RoomShell, isHost: boolean) {
     type: 'player_join',
     playerId,
     name: playerId,
-    secret: `secret-${playerId}`,
+    secret: crypto.randomUUID(),
     color: isHost ? 'p-1' : 'p-2',
     isHost,
   });
