@@ -77,6 +77,24 @@ test('script exemptions are local and never apply to a country or city', () => {
   expect(guard.findPlaceWord('script in Paris', { scriptContext: true })).toBe('paris');
 });
 
+test('one script noun cannot exempt demonyms on both sides', () => {
+  for (const phrase of ['Arabic script', 'Arabic-script']) {
+    const text = `${phrase} Japanese taxis`;
+    expect(guard.findPlaceWord(text)).toBe('japanese');
+    expect(maskPlaceWords(guard, text)).toEqual({
+      text: `${phrase} […] taxis`,
+      masked: ['japanese'],
+    });
+  }
+});
+
+test('adjacent script names can each claim a separate noun', () => {
+  for (const text of ['Arabic script Japanese kana', 'script Arabic letters Japanese']) {
+    expect(guard.findPlaceWord(text)).toBeNull();
+    expect(maskPlaceWords(guard, text)).toEqual({ text, masked: [] });
+  }
+});
+
 test('ordinary scene words and parts of place names do not suggest places', () => {
   for (const text of [
     'camera by a canal',

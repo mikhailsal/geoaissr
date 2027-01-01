@@ -104,7 +104,8 @@ function tokenize(text: string): Token[] {
   return tokens;
 }
 
-/** Include display-name aliases and island territories found only on point maps. */
+/** During the country data migration, derive English names from the same
+ * ISO codes, including territories reached only by airports, capitals and other point maps. */
 function englishCountryNames(): string[] {
   const codes = new Set([
     ...REGION_COUNTRIES.map(({ iso }) => iso),
@@ -113,14 +114,14 @@ function englishCountryNames(): string[] {
     ...URBAN_CENTRES.map(({ iso }) => iso),
   ]);
   const regions = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
-  const names = new Set(REGION_COUNTRIES.map(({ name }) => name));
+  const names: string[] = [];
   for (const iso of codes) {
     // The dataset also has non-ISO identifiers CYN and SOL (Cyprus and Somaliland).
     if (!/^[A-Z]{2}$/u.test(iso)) continue;
     const name = regions.of(iso);
-    if (name) names.add(name);
+    if (name) names.push(name);
   }
-  return [...names];
+  return names;
 }
 
 interface Phrase {
@@ -201,19 +202,33 @@ function isDemonym(word: string): boolean {
   return DEMONYMS.has(word) || (word.endsWith('s') && DEMONYMS.has(word.slice(0, -1)));
 }
 
-function scriptNeighbor(tokens: Token[], index: number, text: string): boolean {
+// Pair left to right, using a preceding noun first so a following noun stays available.
+function scriptNeighbor(
+  tokens: Token[],
+  index: number,
+  text: string,
+  lastClaimed: Token | undefined,
+): Token | undefined {
   const current = tokens[index];
-  if (!current) return false;
+  if (!current) return undefined;
   const before = tokens[index - 1];
   const after = tokens[index + 1];
-  return Boolean(
-    (before &&
-      SCRIPT_NOUNS.has(before.word) &&
-      /^[\s-]+$/u.test(text.slice(before.end, current.start))) ||
-    (after &&
-      SCRIPT_NOUNS.has(after.word) &&
-      /^[\s-]+$/u.test(text.slice(current.end, after.start))),
-  );
+  if (
+    before &&
+    before !== lastClaimed &&
+    SCRIPT_NOUNS.has(before.word) &&
+    /^[\s-]+$/u.test(text.slice(before.end, current.start))
+  ) {
+    return before;
+  }
+  if (
+    after &&
+    SCRIPT_NOUNS.has(after.word) &&
+    /^[\s-]+$/u.test(text.slice(current.end, after.start))
+  ) {
+    return after;
+  }
+  return undefined;
 }
 
 function* placeTokens(
@@ -222,6 +237,7 @@ function* placeTokens(
   scriptContext = false,
 ): Generator<Token> {
   const tokens = tokenize(text);
+  let lastClaimed: Token | undefined;
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (!token) continue;
@@ -243,8 +259,9 @@ function* placeTokens(
       i += phrase.words.length - 1;
     } else if (vocabulary.places.has(word) || normalized === 'US') {
       yield token;
-    } else if (isDemonym(word) && !scriptContext && !scriptNeighbor(tokens, i, text)) {
-      yield token;
+    } else if (isDemonym(word) && !scriptContext) {
+      lastClaimed = scriptNeighbor(tokens, i, text, lastClaimed);
+      if (!lastClaimed) yield token;
     }
   }
 }

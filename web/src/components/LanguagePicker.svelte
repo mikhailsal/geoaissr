@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Languages } from '@lucide/svelte';
+  import { useAccount } from '../accounts/context';
   import { language, setLanguage, type Language } from '../i18n/locale';
   import { languageTextFor } from '../i18n/shell';
+  import { bindRoomProfile } from '../lib/account-room';
 
   let {
     disabled = false,
@@ -12,6 +14,7 @@
     current?: Language;
     onTicketChange?: (next: Language) => void;
   } = $props();
+  const session = useAccount();
   const languageText = $derived(languageTextFor(current));
   const id = $props.id();
   let failed = $state(false);
@@ -26,6 +29,7 @@
         return;
       }
       try {
+        if (session?.account) bindRoomProfile(session.account.profileId);
         location.reload();
         return;
       } catch {

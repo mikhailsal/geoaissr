@@ -3,7 +3,12 @@
   import { onMount } from 'svelte';
   import type { ClientViewState } from '$shared/protocol';
   import LeaveWarning from './LeaveWarning.svelte';
-  import { createDirectoryRefresh, returnToDirectory } from '../lib/account-room';
+  import {
+    bindRoomProfile,
+    clearRoomProfile,
+    createDirectoryRefresh,
+    returnToDirectory,
+  } from '../lib/account-room';
   import App from '../App.svelte';
   import Statistics from '../screens/Statistics.svelte';
   import { provideAccount } from './context';
@@ -74,7 +79,7 @@
     roomProfile = undefined;
     const url = new URL(location.href);
     url.searchParams.delete('room');
-    history.replaceState(null, '', url);
+    clearRoomProfile(url);
   }
   function finishPending(session: AccountSession, resumeRoom: boolean) {
     if (!resumeRoom) discardRoomIntent();
@@ -101,7 +106,7 @@
     if (player && diagnosticsChallenge !== undefined) {
       if (hasRoomIntent()) {
         roomProfile = player.profileId;
-        history.replaceState({ pendingRoomProfile: roomProfile }, '');
+        bindRoomProfile(roomProfile);
       }
       pending = { account: player, challenge: diagnosticsChallenge };
     }
@@ -124,7 +129,7 @@
   function stale() {
     retainedPano = null;
     playing = false;
-    history.replaceState(null, '', '/');
+    clearRoomProfile('/');
     error = directory?.revokedRoom?.id === target ? '' : roomText.seatLost;
   }
   function failed(e: unknown) {
@@ -218,7 +223,7 @@
         failed(e);
         return;
       }
-      history.replaceState(null, '', '/');
+      clearRoomProfile('/');
       if (e instanceof RequestError && e.status === 404) missingRoom = true;
       else failed(e);
     }

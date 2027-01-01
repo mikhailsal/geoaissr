@@ -2,6 +2,7 @@
   import LanguagePicker from '../components/LanguagePicker.svelte';
   import { language, type Language } from '../i18n/locale';
   import { diagnosticTextFor, entryTextFor, shellTextFor } from '../i18n/shell';
+  import { bindRoomProfile } from '../lib/account-room';
   import DiagnosticsConsent from '../components/DiagnosticsConsent.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import {
@@ -127,11 +128,7 @@
   async function authenticated(session: AccountSession) {
     discard();
     if (selected === language || !session.account) return done(session);
-    // Bind any room intent to the authenticated profile across the reload.
-    // AccountApp drops it if another tab replaces the cookie before /me.
-    if (new URL(location.href).searchParams.get('room')) {
-      history.replaceState({ pendingRoomProfile: session.account.profileId }, '');
-    }
+    bindRoomProfile(session.account.profileId);
     location.reload();
   }
 </script>

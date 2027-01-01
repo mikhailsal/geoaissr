@@ -966,7 +966,9 @@ test('preparation errors reach the loading snapshot as localizable English messa
       await settle();
       const message = shell.getView('h').loading?.prepError;
       expect(message).toBe(english);
-      expect(russianServiceMessage(message ?? '')).toBe(engine.ru.get(english));
+      const russian = engine.ru.get(english);
+      if (russian === undefined) throw new Error(`Missing Russian translation for ${code}`);
+      expect(russianServiceMessage(message ?? '')).toBe(russian);
     } finally {
       shell.dispose();
     }
