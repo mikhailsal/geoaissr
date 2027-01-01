@@ -1,457 +1,287 @@
 import { REGION_COUNTRIES } from '../../../shared/regions.ts';
-import { unlistedCountryNamesRu } from '../../maps/country-names.ts';
+import { AIRPORTS_BY_ISO } from '../../maps/airports.ts';
+import { URBAN_CENTRES } from '../../maps/cities.ts';
+import { placeIsoCodes } from '../../maps/places.ts';
 
 /**
- * Place-name and demonym guard of the Detective play style. It checks the brain's requests before
- * they reach the eyes (a request that names a place is refused) and masks place words in what the
- * eyes write outside quoted text. It is a heuristic: country names and their stems from
- * shared/regions, the names of the small territories the point maps reach, irregular demonyms,
- * large cities and English demonyms. A demonym right next to
- * a script noun names a script the eyes can see («грузинское письмо», «арабская вязь») and passes.
+ * The brain must not suggest a place to the eyes. Match whole English words and phrases,
+ * not prefixes: a camera is not Cameroon and a canal is not Canada. The same vocabulary
+ * masks the eyes' own words on their way back to the brain.
  */
+const DEMONYMS = new Set(
+  `afghan albanian algerian american andorran angolan antiguan arab arabic argentine argentinian
+   armenian australian austrian aruban azerbaijani azeri bahamian bahraini bangladeshi barbadian belarusian
+   belgian belizean bengali beninese bhutanese bolivian bosnian botswanan brazilian british bruneian
+   bulgarian burkinabe burmese burundian cambodian cameroonian canadian chadian chilean chinese
+   colombian comorian congolese croat croatian cuban cypriot czech danish dominican dutch
+   ecuadorian egyptian emirati english eritrean estonian ethiopian faroese fijian filipino finnish
+   french gabonese gambian georgian german ghanaian greek greenlandic guatemalan guinean guyanese
+   haitian hindi honduran hungarian icelandic indian indonesian iranian iraqi irish israeli italian
+   ivorian jamaican japanese jordanian kazakh kazakhstani kenyan khmer korean kosovar kuwaiti kyrgyz
+   lao laotian latvian lebanese liberian libyan lithuanian luxembourgish macedonian malagasy malawian
+   malay malaysian maldivian malian maltese mauritanian mauritian mexican moldovan monegasque
+   mongolian montenegrin moroccan mozambican namibian nepali nepalese nicaraguan nigerien nigerian
+   norwegian omani pakistani palestinian panamanian paraguayan persian peruvian philippine polish
+   portuguese qatari romanian russian rwandan salvadoran samoan saudi scottish senegalese serb
+   serbian singaporean sinhala sinhalese slovak slovakian slovene slovenian somali spanish sudanese
+   swedish swiss syrian taiwanese tajik tamil tanzanian thai togolese tongan tunisian turkish turkmen
+   ugandan ukrainian uruguayan uzbek venezuelan vietnamese welsh yemeni zambian zimbabwean
+   african asian european scandinavian balkan baltic caribbean`.split(/\s+/u),
+);
 
-/** Words inside country names that are ordinary words, not places. */
-const GENERIC_NAME_WORDS = new Set([
-  'новая',
-  'южная',
-  'южный',
-  'северная',
-  'западная',
-  'восточная',
-  'центральная',
-  'республика',
-  'демократическая',
-  'народная',
-  'объединённые',
-  'объединенные',
-  'королевство',
-  'острова',
-  'остров',
-  'федерация',
-  'штаты',
-  'гвинея',
-]);
+const SCRIPT_NOUNS = new Set(
+  `script scripts alphabet alphabets lettering letter letters character characters writing
+   glyph glyphs digits numerals syllabary kana hangul kanji`.split(/\s+/u),
+);
 
-/**
- * Words inside the names of small territories that are ordinary words, first names, or too
- * close to an ordinary word even as a whole («Сен-Мартен» and «в марте», «Сан-Марино» and
- * «марина», «Кокосовые о-ва» and «кокосовые пальмы»).
- */
-const TERRITORY_NAME_SKIP = new Set([
-  'внешние',
-  'малые',
-  'южные',
-  'северные',
-  'территории',
-  'федеративные',
-  'сент',
-  'синт',
-  'рождества',
-  'елены',
-  'пьер',
-  'томе',
-  'кабо',
-  'кука',
-  'саба',
-  'мартен',
-  'марино',
-  'майен',
-  'кокосовые',
-]);
+const CITIES =
+  `tokyo osaka kyoto petersburg paris london berlin madrid barcelona milan rome moscow beijing
+  shanghai seoul bangkok taipei mumbai delhi kathmandu colombo tbilisi sydney melbourne hobart
+  auckland wellington mendoza johannesburg washington istanbul cairo toronto chicago dubai rio
+  jakarta karachi lahore chennai kolkata hyderabad bengaluru bangalore dhaka manila lagos kinshasa lisbon brussels dublin amsterdam stockholm oslo
+  helsinki copenhagen warsaw budapest prague vienna athens zurich munich hamburg kyiv kiev
+  medellin caracas quito montreal vancouver boston seattle miami houston atlanta denver birmingham manchester edinburgh
+  bogota lima santiago nairobi singapore`.split(/\s+/u);
 
-/** Irregular demonym stems that a country-name stem does not catch. */
-const DEMONYM_STEMS = [
-  'русск',
-  'англи',
-  'британ',
-  'немец',
-  'немц',
-  'француз',
-  'испан',
-  'итальян',
-  'китай',
-  // The country is in no region, so no name stem covers its cases: «из Китая», «в Китае».
-  'китая',
-  'китае',
-  'китаю',
-  'америк',
-  'турец',
-  'турк',
-  'голланд',
-  'швед',
-  'финск',
-  'норвеж',
-  'датск',
-  'польск',
-  'чешск',
-  'венгер',
-  'шотланд',
-  'ирланд',
-  'австрал',
-  'бразил',
-  'мексик',
-  'индонез',
-  'вьетнам',
-  'корей',
-  'египет',
-  'тамил',
-  'тайск',
-  'тайц',
-  'хинди',
-  'бенгал',
-  'европ',
-  'азиат',
-  'африк',
-  'латиноамер',
-  'скандинав',
-  'балкан',
-  'прибалт',
+/** Common English alternatives, abbreviations and distinctive parts of compound names. */
+const ALIASES = `america asia europe africa oceania antarctica scandinavia balkans britain england
+  scotland wales holland korea zealand lanka sahara turkey palestine congo czechia macau kosovo
+  china cyprus somaliland cayman falklands emirates swaziland burma usa uk uae ussr nyc`.split(
+  /\s+/u,
+);
+
+const PHRASES = [
+  'New York',
+  'Los Angeles',
+  'San Francisco',
+  'San Diego',
+  'Las Vegas',
+  'Buenos Aires',
+  'São Paulo',
+  'Cape Town',
+  'St Petersburg',
+  'Ho Chi Minh City',
+  'Kuala Lumpur',
+  'Hong Kong',
+  'San Marino',
+  'St Martin',
+  'Sint Maarten',
+  'Christmas Island',
+  'Cook Islands',
+  'Isle of Man',
+  'Cocos Islands',
+  'St Helena',
+  'St Lucia',
+  'Ivory Coast',
+  'Cape Verde',
+  'United States',
+  'United Kingdom',
+  'Costa Rican',
+  'Puerto Rican',
+  'New Zealander',
+  'Middle East',
+  'U.S.A.',
+  'U.S.',
+  'U.K.',
 ];
 
-/** Large cities in Russian, as stems; a few short names are matched as whole words only. */
-const CITY_STEMS = [
-  'токи',
-  'осак',
-  'киот',
-  'париж',
-  'лондон',
-  'берлин',
-  'мадрид',
-  'барселон',
-  'милан',
-  'москв',
-  'москов',
-  'петербург',
-  'пекин',
-  'шанха',
-  'гонконг',
-  'сеул',
-  'бангкок',
-  'тайбэ',
-  'мумба',
-  'катманд',
-  'коломб',
-  'тбилис',
-  'сидне',
-  'мельбурн',
-  'хобарт',
-  'окленд',
-  'веллингтон',
-  'буэнос',
-  'мендос',
-  'йоханнесбург',
-  'кейптаун',
-  'вашингтон',
-  'стамбул',
-  'каир',
-  'торонто',
-  'чикаго',
-];
-const CITY_WORDS = new Set(['дели', 'рим', 'рио', 'дубай', 'нью', 'лос']);
-
-/** English country names and demonyms, for a brain that writes in Latin script. */
-const LATIN_STEMS = [
-  'japan',
-  'chines',
-  'china',
-  'thai',
-  'korea',
-  'russia',
-  'german',
-  'french',
-  'france',
-  'spanish',
-  'spain',
-  'italian',
-  'italy',
-  'british',
-  'english',
-  'america',
-  'austral',
-  'brazil',
-  'mexic',
-  'india',
-  'nepal',
-  'georgia',
-  'taiwan',
-  'argentin',
-  'zealand',
-  'africa',
-  'europ',
-  'asian',
-  'lanka',
-  'sinhal',
-  'tamil',
-  'hindi',
-  'arab',
-];
-
-/** Nouns that turn a neighbouring demonym into a script name. */
-const SCRIPT_NOUN_STEMS = [
-  'письм',
-  'алфавит',
-  'шрифт',
-  'букв',
-  'вязь',
-  'иероглиф',
-  'слогов',
-  'цифр',
-  'кана',
-  'хангыл',
-  'script',
-  'alphabet',
-  'letter',
-  'character',
-];
-
-function isScriptNoun(word: string): boolean {
-  return SCRIPT_NOUN_STEMS.some((stem) => word.startsWith(stem));
+interface Token {
+  word: string;
+  raw: string;
+  start: number;
+  end: number;
 }
 
-function isScriptName(ws: readonly string[], i: number): boolean {
-  return isScriptNoun(ws[i - 1] ?? '') || isScriptNoun(ws[i + 1] ?? '');
+/** Fold accents and compatibility forms for matching only. Keep original offsets for masking. */
+function tokenize(text: string): Token[] {
+  const tokens: Token[] = [];
+  for (const match of text.matchAll(/\p{L}[\p{L}\p{M}\p{Cf}]*/gu)) {
+    const raw = match[0];
+    const word = raw
+      .normalize('NFKD')
+      .replace(/[\p{M}\p{Cf}]/gu, '')
+      .toLowerCase();
+    tokens.push({ word, raw, start: match.index, end: match.index + raw.length });
+  }
+  return tokens;
 }
 
-/** An adjective form («арабская», «тайское»), not a country name («Таиланд»). */
-const ADJECTIVE_END = /(ая|ое|ий|ие|ый|ые|ой)$/u;
+/** During the country data migration, derive English names from the same
+ * ISO codes, including territories reached only by airports, capitals and other point maps. */
+function englishCountryNames(): string[] {
+  const codes = new Set([
+    ...REGION_COUNTRIES.map(({ iso }) => iso),
+    ...Object.keys(AIRPORTS_BY_ISO),
+    ...placeIsoCodes(),
+    ...URBAN_CENTRES.map(({ iso }) => iso),
+  ]);
+  const regions = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
+  const names: string[] = [];
+  for (const iso of codes) {
+    // The dataset also has non-ISO identifiers CYN and SOL (Cyprus and Somaliland).
+    if (!/^[A-Z]{2}$/u.test(iso)) continue;
+    const name = regions.of(iso);
+    if (name) names.push(name);
+  }
+  return names;
+}
 
-/** Common words that a country stem catches ("того" is Togo, "грузовик" starts like Georgia). */
-const COMMON_WORDS = new Set([
-  'того',
-  'груз',
-  'кана',
-  'марок',
-  'лесом',
-  'лесок',
-  // Spike 3, Part C: «косой» is not Kosovo, «кость» is not Costa Rica.
-  'косой',
-  'косого',
-  'косому',
-  'косом',
-  'косое',
-  'кость',
-  'кости',
-  'костей',
-  'костра',
-  // «суда» are ships, not Sudan.
-  'суда',
-  'судам',
-  'судами',
-  'судах',
-  // «кайма» is an edging (of a road sign, say), not the Cayman Islands.
-  'кайма',
-  'каймам',
-  'каймами',
-  'каймах',
+interface Phrase {
+  words: string[];
+  /** Keep the existing diagnostic word even when the mask covers multiple words. */
+  key: number;
+  mask: number[];
+}
+
+function phraseWord(word: string): string {
+  if (word === 'saint') return 'st';
+  if (word === 'isles') return 'islands';
+  return word;
+}
+
+// Preserve generic qualifiers and connectors unless they are the diagnostic word.
+// New in New York is masked too: these exceptions only apply inside a matched name.
+const GENERIC_PARTS = new Set([
+  'and',
+  'of',
+  'the',
+  'isle',
+  'island',
+  'islands',
+  'city',
+  'north',
+  'south',
+  'east',
+  'west',
+  'northern',
+  'southern',
+  'eastern',
+  'western',
+  'san',
+  'sao',
+  'st',
+  'sint',
 ]);
-const COMMON_PREFIXES = [
-  'грузов',
-  'грузч',
-  'костюм',
-  'костёр',
-  'костер',
-  'канав',
-  'канал',
-  'индикат',
-  'индивид',
-  'индустр',
-  'польз',
-  'корен',
-  'малин',
-  'мальч',
-  // Words of a scene description (spike 3). The frames are named by compass points, and a
-  // compass adjective alone names no place: «Северная Корея» is still caught by «Корея».
-  'северн',
-  'восточн',
-  'южн',
-  'западн',
-  'центральн',
-  'катаф',
-  'катал',
-  'канат',
-  'сахарн',
-  'лесоп',
-  'лесос',
-  'россып',
-  'туник',
-  // Added before the first paid call of Part C, from the reports of Part B: «катакана» names a
-  // script and was masked as Qatar; the others are scene words with a country's stem.
-  'катакан',
-  'катам',
-  'катан',
-  'костел',
-  'костёл',
-  'костыл',
-  'белизн',
-  'белил',
-];
 
-/** «камера» in any case is the camera; «Камерун» is still caught. */
-const CAMERA = /^камер(а|ы|е|у|ой|ами|ах)?$/u;
+function makePhrase(words: string[], key: number): Phrase {
+  const mask: number[] = [];
+  words.forEach((word, index) => {
+    if (index === key || !GENERIC_PARTS.has(word)) mask.push(index);
+  });
+  return { words, key, mask };
+}
 
-function isCommonWord(word: string): boolean {
-  return (
-    COMMON_WORDS.has(word) || CAMERA.test(word) || COMMON_PREFIXES.some((p) => word.startsWith(p))
+function buildVocabulary() {
+  const places = new Set([...CITIES, ...ALIASES]);
+  const phrases = new Map<string, Phrase[]>();
+  for (const name of [...englishCountryNames(), ...PHRASES]) {
+    const words = tokenize(name.replaceAll('&', ' and ')).map(({ word }) => phraseWord(word));
+    const first = words[0];
+    if (!first) continue;
+    if (words.length === 1) {
+      places.add(first);
+      continue;
+    }
+    const list = phrases.get(first) ?? [];
+    const key = words.findLastIndex((word) => !['island', 'islands', 'city', 'of'].includes(word));
+    list.push(makePhrase(words, Math.max(0, key)));
+    if (name.includes('&')) {
+      list.push(
+        makePhrase(
+          words.filter((part) => part !== 'and'),
+          0,
+        ),
+      );
+    }
+    phrases.set(first, list);
+  }
+  return { places, phrases };
+}
+
+const vocabulary = buildVocabulary();
+
+function isDemonym(word: string): boolean {
+  return DEMONYMS.has(word) || (word.endsWith('s') && DEMONYMS.has(word.slice(0, -1)));
+}
+
+function scriptNeighbor(tokens: Token[], index: number, text: string): boolean {
+  const current = tokens[index];
+  if (!current) return false;
+  const before = tokens[index - 1];
+  const after = tokens[index + 1];
+  return Boolean(
+    (before &&
+      SCRIPT_NOUNS.has(before.word) &&
+      /^[\s-]+$/u.test(text.slice(before.end, current.start))) ||
+    (after &&
+      SCRIPT_NOUNS.has(after.word) &&
+      /^[\s-]+$/u.test(text.slice(current.end, after.start))),
   );
 }
 
-const LETTERS = /[a-zа-яё]+/gu;
-/** Zero-width characters, soft hyphens and the like: invisible, yet they split a word in two. */
-const FORMAT_CHARS = /\p{Cf}/gu;
-
-/** NFKC folds fullwidth and other compatibility letters into the plain ones the stems use. */
-function plainLetters(text: string): string {
-  return text.normalize('NFKC').replace(FORMAT_CHARS, '');
-}
-
-function words(text: string): string[] {
-  return plainLetters(text).toLowerCase().match(LETTERS) ?? [];
-}
-
-function stemOf(word: string): string {
-  return word.length <= 5 ? word.slice(0, 4) : word.slice(0, word.length - 2);
-}
-
-/**
- * Stem of a word from the name of a small territory. These names are short and sit close to
- * ordinary words («Самоа» and «самолёт», «Монако» and «монастырь», «Мальта» and «мальчик»), so
- * the stem keeps more of the word than `stemOf` does: all of a short word, all but the last
- * letter of a longer one or of a five-letter name that declines.
- */
-function territoryStemOf(word: string): string {
-  if (word.length > 5) return word.slice(0, -1);
-  // «Аруба», «Тонга» and «Люсия» change their last letter («на Арубе»); «Самоа» does not.
-  const declines = word.length === 5 && /[^аоуэыеёюя][ая]$/u.test(word);
-  return declines ? word.slice(0, 4) : word;
-}
-
-/** Words the names of the dataset shorten and the bots write in full («о-в Мэн», «остров Мэн»). */
-const NAME_SHORTHANDS: readonly (readonly [RegExp, string])[] = [
-  [/о-ва/giu, 'острова'],
-  [/о-в/giu, 'остров'],
-  [/св\./giu, 'святой'],
-];
-const SHORTHAND_WORDS = new Set(NAME_SHORTHANDS.map(([, full]) => full));
-
-/**
- * A territory name in which no word can stand for the place alone («Сан-Марино», «о-в
- * Рождества»): it is matched only when written whole, word after word.
- */
-function wholeNamePhrase(name: string): string[] {
-  const full = NAME_SHORTHANDS.reduce((text, [short, word]) => text.replace(short, word), name);
-  return words(full);
-}
-
-function isNameWord(textWord: string | undefined, nameWord: string): boolean {
-  if (textWord === undefined) return false;
-  return nameWord.length <= 3
-    ? textWord === nameWord
-    : textWord.startsWith(territoryStemOf(nameWord));
-}
-
-/** The word to cut when a whole name starts at `at`: the longest word of the name itself. */
-function wholeNameAt(
-  phrases: readonly string[][],
-  ws: readonly string[],
-  at: number,
-): string | null {
-  for (const phrase of phrases) {
-    if (!phrase.every((nameWord, k) => isNameWord(ws[at + k], nameWord))) continue;
-    let key = 0;
-    for (const [k, nameWord] of phrase.entries()) {
-      const best = phrase[key] ?? '';
-      const longer = nameWord.length > best.length || SHORTHAND_WORDS.has(best);
-      if (!SHORTHAND_WORDS.has(nameWord) && longer) key = k;
-    }
-    return ws[at + key] ?? null;
-  }
-  return null;
-}
-
-function buildPlaceNames(): { stems: string[]; phrases: string[][] } {
-  const stems = new Set<string>([...DEMONYM_STEMS, ...CITY_STEMS, ...LATIN_STEMS]);
-  const phrases: string[][] = [];
-  for (const country of REGION_COUNTRIES) {
-    for (const word of words(country.nameRu)) {
-      if (word.length < 4 || GENERIC_NAME_WORDS.has(word)) continue;
-      stems.add(stemOf(word));
-    }
-  }
-  // The point maps reach countries the regions dataset has no polygon for.
-  for (const name of unlistedCountryNamesRu()) {
-    const own = words(name).filter(
-      (word) => word.length >= 4 && !GENERIC_NAME_WORDS.has(word) && !TERRITORY_NAME_SKIP.has(word),
+function* placeTokens(
+  text: string,
+  mode: 'mask' | 'detect' = 'mask',
+  scriptContext = false,
+): Generator<Token> {
+  const tokens = tokenize(text);
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (!token) continue;
+    const { word, raw } = token;
+    const phrases = vocabulary.phrases.get(phraseWord(word));
+    const phrase = phrases?.find(({ words }) =>
+      words.every((part, k) => phraseWord(tokens[i + k]?.word ?? '') === part),
     );
-    for (const word of own) stems.add(territoryStemOf(word));
-    if (own.length > 0) continue;
-    // Both spellings are the name: the full one and the short one of the dataset («о-в Мэн»).
-    const spellings = new Map([wholeNamePhrase(name), words(name)].map((p) => [p.join(' '), p]));
-    for (const phrase of spellings.values()) if (phrase.length > 1) phrases.push(phrase);
+    const key = phrase && tokens[i + phrase.key];
+    if (phrase && key) {
+      if (mode === 'detect') {
+        yield key;
+      } else {
+        for (const offset of phrase.mask) {
+          const part = tokens[i + offset];
+          if (part) yield part;
+        }
+      }
+      i += phrase.words.length - 1;
+    } else if (vocabulary.places.has(word) || raw === 'US') {
+      yield token;
+    } else if (isDemonym(word) && !scriptContext && !scriptNeighbor(tokens, i, text)) {
+      yield token;
+    }
   }
-  return { stems: [...stems], phrases };
 }
 
 export interface PlaceGuard {
-  /** The first word that looks like a place name or demonym, or null when the text is clean. */
-  /**
-   * `scriptContext`: the text is an option of a question about scripts, so a bare demonym
-   * adjective («арабская») names a script and passes.
-   */
+  /** First place or demonym. In a script choice, a bare demonym can name a script. */
   findPlaceWord: (text: string, opts?: { scriptContext?: boolean }) => string | null;
+  matches: (text: string) => Iterable<Token>;
 }
 
 export function createPlaceGuard(): PlaceGuard {
-  const { stems, phrases } = buildPlaceNames();
   return {
-    findPlaceWord(text, opts = {}) {
-      const ws = words(text);
-      for (const [i, word] of ws.entries()) {
-        if (CITY_WORDS.has(word)) return word;
-        const named = wholeNameAt(phrases, ws, i);
-        if (named !== null) return named;
-        if (word.length < 3 || isCommonWord(word)) continue;
-        if (!stems.some((stem) => word.startsWith(stem))) continue;
-        if (isScriptName(ws, i)) continue;
-        if (opts.scriptContext && ADJECTIVE_END.test(word)) continue;
-        return word;
-      }
+    findPlaceWord(text, opts) {
+      for (const token of placeTokens(text, 'detect', opts?.scriptContext)) return token.word;
       return null;
     },
+    matches: placeTokens,
   };
 }
 
-/** What `maskPlaceWords` puts in place of a place word. */
 export const PLACE_MASK = '[…]';
 
-const QUOTED = /«[^»]*»/gu;
-
-function cutWord(text: string, word: string): string {
-  return text.replace(new RegExp(`(?<![a-zа-яё])${word}(?![a-zа-яё])`, 'giu'), PLACE_MASK);
-}
-
-function maskSegment(guard: PlaceGuard, segment: string, masked: string[]): string {
-  let out = segment;
-  // Each pass masks every occurrence of one word, so the text loses a word until none is left.
-  for (;;) {
-    const word = guard.findPlaceWord(out);
-    if (word === null) return out;
-    masked.push(word);
-    let next = cutWord(out, word);
-    if (next === out) {
-      // The word was written with invisible or fullwidth characters: cut it from the plain form.
-      const plain = plainLetters(out);
-      next = cutWord(plain, word);
-      // Still there: the segment is dropped rather than passed on with the name in it.
-      if (next === plain) return PLACE_MASK;
-    }
-    out = next;
+function maskSegment(guard: PlaceGuard, text: string, masked: string[]): string {
+  let out = '';
+  let last = 0;
+  for (const token of guard.matches(text)) {
+    out += text.slice(last, token.start) + PLACE_MASK;
+    masked.push(token.word);
+    last = token.end;
   }
+  return out + text.slice(last);
 }
 
-/**
- * Masks place names and demonyms in a text the eyes wrote in their own words (spike 3). Text
- * inside «…» is copied from the scene and stays as it is.
- */
+/** Only mask the eyes' own words. Text inside «…» is copied verbatim from the scene. */
 export function maskPlaceWords(
   guard: PlaceGuard,
   text: string,
@@ -459,7 +289,7 @@ export function maskPlaceWords(
   const masked: string[] = [];
   let out = '';
   let last = 0;
-  for (const match of text.matchAll(QUOTED)) {
+  for (const match of text.matchAll(/«[^»]*»/gu)) {
     out += maskSegment(guard, text.slice(last, match.index), masked) + match[0];
     last = match.index + match[0].length;
   }

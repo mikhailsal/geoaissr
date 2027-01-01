@@ -8,7 +8,7 @@ import {
   SUMMARY_MAX_LEN,
 } from './bot-journal.ts';
 
-const shift = { version: 'Польша', effect: 'excluded', because: 'Знак с кириллицей' } as const;
+const shift = { version: 'Poland', effect: 'excluded', because: 'Cyrillic sign' } as const;
 
 test('shifts allow at most three entries with a known effect', () => {
   expect(shiftsSchema.safeParse(Array(SHIFTS_MAX).fill(shift)).success).toBe(true);
@@ -17,8 +17,8 @@ test('shifts allow at most three entries with a known effect', () => {
 });
 
 test('summary is required text of at most 600 characters', () => {
-  expect(summarySchema.safeParse('я'.repeat(SUMMARY_MAX_LEN)).success).toBe(true);
-  expect(summarySchema.safeParse('я'.repeat(SUMMARY_MAX_LEN + 1)).success).toBe(false);
+  expect(summarySchema.safeParse('é'.repeat(SUMMARY_MAX_LEN)).success).toBe(true);
+  expect(summarySchema.safeParse('é'.repeat(SUMMARY_MAX_LEN + 1)).success).toBe(false);
   expect(summarySchema.safeParse('   ').success).toBe(false);
 });
 

@@ -399,6 +399,13 @@ function publicProgress(
   };
 }
 
+function hostConnected(state: RoomState): boolean {
+  return state.playerOrder.some((id) => {
+    const player = state.players[id];
+    return player?.isHost && player.connected;
+  });
+}
+
 export function projectSnapshot(state: RoomState, viewerId: string, now: number): ClientViewState {
   const viewer = state.players[viewerId];
   const viewerIsHost = Boolean(viewer?.isHost);
@@ -410,10 +417,6 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
   const settings = match.settings;
   const progress = matchProgress(match);
   const colors = playingColors(match);
-  const hostConnected = state.playerOrder.some((id) => {
-    const p = state.players[id];
-    return Boolean(p?.isHost && p.connected);
-  });
 
   return {
     matchId: state.matchId,
@@ -426,7 +429,7 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
       !onStartingRoster(state, viewer) && {
         viewerSpectatesUntilMatchEnd: true,
       }),
-    hostConnected,
+    hostConnected: hostConnected(state),
     fakeMode: state.fakeMode,
     roundNumber: match.roundNumber,
     totalRounds: settings.rounds,
@@ -436,6 +439,7 @@ export function projectSnapshot(state: RoomState, viewerId: string, now: number)
     ...cameraView(match),
     map: settings.map,
     region: settings.region,
+    replyLanguage: settings.replyLanguage,
     aiWaitWindowSec: settings.aiWaitWindowSec,
     showMatchStandings: settings.showMatchStandings,
     pauseEveryRounds: settings.pauseEveryRounds,

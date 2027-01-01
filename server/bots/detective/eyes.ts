@@ -11,7 +11,7 @@ import {
 import { flattenReport, sceneReportSchema } from '../../../shared/detective-report.ts';
 import { haversineDistanceKm } from '../../../shared/score.ts';
 import type { RenderedBotImage } from '../../images/bot-image-service.ts';
-import { headingToCardinalRu, normalizeHeadingDeg } from '../../images/label.ts';
+import { headingToCardinal, normalizeHeadingDeg } from '../../images/label.ts';
 import { bearingDeg } from '../road-walk.ts';
 import { moveReplyText } from '../runner-handlers.ts';
 import type { AnswerItem, BrokerRequest } from './broker.ts';
@@ -30,10 +30,10 @@ import {
 
 /** Eyes tools: camera actions with frame numbers, the scene report and the request loop. */
 
-const ROUND_OVER_TEXT = 'Раунд окончен. Больше ничего не вызывай и заверши работу.';
-const OBSERVE_FIRST_TEXT = 'Сначала вызови observe, чтобы получить изображение.';
+const ROUND_OVER_TEXT = 'Round over. Make no more calls and exit.';
+const OBSERVE_FIRST_TEXT = 'Call observe first to get an image.';
 const REPORT_FIRST_TEXT =
-  'Сначала сдай отчёт о сцене: вызови report. Напарник ждёт его и без него не может начать.';
+  'Submit the scene report first: call report. Your partner cannot start without it.';
 /** A frame closer to the start than this counts as taken at the start. */
 const AT_START_M = 15;
 
@@ -76,7 +76,7 @@ function addFrame(
     action,
     heading: params.heading,
     fromStartM: away ? metres : 0,
-    fromStartDir: away ? headingToCardinalRu(bearingDeg(s.opts.target, pos)) : null,
+    fromStartDir: away ? headingToCardinal(bearingDeg(s.opts.target, pos)) : null,
   });
   s.opts.sink.frame({
     turn,
@@ -93,9 +93,9 @@ function addFrame(
 
 function afterObserveText(s: SessionState): string {
   const left = preReportLeft(s);
-  if (left <= 0) return 'Теперь сдай отчёт: report.';
-  const move = s.opts.moveEnabled ? ' или один проезд move, если вокруг пусто' : '';
-  return `Теперь охота за текстом: приближения look (fov 20–40) туда, где может быть текст${move}; платных ходов до отчёта: ${left}. Затем report.`;
+  if (left <= 0) return 'Submit the report now: call report.';
+  const move = s.opts.moveEnabled ? ' or one move if the area is empty' : '';
+  return `Now hunt for text: use look (fov 20–40) to zoom in on likely text${move}. Paid turns before the report: ${left}. Then call report.`;
 }
 
 function expiredCamera(s: SessionState): ToolReply {
@@ -119,10 +119,10 @@ export async function handleObserve(s: SessionState): Promise<ToolReply> {
     const still = s.opts.target.nmpzFrame;
     if (still) {
       const [image] = views;
-      if (!image || views.length !== 1) return errorReply('Общий кадр NMPZ недоступен.');
+      if (!image || views.length !== 1) return errorReply('The shared NMPZ frame is unavailable.');
       if (s.frames.length === 0) addFrame(s, 'observe', image, { heading: still.heading }, turn);
       return {
-        text: `Кадр 1 — общий кадр NMPZ. Азимут: ${still.heading}°. Сдай отчёт (report) только по этому кадру.`,
+        text: `Frame 1 — shared NMPZ frame. Heading: ${still.heading}°. Submit a report (report) based on this frame alone.`,
         images: imageBlocks([image], 1),
       };
     }
@@ -130,7 +130,7 @@ export async function handleObserve(s: SessionState): Promise<ToolReply> {
       views.forEach((view, idx) => addFrame(s, 'observe', view, { heading: idx * 90 }, turn));
     }
     const list = views.map((v, i) => `${i + 1} — ${v.label}`).join('; ');
-    return { text: `Кадры 1–4: ${list}. ${afterObserveText(s)}`, images: imageBlocks(views, 1) };
+    return { text: `Frames 1–4: ${list}. ${afterObserveText(s)}`, images: imageBlocks(views, 1) };
   } catch (err) {
     if (s.opts.blinkExpired?.()) return expiredCamera(s);
     return errorReply(err instanceof Error ? err.message : String(err));
@@ -143,20 +143,20 @@ function paidActionProblem(s: SessionState): ToolReply | null {
   if (s.frames.length === 0) return errorReply(OBSERVE_FIRST_TEXT);
   if (turnsLeft(s) === 0) {
     return errorReply(
-      `Платные ходы кончились (${s.opts.moveLimit} из ${s.opts.moveLimit}). Ход не списан: отвечай по имеющимся кадрам или not_visible.`,
+      `Out of paid turns (${s.opts.moveLimit} of ${s.opts.moveLimit}). No turn spent: answer from existing frames or use not_visible.`,
     );
   }
   // The brain cannot start without the report, so the hunt before it is short.
   if (s.report === null && preReportLeft(s) <= 0) {
     return errorReply(
-      `До отчёта можно сделать не больше ${PRE_REPORT_ACTIONS} платных ходов. Ход не списан: сдай отчёт (report), остальные ходы — по просьбам напарника.`,
+      `At most ${PRE_REPORT_ACTIONS} paid turns before the report. No turn spent: call report, then use the remaining turns for your partner’s requests.`,
     );
   }
   // The brain no longer waits for this request: a frame now would answer nothing and cost a turn
   // the next request may need.
   if (s.eyesRequest && s.broker.current()?.id !== s.eyesRequest.id) {
     return errorReply(
-      'Запрос, над которым ты работал, уже закрыт (ответ принят или время вышло). Ход не списан: вызови next_request.',
+      'The request you were working on is already closed (answered or timed out). No turn spent: call next_request.',
     );
   }
   return null;
@@ -198,7 +198,7 @@ export async function handleLook(s: SessionState, args: unknown): Promise<ToolRe
       fov: Math.round(fov),
     };
     const n = addFrame(s, 'look', view, params, turn);
-    return { text: `Кадр ${n}: ${view.label}`, images: imageBlocks([view], n) };
+    return { text: `Frame ${n}: ${view.label}`, images: imageBlocks([view], n) };
   } catch (err) {
     return errorReply(err instanceof Error ? err.message : String(err));
   }
@@ -207,7 +207,7 @@ export async function handleLook(s: SessionState, args: unknown): Promise<ToolRe
 export async function handleMove(s: SessionState, args: unknown): Promise<ToolReply> {
   if (roundOver(s)) return { text: ROUND_OVER_TEXT };
   if (!s.opts.moveEnabled) {
-    return errorReply('Движение выключено в этой партии. Ход не списан: пользуйся look.');
+    return errorReply('Movement is disabled in this game. No turn spent: use look.');
   }
   const parsed = eyesMoveSchema.safeParse(args);
   if (!parsed.success) return errorReply(formatToolZodError(parsed.error));
@@ -223,7 +223,7 @@ export async function handleMove(s: SessionState, args: unknown): Promise<ToolRe
       signal: s.abort.signal,
       ...(far ? { distanceM } : {}),
     });
-    if (!res.ok) return errorReply(res.message ?? 'В эту сторону проехать нельзя. Ход не списан.');
+    if (!res.ok) return errorReply(res.message ?? 'Cannot drive that way. No turn spent.');
     // A short step keeps looking where the eyes asked; a long move looks along the road it took.
     const heading = far ? (res.headingDeg ?? parsed.data.heading) : parsed.data.heading;
     const view =
@@ -254,7 +254,7 @@ export async function handleMove(s: SessionState, args: unknown): Promise<ToolRe
       ...(far && res.travelledM !== undefined ? { distanceM: res.travelledM } : {}),
     };
     const n = addFrame(s, 'move', view, params, turn);
-    const text = `Кадр ${n}. ${moveReplyText(view.label, res, far)} Следующие look снимаются отсюда.`;
+    const text = `Frame ${n}. ${moveReplyText(view.label, res, far)} Subsequent look calls use this position.`;
     return { text, images: imageBlocks([view], n) };
   } catch (err) {
     tracker.restorePosition(prev);
@@ -265,19 +265,19 @@ export async function handleMove(s: SessionState, args: unknown): Promise<ToolRe
 export function handleReport(s: SessionState, args: unknown): ToolReply {
   if (roundOver(s)) return { text: ROUND_OVER_TEXT };
   if (s.frames.length === 0) return errorReply(OBSERVE_FIRST_TEXT);
-  if (s.report !== null) return { text: 'Отчёт уже принят. Вызови next_request.' };
+  if (s.report !== null) return { text: 'Report already accepted. Call next_request.' };
   const parsed = sceneReportSchema.safeParse(args);
   if (!parsed.success) return errorReply(formatToolZodError(parsed.error));
   const lines = flattenReport(parsed.data);
   if (lines.length === 0) {
-    return errorReply('Отчёт пуст: опиши, что видно на кадрах, хотя бы в одном разделе.');
+    return errorReply('Empty report: describe what the frames show in at least one section.');
   }
   // A wrong frame number does not reject the report: rewriting it would cost the brain its time.
   // The eyes never name a place: place words outside «…» are masked before the brain reads them.
   s.report = lines.map((line) => ({ ...line, text: maskPlaceWords(s.guard, line.text).text }));
   s.opts.sink.step(0, { report: s.report });
   wakeReportWaiters(s);
-  return { text: 'Отчёт принят и передан напарнику. Вызови next_request.' };
+  return { text: 'Report accepted and sent to your partner. Call next_request.' };
 }
 
 export async function handleNextRequest(s: SessionState): Promise<ToolReply> {
@@ -285,7 +285,7 @@ export async function handleNextRequest(s: SessionState): Promise<ToolReply> {
   if (s.report === null) return errorReply(REPORT_FIRST_TEXT);
   const request = await s.broker.nextRequest(s.opts.nextRequestWaitMs ?? NEXT_REQUEST_WAIT_MS);
   if (roundOver(s)) return { text: ROUND_OVER_TEXT };
-  if (!request) return { text: 'Запросов пока нет. Вызови next_request снова.' };
+  if (!request) return { text: 'No requests yet. Call next_request again.' };
   if (!s.movesAtDelivery.has(request.id)) s.movesAtDelivery.set(request.id, s.movesDone);
   // Only one request is open at a time, and it is the brain's latest ask.
   if (s.eyesRequest?.id !== request.id) s.eyesRequest = { id: request.id, turn: s.asks };
@@ -302,30 +302,30 @@ function firstDriveFrame(s: SessionState, requestId: string): number | null {
 /** Problems of one answer item against the request and the issued frames; empty when valid. */
 function itemProblems(s: SessionState, request: BrokerRequest, item: AnswerItem): string[] {
   const q = request.questions[item.n - 1];
-  if (!q) return [`просьбы ${item.n} нет в запросе`];
+  if (!q) return [`item ${item.n} is not in this request`];
   if (item.value === 'no_road') {
-    return q.kind === 'drive' ? [] : [`просьба ${item.n}: no_road годится только для проезда`];
+    return q.kind === 'drive' ? [] : [`item ${item.n}: no_road is only for a drive`];
   }
-  // Checked before the abstain values: without a move nobody saw the new place, so «не видно»
+  // Checked before the abstain values: without a move nobody saw the new place, so «not visible»
   // would mislead the brain. Only no_road answers a drive that did not happen.
   const driveFrame = q.kind === 'drive' ? firstDriveFrame(s, request.id) : null;
   if (q.kind === 'drive' && driveFrame === null) {
     return [
-      `просьба ${item.n} — проезд: сначала вызови move, потом отвечай по новому кадру; если проехать не удалось — value "no_road"`,
+      `item ${item.n} is a drive: call move first, then answer from the new frame; if the drive failed, use value "no_road"`,
     ];
   }
   if (isAbstain(item.value)) return [];
   const problems: string[] = [];
-  if (item.frame === null) problems.push(`просьба ${item.n}: укажи frame — номер кадра`);
+  if (item.frame === null) problems.push(`item ${item.n}: provide frame, the frame number`);
   else if (!s.frames.some((f) => f.n === item.frame)) {
-    problems.push(`просьба ${item.n}: кадра ${item.frame} не было`);
+    problems.push(`item ${item.n}: frame ${item.frame} does not exist`);
   } else if (driveFrame !== null && item.frame < driveFrame) {
     problems.push(
-      `просьба ${item.n} — проезд: кадр ${item.frame} снят до проезда; ответь по кадру ${driveFrame} или более позднему`,
+      `item ${item.n} is a drive: frame ${item.frame} predates the drive; answer from frame ${driveFrame} or later`,
     );
   }
   if (item.confidence === undefined) {
-    problems.push(`просьба ${item.n}: укажи confidence — sure или unsure`);
+    problems.push(`item ${item.n}: provide confidence, sure or unsure`);
   }
   return problems;
 }
@@ -337,8 +337,8 @@ function coverageProblems(request: BrokerRequest, items: readonly AnswerItem[]):
     const count = items.filter((item) => item.n === n).length;
     if (count === 1) return [];
     return count === 0
-      ? [`просьба ${n}: ответа нет — на каждую просьбу нужен один ответ (или not_visible)`]
-      : [`просьба ${n}: на неё в answers несколько ответов — оставь один`];
+      ? [`item ${n}: missing answer — give one answer per item (or not_visible)`]
+      : [`item ${n}: multiple entries in answers — keep just one`];
   });
 }
 
@@ -361,14 +361,16 @@ export function handleAnswer(s: SessionState, args: unknown): ToolReply {
     if (problems.length > 0) {
       s.opts.sink.correction?.({ role: 'eyes', tool: 'answer', reason: problems.join('; ') });
       return errorReply(
-        `Ответ не принят:\n- ${problems.join('\n- ')}\nИсправь и вызови answer снова.`,
+        `Answer rejected:\n- ${problems.join('\n- ')}\nCorrect it and call answer again.`,
       );
     }
   }
   const result = s.broker.answer(parsed.data.request_id, items);
-  if (result === 'settled') return { text: 'Ответ принят. Вызови next_request.' };
+  if (result === 'settled') return { text: 'Answer accepted. Call next_request.' };
   if (result === 'late') {
-    return { text: 'Этот запрос уже закрыт (время вышло); ответ отброшен. Вызови next_request.' };
+    return {
+      text: 'This request is already closed (timed out); answer discarded. Call next_request.',
+    };
   }
-  return errorReply('Нет такого запроса. Вызови next_request.');
+  return errorReply('No such request. Call next_request.');
 }

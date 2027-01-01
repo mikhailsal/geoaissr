@@ -46,7 +46,7 @@ const topicSchema = z
   .min(3)
   .max(TOPIC_MAX_LEN)
   .describe(
-    'Тема: на что посмотреть и что описать, например «люди на улице: одежда, чем заняты». Не вопрос: без «?» и без «ли»',
+    'English topic to inspect, e.g. “people in the street: clothing and activities”. No ? or opening auxiliary or question word',
   );
 
 const describeRequest = z.object({ kind: z.literal('describe'), topic: topicSchema }).strict();
@@ -59,7 +59,7 @@ const textRequest = z
       .trim()
       .min(1)
       .max(TEXT_TARGET_MAX_LEN)
-      .describe('Какой текст переписать дословно, например «самая крупная вывеска»'),
+      .describe('English description of the text to copy verbatim, e.g. “the largest sign”'),
   })
   .strict();
 
@@ -71,17 +71,15 @@ const driveRequest = z
       .finite()
       .min(0)
       .max(360)
-      .describe('Азимут, в какую сторону ехать по дороге (0 — север, 90 — восток)'),
+      .describe('Heading along the road (0 north, 90 east)'),
     distance_m: z
       .number()
       .finite()
       .min(MOVE_DISTANCE_MIN_M)
       .max(MOVE_DISTANCE_MAX_M)
-      .describe(
-        `Сколько метров проехать по дороге (${MOVE_DISTANCE_MIN_M}–${MOVE_DISTANCE_MAX_M})`,
-      ),
+      .describe(`Distance to drive in metres (${MOVE_DISTANCE_MIN_M}–${MOVE_DISTANCE_MAX_M})`),
     topic: topicSchema.describe(
-      'Что описать на новом месте, например «указатели и вывески у перекрёстка»',
+      'English topic to describe at the new position, e.g. “road signs and shop signs at the junction”',
     ),
   })
   .strict();
@@ -100,19 +98,19 @@ function askSchema(moveEnabled: boolean) {
         .trim()
         .min(1)
         .max(300)
-        .describe('Какие версии сейчас и что их разделит'),
+        .describe('Your current theories and how to tell them apart'),
       requests: z.array(request).min(1).max(MAX_REQUESTS),
       finding: findingTextSchema
         .optional()
         .describe(
-          'Что НОВОГО ты узнал: в первом ask — из отчёта, дальше — из ответов на предыдущий запрос, и что это меняет. Не повторяй уже записанное',
+          'What you learned from the report (first ask) or the previous answers, and how it changes your view. Do not repeat earlier findings',
         ),
       shifts: shiftsSchema.optional(),
-      current_guess: currentGuessSchema.optional().describe('Твоя лучшая точка сейчас'),
+      current_guess: currentGuessSchema.optional().describe('Your best point now'),
       control: z
         .boolean()
         .optional()
-        .describe('true, если этим запросом перепроверяешь признак, на котором держится версия'),
+        .describe('true if this request rechecks the clue your theory depends on'),
     })
     .strict();
 }
@@ -128,26 +126,26 @@ export const detectiveAnswerSchema = z
       .array(
         z
           .object({
-            n: z.number().int().min(1).max(MAX_REQUESTS).describe('Номер просьбы'),
+            n: z.number().int().min(1).max(MAX_REQUESTS).describe('Request item number'),
             value: z
               .string()
               .trim()
               .min(1)
               .max(ANSWER_VALUE_MAX_LEN)
               .describe(
-                'Описание своими словами или текст дословно; not_visible, если этого на кадрах нет; unreadable, если не разобрать; no_road, если проехать не удалось',
+                'Description in English or verbatim text; not_visible if absent from the frames, unreadable if illegible, no_road if the drive failed',
               ),
             confidence: z
               .enum(EYES_CONFIDENCE_LEVELS)
               .optional()
-              .describe('sure — видно отчётливо; unsure — мелко, темно или частично'),
+              .describe('sure if clearly visible; unsure if small, dark or partly hidden'),
             frame: z
               .number()
               .int()
               .min(1)
               .max(99)
               .optional()
-              .describe('Номер кадра, на котором это видно'),
+              .describe('Number of the frame showing it'),
           })
           .strict(),
       )
@@ -156,17 +154,17 @@ export const detectiveAnswerSchema = z
   })
   .strict();
 
-// The brain sees no frame, so the shared wording («что показали кадры») is replaced.
+// The brain sees no frame, so the shared wording (“what the frames showed”) is replaced.
 const detectiveFinalSchema = finalGuessInputSchema.extend({
   finding: findingTextSchema.describe(
-    'Что нового показали ответы на последний запрос и что это меняет. Не повторяй уже записанное',
+    'What the latest answers revealed and how it changes your view. Do not repeat earlier findings',
   ),
   confidence: z
     .enum(GUESS_CONFIDENCE_LEVELS)
     .describe(
-      'country — уверен в стране; region — только в части света или регионе; guess — догадка',
+      'country if confident about the country; region if only confident about the region or continent; guess otherwise',
     ),
-  clue: z.string().trim().min(1).max(CLUE_MAX_LEN).describe('Признак, который решил'),
+  clue: z.string().trim().min(1).max(CLUE_MAX_LEN).describe('The decisive clue'),
 });
 
 const finalExtrasSchema = z
@@ -189,20 +187,19 @@ export function parseFinalExtras(raw: unknown): {
   };
 }
 
-/** «есть ли…», «видно ли…»: the particle as a word of its own. */
-const LI_PARTICLE = /(?<![\p{L}\p{N}])ли(?![\p{L}\p{N}])/iu;
+/** A leading auxiliary or question word can steer the eyes even without a question mark. */
+const QUESTION_START =
+  /^[^\p{L}\p{N}]*(?:(?:wo|sha|ca)n['’]t|am|is|are|was|were|do|does|did|have|has|had|can|could|may|might|must|shall|should|will|would|who|whom|whose|what|which|when|where|why|how|whether)(?:n['’]t)?(?![\p{L}\p{N}])/iu;
 
-/**
- * A request must name a topic, not ask a question: an eyes model tends to confirm what it is
- * asked about. The server refuses a «?» or the particle «ли».
- */
+/** Refuse questions, not topics such as “island signs” or “poles: how many”. */
 export function hasQuestionForm(text: string): boolean {
-  return text.includes('?') || LI_PARTICLE.test(text);
+  const plain = text.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  return plain.includes('?') || QUESTION_START.test(plain);
 }
 
 export const eyesLookSchema = z
   .object({
-    heading: z.number().finite().min(0).max(360).describe('Азимут взгляда в градусах (0–360)'),
+    heading: z.number().finite().min(0).max(360).describe('Camera heading in degrees (0–360)'),
     pitch: z.number().finite().min(-90).max(90).default(0),
     fov: z
       .number()
@@ -210,13 +207,13 @@ export const eyesLookSchema = z
       .min(10)
       .max(120)
       .optional()
-      .describe('Угол обзора: 90 обычный, 20–45 приближение'),
+      .describe('Field of view: 90 normal, 20–45 zoomed in'),
   })
   .strict();
 
 export const eyesMoveSchema = z
   .object({
-    heading: z.number().finite().min(0).max(360).describe('Азимут движения по дороге (0–360)'),
+    heading: z.number().finite().min(0).max(360).describe('Heading along the road (0–360)'),
     distance_m: z
       .number()
       .finite()
@@ -224,7 +221,7 @@ export const eyesMoveSchema = z
       .max(MOVE_DISTANCE_MAX_M)
       .optional()
       .describe(
-        `Дальний ход: сколько метров проехать по дороге (${MOVE_DISTANCE_MIN_M}–${MOVE_DISTANCE_MAX_M}). Без этого поля — один короткий шаг около 20 м`,
+        `Long move: distance along the road in metres (${MOVE_DISTANCE_MIN_M}–${MOVE_DISTANCE_MAX_M}). Omit for one short step of about 20 m`,
       ),
   })
   .strict();
@@ -239,24 +236,24 @@ export interface DetectiveToolDefinition {
 
 function brainTools(moveEnabled: boolean): DetectiveToolDefinition[] {
   const kinds = moveEnabled
-    ? 'описать тему своими словами, переписать текст дословно или проехать по дороге и описать новое место'
-    : 'описать тему своими словами или переписать текст дословно';
+    ? 'describe a topic, copy text verbatim or drive along the road and describe the new scene'
+    : 'describe a topic or copy text verbatim';
   return [
     {
       name: 'briefing',
       description:
-        'Получить отчёт напарника о сцене. Ждёт, пока отчёт готов (обычно 20–30 с от начала раунда). Бесплатно. Вызови первым.',
+        'Get the scene report from your partner. Waits until ready (usually 20–30 s from round start). Free. Call this first.',
       inputSchema: toToolJsonSchema(emptyInputSchema),
     },
     {
       name: 'ask',
-      description: `Отправить напарнику до ${MAX_REQUESTS} просьб: ${kinds}. Блокирует до ответа (не дольше ${moveEnabled ? '30 с, с проездом — 45 с' : '30 с'}). Бесплатно. В каждом вызове обязательны finding и current_guess.`,
+      description: `Send your partner up to ${MAX_REQUESTS} requests in English: ${kinds}. Give topics, not questions or place names. Waits for an answer (up to ${moveEnabled ? '30 s, or 45 s with a drive' : '30 s'}). Free. Include finding and current_guess every time.`,
       inputSchema: toToolJsonSchema(askSchema(moveEnabled)),
     },
     {
       name: 'final_guess',
       description:
-        'Записать окончательную догадку: lat, lng, confidence, clue, finding — что нового показали последние ответы, и summary от первого лица. Завершает раунд.',
+        'Submit lat, lng, confidence, clue, a finding from the latest answers and a first-person summary. Ends the round.',
       inputSchema: toToolJsonSchema(detectiveFinalSchema),
     },
   ];
@@ -265,15 +262,15 @@ function brainTools(moveEnabled: boolean): DetectiveToolDefinition[] {
 function eyesTools(moveEnabled: boolean, nmpz: boolean): DetectiveToolDefinition[] {
   const move: DetectiveToolDefinition = {
     name: 'move',
-    description: `Проехать по дороге в сторону heading и получить новый кадр с номером. Без distance_m — короткий шаг около 20 м; с distance_m — дальний ход до ${MOVE_DISTANCE_MAX_M} м, кадр смотрит по ходу движения. Стоит 1 ход. Следующие look снимаются с нового места.`,
+    description: `Drive along the road toward heading and get a numbered frame facing the direction of travel. Omit distance_m for a short step of about 20 m or set it for a long move up to ${MOVE_DISTANCE_MAX_M} m. Costs 1 turn. Subsequent look calls use the new position.`,
     inputSchema: toToolJsonSchema(eyesMoveSchema.extend(paidToolFields)),
   };
   return [
     {
       name: 'observe',
       description: nmpz
-        ? 'Получить общий кадр NMPZ (кадр 1) и его азимут. Бесплатно.'
-        : 'Получить 4 стартовых кадра (кадры 1–4: север, восток, юг, запад). Бесплатно.',
+        ? 'Get the shared NMPZ image (frame 1) and its heading. Free.'
+        : 'Get 4 starting frames (frames 1–4: north, east, south, west). Free.',
       inputSchema: toToolJsonSchema(observeInputSchema),
     },
     ...(nmpz
@@ -282,7 +279,7 @@ function eyesTools(moveEnabled: boolean, nmpz: boolean): DetectiveToolDefinition
           {
             name: 'look',
             description:
-              'Повернуть или приблизить камеру (heading, pitch, fov) и получить новый кадр с номером. Стоит 1 ход.',
+              'Turn or zoom the camera (heading, pitch, fov) and get a new numbered frame. Costs 1 turn.',
             inputSchema: toToolJsonSchema(eyesLookSchema.extend(paidToolFields)),
           },
           ...(moveEnabled ? [move] : []),
@@ -290,19 +287,18 @@ function eyesTools(moveEnabled: boolean, nmpz: boolean): DetectiveToolDefinition
     {
       name: 'report',
       description:
-        'Сдать отчёт о сцене: по разделам, каждая строка — объект {text, frame}. Один раз за раунд, до первого next_request.',
+        'Submit the scene report in English by section, one {text, frame} object per line. Keep copied text verbatim. Once per round, before the first next_request.',
       inputSchema: toToolJsonSchema(sceneReportSchema),
     },
     {
       name: 'next_request',
-      description:
-        'Ждать следующий запрос с просьбами (до 20 с). Если запроса нет, вызови снова. Бесплатно.',
+      description: 'Wait up to 20 s for the next request. Call again if none arrived. Free.',
       inputSchema: toToolJsonSchema(emptyInputSchema),
     },
     {
       name: 'answer',
       description:
-        'Ответить на запрос: по каждой просьбе описание или дословный текст, confidence и номер кадра. Бесплатно.',
+        'Answer each item with an English description or verbatim text, confidence and frame number. Free.',
       inputSchema: toToolJsonSchema(detectiveAnswerSchema),
     },
   ];

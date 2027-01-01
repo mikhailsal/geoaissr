@@ -10,11 +10,11 @@ const point = { lat: 39, lng: 12 };
 const step = {
   operation_id: 'turn-1',
   heading: 90,
-  finding: 'Кириллица',
+  finding: 'Cyrillic lettering',
   current_guess: point,
-  hypothesis: 'Проверю указатель',
+  hypothesis: 'I will check the sign',
 };
-const final = { ...point, summary: 'Я узнал город', finding: 'Увидел название' };
+const final = { ...point, summary: 'I recognized the city', finding: 'I saw the name' };
 
 function call(id: string, name: string, args: unknown = {}) {
   return { id, type: 'function', function: { name, arguments: JSON.stringify(args) } };
@@ -71,7 +71,7 @@ async function scripted(
     dispatch(name, args) {
       calls.push(name);
       if (endpoint) return endpoint.dispatch(name, args);
-      return Promise.resolve({ text: 'Принято', images: name === 'final_guess' ? [] : [image] });
+      return Promise.resolve({ text: 'Accepted', images: name === 'final_guess' ? [] : [image] });
     },
   });
   const requests: Fixture['requests'] = [];
@@ -96,7 +96,7 @@ async function scripted(
     model: 'vision+arena',
     apiUrl: api.baseUrl,
     botToken,
-    prompt: 'Открой панораму',
+    prompt: 'Open the panorama',
     moveEnabled: true,
     nmpz: false,
     vision: false,
@@ -160,8 +160,8 @@ test('mixed frame history keeps the finding and replaces all four stale pixels w
   const opening = await Promise.all([0, 40, 80, 120].map(frame));
   const next = [await frame(200)];
   const { guesses, session } = queue(
-    { text: 'Начало', images: opening },
-    { text: 'Указатель', images: next },
+    { text: 'Opening', images: opening },
+    { text: 'Sign', images: next },
   );
   const look = call('look-1', 'look', step);
   const script = [
@@ -203,12 +203,12 @@ test('mixed frame history keeps the finding and replaces all four stale pixels w
       expect(requests[0]?.body.messages).toEqual([{ role: 'user', content: config.prompt }]);
       expect(requests[1]?.body.messages.slice(1)).toEqual([
         { role: 'assistant', content: null, tool_calls: [call('first', 'observe')] },
-        { role: 'tool', tool_call_id: 'first', content: 'Начало\nОсталось времени: 60 с.' },
+        { role: 'tool', tool_call_id: 'first', content: 'Opening\nTime left: 60 s.' },
         imagesMessage(opening),
       ]);
       expect(requests[2]?.body.messages.slice(-3)).toEqual([
         { role: 'assistant', content: null, tool_calls: [look] },
-        { role: 'tool', tool_call_id: 'look-1', content: 'Указатель\nОсталось времени: 60 с.' },
+        { role: 'tool', tool_call_id: 'look-1', content: 'Sign\nTime left: 60 s.' },
         imagesMessage(next),
       ]);
       for (const { body } of requests.slice(2)) {
@@ -223,7 +223,10 @@ test('mixed frame history keeps the finding and replaces all four stale pixels w
 
 test('empty observe and recycled provider IDs keep matched history without double charging a replay', async () => {
   const image = await frame(20);
-  const { session } = queue({ text: 'Начало', images: [image] }, { text: 'Кадр', images: [image] });
+  const { session } = queue(
+    { text: 'Opening', images: [image] },
+    { text: 'Frame', images: [image] },
+  );
   const opening = call('call_1', 'observe');
   opening.function.arguments = '';
   const look = call('call_1', 'look', step);
@@ -287,7 +290,7 @@ test('vision exposes only observe and final_guess; assistant prose and empty com
     ],
     async ({ config, run, calls, requests }) => {
       config.vision = true;
-      expect(await failure(run())).toContain('инструмент');
+      expect(await failure(run())).toContain('valid tool call');
       expect(calls).toEqual(['observe']);
       expect(requests).toHaveLength(4);
       expect(requests[1]?.body.tools.map((t) => t.function.name)).toEqual([
@@ -312,7 +315,7 @@ async function failure(promise: Promise<void>) {
 test('provider echoes never reach dispatch, the journal, audit logs or client diagnostics', async () => {
   const image = await frame(0);
   for (const field of ['key', 'baseUrl', 'apiUrl', 'botToken'] as const) {
-    const { session, guesses, audits } = queue({ text: 'Начало', images: [image] }, { text: '' });
+    const { session, guesses, audits } = queue({ text: 'Opening', images: [image] }, { text: '' });
     const script: Parameters<typeof scripted>[0] = [observe()];
     await scripted(
       script,
@@ -320,7 +323,7 @@ test('provider echoes never reach dispatch, the journal, audit logs or client di
         const secret = config[field];
         script.push(() => {
           const echo = field === 'key' ? requests.at(-1)?.auth : secret;
-          const guess = call('last', 'final_guess', { ...final, summary: `Ответ: ${echo ?? ''}` });
+          const guess = call('last', 'final_guess', { ...final, summary: `Answer: ${echo ?? ''}` });
           // The wire JSON need not contain a literal copy of the credential.
           guess.function.arguments = guess.function.arguments.replace(
             secret,
@@ -331,7 +334,7 @@ test('provider echoes never reach dispatch, the journal, audit logs or client di
           return Promise.resolve(answer(guess));
         });
         const error = await failure(run());
-        expect(error).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
+        expect(error).toBe('The AI service is unavailable or returned an invalid response.');
         expect(calls).toEqual(['observe']);
         expect(guesses).toEqual([]);
         expect(audits).toHaveLength(1);
@@ -343,11 +346,13 @@ test('provider echoes never reach dispatch, the journal, audit logs or client di
 });
 
 test('a short local credential in a decoded summary never reaches the game', async () => {
-  const guess = call('last', 'final_guess', { ...final, summary: 'Ответ: k7x9p.' });
+  const guess = call('last', 'final_guess', { ...final, summary: 'Answer: k7x9p.' });
   guess.function.arguments = guess.function.arguments.replace('k7x9p', 'k7\\u00789p');
   await scripted([observe(), answer(guess)], async ({ config, run, calls }) => {
     config.key = 'k7x9p';
-    expect(await failure(run())).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
+    expect(await failure(run())).toBe(
+      'The AI service is unavailable or returned an invalid response.',
+    );
     expect(calls).toEqual(['observe']);
   });
 });
@@ -399,18 +404,18 @@ test('history trims only complete exchanges and never accumulates images', async
 
 test('limits cap malformed and valid exchanges and reject oversized context before transmission', async () => {
   const { session, guesses, points } = queue(
-    { text: 'Старт', images: [await frame(0)] },
+    { text: 'Start', images: [await frame(0)] },
     { text: '' },
   );
   await scripted(
     [observe(), answer(call('paid', 'move', step)), finish()],
     async ({ config, requests, calls, run }) => {
       const prompt = config.prompt;
-      config.prompt = 'ы'.repeat(100000);
-      expect(await failure(run())).toContain('контекста');
+      config.prompt = 'é'.repeat(100000);
+      expect(await failure(run())).toContain('context limit');
       expect(requests).toHaveLength(0);
       config.prompt = prompt;
-      expect(await failure(run({ turns: 2 }))).toContain('лимит');
+      expect(await failure(run({ turns: 2 }))).toContain('round limit');
       expect(requests).toHaveLength(2);
       expect(calls).toEqual(['observe', 'final_guess']);
       expect(session.getTurnsUsed()).toBe(0);
@@ -436,7 +441,7 @@ test('length stops discard truncated and apparently valid calls, requesting a sh
     expect(requests).toHaveLength(4);
     for (const { body } of requests.slice(2)) {
       expect(body.max_tokens).toBe(1024);
-      expect(body.messages.at(-1)?.content).toContain('Сократи');
+      expect(body.messages.at(-1)?.content).toContain('Shorten');
       expect(JSON.stringify(body.messages)).not.toContain(step.operation_id);
     }
     expect(rows.slice(1, 3)).toEqual([
@@ -496,7 +501,7 @@ test('provider timeout aborts without a replay', async () => {
       },
     ],
     async ({ run, requests, calls }) => {
-      expect(await failure(run({ requestMs: 20 }))).toContain('вовремя');
+      expect(await failure(run({ requestMs: 20 }))).toContain('respond in time');
       expect(requests.length).toBeLessThanOrEqual(1);
       expect(calls).toEqual([]);
     },
@@ -515,14 +520,14 @@ test('a timeout on a paid action does not trigger another action or another mode
     {
       async dispatch(name) {
         if (name === 'look') await Bun.sleep(500);
-        return { text: 'Кадр', images: [image] };
+        return { text: 'Frame', images: [image] };
       },
     },
   );
 });
 
 test('a checkpoint remains saved after an upstream failure, and provider diagnostics stay private', async () => {
-  const { session, guesses } = queue({ text: 'Старт', images: [await frame(0)] }, { text: '' });
+  const { session, guesses } = queue({ text: 'Start', images: [await frame(0)] }, { text: '' });
   await scripted(
     [
       observe(),
@@ -530,7 +535,9 @@ test('a checkpoint remains saved after an upstream failure, and provider diagnos
       new Response('secret-provider-error', { status: 500 }),
     ],
     async ({ run }) => {
-      expect(await failure(run())).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
+      expect(await failure(run())).toBe(
+        'The AI service is unavailable or returned an invalid response.',
+      );
       expect(guesses).toEqual([false]);
     },
     session,
@@ -548,7 +555,7 @@ test('invalid JPEG or remote image never reaches the provider', async () => {
       {
         dispatch: () =>
           Promise.resolve({
-            text: 'Кадр',
+            text: 'Frame',
             images: [{ name: 'ignored.jpg', base64, mimeType: 'image/jpeg' }],
           }),
       },
@@ -575,7 +582,7 @@ test('reject non-loopback tool origins before requesting anything, and do not fo
         await failure(run());
         expect(requests).toHaveLength(0);
         config.apiUrl = url;
-        expect(await failure(run())).toContain('Сервис ИИ');
+        expect(await failure(run())).toContain('The AI service');
         expect(requests).toHaveLength(1);
       },
     );
@@ -588,7 +595,7 @@ test('reject non-loopback tool origins before requesting anything, and do not fo
 test('urgent queue time notice rejects a paid action while leaving the final guess available', async () => {
   const image = await frame(45);
   const { session, guesses, points } = queue(
-    { text: 'Кадр', images: [image] },
+    { text: 'Frame', images: [image] },
     { text: '' },
     () => 15,
   );
@@ -610,7 +617,7 @@ test('urgent queue time notice rejects a paid action while leaving the final gue
 
 test('an urgent move updates an older checkpoint before the final model request times out', async () => {
   const image = await frame(45);
-  const view = { text: 'Кадр', images: [image] };
+  const view = { text: 'Frame', images: [image] };
   let remaining = 60;
   const { session, guesses, points } = queue(view, view, () => remaining);
   const newest = { lat: 52, lng: 13 };
@@ -628,7 +635,7 @@ test('an urgent move updates an older checkpoint before the final model request 
       },
     ],
     async ({ run, requests, calls }) => {
-      expect(await failure(run({ requestMs: 400 }))).toContain('вовремя');
+      expect(await failure(run({ requestMs: 400 }))).toContain('respond in time');
       expect(requests).toHaveLength(4);
       expect(calls).toEqual(['observe', 'look', 'final_guess']);
       expect(session.getTurnsUsed()).toBe(1);
@@ -641,7 +648,7 @@ test('an urgent move updates an older checkpoint before the final model request 
 });
 
 test('no invalid or repeated urgent camera call can finalize a checkpoint on behalf of the model', async () => {
-  const view = { text: 'Кадр', images: [await frame(20)] };
+  const view = { text: 'Frame', images: [await frame(20)] };
   const { session, guesses, points } = queue(view, view, () => 15);
   await scripted(
     [
@@ -651,7 +658,7 @@ test('no invalid or repeated urgent camera call can finalize a checkpoint on beh
       answer(call('two', 'move', { ...step, operation_id: 'turn-2' })),
     ],
     async ({ run, calls }) => {
-      expect(await failure(run())).toContain('инструмент');
+      expect(await failure(run())).toContain('valid tool call');
       expect(calls).toEqual(['observe', 'final_guess']);
       expect(guesses).toEqual([false]);
       expect(points).toEqual([point]);
@@ -662,7 +669,7 @@ test('no invalid or repeated urgent camera call can finalize a checkpoint on beh
 });
 
 test('replaying a camera reply does not renew the pending step’s checkpoint allowance', async () => {
-  const view = { text: 'Кадр', images: [await frame(20)] };
+  const view = { text: 'Frame', images: [await frame(20)] };
   let remaining = 60;
   const { session, guesses, points } = queue(view, view, () => remaining);
   const saved = { lat: 47, lng: 8 };
@@ -744,7 +751,7 @@ test('child stdin is private; stdout contains only usage JSONL and stderr only a
         costUsd: 0,
       });
       expect(stdout.trim()).toBe([start, usage, start].join('\n'));
-      expect(stderr.trim()).toBe('Сервис ИИ недоступен или вернул неверный ответ.');
+      expect(stderr.trim()).toBe('The AI service is unavailable or returned an invalid response.');
     },
   );
 });
@@ -754,10 +761,10 @@ test('replaying an old look preserves the current move frame and refreshes time 
   const current = await frame(200);
   let remaining = 60;
   const { session } = queue(
-    { text: 'Старт', images: [await frame(0)] },
-    { text: 'Старый кадр', images: [old] },
+    { text: 'Start', images: [await frame(0)] },
+    { text: 'Old frame', images: [old] },
     () => remaining--,
-    { text: 'Новый кадр', images: [current] },
+    { text: 'New frame', images: [current] },
   );
   const retries = Array.from({ length: 7 }, (_, i) => answer(call(`retry-${i}`, 'look', step)));
   await scripted(
@@ -779,8 +786,8 @@ test('replaying an old look preserves the current move frame and refreshes time 
         expect(JSON.stringify(body)).not.toContain(old.base64);
         expect(body.messages.at(-2)?.tool_calls).toEqual([call(`retry-${i}`, 'look', step)]);
         expect(body.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: `retry-${i}` });
-        expect(body.messages.at(-1)?.content).toContain(`Осталось времени: ${57 - i} с.`);
-        expect(body.messages.at(-1)?.content).not.toContain('Старый кадр');
+        expect(body.messages.at(-1)?.content).toContain(`Time left: ${57 - i} s.`);
+        expect(body.messages.at(-1)?.content).not.toContain('Old frame');
       }
     },
     session,
@@ -788,13 +795,13 @@ test('replaying an old look preserves the current move frame and refreshes time 
 });
 
 test('a corrected move reaching a dead end permits a new urgent checkpoint, but a validation refusal does not', async () => {
-  const opening = { text: 'Старт', images: [await frame(20)] };
+  const opening = { text: 'Start', images: [await frame(20)] };
   const newest = { lat: 52, lng: 13 };
   for (const accepted of [true, false]) {
     let remaining = 60;
     const { session, guesses, points } = queue(
       opening,
-      { text: 'Тупик', isError: true },
+      { text: 'Dead end', isError: true },
       () => remaining,
     );
     const move = { ...step, operation_id: 'move', heading: accepted ? 90 : 400 };
@@ -809,7 +816,7 @@ test('a corrected move reaching a dead end permits a new urgent checkpoint, but 
         answer(call('late', 'look', { ...step, current_guess: newest })),
       ],
       async ({ run, calls }) => {
-        expect(await failure(run())).toContain('инструмент');
+        expect(await failure(run())).toContain('valid tool call');
         expect(calls).toEqual(['observe', 'look', 'move', ...(accepted ? ['final_guess'] : [])]);
         expect(guesses).toEqual(accepted ? [false, false] : []);
         expect(points).toEqual(accepted ? [point, newest] : []);
@@ -822,7 +829,7 @@ test('a corrected move reaching a dead end permits a new urgent checkpoint, but 
 
 test('an unconfirmed correction allowance never authorizes a synthetic final guess', async () => {
   await scripted([observe(), answer(call('late', 'look', step))], async ({ run, calls }) => {
-    expect(await failure(run({ turns: 2 }))).toContain('лимит');
+    expect(await failure(run({ turns: 2 }))).toContain('round limit');
     expect(calls).toEqual(['observe']);
   });
 });

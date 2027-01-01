@@ -1,7 +1,7 @@
 [
   {
     "id": "spot-01",
-    "countryNameRu": "Австралия",
+    "countryName": "Australia",
     "lat": -42.88555556,
     "lng": 147.33055556,
     "imagePaths": [
@@ -33,7 +33,7 @@
   },
   {
     "id": "spot-02",
-    "countryNameRu": "Аргентина",
+    "countryName": "Argentina",
     "lat": -34.74136194,
     "lng": -58.38949694,
     "imagePaths": [
@@ -65,7 +65,7 @@
   },
   {
     "id": "spot-03",
-    "countryNameRu": "Великобритания",
+    "countryName": "United Kingdom",
     "lat": 50.838904,
     "lng": 0.482665,
     "imagePaths": [
@@ -97,7 +97,7 @@
   },
   {
     "id": "spot-04",
-    "countryNameRu": "Германия",
+    "countryName": "Germany",
     "lat": 50.94988333,
     "lng": 6.91805333,
     "imagePaths": [
@@ -129,7 +129,7 @@
   },
   {
     "id": "spot-05",
-    "countryNameRu": "Грузия",
+    "countryName": "Georgia",
     "lat": 41.693969,
     "lng": 44.926083,
     "imagePaths": [
@@ -161,7 +161,7 @@
   },
   {
     "id": "spot-06",
-    "countryNameRu": "Грузия",
+    "countryName": "Georgia",
     "lat": 41.695908,
     "lng": 44.927225,
     "imagePaths": [
@@ -193,7 +193,7 @@
   },
   {
     "id": "spot-07",
-    "countryNameRu": "Индия",
+    "countryName": "India",
     "lat": 29.969671,
     "lng": 75.796794,
     "imagePaths": [
@@ -225,7 +225,7 @@
   },
   {
     "id": "spot-08",
-    "countryNameRu": "Индия",
+    "countryName": "India",
     "lat": 12.96546111,
     "lng": 77.63784444,
     "imagePaths": [
@@ -257,7 +257,7 @@
   },
   {
     "id": "spot-09",
-    "countryNameRu": "Испания",
+    "countryName": "Spain",
     "lat": 38.563531,
     "lng": -0.261395,
     "imagePaths": [
@@ -292,7 +292,7 @@
   },
   {
     "id": "spot-10",
-    "countryNameRu": "Италия",
+    "countryName": "Italy",
     "lat": 45.882259,
     "lng": 9.267063,
     "imagePaths": [
@@ -324,7 +324,7 @@
   },
   {
     "id": "spot-11",
-    "countryNameRu": "Италия",
+    "countryName": "Italy",
     "lat": 45.913634,
     "lng": 8.834532,
     "imagePaths": [
@@ -359,7 +359,7 @@
   },
   {
     "id": "spot-12",
-    "countryNameRu": "Непал",
+    "countryName": "Nepal",
     "lat": 27.674917,
     "lng": 85.324743,
     "imagePaths": [
@@ -394,7 +394,7 @@
   },
   {
     "id": "spot-13",
-    "countryNameRu": "Непал",
+    "countryName": "Nepal",
     "lat": 27.6743155,
     "lng": 85.32537975,
     "imagePaths": [
@@ -429,7 +429,7 @@
   },
   {
     "id": "spot-14",
-    "countryNameRu": "Новая Зеландия",
+    "countryName": "New Zealand",
     "lat": -42.5499305,
     "lng": 173.4442255,
     "imagePaths": [
@@ -461,7 +461,7 @@
   },
   {
     "id": "spot-15",
-    "countryNameRu": "Пуэрто-Рико",
+    "countryName": "Puerto Rico",
     "lat": 18.11496652,
     "lng": -65.43877642,
     "imagePaths": [
@@ -493,7 +493,7 @@
   },
   {
     "id": "spot-16",
-    "countryNameRu": "Россия",
+    "countryName": "Russia",
     "lat": 55.857994,
     "lng": 37.480555,
     "imagePaths": [
@@ -525,7 +525,7 @@
   },
   {
     "id": "spot-17",
-    "countryNameRu": "США",
+    "countryName": "United States of America",
     "lat": 38.910416,
     "lng": -77.03853,
     "imagePaths": [
@@ -561,7 +561,7 @@
   },
   {
     "id": "spot-18",
-    "countryNameRu": "Таиланд",
+    "countryName": "Thailand",
     "lat": 13.7515389,
     "lng": 100.4987729,
     "imagePaths": [
@@ -599,7 +599,7 @@
   },
   {
     "id": "spot-19",
-    "countryNameRu": "Таиланд",
+    "countryName": "Thailand",
     "lat": 13.75215132,
     "lng": 100.50419329,
     "imagePaths": [
@@ -635,7 +635,7 @@
   },
   {
     "id": "spot-20",
-    "countryNameRu": "Тайвань",
+    "countryName": "Taiwan",
     "lat": 25.00401,
     "lng": 121.528191,
     "imagePaths": [
@@ -670,7 +670,7 @@
   },
   {
     "id": "spot-21",
-    "countryNameRu": "Тайвань",
+    "countryName": "Taiwan",
     "lat": 24.684586,
     "lng": 120.871273,
     "imagePaths": [
@@ -705,7 +705,7 @@
   },
   {
     "id": "spot-22",
-    "countryNameRu": "Франция",
+    "countryName": "France",
     "lat": 48.869956,
     "lng": 2.300986,
     "imagePaths": [
@@ -737,7 +737,7 @@
   },
   {
     "id": "spot-23",
-    "countryNameRu": "Шри-Ланка",
+    "countryName": "Sri Lanka",
     "lat": 6.8780243,
     "lng": 79.87288117,
     "imagePaths": [
@@ -773,7 +773,7 @@
   },
   {
     "id": "spot-24",
-    "countryNameRu": "Шри-Ланка",
+    "countryName": "Sri Lanka",
     "lat": 6.86132129,
     "lng": 79.8692689,
     "imagePaths": [
@@ -805,7 +805,7 @@
   },
   {
     "id": "spot-25",
-    "countryNameRu": "ЮАР",
+    "countryName": "South Africa",
     "lat": -33.927803,
     "lng": 18.419444,
     "imagePaths": [
@@ -840,7 +840,7 @@
   },
   {
     "id": "spot-26",
-    "countryNameRu": "Япония",
+    "countryName": "Japan",
     "lat": 35.724675,
     "lng": 139.686388,
     "imagePaths": [
@@ -875,7 +875,7 @@
   },
   {
     "id": "spot-27",
-    "countryNameRu": "Япония",
+    "countryName": "Japan",
     "lat": 34.855806,
     "lng": 135.618583,
     "imagePaths": [
@@ -907,7 +907,7 @@
   },
   {
     "id": "spot-28",
-    "countryNameRu": "Япония",
+    "countryName": "Japan",
     "lat": 36.103083,
     "lng": 139.351889,
     "imagePaths": [

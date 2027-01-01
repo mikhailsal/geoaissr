@@ -56,6 +56,7 @@ function startBotExecution(
   const adapter = getHarnessAdapter(slot.harness);
   const prompt = buildBotRoundPrompt({
     botName: slot.name,
+    replyLanguage: params.replyLanguage,
     regionLabelRu: describePlayAreaRu(target),
     moveEnabled,
     moveLimit: slot.moveLimit,

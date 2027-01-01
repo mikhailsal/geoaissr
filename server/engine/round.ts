@@ -173,6 +173,7 @@ function startRoundBots(state: RoomState, active: ActiveRoundState): EngineEffec
       gen,
       roundNumber,
       bots,
+      replyLanguage: state.settings.replyLanguage,
       moveEnabled: roundCamera(state).moveEnabled,
     },
   ];

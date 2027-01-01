@@ -4,13 +4,14 @@ import {
   type BotImageSize,
   type PersonalityPreset,
 } from '../../shared/bot-tools.ts';
+import { replyLanguageName, type ReplyLanguage } from '../../shared/reply-languages.ts';
 import { loadPrompt } from './prompt-files.ts';
 
-const PRESET_TONE_RU: Record<PersonalityPreset, string> = {
-  neutral: 'Спокойный, точный и деловой тон.',
-  braggart: 'Уверенный, чуть самонадеянный тон с лёгким азартом.',
-  humble: 'Скромный, осторожный и вежливый тон.',
-  scientist: 'Аналитический тон с упором на факты: дорожная разметка, архитектура, климат, знаки.',
+const PRESET_TONE: Record<PersonalityPreset, string> = {
+  neutral: 'Calm, precise and professional.',
+  braggart: 'Confident, a little cocky and eager to win.',
+  humble: 'Modest, cautious and polite.',
+  scientist: 'Analytical, focusing on facts: road markings, architecture, climate and signs.',
 };
 
 function sanitizeSingleLine(raw: string, maxLen: number): string {
@@ -29,9 +30,7 @@ export function sanitizePersonalityText(raw: string): string {
 /** The tone of a bot's summary and quip: the preset, plus the host's own words when given. */
 export function buildToneLine(preset: PersonalityPreset, personalityText: string): string {
   const customTone = sanitizePersonalityText(personalityText);
-  return customTone
-    ? `${PRESET_TONE_RU[preset]} Стиль реплик (quip): «${customTone}».`
-    : PRESET_TONE_RU[preset];
+  return customTone ? `${PRESET_TONE[preset]} Quip style: «${customTone}».` : PRESET_TONE[preset];
 }
 
 /** The values the Intuit template may use; see `prompts/intuit.txt`. */
@@ -46,10 +45,12 @@ export function buildBotRoundPrompt(opts: {
   personalityText: string;
   deliveryMode: 'mcp' | 'file';
   apiDelivery?: boolean;
+  replyLanguage?: ReplyLanguage;
 }): string {
   return loadPrompt(opts.nmpz ? 'nmpz.txt' : 'intuit.txt', {
     botName: sanitizeSingleLine(opts.botName, 24) || 'Bot',
     regionLabel: opts.regionLabelRu,
+    replyLanguage: replyLanguageName(opts.replyLanguage ?? 'en'),
     moveEnabled: opts.moveEnabled,
     moveLimit: opts.moveLimit,
     budgetSec: opts.budgetSec,
@@ -67,12 +68,12 @@ export function buildVisionCheckPrompt(
 ): string {
   const readInstruction =
     deliveryMode === 'file'
-      ? 'Прочитай сохранённый файл из рабочей директории через read_file.'
-      : 'Рассмотри изображение, которое получишь после вызова observe.';
+      ? 'Read the saved file in the working directory with read_file.'
+      : 'Inspect the image you receive after calling observe.';
   return [
-    `Служебная самопроверка зрения (${imageSize}px).`,
-    `1. Вызови observe().`,
+    `Vision self-check (${imageSize}px).`,
+    `1. Call observe().`,
     `2. ${readInstruction}`,
-    `3. На изображении крупно написан 4-значный цифровой код. Вызови final_guess с lat=0, lng=0 и запиши точный 4-значный код в начало поля summary; в finding напиши, что видно на кадре.`,
+    `3. The image shows a four-digit code in large print. Call final_guess with lat=0 and lng=0. Start summary with the exact four-digit code and describe what you see in finding.`,
   ].join('\n');
 }

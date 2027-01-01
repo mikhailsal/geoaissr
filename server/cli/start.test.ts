@@ -158,7 +158,7 @@ test('buildInitialSettings disables a saved Detective whose eyes harness is miss
       }).settings.bots[0];
     expect(build(false)).toMatchObject({
       enabled: false,
-      disabledReason: 'Глаза детектива: Не вошёл',
+      disabledReason: 'Detective eyes: Не вошёл',
     });
     // Fake mode launches no CLI, so nothing is missing.
     expect(build(true)?.enabled).toBe(true);

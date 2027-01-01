@@ -80,7 +80,7 @@ function optionalHypothesis(raw: unknown): unknown {
 
 function limitReached(st: QueueState): ToolResponsePayload {
   return {
-    text: `Лимит ходов (${st.moveLimit}) исчерпан. Отправьте догадку через final_guess.`,
+    text: `Turn limit (${st.moveLimit}) reached. Submit your guess via final_guess.`,
     isError: true,
   };
 }
@@ -142,7 +142,7 @@ async function executePaidStep(
   const parsed = (tool === 'look' ? LOOK_ARGS : MOVE_ARGS).safeParse(optionalHypothesis(rest));
   if (!parsed.success) return recordQueueFailure(st, formatToolZodError(parsed.error));
   if (st.turnsUsed >= st.moveLimit) return limitReached(st);
-  if (!(await awaitRoundStart(st))) return { text: 'Раунд уже завершён.', isError: true };
+  if (!(await awaitRoundStart(st))) return { text: 'The round has already ended.', isError: true };
   if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
   const bounced = reviewStep(st, tool, fields, enqueuedAt);
   if (bounced) return bounced;
@@ -156,7 +156,7 @@ async function executePaidStep(
     pending = st.handlers.executeMove(MOVE_ARGS.parse(optionalHypothesis(rest)), st.signal);
   }
   const res = await cameraReply(st, pending);
-  if (st.signal.aborted) return { text: 'Раунд уже завершён.', isError: true };
+  if (st.signal.aborted) return { text: 'The round has already ended.', isError: true };
   if (!res) return { text: BLINK_EXPIRED, isError: true };
   if (res.isError) return recordQueueFailure(st, res.text);
   st.frameDeliveredAt = performance.now();
@@ -168,7 +168,7 @@ async function executePaidStep(
 async function executeObserve(st: QueueState, rawArgs: unknown): Promise<ToolResponsePayload> {
   const parsed = observeInputSchema.safeParse(rawArgs ?? {});
   if (!parsed.success) return recordQueueFailure(st, formatToolZodError(parsed.error));
-  if (!(await awaitRoundStart(st))) return { text: 'Раунд уже завершён.', isError: true };
+  if (!(await awaitRoundStart(st))) return { text: 'The round has already ended.', isError: true };
   if (st.handlers.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
   if (st.observeResponse) return st.observeResponse;
   const res = await cameraReply(st, st.handlers.executeObserve());
@@ -187,16 +187,17 @@ async function executeQueuedTool(
   rawArgs: unknown,
   enqueuedAt: number,
 ): Promise<ToolResponsePayload> {
-  if (st.signal.aborted) return { text: 'Раунд уже завершён.', isError: true };
-  if (st.finalized) return { text: 'Окончательная догадка уже отправлена.', isError: true };
+  if (st.signal.aborted) return { text: 'The round has already ended.', isError: true };
+  if (st.finalized) return { text: 'Final guess already submitted.', isError: true };
   if (toolName === 'observe') return executeObserve(st, rawArgs);
   if (toolName === 'final_guess') return executeFinalGuess(st, rawArgs, enqueuedAt);
   if (toolName === 'look') return executePaidStep(st, 'look', rawArgs, enqueuedAt);
   if (toolName === 'move') {
-    if (!st.moveEnabled) return recordQueueFailure(st, 'Движение (move) отключено в этой партии.');
+    if (!st.moveEnabled)
+      return recordQueueFailure(st, 'Movement (move) is disabled for this match.');
     return executePaidStep(st, 'move', rawArgs, enqueuedAt);
   }
-  return recordQueueFailure(st, `Неизвестный инструмент: ${toolName}`);
+  return recordQueueFailure(st, `Unknown tool: ${toolName}`);
 }
 
 function withTime(st: QueueState, response: ToolResponsePayload): ToolResponsePayload {
@@ -210,7 +211,7 @@ function withTime(st: QueueState, response: ToolResponsePayload): ToolResponsePa
       st.correctedStep !== st.turnsUsed &&
       !st.finalized &&
       !st.signal.aborted,
-    text: `${response.text}\nОсталось времени: ${remaining} с.${urgent ? ' Немедленно отправь лучшую версию через final_guess с выводом по последнему кадру.' : ''}`,
+    text: `${response.text}\nTime left: ${remaining} s.${urgent ? ' Submit your best guess immediately via final_guess with a finding for the last frame.' : ''}`,
   };
 }
 
@@ -297,7 +298,7 @@ export function createBotToolQueue(opts: {
         const checkpoints = st.checkpoints;
         try {
           if (opts.nmpz && (toolName === 'look' || toolName === 'move')) {
-            return { text: 'В NMPZ доступен только общий кадр.', isError: true };
+            return { text: 'Only the shared frame is available in NMPZ.', isError: true };
           }
           return await executeQueuedTool(st, toolName, args, enqueuedAt);
         } finally {

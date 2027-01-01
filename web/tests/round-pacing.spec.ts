@@ -149,7 +149,7 @@ async function inspectBlockJournal(page: Page, replay: Locator): Promise<void> {
   const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
   const journal = reader.getByRole('article', { name: 'Мысли Клод' });
   await expect(journal).toContainText('Раунд 1 · Россия');
-  await expect(journal.locator('.bot-story')).toContainText('Россия');
+  await expect(journal.locator('.bot-story')).toContainText('Russia');
   await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
   await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
   const close = journal.getByRole('button', { name: 'свернуть', exact: true });
@@ -182,7 +182,7 @@ async function inspectBlockJournal(page: Page, replay: Locator): Promise<void> {
   for (let i = 0; i < 6; i++) await zoom.click();
   await replay.getByTestId('offline-results-map').locator('canvas').click();
   await expect(journal).toContainText('Раунд 1 · Россия');
-  await expect(journal.locator('.bot-story')).toContainText('Россия');
+  await expect(journal.locator('.bot-story')).toContainText('Russia');
   await close.click();
   await expect(journal).toHaveCount(0);
   await expect(why).toBeFocused();

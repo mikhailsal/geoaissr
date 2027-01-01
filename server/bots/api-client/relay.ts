@@ -4,6 +4,8 @@ import {
   observeInputSchema,
   paidToolFields,
 } from '../../../shared/bot-tools.ts';
+import { correctionText } from '../queue-journal.ts';
+import { BLINK_EXPIRED } from '../queue-state.ts';
 import { ClientFailure, post, readJson, type Launch } from './transport.ts';
 
 export function nativeTools(config: Launch) {
@@ -49,22 +51,21 @@ export function validateCall(
   observed: boolean,
 ): Call | string {
   const parsed = assistant.safeParse(message);
-  if (!parsed.success) return 'Вызови ровно один инструмент через tool_calls, не текстом.';
+  if (!parsed.success) return 'Call exactly one tool via tool_calls, not in plain text.';
   const [call] = parsed.data.tool_calls;
   const name = call.function.name;
-  if (!observed && name !== 'observe') return 'Сначала вызови observe({}).';
-  if (observed && name === 'observe') return 'Ты уже получил стартовые кадры.';
-  if (!tools.some((tool) => tool.function.name === name)) return 'Этот инструмент недоступен.';
+  if (!observed && name !== 'observe') return 'Call observe({}) first.';
+  if (observed && name === 'observe') return 'You already have the starting frames.';
+  if (!tools.some((tool) => tool.function.name === name)) return 'This tool is unavailable.';
   if (name === 'observe' && call.function.arguments === '') call.function.arguments = '{}';
   const args = argumentsObject(call.function.arguments);
-  if (!args) return 'Аргументы должны быть объектом JSON.';
-  if (name === 'observe' && !observeInputSchema.safeParse(args).success)
-    return 'Вызови observe({}).';
+  if (!args) return 'Arguments must be a JSON object.';
+  if (name === 'observe' && !observeInputSchema.safeParse(args).success) return 'Call observe({}).';
   if (
     (name === 'look' || name === 'move') &&
     !paidToolFields.operation_id.safeParse(args.operation_id).success
   ) {
-    return 'Укажи operation_id: от 1 до 64 латинских букв, цифр, знаков _ или -.';
+    return 'Provide an operation_id: 1 to 64 ASCII letters, digits, underscores or hyphens.';
   }
   // Do not pre-validate journal fields. Even an incomplete guess may save a checkpoint.
   // Providers can restart numbering on every reply. Only the history ID needs
@@ -111,6 +112,23 @@ export interface Result {
   timing: string;
 }
 
+// Match complete queue instructions, not just prefixes that a diagnostic might share.
+function safeInstruction(text: string): boolean {
+  const message = text.replace(/\nNo turn spent\.$/, '');
+  if (message === BLINK_EXPIRED || message === 'Movement (move) is disabled for this match.')
+    return true;
+  if (/^Turn limit \(\d+\) reached\. Submit your guess via final_guess\.$/.test(message))
+    return true;
+  const tool = /^Call to (look|move|final_guess) rejected:/.exec(message)?.[1];
+  if (!tool) return false;
+  const field = tool === 'final_guess' ? 'summary' : 'current_guess';
+  return (
+    message === correctionText(tool, ['finding']) ||
+    message === correctionText(tool, [field]) ||
+    message === correctionText(tool, ['finding', field])
+  );
+}
+
 function result(config: Launch, call: Call, data: z.infer<typeof reply>): Result {
   const name = call.function.name;
   const count = data.images?.length ?? 0;
@@ -118,26 +136,25 @@ function result(config: Launch, call: Call, data: z.infer<typeof reply>): Result
   if (!data.isError && name !== 'final_guess' && (!count || count > maximum)) {
     throw new ClientFailure('frame');
   }
-  const time = /\nОсталось времени: (\d+) с\.[^\n]*$/.exec(data.text);
+  const time =
+    /\nTime left: (\d+) s\.(?: Submit your best guess immediately via final_guess with a finding for the last frame\.)?$/.exec(
+      data.text,
+    );
+  const timing = time?.[0] ?? '';
   // Some camera failures contain raw transport diagnostics. Pass only known
   // queue instructions, never a URL, file path or exception from the host.
   let text = data.text;
-  if (
-    data.isError &&
-    !/^(?:Вызов (?:look|move|final_guess) отклонён:|Лимит ходов|Движение \(move\)|Время просмотра панорамы)/.test(
-      text,
-    )
-  ) {
+  if (data.isError && !safeInstruction(text.slice(0, time?.index))) {
     text =
-      'Инструмент вернул ошибку. Проверь аргументы по схеме. Для исправления используй новый operation_id или вызови final_guess.' +
-      (time?.[0] ?? '');
+      'Tool error. Check the arguments against the schema. Use a new operation_id for the correction or call final_guess.' +
+      timing;
   }
   return {
     text,
     images: data.isError ? [] : (data.images ?? []).map(jpeg),
     isError: data.isError === true,
     checkpointAllowed: data.checkpointAllowed === true,
-    timing: time?.[0] ?? '',
+    timing,
     seconds: time ? Number(time[1]) : undefined,
   };
 }

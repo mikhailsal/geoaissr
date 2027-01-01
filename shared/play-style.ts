@@ -81,7 +81,7 @@ export function apiRoleProblem(slot: {
   eyes?: Pick<RoleModel, 'harness'> | null;
 }): string | undefined {
   if (slot.eyes?.harness === 'api' || (slot.harness === 'api' && slot.playStyle === 'detective')) {
-    return 'Для моделей API доступен только стиль «Интуит».';
+    return 'API models only support the Intuit play style.';
   }
   return undefined;
 }
@@ -99,14 +99,14 @@ export function harnessProblem(
   for (const id of slotHarnesses(slot)) {
     const entry = catalog.find((h) => h.id === id);
     if (entry?.available) continue;
-    const reason = entry?.reason ?? `Харнесс ${id} недоступен`;
-    return id === slot.harness ? reason : `Глаза детектива: ${reason}`;
+    const reason = entry?.reason ?? `Harness ${id} is unavailable`;
+    return id === slot.harness ? reason : `Detective eyes: ${reason}`;
   }
   return undefined;
 }
 
 /**
- * What «Проверить зрение» tests: the process that sees the frames. For a Detective these are the
+ * What “Check vision” tests: the process that sees the frames. For a Detective these are the
  * eyes, at the effort they play with.
  */
 export function visionSubject(slot: RoleSlot): RoleModel & { effort: EffortLevel } {

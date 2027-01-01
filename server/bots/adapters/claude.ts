@@ -20,16 +20,16 @@ import {
 function checkClaudeAuth(probe: CommandProbe): { ok: boolean; reason?: string } {
   const auth = probe('claude', ['auth', 'status'], 4000);
   if (auth.status !== 0) {
-    return { ok: false, reason: 'Не выполнен вход в Claude Code CLI' };
+    return { ok: false, reason: 'Not signed in to Claude Code CLI' };
   }
   try {
     const parsed = JSON.parse(auth.stdout) as { loggedIn?: boolean };
     if (parsed.loggedIn === false) {
-      return { ok: false, reason: 'Сессия Claude Code не авторизована' };
+      return { ok: false, reason: 'Claude Code session is not authenticated' };
     }
   } catch {
     if (!/logged in|true/i.test(auth.stdout) && auth.stdout.trim().length > 0) {
-      return { ok: false, reason: 'Не удалось подтвердить авторизацию Claude Code' };
+      return { ok: false, reason: 'Could not verify Claude Code authentication' };
     }
   }
   return { ok: true };
@@ -67,24 +67,22 @@ export const claudeAdapter: HarnessAdapter = {
     if (!ver.found) {
       return formatUnavailable(
         meta,
-        'CLI `claude` не найден в PATH',
+        '`claude` not found in PATH',
         'npm i -g @anthropic-ai/claude-code && claude auth login',
       );
     }
     if (ver.status !== 0) {
-      return formatUnavailable(meta, 'Ошибка запуска `claude --version`', 'claude auth login');
+      return formatUnavailable(meta, 'Failed to run `claude --version`', 'claude auth login');
     }
     const tup = parseSemverTuple(ver.stdout);
     const versionWarning =
-      tup && tup[0] < 2
-        ? `Рекомендуется Claude Code >= 2.0 (обнаружено ${tup.join('.')})`
-        : undefined;
+      tup && tup[0] < 2 ? `Recommended: Claude Code >= 2.0 (found ${tup.join('.')})` : undefined;
 
     const auth = checkClaudeAuth(probe);
     if (!auth.ok) {
       return formatUnavailable(
         meta,
-        auth.reason ?? 'Нет авторизации Claude Code',
+        auth.reason ?? 'Claude Code is not authenticated',
         'claude auth login',
         versionWarning,
       );

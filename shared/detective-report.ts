@@ -5,13 +5,13 @@ import { z } from 'zod';
  * words before any request. The sections are fixed and every line names the frame it was seen in.
  */
 export const REPORT_SECTIONS = [
-  { id: 'texts', ru: 'Текст дословно' },
-  { id: 'road', ru: 'Дорога' },
-  { id: 'vehicles', ru: 'Машины и номера' },
-  { id: 'poles_signs', ru: 'Столбы и знаки' },
-  { id: 'buildings', ru: 'Дома' },
-  { id: 'nature', ru: 'Природа' },
-  { id: 'unusual', ru: 'Необычное' },
+  { id: 'texts', en: 'Verbatim text', ru: 'Текст дословно' },
+  { id: 'road', en: 'Road', ru: 'Дорога' },
+  { id: 'vehicles', en: 'Vehicles and plates', ru: 'Машины и номера' },
+  { id: 'poles_signs', en: 'Poles and signs', ru: 'Столбы и знаки' },
+  { id: 'buildings', en: 'Buildings', ru: 'Дома' },
+  { id: 'nature', en: 'Nature', ru: 'Природа' },
+  { id: 'unusual', en: 'Unusual details', ru: 'Необычное' },
 ] as const;
 
 export type ReportSectionId = (typeof REPORT_SECTIONS)[number]['id'];
@@ -60,6 +60,11 @@ export function flattenReport(report: SceneReport): FlatReportLine[] {
   );
 }
 
+export function reportSectionTitle(id: string): string {
+  return REPORT_SECTIONS.find((s) => s.id === id)?.en ?? id;
+}
+
+/** Legacy interface labels are independent of the English report shown to the brain. */
 export function reportSectionTitleRu(id: string): string {
   return REPORT_SECTIONS.find((s) => s.id === id)?.ru ?? id;
 }

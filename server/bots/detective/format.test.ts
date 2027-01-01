@@ -16,14 +16,19 @@ function stateWith(leftMs: number, moveEnabled = true) {
   s.turnsUsed = 1;
   s.frames.push(
     { n: 1, action: 'observe', heading: 0, fromStartM: 0, fromStartDir: null },
-    { n: 5, action: 'move', heading: 45, fromStartM: 640.4, fromStartDir: 'СВ' },
+    { n: 5, action: 'move', heading: 45, fromStartM: 640.4, fromStartDir: 'NE' },
   );
   return s;
 }
 
-const DESCRIBE: Question = { kind: 'describe', topic: 'номера машин' };
-const TEXT: Question = { kind: 'text', target: 'крупная вывеска' };
-const DRIVE: Question = { kind: 'drive', heading: 44.6, distance_m: 200.4, topic: 'указатели' };
+const DESCRIBE: Question = { kind: 'describe', topic: 'licence plates' };
+const TEXT: Question = { kind: 'text', target: 'large sign' };
+const DRIVE: Question = {
+  kind: 'drive',
+  heading: 44.6,
+  distance_m: 200.4,
+  topic: 'direction signs',
+};
 
 function item(n: number, question: Question, rest: Partial<SettledItem>): SettledItem {
   return { n, question, status: 'answered', value: null, frame: null, ...rest };
@@ -32,23 +37,23 @@ function item(n: number, question: Question, rest: Partial<SettledItem>): Settle
 test('every answer status reads differently and frames far from the start are located', () => {
   const s = stateWith(60_000);
   const items = [
-    item(1, DESCRIBE, { value: 'жёлтые', confidence: 'unsure', frame: 5 }),
+    item(1, DESCRIBE, { value: 'yellow', confidence: 'unsure', frame: 5 }),
     item(2, TEXT, { value: 'LAWSON', frame: 1 }),
     item(3, DRIVE, { status: 'abstained', value: 'no_road' }),
-    item(4, DESCRIBE, { status: 'abstained', value: 'видно плохо' }),
+    item(4, DESCRIBE, { status: 'abstained', value: 'hard to see' }),
     item(5, TEXT, { status: 'timeout' }),
     item(6, DESCRIBE, { status: 'eyes_down' }),
   ];
   const outcome: AskOutcome = { requestId: 'r7', items, cycleMs: 5, settledBy: 'answer' };
   expect(formatAskOutcome(s, outcome).split('\n')).toEqual([
-    'Ответы на запрос r7:',
-    '1. «номера машин»: жёлтые (неуверенно, кадр 5, 640 м к СВ от старта)',
-    '2. Текст «крупная вывеска»: "LAWSON" (кадр 1)',
-    '3. Проезд 200 м на 45°, «указатели»: проехать не удалось',
-    '4. «номера машин»: видно плохо',
-    '5. Текст «крупная вывеска»: напарник не ответил вовремя',
-    '6. «номера машин»: нет ответа, процесс напарника завершился',
-    'Осталось времени: 60 с. Платных ходов у напарника: 3.',
+    'Answers to request r7:',
+    '1. «licence plates»: yellow (unsure, frame 5, 640 m NE from the start)',
+    '2. Text «large sign»: "LAWSON" (frame 1)',
+    '3. Drive 200 m at 45°, «direction signs»: could not drive',
+    '4. «licence plates»: hard to see',
+    '5. Text «large sign»: your partner did not answer in time',
+    '6. «licence plates»: no answer, your partner’s process exited',
+    'Time left: 60 s. Partner’s paid turns left: 3.',
   ]);
 });
 
@@ -57,7 +62,7 @@ test('with 15 s or less left the brain is told to give the final guess at once',
   const last = brainStatusLines(stateWith(15_000));
   expect(last).toHaveLength(2);
   expect(last[1]).toContain('final_guess');
-  expect(brainStatusLines(stateWith(-5))[0]).toContain('Осталось времени: 0 с.');
+  expect(brainStatusLines(stateWith(-5))[0]).toContain('Time left: 0 s.');
 });
 
 test('the request for the eyes names each kind, the frames, and the time it has left', () => {
@@ -66,11 +71,11 @@ test('the request for the eyes names each kind, the frames, and the time it has 
     questions: [DESCRIBE, TEXT],
     leftMs: 30_000,
   });
-  expect(plain).toContain('1. Опиши своими словами');
-  expect(plain).toContain('2. Перепиши дословно текст: «крупная вывеска»');
-  expect(plain).toContain('Выданные кадры: 1 (observe 0°), 5 (move 45°).');
-  expect(plain).toContain('(look и move): 3');
-  expect(plain).toContain('на запрос до 30 с');
+  expect(plain).toContain('1. Describe in your own words');
+  expect(plain).toContain('2. Copy this text verbatim: «large sign»');
+  expect(plain).toContain('Available frames: 1 (observe 0°), 5 (move 45°).');
+  expect(plain).toContain('(look and move): 3');
+  expect(plain).toContain('up to 30 s for this request');
   const drive = formatRequestForEyes(stateWith(60_000, false), {
     id: 'r2',
     questions: [DRIVE],
@@ -78,7 +83,7 @@ test('the request for the eyes names each kind, the frames, and the time it has 
     leftMs: 12_400,
   });
   expect(drive).toContain('move(heading=45, distance_m=200)');
-  expect(drive).toContain('на запрос до 12 с');
+  expect(drive).toContain('up to 12 s for this request');
   expect(drive).toContain('(look): 3');
   expect(
     formatRequestForEyes(makeSession({ getRemainingMs: () => 1, moveLimit: 1 }).session.state, {
@@ -86,13 +91,20 @@ test('the request for the eyes names each kind, the frames, and the time it has 
       questions: [DESCRIBE],
       leftMs: 400,
     }),
-  ).toContain('Кадров пока нет');
+  ).toContain('No frames yet');
 });
 
 test('journal requests are pending until settled and carry the drive geometry', () => {
   expect(journalRequests([DRIVE, TEXT], null)).toEqual([
-    { n: 1, kind: 'drive', text: 'указатели', heading: 44.6, distanceM: 200.4, status: 'pending' },
-    { n: 2, kind: 'text', text: 'крупная вывеска', status: 'pending' },
+    {
+      n: 1,
+      kind: 'drive',
+      text: 'direction signs',
+      heading: 44.6,
+      distanceM: 200.4,
+      status: 'pending',
+    },
+    { n: 2, kind: 'text', text: 'large sign', status: 'pending' },
   ]);
   const settled = journalRequests(
     [TEXT],
@@ -102,7 +114,7 @@ test('journal requests are pending until settled and carry the drive geometry', 
     {
       n: 1,
       kind: 'text',
-      text: 'крупная вывеска',
+      text: 'large sign',
       status: 'answered',
       value: 'LAWSON',
       confidence: 'sure',

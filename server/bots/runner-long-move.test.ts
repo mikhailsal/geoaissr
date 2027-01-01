@@ -31,7 +31,7 @@ function longMoveScript(apiUrl: string, botToken: string, replyFile: string): st
   return `
     const headers = {authorization:'Bearer '+${JSON.stringify(botToken)},'content-type':'application/json'};
     const call = (name, body) => fetch(${JSON.stringify(apiUrl)} + '/tool/' + name, {method:'POST', headers, body:JSON.stringify(body)}).then((r) => r.json());
-    const reply = await call('move', {heading:90,distance_m:800,hypothesis:'Еду к перекрёстку',current_guess:{lat:1,lng:2}});
+    const reply = await call('move', {heading:90,distance_m:800,hypothesis:'Driving to the junction',current_guess:{lat:1,lng:2}});
     await Bun.write(${JSON.stringify(replyFile)}, JSON.stringify(reply));
     await call('final_guess', {lat:1,lng:2,finding:'Test clue',summary:'Test'});
   `;
@@ -90,7 +90,7 @@ test('a long move through the bot API costs one turn and reports its distance', 
       isError?: boolean;
     };
     expect(reply.isError).toBeUndefined();
-    expect(reply.text).toContain('Дальний ход: пройдено около 800 м');
+    expect(reply.text).toContain('Long move: travelled about 800 m');
   } finally {
     await runner.close();
     rmSync(dir, { recursive: true, force: true });

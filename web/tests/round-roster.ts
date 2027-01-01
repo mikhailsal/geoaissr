@@ -30,6 +30,7 @@ const settings = {
   moveEnabled: true,
   map: 'standard',
   region: 'world',
+  replyLanguage: 'en',
   aiWaitWindowSec: 0,
   showMatchStandings: true,
   pauseEveryRounds: 1,

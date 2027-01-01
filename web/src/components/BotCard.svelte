@@ -71,7 +71,7 @@
   {:else if !legacy}
     <p class="muted">{RU.results.noBotGuess}</p>
   {/if}
-  {#if entry.quip}<blockquote>«{entry.quip}»</blockquote>{/if}
+  {#if entry.quip}<blockquote dir="auto">«{entry.quip}»</blockquote>{/if}
   {#if entry.turnsUsed === 0 && entry.lat !== null && entry.lng !== null}
     <p class="muted">{RU.results.noMovesMade}</p>
   {/if}

@@ -32,18 +32,18 @@ export function splitStepFields(raw: unknown): { rest: unknown; fields: StepFiel
 export const JOURNAL_FIELD_MISSING_CODE = 'GEO_BOT_JOURNAL_FIELD_MISSING';
 
 const FIELD_HINT: Record<MissingField, string> = {
-  finding: 'finding (что показал предыдущий кадр)',
-  current_guess: 'current_guess (лучшая точка сейчас: lat, lng)',
-  summary: 'summary (итог от первого лица)',
+  finding: 'finding (what the previous frame showed)',
+  current_guess: 'current_guess (your best point now: lat, lng)',
+  summary: 'summary (first-person recap)',
 };
 
 function consequence(missing: readonly MissingField[]): string {
   const notes: string[] = [];
-  if (missing.includes('finding')) notes.push('шаг пометят «вывод не записан»');
+  if (missing.includes('finding')) notes.push('the step will say “no finding recorded”');
   if (missing.includes('current_guess')) {
-    notes.push('точка останется прежней, шаг покажет «новая точка не записана»');
+    notes.push('the point will stay the same and the step will say “no new point recorded”');
   }
-  if (missing.includes('summary')) notes.push('итог останется пустым');
+  if (missing.includes('summary')) notes.push('the summary will stay blank');
   return notes.join(', ');
 }
 
@@ -56,10 +56,10 @@ export function correctionText(tool: string, missing: readonly MissingField[]): 
   const names = missing.join(', ');
   const effects =
     tool === 'final_guess'
-      ? 'Догадка ещё не записана окончательной, координаты сохранены как промежуточная точка.'
-      : 'Кадр не запрошен, ход не списан. Для исправления возьмите новый operation_id.';
-  const retry = `Исправление одно на шаг: следующий вызов примут, ${consequence(missing)}.`;
-  return `Вызов ${tool} отклонён: не хватает ${missing.length > 1 ? 'полей' : 'поля'} ${list}. Повторите тот же вызов и добавьте ${names}. ${effects} ${retry} [${JOURNAL_FIELD_MISSING_CODE}]`;
+      ? 'The guess is not final yet. The coordinates were saved as a provisional point.'
+      : 'No frame requested, no turn spent. Use a new operation_id for the correction.';
+  const retry = `One correction per step: the next call will be accepted. If still missing, ${consequence(missing)}.`;
+  return `Call to ${tool} rejected: missing ${missing.length > 1 ? 'fields' : 'field'}: ${list}. Repeat the same call and add ${names}. ${effects} ${retry} [${JOURNAL_FIELD_MISSING_CODE}]`;
 }
 
 /**

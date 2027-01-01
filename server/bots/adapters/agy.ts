@@ -136,17 +136,17 @@ export const agyAdapter: HarnessAdapter = {
     if (!ver.found) {
       return formatUnavailable(
         meta,
-        'CLI `agy` не найден в PATH',
-        'Установите Antigravity CLI (`agy`) и выполните вход',
+        '`agy` not found in PATH',
+        'Install Antigravity CLI (`agy`) and sign in',
       );
     }
     if (ver.status !== 0) {
-      return formatUnavailable(meta, 'Ошибка запуска `agy --version`', 'agy');
+      return formatUnavailable(meta, 'Failed to run `agy --version`', 'agy');
     }
     const tup = parseSemverTuple(ver.stdout);
     const versionWarning =
       tup && (tup[0] < 1 || (tup[0] === 1 && tup[1] < 5))
-        ? `Рекомендуется agy >= 1.5 (обнаружено ${tup.join('.')})`
+        ? `Recommended: agy >= 1.5 (found ${tup.join('.')})`
         : undefined;
 
     const modelsProbe = probe(meta.binary, ['models'], 4000);

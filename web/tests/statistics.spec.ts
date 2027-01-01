@@ -227,7 +227,7 @@ async function inspectArchiveJournal(page: Page, replay: Locator): Promise<void>
     'true',
   );
   const journal = reader.getByRole('article', { name: 'Мысли Клод' });
-  await expect(journal.getByText(/^Я увидел/)).toBeVisible();
+  await expect(journal.getByText(/^I saw/)).toBeVisible();
   await journal.getByRole('button', { name: /^Ход за ходом/ }).click();
   await expect(journal.getByRole('heading', { name: 'Первый взгляд' })).toBeVisible();
   await expect(journal.getByText('Вывод:', { exact: true }).first()).toBeVisible();

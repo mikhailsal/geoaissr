@@ -20,7 +20,7 @@ export interface FrameRecord {
   heading: number;
   /** Straight-line metres from the start; 0 for a frame taken at the start. */
   fromStartM: number;
-  /** Compass word of the direction from the start to the frame's place («С», «ЮВ»). */
+  /** Compass word of the direction from the start to the frame's place («N», «SE»). */
   fromStartDir: string | null;
 }
 
@@ -162,10 +162,10 @@ export function wakeReportWaiters(s: SessionState): void {
   for (const wake of s.reportWaiters.splice(0)) wake();
 }
 
-/** «кадр 7» or «кадр 7, 640 м к СВ от старта» for a frame taken away from the start. */
+/** «frame 7» or «frame 7, 640 m NE from the start» for a frame taken away from the start. */
 export function frameNote(s: SessionState, n: number): string {
   const frame = s.frames.find((f) => f.n === n);
-  if (!frame || frame.fromStartM <= 0) return `кадр ${n}`;
-  const where = frame.fromStartDir ? ` к ${frame.fromStartDir}` : '';
-  return `кадр ${n}, ${Math.round(frame.fromStartM)} м${where} от старта`;
+  if (!frame || frame.fromStartM <= 0) return `frame ${n}`;
+  const where = frame.fromStartDir ? ` ${frame.fromStartDir}` : '';
+  return `frame ${n}, ${Math.round(frame.fromStartM)} m${where} from the start`;
 }

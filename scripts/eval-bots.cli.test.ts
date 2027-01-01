@@ -36,7 +36,7 @@ test('a manifest without a frame licence exits 2 with one line naming the spot',
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-eval-cli-'));
   try {
     const imagePaths = ['0.jpg', '1.jpg', '2.jpg', '3.jpg'];
-    const spot = { id: 'spot-a', countryNameRu: 'Польша', lat: 1, lng: 2, imagePaths };
+    const spot = { id: 'spot-a', countryName: 'Poland', lat: 1, lng: 2, imagePaths };
     writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify([spot]));
     const out = path.join(dir, 'out');
     const res = runCli(['--dataset', dir, '--repeats', '1', '--out', out]);
@@ -111,7 +111,7 @@ test('a missing harness CLI is an infra error: exit 1, GEO_EVAL_HARNESS_FAILED, 
       JSON.stringify([
         {
           id: 'spot-a',
-          countryNameRu: 'Польша',
+          countryName: 'Poland',
           lat: 1,
           lng: 2,
           imagePaths: names,

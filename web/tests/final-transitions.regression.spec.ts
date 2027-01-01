@@ -66,7 +66,7 @@ test('final navigation sends bot details on demand and opens lobby controls befo
     await cell.click();
     const hostReader = host.getByRole('dialog', { name: 'Рассуждения ИИ' });
     const hostCard = hostReader.getByRole('article', { name: 'Мысли Клод' });
-    await expect(hostCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
+    await expect(hostCard.getByText(/I saw road markings/)).toBeVisible();
     await hostCard.getByRole('button', { name: 'свернуть' }).click();
     await expect(hostReader).toHaveCount(0);
     await expect(cell).toBeFocused();
@@ -80,7 +80,7 @@ test('final navigation sends bot details on demand and opens lobby controls befo
     await answer.click();
     const guestReader = guest.getByRole('dialog', { name: 'Рассуждения ИИ' });
     const guestCard = guestReader.getByRole('article', { name: 'Мысли Клод' });
-    await expect(guestCard.getByText(/Я увидел дорожную разметку/)).toBeVisible();
+    await expect(guestCard.getByText(/I saw road markings/)).toBeVisible();
     await guestCard.getByRole('button', { name: 'свернуть' }).click();
     await expect(guestReader).toHaveCount(0);
     await expect(answer).toBeFocused();

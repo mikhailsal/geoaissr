@@ -28,7 +28,7 @@ test('dataset service renders look crops and rejects move', async () => {
         lat: 0,
         lng: 0,
         countryId: 'X',
-        countryNameRu: 'Т',
+        countryNameRu: 'T',
         map: 'standard',
         region: 'world',
         fakeSceneIndex: 0,
@@ -36,10 +36,10 @@ test('dataset service renders look crops and rejects move', async () => {
       size: 256,
     });
     expect(observed.map((v) => v.label)).toEqual([
-      'Старт: 100° В',
-      'Старт: 190° Ю',
-      'Старт: 280° З',
-      'Старт: 10° С',
+      'Start: 100° E',
+      'Start: 190° S',
+      'Start: 280° W',
+      'Start: 10° N',
     ]);
     const look = await svc.getLookView({
       panoId: 'p',
@@ -53,7 +53,7 @@ test('dataset service renders look crops and rejects move', async () => {
     });
     const meta = await sharp(look.jpeg).metadata();
     expect([meta.width, meta.height]).toEqual([256, 256]);
-    expect(look.label).toBe('Взгляд: 110° В');
+    expect(look.label).toBe('Look: 110° E');
     let moveFailed = false;
     await svc
       .getMoveView({
@@ -102,7 +102,7 @@ test('prepareStartViews rejects a frame that does not decode', async () => {
       lat: 0,
       lng: 0,
       countryId: 'X',
-      countryNameRu: 'Т',
+      countryNameRu: 'T',
       map: 'standard' as const,
       region: 'world' as const,
       fakeSceneIndex: 0,

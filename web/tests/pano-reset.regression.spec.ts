@@ -28,6 +28,7 @@ const loadingView: ClientViewState = {
   moveEnabled: true,
   map: 'standard',
   region: 'world',
+  replyLanguage: 'en',
   aiWaitWindowSec: 0,
   showMatchStandings: false,
   pauseEveryRounds: 1,

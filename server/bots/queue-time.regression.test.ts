@@ -35,8 +35,8 @@ test.each([
       current_guess: { lat: 10, lng: 20 },
     });
     expect(guesses).toEqual([false]);
-    expect(result.text).toContain(`Осталось времени: ${seconds} с.`);
-    expect(result.text.includes('Немедленно отправь')).toBe(urgent);
+    expect(result.text).toContain(`Time left: ${seconds} s.`);
+    expect(result.text.includes('Submit your best guess immediately')).toBe(urgent);
   } finally {
     queue.abort('test cleanup');
   }
@@ -48,8 +48,8 @@ test.each(['final', 'abort'] as const)('no urgent advice after %s', async (state
     if (state === 'abort') queue.abort('test cancellation');
     const result = await queue.dispatch('final_guess', { lat: 10, lng: 20, summary: 'Road' });
     expect(guesses).toEqual(state === 'final' ? [true] : []);
-    expect(result.text).not.toContain('Немедленно отправь');
-    expect(result.text).not.toContain('Продолжай исследование');
+    expect(result.text).not.toContain('Submit your best guess immediately');
+    expect(result.text).not.toContain('Keep exploring');
     expect(result.isError).toBe(state === 'abort' ? true : undefined);
   } finally {
     queue.abort('test cleanup');

@@ -1,5 +1,6 @@
 import type { BotTokenUsage } from '../../../shared/bot-results.ts';
 import type { RoundTarget } from '../../engine/types.ts';
+import { isoCodesOfCountryIds } from '../../maps/countries.ts';
 import { cleanupBotHandle } from '../process.ts';
 import type { Question } from './broker.ts';
 import { reportRoleUsage, runIds, type DetectiveRun } from './run.ts';
@@ -33,18 +34,20 @@ function fakeUsage(inputTokens: number, outputTokens: number): BotTokenUsage {
 
 const FAKE_REPORT = {
   sections: {
-    texts: [{ text: '«MAGAZIN 24» — вывеска над входом в одноэтажное здание', frame: 2 }],
-    road: [
-      { text: 'Сторона движения: правая — машины стоят вдоль правого края', frame: 1 },
-      { text: 'Дорога идёт: на север и на юг; на севере видны дома', frame: 1 },
-      { text: 'Асфальт, белая прерывистая осевая линия', frame: 3 },
+    texts: [
+      { text: '«MAGAZIN 24» — sign above the entrance to a single-storey building', frame: 2 },
     ],
-    vehicles: [{ text: 'Светлый седан, номер размыт', frame: 2 }],
-    poles_signs: [{ text: 'Бетонные столбы с тремя проводами вдоль дороги', frame: 4 }],
-    buildings: [{ text: 'Одноэтажные дома со скатными крышами', frame: 2 }],
+    road: [
+      { text: 'Driving side: right — cars parked along the right edge', frame: 1 },
+      { text: 'Road runs: north and south; houses visible to the north', frame: 1 },
+      { text: 'Asphalt, dashed white centre line', frame: 3 },
+    ],
+    vehicles: [{ text: 'Light-coloured sedan, blurred plate', frame: 2 }],
+    poles_signs: [{ text: 'Concrete poles with three wires along the road', frame: 4 }],
+    buildings: [{ text: 'Single-storey houses with pitched roofs', frame: 2 }],
     nature: [
-      { text: 'Солнце: на юге, высоко', frame: 3 },
-      { text: 'Лиственные деревья, трава вдоль обочин', frame: 4 },
+      { text: 'Sun: high in the south', frame: 3 },
+      { text: 'Deciduous trees, grass along the shoulders', frame: 4 },
     ],
     unusual: [],
   },
@@ -65,14 +68,14 @@ async function fakeAnswer(
     if (moved.isError) return { n, value: 'no_road' };
     return {
       n,
-      value: 'Перекрёсток с синим указателем, дальше ряд одноэтажных домов.',
+      value: 'Junction with a blue sign, then a row of single-storey houses.',
       confidence: 'sure',
       frame: lastFrame(),
     };
   }
   // One text stays unreadable and one answer is unsure, so the card shows both marks.
   if (q.kind === 'text') {
-    return q.target.includes('вывеска')
+    return q.target.includes('sign')
       ? {
           n,
           value: 'MAGAZIN 24 | +00 555 0100',
@@ -81,12 +84,12 @@ async function fakeAnswer(
         }
       : { n, value: 'unreadable' };
   }
-  if (q.topic.includes('почва')) {
-    return { n, value: 'Обочина из светлого гравия.', confidence: 'unsure', frame: lastFrame() };
+  if (q.topic.includes('soil')) {
+    return { n, value: 'The shoulder is light gravel.', confidence: 'unsure', frame: lastFrame() };
   }
   return {
     n,
-    value: 'Белая прерывистая осевая, сплошные краевые линии.',
+    value: 'Dashed white centre line, solid edge lines.',
     confidence: 'sure',
     frame: lastFrame(),
   };
@@ -125,36 +128,39 @@ async function runFakeEyes(run: DetectiveRun, stepDelayMs: number): Promise<void
 function fakeAsks(run: DetectiveRun): Array<Record<string, unknown>> {
   const { target } = run.params;
   const second: Question = run.canMove
-    ? { kind: 'drive', heading: 0, distance_m: 400, topic: 'указатели и таблички с названиями' }
-    : { kind: 'describe', topic: 'столбы и провода: форма опор и число проводов' };
+    ? { kind: 'drive', heading: 0, distance_m: 400, topic: 'direction signs and nameplates' }
+    : { kind: 'describe', topic: 'poles and wires: pole shape and wire count' };
   return [
     {
       hypothesis:
-        'Правостороннее движение и латиница оставляют несколько версий; их разделят разметка и текст на вывеске.',
-      finding: 'Из отчёта: движение правостороннее, вывеска латиницей, солнце на юге.',
+        'Right-hand traffic and Latin script fit several places. Road markings and sign text should narrow it down.',
+      finding:
+        'The report shows right-hand traffic, Latin script on a sign and the sun to the south.',
       current_guess: near(target, 1.5),
       requests: [
-        { kind: 'describe', topic: 'дорожная разметка: цвет осевой и краевых линий' },
-        { kind: 'text', target: `вывеска над входом, кадр ${target.nmpzFrame ? 1 : 2}` },
+        { kind: 'describe', topic: 'road markings: centre and edge line colours' },
+        { kind: 'text', target: `sign above the entrance, frame ${target.nmpzFrame ? 1 : 2}` },
       ],
     },
     {
-      hypothesis: 'Разметка подходит к обеим версиям; нужен указатель с названием.',
-      finding: 'Осевая белая и прерывистая, краевые сплошные: соседний регион подходит хуже.',
+      hypothesis: 'The markings fit both theories. I need a place name on a sign.',
+      finding:
+        'The dashed white centre line and solid edge lines make the neighbouring region less likely.',
       shifts: [
-        { version: 'Соседний регион', effect: 'weaker', because: 'Разметка другого образца.' },
+        { version: 'Neighbouring region', effect: 'weaker', because: 'Different road markings.' },
       ],
       current_guess: near(target, 0.8),
-      requests: [second, { kind: 'text', target: 'номер ближайшей машины' }],
+      requests: [second, { kind: 'text', target: 'plate of the nearest car' }],
     },
     {
-      hypothesis: 'Версия держится на цвете обочин; проверяю его ещё раз перед ответом.',
+      hypothesis:
+        'My theory depends on the colour of the shoulders. I will check it again before guessing.',
       finding: target.nmpzFrame
-        ? 'В единственном кадре видны провода и опоры; номер машины не разобрать.'
-        : 'Новое место показало синий указатель и такие же дома; номер машины не разобрать.',
+        ? 'The single frame shows wires and poles. The plate is unreadable.'
+        : 'The new position showed a blue sign and similar houses. The plate is unreadable.',
       current_guess: near(target, 0.5),
       control: true,
-      requests: [{ kind: 'describe', topic: 'почва и обочины: цвет' }],
+      requests: [{ kind: 'describe', topic: 'soil and shoulders: colour' }],
     },
   ];
 }
@@ -176,14 +182,22 @@ export async function runFakeBrain(run: DetectiveRun, stepDelayMs: number): Prom
     await call('ask', ask);
   }
   await pause(stepDelayMs);
-  const summary = `Я не видел кадров: по отчёту напарника и его ответам остановился на версии «${target.countryNameRu}» и проверил решающий признак ещё раз.`;
+  const [iso = target.countryId] = isoCodesOfCountryIds([target.countryId]);
+  const country =
+    iso && /^[A-Z]{2}$/u.test(iso)
+      ? (new Intl.DisplayNames('en', { type: 'region' }).of(iso) ?? iso)
+      : 'this region';
+  const summary = `I saw no frames. From my partner’s report and answers I settled on ${country} and rechecked the decisive clue.`;
   await call('final_guess', {
     ...near(target, 0.4),
     confidence: 'country',
-    clue: 'Разметка и столбы местного образца, вывеска латиницей.',
-    finding: 'Контрольная проверка подтвердила цвет обочин.',
+    clue: 'Road markings and poles match the local style, and the sign uses Latin script.',
+    finding: 'The control check confirmed the colour of the shoulders.',
     summary,
-    quip: slot.personalityPreset === 'braggart' ? 'Я и не глядя угадал!' : 'Спасибо глазам.',
+    quip:
+      slot.personalityPreset === 'braggart'
+        ? 'I got it without even looking!'
+        : 'Thanks to my eyes.',
   });
   return s.final;
 }
@@ -208,7 +222,7 @@ export function startFakeDetective(run: DetectiveRun): void {
         type: 'bot_finished',
         ...ids,
         aborted: !final,
-        reason: final ? 'завершил ход' : 'вышел без ответа',
+        reason: final ? 'finished turn' : 'exited without an answer',
       });
     })
     .catch((err: unknown) => {
@@ -218,7 +232,7 @@ export function startFakeDetective(run: DetectiveRun): void {
         type: 'bot_finished',
         ...ids,
         aborted: true,
-        reason: 'сбой имитации',
+        reason: 'simulation failed',
         diagnosticsTail: tail,
       });
     })

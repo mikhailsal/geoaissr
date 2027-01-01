@@ -435,6 +435,7 @@ export type EngineEffect =
       gen: number;
       roundNumber: number;
       bots: BotSlotConfig[];
+      replyLanguage: SettingsFile['replyLanguage'];
       moveEnabled: boolean;
     }
   | { type: 'release_bot_observe'; matchId: string; gen: number; roundNumber: number }

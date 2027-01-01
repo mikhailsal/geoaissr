@@ -40,7 +40,7 @@ export interface BotTurnThumbView {
   thumbUrl: string;
   fullUrl?: string;
   replay?: ReplayFrame;
-  /** Detective: the number the eyes know this frame by («кадр 5»). */
+  /** Detective: the number the eyes know this frame by (“frame 5”). */
   n?: number;
   /**
    * `distanceM` is set on a long move: the road distance it covered, in metres. `fromStartM` is

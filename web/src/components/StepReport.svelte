@@ -17,7 +17,7 @@
       <h5>{group.title}</h5>
       <ul>
         {#each group.lines as line, index (`${group.id}-${index}`)}
-          <li>{line.text} <span class="ref">(кадр {line.frame})</span></li>
+          <li><bdi dir="auto">{line.text}</bdi> <span class="ref">(кадр {line.frame})</span></li>
         {/each}
       </ul>
     </div>

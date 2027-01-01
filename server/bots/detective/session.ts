@@ -49,13 +49,13 @@ function dispatchBrain(s: SessionState, tool: string, args: unknown): Promise<To
     case 'final_guess':
       return handleFinalGuess(s, args);
     default:
-      return Promise.resolve(errorReply(`Инструмент ${tool} недоступен мозгу.`));
+      return Promise.resolve(errorReply(`Tool ${tool} is unavailable to the brain.`));
   }
 }
 
 function dispatchEyes(s: SessionState, tool: string, args: unknown): Promise<ToolReply> {
   if (s.opts.target.nmpzFrame && (tool === 'look' || tool === 'move')) {
-    return Promise.resolve(errorReply('В NMPZ доступен только общий кадр.'));
+    return Promise.resolve(errorReply('Only the shared frame is available in NMPZ.'));
   }
   switch (tool) {
     case 'observe':
@@ -71,7 +71,7 @@ function dispatchEyes(s: SessionState, tool: string, args: unknown): Promise<Too
     case 'answer':
       return Promise.resolve(handleAnswer(s, args));
     default:
-      return Promise.resolve(errorReply(`Инструмент ${tool} недоступен глазам.`));
+      return Promise.resolve(errorReply(`Tool ${tool} is unavailable to the eyes.`));
   }
 }
 

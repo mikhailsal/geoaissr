@@ -22,7 +22,7 @@ import { connectBridgeMcp, type McpToolCallResult } from './fake-harness.ts';
 
 const SLOT: BotSlotConfig = {
   id: 'slot-d',
-  name: 'Сыщик',
+  name: 'Sleuth',
   color: 'p-4',
   harness: 'claude',
   model: 'claude-haiku-5-5',
@@ -165,7 +165,7 @@ async function withDetective(
 test('the fake pair plays a whole round through the real session', async () => {
   await withDetective({ fakeMode: true }, async ({ dir, events }) => {
     const finished = await waitFinished(events);
-    expect(finished).toMatchObject({ aborted: false, reason: 'завершил ход' });
+    expect(finished).toMatchObject({ aborted: false, reason: 'finished turn' });
     const steps = foldJournal(events);
     expect(steps.map((s) => [s.index, s.kind, s.findingState])).toEqual([
       [0, 'observe', 'recorded'],
@@ -177,7 +177,7 @@ test('the fake pair plays a whole round through the real session', async () => {
     expect(steps[0]?.frames.map((f) => f.n)).toEqual([1, 2, 3, 4, 5]);
     expect(steps[0]?.report?.[0]).toEqual({
       section: 'texts',
-      text: '«MAGAZIN 24» — вывеска над входом в одноэтажное здание',
+      text: '«MAGAZIN 24» — sign above the entrance to a single-storey building',
       frame: 2,
     });
     expect(steps[1]?.requests?.map((r) => [r.kind, r.status])).toEqual([
@@ -197,7 +197,7 @@ test('the fake pair plays a whole round through the real session', async () => {
     const guesses = events.filter((e) => e.type === 'bot_guess_recorded');
     expect(guesses.map((g) => g.finalized)).toEqual([false, false, false, true]);
     expect(guesses.at(-1)?.guess).toMatchObject({ confidence: 'country' });
-    expect(guesses.at(-1)?.guess.clue).toContain('Разметка');
+    expect(guesses.at(-1)?.guess.clue).toContain('Road markings');
     // The badge shows the sum of both processes; the card can split it by role.
     const accounting = events.filter((e) => e.type === 'bot_accounting').at(-1)?.accounting;
     expect(accounting?.tokenUsage?.totalTokens).toBe(7720);
@@ -215,8 +215,8 @@ const SLEEP: CustomBotLaunchBuilder = ({ workDir }) => ({
 
 const REPORT = {
   sections: {
-    texts: [{ text: '«BÄCKEREI» — вывеска на немецкой улице', frame: 2 }],
-    road: [{ text: 'Сторона движения: правая — машины стоят справа', frame: 1 }],
+    texts: [{ text: '«BÄCKEREI» — sign on a German street', frame: 2 }],
+    road: [{ text: 'Driving side: right — cars parked on the right', frame: 1 }],
   },
 };
 
@@ -252,10 +252,10 @@ test('each role sees only its own tools over the bridge, and the brain gets no i
       // A token is bound to its role: the brain's cannot reach the camera.
       const stolen = await brain.callTool('observe', {});
       expect(stolen.isError).toBe(true);
-      expect(textOf(stolen)).toContain('недоступен мозгу');
+      expect(textOf(stolen)).toContain('unavailable to the brain');
       expect((await eyes.callTool('report', REPORT)).isError ?? false).toBe(false);
       const briefing = await brain.callTool('briefing', {});
-      expect(textOf(briefing)).toContain('«BÄCKEREI» — вывеска на […] улице (кадр 2)');
+      expect(textOf(briefing)).toContain('«BÄCKEREI» — sign on a […] street (frame 2)');
       expect(briefing.content.every((c) => c.type === 'text')).toBe(true);
     } finally {
       await Promise.all([eyes.close(), brain.close()].map((p) => p.catch(() => undefined)));
@@ -284,7 +284,7 @@ test('the bridge hides the drive from both roles when movement is off', async ()
       await eyes.callTool('observe', {});
       const moved = await eyes.callTool('move', { heading: 0, operation_id: 'a1' });
       expect(moved.isError).toBe(true);
-      expect(textOf(moved)).toContain('Движение выключено');
+      expect(textOf(moved)).toContain('Movement is disabled');
     } finally {
       await Promise.all([eyes.close(), brain.close()].map((p) => p.catch(() => undefined)));
     }
@@ -314,14 +314,14 @@ function scriptedCli(
   ].join('\n');
 }
 
-const GUESS = `{ lat: 48.1, lng: 11.5, summary: 'Я прочитал отчёт.', finding: 'Вывеска решила.', confidence: 'region', clue: 'Вывеска.' }`;
+const GUESS = `{ lat: 48.1, lng: 11.5, summary: 'I read the report.', finding: 'The sign settled it.', confidence: 'region', clue: 'The sign.' }`;
 const EYES_BODY = `await call('observe');
    await call('report', ${JSON.stringify(REPORT)});
-   for (;;) { const r = await call('next_request'); if (r.text.includes('Раунд окончен')) break; }`;
+   for (;;) { const r = await call('next_request'); if (r.text.includes('Round over')) break; }`;
 const EYES_CLI = scriptedCli(EYES_BODY, { input: 400, output: 40 });
 /** The brain reads the report and guesses twice: the first call gets the control reminder. */
 const BRAIN_CLI = scriptedCli(
-  `for (;;) { const r = await call('briefing'); if (!r.text.includes('ещё не готов')) break; }
+  `for (;;) { const r = await call('briefing'); if (!r.text.includes('not ready yet')) break; }
    await call('final_guess', ${GUESS});
    await call('final_guess', ${GUESS});`,
   { input: 250, output: 60 },
@@ -338,7 +338,7 @@ test('two processes play a round; the bot finishes after both, with the tokens o
   const launch = cliLaunch({ brain: BRAIN_CLI, eyes: EYES_CLI });
   await withDetective({ fakeMode: false, launch }, async ({ dir, events }) => {
     const finished = await waitFinished(events);
-    expect(finished).toMatchObject({ aborted: false, reason: 'завершил ход' });
+    expect(finished).toMatchObject({ aborted: false, reason: 'finished turn' });
     const accounting = events.filter((e) => e.type === 'bot_accounting');
     // The eyes exited on their own before the bot was reported as finished.
     expect(accounting).toHaveLength(2);
@@ -363,7 +363,7 @@ test('two processes play a round; the bot finishes after both, with the tokens o
 test('when the eyes exit early the brain is told at once and still guesses', async () => {
   const brain = scriptedCli(
     `const briefing = await call('briefing');
-     if (!briefing.text.includes('процесс напарника завершился')) process.exit(3);
+     if (!briefing.text.includes('your partner’s process exited')) process.exit(3);
      await call('final_guess', ${GUESS});`,
     { input: 100, output: 20 },
   );
@@ -371,7 +371,7 @@ test('when the eyes exit early the brain is told at once and still guesses', asy
   const launch = cliLaunch({ brain, eyes });
   await withDetective({ fakeMode: false, launch }, async ({ events }) => {
     const finished = await waitFinished(events);
-    expect(finished).toMatchObject({ aborted: false, reason: 'завершил ход' });
+    expect(finished).toMatchObject({ aborted: false, reason: 'finished turn' });
     const accounting = events.filter((e) => e.type === 'bot_accounting').at(-1)?.accounting;
     expect(accounting?.tokenUsage?.totalTokens).toBe(175);
   });
@@ -382,7 +382,7 @@ test('a brain that exits without a guess ends the bot as aborted and stops the e
   const launch = cliLaunch({ brain, eyes: EYES_CLI });
   await withDetective({ fakeMode: false, launch }, async ({ events }) => {
     const finished = await waitFinished(events);
-    expect(finished).toMatchObject({ aborted: true, reason: 'вышел без ответа' });
+    expect(finished).toMatchObject({ aborted: true, reason: 'exited without an answer' });
     // The eyes were told the round is over, exited on their own and reported their tokens.
     const accounting = events.filter((e) => e.type === 'bot_accounting').at(-1)?.accounting;
     expect(accounting?.roleUsage?.eyes?.totalTokens).toBe(440);
@@ -397,7 +397,7 @@ test('a role whose CLI cannot start fails the launch once and stops the other ro
   await withDetective({ fakeMode: false, launch }, async ({ events }) => {
     const finished = await waitFinished(events);
     expect(finished).toMatchObject({ aborted: true, reason: 'сбой запуска' });
-    expect(finished.diagnosticsTail).toContain('не удалось запустить процесс (eyes)');
+    expect(finished.diagnosticsTail).toContain('failed to launch process (eyes)');
     // Nothing more may arrive: the brain is stopped with a 500 ms grace, and its exit must not
     // report the bot as finished a second time. Absence can only be checked after that grace.
     await Bun.sleep(700);
@@ -459,7 +459,7 @@ test('an agy brain whose guard left no record is flagged; one with a record is n
   const brain = (guarded: boolean): string =>
     scriptedCli(
       `${guarded ? AUDIT : ''}
-       for (;;) { const r = await call('briefing'); if (!r.text.includes('ещё не готов')) break; }
+       for (;;) { const r = await call('briefing'); if (!r.text.includes('not ready yet')) break; }
        await call('final_guess', ${GUESS});
        await call('final_guess', ${GUESS});`,
       { input: 250, output: 60 },

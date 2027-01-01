@@ -112,7 +112,7 @@
                 >{/if}
             </div>
           {/if}
-          {#if thumb.hypothesis}<p>{thumb.hypothesis}</p>{/if}
+          {#if thumb.hypothesis}<p dir="auto">{thumb.hypothesis}</p>{/if}
         </div>
       </div>
     {/each}

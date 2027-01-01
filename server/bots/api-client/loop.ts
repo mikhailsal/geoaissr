@@ -34,7 +34,7 @@ class LateGuess {
       return {
         ...result,
         images: [],
-        text: `Повтор операции. Камера не изменилась.${result.timing}`,
+        text: `Repeated operation. The camera has not changed.${result.timing}`,
       };
     }
     this.operations.add(args.operation_id);
@@ -48,7 +48,7 @@ class LateGuess {
     };
     const point = parseCurrentGuessInput(args.current_guess);
     if (!point || !this.checkpointAllowed || this.operations.has(args.operation_id))
-      return 'Времени на новый кадр нет.';
+      return 'No time for another frame.';
     return { ...call, function: { name: 'final_guess', arguments: JSON.stringify(point) } };
   }
 }

@@ -53,7 +53,7 @@ function setup(
 }
 
 const POINT = { lat: 10, lng: 20 };
-const FULL = { heading: 90, hypothesis: 'знак', finding: 'Кириллица', current_guess: POINT };
+const FULL = { heading: 90, hypothesis: 'sign', finding: 'Cyrillic', current_guess: POINT };
 
 test('the first call after observe attaches its finding and point to the observe step', async () => {
   const { queue, seen } = setup();
@@ -61,7 +61,7 @@ test('the first call after observe attaches its finding and point to the observe
   const res = await queue.dispatch('look', FULL);
   expect(res.isError).toBeUndefined();
   expect(seen.findings).toEqual([
-    { turn: 0, finding: 'Кириллица', findingState: 'recorded', currentGuess: POINT },
+    { turn: 0, finding: 'Cyrillic', findingState: 'recorded', currentGuess: POINT },
   ]);
   expect(seen.guesses).toMatchObject([{ ...POINT, finalized: false }]);
 });
@@ -70,14 +70,14 @@ test('the next call attaches its finding to the previous paid step', async () =>
   const { queue, seen } = setup();
   await queue.dispatch('observe', {});
   await queue.dispatch('look', FULL);
-  await queue.dispatch('move', { ...FULL, finding: 'Дорога слева', shifts: [] });
-  expect(seen.findings.at(-1)).toMatchObject({ turn: 1, finding: 'Дорога слева' });
+  await queue.dispatch('move', { ...FULL, finding: 'Road on the left', shifts: [] });
+  expect(seen.findings.at(-1)).toMatchObject({ turn: 1, finding: 'Road on the left' });
 });
 
 test('shifts travel with the finding', async () => {
   const { queue, seen } = setup();
   await queue.dispatch('observe', {});
-  const shift = { version: 'Польша', effect: 'excluded' as const, because: 'Кириллица' };
+  const shift = { version: 'Poland', effect: 'excluded' as const, because: 'Cyrillic' };
   await queue.dispatch('look', { ...FULL, shifts: [shift] });
   expect(seen.findings[0]?.shifts).toEqual([shift]);
 });
@@ -85,7 +85,7 @@ test('shifts travel with the finding', async () => {
 test('a missing finding is bounced once without charging, then accepted and marked', async () => {
   const { queue, seen } = setup();
   await queue.dispatch('observe', {});
-  const args = { heading: 90, hypothesis: 'знак', current_guess: POINT };
+  const args = { heading: 90, hypothesis: 'sign', current_guess: POINT };
   const bounced = await queue.dispatch('look', args);
   expect(bounced.isError).toBe(true);
   expect(bounced.text).toContain('finding');
@@ -103,7 +103,7 @@ test('a missing current_guess is bounced once and the previous checkpoint is kep
   const { queue, seen } = setup();
   await queue.dispatch('observe', {});
   await queue.dispatch('look', FULL);
-  const args = { heading: 0, hypothesis: 'ещё', finding: 'Вывод' };
+  const args = { heading: 0, hypothesis: 'more', finding: 'Finding' };
   const bounced = await queue.dispatch('look', args);
   expect(bounced.isError).toBe(true);
   expect(bounced.text).toContain('current_guess');
@@ -128,11 +128,11 @@ test('the correction allowance is per call: the next call is checked afresh', as
 test('an incomplete final saves a checkpoint, asks once, then closes as final', async () => {
   const { queue, seen } = setup();
   await queue.dispatch('observe', {});
-  const partial = await queue.dispatch('final_guess', { lat: 3, lng: 4, finding: 'Вывод' });
+  const partial = await queue.dispatch('final_guess', { lat: 3, lng: 4, finding: 'Finding' });
   expect(partial.isError).toBe(true);
   expect(partial.text).toContain('summary');
   expect(seen.guesses).toMatchObject([{ lat: 3, lng: 4, finalized: false }]);
-  const again = await queue.dispatch('final_guess', { lat: 3, lng: 4, finding: 'Вывод' });
+  const again = await queue.dispatch('final_guess', { lat: 3, lng: 4, finding: 'Finding' });
   expect(again.isError).toBeUndefined();
   expect(seen.guesses.at(-1)?.finalized).toBe(true);
 });
@@ -144,12 +144,12 @@ test('a complete final stores the summary and attaches the last finding', async 
   const res = await queue.dispatch('final_guess', {
     lat: 3,
     lng: 4,
-    finding: 'Последний кадр',
-    summary: 'Я выбрал север.',
+    finding: 'Last frame',
+    summary: 'I chose the north.',
   });
   expect(res.isError).toBeUndefined();
-  expect(seen.guesses.at(-1)).toMatchObject({ finalized: true, summary: 'Я выбрал север.' });
-  expect(seen.findings.at(-1)).toMatchObject({ turn: 1, finding: 'Последний кадр' });
+  expect(seen.guesses.at(-1)).toMatchObject({ finalized: true, summary: 'I chose the north.' });
+  expect(seen.findings.at(-1)).toMatchObject({ turn: 1, finding: 'Last frame' });
 });
 
 test('draft_guess and submit_guess are unknown tools', async () => {
@@ -157,7 +157,7 @@ test('draft_guess and submit_guess are unknown tools', async () => {
   for (const name of ['draft_guess', 'submit_guess']) {
     const res = await queue.dispatch(name, { lat: 1, lng: 2, summary: 'x' });
     expect(res.isError).toBe(true);
-    expect(res.text).toContain('Неизвестный инструмент');
+    expect(res.text).toContain('Unknown tool');
   }
 });
 
@@ -171,18 +171,18 @@ test('without the completeness switch nothing is bounced', async () => {
 test('the correction template names the tool, field, retry bound and the stable code', () => {
   for (const tool of ['look', 'move']) {
     const text = correctionText(tool, ['finding']);
-    expect(text).toContain(`Вызов ${tool} отклонён`);
-    expect(text).toContain('finding (что показал предыдущий кадр)');
-    expect(text).toContain('ход не списан');
-    expect(text).toContain('«вывод не записан»');
+    expect(text).toContain(`Call to ${tool} rejected`);
+    expect(text).toContain('finding (what the previous frame showed)');
+    expect(text).toContain('no turn spent');
+    expect(text).toContain('“no finding recorded”');
     expect(text.endsWith('[GEO_BOT_JOURNAL_FIELD_MISSING]')).toBe(true);
   }
   const final = correctionText('final_guess', ['summary', 'finding']);
-  expect(final).toContain('Догадка ещё не записана окончательной');
-  expect(final).toContain('Исправление одно на шаг');
+  expect(final).toContain('The guess is not final yet');
+  expect(final).toContain('One correction per step');
   expect(final).toContain('summary');
   expect(final.endsWith('[GEO_BOT_JOURNAL_FIELD_MISSING]')).toBe(true);
-  expect(correctionText('look', ['current_guess'])).toContain('новая точка не записана');
+  expect(correctionText('look', ['current_guess'])).toContain('no new point recorded');
 });
 
 test('each bounce is reported once with tool, missing fields and the code', async () => {
@@ -206,10 +206,10 @@ test('a bounce lists all missing fields and the retry may supply only one of the
   const bounced = await queue.dispatch('look', { heading: 0 });
   expect(bounced.text).toContain('finding');
   expect(bounced.text).toContain('current_guess');
-  const retry = await queue.dispatch('look', { heading: 0, finding: 'Знак' });
+  const retry = await queue.dispatch('look', { heading: 0, finding: 'Sign' });
   expect(retry.isError).toBeUndefined();
   expect(seen.findings).toMatchObject([
-    { turn: 0, findingState: 'recorded', finding: 'Знак', pointMissing: true },
+    { turn: 0, findingState: 'recorded', finding: 'Sign', pointMissing: true },
   ]);
   expect(seen.guesses).toEqual([]);
 });
@@ -230,7 +230,7 @@ test('a frame-fetch failure after acceptance keeps the journal write and never d
   const { queue } = createQueue(seen, () => {
     if (!fail) return { text: 'look' };
     fail = false;
-    return { text: 'нет кадра', isError: true };
+    return { text: 'no frame', isError: true };
   });
   await queue.dispatch('observe', {});
   const failed = await queue.dispatch('look', FULL);
@@ -247,13 +247,13 @@ test('a frame-fetch failure after acceptance keeps the journal write and never d
 // Value: protects=a retry after a failed camera action may add a finding but never erases it, and final_guess still owes its summary; fails_when=the closed-step allowance waives the summary or a weaker retry overwrites the recorded finding; why_new=the fetch-failure test only retried with identical arguments; seam=none; no_claim=how models retry in practice.
 test('after a failed camera action the step keeps its finding and final_guess still owes a summary', async () => {
   const seen: Seen = { guesses: [], findings: [], looks: 0, observes: 0 };
-  const { queue } = createQueue(seen, () => ({ text: 'нет кадра', isError: true }));
+  const { queue } = createQueue(seen, () => ({ text: 'no frame', isError: true }));
   await queue.dispatch('observe', {});
   expect((await queue.dispatch('look', FULL)).isError).toBe(true);
-  await queue.dispatch('look', { heading: 90, hypothesis: 'снова' });
+  await queue.dispatch('look', { heading: 90, hypothesis: 'again' });
   expect(queue.getTurnsUsed()).toBe(0);
   expect(seen.findings).toEqual([
-    { turn: 0, findingState: 'recorded', finding: 'Кириллица', currentGuess: POINT },
+    { turn: 0, findingState: 'recorded', finding: 'Cyrillic', currentGuess: POINT },
   ]);
   const noSummary = await queue.dispatch('final_guess', POINT);
   expect(noSummary.isError).toBe(true);
@@ -264,16 +264,16 @@ test('after a failed camera action the step keeps its finding and final_guess st
 // Value: protects=a retry after a failed camera action moves the journal point together with the checkpoint, and a rejected final does not swallow the next checkpoint; fails_when=the retry's point is dropped from the journal or an earlier point is skipped as a duplicate after a rejected final; why_new=both retry paths were untested; seam=none; no_claim=the camera failure itself.
 test('a camera retry moves the journal point and a rejected final does not hide the next checkpoint', async () => {
   const seen: Seen = { guesses: [], findings: [], looks: 0, observes: 0 };
-  const { queue } = createQueue(seen, () => ({ text: 'нет кадра', isError: true }));
+  const { queue } = createQueue(seen, () => ({ text: 'no frame', isError: true }));
   const OTHER = { lat: 11, lng: 21 };
   await queue.dispatch('observe', {});
   await queue.dispatch('look', FULL);
-  await queue.dispatch('look', { heading: 90, hypothesis: 'снова', current_guess: OTHER });
+  await queue.dispatch('look', { heading: 90, hypothesis: 'again', current_guess: OTHER });
   expect(seen.findings.at(-1)).toEqual({ turn: 0, findingState: 'recorded', currentGuess: OTHER });
   expect(seen.guesses.at(-1)).toMatchObject({ ...OTHER, finalized: false });
   const rejected = await queue.dispatch('final_guess', { lat: 50, lng: 60 });
   expect(rejected.isError).toBe(true);
-  await queue.dispatch('look', { heading: 90, hypothesis: 'ещё раз', current_guess: OTHER });
+  await queue.dispatch('look', { heading: 90, hypothesis: 'one more time', current_guess: OTHER });
   expect(seen.guesses.at(-1)).toMatchObject({ ...OTHER, finalized: false });
 });
 
@@ -304,7 +304,7 @@ test('a camera call that finishes after the abort emits nothing and charges no t
   expect(res.isError).toBe(true);
   expect(queue.getTurnsUsed()).toBe(0);
   expect([seen.findings.length, seen.guesses.length]).toEqual(before);
-  await queue.dispatch('look', { ...FULL, finding: 'после конца' });
+  await queue.dispatch('look', { ...FULL, finding: 'after the end' });
   expect([seen.findings.length, seen.guesses.length]).toEqual(before);
 });
 
@@ -317,7 +317,7 @@ test('a look enqueued before the pending frame arrived records only its point', 
   await queue.dispatch('observe', {});
   const other = { lat: 5, lng: 6 };
   const first = queue.dispatch('look', FULL);
-  const second = queue.dispatch('look', { heading: 1, finding: 'слепой', current_guess: other });
+  const second = queue.dispatch('look', { heading: 1, finding: 'blind', current_guess: other });
   const results = await Promise.all([first, second]);
   expect(results.map((r) => r.isError)).toEqual([undefined, undefined]);
   expect(seen.findings).toHaveLength(2);
