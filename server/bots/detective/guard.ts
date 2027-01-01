@@ -128,14 +128,47 @@ function englishCountryNames(): string[] {
 
 interface Phrase {
   words: string[];
-  /** Mask a distinctive word, not a common one such as Island in Christmas Island. */
+  /** Keep the existing diagnostic word even when the mask covers multiple words. */
   key: number;
+  mask: number[];
 }
 
 function phraseWord(word: string): string {
   if (word === 'saint') return 'st';
   if (word === 'isles') return 'islands';
   return word;
+}
+
+// Preserve generic qualifiers and connectors unless they are the diagnostic word.
+// New in New York is masked too: these exceptions only apply inside a matched name.
+const GENERIC_PARTS = new Set([
+  'and',
+  'of',
+  'the',
+  'isle',
+  'island',
+  'islands',
+  'city',
+  'north',
+  'south',
+  'east',
+  'west',
+  'northern',
+  'southern',
+  'eastern',
+  'western',
+  'san',
+  'sao',
+  'st',
+  'sint',
+]);
+
+function makePhrase(words: string[], key: number): Phrase {
+  const mask: number[] = [];
+  words.forEach((word, index) => {
+    if (index === key || !GENERIC_PARTS.has(word)) mask.push(index);
+  });
+  return { words, key, mask };
 }
 
 function buildVocabulary() {
@@ -151,9 +184,14 @@ function buildVocabulary() {
     }
     const list = phrases.get(first) ?? [];
     const key = words.findLastIndex((word) => !['island', 'islands', 'city', 'of'].includes(word));
-    list.push({ words, key: Math.max(0, key) });
+    list.push(makePhrase(words, Math.max(0, key)));
     if (name.includes('&')) {
-      list.push({ words: words.filter((part) => part !== 'and'), key: 0 });
+      list.push(
+        makePhrase(
+          words.filter((part) => part !== 'and'),
+          0,
+        ),
+      );
     }
     phrases.set(first, list);
   }
@@ -181,7 +219,11 @@ function scriptNeighbor(tokens: Token[], index: number, text: string): boolean {
   );
 }
 
-function* placeTokens(text: string, scriptContext = false): Generator<Token> {
+function* placeTokens(
+  text: string,
+  mode: 'mask' | 'detect' = 'mask',
+  scriptContext = false,
+): Generator<Token> {
   const tokens = tokenize(text);
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
@@ -193,7 +235,14 @@ function* placeTokens(text: string, scriptContext = false): Generator<Token> {
     );
     const key = phrase && tokens[i + phrase.key];
     if (phrase && key) {
-      yield key;
+      if (mode === 'detect') {
+        yield key;
+      } else {
+        for (const offset of phrase.mask) {
+          const part = tokens[i + offset];
+          if (part) yield part;
+        }
+      }
       i += phrase.words.length - 1;
     } else if (vocabulary.places.has(word) || raw === 'US') {
       yield token;
@@ -212,7 +261,7 @@ export interface PlaceGuard {
 export function createPlaceGuard(): PlaceGuard {
   return {
     findPlaceWord(text, opts) {
-      for (const token of placeTokens(text, opts?.scriptContext)) return token.word;
+      for (const token of placeTokens(text, 'detect', opts?.scriptContext)) return token.word;
       return null;
     },
     matches: placeTokens,
