@@ -38,6 +38,10 @@
     return value === null ? '—' : formatDistance(value);
   }
 
+  function sample(label: string, count: number): string {
+    return `${label} ${formatNumber(count)} ${stats.outOf} ${formatNumber(accuracy.answered)}`;
+  }
+
   function countryRate(value: StatisticsMetrics): string {
     return value.countryAttempts
       ? `${Math.round((100 * value.countryHits) / value.countryAttempts)}%`
@@ -101,11 +105,10 @@
     <p class="muted growth-note">
       {stats.incomplete}
       {#if overview.incompleteHistory}{stats.incompleteDetail}{/if}
-      {stats.accuracySample}: {formatNumber(accuracy.scored)}
-      {stats.outOf}
-      {formatNumber(accuracy.answered)}, {stats.medianSample}: {formatNumber(accuracy.distances)}
-      {stats.outOf}
-      {formatNumber(accuracy.answered)}.
+      {sample(`${stats.accuracySample}:`, accuracy.scored)}, {sample(
+        `${stats.medianSample}:`,
+        accuracy.distances,
+      )}.
     </p>
   {/if}
   {#if overview.roundGrowthExcluded}
@@ -117,17 +120,11 @@
     <summary>{stats.scoring}</summary>
     <p>
       <strong>{stats.accuracy}</strong>
-      {stats.accuracyNote}
-      {formatNumber(accuracy.scored)}
-      {stats.outOf}
-      {formatNumber(accuracy.answered)}.
+      {sample(stats.accuracyNote, accuracy.scored)}.
     </p>
     <p>
       <strong>{stats.median}</strong>
-      {stats.medianNote}
-      {formatNumber(accuracy.distances)}
-      {stats.outOf}
-      {formatNumber(accuracy.answered)}.
+      {sample(stats.medianNote, accuracy.distances)}.
     </p>
     <p>
       <strong>{stats.correct}</strong>
