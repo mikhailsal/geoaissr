@@ -1,4 +1,4 @@
-import { upgradeCountry, type TargetCountry } from './legacy-countries.ts';
+import { canonicalCountryName, upgradeCountry, type TargetCountry } from './legacy-countries.ts';
 
 /**
  * Version 1 kept the airports map among the regions. Used for the settings file and for match
@@ -11,6 +11,21 @@ export function splitLegacyRegion(region: unknown): { map: string; region: unkno
 /** Version 2 added the map. The version 3 domain model uses canonical English country names. */
 export const MATCH_RECORD_VERSION = 3;
 
+function normalizeCurrentRound(round: unknown): unknown {
+  // Never let an ID repair a missing or malformed name, or the schema discard a stale field.
+  if (
+    !round ||
+    typeof round !== 'object' ||
+    'countryNameRu' in round ||
+    !('countryName' in round) ||
+    typeof round.countryName !== 'string'
+  )
+    return null;
+  const id = 'countryId' in round ? round.countryId : undefined;
+  const countryName = canonicalCountryName(id, round.countryName);
+  return countryName && countryName !== round.countryName ? { ...round, countryName } : round;
+}
+
 /** Adapt only the versioned fields. Preflight must still see every other stored key. */
 export function upgradeLegacyMatchRecord(raw: unknown, atTarget?: TargetCountry): unknown {
   if (
@@ -21,12 +36,8 @@ export function upgradeLegacyMatchRecord(raw: unknown, atTarget?: TargetCountry)
     !Array.isArray(raw.rounds)
   )
     return raw;
-  if (raw.version === MATCH_RECORD_VERSION) {
-    // Never let the object schema silently discard a stale or conflicting name.
-    return raw.rounds.some((r: unknown) => r && typeof r === 'object' && 'countryNameRu' in r)
-      ? null
-      : raw;
-  }
+  if (raw.version === MATCH_RECORD_VERSION)
+    return { ...raw, rounds: raw.rounds.map(normalizeCurrentRound) };
   if (raw.version !== 1 && raw.version !== 2) return raw;
   if (raw.version === 1 && 'map' in raw) return null;
   return {
