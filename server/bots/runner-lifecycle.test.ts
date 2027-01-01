@@ -159,23 +159,7 @@ test('runner records paid tool parameters and requests effective fov', async () 
     while (!events.some((event) => event.type === 'bot_finished') && Date.now() < deadline)
       await Bun.sleep(10);
     expect(events.find((event) => event.type === 'bot_finished')).toMatchObject({ aborted: false });
-    const thumbs = events
-      .filter((event) => event.type === 'bot_thumb_added')
-      .map((event) => event.thumb);
-    expect(thumbs).toMatchObject([
-      {
-        action: 'look',
-        turn: 1,
-        params: { heading: 0, pitch: 5, fov: 30 },
-        hypothesis: 'Checking the sign',
-      },
-      {
-        action: 'move',
-        turn: 2,
-        params: { heading: 90, step: 1 },
-        hypothesis: 'Checking the road',
-      },
-    ]);
+    assertPaidToolThumbs(events);
     const lookUrl = new URL(urls[0] ?? 'http://invalid');
     expect(lookUrl.searchParams.get('heading')).toBe('0');
     expect(lookUrl.searchParams.get('pitch')).toBe('5');
@@ -186,6 +170,26 @@ test('runner records paid tool parameters and requests effective fov', async () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertPaidToolThumbs(events: EngineEvent[]): void {
+  const thumbs = events
+    .filter((event) => event.type === 'bot_thumb_added')
+    .map((event) => event.thumb);
+  expect(thumbs).toMatchObject([
+    {
+      action: 'look',
+      turn: 1,
+      params: { heading: 0, pitch: 5, fov: 30 },
+      hypothesis: 'Checking the sign',
+    },
+    {
+      action: 'move',
+      turn: 2,
+      params: { heading: 90, step: 1 },
+      hypothesis: 'Checking the road',
+    },
+  ]);
+}
 
 function assertToolAudit(logger: ServerLogger): void {
   const logText = readFileSync(
