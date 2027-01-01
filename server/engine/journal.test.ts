@@ -120,7 +120,7 @@ const OLD_RECORD = {
       roundNumber: 1,
       targetLat: 1,
       targetLng: 2,
-      countryNameRu: 'Россия',
+      countryName: 'Russia',
       humanWaitMs: null,
       bots: [],
       facts: 'старое поле',

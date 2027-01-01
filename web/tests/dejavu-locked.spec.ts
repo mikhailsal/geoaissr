@@ -54,7 +54,7 @@ function seedInteractive(app: StartedFakeApp) {
       {
         roundNumber: 1,
         countryId: 'RUS',
-        countryNameRu: 'Россия',
+        countryName: 'Russia',
         targetLat: 55.7558,
         targetLng: 37.6173,
         fakeSceneIndex: 0,

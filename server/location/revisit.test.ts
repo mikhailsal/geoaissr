@@ -9,7 +9,7 @@ const view: Revisit = {
   lat: 48.8566,
   lng: 2.3522,
   countryId: countryForIso('FR').id,
-  countryNameRu: 'Франция',
+  countryName: 'France',
   fakeSceneIndex: 1,
   opening,
 };

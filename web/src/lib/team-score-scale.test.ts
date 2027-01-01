@@ -18,7 +18,7 @@ test('the team scale sums only played rounds with the actual growth, cap and rou
 test('archive scale preserves growth and allows recorded scores above a perfect distance score', () => {
   const round = {
     roundNumber: 1,
-    countryNameRu: 'Канада',
+    countryName: 'Canada',
     targetLat: 50,
     targetLng: -90,
     hasArchivedAnswers: true,

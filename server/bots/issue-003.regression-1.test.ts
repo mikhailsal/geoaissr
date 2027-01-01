@@ -111,7 +111,7 @@ test('runner receives the effective round deadline budget without mutating setti
         lat: 0,
         lng: 0,
         countryId: 'x',
-        countryNameRu: 'x',
+        countryName: 'x',
         map: 'standard',
         region: 'world',
         fakeSceneIndex: 0,

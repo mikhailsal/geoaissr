@@ -258,13 +258,13 @@ test('static reservations fail closed when the quota file cannot be written', ()
   }
 });
 
-test('matches.jsonl appends v1 records and skips newer-version rows cleanly', async () => {
+test('matches.jsonl accepts v3 records for append and skips newer-version rows cleanly', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'geo-matches-'));
   try {
     const mFile = path.join(dir, 'matches.jsonl');
     writeFileSync(mFile, `${JSON.stringify({ version: 9, future: true })}\n`);
     await appendMatchRecord(mFile, {
-      version: 2,
+      version: 3,
       matchId: 'm-1',
       startedAt: '2026-11-13T10:00:00.000Z',
       endedAt: '2026-11-13T10:05:00.000Z',

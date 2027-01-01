@@ -26,7 +26,7 @@ const record: MatchRecord = {
       roundNumber: 1,
       targetLat: target.lat,
       targetLng: target.lng,
-      countryNameRu: 'Тест',
+      countryName: 'Test',
       humanWaitMs: null,
       bots: [
         {

@@ -104,7 +104,7 @@ test('an empty map and region combination blocks the start with a reason', () =>
   const s = makeRoom({ map: 'highlands', region: 'europe' });
   const view = projectView(s, 'h');
   expect(view.startBlockedReasons).toEqual([
-    'На карте «Высокогорье» нет мест в регионе «Европа»: выберите другую карту или регион',
+    'На карте «Высокогорье» нет мест в регионе «Europe»: выберите другую карту или регион',
   ]);
   const blocked = reduce(s, { type: 'start_match', playerId: 'h' }, 300);
   expect(blocked.ack).toBe('invalid');
@@ -123,7 +123,7 @@ const TARGET: RoundTarget = {
   lat: -12.05,
   lng: -77.04,
   countryId: 'PER',
-  countryNameRu: 'Перу',
+  countryName: 'Peru',
   map: 'capitals',
   region: 'south_america',
   fakeSceneIndex: 0,
@@ -159,7 +159,7 @@ test('a match asks for rounds of its map and records the map', () => {
   const effect = done.effects.find((effect) => effect.type === 'append_match_record');
   if (!effect) throw new Error('missing match record');
   const record = buildMatchRecord(effect.match, effect.endedAt);
-  expect(record.version).toBe(2);
+  expect(record.version).toBe(3);
   expect(record.map).toBe('capitals');
   expect(record.region).toBe('south_america');
 });

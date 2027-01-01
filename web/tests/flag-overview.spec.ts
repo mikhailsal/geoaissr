@@ -13,9 +13,15 @@ const guest = {
 
 function overviewHistory() {
   // Three scored rounds per country qualify all five for the leaderboard beside the chart.
-  const countries = ['Япония', 'Франция', 'Канада', 'Германия', 'Италия'];
+  const countries = [
+    ['JPN', 'Japan'],
+    ['FRA', 'France'],
+    ['CAN', 'Canada'],
+    ['DEU', 'Germany'],
+    ['ITA', 'Italy'],
+  ] as const;
   const now = Date.now();
-  return countries.flatMap((countryNameRu, index) =>
+  return countries.flatMap(([countryId, countryName], index) =>
     [0, 1, 2].map((visit) => {
       const match = historicalWin(guest);
       const self = match.participants[0];
@@ -38,7 +44,8 @@ function overviewHistory() {
       self.rank = 2;
       match.participants.push(peer);
       match.humanVsAi.humansTotal += totalScore;
-      round.countryNameRu = countryNameRu;
+      round.countryId = countryId;
+      round.countryName = countryName;
       round.answers = match.participants.map(({ id, totalScore, totalDistanceKm }) => ({
         id,
         roundScore: totalScore,
@@ -208,7 +215,7 @@ test('scrolling the statistics overview immediately dismisses a country score fl
     const leaders = dialog
       .locator('section')
       .filter({ has: page.getByRole('heading', { name: 'Лучшие страны' }) });
-    const row = leaders.locator('.country').filter({ hasText: 'Канада' });
+    const row = leaders.locator('.country').filter({ hasText: 'Canada' });
     const flag = row.locator('img[data-country-flag]');
     await row.evaluate((el) => {
       el.scrollIntoView({ block: 'center' });
@@ -216,7 +223,7 @@ test('scrolling the statistics overview immediately dismisses a country score fl
     await expect(flag).toBeInViewport({ ratio: 1 });
     const japan = leaders
       .locator('.country')
-      .filter({ hasText: 'Япония' })
+      .filter({ hasText: 'Japan' })
       .locator('img[data-country-flag]');
     await switchCountry(dialog, japan, flag);
     const preview = dialog.getByTestId('flag-preview');

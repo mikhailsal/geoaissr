@@ -36,7 +36,6 @@ test('NMPZ cycles the spot quadrants while keeping one fixed widescreen image pe
     };
     const initial: RoundTarget = {
       ...sample,
-      countryNameRu: sample.countryName,
       panoId: 'opaque',
       countryId: 'EVAL',
       map: 'standard',

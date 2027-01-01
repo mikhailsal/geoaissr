@@ -138,7 +138,7 @@ test('round reader starts on the requested bot and wraps the entire result roste
     await origin.click();
     await expect(close).toBeFocused();
     await expect(reader).toContainText(/Раунд\s+1/i);
-    await expect(reader).toContainText('Лаос');
+    await expect(reader).toContainText('Laos');
     await expect(reader.getByRole('tab')).toHaveText(['Мира', 'Клод', 'Ника']);
     await expectSelected(page, 'Клод');
     const chips = reader.getByRole('tab').locator('.chip');

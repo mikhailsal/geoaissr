@@ -7,7 +7,7 @@ import type { RoomState } from './types.ts';
 import { projectView } from './view.ts';
 
 // Equidistant pins south (Montana) and north (Canada) have identical base scores.
-const target = { lat: 48, lng: -110, countryId: 'USA', countryNameRu: 'США' };
+const target = { lat: 48, lng: -110, countryId: 'USA', countryName: 'United States of America' };
 const rounds = [
   { hit: 46.5865, miss: 49.4135, base: 4500, grownBase: 4500, bonus: 0 },
   // 4499 → 4500 before growth; after 5% growth the difference is 4725 − 4723.

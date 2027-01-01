@@ -42,7 +42,7 @@ async function openFromPin(page: Page): Promise<void> {
   await map.click();
   const reader = page.getByRole('dialog', { name: 'Рассуждения ИИ' });
   await expect(reader.getByRole('article', { name: `Мысли ${longName}` })).toBeVisible();
-  await expect(reader).toContainText('Португалия');
+  await expect(reader).toContainText('Portugal');
   await expect(reader).toContainText('Раунд 2');
   await expect(page.locator('.select-player').filter({ hasText: longName })).toHaveAttribute(
     'aria-pressed',

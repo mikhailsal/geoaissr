@@ -72,7 +72,7 @@ function matchRecord(profileId: string, frameId: string): MatchRecord {
         roundNumber: 1,
         targetLat: 0,
         targetLng: 0,
-        countryNameRu: 'Франция',
+        countryName: 'France',
         humanWaitMs: null,
         bots: [],
         answers: [
@@ -371,7 +371,7 @@ test('an NMPZ observation survives the live cache in match history', async () =>
       lat: 48.85,
       lng: 2.35,
       countryId: 'FRA',
-      countryNameRu: 'Франция',
+      countryName: 'France',
       map: 'standard',
       region: 'world',
       fakeSceneIndex: 1,

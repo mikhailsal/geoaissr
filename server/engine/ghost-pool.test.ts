@@ -128,7 +128,7 @@ function game(profile: string, options: Past = {}): MatchRecord {
       {
         roundNumber: 1,
         countryId: 'RUS',
-        countryNameRu: 'Россия',
+        countryName: 'Russia',
         targetLat: 55.75,
         targetLng: 37.62,
         humanWaitMs: null,

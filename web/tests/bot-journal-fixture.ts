@@ -50,7 +50,7 @@ function journals(view: ClientViewState, costUsd: number): void {
       journal: { ...journal, summary: `${name}: ${story.repeat(12)}` },
     };
   });
-  results.countryNameRu = 'Лаос';
+  results.countryName = 'Laos';
   results.entries = [{ ...human, rank: 1, roundScore: 5000, totalScore: 5000 }, ...entries];
   view.bots = entries.map(({ id, name, color }) => ({ ...slot, id, name, color }));
   // A configured bot that did not play must not get a tab.

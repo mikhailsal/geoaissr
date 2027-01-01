@@ -44,7 +44,7 @@ function result(matchId: string, profileId: string): MatchRecord {
         roundNumber: 1,
         targetLat: 48,
         targetLng: 2,
-        countryNameRu: 'Франция',
+        countryName: 'France',
         humanWaitMs: null,
         bots: [],
       },

@@ -32,7 +32,7 @@ test('location service filters out non-Google copyright photospheres and accepts
   });
   expect(requests.length).toBe(2);
   expect(target.panoId).toBe('official-google-pano');
-  expect(target.countryNameRu).toBe('Франция');
+  expect(target.countryName).toBe('France');
 });
 
 test('location service aborts immediately on REQUEST_DENIED without exhausting 90 attempts', async () => {
@@ -99,7 +99,7 @@ test('location service resamples when the snapped pano lands in an excluded or o
   });
   expect(requests.length).toBe(3);
   expect(target.panoId).toBe('berlin');
-  expect(target.countryNameRu).toBe('Германия');
+  expect(target.countryName).toBe('Germany');
 });
 
 // The four tests above run on the wild map: it is the sampler they were written for.

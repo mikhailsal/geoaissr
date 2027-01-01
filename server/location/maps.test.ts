@@ -168,7 +168,7 @@ test('a capitals match in one country plays that capital again and again', async
       region: 'country:FRA',
       excludeCountryIds: ['FRA'],
     });
-    expect(target.countryNameRu).toBe('Франция');
+    expect(target.countryName).toBe('France');
     expect(haversineDistanceKm(target, { lat: 48.853, lng: 2.349 })).toBeLessThan(20);
   }
 });
@@ -205,7 +205,7 @@ test('a map with no places in the region fails without a single lookup', async (
       (e: unknown) => e,
     );
   expect(err).toBeInstanceOf(EmptyMapRegionError);
-  expect((err as Error).message).toBe('На карте «Высокогорье» нет мест в регионе «Европа»');
+  expect((err as Error).message).toBe('На карте «Высокогорье» нет мест в регионе «Europe»');
   expect(requests.length).toBe(0);
 });
 

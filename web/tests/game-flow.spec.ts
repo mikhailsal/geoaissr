@@ -365,8 +365,8 @@ async function playRoundTwoAndFinal(hostPage: Page, guestPage: Page): Promise<vo
   await second.click();
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(first).toHaveAttribute('aria-pressed', 'false');
-  await expect(header.getByText('Франция', { exact: true })).toBeVisible();
-  await expect(header.getByText('Франция', { exact: true }).locator('img')).toHaveAttribute(
+  await expect(header.getByText('France', { exact: true })).toBeVisible();
+  await expect(header.getByText('France', { exact: true }).locator('img')).toHaveAttribute(
     'src',
     /\/fr[.-]/,
   );

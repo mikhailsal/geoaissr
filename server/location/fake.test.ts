@@ -42,7 +42,7 @@ test('a fake standard round stays inside the chosen region', async () => {
     excludeCountryIds: ['CHL'],
   });
   expect(chile.countryId).toBe('CHL');
-  expect(chile.countryNameRu).toBe('Чили');
+  expect(chile.countryName).toBe('Chile');
   expect(chile.lat).toBeLessThan(-17);
 });
 
@@ -65,7 +65,7 @@ test('every available map and region gives a fake round inside the region', asyn
       const target = outcome as Awaited<ReturnType<typeof fake.prepareRoundLocation>>;
       expect(target.map).toBe(map);
       expect(target.region).toBe(region);
-      expect(target.countryNameRu.length).toBeGreaterThan(0);
+      expect(target.countryName.length).toBeGreaterThan(0);
       if (map === 'north') expect(target.lat).toBeGreaterThanOrEqual(NORTH_MIN_LAT);
       if (region === 'country:FRA') expect(target.countryId).toBe('FRA');
       if (region === 'country:MEX') expect(target.countryId).toBe('MEX');

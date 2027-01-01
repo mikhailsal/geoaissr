@@ -18,7 +18,7 @@ const target = {
   lat: 55.553,
   lng: 11.176,
   countryId: 'DNK',
-  countryNameRu: 'Дания',
+  countryName: 'Denmark',
 };
 const hit = { lat: 55.803, lng: 11.839 };
 const miss = { lat: -43.12345, lng: 106.54321 };

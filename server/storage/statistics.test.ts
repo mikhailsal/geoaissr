@@ -34,7 +34,7 @@ test('peer statistics combine stable profiles across seats and include only shar
     countryHits: 2,
     countryAttempts: 2,
   });
-  expect(result?.countries).toMatchObject([{ country: 'Франция', rounds: 2 }]);
+  expect(result?.countries).toMatchObject([{ country: 'France', rounds: 2 }]);
   expect(result?.modes).toMatchObject([{ map: 'cities', moveEnabled: false, games: 2 }]);
   expect(new Set(result?.matches.map(({ id }) => id)).size).toBe(2);
   const match = result?.matches[0];
@@ -178,7 +178,7 @@ test('legacy bot telemetry contributes a country row without inventing country h
     ? getStatisticsOverview([legacy], viewer, ai.id, 0, { includeMatchMetrics: true })
     : null;
   expect(aiStats?.metrics).toMatchObject({ rounds: 1, averageScore: 3000, averageDistanceKm: 15 });
-  expect(aiStats?.countries).toMatchObject([{ country: 'Франция', rounds: 1, averageScore: 3000 }]);
+  expect(aiStats?.countries).toMatchObject([{ country: 'France', rounds: 1, averageScore: 3000 }]);
   expect(aiStats?.countries[0]?.countryAttempts).toBe(0);
   expect(aiStats?.matches[0]?.metrics?.countryAttempts).toBe(0);
 });
@@ -298,7 +298,7 @@ test('statistics average rounds without their growth and flag it', () => {
   });
   expect(overview?.metrics.averageScore).toBe(4000);
   expect(overview?.matches.map((m) => m.metrics?.averageScore)).toEqual([4000, 4000]);
-  expect(overview?.countries).toMatchObject([{ country: 'Франция', averageScore: 4000 }]);
+  expect(overview?.countries).toMatchObject([{ country: 'France', averageScore: 4000 }]);
   expect(overview?.modes).toMatchObject([{ games: 2, averageScore: 4000 }]);
   expect(overview?.roundGrowthExcluded).toBe(true);
   expect(
@@ -590,7 +590,7 @@ test('compares distance points on paired rounds and follows profiles across chan
     behind: 1,
     myAverage: 10000 / 3,
     theirAverage: 2500,
-    countries: [{ country: 'Франция', rounds: 3, ahead: 1, behind: 1 }],
+    countries: [{ country: 'France', rounds: 3, ahead: 1, behind: 1 }],
   });
   expect(find('people')).toMatchObject({ rounds: 3, ahead: 1, behind: 1, theirAverage: 10000 / 3 });
   expect(find('bots')).toMatchObject({ rounds: 1, ahead: 0, behind: 0, theirAverage: 0 });
@@ -645,7 +645,7 @@ test('country breakdown keeps the denominators distinct and never invents a coun
     medianDistanceKm: 18,
     countryHits: 0,
     countryAttempts: 3,
-    mixups: [{ country: 'Германия', count: 2 }],
+    mixups: [{ country: 'Germany', count: 2 }],
   });
   const game = games[0];
   if (!game?.participants[0]) throw new Error('Missing participant');
@@ -681,7 +681,7 @@ test('three fractional field averages that cancel leave no country advantage', (
   expect(group).toMatchObject({
     myAverage: 1,
     theirAverage: 1,
-    countries: [{ country: 'Франция', myAverage: 1, theirAverage: 1 }],
+    countries: [{ country: 'France', myAverage: 1, theirAverage: 1 }],
   });
 });
 

@@ -46,7 +46,7 @@ function playRound(
     lat: 55.75,
     lng: 37.61,
     countryId: 'RUS',
-    countryNameRu: 'Россия',
+    countryName: 'Russia',
     map: 'standard' as const,
     region: 'world' as const,
     fakeSceneIndex: roundNumber - 1,

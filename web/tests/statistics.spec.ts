@@ -348,7 +348,7 @@ test('lobby statistics reopen a played round with human guesses and the bot expl
     await expect(replay.getByTestId('pin-feedback')).toHaveText(pinFeedbackText);
     await expect(
       replay.getByRole('group', { name: 'Раунд', exact: true }).getByRole('button'),
-    ).toHaveAccessibleName('Раунд 1 · Россия');
+    ).toHaveAccessibleName('Раунд 1 · Russia');
     await assertReplayDesktopHeader(replay);
     await test.step('Inspect the archived trail', () => showOwnTrail(replay, 'archive-columns'));
     const humanAnswer = replay.getByRole('button', { name: /Дима.*Игрок/ });

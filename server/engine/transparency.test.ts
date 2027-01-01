@@ -17,7 +17,7 @@ const TARGET = {
   lat: 48.85,
   lng: 2.35,
   countryId: '250',
-  countryNameRu: 'Франция',
+  countryName: 'France',
   map: 'standard' as const,
   region: 'world' as const,
   fakeSceneIndex: 0,
