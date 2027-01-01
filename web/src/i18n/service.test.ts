@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { ClientViewState, RoundResultEntryView, ServerMessage } from '$shared/protocol';
 import { engine } from '../../../shared/i18n/engine';
 import { vision } from '../../../shared/i18n/vision';
+import { describeError, RequestError } from '../accounts/api';
 import { botReason } from './bots';
 import { EN } from './en';
 import { RUSSIAN } from './russian';
@@ -51,6 +52,16 @@ test('account messages match in full and statistics failures retain HTTP status'
   expect(statisticsFailure('update', 412, false)).toBe('Statistics update returned 412');
   expect(statisticsFailure('request', 401, true)).toBe('Запрос статистики вернул код 401');
   expect(statisticsFailure('update', 412, true)).toBe('Обновление статистики вернуло код 412');
+});
+
+test('a pending account link can redisplay the same server error in either language', () => {
+  const failure = new RequestError(401, signIn);
+  expect(describeError(failure, 'ru')).toBe(signInRu);
+  expect(describeError(failure, 'en')).toBe(signIn);
+  expect(failure.message).toBe(signIn);
+  const offline = new TypeError('Failed to fetch');
+  expect(describeError(offline, 'ru')).toBe('Нет связи с сервером. Попробуйте ещё раз.');
+  expect(describeError(offline, 'en')).toBe('Cannot reach the server. Try again.');
 });
 
 test('live and archived exhaustion reasons follow the interface language', () => {

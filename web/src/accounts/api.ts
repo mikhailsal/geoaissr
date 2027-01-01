@@ -77,7 +77,7 @@ export async function api<T = unknown>(
       typeof data.claimChallenge === 'string'
         ? data.claimChallenge
         : undefined;
-    throw new RequestError(res.status, serviceMessage(message), code, claimChallenge);
+    throw new RequestError(res.status, message, code, claimChallenge);
   }
   return (await res.json()) as T;
 }
@@ -100,7 +100,7 @@ export function describeError(e: unknown, selected: Language = language): string
   const errors = accountErrorsFor(selected);
   if (!(e instanceof RequestError)) return errors.noConnection;
   if (e.message === accountText.failedRequest) return errors.failedRequest;
-  return e.message;
+  return serviceMessage(e.message, selected === 'ru');
 }
 
 // Cookie writes must also stay ordered across tabs. Web Locks are available
