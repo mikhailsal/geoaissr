@@ -49,13 +49,13 @@ test('account messages match in full and statistics failures retain HTTP status'
 
 test('authentication errors and replayed acknowledgments keep codes and retry metadata', () => {
   const common = { serverNow: 123, message: signIn };
-  const errors: ServerMessage[] = [
+  const errors = [
     { ...common, type: 'hello_error', code: 'invalid_token' },
     { ...common, type: 'join_error', code: 'nick_taken', seq: 1, lobbySummary: null },
     { ...common, type: 'profile_login_error', code: 'host_required' },
     { ...common, type: 'diagnostics_error' },
     { ...common, type: 'ack', seq: 2, result: 'rate_limited', retryAfterMs: 900 },
-  ];
+  ] satisfies ServerMessage[];
   for (const error of errors) {
     const before = structuredClone(error);
     expect(localizeServerMessage(error, false)).toBe(error);
@@ -183,17 +183,16 @@ test('round updates reuse unchanged branches and entirely unchanged snapshots', 
   expect(view.active?.botProgress[0]).toEqual({ ...bot, abortReason: 'истекло время раунда' });
   expect(view.bots).toBe(source.view.bots);
   expect(view.quota).toBe(source.view.quota);
-  const loading = snapshot({
-    loading: {
-      waitingFor: [timeout],
-      startedLoadingAt: 1,
-      countdownStartsAt: null,
-      countdownSeconds: null,
-      prepError: timeout,
-    },
-  });
+  const loadingState = {
+    waitingFor: [timeout],
+    startedLoadingAt: 1,
+    countdownStartsAt: null,
+    countdownSeconds: null,
+    prepError: timeout,
+  };
+  const loading = snapshot({ loading: loadingState });
   expect(russianSnapshot(loading).loading).toEqual({
-    ...loading.view.loading,
+    ...loadingState,
     prepError: timeoutRu,
   });
 });

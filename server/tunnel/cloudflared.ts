@@ -81,16 +81,17 @@ async function validHealthResponse(response: Response, requireJson: boolean): Pr
   }
 }
 
+function requestSignal(deadline?: AbortSignal): AbortSignal {
+  const limit = AbortSignal.timeout(4_000);
+  return deadline ? AbortSignal.any([deadline, limit]) : limit;
+}
+
 export async function probePublicReadiness(
   inviteUrl: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
   mode: boolean | 'custom' = false,
   deadline?: AbortSignal,
 ): Promise<PublicReadinessProbe> {
-  const requestSignal = (): AbortSignal => {
-    const limit = AbortSignal.timeout(4_000);
-    return deadline ? AbortSignal.any([deadline, limit]) : limit;
-  };
   if (isLocalHost(new URL(inviteUrl).hostname))
     return { ok: false, stage: 'dns', detail: 'Guests cannot reach this address' };
   const dohEndpoints = resolverUrls(inviteUrl, mode === true);
@@ -104,7 +105,7 @@ export async function probePublicReadiness(
     try {
       const res = await fetchImpl(endpoint, {
         headers: { accept: 'application/dns-json' },
-        signal: requestSignal(),
+        signal: requestSignal(deadline),
       });
       if (!res.ok) {
         failures.push(`${resolver} HTTP ${res.status}`);
@@ -136,7 +137,7 @@ export async function probePublicReadiness(
   const context = failures.length === 0 ? '' : ' (' + failures.join(', ') + ')';
   try {
     const hz = await fetchImpl(`${inviteUrl}/healthz`, {
-      signal: requestSignal(),
+      signal: requestSignal(deadline),
       redirect: 'error',
     });
     if (hz.status !== 200) {
