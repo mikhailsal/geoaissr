@@ -36,7 +36,7 @@ export function buildToneLine(preset: PersonalityPreset, personalityText: string
 /** The values the Intuit template may use; see `prompts/intuit.txt`. */
 export function buildBotRoundPrompt(opts: {
   botName: string;
-  regionLabelRu: string;
+  regionLabel: string;
   moveEnabled: boolean;
   nmpz?: boolean;
   moveLimit: number;
@@ -49,7 +49,7 @@ export function buildBotRoundPrompt(opts: {
 }): string {
   return loadPrompt(opts.nmpz ? 'nmpz.txt' : 'intuit.txt', {
     botName: sanitizeSingleLine(opts.botName, 24) || 'Bot',
-    regionLabel: opts.regionLabelRu,
+    regionLabel: opts.regionLabel,
     replyLanguage: replyLanguageName(opts.replyLanguage ?? 'en'),
     moveEnabled: opts.moveEnabled,
     moveLimit: opts.moveLimit,

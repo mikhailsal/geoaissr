@@ -135,7 +135,7 @@ export async function runEvalRound(opts: {
       lat: sample.lat,
       lng: sample.lng,
       countryId: 'EVAL',
-      countryNameRu: sample.countryName,
+      countryName: sample.countryName,
       map: 'standard',
       region: 'world',
       fakeSceneIndex: 0,

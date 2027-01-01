@@ -3,7 +3,6 @@ import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
 import type { BotGuessData, EngineEvent, RoundTarget } from '../engine/types.ts';
 import type { BotImageService } from '../images/bot-image-service.ts';
 import type { ServerLogger } from '../log.ts';
-import { isoCodesOfCountryIds } from '../maps/countries.ts';
 import type { BotToolApiServer } from './api.ts';
 import { cleanupBotHandle, type ActiveBotHandle } from './process.ts';
 import { dispatchObserveThumbs, makeThumb } from './thumbs.ts';
@@ -61,11 +60,7 @@ function finishFakeBot(
   dispatch: Dispatch,
   turn: number,
 ): void {
-  const [iso] = isoCodesOfCountryIds([target.countryId]);
-  const country =
-    iso && /^[A-Z]{2}$/.test(iso)
-      ? (new Intl.DisplayNames('en', { type: 'region' }).of(iso) ?? iso)
-      : 'this region';
+  const country = target.countryName;
   const summary = `I saw road markings and terrain typical of ${country}, considered nearby alternatives and chose this point.`;
   const offset = slot.harness === 'claude' ? 0.4 : slot.harness === 'codex' ? -0.6 : 0.9;
   const guess: BotGuessData = {

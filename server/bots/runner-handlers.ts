@@ -4,7 +4,7 @@ import type { RenderedBotImage } from '../images/bot-image-service.ts';
 import { normalizeHeadingDeg } from '../images/label.ts';
 import type { MoveResult, MoveTracker } from './move.ts';
 import type { BotSessionHandlers, ToolResponsePayload } from './queue.ts';
-import { describePlayAreaRu, type RoundBotParams, type RunnerCtx } from './runner-types.ts';
+import { describePlayArea, type RoundBotParams, type RunnerCtx } from './runner-types.ts';
 import { dispatchObserveThumbs, makeThumb } from './thumbs.ts';
 
 function toImageBlocks(
@@ -184,7 +184,7 @@ export function buildRoundHandlers(
         if (deps.blinkExpired?.()) return { text: BLINK_EXPIRED, isError: true };
         dispatchObserveThumbs(ctx.dispatch, ids, 0, views);
         return {
-          text: `${target.nmpzFrame ? `Shared NMPZ frame. Heading: ${target.nmpzFrame.heading}°` : '4 starting frames (N, E, S, W)'}. Region: ${describePlayAreaRu(target)}, maximum scale D ≈ ${Math.round(getRegionDiagonalKm(target.region))} km.`,
+          text: `${target.nmpzFrame ? `Shared NMPZ frame. Heading: ${target.nmpzFrame.heading}°` : '4 starting frames (N, E, S, W)'}. Region: ${describePlayArea(target)}, maximum scale D ≈ ${Math.round(getRegionDiagonalKm(target.region))} km.`,
           images,
         };
       } catch (err) {
