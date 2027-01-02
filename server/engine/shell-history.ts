@@ -17,7 +17,21 @@ export function applyShellEvent(
 ) {
   const state = refreshBeforeEvent(prevState, event, deps.recalculateQuotaSummary);
   const out = reduce(state, event, now, deps.recalculateQuotaSummary, records);
-  const historyChanged = updateMatchHistory(event, records, winRecords);
+  // Account rooms commit the reset with the same transaction as every other bot edit.
+  // Stage the reset now, without enqueuing a second settings write or publishing it yet.
+  const reset = deps.commitBots && out.effects.find((e) => e.type === 'persist_bot_wins_reset');
+  if (reset) {
+    const { botId, at } = reset;
+    out.state = reduce(
+      out.state,
+      { type: 'bot_wins_reset_result', botId, at, ok: true },
+      now,
+      deps.recalculateQuotaSummary,
+      records,
+    ).state;
+    out.effects = out.effects.filter((effect) => effect !== reset);
+  }
+  const historyChanged = !!reset || updateMatchHistory(event, records, winRecords);
   const updated = refreshDejavuCount(
     out.state,
     records,

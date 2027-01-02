@@ -2,6 +2,12 @@
 
 Notable changes to this locally run application are recorded here. Releases are identified by Git tags.
 
+## [0.7.48] - 2027-01-01
+
+### Fixed
+
+- **Saved AI opponents (#197)** In account rooms, each host’s AI list now survives room closure and server restarts. Changes save immediately without playing a match. **Before upgrading**, record room-only settings while the old room is still open. Closing it or restarting the old server deletes those temporary files. Reapply the changes after the [upgrade](docs/rooms-migration.md).
+
 ## [0.7.47] - 2027-01-01
 
 ### Changed

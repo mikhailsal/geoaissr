@@ -31,6 +31,7 @@ import { loadMatchHistory } from './wins-history.ts';
 import { createSettingsWriter, writeResetSettings } from './settings-writer.ts';
 import type { LoadOutcome } from '../storage/migrate.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
+import { canSeedBots } from '../storage/bot-library.ts';
 import { loadSettings } from '../storage/settings.ts';
 export { persistSettingsSafe } from './settings-writer.ts';
 import { createCloudflaredManager, type TunnelManager } from '../tunnel/cloudflared.ts';
@@ -43,6 +44,11 @@ import { printTunnelUpdate } from './start-banner.ts';
 export function buildInitialSettings(opts: {
   settingsFile: string;
   fallbackSettingsFile?: string;
+  openBots?: (seed: BotSlotConfig[] | null) => {
+    saved: BotSlotConfig[];
+    bots: BotSlotConfig[];
+    commitBots: NonNullable<ShellDeps['commitBots']>;
+  };
   cli: StartCliOptions;
   availableHarnesses: readonly HarnessCatalogEntry[];
   fakeMode: boolean;
@@ -50,12 +56,12 @@ export function buildInitialSettings(opts: {
   settings: SettingsFile;
   settingsOutcomeStatus: LoadOutcome<SettingsFile>['status'];
   settingsNotice?: string;
+  commitBots?: ShellDeps['commitBots'];
 } {
   const target = loadSettings(opts.settingsFile);
-  const outcome =
-    target.status === 'missing' && opts.fallbackSettingsFile
-      ? loadSettings(opts.fallbackSettingsFile)
-      : target;
+  const fallback = target.status === 'missing' ? (opts.fallbackSettingsFile ?? '') : '';
+  const outcome = fallback ? loadSettings(fallback) : target;
+  const source = fallback === '' ? opts.settingsFile : fallback;
   let settings = structuredClone(outcome.value);
   let settingsNotice: string | undefined;
 
@@ -73,24 +79,34 @@ export function buildInitialSettings(opts: {
     );
   }
 
-  const prevBots = settings.bots;
-  const sanitizedBots: BotSlotConfig[] = prevBots.map((stored) => {
-    const slot = migrateSavedBotSlot(stored);
-    const problem = harnessProblem(slot, opts.availableHarnesses);
-    if (!opts.fakeMode && problem) {
-      return { ...slot, enabled: false, disabledReason: problem };
-    }
-    return slot;
-  });
-  const disabledAny = sanitizedBots.some((b, idx) => !b.enabled && Boolean(prevBots[idx]?.enabled));
-  if (disabledAny && !settingsNotice) {
+  const seed = settings.bots.map((stored) => migrateSavedBotSlot(stored));
+  const library = opts.openBots?.(canSeedBots(outcome.status, source) ? seed : null);
+  const prevBots = library?.saved ?? seed;
+  const sanitizedBots =
+    library?.bots ??
+    seed.map((slot) => {
+      const problem = harnessProblem(slot, opts.availableHarnesses);
+      if (!opts.fakeMode && problem) {
+        return { ...slot, enabled: false, disabledReason: problem };
+      }
+      return slot;
+    });
+  const disabledUnavailable = sanitizedBots.some(
+    (b, idx) => !b.enabled && b.disabledReason !== undefined && Boolean(prevBots[idx]?.enabled),
+  );
+  if (disabledUnavailable && !settingsNotice) {
     settingsNotice = engine.en.savedHarnessUnavailable;
   }
   if (sanitizedBots.some((b) => b.enabled) && settings.roundDurationSec < 60) {
     settings.roundDurationSec = 60;
   }
   settings = { ...settings, bots: sanitizedBots };
-  return { settings, settingsOutcomeStatus: target.status, settingsNotice };
+  return {
+    settings,
+    settingsOutcomeStatus: target.status,
+    settingsNotice,
+    commitBots: library?.commitBots,
+  };
 }
 
 export function formatRoundEndForTerminal(info: {
@@ -202,6 +218,7 @@ interface ConfiguredShellOptions {
   syntheticPanorama?: LevelPanorama;
   tileService?: ReturnType<typeof createStreetViewTiles>;
   initialState: RoomState;
+  commitBots?: ShellDeps['commitBots'];
   paths: AppPaths;
   settingsOutcomeStatus: LoadOutcome<SettingsFile>['status'];
   quotaManager: QuotaManager;
@@ -221,6 +238,7 @@ export function buildConfiguredShell(opts: ConfiguredShellOptions): RoomShell {
   const initialState = { ...opts.initialState, winsWarning: history.warning };
   const shell = createRoomShell(initialState, {
     matchRecords: history.records,
+    commitBots: opts.commitBots,
     onStateChange: opts.onStateChanged,
     collectRoundPins: opts.collectRoundPins,
     onAsyncError: (context, err) => {

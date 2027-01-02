@@ -37,7 +37,17 @@ import {
 } from './ws-actions.ts';
 
 type DurableAction =
-  'update_profile' | 'update_audio_preferences' | 'bot_appearance' | `locked:${string}`;
+  | 'update_profile'
+  | 'update_audio_preferences'
+  | 'bot_appearance'
+  | 'add_bot'
+  | 'update_bot'
+  | 'apply_bot_preset'
+  | 'remove_bot'
+  | 'copy_bot'
+  | 'check_bot_vision'
+  | 'reset_bot_wins'
+  | `locked:${string}`;
 type AckRecord = {
   seq: number;
   result: AckResult;
@@ -159,7 +169,42 @@ function replayAction(
 function durableActionType(msg: AuthenticatedAction): DurableAction | undefined {
   if (msg.type === 'reserve_locked_pano') return `locked:${msg.mountId}`;
   if (msg.type === 'update_profile' || msg.type === 'update_audio_preferences') return msg.type;
-  return msg.type === 'update_bot' && msg.patch.avatar !== undefined ? 'bot_appearance' : undefined;
+  if (msg.type === 'update_bot')
+    return msg.patch.avatar !== undefined ? 'bot_appearance' : msg.type;
+  switch (msg.type) {
+    case 'add_bot':
+    case 'apply_bot_preset':
+    case 'remove_bot':
+    case 'copy_bot':
+    case 'check_bot_vision':
+    case 'reset_bot_wins':
+      return msg.type;
+    default:
+      return undefined;
+  }
+}
+
+function checkVision(
+  ctx: CoordCtx,
+  ws: ServerWebSocket<WsClientData>,
+  msg: Extract<ClientMessage, { type: 'check_bot_vision' }>,
+  playerId: string,
+) {
+  handleVisionCheckMsg({
+    shell: ctx.shell,
+    botRunner: ctx.botRunner,
+    inflightVisionChecks: ctx.inflightVisionChecks,
+    playerId,
+    msg,
+    sendAck: (result, message) => {
+      acknowledgeAction(ws, playerId, msg.seq, result, msg.type, message);
+    },
+    onVisionResult: (resultMsg) => {
+      for (const s of ctx.sockets) {
+        if (s.data.authenticated && s.data.role === 'host') sendJson(s, resultMsg);
+      }
+    },
+  });
 }
 
 function handleAuthenticatedAction(
@@ -182,28 +227,18 @@ function handleAuthenticatedAction(
     acknowledgeAction(ws, playerId, msg.seq, 'ok');
     return;
   }
+  let message: string | undefined;
+  const onBotSaveFailed = () => {
+    message = wire.en.botLibrarySaveFailed;
+  };
   if (msg.type === 'update_bot' && msg.patch.avatar !== undefined) {
-    return ctx.shell.saveBotAppearance({ ...msg, playerId }).then((result) => {
-      acknowledgeAction(ws, playerId, msg.seq, result, 'bot_appearance');
+    return ctx.shell.saveBotAppearance({ ...msg, playerId }, onBotSaveFailed).then((result) => {
+      acknowledgeAction(ws, playerId, msg.seq, result, 'bot_appearance', message);
     });
   }
 
   if (msg.type === 'check_bot_vision') {
-    handleVisionCheckMsg({
-      shell: ctx.shell,
-      botRunner: ctx.botRunner,
-      inflightVisionChecks: ctx.inflightVisionChecks,
-      playerId,
-      msg,
-      sendAck: (result) => {
-        acknowledgeAction(ws, playerId, msg.seq, result);
-      },
-      onVisionResult: (resultMsg) => {
-        for (const s of ctx.sockets) {
-          if (s.data.authenticated && s.data.role === 'host') sendJson(s, resultMsg);
-        }
-      },
-    });
+    checkVision(ctx, ws, msg, playerId);
     return;
   }
 
@@ -235,11 +270,11 @@ function handleAuthenticatedAction(
     mappedResult =
       msg.type === 'avatar_gesture' || msg.type === 'avatar_spin' || msg.type === 'avatar_turn'
         ? relayAvatarGesture(ctx, ws, playerId, msg)
-        : dispatchEngineClientMessage(ctx.shell, playerId, msg);
+        : dispatchEngineClientMessage(ctx.shell, playerId, msg, onBotSaveFailed);
   } finally {
     ws.data.lobbySeq = undefined;
   }
-  acknowledgeAction(ws, playerId, msg.seq, mappedResult);
+  acknowledgeAction(ws, playerId, msg.seq, mappedResult, durableActionType(msg), message);
 }
 
 // Keep durable acknowledgements and later gameplay actions in receive order on each socket.

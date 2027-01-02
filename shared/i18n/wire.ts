@@ -28,6 +28,14 @@ export const wire = defineMessages({
     'You must agree to send diagnostics to sign in.',
     'Для входа требуется согласие на отправку диагностики.',
   ],
+  botLibraryOpenFailed: [
+    'Could not load your AI list. Ask the server owner to check the saved list, then try creating the room again.',
+    'Не удалось загрузить ваш список ИИ. Попросите владельца сервера проверить сохранённый список и попробуйте создать комнату снова.',
+  ],
+  botLibrarySaveFailed: [
+    'Could not save your AI list. Try again. If the problem persists, reopen the room or contact the server owner.',
+    'Не удалось сохранить ваш список ИИ. Попробуйте ещё раз. Если ошибка повторится, создайте комнату заново или обратитесь к владельцу сервера.',
+  ],
   saveFailed: [
     'Could not save changes. Contact the server owner.',
     'Не удалось сохранить изменения. Сообщите владельцу сервера.',

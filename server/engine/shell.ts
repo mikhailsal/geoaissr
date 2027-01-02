@@ -45,6 +45,7 @@ export interface ShellDeps {
   onStateChange?: (state: RoomState, version: number) => void;
   onAsyncError?: (context: string, err: unknown) => void;
   saveSettings: (settings: SettingsFile, strict?: boolean) => undefined;
+  commitBots?: (event: EngineEvent, bots: BotSlotConfig[]) => void;
   saveSettingsForReset?: (settings: SettingsFile) => Promise<void>;
   confirmQuotaReset: () => Promise<QuotaSummaryView>;
   recalculateQuotaSummary?: (state: RoomState) => QuotaSummaryView;
@@ -82,8 +83,11 @@ export interface RoomShell {
   getMatchRecords: () => readonly MatchRecord[];
   getVersion: () => number;
   getView: (viewerId: string) => ClientViewState;
-  dispatch: (event: EngineEvent) => AckResult | undefined;
-  saveBotAppearance: (event: Extract<EngineEvent, { type: 'update_bot' }>) => Promise<AckResult>;
+  dispatch: (event: EngineEvent, onBotSaveFailed?: () => void) => AckResult | undefined;
+  saveBotAppearance: (
+    event: Extract<EngineEvent, { type: 'update_bot' }>,
+    onBotSaveFailed?: () => void,
+  ) => Promise<AckResult>;
   flushMatchWrites: () => Promise<void>;
   dispose: () => void;
 }
@@ -336,6 +340,51 @@ function projectRoomView(state: RoomState, viewerId: string, now: number): Clien
   return state.ghostMode && !view.ghostMode ? view : historyView(state, view);
 }
 
+function createEffects(
+  deps: ShellDeps,
+  nowFn: () => number,
+  getState: () => RoomState,
+  dispatch: RoomShell['dispatch'],
+  isDisposed: () => boolean,
+): EffectContext {
+  return {
+    settingsWrites: settingsQueue(deps, getState, dispatch, isDisposed),
+    matchWrites: Promise.resolve(),
+    deps,
+    timers: createTimerRegistry(),
+    nowFn,
+    isDisposed,
+    dispatch,
+  };
+}
+
+function blockedByHistory(state: RoomState, event: EngineEvent): AckResult | undefined {
+  if (event.type === 'add_ghost' && state.ghostMode && historyPending(state)) return 'invalid';
+  if (event.type === 'start_match' && historyPending(state)) {
+    return state.players[event.playerId]?.isHost ? 'invalid' : 'forbidden';
+  }
+  return undefined;
+}
+
+function persistChanges(
+  deps: ShellDeps,
+  event: EngineEvent,
+  { prevState, nextState, out }: ReturnType<typeof applyShellEvent>,
+  durable: boolean,
+): 'saved' | 'failed' | 'deferred' {
+  if (deps.commitBots && prevState.settings.bots !== nextState.settings.bots) {
+    try {
+      deps.commitBots(event, nextState.settings.bots);
+      return 'saved';
+    } catch {
+      return 'failed';
+    }
+  }
+  if (!durable || out.ack !== 'ok') return 'deferred';
+  deps.saveSettings(nextState.settings, true);
+  return 'saved';
+}
+
 export function createRoomShell(
   initialState: RoomState,
   { matchRecords, ...deps }: ShellDeps,
@@ -361,36 +410,31 @@ export function createRoomShell(
     },
   );
   winsClock.refresh();
-  const timers = createTimerRegistry();
-
   const getState = () => state;
   const broadcast = () => {
     notify(state, ++version);
   };
   const unwatch = watchHistory(getState, broadcast, deps.onAsyncError);
-  const ctx: EffectContext = {
-    settingsWrites: settingsQueue(deps, getState, dispatch, () => disposed),
-    matchWrites: Promise.resolve(),
-    deps,
-    timers,
-    nowFn,
-    isDisposed: () => disposed,
-    dispatch,
-  };
+  const ctx = createEffects(deps, nowFn, getState, dispatch, () => disposed);
 
-  function dispatch(event: EngineEvent, durable = false): AckResult | undefined {
+  function dispatch(
+    event: EngineEvent,
+    onBotSaveFailed?: () => void,
+    durable = false,
+  ): AckResult | undefined {
     if (disposed) return undefined;
-    if (event.type === 'add_ghost' && state.ghostMode && historyPending(state)) return 'invalid';
-    if (event.type === 'start_match' && historyPending(state)) {
-      return state.players[event.playerId]?.isHost ? 'invalid' : 'forbidden';
-    }
+    const blocked = blockedByHistory(state, event);
+    if (blocked) return blocked;
     const reduced = applyShellEvent(state, event, deps, nowFn(), history);
     const { nextState, out, historyChanged } = reduced;
-    // Persist and publish in the same JS turn, after all older settings writes finish.
-    if (durable && out.ack === 'ok') deps.saveSettings(nextState.settings, true);
+    const persistence = persistChanges(deps, event, reduced, durable);
+    if (persistence === 'failed') {
+      onBotSaveFailed?.();
+      return 'invalid';
+    }
     state = nextState;
     if (historyChanged) winsClock.refresh();
-    publishEffects(ctx, reduced, event, durable, broadcast);
+    publishEffects(ctx, reduced, event, persistence === 'saved', broadcast);
     return out.ack;
   }
 
@@ -400,8 +444,10 @@ export function createRoomShell(
     getVersion: () => version,
     getView: (viewerId) => projectRoomView(state, viewerId, nowFn()),
     dispatch,
-    saveBotAppearance: (event) =>
-      ctx.settingsWrites.enqueue(() => dispatch(event, true) ?? 'invalid').catch(() => 'invalid'),
+    saveBotAppearance: (event, onFailure) =>
+      ctx.settingsWrites
+        .enqueue(() => dispatch(event, onFailure, true) ?? 'invalid')
+        .catch(() => 'invalid'),
     flushMatchWrites: async () => {
       await ctx.matchWrites;
       if (disposed) await ctx.settingsWrites.enqueue(() => undefined);
@@ -410,7 +456,7 @@ export function createRoomShell(
       disposed = true;
       unwatch();
       winsClock.dispose();
-      clearAllTimers(timers);
+      clearAllTimers(ctx.timers);
       deps.stopAllBots('room_disposed');
     },
   };

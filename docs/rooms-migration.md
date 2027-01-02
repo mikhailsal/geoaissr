@@ -1,5 +1,11 @@
 # Storage, accounts and rooms: operator guide
 
+**Before closing any old account room or stopping the old server**, ask each
+host to record room-only AI settings privately. Through 0.7.47, room closure,
+shutdown or restart deletes temporary `run/rooms/<id>/settings.json` files.
+A room ID does not establish ownership. Do not import orphan files or rely on
+snapshots to recover them. Hosts must reapply those changes after upgrading.
+
 The original launcher remains single-room unless started with `--rooms`. Finish
 running matches before any cutover; open rooms do not survive restart. Account
 claims retire personal codes. A snapshot is disaster recovery, **not proof of a
@@ -38,6 +44,14 @@ play. Do not downgrade to a pre-goals build: it can count an interrupted game
 as complete or skip a long match. For a new stable release, use the offline
 `--promote-stable` procedure below on a fresh generation. It checks existing
 data, not whether the old build can read future writes.
+
+From 0.7.48, validated snapshots and restores include each host’s
+[AI list](../README.md#ai-opponents) in the data root’s `bot-libraries/`.
+From 0.7.47, verify a snapshot and use the offline `--promote-stable`
+procedure below. Do not run a live candidate pinned to 0.7.47: its adapter
+cannot preserve library writes. Once lists exist, return only to a build
+that preserves them. On a clone, compare each host’s ordered slots, IDs,
+settings and saved on/off choices, including deliberately empty lists.
 
 Set both `GEOAISSR_CONFIG_DIR` and `GEOAISSR_DATA_DIR` to the current pair.
 Choose a private backup directory outside both roots and **pass the same explicit
@@ -237,6 +251,12 @@ stable generation after snapshot, dry run and round-trip comparison; it is not
 a fallback for failed candidate admission.
 
 ## Recovery and failure handling
+
+If migration or recovery fails, stop all writers and preserve newer data
+separately. Use the guarded release matching the snapshot for restore.
+Invalidate sessions before manual recovery as described above. Never delete
+an unreadable library to trigger initialization or truncate it to fit an older
+release.
 
 `bun run storage -- restore <id> --out "$RECOVERY" --backup-root "$BACKUPS"`
 stages a verified snapshot without overwriting active files. A stale restore is

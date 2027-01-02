@@ -21,7 +21,7 @@ import { computeStartBlockedReasons } from './start-match.ts';
 import { makeQuotaSummary } from './quota-test-fixture.ts';
 import { reduce } from './reduce.ts';
 import { playingColors, remainingBotSeats } from './seats.ts';
-import type { RoomShell } from './shell.ts';
+import { createRoomShell, type RoomShell } from './shell.ts';
 import { createInitialRoomState, type EngineEvent, type RoomState } from './types.ts';
 import { projectView } from './view.ts';
 
@@ -471,4 +471,44 @@ test('a pending guest keeps the last seat when no harness can auto-enable a new 
   expect(send({ type: 'add_bot' })).toBe('ok');
   expect(shell.getState().settings.bots[8]?.enabled).toBe(false);
   expect(remainingBotSeats(shell.getState())).toBe(1);
+});
+
+// Value: protects=ghost selection during account bot resets; fails_when=the staged reset
+// reconciles against empty history; seam=room shell commit; no_claim=disk persistence
+test('resetting bot wins in an account room preserves the selected ghost and binding', () => {
+  const initial = botLobby(1).getState();
+  const bot = initial.settings.bots[0];
+  if (!bot) throw new Error('Missing bot fixture');
+  const committed: RoomState['settings']['bots'][] = [];
+  const shell = createRoomShell(initial, {
+    now: () => now,
+    matchRecords: records,
+    commitBots: (_event, bots) => {
+      committed.push(bots);
+    },
+    saveSettings: () => undefined,
+    confirmQuotaReset: () => Promise.resolve(initial.quotaSummary),
+    prepareRound: () => Promise.reject(new Error('unused')),
+    startBotProcesses: () => {},
+    releaseBotObserve: () => {},
+    stopBotProcess: () => {},
+    stopAllBots: () => {},
+    clearRoundImages: () => {},
+    clearThumbs: () => {},
+    appendMatchRecord: () => Promise.resolve(),
+    logRoundEnd: () => {},
+  });
+  try {
+    const { ghosts, ghostBindings } = shell.getState();
+    expect(ghosts).toHaveLength(1);
+    expect(ghostBindings).toHaveLength(1);
+    expect(shell.dispatch({ type: 'reset_bot_wins', playerId: 'A', botId: bot.id })).toBe('ok');
+    const after = shell.getState();
+    expect(after.ghosts).toEqual(ghosts);
+    expect(after.ghostBindings).toEqual(ghostBindings);
+    expect(after.settings.bots[0]?.winResetAt).toBe(new Date(now).toISOString());
+    expect(committed).toEqual([after.settings.bots]);
+  } finally {
+    shell.dispose();
+  }
 });

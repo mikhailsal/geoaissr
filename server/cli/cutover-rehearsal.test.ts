@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { historicalWin } from '../../test/fixtures/returning-profile.ts';
-import type { ClientViewState, ServerMessage } from '../../shared/protocol.ts';
+import type { ServerMessage } from '../../shared/protocol.ts';
 import { createDefaultSettings, type StoredProfile } from '../../shared/storage-schemas.ts';
 import { acceptedJoin, entry, invitation } from '../net/ws-test-entry.ts';
 import { resolveAppPaths } from '../paths.ts';
@@ -11,41 +10,8 @@ import { appendMatchRecord } from '../storage/matches.ts';
 import { initInstallation } from '../storage/installation.ts';
 import { ProfileStore } from '../storage/profiles.ts';
 import { saveSettings, loadSettings } from '../storage/settings.ts';
-import { parseStartArgs } from './preflight.ts';
-import { startGeoServer, type RunningGeoServer } from './start.ts';
+import { connectRoom, disposable, running, select } from './bot-library-rehearsal.ts';
 
-async function disposable(run: (root: string) => Promise<void>) {
-  const root = mkdtempSync(join(tmpdir(), 'geo-cutover-'));
-  const previous = [process.env.GEOAISSR_CONFIG_DIR, process.env.GEOAISSR_DATA_DIR];
-  try {
-    await run(root);
-  } finally {
-    if (previous[0] === undefined) delete process.env.GEOAISSR_CONFIG_DIR;
-    else process.env.GEOAISSR_CONFIG_DIR = previous[0];
-    if (previous[1] === undefined) delete process.env.GEOAISSR_DATA_DIR;
-    else process.env.GEOAISSR_DATA_DIR = previous[1];
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-function select(root: string) {
-  process.env.GEOAISSR_CONFIG_DIR = join(root, 'config');
-  process.env.GEOAISSR_DATA_DIR = join(root, 'data');
-  return resolveAppPaths();
-}
-async function running<T>(rooms: boolean, run: (srv: RunningGeoServer) => Promise<T>) {
-  const srv = await startGeoServer(
-    {
-      ...parseStartArgs(['--fake', '--no-tunnel', '--no-open', ...(rooms ? ['--rooms'] : [])]),
-      port: 0,
-    },
-    { skipClientBuild: true, installProcessHandlers: false, rehearsal: true },
-  );
-  try {
-    return await run(srv);
-  } finally {
-    await srv.stop();
-  }
-}
 async function claim(origin: string, profile: StoredProfile) {
   const enrolled = await fetch(`${origin}/api/account/enroll`, {
     method: 'POST',
@@ -75,27 +41,9 @@ async function migratedLobby(origin: string, cookie: string) {
   });
   expect(created.status).toBe(200);
   const { roomId } = (await created.json()) as { roomId: string };
-  // The DOM constructor declaration omits Bun's request headers option.
-  const Client = WebSocket as typeof WebSocket & {
-    new (url: string, options: Bun.WebSocketOptions): WebSocket;
-  };
-  return new Promise<ClientViewState>((resolve, reject) => {
-    const ws = new Client(`${origin.replace('http:', 'ws:')}/ws?room=${roomId}`, {
-      headers: { origin, cookie },
-    });
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(String(event.data)) as ServerMessage;
-      if (msg.type !== 'state') return;
-      resolve(msg.view);
-      ws.close();
-    };
-    ws.onerror = () => {
-      reject(new Error('Room connection failed'));
-    };
-    ws.onclose = () => {
-      reject(new Error('Room closed before lobby state'));
-    };
-  });
+  const room = await connectRoom(origin, cookie, roomId);
+  room.disconnect();
+  return room.view;
 }
 function oldClient(origin: string, token: string, returning: boolean) {
   return new Promise<StoredProfile | 'upgrade denied'>((resolve, reject) => {

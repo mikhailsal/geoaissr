@@ -2,15 +2,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
   MATCH_RECORD_VERSION,
+  type BotSlotConfig,
   type MatchRecord,
   type StoredProfile,
 } from '../../shared/storage-schemas.ts';
 import { AccountStore } from '../accounts/store.ts';
 import { privateProfilesSchema } from '../accounts/store-schema.ts';
-import type { AppPaths } from '../paths.ts';
+import { botLibraryFile, type AppPaths } from '../paths.ts';
+import { openBotLibrary } from './bot-library.ts';
 import { exerciseSettings, goalFixture } from './exercise-goals.ts';
 import { canonical, fail } from './identity.ts';
 import { appendMatchRecord, readMatchRecords } from './matches.ts';
+import { readBotLibrary } from './preflight.ts';
 import { ProfileStore } from './profiles.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { getStatisticsOverview } from './statistics.ts';
@@ -36,6 +39,27 @@ type Result = z.infer<typeof resultSchema>;
 function requireCondition(value: unknown): asserts value {
   if (!value) fail('exercise_mismatch');
 }
+
+const opponents: BotSlotConfig[] = [
+  {
+    id: 'exercise-opponent',
+    name: 'Scout',
+    color: 'p-1',
+    enabled: false,
+    harness: 'claude',
+    model: 'brain',
+    effort: 'medium',
+    moveLimit: 2,
+    imageSize: 400,
+    budgetSec: 120,
+    difficultyPreset: 'custom',
+    personalityPreset: 'neutral',
+    personalityText: '',
+    playStyle: 'detective',
+    eyes: { harness: 'codex', model: 'eyes' },
+    winResetAt: '2024-01-01T00:01:00.000Z',
+  },
+];
 
 function fixture(profile: StoredProfile, id: string): MatchRecord {
   return {
@@ -161,6 +185,8 @@ function validateScenario(paths: AppPaths, result: Result): void {
   requireCondition(first && second && first.nick === 'Edited player' && first.color === 'p-3');
   requireCondition(new Set([owner.profileId, first.profileId, second.profileId]).size === 3);
   const expected = [fixture({ ...owner, nick: 'Historical host' }, 'exercise-historical')];
+  const library = readBotLibrary(paths, botLibraryFile(paths, owner.profileId));
+  requireCondition(library && canonical(library.bots) === canonical(opponents));
   const settings = loadSettings(paths.settingsFile);
   requireCondition(
     settings.status === 'ok' && canonical(settings.value) === canonical(exerciseSettings),
@@ -250,6 +276,7 @@ async function play(paths: AppPaths, previous: Result): Promise<Result> {
   const opponent = profiles.getById(second.profileId);
   requireCondition(edited && opponent);
   saveSettings(paths.settingsFile, exerciseSettings);
+  openBotLibrary(paths, previous.ownerId, true, opponents);
   for (const record of playedFixtures(edited, opponent)) {
     await appendMatchRecord(paths.matchesFile, record);
   }

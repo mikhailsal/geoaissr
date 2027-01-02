@@ -224,6 +224,7 @@ export class GameStore extends GameCommands {
   }
   private clearTransientPending(): void {
     this.pendingRules.clear();
+    this.pendingBotEdits.clear();
     this.filterError = false;
     this.clearBotAction();
     this.resetResults();
@@ -271,10 +272,8 @@ export class GameStore extends GameCommands {
     const prevRound = this.view?.roundNumber;
     const prevPhase = this.view?.phase;
     this.startMatchError = null;
-    if (view.phase !== 'LOBBY' || !view.viewerIsHost) {
-      this.clearBotAction();
-      this.startMatchSeq = null;
-    }
+    if (view.phase !== 'LOBBY' || !view.viewerIsHost) this.startMatchSeq = null;
+    this.syncBotActions(prevPhase, view);
     this.syncVisionChecks(view);
     this.onResultsView(this.view, view, lobbySeq);
     this.view = view;

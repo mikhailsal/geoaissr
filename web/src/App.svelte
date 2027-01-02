@@ -225,9 +225,9 @@
       tunnelChanged={current.tunnel.changedSinceStart}
       onRetryConnect={handleRetryConnect}
     />
-    {#if current.winsWarning}
-      <p class="wins-warning panel" role="alert">{current.winsWarning}</p>
-    {/if}
+    {#each [current.winsWarning, current.phase === 'FINAL' && store.botActionError] as warning, i (i)}
+      {#if warning}<p class="wins-warning panel" role="alert">{warning}</p>{/if}
+    {/each}
   </div>
 {/snippet}
 

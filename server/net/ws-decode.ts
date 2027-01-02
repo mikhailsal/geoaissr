@@ -36,6 +36,11 @@ export function decodeClientMessage(
   }
   const parsed = clientMessageSchema.safeParse(parsedJson);
   if (!parsed.success) {
+    if (type === 'update_bot' && ws.data.authenticated) {
+      const edit = z.object({ seq: z.number().int().nonnegative() }).safeParse(parsedJson);
+      if (edit.success)
+        sendJson(ws, { type: 'ack', serverNow: Date.now(), seq: edit.data.seq, result: 'invalid' });
+    }
     if (type === 'update_lobby' && ws.data.authenticated) {
       const edit = z
         .object({

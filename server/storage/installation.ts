@@ -120,7 +120,11 @@ export function initInstallation(
   }
 }
 
-export function inspectInstallation(paths: AppPaths, state: State) {
+export function inspectInstallation(
+  paths: AppPaths,
+  state: State,
+  scope: 'all' | 'startup' = 'all',
+) {
   if (
     !present(paths.profilesFile) &&
     (state.profileExpected ||
@@ -131,7 +135,7 @@ export function inspectInstallation(paths: AppPaths, state: State) {
       ))
   )
     recovery('missing');
-  return validateFiles(paths, state.mode === 'rehearsal');
+  return validateFiles(paths, state.mode === 'rehearsal', scope);
 }
 
 export function admit(paths: AppPaths, build: string, mode: State['mode']): State {
@@ -146,6 +150,6 @@ export function admit(paths: AppPaths, build: string, mode: State['mode']): Stat
     fail('unproven');
   if (mode === 'rehearsal' && state.mode !== 'rehearsal') fail('mixed_pair');
   if (state.mode === 'live') requireHistory(state.applied);
-  inspectInstallation(paths, state);
+  inspectInstallation(paths, state, 'startup');
   return state;
 }

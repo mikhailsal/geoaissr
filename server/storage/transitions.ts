@@ -69,6 +69,16 @@ function roundTrip(source: Adapter, target: Adapter, forward: boolean) {
   }
 }
 
+// A library-free source cannot demonstrate that the stable reader will allow
+// the candidate's first room write. Probe the actual synthetic document before
+// the reverse migration, independently of the stable inventory reader.
+function proveLibraryWrite(stable: Adapter, libraries: unknown) {
+  if (!Array.isArray(libraries) || libraries.length !== 1) fail('lossy');
+  const library: unknown = libraries[0];
+  const back = stable.client.request('project', library, 'botLibraries', 2000);
+  if (digest(back) !== digest(library)) fail('write_rejected');
+}
+
 function scenario(builds: Builds) {
   const temp = disposable();
   try {
@@ -79,6 +89,7 @@ function scenario(builds: Builds) {
       same(seed, validate(candidate));
       const result = candidate.client.request('exercise', { phase: 'play', previous });
       const after = validate(candidate);
+      proveLibraryWrite(stable, after.botLibraries);
       applySteps(candidate, stable);
       same(after, validate(stable));
       return result;

@@ -181,6 +181,9 @@
   const minDurationSec = $derived(capacity.playing > 0 ? 60 : 30);
 </script>
 
+{#snippet botFailure()}
+  <p class="panel" role="alert">{botError}</p>
+{/snippet}
 <main bind:this={stageRoot}>
   <LobbyStage
     {statusBanner}
@@ -205,7 +208,7 @@
           roomDialog = 'statistics';
         }
       : undefined}
-    {profileNotice}
+    profileNotice={botError && !editing && roomDialog !== 'bots' ? botFailure : profileNotice}
   >
     {#snippet menu()}
       {#if roomActions}
@@ -346,7 +349,7 @@
     profile={editing.bot ? undefined : participantProfile}
     botSettings={activeBot ? botSettings : undefined}
     pending={savePending}
-    error={saveError}
+    error={saveError ?? (editing.bot ? botError : null)}
     onSave={(appearance: AvatarAppearance) => {
       void saveWardrobe(appearance);
     }}

@@ -12,11 +12,6 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from '../../shared/protocol.ts';
-import { apiStartProblem } from '../../shared/api-opponents.ts';
-import { apiModelCheckId } from '../engine/bot-eligibility.ts';
-import { apiRoleProblem, visionSubject } from '../../shared/play-style.ts';
-import type { BotSlotConfig } from '../../shared/storage-schemas.ts';
-import type { BotRunner, VisionCheckOutcome } from '../bots/runner-types.ts';
 import type { RoomShell } from '../engine/shell.ts';
 import type { EngineEvent } from '../engine/types.ts';
 import { buildQuotaSummaryForRoom, type QuotaManager } from '../storage/quota.ts';
@@ -161,155 +156,7 @@ export function handleMapLoadedMsg(deps: {
   return 'ok';
 }
 
-export interface VisionCheckActionDeps {
-  shell: RoomShell;
-  botRunner?: BotRunner;
-  inflightVisionChecks: Set<string>;
-  playerId: string;
-  msg: Extract<ClientMessage, { type: 'check_bot_vision' }>;
-  sendAck: (result: AckResult) => void;
-  onVisionResult?: (msg: Extract<ServerMessage, { type: 'vision_check_result' }>) => void;
-}
-
-/** The check tested one process (the eyes of a Detective): it counts while that one is unchanged. */
-function sameVisionSubject(tested: BotSlotConfig, live: BotSlotConfig): boolean {
-  const a = visionSubject(tested);
-  const b = visionSubject(live);
-  return (
-    a.harness === b.harness &&
-    a.model === b.model &&
-    a.effort === b.effort &&
-    tested.imageSize === live.imageSize
-  );
-}
-
-async function visionOutcome(runner: BotRunner, slot: BotSlotConfig): Promise<VisionCheckOutcome> {
-  try {
-    return await runner.runVisionCheck(slot);
-  } catch (err) {
-    // An API launch exception can contain private configuration. Do not persist or echo it.
-    const message =
-      slot.harness === 'api'
-        ? wire.en.visionStartFailed
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    return { passed: false, elapsedMs: 0, message };
-  }
-}
-
-function recordVisionCheck(
-  shell: RoomShell,
-  snap: BotSlotConfig,
-  apiCheckId: string | undefined,
-  outcome: VisionCheckOutcome,
-): NonNullable<BotSlotConfig['lastVisionCheck']> {
-  const tested = visionSubject(snap);
-  const check = {
-    passed: outcome.passed,
-    elapsedMs: outcome.elapsedMs,
-    model: tested.model,
-    effort: tested.effort,
-    imageSize: snap.imageSize,
-    ...(apiCheckId ? { apiCheckId } : {}),
-    error: outcome.passed ? undefined : outcome.message,
-    checkedAt: new Date().toISOString(),
-  };
-  shell.dispatch({ type: 'update_bot_vision_check', botId: snap.id, check });
-  return check;
-}
-
-function rejectStaleApiCheck({ shell, msg, sendAck, onVisionResult }: VisionCheckActionDeps): void {
-  sendAck('invalid');
-  onVisionResult?.({
-    type: 'vision_check_result',
-    serverNow: Date.now(),
-    botId: msg.botId,
-    passed: false,
-    elapsedMs: 0,
-    message: wire.en.modelListChanged,
-  });
-  // Republish the current lobby without changing settings or the previous check.
-  const { quotaSummary, quotaWarning } = shell.getState();
-  shell.dispatch({ type: 'quota_updated', quotaSummary, quotaWarning });
-}
-
-/** Validate host authority, deduplicate in-flight checks per slot, and launch async vision check. */
-export function handleVisionCheckMsg(deps: VisionCheckActionDeps): void {
-  const { shell, botRunner, inflightVisionChecks, playerId, msg, sendAck, onVisionResult } = deps;
-  const st = shell.getState();
-  if (!st.players[playerId]?.isHost) {
-    sendAck('forbidden');
-    return;
-  }
-  const slot = st.settings.bots.find((b) => b.id === msg.botId);
-  if (st.phase !== 'LOBBY' || !slot || !botRunner) {
-    sendAck('invalid');
-    return;
-  }
-  const apiCheckId = apiModelCheckId(slot, st.availableHarnesses);
-  if (apiRoleProblem(slot) || (slot.harness === 'api' && st.fakeMode)) {
-    sendAck('invalid');
-    return;
-  }
-  if (msg.apiCheckId !== apiCheckId || (slot.harness === 'api' && !apiCheckId)) {
-    rejectStaleApiCheck(deps);
-    return;
-  }
-  if (inflightVisionChecks.has(slot.id)) {
-    sendAck('ok');
-    return;
-  }
-
-  const snap = { ...slot };
-  inflightVisionChecks.add(snap.id);
-  // A match must not start on the old pass while the replacement check is pending.
-  const previous =
-    apiCheckId && !apiStartProblem(snap, st.availableHarnesses) ? snap.lastVisionCheck : undefined;
-  let pending: BotSlotConfig['lastVisionCheck'];
-  if (apiCheckId && snap.lastVisionCheck?.passed) {
-    pending = recordVisionCheck(shell, snap, apiCheckId, {
-      passed: false,
-      elapsedMs: 0,
-      message: wire.en.visionRecheckIncomplete,
-    });
-  }
-  sendAck('ok');
-  void (async () => {
-    const outcome = await visionOutcome(botRunner, snap);
-    inflightVisionChecks.delete(snap.id);
-    const cur = shell.getState();
-    const live = cur.settings.bots.find((b) => b.id === snap.id);
-    const current =
-      cur.phase === 'LOBBY' &&
-      live &&
-      sameVisionSubject(snap, live) &&
-      !apiRoleProblem(live) &&
-      apiModelCheckId(live, cur.availableHarnesses) === apiCheckId;
-    if (current && !outcome.skipped) {
-      recordVisionCheck(shell, snap, apiCheckId, outcome);
-    } else if (
-      current &&
-      outcome.skipped === 'launch_limit' &&
-      previous &&
-      pending &&
-      live.lastVisionCheck === pending
-    ) {
-      // No launch took place. Only undo this request's own pending revocation.
-      shell.dispatch({ type: 'update_bot_vision_check', botId: snap.id, check: previous });
-    }
-    onVisionResult?.({
-      type: 'vision_check_result',
-      serverNow: Date.now(),
-      botId: snap.id,
-      passed: !!current && outcome.passed,
-      elapsedMs: outcome.elapsedMs,
-      message: current || outcome.skipped ? outcome.message : wire.en.slotChanged,
-    });
-  })().catch(() => {
-    // Ignore dispatch errors if the room coordinator is shutting down.
-  });
-}
+export { handleVisionCheckMsg, type VisionCheckActionDeps } from './ws-vision.ts';
 
 function leaveResultsEvent(
   msg: Extract<ClientMessage, { type: 'next_round' | 'ready_next' }>,
@@ -350,35 +197,22 @@ export function dispatchEngineClientMessage(
   shell: RoomShell,
   playerId: string,
   msg: ClientMessage,
+  onBotSaveFailed?: () => void,
 ): AckResult {
   switch (msg.type) {
     case 'reset_bot_wins':
-      return shell.dispatch({ type: 'reset_bot_wins', playerId, botId: msg.botId }) ?? 'ok';
+    case 'add_bot':
+    case 'copy_bot':
+    case 'remove_bot':
+    case 'update_bot':
+    case 'apply_bot_preset':
+      return shell.dispatch({ ...msg, playerId }, onBotSaveFailed) ?? 'invalid';
     case 'update_lobby':
       return shell.dispatch({ type: 'update_lobby', playerId, patch: msg.patch }) ?? 'ok';
-    case 'add_bot':
-      return shell.dispatch({ type: 'add_bot', playerId }) ?? 'ok';
-    case 'copy_bot':
-      return shell.dispatch({ type: 'copy_bot', playerId, botId: msg.botId }) ?? 'ok';
-    case 'remove_bot':
-      return shell.dispatch({ type: 'remove_bot', playerId, botId: msg.botId }) ?? 'ok';
     case 'release_guest_seat':
       return (
         shell.dispatch({ type: 'release_guest_seat', playerId, targetPlayerId: msg.playerId }) ??
         'ok'
-      );
-    case 'update_bot':
-      return (
-        shell.dispatch({ type: 'update_bot', playerId, botId: msg.botId, patch: msg.patch }) ?? 'ok'
-      );
-    case 'apply_bot_preset':
-      return (
-        shell.dispatch({
-          type: 'apply_bot_preset',
-          playerId,
-          botId: msg.botId,
-          preset: msg.preset,
-        }) ?? 'ok'
       );
     case 'confirm_quota_reset':
       return shell.dispatch({ type: 'confirm_quota_reset', playerId }) ?? 'ok';
